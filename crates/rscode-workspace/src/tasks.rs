@@ -698,24 +698,25 @@ impl TaskRunner {
                 }
             },
         );
+        let clean_command = strip_windows_verbatim_prefix(Path::new(&task.command))
+            .to_string_lossy()
+            .into_owned();
         let clean_args: Vec<String> = task
             .args
             .iter()
             .map(|a| {
-                if let Some(rest) = a.strip_prefix(r"\\?\") {
-                    rest.to_owned()
-                } else {
-                    a.clone()
-                }
+                strip_windows_verbatim_prefix(Path::new(a))
+                    .to_string_lossy()
+                    .into_owned()
             })
             .collect();
         let command_line = if clean_args.is_empty() {
-            task.command.clone()
+            clean_command.clone()
         } else {
-            format!("{} {}", task.command, clean_args.join(" "))
+            format!("{clean_command} {}", clean_args.join(" "))
         };
         let label = task.label.clone();
-        let command = task.command.clone();
+        let command = clean_command;
         let matcher_kind = task.problem_matcher;
 
         let handle = TaskHandle {

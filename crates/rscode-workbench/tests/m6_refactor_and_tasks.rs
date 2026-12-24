@@ -386,3 +386,249 @@ fn m6_macos_path_install_command_helper_creates_and_verifies_symlink() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn m6_rename_preview_rejects_traversal_and_symlink_outside_workspace() {
+    let ws = tmp_dir("boundary_ws");
+    let outside = tmp_dir("boundary_outside");
+    let outside_file = outside.join("secret.rs");
+    fs::write(&outside_file, "pub fn old_sym() {}\n").unwrap();
+    let inside_file = ws.join("inside.rs");
+    fs::write(&inside_file, "pub fn old_sym() {}\n").unwrap();
+
+    #[cfg(unix)]
+    let symlink_path = {
+        let link = ws.join("escape.rs");
+        std::os::unix::fs::symlink(&outside_file, &link).unwrap();
+        link
+    };
+
+    let (mut app, _, _) = new_test_app(ws.clone());
+    #[allow(clippy::mutable_key_type)]
+    let mut changes = HashMap::new();
+    let traversal = ws
+        .join("..")
+        .join(outside.file_name().unwrap())
+        .join("secret.rs");
+    if let Some(uri) = path_to_uri(&traversal) {
+        changes.insert(
+            uri,
+            vec![TextEdit {
+                range: Range::new(Position::new(0, 7), Position::new(0, 14)),
+                new_text: "pwned".into(),
+            }],
+        );
+    }
+    #[cfg(unix)]
+    if let Some(uri) = path_to_uri(&symlink_path) {
+        changes.insert(
+            uri,
+            vec![TextEdit {
+                range: Range::new(Position::new(0, 7), Position::new(0, 14)),
+                new_text: "pwned_sym".into(),
+            }],
+        );
+    }
+    changes.insert(
+        path_to_uri(&inside_file).unwrap(),
+        vec![TextEdit {
+            range: Range::new(Position::new(0, 7), Position::new(0, 14)),
+            new_text: "new_sym".into(),
+        }],
+    );
+
+    let edit = WorkspaceEdit {
+        changes: Some(changes),
+        ..Default::default()
+    };
+    app.open_rename_preview_for_edit("new_sym".into(), &edit);
+    assert!(app.rename_preview().open);
+    assert_eq!(app.rename_preview().files.len(), 1);
+    assert_eq!(app.rename_preview().files[0].display_path, "inside.rs");
+    assert!(app.apply_rename_preview_batch());
+    assert_eq!(
+        fs::read_to_string(&outside_file).unwrap(),
+        "pub fn old_sym() {}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&inside_file).unwrap(),
+        "pub fn new_sym() {}\n"
+    );
+
+    let _ = fs::remove_dir_all(&ws);
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn m6_task_clean_rebuild_clears_stale_diagnostics_from_problems() {
+    let ws = tmp_dir("task_clear");
+    fs::write(ws.join("main.rs"), "fn main() {}\n").unwrap();
+    let (mut app, _, _) = new_test_app(ws.clone());
+
+    let run_and_wait = |app: &mut WorkbenchApp, cmd_str: &str| {
+        let task = TaskDefinition {
+            label: "Rebuild".into(),
+            task_type: "shell".into(),
+            command: if cfg!(windows) { "cmd".into() } else { "sh".into() },
+            args: if cfg!(windows) {
+                vec!["/C".into(), cmd_str.into()]
+            } else {
+                vec!["-c".into(), cmd_str.into()]
+            },
+            cwd: None,
+            group: TaskGroup::Build { is_default: true },
+            problem_matcher: ProblemMatcherKind::Rustc,
+            source: TaskSource::TasksJson,
+        };
+        app.run_task_definition(&task, &ws);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            app.poll_background_updates();
+            if !app.tasks_ui().running {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+
+    // Build #1 emits an error in main.rs.
+    let fail_cmd = if cfg!(windows) {
+        "echo main.rs:1:1: error[E0308]: mismatched types"
+    } else {
+        "printf 'error[E0308]: mismatched types\\n  --> main.rs:1:1\\n'"
+    };
+    run_and_wait(&mut app, fail_cmd);
+    assert_eq!(app.diagnostics().counts().errors, 1);
+
+    // Build #2 succeeds with 0 diagnostics -> stale error MUST be cleared from PROBLEMS!
+    let ok_cmd = if cfg!(windows) { "echo ok" } else { "printf 'ok\\n'" };
+    run_and_wait(&mut app, ok_cmd);
+    assert_eq!(app.diagnostics().counts().errors, 0);
+    assert!(app.diagnostics().rows().is_empty());
+
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn m6_live_mock_lsp_wires_prepare_rename_inlay_hints_and_workspace_symbols() {
+    let ws = tmp_dir("live_m6");
+    let script = ws.join("mock_m6_wb.py");
+    fs::write(
+        &script,
+        r#"
+import json, sys
+def read_msg():
+    cl = None
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line: return None
+        s = line.rstrip(b"\r\n")
+        if not s: break
+        if b":" in s:
+            k, v = s.split(b":", 1)
+            if k.strip().lower() == b"content-length": cl = int(v.strip())
+    if cl is None: return None
+    return json.loads(sys.stdin.buffer.read(cl).decode("utf-8"))
+def write_msg(obj):
+    data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    sys.stdout.buffer.write(f"Content-Length: {len(data)}\r\n\r\n".encode("ascii"))
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+while True:
+    m = read_msg()
+    if m is None: break
+    method, mid, params = m.get("method"), m.get("id"), m.get("params") or {}
+    if method == "initialize":
+        write_msg({"jsonrpc":"2.0","id":mid,"result":{"capabilities":{
+            "textDocumentSync":2,"renameProvider":{"prepareProvider":True},
+            "inlayHintProvider":True,"workspaceSymbolProvider":True}}})
+    elif method == "textDocument/inlayHint":
+        write_msg({"jsonrpc":"2.0","id":mid,"result":[
+            {"position":{"line":0,"character":12},"label":": i32","kind":1}]})
+    elif method == "textDocument/prepareRename":
+        write_msg({"jsonrpc":"2.0","id":mid,"result":{
+            "range":{"start":{"line":0,"character":3},"end":{"line":0,"character":6}},
+            "placeholder":"prepared_foo"}})
+    elif method == "workspace/symbol":
+        q = params.get("query", "")
+        write_msg({"jsonrpc":"2.0","id":mid,"result":[
+            {"name":f"live_{q}","kind":12,"location":{
+                "uri":params.get("uri","file:///ws/main.rs"),
+                "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":3}}}}]})
+    elif method == "shutdown":
+        write_msg({"jsonrpc":"2.0","id":mid,"result":None})
+    elif method == "exit":
+        break
+"#,
+    )
+    .unwrap();
+    let src = ws.join("main.rs");
+    fs::write(&src, "fn foo() { let x = 1; }\n").unwrap();
+
+    let (mut app, _, _) = new_test_app(ws.clone());
+    let py = if cfg!(windows) { "python" } else { "python3" };
+    let spec = rscode_lsp::LanguageServerSpec::new(
+        rscode_syntax::LanguageId::Rust,
+        py,
+        vec![script.to_string_lossy().into_owned()],
+    );
+    let sup = rscode_lsp::LspSupervisor::with_specs(ws.clone(), vec![spec], Box::new(|| {}));
+    app.attach_lsp_supervisor(sup);
+    assert!(app.open_file(Path::new("main.rs"), false));
+    let buf_id = app.buffer_id_for_rel_path(Path::new("main.rs")).unwrap();
+
+    // Auto-fetched inlayHint populates InlayHintStore after opening file.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        app.poll_background_updates();
+        if !app.inlay_hints().hints_for_buffer(buf_id).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(app.inlay_hints().hints_for_buffer(buf_id).len(), 1);
+    assert_eq!(app.inlay_hints().hints_for_buffer(buf_id)[0].label, ": i32");
+
+    // F2 triggers prepareRename and fills placeholder while user has not edited input.
+    app.goto_line_in_active_tab(1, Some(4));
+    app.trigger_rename();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        app.poll_background_updates();
+        if app.rename_popup().input == "prepared_foo" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(app.rename_popup().input, "prepared_foo");
+    app.rename_popup_mut_for_test_close();
+
+    // Live workspace/symbol query returns matching symbol and stale req_id is ignored.
+    app.request_workspace_symbols_live("Needle");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        app.poll_background_updates();
+        if !app.workspace_symbols().search("live_Needle", 5).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        app.workspace_symbols().search("live_Needle", 5)[0].name,
+        "live_Needle"
+    );
+
+    if let Some(s) = app.lsp_supervisor() {
+        s.shutdown();
+    }
+    let _ = fs::remove_dir_all(&ws);
+}
+
+trait TestRenameCloseExt {
+    fn rename_popup_mut_for_test_close(&mut self);
+}
+impl TestRenameCloseExt for WorkbenchApp {
+    fn rename_popup_mut_for_test_close(&mut self) {
+        self.set_rename_input_for_test("");
+    }
+}

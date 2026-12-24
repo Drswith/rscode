@@ -598,12 +598,10 @@ impl SupervisorInner {
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
 
         let clean_root = strip_windows_verbatim_prefix(&self.workspace_root);
-        let mut cmd = Command::new(&spec.program);
-        cmd.args(&spec.args)
-            .current_dir(&clean_root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+        let clean_program = strip_windows_verbatim_prefix(std::path::Path::new(&spec.program));
+        let clean_args: Vec<String> = spec.args.iter().map(|a| strip_windows_verbatim_prefix(std::path::Path::new(a)).to_string_lossy().into_owned()).collect();
+        let mut cmd = Command::new(&clean_program);
+        cmd.args(&clean_args).current_dir(&clean_root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
 
         let mut child = match cmd.spawn() {
             Ok(child) => child,

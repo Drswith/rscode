@@ -246,11 +246,123 @@ impl WorkbenchApp {
     /// Toggles virtual pure-CPU inlay hint rendering in the editor viewport.
     pub fn toggle_inlay_hints(&mut self) {
         let enabled = self.inlay_hints.toggle();
+        if enabled {
+            self.request_inlay_hints_for_all_open();
+        }
         self.lsp_status_message = Some(if enabled {
             "Inlay Hints: On".to_owned()
         } else {
             "Inlay Hints: Off".to_owned()
         });
+    }
+
+    /// Requests `textDocument/inlayHint` for `buf_id` when inlay hints are enabled.
+    pub(crate) fn request_inlay_hints_for_buffer(&self, buf_id: rscode_core::BufferId) {
+        if !self.inlay_hints.enabled {
+            return;
+        }
+        let (Some(sup), Some(entry)) = (&self.lsp_supervisor, self.buffers.get(&buf_id)) else {
+            return;
+        };
+        let end_line = entry.buffer.line_count().saturating_sub(1);
+        let range = lsp_types::Range::new(
+            lsp_types::Position::new(0, 0),
+            lsp_types::Position::new(end_line, u32::MAX / 2),
+        );
+        let _ = sup.request_inlay_hints(buf_id, range);
+    }
+
+    /// Requests `textDocument/inlayHint` for all open buffers matching `language`.
+    pub(crate) fn request_inlay_hints_for_language(&self, language: rscode_syntax::LanguageId) {
+        if !self.inlay_hints.enabled || self.lsp_supervisor.is_none() {
+            return;
+        }
+        for (&buf_id, entry) in &self.buffers {
+            if entry.language == language {
+                self.request_inlay_hints_for_buffer(buf_id);
+            }
+        }
+    }
+
+    /// Requests `textDocument/inlayHint` for every currently open buffer.
+    pub(crate) fn request_inlay_hints_for_all_open(&self) {
+        if !self.inlay_hints.enabled || self.lsp_supervisor.is_none() {
+            return;
+        }
+        for &buf_id in self.buffers.keys() {
+            self.request_inlay_hints_for_buffer(buf_id);
+        }
+    }
+
+    /// Queries the attached LSP server for `workspace/symbol` matches and tracks the latest request ID.
+    pub fn request_workspace_symbols_live(&mut self, query: &str) {
+        if let Some(sup) = &self.lsp_supervisor {
+            self.pending_workspace_symbols_req_id =
+                sup.request_workspace_symbols(query.to_owned());
+        }
+    }
+
+    /// Sends `textDocument/prepareRename` for the active rename popup and records its seed text.
+    pub(crate) fn trigger_prepare_rename(&mut self, buf_id: rscode_core::BufferId, pos: lsp_types::Position, seed: String) {
+        self.rename_prepare_seed = seed;
+        self.pending_prepare_rename_req_id = self
+            .lsp_supervisor
+            .as_ref()
+            .and_then(|sup| sup.request_prepare_rename(buf_id, pos));
+    }
+
+    /// Renders M6 floating CodeAction Quick Fix menu and dual-pane Rename Preview modal.
+    pub(crate) fn render_m6_overlays(&mut self, ui: &mut cpui::Ui<'_>, win_size: (f32, f32)) {
+        let code_action_res = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            render_code_action_menu(
+                ui,
+                &mut self.code_action_menu,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match code_action_res {
+            CodeActionMenuAction::None => {}
+            CodeActionMenuAction::Apply(idx) => {
+                let _ = self.apply_code_action(idx);
+            }
+            CodeActionMenuAction::Close => {
+                self.code_action_menu.close();
+                self.focus_editor_pending = true;
+            }
+        }
+        let rename_preview_res = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            rename_preview::render_rename_preview_modal(
+                ui,
+                &mut self.rename_preview,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match rename_preview_res {
+            RenamePreviewAction::None => {}
+            RenamePreviewAction::Apply => {
+                let _ = self.apply_rename_preview_batch();
+            }
+            RenamePreviewAction::Cancel => {
+                self.rename_preview.close();
+                self.focus_editor_pending = true;
+            }
+        }
     }
 
     /// Runs the default build task (`Cmd/Ctrl+Shift+B`), streaming output to `OUTPUT`
@@ -320,15 +432,31 @@ impl WorkbenchApp {
         match event {
             LspEvent::PrepareRenameResolved {
                 req_id,
+                range,
                 placeholder,
-                ..
             } => {
                 if self.pending_prepare_rename_req_id == Some(req_id) {
                     self.pending_prepare_rename_req_id = None;
-                    if self.rename_popup.open
-                        && let Some(ph) = placeholder
-                    {
-                        self.rename_popup.input = ph;
+                    if self.rename_popup.open && self.rename_popup.input == self.rename_prepare_seed {
+                        if let Some(ph) = placeholder {
+                            self.rename_popup.input = ph.clone();
+                            self.rename_prepare_seed = ph;
+                        } else if let Some(r) = range
+                            && let Some(buf_id) = self.rename_popup.buffer_id
+                            && let Some(entry) = self.buffers.get(&buf_id)
+                        {
+                            let enc = self
+                                .lsp_supervisor
+                                .as_ref()
+                                .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+                            let s = rscode_lsp::lsp_position_to_char_idx(entry.buffer.rope(), r.start, enc);
+                            let e = rscode_lsp::lsp_position_to_char_idx(entry.buffer.rope(), r.end, enc);
+                            if e > s {
+                                let sliced = entry.buffer.rope().slice(s..e).to_string();
+                                self.rename_popup.input = sliced.clone();
+                                self.rename_prepare_seed = sliced;
+                            }
+                        }
                     }
                 }
             }
@@ -355,6 +483,12 @@ impl WorkbenchApp {
                 self.code_action_menu.set_actions(req_id, actions);
             }
             LspEvent::WorkspaceSymbolsResolved { req_id, symbols } => {
+                if self
+                    .pending_workspace_symbols_req_id
+                    .is_some_and(|expected| expected != req_id)
+                {
+                    return;
+                }
                 if self.pending_workspace_symbols_req_id == Some(req_id) {
                     self.pending_workspace_symbols_req_id = None;
                 }

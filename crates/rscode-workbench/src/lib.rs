@@ -833,6 +833,8 @@ pub struct WorkbenchApp {
     last_edit_was_rename_batch: bool,
     /// Pending `textDocument/prepareRename` request ID.
     pending_prepare_rename_req_id: Option<LspRequestId>,
+    /// Initial seed text placed in `rename_popup.input` (guards user edits against late `prepareRename`).
+    rename_prepare_seed: String,
     /// Pending `workspace/symbol` request ID.
     pending_workspace_symbols_req_id: Option<LspRequestId>,
     /// Most recent macOS/CLI `PATH` symlink installation result.
@@ -1285,6 +1287,7 @@ impl WorkbenchApp {
             tasks_ui: TasksUiState::new(),
             last_edit_was_rename_batch: false,
             pending_prepare_rename_req_id: None,
+            rename_prepare_seed: String::new(),
             pending_workspace_symbols_req_id: None,
             last_path_install_result: None,
             pending_def_req_id: None,
@@ -2532,12 +2535,9 @@ impl WorkbenchApp {
     /// Attaches a custom [`LspSupervisor`] (e.g., backed by a mock server in integration tests),
     /// replacing any previous instance and sending `didOpen` for currently open buffers.
     pub fn attach_lsp_supervisor(&mut self, supervisor: LspSupervisor) {
-        for entry in self.buffers.values() {
-            if entry.buffer.path().is_some_and(Path::is_absolute) {
-                supervisor.notify_did_open(&entry.buffer, entry.language);
-            }
-        }
+        let open_ids: Vec<BufferId> = self.buffers.iter().filter(|(_, e)| e.buffer.path().is_some_and(Path::is_absolute)).map(|(&id, e)| { supervisor.notify_did_open(&e.buffer, e.language); id }).collect();
         self.lsp_supervisor = Some(supervisor);
+        for id in open_ids { self.request_inlay_hints_for_buffer(id); }
     }
 
     /// Returns a reference to the attached [`LspSupervisor`], if any.
@@ -2773,6 +2773,7 @@ impl WorkbenchApp {
             } => {
                 if ready {
                     self.lsp_status_message = Some(format!("LSP: {} ready", language.display_name()));
+                    self.request_inlay_hints_for_language(language);
                 } else if let Some(msg) = message {
                     self.lsp_status_message = Some(format!("LSP {}: {msg}", language.display_name()));
                 } else {
@@ -3204,6 +3205,7 @@ impl WorkbenchApp {
             }
             self.path_to_buffer.insert(rel_path.to_path_buf(), id);
             self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
+            self.request_inlay_hints_for_buffer(id);
             return Some(id);
         }
         // Fallback for seeded M1 mode.
@@ -3432,6 +3434,7 @@ impl WorkbenchApp {
                 && let Some(entry) = self.buffers.get(&buf_id)
             {
                 sup.notify_did_change(&entry.buffer, &delta);
+                self.request_inlay_hints_for_buffer(buf_id);
             }
             self.submit_syntax_delta(buf_id, &delta);
             self.find_widget.mark_dirty();
@@ -3912,6 +3915,7 @@ impl WorkbenchApp {
                 sup.notify_did_close(buf_id);
             }
             self.buffers.remove(&buf_id);
+            self.inlay_hints.remove_buffer(buf_id);
             self.worker_seeded_buffers.remove(&buf_id);
             if let Some(worker) = &self.syntax_worker {
                 worker.send(SyntaxRequest::CloseBuffer { buffer_id: buf_id });
@@ -3941,6 +3945,7 @@ impl WorkbenchApp {
                 sup.notify_did_close(buf_id);
             }
             self.buffers.remove(&buf_id);
+            self.inlay_hints.remove_buffer(buf_id);
             self.worker_seeded_buffers.remove(&buf_id);
             if let Some(worker) = &self.syntax_worker {
                 worker.send(SyntaxRequest::CloseBuffer { buffer_id: buf_id });
@@ -4489,8 +4494,8 @@ impl WorkbenchApp {
             })
             .unwrap_or_default();
         let (win_x, win_y, line_h) = self.caret_window_pos_for_active();
-        self.rename_popup
-            .open_at(buf_id, pos, current_name, (win_x, win_y), line_h);
+        self.rename_popup.open_at(buf_id, pos, current_name.clone(), (win_x, win_y), line_h);
+        self.trigger_prepare_rename(buf_id, pos, current_name);
     }
 
     /// Submits the active inline rename input as a `textDocument/rename` request.
@@ -4642,6 +4647,7 @@ impl WorkbenchApp {
                 && let Some(entry) = self.buffers.get(&buf_id)
             {
                 sup.notify_did_change(&entry.buffer, &delta);
+                self.request_inlay_hints_for_buffer(buf_id);
             }
             self.submit_syntax_delta(buf_id, &delta);
             self.find_widget.mark_dirty();
@@ -6529,6 +6535,7 @@ impl WorkbenchApp {
         };
 
         let mut clicked_action: Option<QuickInputAction> = None;
+        let mut ws_symbol_query: Option<String> = None;
 
         let list_h = (items.len() as f32 * 28.0).clamp(28.0, 280.0);
         let modal_h = list_h + 56.0;
@@ -6556,6 +6563,9 @@ impl WorkbenchApp {
                         quick_input::mode_for_query(self.quick_input_mode, &self.quick_input_query);
                     self.quick_input_mode = next_mode;
                     self.quick_input_selected = 0;
+                    if next_mode == QuickInputMode::WorkspaceSymbols {
+                        ws_symbol_query = Some(quick_input::strip_mode_prefix(&self.quick_input_query).to_owned());
+                    }
                 }
 
                 ui.scroll()
@@ -6626,6 +6636,9 @@ impl WorkbenchApp {
                     });
             });
 
+        if let Some(q) = ws_symbol_query {
+            self.request_workspace_symbols_live(&q);
+        }
         if let Some(action) = clicked_action {
             self.apply_quick_input_action(action);
         }
@@ -7028,56 +7041,7 @@ impl WorkbenchApp {
             }
         }
 
-        let code_action_res = {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            refactor::render_code_action_menu(
-                ui,
-                &mut self.code_action_menu,
-                win_size,
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            )
-        };
-        match code_action_res {
-            CodeActionMenuAction::None => {}
-            CodeActionMenuAction::Apply(idx) => {
-                let _ = self.apply_code_action(idx);
-            }
-            CodeActionMenuAction::Close => {
-                self.code_action_menu.close();
-                self.focus_editor_pending = true;
-            }
-        }
-        let rename_preview_res = {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            refactor::rename_preview::render_rename_preview_modal(
-                ui,
-                &mut self.rename_preview,
-                win_size,
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            )
-        };
-        match rename_preview_res {
-            RenamePreviewAction::None => {}
-            RenamePreviewAction::Apply => {
-                let _ = self.apply_rename_preview_batch();
-            }
-            RenamePreviewAction::Cancel => {
-                self.rename_preview.close();
-                self.focus_editor_pending = true;
-            }
-        }
+        self.render_m6_overlays(ui, win_size);
     }
 }
 

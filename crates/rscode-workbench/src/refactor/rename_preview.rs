@@ -300,6 +300,9 @@ pub fn rollback_rename_batch(
                         edits: vec![(0..len, original_text.clone())],
                     });
                     buf_entry.buffer.set_line_ending(*original_line_ending);
+                    if !*was_dirty {
+                        buf_entry.buffer.mark_saved();
+                    }
                     buf_entry.refresh_gutter_diff();
                     deltas.push((*buffer_id, delta));
                     dirty_updates.push((rel_path.clone(), *was_dirty));

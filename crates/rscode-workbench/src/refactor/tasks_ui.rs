@@ -1,6 +1,7 @@
 //! Tasks Runner UI state, `OUTPUT` panel rendering, and Problem Matcher -> `PROBLEMS` bridge (`M6-AC4`).
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use cpui::{CursorIcon, Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
@@ -41,6 +42,10 @@ pub struct TasksUiState {
     pub output_lines: Vec<TaskOutputEntry>,
     /// Diagnostics extracted by the Problem Matcher during the current task run.
     pub diagnostics: Vec<TaskDiagnostic>,
+    /// Files previously populated into `DiagnosticsStore` by tasks (cleared on clean rebuild).
+    reported_files: HashSet<PathBuf>,
+    /// Files to clear from `DiagnosticsStore` on the next `poll_events` call.
+    pending_clear_files: Vec<PathBuf>,
     /// Monotonic revision bumped whenever task output or status changes.
     pub revision: u64,
 }
@@ -65,6 +70,9 @@ impl TasksUiState {
         self.exit_summary = None;
         self.output_lines.clear();
         self.diagnostics.clear();
+        for prev in self.reported_files.drain() {
+            self.pending_clear_files.push(prev);
+        }
         self.active_handle = Some(handle);
         self.revision = self.revision.wrapping_add(1);
     }
@@ -90,8 +98,15 @@ impl TasksUiState {
         workspace_root: Option<&Path>,
         diagnostics_store: &mut DiagnosticsStore,
     ) -> bool {
+        let mut changed = false;
+        if !self.pending_clear_files.is_empty() {
+            for abs_path in self.pending_clear_files.drain(..) {
+                diagnostics_store.set_diagnostics(abs_path, workspace_root, Vec::new());
+            }
+            changed = true;
+        }
         let Some(handle) = &self.active_handle else {
-            return false;
+            return changed;
         };
         let events = handle.drain_events();
         if events.is_empty() {
@@ -101,7 +116,7 @@ impl TasksUiState {
                 self.revision = self.revision.wrapping_add(1);
                 return true;
             }
-            return false;
+            return changed;
         }
 
         let mut new_diags = Vec::new();
@@ -152,7 +167,13 @@ impl TasksUiState {
         }
 
         if !new_diags.is_empty() {
-            feed_task_diagnostics_into_store(&self.diagnostics, workspace_root, diagnostics_store);
+            let updated =
+                feed_task_diagnostics_into_store(&self.diagnostics, workspace_root, diagnostics_store);
+            self.reported_files.extend(updated);
+        } else if !self.running && self.diagnostics.is_empty() && !self.reported_files.is_empty() {
+            for abs_path in self.reported_files.drain() {
+                diagnostics_store.set_diagnostics(abs_path, workspace_root, Vec::new());
+            }
         }
         self.revision = self.revision.wrapping_add(1);
         true
@@ -185,14 +206,14 @@ pub fn task_diagnostic_to_lsp(diag: &TaskDiagnostic) -> Diagnostic {
     }
 }
 
-/// Groups task diagnostics by file and updates `diagnostics_store` (`PROBLEMS` panel).
+/// Groups task diagnostics by file, updates `diagnostics_store`, and returns touched paths.
 pub fn feed_task_diagnostics_into_store(
     diagnostics: &[TaskDiagnostic],
     workspace_root: Option<&Path>,
     store: &mut DiagnosticsStore,
-) {
+) -> Vec<PathBuf> {
     use std::collections::HashMap;
-    let mut by_file: HashMap<std::path::PathBuf, Vec<Diagnostic>> = HashMap::new();
+    let mut by_file: HashMap<PathBuf, Vec<Diagnostic>> = HashMap::new();
     for d in diagnostics {
         let abs = match workspace_root {
             Some(root) if d.rel_path.is_relative() => root.join(&d.rel_path),
@@ -203,9 +224,12 @@ pub fn feed_task_diagnostics_into_store(
             .or_default()
             .push(task_diagnostic_to_lsp(d));
     }
+    let mut touched = Vec::with_capacity(by_file.len());
     for (path, items) in by_file {
+        touched.push(path.clone());
         store.set_diagnostics(path, workspace_root, items);
     }
+    touched
 }
 
 /// Renders the pure-CPU `OUTPUT` bottom panel (preserving the M1-M5 theme line when idle).
