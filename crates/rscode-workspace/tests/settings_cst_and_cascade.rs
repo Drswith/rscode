@@ -144,8 +144,8 @@ fn cst_handles_empty_whitespace_comment_only_and_malformed_jsonc() {
 #[test]
 fn exhaustive_tier_a_descriptors_map_to_typed_accessors_without_duplicates() {
     let (tier_a, tier_b, tier_c) = tier_counts();
-    assert_eq!(tier_a, 42, "expected 42 Tier A descriptors");
-    assert_eq!(tier_b, 66, "expected 66 Tier B descriptors");
+    assert_eq!(tier_a, 51, "expected 51 Tier A descriptors");
+    assert_eq!(tier_b, 57, "expected 57 Tier B descriptors");
     assert_eq!(tier_c, 12, "expected 12 Tier C descriptors");
     assert_eq!(SETTING_DESCRIPTORS.len(), 120);
 

@@ -958,6 +958,11 @@ fn m4_snapshot_completion_hover_and_problems() {
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
     app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+        None,
+    )
+    .unwrap();
 
     let sample = r#"//! Pure-CPU LSP code intelligence in rscode
 use std::collections::HashMap;

@@ -259,6 +259,7 @@ impl ResolvedSettings {
             "editor.formatOnSave" => TypedSettingValue::Bool(self.editor_format_on_save(lang_id)),
             "editor.lineNumbers" => TypedSettingValue::String(self.editor_line_numbers(lang_id)),
             "editor.inlayHints.enabled" => TypedSettingValue::String(self.string_or(key, lang_id, "on")),
+            "editor.tokenColorCustomizations" => TypedSettingValue::Json(Value::Object(self.editor_token_color_customizations())),
 
             // Files (6)
             "files.autoSave" => TypedSettingValue::String(self.files_auto_save()),
@@ -274,11 +275,21 @@ impl ResolvedSettings {
             "search.smartCase" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
             "search.maxResults" => TypedSettingValue::Int(self.int_or(key, None, 20_000)),
 
-            // Workbench (4)
+            // Workbench (11)
             "workbench.colorTheme" => TypedSettingValue::String(self.workbench_color_theme()),
+            "workbench.colorCustomizations" => TypedSettingValue::Json(Value::Object(self.workbench_color_customizations())),
             "workbench.editor.enablePreview" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "workbench.editor.closeEmptyGroups" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
+            "workbench.editor.tabActionReserveSpace" => TypedSettingValue::Bool(self.workbench_tab_action_reserve_space()),
+            "workbench.experimental.modernUI" => TypedSettingValue::Bool(self.workbench_modern_ui()),
+            "workbench.experimental.modernUIEditorTabStyle" => TypedSettingValue::String(self.workbench_modern_ui_tab_style()),
+            "workbench.experimental.modernUIUppercaseViewHeaders" => TypedSettingValue::Bool(self.workbench_modern_ui_uppercase_view_headers()),
+            "workbench.activityBar.compact" => TypedSettingValue::Bool(self.workbench_activity_bar_compact()),
             "workbench.statusBar.visible" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
+            "workbench.sizeCustomizations" => TypedSettingValue::Json(Value::Object(self.workbench_size_customizations())),
+
+            // Window (1)
+            "window.density.layout" => TypedSettingValue::String(self.window_density_layout()),
 
             // Terminal (8)
             "terminal.integrated.fontSize" => TypedSettingValue::Int(self.terminal_font_size()),
@@ -344,13 +355,25 @@ impl ResolvedSettings {
     /// Effective shallow-merged `search.exclude` map.
     #[must_use] pub fn search_exclude(&self) -> Map<String, Value> { self.effective_value("search.exclude", None).and_then(|v| v.as_object().cloned()).unwrap_or_default() }
     /// Effective `workbench.colorTheme`.
-    #[must_use] pub fn workbench_color_theme(&self) -> String { self.string_or("workbench.colorTheme", None, "dark-modern") }
+    #[must_use] pub fn workbench_color_theme(&self) -> String { self.string_or("workbench.colorTheme", None, "Dark 2026") }
     /// Effective `workbench.iconTheme`.
     #[must_use] pub fn workbench_icon_theme(&self) -> String { self.string_or("workbench.iconTheme", None, "seti") }
     /// Effective shallow-merged `workbench.colorCustomizations` map.
     #[must_use] pub fn workbench_color_customizations(&self) -> Map<String, Value> { self.effective_value("workbench.colorCustomizations", None).and_then(|v| v.as_object().cloned()).unwrap_or_default() }
+    /// Effective shallow-merged `editor.tokenColorCustomizations` map.
+    #[must_use] pub fn editor_token_color_customizations(&self) -> Map<String, Value> { self.effective_value("editor.tokenColorCustomizations", None).and_then(|v| v.as_object().cloned()).unwrap_or_default() }
+    /// Effective shallow-merged `workbench.sizeCustomizations` map.
+    #[must_use] pub fn workbench_size_customizations(&self) -> Map<String, Value> { self.effective_value("workbench.sizeCustomizations", None).and_then(|v| v.as_object().cloned()).unwrap_or_default() }
     /// Effective `workbench.experimental.modernUI`.
     #[must_use] pub fn workbench_modern_ui(&self) -> bool { self.bool_or("workbench.experimental.modernUI", None, true) }
+    /// Effective `workbench.experimental.modernUIEditorTabStyle` (`"connected"` | `"pill"`).
+    #[must_use] pub fn workbench_modern_ui_tab_style(&self) -> String { self.string_or("workbench.experimental.modernUIEditorTabStyle", None, "connected") }
+    /// Effective `workbench.experimental.modernUIUppercaseViewHeaders`.
+    #[must_use] pub fn workbench_modern_ui_uppercase_view_headers(&self) -> bool { self.bool_or("workbench.experimental.modernUIUppercaseViewHeaders", None, false) }
+    /// Effective `workbench.editor.tabActionReserveSpace`.
+    #[must_use] pub fn workbench_tab_action_reserve_space(&self) -> bool { self.bool_or("workbench.editor.tabActionReserveSpace", None, false) }
+    /// Effective `workbench.activityBar.compact`.
+    #[must_use] pub fn workbench_activity_bar_compact(&self) -> bool { self.bool_or("workbench.activityBar.compact", None, false) }
     /// Effective `window.commandCenter`.
     #[must_use] pub fn window_command_center(&self) -> bool { self.bool_or("window.commandCenter", None, true) }
     /// Effective `window.density.layout`.

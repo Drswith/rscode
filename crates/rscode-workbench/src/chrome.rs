@@ -12,9 +12,20 @@ use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transpare
 
 impl WorkbenchApp {
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.title_bar_bg);
+        let metrics = self.shell_metrics;
+        let hard_borders = metrics.has_hard_chrome_borders();
+        let bg = if metrics.is_floating_cards() {
+            to_cpui_color(self.colors.shell_bg)
+        } else {
+            to_cpui_color(self.colors.title_bar_bg)
+        };
         let fg = to_cpui_color(self.colors.title_bar_fg);
         let border = to_cpui_color(self.colors.title_bar_border);
+        let capsule_border = if metrics.is_modern() {
+            to_cpui_color(self.colors.card_border)
+        } else {
+            border
+        };
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let capsule_bg = to_cpui_color(self.colors.editor_bg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
@@ -29,7 +40,7 @@ impl WorkbenchApp {
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(31)
+                        .h(if hard_borders { 31 } else { 32 })
                         .pl(left_pad)
                         .pr(right_pad)
                         .items_center()
@@ -64,8 +75,8 @@ impl WorkbenchApp {
                                 .items_center()
                                 .justify_center()
                                 .bg(capsule_bg)
-                                .border(1, border)
-                                .rounded(5),
+                                .border(1, capsule_border)
+                                .rounded(if metrics.is_modern() { 6 } else { 5 }),
                         )
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
@@ -159,13 +170,21 @@ impl WorkbenchApp {
                     });
                 });
 
-                ui.container(Style::row().w_fill().h(1).bg(border))
-                    .children(|_| {});
+                if hard_borders {
+                    ui.container(Style::row().w_fill().h(1).bg(border))
+                        .children(|_| {});
+                }
             });
     }
 
     pub(crate) fn render_status_bar(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.status_bar_bg);
+        let metrics = self.shell_metrics;
+        let hard_borders = metrics.has_hard_chrome_borders();
+        let bg = if metrics.is_floating_cards() {
+            to_cpui_color(self.colors.shell_bg)
+        } else {
+            to_cpui_color(self.colors.status_bar_bg)
+        };
         let fg = to_cpui_color(self.colors.status_bar_fg);
         let border = to_cpui_color(self.colors.status_bar_border);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
@@ -193,12 +212,14 @@ impl WorkbenchApp {
         let (_, status_resp) = ui
             .container(Style::column().w_fill().h(22).bg(bg))
             .children_with_response(|ui| {
-                ui.container(Style::row().w_fill().h(1).bg(border))
-                    .children(|_| {});
+                if hard_borders {
+                    ui.container(Style::row().w_fill().h(1).bg(border))
+                        .children(|_| {});
+                }
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(21)
+                        .h(if hard_borders { 21 } else { 22 })
                         .px(10)
                         .items_center()
                         .justify_between(),
@@ -388,20 +409,36 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.activity_bar_bg);
+        let metrics = self.shell_metrics;
+        let is_modern = metrics.is_modern();
+        let is_compact = is_modern && metrics.activity_bar_compact;
+        let bar_w = metrics.activity_bar_width();
+        let inner_w = if is_modern { bar_w } else { 47.0 };
+        let item_h = if is_compact { 36.0 } else { 48.0 };
+        let icon_size = if is_compact { 18.0 } else { 24.0 };
+        let chip_size = if is_compact { 28.0 } else { 36.0 };
+        let gear_h = if is_compact { 34.0 } else { 44.0 };
+        let gear_icon_size = if is_compact { 18.0 } else { 22.0 };
+
+        let bg = if metrics.is_floating_cards() {
+            to_cpui_color(self.colors.shell_bg)
+        } else {
+            to_cpui_color(self.colors.activity_bar_bg)
+        };
         let active_fg = to_cpui_color(self.colors.activity_bar_fg);
         let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);
+        let active_chip_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
         let border = to_cpui_color(self.colors.side_bar_border);
         let when_ctx = self.when_context();
         let mut gear_action = crate::menus::ManageGearAction::None;
 
         let (_, ab_resp) = ui
-            .container(Style::row().w(48).h_fill().bg(bg))
+            .container(Style::row().w(bar_w).h_fill().bg(bg))
             .children_with_response(|ui| {
                 ui.container(
                     Style::column()
-                        .w(47)
+                        .w(inner_w)
                         .h_fill()
                         .py(4)
                         .justify_between()
@@ -417,40 +454,75 @@ impl WorkbenchApp {
                             (ActivityView::Extensions, "extensions", "X", "Extensions", CommandId::VIEW_EXTENSIONS),
                         ] {
                             let is_active = self.side_bar_visible && self.activity_view == view;
-                            let (_, resp) = ui
-                                .container(Style::row().w(47).h(48).items_center())
-                                .children_with_response(|ui| {
-                                    ui.container(Style::row().w(2).h(48).bg(if is_active {
-                                        active_border
-                                    } else {
-                                        transparent()
-                                    }))
-                                    .children(|_| {});
-                                    ui.container(Style::row().w(45).h(48).center()).children(|ui| {
-                                        let icons = if self.is_dark_theme {
-                                            &self.icon_theme_dark
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            let icon_color = if is_active { active_fg } else { inactive_fg };
+                            let (_, resp) = if is_modern {
+                                ui.container(Style::row().w(inner_w).h(item_h).center())
+                                    .children_with_response(|ui| {
+                                        let chip_bg = if is_active {
+                                            active_chip_bg
                                         } else {
-                                            &self.icon_theme_light
+                                            transparent()
                                         };
-                                        let icon_color = if is_active { active_fg } else { inactive_fg };
-                                        if view == ActivityView::SourceControl
-                                            && let Some(badge) = self.scm_view.uncommitted_badge_str()
-                                        {
-                                            ui.stack().size(32, 32).children(|ui| {
-                                                ui.container(Style::row().size(32, 32).center()).children(|ui| {
-                                                    render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
-                                                });
-                                                ui.container(Style::row().size(32, 32).items_end().justify_end()).children(|ui| {
-                                                    ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(active_border).center()).children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                        ui.container(
+                                            Style::row()
+                                                .size(chip_size, chip_size)
+                                                .rounded(if is_compact { 5 } else { 6 })
+                                                .bg(chip_bg)
+                                                .center(),
+                                        )
+                                        .children(|ui| {
+                                            if view == ActivityView::SourceControl
+                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                            {
+                                                ui.stack().size(chip_size, chip_size).children(|ui| {
+                                                    ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
+                                                        render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, icon_size, icon_color);
+                                                    });
+                                                    ui.container(Style::row().size(chip_size, chip_size).items_end().justify_end()).children(|ui| {
+                                                        ui.container(Style::row().min_w(14).h(14).px(3).rounded(7).bg(active_border).center()).children(|ui| {
+                                                            ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                                        });
                                                     });
                                                 });
-                                            });
+                                            } else {
+                                                render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, icon_size, icon_color);
+                                            }
+                                        });
+                                    })
+                            } else {
+                                ui.container(Style::row().w(47).h(48).items_center())
+                                    .children_with_response(|ui| {
+                                        ui.container(Style::row().w(2).h(48).bg(if is_active {
+                                            active_border
                                         } else {
-                                            render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
-                                        }
-                                    });
-                                });
+                                            transparent()
+                                        }))
+                                        .children(|_| {});
+                                        ui.container(Style::row().w(45).h(48).center()).children(|ui| {
+                                            if view == ActivityView::SourceControl
+                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                            {
+                                                ui.stack().size(32, 32).children(|ui| {
+                                                    ui.container(Style::row().size(32, 32).center()).children(|ui| {
+                                                        render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                                    });
+                                                    ui.container(Style::row().size(32, 32).items_end().justify_end()).children(|ui| {
+                                                        ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(active_border).center()).children(|ui| {
+                                                            ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                                        });
+                                                    });
+                                                });
+                                            } else {
+                                                render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                            }
+                                        });
+                                    })
+                            };
                             workbench_tooltip(ui, &resp, tip, Some(cmd), Side::Right, &self.keymap, when_ctx);
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -475,14 +547,14 @@ impl WorkbenchApp {
                     });
 
                     let (_, gear_resp) = ui
-                        .container(Style::row().w(47).h(44).center())
+                        .container(Style::row().w(inner_w).h(gear_h).center())
                         .children_with_response(|ui| {
                             let icons = if self.is_dark_theme {
                                 &self.icon_theme_dark
                             } else {
                                 &self.icon_theme_light
                             };
-                            render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", 22.0, inactive_fg);
+                            render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, inactive_fg);
                         });
                     if gear_resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -491,7 +563,9 @@ impl WorkbenchApp {
                     gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
                 });
 
-                ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                if !is_modern {
+                    ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                }
             });
 
         let chrome_action = render_chrome_visibility_menu(

@@ -97,3 +97,7 @@ Third-Party Attributions & Clean-Room Reference Baselines
 
 12. Milestone M11 Lossless JSONC CST Settings Dependencies (Permissive)
    - `jsonc-parser` (https://github.com/dprint/jsonc-parser, v0.34.2, `cst` feature, pure safe Rust) — MIT License.
+
+13. Milestone M12 Built-in 2026 Color Themes (`Code - OSS` / `microsoft/vscode` 1.151.1)
+   - `crates/rscode-theme/assets/themes/2026-dark.json` and `crates/rscode-theme/assets/themes/2026-light.json`
+     (`Code - OSS` 1.151.1, Copyright (c) 2015 - present Microsoft Corporation) — MIT License.

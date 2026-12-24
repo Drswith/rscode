@@ -371,6 +371,11 @@ fn m3_snapshot_terminal_and_global_search() {
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::new(Vec::new());
     app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+        None,
+    )
+    .unwrap();
 
     // Open Search sidebar populated with grouped matches.
     app.execute_command(CommandId::REPLACE_IN_FILES);

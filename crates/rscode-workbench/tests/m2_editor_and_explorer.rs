@@ -290,6 +290,11 @@ fn m2_snapshot_editor_multicursor_and_find() {
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::new(Vec::new());
     app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+        None,
+    )
+    .unwrap();
     let sample = r#"//! Pure-CPU Tree-sitter editor with multi-cursor & Find/Replace
 pub struct EditorState {
     pub cursor_count: usize,

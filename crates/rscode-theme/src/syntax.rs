@@ -234,9 +234,9 @@ impl SyntaxCapture {
             Self::Keyword => &["keyword"],
             Self::KeywordControl => &["keyword.control"],
             Self::Operator => &["operator"],
-            Self::String => &["string", "stringLiteral"],
+            Self::String => &["string"],
             Self::Regex => &["regexp"],
-            Self::Number => &["number", "numberLiteral"],
+            Self::Number => &["number"],
             Self::Constant => &["variable.readonly", "variable.constant"],
             Self::Function => &["function"],
             Self::Method => &["method"],
@@ -273,7 +273,7 @@ pub(crate) enum RawScope {
 }
 
 impl RawScope {
-    fn for_each_selector(&self, mut f: impl FnMut(&str)) {
+    pub(crate) fn for_each_selector(&self, mut f: impl FnMut(&str)) {
         match self {
             Self::One(s) => {
                 for part in s.split(',') {
@@ -319,7 +319,7 @@ pub(crate) enum RawSemanticTokenStyle {
     },
 }
 
-fn parse_font_style(font_style: &str) -> (bool, bool, bool) {
+pub(crate) fn parse_font_style(font_style: &str) -> (bool, bool, bool) {
     let mut bold = false;
     let mut italic = false;
     let mut underline = false;
@@ -334,7 +334,7 @@ fn parse_font_style(font_style: &str) -> (bool, bool, bool) {
     (bold, italic, underline)
 }
 
-fn apply_textmate_settings(style: &mut HighlightStyle, settings: &RawTokenSettings) {
+pub(crate) fn apply_textmate_settings(style: &mut HighlightStyle, settings: &RawTokenSettings) {
     if let Some(fg_str) = &settings.foreground
         && let Some(color) = Rgba8::parse_vscode_hex(fg_str)
     {

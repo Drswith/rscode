@@ -158,22 +158,61 @@ impl WorkbenchApp {
             self.settings.lsp_servers = overrides;
         }
 
-        // Hot-rewire `workbench.colorTheme` when explicitly set in User or Workspace layer.
-        if resolved.is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
+        // Hot-rewire `workbench.colorTheme`, `workbench.colorCustomizations`,
+        // and `editor.tokenColorCustomizations`.
+        let prev_had_theme_override = self
+            .resolved_settings
+            .is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
+            || self.resolved_settings.is_modified_in(
+                rscode_workspace::SettingsLayer::Workspace,
+                "workbench.colorTheme",
+            );
+        let next_has_theme_override = resolved
+            .is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
             || resolved.is_modified_in(
                 rscode_workspace::SettingsLayer::Workspace,
                 "workbench.colorTheme",
-            )
-        {
-            let theme_id = resolved.workbench_color_theme();
-            if self.theme_registry.get(&theme_id).is_some()
-                && self.committed_theme_id != theme_id
+            );
+        let next_base_theme_id = if next_has_theme_override || prev_had_theme_override {
+            resolved.workbench_color_theme()
+        } else {
+            self.active_theme_id.clone()
+        };
+        let color_cust_map = resolved.workbench_color_customizations();
+        let token_cust_map = resolved.editor_token_color_customizations();
+        let has_color_cust = !color_cust_map.is_empty();
+        let has_token_cust = !token_cust_map.is_empty();
+        let color_cust_val = has_color_cust.then_some(serde_json::Value::Object(color_cust_map));
+        let token_cust_val = has_token_cust.then_some(serde_json::Value::Object(token_cust_map));
+        if let Some(base_pkg) = self.theme_registry.get(&next_base_theme_id).cloned() {
+            let next_pkg = base_pkg.with_customizations(
+                color_cust_val.as_ref(),
+                token_cust_val.as_ref(),
+            );
+            if self.committed_theme_id != next_pkg.id
+                && (next_has_theme_override || prev_had_theme_override)
             {
-                self.committed_theme_id = theme_id.clone();
-                self.settings.color_theme = theme_id.clone();
-                let _ = self.preview_theme(&theme_id);
+                self.committed_theme_id = next_pkg.id.clone();
+                self.settings.color_theme = next_pkg.id.clone();
+            }
+            let theme_changed = self.active_theme_id != next_pkg.id
+                || self.is_dark_theme != next_pkg.is_dark
+                || self.colors != next_pkg.colors
+                || self.active_theme.syntax_table != next_pkg.syntax_table;
+            if theme_changed {
+                self.active_theme_id = next_pkg.id.clone();
+                self.colors = next_pkg.colors.clone();
+                self.is_dark_theme = next_pkg.is_dark;
+                self.active_theme = next_pkg;
+                self.theme_dirty = true;
+                let term_palette = rscode_terminal::TerminalPalette::from_workbench_colors(&self.colors);
+                for sess in &mut self.terminals {
+                    sess.set_palette(term_palette);
+                }
             }
         }
+
+        self.shell_metrics = crate::shell_metrics::ShellMetrics::from_resolved(&resolved);
 
         let use_ignore_files = match resolved.get_typed_value("search.useIgnoreFiles", None) {
             Some(TypedSettingValue::Bool(b)) => b,
@@ -337,10 +376,21 @@ impl WorkbenchApp {
 
     /// Live-previews a theme by ID across all 6 workbench zones without writing to disk.
     pub fn preview_theme(&mut self, theme_id: &str) -> bool {
-        let Some(pkg) = self.theme_registry.get(theme_id).cloned() else {
+        let Some(base_pkg) = self.theme_registry.get(theme_id).cloned() else {
             return false;
         };
-        if self.active_theme_id != pkg.id || self.is_dark_theme != pkg.is_dark {
+        let color_cust_map = self.resolved_settings.workbench_color_customizations();
+        let token_cust_map = self.resolved_settings.editor_token_color_customizations();
+        let color_cust_val = (!color_cust_map.is_empty())
+            .then_some(serde_json::Value::Object(color_cust_map));
+        let token_cust_val = (!token_cust_map.is_empty())
+            .then_some(serde_json::Value::Object(token_cust_map));
+        let pkg = base_pkg.with_customizations(color_cust_val.as_ref(), token_cust_val.as_ref());
+        if self.active_theme_id != pkg.id
+            || self.is_dark_theme != pkg.is_dark
+            || self.colors != pkg.colors
+            || self.active_theme.syntax_table != pkg.syntax_table
+        {
             self.active_theme_id = pkg.id.clone();
             self.colors = pkg.colors.clone();
             self.is_dark_theme = pkg.is_dark;
