@@ -6639,7 +6639,6 @@ impl App for WorkbenchApp {
         } else {
             self.poll_shortcuts_while_quick_input_open(ui);
         }
-        self.in_ui_frame = false;
 
         let editor_bg = to_cpui_color(self.colors.editor_bg);
         let top_h = if self.zen_mode { 0.0 } else { 32.0 };
@@ -6741,6 +6740,7 @@ impl App for WorkbenchApp {
         // Sync cursor blink focus state after input handling (zero-lock fast path when unchanged).
         self.cursor_blink
             .sync_focus(self.editor_focused, self.terminal_focused);
+        self.in_ui_frame = false;
     }
 
     fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {

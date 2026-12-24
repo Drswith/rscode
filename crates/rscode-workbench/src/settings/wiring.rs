@@ -136,7 +136,9 @@ impl WorkbenchApp {
             Some(PathBuf::from(git_path.trim()))
         };
         self.git_program = next_git_program.clone();
-        if let Some(worker) = &self.git_scm_worker {
+        if !self.git_enabled {
+            self.git_scm_worker = None;
+        } else if let Some(worker) = &self.git_scm_worker {
             worker.set_autorefresh(self.git_autorefresh);
             worker.set_git_program(next_git_program);
         }
@@ -361,14 +363,23 @@ impl WorkbenchApp {
         self.committed_theme_id = theme_id.to_owned();
         self.settings.color_theme = self.committed_theme_id.clone();
         if self.settings_path.is_some() {
-            match self.mutate_setting_in_scope(
-                crate::settings_editor::SettingsScopeTab::User,
-                None,
-                "workbench.colorTheme",
-                Some(serde_json::Value::String(self.committed_theme_id.clone())),
-            ) {
-                Ok(()) => self.last_settings_error = None,
-                Err(err) => self.last_settings_error = Some(err),
+            if self.in_ui_frame {
+                self.enqueue_setting_mutation(
+                    crate::settings_editor::SettingsScopeTab::User,
+                    None,
+                    "workbench.colorTheme".to_owned(),
+                    Some(serde_json::Value::String(self.committed_theme_id.clone())),
+                );
+            } else {
+                match self.mutate_setting_in_scope(
+                    crate::settings_editor::SettingsScopeTab::User,
+                    None,
+                    "workbench.colorTheme",
+                    Some(serde_json::Value::String(self.committed_theme_id.clone())),
+                ) {
+                    Ok(()) => self.last_settings_error = None,
+                    Err(err) => self.last_settings_error = Some(err),
+                }
             }
         }
         true

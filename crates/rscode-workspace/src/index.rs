@@ -384,11 +384,10 @@ impl WorkspaceIndex {
                 }
                 if abs.exists() {
                     let is_dir = abs.is_dir();
-                    if self
-                        .exclude_set
-                        .as_ref()
-                        .is_some_and(|s| crate::search::path_is_excluded(&rel, s))
-                    {
+                    if self.exclude_set.as_ref().is_some_and(|s| {
+                        crate::search::path_is_excluded(&rel, s)
+                            || (is_dir && crate::search::path_is_excluded(&rel.join("_"), s))
+                    }) {
                         continue;
                     }
                     if self.use_ignore_files
@@ -400,14 +399,22 @@ impl WorkspaceIndex {
                         continue;
                     }
                     if is_dir {
-                        // Scan subtree respecting `.gitignore` so newly added nested files show up.
-                        let (sub_dirs, sub_files) = walk_workspace(&abs);
+                        // Scan subtree respecting active ignore & exclude filters.
+                        let (sub_dirs, sub_files) =
+                            walk_workspace_filtered(&abs, None, self.use_ignore_files);
                         if !self.path_to_node.contains_key(&rel) {
                             self.insert_dir_entry(&rel);
                             tree_dirty = true;
                         }
                         for d in sub_dirs {
                             let full_rel = rel.join(d);
+                            if self
+                                .exclude_set
+                                .as_ref()
+                                .is_some_and(|s| crate::search::path_is_excluded(&full_rel, s))
+                            {
+                                continue;
+                            }
                             if !self.path_to_node.contains_key(&full_rel) {
                                 self.insert_dir_entry(&full_rel);
                                 tree_dirty = true;
@@ -415,6 +422,13 @@ impl WorkspaceIndex {
                         }
                         for f in sub_files {
                             let full_rel = rel.join(f);
+                            if self
+                                .exclude_set
+                                .as_ref()
+                                .is_some_and(|s| crate::search::path_is_excluded(&full_rel, s))
+                            {
+                                continue;
+                            }
                             if !self.path_to_node.contains_key(&full_rel) {
                                 self.insert_file_entry(&full_rel);
                                 tree_dirty = true;

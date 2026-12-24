@@ -357,10 +357,15 @@ impl WorkbenchApp {
 
     pub(super) fn open_buffer_text_for_path(&self, target: &Path) -> Option<String> {
         for (&id, entry) in &self.buffers {
-            if let Some(abs) = self.buffer_abs_path(id)
-                && paths_match(&abs, target)
-            {
-                return Some(entry.buffer.rope().to_string());
+            if let Some(abs) = self.buffer_abs_path(id) {
+                let matched = if self.in_ui_frame {
+                    abs == target
+                } else {
+                    paths_match(&abs, target)
+                };
+                if matched {
+                    return Some(entry.buffer.rope().to_string());
+                }
             }
         }
         None
