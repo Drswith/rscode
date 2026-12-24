@@ -7,9 +7,13 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use thiserror::Error;
 
+use crate::overlay::{canonical_builtin_id, normalize_theme_key};
 use crate::syntax::{RawSemanticTokenStyle, RawTokenColorRule, compile_syntax_table};
+use crate::tokens::{ModernUiInputs, apply_color_key, derive_modern_ui_tokens};
 use crate::{Rgba8, ThemePackage, WorkbenchColors, strip_jsonc};
 
+const DARK_2026_JSON: &str = include_str!("../assets/themes/2026-dark.json");
+const LIGHT_2026_JSON: &str = include_str!("../assets/themes/2026-light.json");
 const DARK_MODERN_JSON: &str = include_str!("../assets/themes/dark_modern.json");
 const DARK_PLUS_JSON: &str = include_str!("../assets/themes/dark_plus.json");
 const DARK_VS_JSON: &str = include_str!("../assets/themes/dark_vs.json");
@@ -130,26 +134,11 @@ impl ThemeLoader {
             let canonical_parent = fs::canonicalize(&candidate).unwrap_or(candidate);
             Self::merge_from_path(&canonical_parent, visited)?
         } else {
-            MergedTheme {
-                label: None,
-                theme_type: None,
-                colors: HashMap::new(),
-                token_colors: Vec::new(),
-                semantic_token_colors: HashMap::new(),
-            }
+            empty_merged_theme()
         };
 
         visited.remove(path);
-
-        if raw.name.is_some() {
-            merged.label = raw.name;
-        }
-        if raw.theme_type.is_some() {
-            merged.theme_type = raw.theme_type;
-        }
-        merged.colors.extend(raw.colors);
-        merged.token_colors.extend(raw.token_colors);
-        merged.semantic_token_colors.extend(raw.semantic_token_colors);
+        apply_raw_layer(&mut merged, raw);
         Ok(merged)
     }
 
@@ -175,26 +164,11 @@ impl ThemeLoader {
             let (parent_key, parent_jsonc) = resolve(include)?;
             Self::merge_recursive(&parent_key, &parent_jsonc, visited, Some(resolve))?
         } else {
-            MergedTheme {
-                label: None,
-                theme_type: None,
-                colors: HashMap::new(),
-                token_colors: Vec::new(),
-                semantic_token_colors: HashMap::new(),
-            }
+            empty_merged_theme()
         };
 
         visited.remove(key);
-
-        if raw.name.is_some() {
-            merged.label = raw.name;
-        }
-        if raw.theme_type.is_some() {
-            merged.theme_type = raw.theme_type;
-        }
-        merged.colors.extend(raw.colors);
-        merged.token_colors.extend(raw.token_colors);
-        merged.semantic_token_colors.extend(raw.semantic_token_colors);
+        apply_raw_layer(&mut merged, raw);
         Ok(merged)
     }
 
@@ -224,144 +198,71 @@ impl ThemeLoader {
                 .and_then(|v| Rgba8::parse_vscode_hex(v))
         };
 
-        // Base foreground / border fallbacks
         let base_fg = get_color("foreground");
         let base_border = get_color("contrastBorder").or_else(|| get_color("sideBar.border"));
 
-        if let Some(c) = get_color("titleBar.activeBackground") {
-            colors.title_bar_bg = c;
+        let mut modern = ModernUiInputs {
+            is_dark,
+            base_fg,
+            ..ModernUiInputs::default()
+        };
+
+        // Apply all explicit keys declared in the merged theme.
+        for (key, raw_val) in &merged.colors {
+            if let Some(val) = Rgba8::parse_vscode_hex(raw_val) {
+                apply_color_key(&mut colors, &mut modern, key, val);
+            }
         }
-        if let Some(c) = get_color("titleBar.activeForeground").or(base_fg) {
+
+        // Apply VS Code fallback chains for unset primary tokens.
+        if !merged.colors.contains_key("titleBar.activeForeground")
+            && let Some(c) = base_fg
+        {
             colors.title_bar_fg = c;
         }
-        if let Some(c) = get_color("titleBar.border").or(base_border) {
+        if !merged.colors.contains_key("titleBar.border")
+            && let Some(c) = base_border
+        {
             colors.title_bar_border = c;
         }
-
-        if let Some(c) = get_color("activityBar.background") {
-            colors.activity_bar_bg = c;
-        }
-        if let Some(c) = get_color("activityBar.foreground") {
-            colors.activity_bar_fg = c;
-        }
-        if let Some(c) = get_color("activityBar.inactiveForeground") {
-            colors.activity_bar_inactive_fg = c;
-        }
-        if let Some(c) = get_color("activityBar.activeBorder") {
-            colors.activity_bar_active_border = c;
-        }
-
-        if let Some(c) = get_color("sideBar.background") {
-            colors.side_bar_bg = c;
-        }
-        if let Some(c) = get_color("sideBar.foreground").or(base_fg) {
+        if !merged.colors.contains_key("sideBar.foreground")
+            && let Some(c) = base_fg
+        {
             colors.side_bar_fg = c;
         }
-        if let Some(c) = get_color("sideBar.border").or(base_border) {
+        if !merged.colors.contains_key("sideBar.border")
+            && let Some(c) = base_border
+        {
             colors.side_bar_border = c;
         }
-
-        if let Some(c) = get_color("list.activeSelectionBackground") {
-            colors.list_active_selection_bg = c;
-        }
-        if let Some(c) = get_color("list.hoverBackground") {
-            colors.list_hover_bg = c;
-        }
-
-        if let Some(c) = get_color("editorGroupHeader.tabsBackground") {
-            colors.tab_bar_bg = c;
-        }
-        if let Some(c) = get_color("tab.activeBackground") {
-            colors.tab_active_bg = c;
-        }
-        if let Some(c) = get_color("tab.activeForeground") {
-            colors.tab_active_fg = c;
-        }
-        if let Some(c) = get_color("tab.activeBorderTop") {
-            colors.tab_active_border_top = c;
-        }
-        if let Some(c) = get_color("tab.inactiveBackground") {
-            colors.tab_inactive_bg = c;
-        }
-        if let Some(c) = get_color("tab.inactiveForeground") {
-            colors.tab_inactive_fg = c;
-        }
-        if let Some(c) = get_color("tab.border").or(base_border) {
+        if !merged.colors.contains_key("tab.border")
+            && let Some(c) = base_border
+        {
             colors.tab_border = c;
         }
-
-        if let Some(c) = get_color("editor.background") {
-            colors.editor_bg = c;
-        }
-        if let Some(c) = get_color("editor.foreground").or(base_fg) {
+        if !merged.colors.contains_key("editor.foreground")
+            && let Some(c) = base_fg
+        {
             colors.editor_fg = c;
         }
-        if let Some(c) = get_color("editorLineNumber.foreground") {
-            colors.editor_line_number_fg = c;
-        }
-        if let Some(c) = get_color("editorLineNumber.activeForeground") {
-            colors.editor_line_number_active_fg = c;
-        }
-        if let Some(c) = get_color("editor.lineHighlightBackground") {
-            colors.editor_line_highlight_bg = c;
-        }
-        if let Some(c) = get_color("editor.selectionBackground") {
-            colors.editor_selection_bg = c;
-        }
-        if let Some(c) = get_color("editorCursor.foreground") {
-            colors.editor_cursor_fg = c;
-        }
-        if let Some(c) = get_color("editorError.foreground") {
-            colors.editor_error_fg = c;
-        }
-        if let Some(c) = get_color("editorWarning.foreground") {
-            colors.editor_warning_fg = c;
-        }
-        if let Some(c) = get_color("diffEditor.insertedLineBackground") {
-            colors.diff_inserted_line_bg = c;
-        }
-        if let Some(c) = get_color("diffEditor.removedLineBackground") {
-            colors.diff_removed_line_bg = c;
-        }
-        if let Some(c) = get_color("diffEditor.insertedTextBackground") {
-            colors.diff_inserted_char_bg = c;
-        }
-        if let Some(c) = get_color("diffEditor.removedTextBackground") {
-            colors.diff_removed_char_bg = c;
-        }
-
-        if let Some(c) = get_color("panel.background") {
-            colors.panel_bg = c;
-        }
-        if let Some(c) = get_color("panel.border").or(base_border) {
+        if !merged.colors.contains_key("panel.border")
+            && let Some(c) = base_border
+        {
             colors.panel_border = c;
         }
-        if let Some(c) = get_color("panelTitle.activeBorder") {
-            colors.panel_title_active_border = c;
-        }
-        if let Some(c) = get_color("panelTitle.activeForeground") {
-            colors.panel_title_active_fg = c;
-        }
-        if let Some(c) = get_color("panelTitle.inactiveForeground") {
-            colors.panel_title_inactive_fg = c;
-        }
-
-        if let Some(c) = get_color("statusBar.background") {
-            colors.status_bar_bg = c;
-        }
-        if let Some(c) = get_color("statusBar.foreground") {
-            colors.status_bar_fg = c;
-        }
-        if let Some(c) = get_color("statusBar.border").or(base_border) {
+        if !merged.colors.contains_key("statusBar.border")
+            && let Some(c) = base_border
+        {
             colors.status_bar_border = c;
         }
-
-        if let Some(c) =
-            get_color("quickInput.background").or_else(|| get_color("editorWidget.background"))
+        if !merged.colors.contains_key("quickInput.background")
+            && let Some(c) = get_color("editorWidget.background")
         {
             colors.quick_input_bg = c;
         }
-        if let Some(c) = get_color("quickInput.foreground").or(base_fg) {
+        if !merged.colors.contains_key("quickInput.foreground")
+            && let Some(c) = base_fg
+        {
             colors.quick_input_fg = c;
         }
         colors.quick_input_list_focus_bg = get_color("quickInputList.focusBackground")
@@ -376,55 +277,20 @@ impl ThemeLoader {
         colors.quick_input_list_focus_fg = get_color("quickInputList.focusForeground")
             .or_else(|| get_color("list.activeSelectionForeground"))
             .unwrap_or(Rgba8::rgb(0xFFFFFF));
-
-        if let Some(c) = get_color("input.background") {
-            colors.input_bg = c;
-        }
-        if let Some(c) = get_color("input.foreground").or(base_fg) {
+        if !merged.colors.contains_key("input.foreground")
+            && let Some(c) = base_fg
+        {
             colors.input_fg = c;
         }
-        if let Some(c) = get_color("input.border") {
-            colors.input_border = c;
-        }
-        if let Some(c) = get_color("input.placeholderForeground") {
-            colors.input_placeholder_fg = c;
-        }
-        if let Some(c) = get_color("focusBorder") {
-            colors.focus_border = c;
-        }
-        if let Some(c) = get_color("badge.background") {
-            colors.badge_bg = c;
-        }
-        if let Some(c) = get_color("badge.foreground") {
-            colors.badge_fg = c;
-        }
 
-        const ANSI_KEYS: [&str; 16] = [
-            "terminal.ansiBlack",
-            "terminal.ansiRed",
-            "terminal.ansiGreen",
-            "terminal.ansiYellow",
-            "terminal.ansiBlue",
-            "terminal.ansiMagenta",
-            "terminal.ansiCyan",
-            "terminal.ansiWhite",
-            "terminal.ansiBrightBlack",
-            "terminal.ansiBrightRed",
-            "terminal.ansiBrightGreen",
-            "terminal.ansiBrightYellow",
-            "terminal.ansiBrightBlue",
-            "terminal.ansiBrightMagenta",
-            "terminal.ansiBrightCyan",
-            "terminal.ansiBrightWhite",
-        ];
-        for (slot, key) in colors.terminal_ansi.iter_mut().zip(ANSI_KEYS) {
-            if let Some(c) = get_color(key) {
-                *slot = c;
-            }
-        }
+        // Synthesize Modern UI tokens for themes that omit 2026 semantic keys.
+        derive_modern_ui_tokens(&mut colors, &modern);
 
-        let syntax_table =
-            compile_syntax_table(colors.editor_fg, &merged.token_colors, &merged.semantic_token_colors);
+        let syntax_table = compile_syntax_table(
+            colors.editor_fg,
+            &merged.token_colors,
+            &merged.semantic_token_colors,
+        );
         let label = merged.label.unwrap_or_else(|| id.clone());
 
         ThemePackage {
@@ -437,9 +303,35 @@ impl ThemeLoader {
     }
 }
 
+fn empty_merged_theme() -> MergedTheme {
+    MergedTheme {
+        label: None,
+        theme_type: None,
+        colors: HashMap::new(),
+        token_colors: Vec::new(),
+        semantic_token_colors: HashMap::new(),
+    }
+}
+
+fn apply_raw_layer(merged: &mut MergedTheme, raw: RawThemeFile) {
+    if raw.name.is_some() {
+        merged.label = raw.name;
+    }
+    if raw.theme_type.is_some() {
+        merged.theme_type = raw.theme_type;
+    }
+    merged.colors.extend(raw.colors);
+    merged.token_colors.extend(raw.token_colors);
+    merged
+        .semantic_token_colors
+        .extend(raw.semantic_token_colors);
+}
+
 fn builtin_resolver(include: &str) -> Result<(String, String), ThemeError> {
     let normalized = include.trim_start_matches("./");
     let content = match normalized {
+        "2026-dark.json" => DARK_2026_JSON,
+        "2026-light.json" => LIGHT_2026_JSON,
         "dark_modern.json" => DARK_MODERN_JSON,
         "dark_plus.json" => DARK_PLUS_JSON,
         "dark_vs.json" => DARK_VS_JSON,
@@ -452,6 +344,36 @@ fn builtin_resolver(include: &str) -> Result<(String, String), ThemeError> {
 }
 
 impl ThemePackage {
+    /// Loads the embedded VS Code `Dark 2026` theme (`2026-dark` -> `dark_modern` -> `dark_plus` -> `dark_vs`).
+    #[must_use]
+    pub fn dark_2026() -> Self {
+        let mut pkg = ThemeLoader::load_with_resolver(
+            "dark-2026",
+            "2026-dark.json",
+            DARK_2026_JSON,
+            &builtin_resolver,
+        )
+        .expect("embedded 2026-dark.json must always parse cleanly");
+        pkg.label = "Dark 2026".to_string();
+        pkg.is_dark = true;
+        pkg
+    }
+
+    /// Loads the embedded VS Code `Light 2026` theme (`2026-light` -> `light_modern` -> `light_plus` -> `light_vs`).
+    #[must_use]
+    pub fn light_2026() -> Self {
+        let mut pkg = ThemeLoader::load_with_resolver(
+            "light-2026",
+            "2026-light.json",
+            LIGHT_2026_JSON,
+            &builtin_resolver,
+        )
+        .expect("embedded 2026-light.json must always parse cleanly");
+        pkg.label = "Light 2026".to_string();
+        pkg.is_dark = false;
+        pkg
+    }
+
     /// Loads the embedded VS Code `Dark Modern` theme (3-level merge: `dark_modern` -> `dark_plus` -> `dark_vs`).
     #[must_use]
     pub fn dark_modern() -> Self {
@@ -478,6 +400,36 @@ impl ThemePackage {
         )
         .expect("embedded light_modern.json must always parse cleanly");
         pkg.label = "Light Modern".to_string();
+        pkg.is_dark = false;
+        pkg
+    }
+
+    /// Loads the embedded VS Code `Dark+` theme (`dark_plus` -> `dark_vs`).
+    #[must_use]
+    pub fn dark_plus() -> Self {
+        let mut pkg = ThemeLoader::load_with_resolver(
+            "dark-plus",
+            "dark_plus.json",
+            DARK_PLUS_JSON,
+            &builtin_resolver,
+        )
+        .expect("embedded dark_plus.json must always parse cleanly");
+        pkg.label = "Dark+".to_string();
+        pkg.is_dark = true;
+        pkg
+    }
+
+    /// Loads the embedded VS Code `Light+` theme (`light_plus` -> `light_vs`).
+    #[must_use]
+    pub fn light_plus() -> Self {
+        let mut pkg = ThemeLoader::load_with_resolver(
+            "light-plus",
+            "light_plus.json",
+            LIGHT_PLUS_JSON,
+            &builtin_resolver,
+        )
+        .expect("embedded light_plus.json must always parse cleanly");
+        pkg.label = "Light+".to_string();
         pkg.is_dark = false;
         pkg
     }
@@ -514,11 +466,19 @@ pub struct ThemeRegistry {
 }
 
 impl ThemeRegistry {
-    /// Creates a registry pre-populated with `Dark Modern` and `Light Modern`.
+    /// Creates a registry pre-populated with built-in VS Code themes:
+    /// `Dark Modern`, `Light Modern`, `Dark 2026`, `Light 2026`, `Dark+`, and `Light+`.
     #[must_use]
     pub fn with_builtins() -> Self {
         Self {
-            themes: vec![ThemePackage::dark_modern(), ThemePackage::light_modern()],
+            themes: vec![
+                ThemePackage::dark_modern(),
+                ThemePackage::light_modern(),
+                ThemePackage::dark_2026(),
+                ThemePackage::light_2026(),
+                ThemePackage::dark_plus(),
+                ThemePackage::light_plus(),
+            ],
         }
     }
 
@@ -571,10 +531,22 @@ impl ThemeRegistry {
         Some(self.themes.remove(pos))
     }
 
-    /// Looks up a registered theme by its identifier.
+    /// Looks up a registered theme by its identifier, display label, or built-in alias
+    /// (e.g. `"Dark 2026"`, `"2026 Dark"`, `"dark-2026"`, `"Light 2026"`, `"2026 Light"`).
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&ThemePackage> {
-        self.themes.iter().find(|t| t.id == id)
+        if let Some(exact) = self.themes.iter().find(|t| t.id == id) {
+            return Some(exact);
+        }
+        let normalized = normalize_theme_key(id);
+        if let Some(canon) = canonical_builtin_id(&normalized)
+            && let Some(found) = self.themes.iter().find(|t| t.id == canon)
+        {
+            return Some(found);
+        }
+        self.themes
+            .iter()
+            .find(|t| normalize_theme_key(&t.id) == normalized || normalize_theme_key(&t.label) == normalized)
     }
 
     /// Returns all registered themes in display order.
