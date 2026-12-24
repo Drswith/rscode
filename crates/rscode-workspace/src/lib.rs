@@ -3,11 +3,15 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod fuzzy;
+pub mod index;
 pub mod keymap;
 
 use std::path::PathBuf;
 
 pub use commands::{CommandDescriptor, CommandId, CommandRegistry};
+pub use fuzzy::QuickOpenCandidate;
+pub use index::{ProjectSearchQuery, SearchJobHandle, SearchMatch, WorkspaceIndex};
 pub use keymap::{
     ChordOutcome, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingRule, KeychordMachine,
     KeymapError, Platform, WhenContext, WhenExpr,

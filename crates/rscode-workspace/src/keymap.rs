@@ -457,6 +457,21 @@ impl KeychordMachine {
             ("mod+s", CommandId::SAVE, ""),
             ("mod+f", CommandId::FIND_IN_FILE, "editorTextFocus"),
             // Editor muscle-memory differentiators (strictly VS Code, never JetBrains!)
+            ("mod+z", CommandId::UNDO, "editorTextFocus"),
+            ("ctrl+y", CommandId::REDO, "editorTextFocus"),
+            ("mod+shift+z", CommandId::REDO, "editorTextFocus"),
+            ("mod+a", CommandId::SELECT_ALL, "editorTextFocus"),
+            ("mod+h", CommandId::REPLACE_IN_FILE, "editorTextFocus"),
+            (
+                "f3",
+                CommandId::FIND_NEXT,
+                "editorTextFocus || findWidgetVisible",
+            ),
+            (
+                "shift+f3",
+                CommandId::FIND_PREV,
+                "editorTextFocus || findWidgetVisible",
+            ),
             ("mod+d", CommandId::ADD_NEXT_FIND_MATCH, "editorTextFocus"),
             ("alt+up", CommandId::MOVE_LINES_UP, "editorTextFocus"),
             ("alt+down", CommandId::MOVE_LINES_DOWN, "editorTextFocus"),
@@ -478,6 +493,33 @@ impl KeychordMachine {
                 command,
                 when,
             });
+        }
+
+        // macOS-specific bindings that would collide with Ctrl+G (GOTO_LINE) on Windows/Linux.
+        if platform == Platform::MacOs {
+            let macos_extras: &[(&str, CommandId, &str)] = &[
+                ("mod+alt+f", CommandId::REPLACE_IN_FILE, "editorTextFocus"),
+                (
+                    "cmd+g",
+                    CommandId::FIND_NEXT,
+                    "editorTextFocus || findWidgetVisible",
+                ),
+                (
+                    "cmd+shift+g",
+                    CommandId::FIND_PREV,
+                    "editorTextFocus || findWidgetVisible",
+                ),
+            ];
+            for &(chord_str, command, when_str) in macos_extras {
+                let chord = KeyChord::parse_for_platform(chord_str, platform)
+                    .expect("built-in macOS VS Code chord must parse");
+                let when = WhenExpr::parse(when_str).expect("built-in when clause must parse");
+                machine.rules.push(KeybindingRule {
+                    chord,
+                    command,
+                    when,
+                });
+            }
         }
         machine
     }
@@ -768,5 +810,76 @@ mod tests {
             km.dispatch(cmd_shift_b, WhenContext::EDITOR_FOCUS),
             ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
         );
+    }
+
+    #[test]
+    fn verifies_m2_editing_find_and_explorer_commands() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for raw in [
+            "undo",
+            "redo",
+            "editor.action.startFindReplaceAction",
+            "editor.action.nextMatchFindAction",
+            "editor.action.previousMatchFindAction",
+            "editor.action.selectAll",
+            "explorer.newFile",
+            "explorer.newFolder",
+            "renameFile",
+            "moveFileToTrash",
+            "copyRelativeFilePath",
+        ] {
+            assert!(reg.resolve_id(raw).is_some(), "missing M2 command: {raw}");
+        }
+
+        let editor = WhenContext::EDITOR_FOCUS;
+        let find_open = WhenContext::FIND_WIDGET_OPEN;
+
+        // macOS
+        let mut mac = KeychordMachine::vscode_defaults(Platform::MacOs);
+        for (chord, expected, ctx) in [
+            ("cmd+z", CommandId::UNDO, editor),
+            ("cmd+shift+z", CommandId::REDO, editor),
+            ("ctrl+y", CommandId::REDO, editor),
+            ("cmd+a", CommandId::SELECT_ALL, editor),
+            ("cmd+h", CommandId::REPLACE_IN_FILE, editor),
+            ("cmd+alt+f", CommandId::REPLACE_IN_FILE, editor),
+            ("f3", CommandId::FIND_NEXT, editor),
+            ("f3", CommandId::FIND_NEXT, find_open),
+            ("cmd+g", CommandId::FIND_NEXT, editor),
+            ("cmd+g", CommandId::FIND_NEXT, find_open),
+            ("shift+f3", CommandId::FIND_PREV, editor),
+            ("cmd+shift+g", CommandId::FIND_PREV, find_open),
+            // Ctrl+G remains GOTO_LINE on macOS too!
+            ("ctrl+g", CommandId::GOTO_LINE, editor),
+        ] {
+            let stroke = KeyStroke::parse_for_platform(chord, Platform::MacOs).unwrap();
+            assert_eq!(mac.dispatch(stroke, ctx), ChordOutcome::Matched(expected), "macOS {chord}");
+        }
+        // Without editor or find widget focus, FIND_NEXT must not trigger.
+        let f3 = KeyStroke::parse_for_platform("f3", Platform::MacOs).unwrap();
+        assert_eq!(mac.dispatch(f3, WhenContext::TERMINAL_FOCUS), ChordOutcome::Unmatched);
+
+        // Windows / Linux
+        let mut win = KeychordMachine::vscode_defaults(Platform::WindowsLinux);
+        for (chord, expected, ctx) in [
+            ("ctrl+z", CommandId::UNDO, editor),
+            ("ctrl+shift+z", CommandId::REDO, editor),
+            ("ctrl+y", CommandId::REDO, editor),
+            ("ctrl+a", CommandId::SELECT_ALL, editor),
+            ("ctrl+h", CommandId::REPLACE_IN_FILE, editor),
+            ("f3", CommandId::FIND_NEXT, editor),
+            ("f3", CommandId::FIND_NEXT, find_open),
+            ("shift+f3", CommandId::FIND_PREV, editor),
+            ("shift+f3", CommandId::FIND_PREV, find_open),
+            // Crucial: Ctrl+G MUST stay GOTO_LINE on Windows/Linux (no collision with FIND_NEXT!).
+            ("ctrl+g", CommandId::GOTO_LINE, editor),
+        ] {
+            let stroke = KeyStroke::parse_for_platform(chord, Platform::WindowsLinux).unwrap();
+            assert_eq!(
+                win.dispatch(stroke, ctx),
+                ChordOutcome::Matched(expected),
+                "Windows/Linux {chord}"
+            );
+        }
     }
 }

@@ -36,10 +36,15 @@ rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
 rscode-workbench = { version = "0.1.0", path = "crates/rscode-workbench" }
 
 # Permissive foundational crates
+anyhow = "1.0"
 bitflags = "2.9"
+ignore = "0.4"
+notify = "8.2"
+regex = "1.13"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
+trash = "5.4"
 skrifa = "0.50"
 zeno = "0.3"
 
