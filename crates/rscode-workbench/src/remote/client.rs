@@ -23,7 +23,7 @@ const EVT_CHANNEL_CAP: usize = 128;
 /// run exclusively on the worker thread so `WorkbenchApp::ui()` never blocks.
 pub struct RemoteSshClient {
     host_label: String,
-    req_tx: SyncSender<RemoteRequest>,
+    req_tx: Option<SyncSender<RemoteRequest>>,
     evt_rx: Receiver<RemoteEvent>,
     worker: Option<JoinHandle<()>>,
 }
@@ -46,7 +46,7 @@ impl RemoteSshClient {
 
         Self {
             host_label,
-            req_tx,
+            req_tx: Some(req_tx),
             evt_rx,
             worker: Some(worker),
         }
@@ -60,8 +60,10 @@ impl RemoteSshClient {
 
     /// Queues a request onto the background worker without blocking the UI thread.
     pub fn send(&self, req: RemoteRequest) -> Result<(), String> {
-        self.req_tx
-            .try_send(req)
+        let Some(tx) = self.req_tx.as_ref() else {
+            return Err("remote client shut down".to_owned());
+        };
+        tx.try_send(req)
             .map_err(|e| format!("remote request queue unavailable: {e}"))
     }
 
@@ -73,7 +75,11 @@ impl RemoteSshClient {
 
 impl Drop for RemoteSshClient {
     fn drop(&mut self) {
-        let _ = self.req_tx.try_send(RemoteRequest::Shutdown);
+        if let Some(tx) = self.req_tx.take() {
+            let _ = tx.try_send(RemoteRequest::Shutdown);
+            // Drop sender before joining so a full bounded channel cannot deadlock.
+            drop(tx);
+        }
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
         }
@@ -176,6 +182,7 @@ fn run_worker(
 
     let Some(stdin) = child.stdin.take() else {
         let _ = child.kill();
+        let _ = child.wait();
         emit(
             &evt_tx,
             &wake,
@@ -187,6 +194,7 @@ fn run_worker(
     };
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
+        let _ = child.wait();
         emit(
             &evt_tx,
             &wake,

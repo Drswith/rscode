@@ -86,10 +86,14 @@ pub fn plan_dist(opts: &DistOptions) -> Result<(Version, DistPlan)> {
         .map(|f| f.artifact_filename(&version, &opts.target_triple))
         .collect();
 
+    let pkg_name = match platform {
+        TargetPlatform::LinuxMusl => "rscode-server",
+        _ => "rscode",
+    };
     let mut commands = Vec::new();
     if !opts.skip_build {
         commands.push(format!(
-            "cargo build --release --package rscode --target {}",
+            "cargo build --release --package {pkg_name} --target {}",
             opts.target_triple
         ));
     }
@@ -379,13 +383,17 @@ fn resolve_or_build_binary(
         return Ok((None, false));
     }
 
+    let pkg_name = match platform {
+        TargetPlatform::LinuxMusl => "rscode-server",
+        _ => "rscode",
+    };
     let status = Command::new("cargo")
         .current_dir(&opts.workspace_root)
         .args([
             "build",
             "--release",
             "--package",
-            "rscode",
+            pkg_name,
             "--target",
             &opts.target_triple,
         ])

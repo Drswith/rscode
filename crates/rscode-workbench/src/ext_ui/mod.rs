@@ -14,6 +14,8 @@ pub mod render;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::thread::{self, JoinHandle};
 
 use rscode_core::BufferId;
 use rscode_ext_host::{
@@ -96,10 +98,20 @@ pub struct ExtensionMarkdownCard {
     pub cached_doc: CachedMarkdownDoc,
 }
 
+struct CardParseJob {
+    plugin_id: String,
+    card_id: String,
+    title: String,
+    markdown: String,
+}
+
 /// Workbench state backing Tier 2 (`extension.toml`) & Tier 3 (`wasmi`) extensions.
 #[derive(Default)]
 pub struct ExtensionUiState {
     supervisor: Option<ExtensionHostSupervisor>,
+    card_tx: Option<SyncSender<CardParseJob>>,
+    card_rx: Option<Receiver<ExtensionMarkdownCard>>,
+    card_worker: Option<JoinHandle<()>>,
     /// Commands registered dynamically by extensions.
     pub commands: Vec<ExtensionCommandEntry>,
     /// Status Bar items contributed by extensions (empty by default so M1–M5 pixels stay exact).
@@ -130,11 +142,78 @@ pub struct ExtensionUiState {
     pub errors: Vec<String>,
 }
 
+impl Drop for ExtensionUiState {
+    fn drop(&mut self) {
+        self.card_tx.take();
+        if let Some(handle) = self.card_worker.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 impl ExtensionUiState {
     /// Creates an empty extension UI state with zero heap allocations.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn ensure_card_worker(&mut self, wake: Option<Arc<dyn Fn() + Send + Sync>>) {
+        if self.card_tx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::sync_channel::<CardParseJob>(64);
+        let (out_tx, out_rx) = mpsc::sync_channel::<ExtensionMarkdownCard>(64);
+        let handle = thread::Builder::new()
+            .name("rscode-ext-card-md".to_owned())
+            .spawn(move || {
+                let mut engine = SyntaxEngine::new();
+                while let Ok(job) = rx.recv() {
+                    let cached_doc =
+                        parse_markdown_document(&job.markdown, 0, None, None, &mut engine);
+                    let card = ExtensionMarkdownCard {
+                        plugin_id: job.plugin_id,
+                        card_id: job.card_id,
+                        title: job.title,
+                        markdown: job.markdown,
+                        cached_doc,
+                    };
+                    let _ = out_tx.try_send(card);
+                    if let Some(cb) = &wake {
+                        cb();
+                    }
+                }
+            });
+        if let Ok(h) = handle {
+            self.card_tx = Some(tx);
+            self.card_rx = Some(out_rx);
+            self.card_worker = Some(h);
+        }
+    }
+
+    fn upsert_parsed_card(&mut self, card: ExtensionMarkdownCard) {
+        if let Some(existing) = self
+            .markdown_cards
+            .iter_mut()
+            .find(|c| c.plugin_id == card.plugin_id && c.card_id == card.card_id)
+        {
+            *existing = card;
+        } else {
+            self.markdown_cards.push(card);
+        }
+    }
+
+    fn drain_parsed_cards(&mut self) {
+        let Some(rx) = self.card_rx.as_ref() else {
+            return;
+        };
+        let mut ready = Vec::new();
+        while let Ok(card) = rx.try_recv() {
+            ready.push(card);
+        }
+        for card in ready {
+            self.upsert_parsed_card(card);
+        }
     }
 
     /// Returns inline annotations for `buffer_id` without allocating.
@@ -263,28 +342,18 @@ impl ExtensionUiState {
                 self.annotations_revision = self.annotations_revision.wrapping_add(1);
             }
             PureCpuExtensionUiOp::ShowMarkdownCard(card) => {
+                self.ensure_card_worker(None);
                 let MarkdownCard {
                     card_id,
                     title,
                     markdown,
                 } = card;
-                let mut engine = SyntaxEngine::new();
-                let cached_doc = parse_markdown_document(&markdown, 0, None, None, &mut engine);
-                if let Some(existing) = self
-                    .markdown_cards
-                    .iter_mut()
-                    .find(|c| c.plugin_id == plugin_id && c.card_id == card_id)
-                {
-                    existing.title = title;
-                    existing.markdown = markdown;
-                    existing.cached_doc = cached_doc;
-                } else {
-                    self.markdown_cards.push(ExtensionMarkdownCard {
+                if let Some(tx) = self.card_tx.as_ref() {
+                    let _ = tx.try_send(CardParseJob {
                         plugin_id: plugin_id.to_owned(),
                         card_id,
                         title,
                         markdown,
-                        cached_doc,
                     });
                 }
             }
@@ -315,6 +384,7 @@ impl WorkbenchApp {
                 w.wake();
             }
         });
+        self.ext_ui.ensure_card_worker(Some(Arc::clone(&wake)));
         match ExtensionHostSupervisor::spawn(Some(wake)) {
             Ok(supervisor) => self.ext_ui.supervisor = Some(supervisor),
             Err(err) => self.ext_ui.errors.push(err.to_string()),
@@ -381,8 +451,10 @@ impl WorkbenchApp {
         self.last_command = Some(CommandId("workbench.action.extensionCommand"));
     }
 
-    /// Non-blocking drain of events emitted by `ExtensionHostSupervisor`.
+    /// Non-blocking drain of events emitted by `ExtensionHostSupervisor` and
+    /// background Markdown card parser snapshots.
     pub(crate) fn poll_ext_ui_updates(&mut self) {
+        self.ext_ui.drain_parsed_cards();
         let Some(sup) = self.ext_ui.supervisor.as_ref() else {
             return;
         };

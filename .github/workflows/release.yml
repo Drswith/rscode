@@ -202,12 +202,24 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "${APP}"
           xattr -dr com.apple.quarantine "${APP}"
 
-          # Refresh SHA256SUMS after signing/stapling modified DMG and app archive
+          # Refresh SHA256SUMS and release-manifest.json after signing/stapling modified DMG and app archive
           tar -C "${OUT_DIR}" -czf "${OUT_DIR}/RSCode-${VER}-${{ matrix.target }}.app.tar.gz" RSCode.app
-          (
-            cd "${OUT_DIR}"
-            shasum -a 256 "RSCode-${VER}-${{ matrix.target }}.app.tar.gz" "RSCode-${VER}-${{ matrix.target }}.dmg" > SHA256SUMS
-          )
+          python3 - "${OUT_DIR}" <<'PY'
+          import hashlib, json, pathlib, sys
+          out = pathlib.Path(sys.argv[1])
+          manifest_path = out / "release-manifest.json"
+          data = json.loads(manifest_path.read_text(encoding="utf-8"))
+          sums = []
+          for asset in data["assets"]:
+              p = out / asset["filename"]
+              raw = p.read_bytes()
+              digest = hashlib.sha256(raw).hexdigest()
+              asset["size_bytes"] = len(raw)
+              asset["sha256_hex"] = digest
+              sums.append(f"{digest}  {asset['filename']}")
+          manifest_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          (out / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          PY
 
       - name: Cleanup temporary macOS signing keychain
         if: always() && runner.os == 'macOS' && env.IS_PROTECTED_TAG == 'true'
@@ -259,6 +271,21 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $($file.FullName)" }
           }
           Remove-Item -Force -ErrorAction SilentlyContinue $certPath
+
+          # Refresh SHA256SUMS and release-manifest.json after Authenticode signing mutated installers
+          $manifestPath = Join-Path $outDir "release-manifest.json"
+          $manifest = Get-Content -Raw $manifestPath | ConvertFrom-Json
+          $sums = @()
+          foreach ($asset in $manifest.assets) {
+            $assetPath = Join-Path $outDir $asset.filename
+            $item = Get-Item $assetPath
+            $hash = (Get-FileHash -Algorithm SHA256 $assetPath).Hash.ToLowerInvariant()
+            $asset.size_bytes = [int64]$item.Length
+            $asset.sha256_hex = $hash
+            $sums += "$hash  $($asset.filename)"
+          }
+          ($manifest | ConvertTo-Json -Depth 8) + "`n" | Set-Content -NoNewline -Encoding UTF8 $manifestPath
+          (($sums -join "`n") + "`n") | Set-Content -NoNewline -Encoding UTF8 (Join-Path $outDir "SHA256SUMS")
 
       - name: Verify SHA256SUMS integrity
         shell: bash
@@ -321,18 +348,35 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Stage rscode-server static musl bundle (<= 6 MB + ELF gate)
+      - name: Install musl cross-build toolchain (real builds)
+        if: matrix.is_musl && env.REAL_BUILD == 'true'
+        shell: bash
+        run: |
+          sudo apt-get update
+          if [ "${{ matrix.target }}" = "aarch64-unknown-linux-musl" ]; then
+            sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu
+            echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+          else
+            sudo apt-get install -y musl-tools
+          fi
+
+      - name: Build & verify rscode-server static musl bundle (<= 6 MB + ELF gate)
         if: matrix.is_musl
         shell: bash
         run: |
           OUT_DIR="target/dist/server-${{ matrix.target }}"
+          EXTRA_ARGS=()
+          if [ "${REAL_BUILD}" != "true" ]; then
+            EXTRA_ARGS+=(--skip-build)
+          fi
           cargo xtask dist \
             --target ${{ matrix.target }} \
             --formats remote_server_musl \
-            --skip-build \
+            "${EXTRA_ARGS[@]}" \
             --out-dir "$OUT_DIR"
           BIN="target/${{ matrix.target }}/release/rscode-server"
-          if [ -f "$BIN" ]; then
+          if [ "${REAL_BUILD}" = "true" ]; then
+            test -f "$BIN"
             cargo xtask verify-static-elf --binary "$BIN" --max-bytes "${REMOTE_SERVER_MAX_BYTES}"
             if command -v readelf >/dev/null 2>&1; then
               if readelf -l "$BIN" | grep -q "INTERP"; then
@@ -350,14 +394,27 @@ jobs:
           SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
           test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
 
-      - name: Stage rscode-server macOS target note (dry-run)
+      - name: Build or stage rscode-server macOS bundle
         if: ${{ !matrix.is_musl }}
         shell: bash
         run: |
           OUT_DIR="target/dist/server-${{ matrix.target }}"
           mkdir -p "$OUT_DIR"
           VER="$(tr -d '[:space:]' < VERSION)"
-          echo "rscode-server v${VER} (${{ matrix.target }}) target slot" > "${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.manifest.txt"
+          if [ "${REAL_BUILD}" = "true" ]; then
+            cargo build --release --package rscode-server --target ${{ matrix.target }}
+            STAGE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}"
+            mkdir -p "$STAGE"
+            cp "target/${{ matrix.target }}/release/rscode-server" "$STAGE/rscode-server"
+            chmod 0755 "$STAGE/rscode-server"
+            ARCHIVE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.tar.gz"
+            tar -C "$OUT_DIR" -czf "$ARCHIVE" "rscode-server-v${VER}-${{ matrix.target }}"
+            rm -rf "$STAGE"
+            SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
+            test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
+          else
+            echo "rscode-server v${VER} (${{ matrix.target }}) target slot" > "${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.manifest.txt"
+          fi
 
       - name: Upload rscode-server artifact
         uses: actions/upload-artifact@v4

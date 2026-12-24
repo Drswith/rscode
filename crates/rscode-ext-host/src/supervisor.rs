@@ -48,7 +48,7 @@ enum HostRequest {
 pub struct ExtensionHostSupervisor {
     default_limits: WasmiSandboxLimits,
     next_request_id: AtomicU64,
-    tx: SyncSender<HostRequest>,
+    tx: Option<SyncSender<HostRequest>>,
     rx: Receiver<ExtensionHostEvent>,
     worker: Option<JoinHandle<()>>,
 }
@@ -74,7 +74,7 @@ impl ExtensionHostSupervisor {
         Ok(Self {
             default_limits,
             next_request_id: AtomicU64::new(1),
-            tx: req_tx,
+            tx: Some(req_tx),
             rx: evt_rx,
             worker: Some(worker),
         })
@@ -157,14 +157,21 @@ impl ExtensionHostSupervisor {
 
     /// Requests orderly shutdown of the background worker thread and joins it.
     pub fn shutdown(&mut self) {
-        let _ = self.tx.try_send(HostRequest::Shutdown);
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.try_send(HostRequest::Shutdown);
+            // Always drop the sender before joining so a full bounded channel cannot deadlock.
+            drop(tx);
+        }
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
         }
     }
 
     fn enqueue(&self, req: HostRequest) -> Result<(), ExtHostError> {
-        match self.tx.try_send(req) {
+        let Some(tx) = self.tx.as_ref() else {
+            return Err(ExtHostError::Channel("supervisor shut down".to_owned()));
+        };
+        match tx.try_send(req) {
             Ok(()) => Ok(()),
             Err(TrySendError::Full(_)) => {
                 Err(ExtHostError::Channel("request channel full".to_owned()))
