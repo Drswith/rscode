@@ -1,0 +1,392 @@
+//! Floating top-right in-file Find & Replace widget anchored to the active editor group.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use cpui::{CursorIcon, Key, Place, Rect, Style, Ui};
+use rscode_core::{BufferFindOptions, BufferId, TextBuffer};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
+
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+
+/// Events emitted by the floating Find & Replace widget during `App::ui()`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FindWidgetAction {
+    /// No user action this frame.
+    None,
+    /// Jump to the previous match.
+    PrevMatch,
+    /// Jump to the next match.
+    NextMatch,
+    /// Replace the currently selected match.
+    ReplaceCurrent,
+    /// Replace every match in the active buffer.
+    ReplaceAll,
+    /// Close the floating widget and return focus to the editor canvas.
+    Close,
+}
+
+/// State backing the floating `Cmd/Ctrl+F` / `Cmd/Ctrl+H` Find & Replace widget.
+#[derive(Clone, Debug, Default)]
+pub struct FindWidgetState {
+    /// Whether the widget overlay is visible.
+    pub open: bool,
+    /// Whether the second Replace input row is expanded.
+    pub replace_expanded: bool,
+    /// Search pattern string.
+    pub query: String,
+    /// Replacement string.
+    pub replace_text: String,
+    /// `Aa` match case toggle.
+    pub case_sensitive: bool,
+    /// `ab` whole word toggle.
+    pub whole_word: bool,
+    /// `.*` regular expression toggle.
+    pub is_regex: bool,
+    /// Cached sorted char-offset match ranges for the active buffer.
+    matches: Arc<Vec<Range<usize>>>,
+    /// Currently highlighted match index (`0..matches.len()`).
+    pub active_match: usize,
+    /// Regex compilation or replace error message shown in the widget.
+    pub error: Option<String>,
+    /// Requests autofocus on the Find input on the next rendered frame.
+    pub focus_find_pending: bool,
+    /// Requests autofocus on the Replace input on the next rendered frame.
+    pub focus_replace_pending: bool,
+    /// Tracks whether either Find/Replace text input currently owns focus.
+    pub input_focused: bool,
+    last_buffer_id: Option<BufferId>,
+    last_buffer_version: u64,
+    dirty: bool,
+}
+
+impl FindWidgetState {
+    /// Opens the Find widget (optionally expanding Replace and seeding `initial_query`).
+    pub fn open_widget(&mut self, expand_replace: bool, initial_query: Option<String>) {
+        self.open = true;
+        if expand_replace {
+            self.replace_expanded = true;
+            self.focus_replace_pending = initial_query.is_some();
+        }
+        if let Some(q) = initial_query
+            && !q.is_empty()
+        {
+            self.query = q;
+        }
+        self.focus_find_pending = !self.focus_replace_pending;
+        self.dirty = true;
+    }
+
+    /// Closes the Find widget and clears input focus tracking.
+    pub fn close(&mut self) {
+        self.open = false;
+        self.input_focused = false;
+        self.focus_find_pending = false;
+        self.focus_replace_pending = false;
+    }
+
+    /// Marks cached match results stale so the next refresh recomputes them.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Returns the active [`BufferFindOptions`].
+    #[must_use]
+    pub const fn options(&self) -> BufferFindOptions {
+        BufferFindOptions {
+            case_sensitive: self.case_sensitive,
+            whole_word: self.whole_word,
+            is_regex: self.is_regex,
+        }
+    }
+
+    /// Returns cached match ranges shared via `Arc`.
+    #[must_use]
+    pub fn matches_arc(&self) -> Arc<Vec<Range<usize>>> {
+        Arc::clone(&self.matches)
+    }
+
+    /// Returns cached match slice.
+    #[must_use]
+    pub fn matches(&self) -> &[Range<usize>] {
+        self.matches.as_slice()
+    }
+
+    /// Refreshes cached matches only when query, flags, buffer ID, or buffer version changed.
+    pub fn refresh_for_buffer(&mut self, buf: &TextBuffer) {
+        if !self.dirty
+            && self.last_buffer_id == Some(buf.id())
+            && self.last_buffer_version == buf.version()
+        {
+            return;
+        }
+        self.dirty = false;
+        self.last_buffer_id = Some(buf.id());
+        self.last_buffer_version = buf.version();
+
+        if self.query.is_empty() {
+            self.matches = Arc::new(Vec::new());
+            self.active_match = 0;
+            self.error = None;
+            return;
+        }
+
+        match buf.find_all(&self.query, self.options()) {
+            Ok(found) => {
+                if self.active_match >= found.len() {
+                    self.active_match = 0;
+                }
+                self.matches = Arc::new(found);
+                self.error = None;
+            }
+            Err(err) => {
+                self.matches = Arc::new(Vec::new());
+                self.active_match = 0;
+                self.error = Some(err);
+            }
+        }
+    }
+
+    /// Advances to the next match (wrapping around) and returns its char range.
+    pub fn step_next(&mut self) -> Option<Range<usize>> {
+        if self.matches.is_empty() {
+            return None;
+        }
+        self.active_match = (self.active_match + 1) % self.matches.len();
+        self.matches.get(self.active_match).cloned()
+    }
+
+    /// Moves to the previous match (wrapping around) and returns its char range.
+    pub fn step_prev(&mut self) -> Option<Range<usize>> {
+        if self.matches.is_empty() {
+            return None;
+        }
+        self.active_match = if self.active_match == 0 {
+            self.matches.len() - 1
+        } else {
+            self.active_match - 1
+        };
+        self.matches.get(self.active_match).cloned()
+    }
+
+    /// Returns the human-readable match count badge (`"No results"` or `"1 of N"`).
+    #[must_use]
+    pub fn status_label(&self) -> String {
+        if let Some(err) = &self.error {
+            return err.clone();
+        }
+        if self.query.is_empty() {
+            return "No results".to_owned();
+        }
+        if self.matches.is_empty() {
+            "No results".to_owned()
+        } else {
+            format!("{} of {}", self.active_match + 1, self.matches.len())
+        }
+    }
+
+    /// Renders the floating top-right Find & Replace overlay anchored inside `anchor_rect`.
+    pub fn render_overlay(
+        &mut self,
+        ui: &mut Ui<'_>,
+        anchor_rect: Rect,
+        theme: &ThemePackage,
+        icons: &VsCodeIconTheme,
+        font_kinds: WorkbenchFontKinds,
+    ) -> FindWidgetAction {
+        if !self.open {
+            self.input_focused = false;
+            return FindWidgetAction::None;
+        }
+
+        let colors = &theme.colors;
+        let bg = to_cpui_color(colors.quick_input_bg);
+        let fg = to_cpui_color(colors.quick_input_fg);
+        let muted = to_cpui_color(colors.tab_inactive_fg);
+        let border = to_cpui_color(colors.side_bar_border);
+        let hover_bg = to_cpui_color(colors.list_hover_bg);
+        let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.32);
+        let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
+
+        let widget_w = 408.0_f32.min((anchor_rect.w - 20.0).max(280.0));
+        let widget_h = if self.replace_expanded { 74.0 } else { 40.0 };
+        let x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
+        let y = (anchor_rect.y + 4.0).max(36.0);
+
+        let mut action = FindWidgetAction::None;
+        let mut any_focused = false;
+
+        ui.overlay(Place::At(x, y))
+            .size(widget_w, widget_h)
+            .bg(bg)
+            .border(1, border)
+            .rounded(4)
+            .shadow_md()
+            .p(6)
+            .gap(4)
+            .children(|ui| {
+                // Row 1: expand replace chevron, Find input, toggles (Aa/ab/.*), count, ↑/↓/×
+                ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
+                    let (_, toggle_rep) = ui
+                        .container(Style::row().size(18, 24).rounded(3).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(
+                                ui,
+                                icons,
+                                font_kinds,
+                                if self.replace_expanded {
+                                    "chevron-down"
+                                } else {
+                                    "chevron-right"
+                                },
+                                if self.replace_expanded { "▾" } else { "▸" },
+                                12.0,
+                                muted,
+                            );
+                        });
+                    if toggle_rep.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if toggle_rep.clicked() {
+                        self.replace_expanded = !self.replace_expanded;
+                    }
+
+                    let mut find_input = ui
+                        .text_input(&mut self.query)
+                        .placeholder("Find")
+                        .w(156)
+                        .small();
+                    if self.focus_find_pending {
+                        find_input = find_input.autofocus();
+                        self.focus_find_pending = false;
+                    }
+                    let find_resp = find_input.response();
+                    if find_resp.changed() {
+                        self.dirty = true;
+                        self.active_match = 0;
+                    }
+                    if find_resp.focused() {
+                        any_focused = true;
+                        if ui.take_key(Key::Enter) {
+                            action = if ui.input().shift {
+                                FindWidgetAction::PrevMatch
+                            } else {
+                                FindWidgetAction::NextMatch
+                            };
+                        } else if ui.take_key(Key::Escape) {
+                            action = FindWidgetAction::Close;
+                        }
+                    }
+
+                    // Aa / ab / .* option toggles.
+                    for (label, flag) in [
+                        ("Aa", &mut self.case_sensitive),
+                        ("ab", &mut self.whole_word),
+                        (".*", &mut self.is_regex),
+                    ] {
+                        let active = *flag;
+                        let (_, r) = ui
+                            .container(
+                                Style::row()
+                                    .size(22, 22)
+                                    .rounded(3)
+                                    .center()
+                                    .bg(if active {
+                                        active_toggle_bg
+                                    } else {
+                                        to_cpui_color(colors.quick_input_bg)
+                                    })
+                                    .border(
+                                        1,
+                                        if active {
+                                            active_toggle_border
+                                        } else {
+                                            to_cpui_color(colors.quick_input_bg)
+                                        },
+                                    ),
+                            )
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                ui.text(label)
+                                    .text_size(11)
+                                    .text_color(if active { fg } else { muted });
+                            });
+                        if r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if r.clicked() {
+                            *flag = !*flag;
+                            self.dirty = true;
+                        }
+                    }
+
+                    ui.container(Style::row().w(62).justify_end().overflow_hidden())
+                        .children(|ui| {
+                            ui.text(self.status_label())
+                                .text_size(10)
+                                .truncate()
+                                .text_color(if self.error.is_some() {
+                                    to_cpui_color(colors.editor_error_fg)
+                                } else {
+                                    muted
+                                });
+                        });
+
+                    for (icon, fallback, evt) in [
+                        ("arrow-up", "↑", FindWidgetAction::PrevMatch),
+                        ("arrow-down", "↓", FindWidgetAction::NextMatch),
+                        ("close", "×", FindWidgetAction::Close),
+                    ] {
+                        let (_, r) = ui
+                            .container(Style::row().size(20, 22).rounded(3).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, icon, fallback, 12.0, fg);
+                            });
+                        if r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if r.clicked() {
+                            action = evt;
+                        }
+                    }
+                });
+
+                // Row 2: Replace input, Replace, Replace All
+                if self.replace_expanded {
+                    ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
+                        ui.container(Style::row().w(18)).children(|_| {});
+                        let mut rep_input = ui
+                            .text_input(&mut self.replace_text)
+                            .placeholder("Replace")
+                            .w(218)
+                            .small();
+                        if self.focus_replace_pending {
+                            rep_input = rep_input.autofocus();
+                            self.focus_replace_pending = false;
+                        }
+                        let rep_resp = rep_input.response();
+                        if rep_resp.focused() {
+                            any_focused = true;
+                            if ui.take_key(Key::Enter) {
+                                action = FindWidgetAction::ReplaceCurrent;
+                            } else if ui.take_key(Key::Escape) {
+                                action = FindWidgetAction::Close;
+                            }
+                        }
+
+                        if ui.button("Replace").ghost().small().clicked() {
+                            action = FindWidgetAction::ReplaceCurrent;
+                        }
+                        if ui.button("All").ghost().small().clicked() {
+                            action = FindWidgetAction::ReplaceAll;
+                        }
+                    });
+                }
+            });
+
+        self.input_focused = any_focused;
+        action
+    }
+}

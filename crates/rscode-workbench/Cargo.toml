@@ -12,6 +12,7 @@ description = "Pure-CPU VS Code workbench shell and CPUI shortcut/chord bridge f
 [dependencies]
 cpui.workspace = true
 cpui-render.workspace = true
+ropey.workspace = true
 rscode-core.workspace = true
 rscode-syntax.workspace = true
 rscode-terminal.workspace = true

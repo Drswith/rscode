@@ -1,35 +1,55 @@
-//! Pure-CPU VS Code Workbench shell (`cpui = "=0.4.3"`) and keychord bridge.
+//! Pure-CPU VS Code Workbench shell (`cpui = "=0.4.3"`), `Frame::cell_*` code editor,
+//! Explorer virtual tree, Find/Replace widget, and keychord bridge.
 
 #![forbid(unsafe_code)]
 
+pub mod editor_canvas;
 pub mod editor_groups;
+pub mod explorer;
+pub mod find_widget;
 pub mod quick_input;
 pub mod settings;
 
-use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use cpui::{
-    App, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key, KeyCode, Mods,
-    Options, Place, Shortcut, Style, Theme, Ui,
+    App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
+    KeyCode, Mods, Options, Place, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker,
 };
-use cpui_render::Color as RenderColor;
+use cpui_render::{Color as RenderColor, Frame};
+pub use editor_canvas::{
+    EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout,
+    EditorPaintSnapshot,
+};
 pub use editor_groups::{
     EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol,
     PreviewSpan, PreviewTokenKind, SplitAxis, WorkspaceFileEntry,
 };
+pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
+pub use find_widget::{FindWidgetAction, FindWidgetState};
 pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
-use rscode_core::LineEnding;
-use rscode_syntax::LanguageId;
+use rscode_core::{
+    BufferId, CursorMotion, EditCommand, EditDelta, LineDiffMark, LineEnding, Selection,
+    SelectionSet, TextBuffer,
+};
+use rscode_syntax::{
+    LanguageId, SyntaxEngine, SyntaxRequest, SyntaxSnapshot, SyntaxWorker, input_edit_from_points,
+};
 use rscode_terminal::TerminalSize;
 use rscode_theme::{
-    CODICON_FONT_FAMILY, CODICON_TTF_BYTES, HighlightStyle, IconThemeProvider, ResolvedFileIcon,
-    Rgba8, SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, SyntaxCapture, ThemePackage,
-    ThemeRegistry, VsCodeIconTheme, WorkbenchColors,
+    CODICON_FONT_FAMILY, CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
+    SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, ThemePackage, ThemeRegistry, VsCodeIconTheme,
+    WorkbenchColors,
 };
 use rscode_workspace::{
     ChordOutcome, CommandId, CommandRegistry, KeyMods, KeyStroke, KeyToken, KeychordMachine,
-    Platform, WhenContext,
+    Platform, WhenContext, WorkspaceIndex,
 };
 pub use settings::WorkbenchSettings;
 
@@ -75,6 +95,87 @@ pub enum PanelTab {
     Terminal,
 }
 
+/// Open document record pairing a `TextBuffer` with its latest background `SyntaxSnapshot`.
+pub struct BufferEntry {
+    /// Headless rope-backed editable buffer.
+    pub buffer: TextBuffer,
+    /// Resolved language grammar identifier.
+    pub language: LanguageId,
+    /// Latest immutable Tree-sitter snapshot for highlighting, folds, and symbols.
+    pub syntax: Arc<SyntaxSnapshot>,
+    /// Cached gutter line-diff marks against the buffer's saved baseline.
+    pub gutter_diff: Vec<(u32, LineDiffMark)>,
+    /// Buffer version at which `gutter_diff` was last computed.
+    gutter_diff_version: u64,
+    /// Whether `gutter_diff` was computed while dirty.
+    gutter_diff_was_dirty: bool,
+    /// Cached breadcrumbs key `(syntax_version, cursor_line_0based)`.
+    breadcrumbs_cache_key: Option<(u64, u32)>,
+    /// Cached breadcrumbs matching `breadcrumbs_cache_key`.
+    breadcrumbs_cache: Vec<String>,
+}
+
+impl BufferEntry {
+    fn new(buffer: TextBuffer, language: LanguageId, syntax: Arc<SyntaxSnapshot>) -> Self {
+        let ver = buffer.version();
+        let dirty = buffer.is_dirty();
+        Self {
+            buffer,
+            language,
+            syntax,
+            gutter_diff: Vec::new(),
+            gutter_diff_version: ver,
+            gutter_diff_was_dirty: dirty,
+            breadcrumbs_cache_key: None,
+            breadcrumbs_cache: Vec::new(),
+        }
+    }
+
+    fn cached_breadcrumbs(&mut self, rel_path: &Path, cursor_line_0based: u32) -> &[String] {
+        let key = (self.syntax.version, cursor_line_0based);
+        if self.breadcrumbs_cache_key != Some(key) {
+            self.breadcrumbs_cache =
+                build_breadcrumbs_for_path(rel_path, &self.syntax, cursor_line_0based);
+            self.breadcrumbs_cache_key = Some(key);
+        }
+        &self.breadcrumbs_cache
+    }
+
+    fn refresh_gutter_diff(&mut self) {
+        let dirty = self.buffer.is_dirty();
+        let ver = self.buffer.version();
+        if !dirty {
+            if self.gutter_diff_was_dirty || !self.gutter_diff.is_empty() {
+                self.gutter_diff.clear();
+            }
+            self.gutter_diff_version = ver;
+            self.gutter_diff_was_dirty = false;
+            return;
+        }
+        if self.gutter_diff_was_dirty && self.gutter_diff_version == ver {
+            return;
+        }
+        self.gutter_diff = self.buffer.compute_gutter_diff();
+        self.gutter_diff_version = ver;
+        self.gutter_diff_was_dirty = true;
+    }
+}
+
+/// Per-tab viewport state kept out of `EditorTab` so `EditorTab` stays `Eq`.
+#[derive(Clone, Debug, Default)]
+pub struct TabViewState {
+    /// Horizontal scroll offset in logical pixels.
+    pub scroll_x: f32,
+    /// Vertical scroll offset in logical pixels.
+    pub scroll_y: f32,
+    /// Zero-based start lines of currently collapsed fold ranges.
+    pub folded_lines: BTreeSet<u32>,
+    /// Drag selection anchor while primary mouse button is held.
+    pub drag_anchor: Option<usize>,
+    /// Cached previous-frame canvas rect in window coordinates.
+    pub last_rect: Rect,
+}
+
 /// Converts an `Rgba8` theme token into a `cpui::Color`.
 #[must_use]
 pub fn to_cpui_color(c: Rgba8) -> Color {
@@ -87,7 +188,7 @@ pub fn to_render_color(c: Rgba8) -> RenderColor {
     to_cpui_color(c)
 }
 
-fn transparent() -> Color {
+pub(crate) fn transparent() -> Color {
     Color::hex(0x000000).alpha(0.0)
 }
 
@@ -175,19 +276,7 @@ pub fn to_cpui_shortcut(stroke: KeyStroke) -> Shortcut {
     }
 }
 
-fn syntax_capture_for(kind: PreviewTokenKind) -> SyntaxCapture {
-    match kind {
-        PreviewTokenKind::Plain => SyntaxCapture::Default,
-        PreviewTokenKind::Comment => SyntaxCapture::Comment,
-        PreviewTokenKind::Keyword => SyntaxCapture::Keyword,
-        PreviewTokenKind::String => SyntaxCapture::String,
-        PreviewTokenKind::Number => SyntaxCapture::Number,
-        PreviewTokenKind::Function => SyntaxCapture::Function,
-        PreviewTokenKind::Type => SyntaxCapture::Type,
-    }
-}
-
-fn render_codicon(
+pub(crate) fn render_codicon(
     ui: &mut Ui<'_>,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -206,7 +295,7 @@ fn render_codicon(
     }
 }
 
-fn render_resolved_icon(
+pub(crate) fn render_resolved_icon(
     ui: &mut Ui<'_>,
     icon: ResolvedFileIcon,
     font_kinds: WorkbenchFontKinds,
@@ -248,7 +337,7 @@ fn render_resolved_icon(
     }
 }
 
-fn file_icon_for_path(
+pub(crate) fn file_icon_for_path(
     icons: &VsCodeIconTheme,
     rel_path: &Path,
     lang: LanguageId,
@@ -259,6 +348,105 @@ fn file_icon_for_path(
         .unwrap_or_default();
     let ext = rel_path.extension().and_then(|e| e.to_str());
     icons.resolve_file_icon(name, ext, lang)
+}
+
+fn comment_prefix_for_language(lang: LanguageId) -> &'static str {
+    match lang {
+        LanguageId::Python | LanguageId::Toml | LanguageId::Bash => "# ",
+        LanguageId::Css => "/* ",
+        LanguageId::Html | LanguageId::Markdown => "<!-- ",
+        LanguageId::PlainText => "",
+        LanguageId::Rust
+        | LanguageId::TypeScript
+        | LanguageId::Tsx
+        | LanguageId::JavaScript
+        | LanguageId::Json => "// ",
+    }
+}
+
+fn empty_syntax_snapshot(buffer_id: BufferId, version: u64, language: LanguageId) -> SyntaxSnapshot {
+    SyntaxSnapshot {
+        buffer_id,
+        version,
+        language,
+        line_highlights: Vec::new(),
+        folds: Vec::new(),
+        symbols: Vec::new(),
+    }
+}
+
+fn build_breadcrumbs_for_path(
+    rel_path: &Path,
+    syntax: &SyntaxSnapshot,
+    cursor_line_0based: u32,
+) -> Vec<String> {
+    let mut crumbs: Vec<String> = rel_path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .collect();
+    // `syntax.symbols` is sorted by ascending start line (DFS pre-order).
+    // Limit the backward scan from the cursor start boundary so 100k-symbol files stay O(log N).
+    let upper = syntax
+        .symbols
+        .partition_point(|s| *s.line_range.start() <= cursor_line_0based);
+    let lower = upper.saturating_sub(256);
+    if let Some(sym) = syntax.symbols[lower..upper]
+        .iter()
+        .filter(|s| s.line_range.contains(&cursor_line_0based))
+        .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
+    {
+        crumbs.push(sym.name.clone());
+    }
+    crumbs
+}
+
+fn ts_edit_to_input_edit(delta: &rscode_core::TreeSitterEditDelta) -> rscode_syntax::InputEdit {
+    input_edit_from_points(
+        delta.start_byte,
+        delta.old_end_byte,
+        delta.new_end_byte,
+        delta.start_point,
+        delta.old_end_point,
+        delta.new_end_point,
+    )
+}
+
+fn hash_editor_revision(
+    entry: &BufferEntry,
+    snap: &EditorPaintSnapshot,
+    folded: &BTreeSet<u32>,
+    theme_id: &str,
+    rect_w: f32,
+    rect_h: f32,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    entry.buffer.id().hash(&mut hasher);
+    entry.buffer.version().hash(&mut hasher);
+    entry.syntax.version.hash(&mut hasher);
+    entry.syntax.line_highlights.len().hash(&mut hasher);
+    entry.syntax.folds.len().hash(&mut hasher);
+    for sel in entry.buffer.selections().as_slice() {
+        sel.anchor.hash(&mut hasher);
+        sel.head.hash(&mut hasher);
+    }
+    snap.scroll_x.to_bits().hash(&mut hasher);
+    snap.scroll_y.to_bits().hash(&mut hasher);
+    snap.is_group_active.hash(&mut hasher);
+    snap.is_editor_focused.hash(&mut hasher);
+    snap.preedit.hash(&mut hasher);
+    snap.preedit_cursor.hash(&mut hasher);
+    if let Some(m) = &snap.find_matches {
+        m.len().hash(&mut hasher);
+        snap.active_find_match.hash(&mut hasher);
+    }
+    for f in folded {
+        f.hash(&mut hasher);
+    }
+    theme_id.hash(&mut hasher);
+    rect_w.to_bits().hash(&mut hasher);
+    rect_h.to_bits().hash(&mut hasher);
+    hasher.finish()
 }
 
 /// Top-level pure-CPU VS Code Workbench application state.
@@ -315,14 +503,46 @@ pub struct WorkbenchApp {
     pub quick_input_query: String,
     /// Highlighted candidate index inside the Quick Input list.
     pub quick_input_selected: usize,
+    /// Floating top-right Find & Replace widget state (`Cmd/Ctrl+F` / `Cmd/Ctrl+H`).
+    pub find_widget: FindWidgetState,
     /// Recursive split editor group tree.
     pub editor_groups: EditorGroups,
     /// Leaf editor group count synced with `editor_groups.leaf_count()`.
     pub editor_group_count: usize,
-    /// Seeded workspace file descriptors for Explorer, Quick Input, and code preview.
+    /// Seeded workspace file descriptors used when no disk workspace directory is opened.
     pub workspace_files: Vec<WorkspaceFileEntry>,
-    /// Seeded Explorer tree nodes.
+    /// Seeded Explorer tree nodes used when no disk workspace directory is opened.
     pub explorer_nodes: Vec<ExplorerNode>,
+    /// Live disk workspace index (present when `workspace_paths` contains an existing directory).
+    pub workspace_index: Option<WorkspaceIndex>,
+    /// Active inline creation/rename editor in the Explorer sidebar.
+    pub explorer_inline: Option<ExplorerInlineEdit>,
+    /// Last relative path copied via Explorer context menu (for clipboard test verification).
+    pub last_copied_rel_path: Option<String>,
+    /// Open document buffers keyed by `BufferId`.
+    buffers: HashMap<BufferId, BufferEntry>,
+    /// Lookup table mapping workspace-relative paths to open `BufferId`s.
+    path_to_buffer: HashMap<PathBuf, BufferId>,
+    /// Next monotonic `BufferId`.
+    next_buffer_id: u64,
+    /// Per-tab viewport state (scroll offsets, collapsed folds, drag anchor).
+    tab_views: HashMap<u64, TabViewState>,
+    /// Per-group paint snapshots keyed by `custom_area` tag (`group.id as u32`).
+    paint_snapshots: HashMap<u32, EditorPaintSnapshot>,
+    /// Background Tree-sitter worker (spawned lazily when first `Waker` arrives).
+    syntax_worker: Option<SyntaxWorker>,
+    /// Buffers already seeded with `ParseFull` in `syntax_worker`.
+    worker_seeded_buffers: HashSet<BufferId>,
+    /// Shared wake callback installed from `App::update` or `Ui::waker`.
+    shared_waker: Arc<Mutex<Option<Waker>>>,
+    /// Cached monospace cell width from the latest `App::paint` pass.
+    last_cell_width: f32,
+    /// Most recent IME caret rect in window coordinates (`resp.rect() + local_caret`).
+    last_ime_window_rect: Option<Rect>,
+    /// Whether the active editor canvas currently owns keyboard focus.
+    editor_focused: bool,
+    /// One-shot flag requesting focus on the active editor canvas on the next frame.
+    focus_editor_pending: bool,
     /// Search viewlet filter input text.
     pub search_query: String,
     /// Default terminal grid geometry for the integrated terminal panel.
@@ -337,10 +557,14 @@ pub struct WorkbenchApp {
     pub pending_chord_banner: Option<String>,
     /// Most recently executed `CommandId` (for status telemetry and headless tests).
     pub last_command: Option<CommandId>,
-    /// Last persistence error surfaced if writing `settings.json` fails.
+    /// Last persistence or file-operation error surfaced to telemetry/UI.
     pub last_settings_error: Option<String>,
     /// Cached flag requesting `ui.set_theme(...)` on the next render frame.
     theme_dirty: bool,
+    /// Buffered clipboard text mirrored inside `WorkbenchApp` for seamless headless copy/cut/paste.
+    clipboard_mirror: Option<String>,
+    /// True when the keychord engine consumed this frame's keystroke (suppresses stray IME text).
+    chord_consumed_text_this_frame: bool,
 }
 
 impl Default for WorkbenchApp {
@@ -417,48 +641,104 @@ impl WorkbenchApp {
         let icon_theme_dark = VsCodeIconTheme::builtin_for_appearance(true);
         let icon_theme_light = VsCodeIconTheme::builtin_for_appearance(false);
 
+        let shared_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
+        let workspace_index = workspace_paths
+            .iter()
+            .find(|p| p.is_dir())
+            .cloned()
+            .and_then(|root| {
+                let wake_slot = Arc::clone(&shared_waker);
+                WorkspaceIndex::open(
+                    root,
+                    Box::new(move || {
+                        if let Ok(guard) = wake_slot.lock()
+                            && let Some(w) = guard.as_ref()
+                        {
+                            w.wake();
+                        }
+                    }),
+                )
+                .ok()
+            });
+
         let workspace_files = editor_groups::seeded_workspace_files();
         let explorer_nodes = editor_groups::seeded_explorer_nodes();
 
-        // Seed 3 showcase tabs: pinned active `lib.rs`, dirty `editor_groups.rs`, and italic preview `workbench.ts`.
-        let initial_tabs = vec![
-            EditorTab {
-                id: 1,
-                title: "lib.rs".to_owned(),
-                rel_path: workspace_files[0].rel_path.clone(),
-                language: LanguageId::Rust,
-                is_preview: false,
-                is_dirty: false,
-                cursor_line: 15,
-                cursor_col: 8,
-                line_ending: LineEnding::Lf,
-                breadcrumbs: workspace_files[0].breadcrumbs.clone(),
-            },
-            EditorTab {
-                id: 2,
-                title: "editor_groups.rs".to_owned(),
-                rel_path: workspace_files[1].rel_path.clone(),
-                language: LanguageId::Rust,
-                is_preview: false,
-                is_dirty: true,
-                cursor_line: 1,
-                cursor_col: 1,
-                line_ending: LineEnding::Lf,
-                breadcrumbs: workspace_files[1].breadcrumbs.clone(),
-            },
-            EditorTab {
-                id: 3,
-                title: "workbench.ts".to_owned(),
-                rel_path: workspace_files[2].rel_path.clone(),
-                language: LanguageId::TypeScript,
-                is_preview: true,
-                is_dirty: false,
-                cursor_line: 1,
-                cursor_col: 1,
-                line_ending: LineEnding::Lf,
-                breadcrumbs: workspace_files[2].breadcrumbs.clone(),
-            },
-        ];
+        let mut buffers: HashMap<BufferId, BufferEntry> = HashMap::new();
+        let mut path_to_buffer: HashMap<PathBuf, BufferId> = HashMap::new();
+        let mut next_buffer_id = 1_u64;
+        let mut initial_tabs: Vec<EditorTab> = Vec::new();
+        let mut tab_views: HashMap<u64, TabViewState> = HashMap::new();
+
+        if workspace_index.is_none() {
+            // Seed M1 showcase buffers with initial synchronous Tree-sitter snapshots so
+            // syntax colors, breadcrumbs, symbols, and all existing M1 tests work seamlessly.
+            let mut engine = SyntaxEngine::new();
+            for entry in &workspace_files {
+                let id = BufferId(next_buffer_id);
+                next_buffer_id += 1;
+                let source = editor_groups::seeded_file_text(entry);
+                let mut buf = TextBuffer::from_str(id, &source);
+                buf.set_path(Some(entry.rel_path.clone()));
+                buf.set_line_ending(entry.line_ending);
+                let snap = engine.parse_full(id, buf.version(), entry.language, buf.rope());
+                path_to_buffer.insert(entry.rel_path.clone(), id);
+                buffers.insert(id, BufferEntry::new(buf, entry.language, snap));
+            }
+
+            // Default initial cursor for lib.rs matches M1 showcase (line 15, col 8).
+            if let Some(&lib_id) = path_to_buffer.get(&workspace_files[0].rel_path)
+                && let Some(entry) = buffers.get_mut(&lib_id)
+            {
+                let char_idx = entry.buffer.char_index_at_visual_col(14, 7, EDITOR_TAB_WIDTH);
+                entry
+                    .buffer
+                    .set_selections(SelectionSet::single(Selection::caret(char_idx)));
+            }
+
+            initial_tabs = vec![
+                EditorTab {
+                    id: 1,
+                    title: "lib.rs".to_owned(),
+                    rel_path: workspace_files[0].rel_path.clone(),
+                    language: LanguageId::Rust,
+                    is_preview: false,
+                    is_dirty: false,
+                    cursor_line: 15,
+                    cursor_col: 8,
+                    line_ending: LineEnding::Lf,
+                    breadcrumbs: workspace_files[0].breadcrumbs.clone(),
+                },
+                EditorTab {
+                    id: 2,
+                    title: "editor_groups.rs".to_owned(),
+                    rel_path: workspace_files[1].rel_path.clone(),
+                    language: LanguageId::Rust,
+                    is_preview: false,
+                    is_dirty: true,
+                    cursor_line: 1,
+                    cursor_col: 1,
+                    line_ending: LineEnding::Lf,
+                    breadcrumbs: workspace_files[1].breadcrumbs.clone(),
+                },
+                EditorTab {
+                    id: 3,
+                    title: "workbench.ts".to_owned(),
+                    rel_path: workspace_files[2].rel_path.clone(),
+                    language: LanguageId::TypeScript,
+                    is_preview: true,
+                    is_dirty: false,
+                    cursor_line: 1,
+                    cursor_col: 1,
+                    line_ending: LineEnding::Lf,
+                    breadcrumbs: workspace_files[2].breadcrumbs.clone(),
+                },
+            ];
+            for tab in &initial_tabs {
+                tab_views.insert(tab.id, TabViewState::default());
+            }
+        }
+
         let editor_groups = EditorGroups::new(initial_tabs);
         let editor_group_count = editor_groups.leaf_count();
 
@@ -489,10 +769,26 @@ impl WorkbenchApp {
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
             quick_input_selected: 0,
+            find_widget: FindWidgetState::default(),
             editor_groups,
             editor_group_count,
             workspace_files,
             explorer_nodes,
+            workspace_index,
+            explorer_inline: None,
+            last_copied_rel_path: None,
+            buffers,
+            path_to_buffer,
+            next_buffer_id,
+            tab_views,
+            paint_snapshots: HashMap::new(),
+            syntax_worker: None,
+            worker_seeded_buffers: HashSet::new(),
+            shared_waker,
+            last_cell_width: 7.8,
+            last_ime_window_rect: None,
+            editor_focused: false,
+            focus_editor_pending: true,
             search_query: String::new(),
             terminal_size: TerminalSize::default(),
             active_line_ending: LineEnding::Lf,
@@ -502,6 +798,95 @@ impl WorkbenchApp {
             last_command: None,
             last_settings_error: None,
             theme_dirty: true,
+            clipboard_mirror: None,
+            chord_consumed_text_this_frame: false,
+        }
+    }
+
+    fn ensure_workers(&mut self, waker: Waker) {
+        if let Ok(mut guard) = self.shared_waker.lock()
+            && guard.is_none()
+        {
+            *guard = Some(waker);
+        }
+        if self.syntax_worker.is_none() {
+            let wake_slot = Arc::clone(&self.shared_waker);
+            self.syntax_worker = Some(SyntaxWorker::spawn(Box::new(move || {
+                if let Ok(guard) = wake_slot.lock()
+                    && let Some(w) = guard.as_ref()
+                {
+                    w.wake();
+                }
+            })));
+            // Seed ParseFull into the worker for all currently open buffers so subsequent
+            // incremental edits always hit a valid parse tree.
+            for (&buf_id, entry) in &self.buffers {
+                if let Some(worker) = &self.syntax_worker {
+                    worker.send(SyntaxRequest::ParseFull {
+                        buffer_id: buf_id,
+                        version: entry.buffer.version(),
+                        language: entry.language,
+                        rope: entry.buffer.rope().clone(),
+                    });
+                    self.worker_seeded_buffers.insert(buf_id);
+                }
+            }
+        }
+    }
+
+    /// Non-blocking drain of background `SyntaxWorker` snapshots and `WorkspaceIndex` events.
+    pub fn poll_background_updates(&mut self) {
+        if let Some(worker) = &self.syntax_worker {
+            for snap in worker.drain_snapshots() {
+                if let Some(entry) = self.buffers.get_mut(&snap.buffer_id)
+                    && snap.version >= entry.syntax.version
+                {
+                    entry.syntax = snap;
+                }
+            }
+        }
+        if let Some(index) = &mut self.workspace_index {
+            let _ = index.poll_updates();
+        }
+        self.sync_active_metadata();
+    }
+
+    fn submit_syntax_delta(&mut self, buffer_id: BufferId, delta: &EditDelta) {
+        if !delta.changed {
+            return;
+        }
+        let Some(entry) = self.buffers.get(&buffer_id) else {
+            return;
+        };
+        let Some(worker) = &self.syntax_worker else {
+            return;
+        };
+        if !self.worker_seeded_buffers.contains(&buffer_id) || delta.ts_edits.is_empty() {
+            worker.send(SyntaxRequest::ParseFull {
+                buffer_id,
+                version: delta.version,
+                language: entry.language,
+                rope: entry.buffer.rope().clone(),
+            });
+            self.worker_seeded_buffers.insert(buffer_id);
+            return;
+        }
+        let edits: Vec<rscode_syntax::InputEdit> =
+            delta.ts_edits.iter().map(ts_edit_to_input_edit).collect();
+        if edits.len() == 1 {
+            worker.send(SyntaxRequest::ParseIncremental {
+                buffer_id,
+                version: delta.version,
+                rope: entry.buffer.rope().clone(),
+                edit: edits[0],
+            });
+        } else {
+            worker.send(SyntaxRequest::ParseIncrementalBatch {
+                buffer_id,
+                version: delta.version,
+                rope: entry.buffer.rope().clone(),
+                edits,
+            });
         }
     }
 
@@ -511,8 +896,6 @@ impl WorkbenchApp {
     }
 
     /// Imports pre-rasterized SVG icons from an `SvgIconCache` into cached `cpui::Bitmap` handles.
-    ///
-    /// Call at startup or icon-theme reload time — never inside `App::ui()`.
     pub fn cache_svg_bitmaps(&mut self, cache: &SvgIconCache, keys: impl IntoIterator<Item = u32>) {
         for key in keys {
             if let Some(bmp) = cache.get(key)
@@ -535,22 +918,97 @@ impl WorkbenchApp {
             .centered()
     }
 
+    /// Returns the most recently reported IME caret rectangle in window coordinates.
+    #[must_use]
+    pub const fn last_ime_window_rect(&self) -> Option<Rect> {
+        self.last_ime_window_rect
+    }
+
+    /// Returns a reference to the open `BufferEntry` backing the active tab, if any.
+    #[must_use]
+    pub fn active_buffer_entry(&self) -> Option<&BufferEntry> {
+        let path = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| &t.rel_path)?;
+        let id = self.path_to_buffer.get(path)?;
+        self.buffers.get(id)
+    }
+
+    /// Returns a mutable reference to the open `BufferEntry` backing the active tab, if any.
+    pub fn active_buffer_entry_mut(&mut self) -> Option<&mut BufferEntry> {
+        let path = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| t.rel_path.clone())?;
+        let id = *self.path_to_buffer.get(&path)?;
+        self.buffers.get_mut(&id)
+    }
+
+    /// Returns the active buffer's `BufferId`, if any.
+    #[must_use]
+    pub fn active_buffer_id(&self) -> Option<BufferId> {
+        let path = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| &t.rel_path)?;
+        self.path_to_buffer.get(path).copied()
+    }
+
+    /// Returns the active tab's `TabViewState`, if any.
+    #[must_use]
+    pub fn active_tab_view(&self) -> Option<&TabViewState> {
+        let tab_id = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| t.id)?;
+        self.tab_views.get(&tab_id)
+    }
+
+    /// Returns a mutable reference to the active tab's `TabViewState`.
+    pub fn active_tab_view_mut(&mut self) -> Option<&mut TabViewState> {
+        let tab_id = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| t.id)?;
+        Some(self.tab_views.entry(tab_id).or_default())
+    }
+
     /// Computes the current `WhenContext` bitflags from live workbench state.
     #[must_use]
     pub fn when_context(&self) -> WhenContext {
         let mut ctx = WhenContext::empty();
+        let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
         if self.quick_input_open {
             ctx |= WhenContext::QUICK_INPUT_OPEN;
+        } else if self.find_widget.open && self.find_widget.input_focused {
+            ctx |= WhenContext::FIND_WIDGET_OPEN;
+        } else if explorer_editing {
+            ctx |= WhenContext::EXPLORER_FOCUS;
         } else if self.terminal_focused && self.panel_visible {
             ctx |= WhenContext::TERMINAL_FOCUS;
         } else {
             ctx |= WhenContext::EDITOR_FOCUS;
+        }
+        if self.find_widget.open {
+            ctx |= WhenContext::FIND_WIDGET_OPEN;
         }
         if self.side_bar_visible && !self.zen_mode {
             ctx |= WhenContext::SIDEBAR_VISIBLE;
         }
         if self.panel_visible && !self.zen_mode {
             ctx |= WhenContext::PANEL_VISIBLE;
+        }
+        if self
+            .active_buffer_entry()
+            .is_some_and(|e| e.buffer.selections().is_multi())
+        {
+            ctx |= WhenContext::HAS_MULTI_CURSOR;
         }
         ctx
     }
@@ -616,38 +1074,172 @@ impl WorkbenchApp {
         self.preview_theme(&committed);
     }
 
-    /// Opens a workspace file in the active editor group (`preview = true` for single-click).
-    pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
-        let Some(file) = self
-            .workspace_files
-            .iter()
-            .find(|f| f.rel_path == rel_path)
-            .cloned()
-        else {
-            return false;
+    /// Opens an in-memory buffer at `rel_path` (used for virtual buffers and benchmarks).
+    pub fn open_memory_buffer(&mut self, rel_path: PathBuf, text: &str, preview: bool) -> BufferId {
+        let lang = LanguageId::from_path(&rel_path);
+        let id = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        let mut buf = TextBuffer::from_str(id, text);
+        buf.set_path(Some(rel_path.clone()));
+        let mut engine = SyntaxEngine::new();
+        let snap = if text.len() <= 512 * 1024 {
+            engine.parse_full(id, buf.version(), lang, buf.rope())
+        } else {
+            Arc::new(empty_syntax_snapshot(id, buf.version(), lang))
         };
+        let ver = buf.version();
+        let line_ending = buf.line_ending();
+        let crumbs = build_breadcrumbs_for_path(&rel_path, &snap, 0);
+        let title = rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("untitled")
+            .to_owned();
+
+        self.path_to_buffer.insert(rel_path.clone(), id);
+        self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
+        if let Some(worker) = &self.syntax_worker
+            && let Some(entry) = self.buffers.get(&id)
+        {
+            worker.send(SyntaxRequest::ParseFull {
+                buffer_id: id,
+                version: ver,
+                language: lang,
+                rope: entry.buffer.rope().clone(),
+            });
+            self.worker_seeded_buffers.insert(id);
+        }
+
         let tab_id = self.editor_groups.alloc_tab_id();
         let tab = EditorTab {
             id: tab_id,
-            title: file.name,
-            rel_path: file.rel_path,
-            language: file.language,
+            title,
+            rel_path,
+            language: lang,
             is_preview: preview,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,
-            line_ending: file.line_ending,
-            breadcrumbs: file.breadcrumbs,
+            line_ending,
+            breadcrumbs: crumbs,
         };
+        self.tab_views.insert(tab_id, TabViewState::default());
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, preview);
         }
+        self.find_widget.mark_dirty();
+        self.focus_editor_pending = true;
+        self.sync_active_metadata();
+        id
+    }
+
+    fn load_buffer_if_needed(&mut self, rel_path: &Path) -> Option<BufferId> {
+        if let Some(&id) = self.path_to_buffer.get(rel_path) {
+            return Some(id);
+        }
+        if let Some(index) = &self.workspace_index {
+            let abs = index.root().join(rel_path);
+            let bytes = match fs::read(&abs) {
+                Ok(b) => b,
+                Err(err) => {
+                    self.last_settings_error = Some(format!("failed to read {}: {err}", abs.display()));
+                    return None;
+                }
+            };
+            let id = BufferId(self.next_buffer_id);
+            self.next_buffer_id += 1;
+            let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs), &bytes);
+            let lang = LanguageId::from_path(rel_path);
+            let ver = buf.version();
+            let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
+            if let Some(worker) = &self.syntax_worker {
+                worker.send(SyntaxRequest::ParseFull {
+                    buffer_id: id,
+                    version: ver,
+                    language: lang,
+                    rope: buf.rope().clone(),
+                });
+                self.worker_seeded_buffers.insert(id);
+            }
+            self.path_to_buffer.insert(rel_path.to_path_buf(), id);
+            self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
+            return Some(id);
+        }
+        // Fallback for seeded M1 mode.
+        let file = self
+            .workspace_files
+            .iter()
+            .find(|f| f.rel_path == rel_path)?;
+        let id = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        let source = editor_groups::seeded_file_text(file);
+        let mut buf = TextBuffer::from_str(id, &source);
+        buf.set_path(Some(file.rel_path.clone()));
+        buf.set_line_ending(file.line_ending);
+        let ver = buf.version();
+        let snap = Arc::new(empty_syntax_snapshot(id, ver, file.language));
+        self.path_to_buffer.insert(rel_path.to_path_buf(), id);
+        self.buffers.insert(id, BufferEntry::new(buf, file.language, snap));
+        Some(id)
+    }
+
+    /// Opens a workspace file in the active editor group (`preview = true` for single-click).
+    pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
+            return false;
+        };
+        let Some(entry) = self.buffers.get(&buf_id) else {
+            return false;
+        };
+        let title = rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("untitled")
+            .to_owned();
+        let (line_1, col_1) = entry.buffer.primary_cursor_line_col_1based(EDITOR_TAB_WIDTH);
+        let line_ending = entry.buffer.line_ending();
+        let is_dirty = entry.buffer.is_dirty();
+        let lang = entry.language;
+        let crumbs = build_breadcrumbs_for_path(rel_path, &entry.syntax, line_1.saturating_sub(1));
+
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title,
+            rel_path: rel_path.to_path_buf(),
+            language: lang,
+            is_preview: preview,
+            is_dirty,
+            cursor_line: line_1,
+            cursor_col: col_1,
+            line_ending,
+            breadcrumbs: crumbs,
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, preview);
+        }
+        self.find_widget.mark_dirty();
+        self.terminal_focused = false;
+        self.focus_editor_pending = true;
         self.sync_active_metadata();
         true
     }
 
-    /// Moves the active tab's cursor to a 1-based `(line, col)` coordinate.
+    /// Moves the active tab's primary cursor to a 1-based `(line, col)` coordinate and scrolls into view.
     pub fn goto_line_in_active_tab(&mut self, line: u32, col: Option<u32>) {
+        let line_0 = line.saturating_sub(1);
+        let col_0 = col.unwrap_or(1).saturating_sub(1);
+        if let Some(entry) = self.active_buffer_entry_mut() {
+            let max_line = entry.buffer.line_count().saturating_sub(1);
+            let clamped = line_0.min(max_line);
+            let char_idx = entry
+                .buffer
+                .char_index_at_visual_col(clamped, col_0, EDITOR_TAB_WIDTH);
+            entry
+                .buffer
+                .set_selections(SelectionSet::single(Selection::caret(char_idx)));
+        }
         if let Some(tab) = self
             .editor_groups
             .active_group_mut()
@@ -658,18 +1250,568 @@ impl WorkbenchApp {
                 tab.cursor_col = c.max(1);
             }
         }
+        self.scroll_primary_caret_into_view();
         self.sync_active_metadata();
+    }
+
+    fn scroll_primary_caret_into_view(&mut self) {
+        let Some((tab_id, buf_id)) = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .and_then(|t| self.path_to_buffer.get(&t.rel_path).map(|&id| (t.id, id)))
+        else {
+            return;
+        };
+        let Some(entry) = self.buffers.get(&buf_id) else {
+            return;
+        };
+        let view = self.tab_views.entry(tab_id).or_default();
+        let rect = view.last_rect;
+        if rect.w <= 1.0 || rect.h <= 1.0 {
+            return;
+        }
+        let layout = EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
+        let hidden = editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &view.folded_lines);
+        let caret = editor_canvas::compute_ime_caret_local_rect(
+            &entry.buffer,
+            &layout,
+            &hidden,
+            view.scroll_x,
+            view.scroll_y,
+            "",
+            None,
+        );
+        let margin_y = layout.line_h;
+        if caret.y < margin_y {
+            view.scroll_y = (view.scroll_y + caret.y - margin_y).max(0.0);
+        } else if caret.y + caret.h > rect.h - margin_y {
+            view.scroll_y = (view.scroll_y + (caret.y + caret.h) - (rect.h - margin_y)).max(0.0);
+        }
+        let min_x = layout.code_origin_x;
+        let max_x = rect.w - 24.0;
+        if caret.x < min_x {
+            view.scroll_x = (view.scroll_x + caret.x - min_x).max(0.0);
+        } else if caret.x > max_x {
+            view.scroll_x = (view.scroll_x + caret.x - max_x).max(0.0);
+        }
     }
 
     fn sync_active_metadata(&mut self) {
         self.editor_group_count = self.editor_groups.leaf_count();
+        let Some(active_group_id) = self.editor_groups.active_group().map(|g| g.id) else {
+            return;
+        };
+        let tab_info = self
+            .editor_groups
+            .root
+            .find_group(active_group_id)
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| (t.rel_path.clone(), t.language, t.line_ending));
+        let Some((rel_path, _, _)) = tab_info else {
+            return;
+        };
+        let Some(&buf_id) = self.path_to_buffer.get(&rel_path) else {
+            return;
+        };
+        let Some(entry) = self.buffers.get_mut(&buf_id) else {
+            return;
+        };
+        entry.refresh_gutter_diff();
+        let (line_1, col_1) = entry.buffer.primary_cursor_line_col_1based(EDITOR_TAB_WIDTH);
+        let is_dirty = entry.buffer.is_dirty();
+        let ending = entry.buffer.line_ending();
+        let lang = entry.language;
+        let crumbs = entry
+            .cached_breadcrumbs(&rel_path, line_1.saturating_sub(1))
+            .to_vec();
+
+        self.active_language = lang;
+        self.active_line_ending = ending;
+
         if let Some(tab) = self
             .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
+            .root
+            .find_group_mut(active_group_id)
+            .and_then(EditorGroup::active_tab_mut)
         {
-            self.active_language = tab.language;
-            self.active_line_ending = tab.line_ending;
+            tab.cursor_line = line_1;
+            tab.cursor_col = col_1;
+            tab.line_ending = ending;
+            tab.language = lang;
+            tab.breadcrumbs = crumbs;
+            if is_dirty {
+                tab.mark_dirty();
+            } else if tab.is_dirty && entry.buffer.version() > 0 && self.workspace_index.is_some() {
+                tab.is_dirty = false;
+            }
+        }
+    }
+
+    fn apply_editor_command(&mut self, cmd: EditCommand) -> bool {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return false;
+        };
+        let delta = {
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                return false;
+            };
+            entry.buffer.apply_edit(cmd)
+        };
+        if delta.changed {
+            self.submit_syntax_delta(buf_id, &delta);
+            self.find_widget.mark_dirty();
+            self.pin_and_mark_active_tab_dirty();
+            self.scroll_primary_caret_into_view();
+            self.sync_active_metadata();
+        }
+        delta.changed
+    }
+
+    fn pin_and_mark_active_tab_dirty(&mut self) {
+        if let Some(tab) = self
+            .editor_groups
+            .active_group_mut()
+            .and_then(EditorGroup::active_tab_mut)
+        {
+            tab.mark_dirty();
+        }
+    }
+
+    /// Saves the active buffer atomically to disk and clears dirty `●`.
+    pub fn save_active_buffer(&mut self) -> bool {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return false;
+        };
+        let save_res = {
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                return false;
+            };
+            if entry.buffer.path().is_some_and(Path::is_absolute) {
+                entry.buffer.save_atomic(None)
+            } else if let Some(index) = &self.workspace_index
+                && let Some(rel) = entry.buffer.path().map(Path::to_path_buf)
+            {
+                let abs = index.root().join(rel);
+                entry.buffer.save_atomic(Some(&abs))
+            } else {
+                entry.buffer.mark_saved();
+                Ok(())
+            }
+        };
+        match save_res {
+            Ok(()) => {
+                if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                    entry.refresh_gutter_diff();
+                }
+                if let Some(tab) = self
+                    .editor_groups
+                    .active_group_mut()
+                    .and_then(EditorGroup::active_tab_mut)
+                {
+                    tab.is_dirty = false;
+                }
+                self.last_settings_error = None;
+                self.sync_active_metadata();
+                true
+            }
+            Err(err) => {
+                self.last_settings_error = Some(err.to_string());
+                false
+            }
+        }
+    }
+
+    fn undo_active_buffer(&mut self) {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return;
+        };
+        let Some(delta) = self.buffers.get_mut(&buf_id).and_then(|e| e.buffer.undo()) else {
+            return;
+        };
+        self.submit_syntax_delta(buf_id, &delta);
+        self.find_widget.mark_dirty();
+        let still_dirty = self
+            .buffers
+            .get(&buf_id)
+            .is_some_and(|e| e.buffer.is_dirty());
+        if let Some(tab) = self
+            .editor_groups
+            .active_group_mut()
+            .and_then(EditorGroup::active_tab_mut)
+        {
+            tab.is_dirty = still_dirty;
+        }
+        self.scroll_primary_caret_into_view();
+        self.sync_active_metadata();
+    }
+
+    fn redo_active_buffer(&mut self) {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return;
+        };
+        let Some(delta) = self.buffers.get_mut(&buf_id).and_then(|e| e.buffer.redo()) else {
+            return;
+        };
+        self.submit_syntax_delta(buf_id, &delta);
+        self.find_widget.mark_dirty();
+        let still_dirty = self
+            .buffers
+            .get(&buf_id)
+            .is_some_and(|e| e.buffer.is_dirty());
+        if let Some(tab) = self
+            .editor_groups
+            .active_group_mut()
+            .and_then(EditorGroup::active_tab_mut)
+        {
+            tab.is_dirty = still_dirty;
+        }
+        self.scroll_primary_caret_into_view();
+        self.sync_active_metadata();
+    }
+
+    fn selected_text_in_active_buffer(&self) -> Option<String> {
+        let entry = self.active_buffer_entry()?;
+        let sels = entry.buffer.selections().as_slice();
+        let mut parts = Vec::new();
+        for s in sels {
+            if !s.is_caret() {
+                parts.push(entry.buffer.rope().slice(s.start()..s.end()).to_string());
+            }
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join("\n"))
+        }
+    }
+
+    fn open_find_widget(&mut self, expand_replace: bool) {
+        let seed = self
+            .active_buffer_entry()
+            .and_then(|e| {
+                let p = e.buffer.selections().primary();
+                (!p.is_caret()).then(|| e.buffer.rope().slice(p.start()..p.end()).to_string())
+            })
+            .filter(|s| !s.contains('\n'));
+        self.find_widget.open_widget(expand_replace, seed);
+        if let Some(buf_id) = self.active_buffer_id()
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            self.find_widget.refresh_for_buffer(&entry.buffer);
+        }
+    }
+
+    fn jump_to_find_match(&mut self, range: Range<usize>) {
+        if let Some(entry) = self.active_buffer_entry_mut() {
+            entry
+                .buffer
+                .set_selections(SelectionSet::single(Selection::range(
+                    range.start,
+                    range.end,
+                )));
+        }
+        self.scroll_primary_caret_into_view();
+        self.sync_active_metadata();
+    }
+
+    fn apply_find_action(&mut self, action: FindWidgetAction) {
+        match action {
+            FindWidgetAction::None => {}
+            FindWidgetAction::Close => {
+                self.find_widget.close();
+                self.focus_editor_pending = true;
+            }
+            FindWidgetAction::NextMatch => {
+                if let Some(buf_id) = self.active_buffer_id()
+                    && let Some(entry) = self.buffers.get(&buf_id)
+                {
+                    self.find_widget.refresh_for_buffer(&entry.buffer);
+                }
+                if let Some(range) = self.find_widget.step_next() {
+                    self.jump_to_find_match(range);
+                }
+            }
+            FindWidgetAction::PrevMatch => {
+                if let Some(buf_id) = self.active_buffer_id()
+                    && let Some(entry) = self.buffers.get(&buf_id)
+                {
+                    self.find_widget.refresh_for_buffer(&entry.buffer);
+                }
+                if let Some(range) = self.find_widget.step_prev() {
+                    self.jump_to_find_match(range);
+                }
+            }
+            FindWidgetAction::ReplaceCurrent => {
+                let Some(buf_id) = self.active_buffer_id() else {
+                    return;
+                };
+                if let Some(entry) = self.buffers.get(&buf_id) {
+                    self.find_widget.refresh_for_buffer(&entry.buffer);
+                }
+                let Some(range) = self
+                    .find_widget
+                    .matches()
+                    .get(self.find_widget.active_match)
+                    .cloned()
+                else {
+                    return;
+                };
+                let query = self.find_widget.query.clone();
+                let replacement = self.find_widget.replace_text.clone();
+                let opts = self.find_widget.options();
+                let res = self
+                    .buffers
+                    .get_mut(&buf_id)
+                    .map(|e| e.buffer.replace_match(range, &query, &replacement, opts));
+                if let Some(Ok(delta)) = res {
+                    self.submit_syntax_delta(buf_id, &delta);
+                    self.find_widget.mark_dirty();
+                    self.pin_and_mark_active_tab_dirty();
+                    self.sync_active_metadata();
+                    if let Some(entry) = self.buffers.get(&buf_id) {
+                        self.find_widget.refresh_for_buffer(&entry.buffer);
+                    }
+                } else if let Some(Err(err)) = res {
+                    self.find_widget.error = Some(err);
+                }
+            }
+            FindWidgetAction::ReplaceAll => {
+                let Some(buf_id) = self.active_buffer_id() else {
+                    return;
+                };
+                let query = self.find_widget.query.clone();
+                let replacement = self.find_widget.replace_text.clone();
+                let opts = self.find_widget.options();
+                let res = self
+                    .buffers
+                    .get_mut(&buf_id)
+                    .map(|e| e.buffer.replace_all(&query, &replacement, opts));
+                if let Some(Ok((count, delta))) = res {
+                    if count > 0 {
+                        self.submit_syntax_delta(buf_id, &delta);
+                        self.find_widget.mark_dirty();
+                        self.pin_and_mark_active_tab_dirty();
+                        self.sync_active_metadata();
+                        if let Some(entry) = self.buffers.get(&buf_id) {
+                            self.find_widget.refresh_for_buffer(&entry.buffer);
+                        }
+                    }
+                } else if let Some(Err(err)) = res {
+                    self.find_widget.error = Some(err);
+                }
+            }
+        }
+    }
+
+    fn apply_explorer_action(&mut self, action: ExplorerAction, ui: &mut Ui<'_>) {
+        match action {
+            ExplorerAction::None => {}
+            ExplorerAction::ToggleDir { node_id } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.toggle_dir(node_id);
+                } else if let Some(node) = self.explorer_nodes.iter_mut().find(|n| n.id == node_id)
+                {
+                    node.expanded = !node.expanded;
+                }
+            }
+            ExplorerAction::OpenFile { rel_path, preview } => {
+                self.open_file(&rel_path, preview);
+            }
+            ExplorerAction::BeginCreateFile { parent_dir } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.expand_ancestors(&parent_dir);
+                }
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFile,
+                    base_dir: parent_dir,
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::BeginCreateFolder { parent_dir } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.expand_ancestors(&parent_dir);
+                }
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFolder,
+                    base_dir: parent_dir,
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::BeginRename {
+                rel_path,
+                current_name,
+            } => {
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::Rename,
+                    base_dir: rel_path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
+                    target_rel: rel_path,
+                    input: current_name,
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::CopyRelativePath { rel_path } => {
+                let text = rel_path.to_string_lossy().into_owned();
+                ui.copy_text(&text);
+                self.clipboard_mirror = Some(text.clone());
+                self.last_copied_rel_path = Some(text);
+            }
+            ExplorerAction::MoveToTrash { rel_path } => {
+                if let Some(index) = &mut self.workspace_index {
+                    match index.move_to_trash(&rel_path) {
+                        Ok(()) => {
+                            self.close_tabs_for_path(&rel_path);
+                            self.last_settings_error = None;
+                        }
+                        Err(err) => {
+                            self.last_settings_error = Some(err.to_string());
+                        }
+                    }
+                } else {
+                    self.explorer_nodes.retain(|n| n.rel_path != rel_path);
+                    self.close_tabs_for_path(&rel_path);
+                }
+            }
+            ExplorerAction::CancelInline => {
+                self.explorer_inline = None;
+                self.focus_editor_pending = true;
+            }
+            ExplorerAction::SubmitInline => {
+                self.commit_explorer_inline();
+            }
+        }
+    }
+
+    fn commit_explorer_inline(&mut self) {
+        let Some(edit) = self.explorer_inline.take() else {
+            return;
+        };
+        let name = edit.input.trim();
+        if name.is_empty() {
+            return;
+        }
+        let Some(index) = &mut self.workspace_index else {
+            return;
+        };
+        match edit.kind {
+            InlineEditKind::NewFile => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                match index.create_file(&new_rel) {
+                    Ok(_) => {
+                        let _ = self.open_file(&new_rel, false);
+                    }
+                    Err(err) => self.last_settings_error = Some(err.to_string()),
+                }
+            }
+            InlineEditKind::NewFolder => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                if let Err(err) = index.create_dir(&new_rel) {
+                    self.last_settings_error = Some(err.to_string());
+                }
+            }
+            InlineEditKind::Rename => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                let old_rel = edit.target_rel;
+                if new_rel == old_rel {
+                    return;
+                }
+                match index.rename_entry(&old_rel, &new_rel) {
+                    Ok(_) => {
+                        let abs_new = self
+                            .workspace_index
+                            .as_ref()
+                            .map(|i| i.root().join(&new_rel));
+                        self.rename_open_tabs(&old_rel, &new_rel, abs_new);
+                    }
+                    Err(err) => self.last_settings_error = Some(err.to_string()),
+                }
+            }
+        }
+    }
+
+    fn close_tabs_for_path(&mut self, rel_path: &Path) {
+        if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
+            self.buffers.remove(&buf_id);
+            self.worker_seeded_buffers.remove(&buf_id);
+            if let Some(worker) = &self.syntax_worker {
+                worker.send(SyntaxRequest::CloseBuffer { buffer_id: buf_id });
+            }
+        }
+        Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
+        self.sync_active_metadata();
+    }
+
+    fn close_matching_tabs_in_node(node: &mut EditorGroupNode, rel_path: &Path) {
+        match node {
+            EditorGroupNode::Leaf(group) => {
+                group.tabs.retain(|t| t.rel_path != rel_path);
+                if group.active_tab >= group.tabs.len() {
+                    group.active_tab = group.tabs.len().saturating_sub(1);
+                }
+            }
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::close_matching_tabs_in_node(first, rel_path);
+                Self::close_matching_tabs_in_node(second, rel_path);
+            }
+        }
+    }
+
+    fn rename_open_tabs(&mut self, old_rel: &Path, new_rel: &Path, abs_new: Option<PathBuf>) {
+        if let Some(buf_id) = self.path_to_buffer.remove(old_rel) {
+            self.path_to_buffer.insert(new_rel.to_path_buf(), buf_id);
+            if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                entry.buffer.set_path(abs_new);
+                entry.language = LanguageId::from_path(new_rel);
+            }
+        }
+        let new_title = new_rel
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("untitled")
+            .to_owned();
+        Self::rename_tabs_in_node(&mut self.editor_groups.root, old_rel, new_rel, &new_title);
+        self.sync_active_metadata();
+    }
+
+    fn rename_tabs_in_node(
+        node: &mut EditorGroupNode,
+        old_rel: &Path,
+        new_rel: &Path,
+        new_title: &str,
+    ) {
+        match node {
+            EditorGroupNode::Leaf(group) => {
+                for tab in &mut group.tabs {
+                    if tab.rel_path == old_rel {
+                        tab.rel_path = new_rel.to_path_buf();
+                        tab.title = new_title.to_owned();
+                        tab.language = LanguageId::from_path(new_rel);
+                    }
+                }
+            }
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::rename_tabs_in_node(first, old_rel, new_rel, new_title);
+                Self::rename_tabs_in_node(second, old_rel, new_rel, new_title);
+            }
         }
     }
 
@@ -690,6 +1832,7 @@ impl WorkbenchApp {
         self.quick_input_query.clear();
         self.quick_input_selected = 0;
         self.quick_input_mode = QuickInputMode::Files;
+        self.focus_editor_pending = true;
     }
 
     /// Executes a resolved `CommandId` against workbench state.
@@ -741,6 +1884,14 @@ impl WorkbenchApp {
             }
             CommandId::SPLIT_EDITOR => {
                 self.editor_groups.split_active(SplitAxis::Horizontal);
+                if let Some(tab) = self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                {
+                    self.tab_views.entry(tab.id).or_default();
+                }
+                self.focus_editor_pending = true;
                 self.sync_active_metadata();
             }
             CommandId::CLOSE_ACTIVE_EDITOR => {
@@ -763,6 +1914,94 @@ impl WorkbenchApp {
                     self.preview_theme(&preview_id);
                 }
             }
+            CommandId::SAVE => {
+                let _ = self.save_active_buffer();
+            }
+            CommandId::UNDO => {
+                self.undo_active_buffer();
+            }
+            CommandId::REDO => {
+                self.redo_active_buffer();
+            }
+            CommandId::SELECT_ALL => {
+                if let Some(entry) = self.active_buffer_entry_mut() {
+                    entry.buffer.select_all();
+                }
+                self.sync_active_metadata();
+            }
+            CommandId::ADD_NEXT_FIND_MATCH => {
+                if let Some(entry) = self.active_buffer_entry_mut()
+                    && entry.buffer.add_next_match_selection()
+                {
+                    self.scroll_primary_caret_into_view();
+                    self.sync_active_metadata();
+                }
+            }
+            CommandId::MOVE_LINES_UP => {
+                let _ = self.apply_editor_command(EditCommand::MoveLinesUp);
+            }
+            CommandId::MOVE_LINES_DOWN => {
+                let _ = self.apply_editor_command(EditCommand::MoveLinesDown);
+            }
+            CommandId::COMMENT_LINE => {
+                let prefix = comment_prefix_for_language(self.active_language);
+                let _ = self.apply_editor_command(EditCommand::ToggleLineComment { prefix });
+            }
+            CommandId::FIND_IN_FILE => {
+                self.open_find_widget(false);
+            }
+            CommandId::REPLACE_IN_FILE => {
+                self.open_find_widget(true);
+            }
+            CommandId::FIND_NEXT => {
+                if !self.find_widget.open {
+                    self.open_find_widget(false);
+                } else {
+                    self.apply_find_action(FindWidgetAction::NextMatch);
+                }
+            }
+            CommandId::FIND_PREV => {
+                if !self.find_widget.open {
+                    self.open_find_widget(false);
+                } else {
+                    self.apply_find_action(FindWidgetAction::PrevMatch);
+                }
+            }
+            CommandId::EXPLORER_NEW_FILE => {
+                self.activity_view = ActivityView::Explorer;
+                self.side_bar_visible = true;
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFile,
+                    base_dir: PathBuf::new(),
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            CommandId::EXPLORER_NEW_FOLDER => {
+                self.activity_view = ActivityView::Explorer;
+                self.side_bar_visible = true;
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFolder,
+                    base_dir: PathBuf::new(),
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            CommandId::COPY_RELATIVE_FILE_PATH => {
+                if let Some(tab) = self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                {
+                    let rel = tab.rel_path.to_string_lossy().into_owned();
+                    self.clipboard_mirror = Some(rel.clone());
+                    self.last_copied_rel_path = Some(rel);
+                }
+            }
             _ => {}
         }
     }
@@ -770,29 +2009,44 @@ impl WorkbenchApp {
     /// Computes candidate items matching the current Quick Input mode and query.
     #[must_use]
     pub fn quick_input_items(&self) -> Vec<QuickInputItem> {
-        let needle = quick_input::strip_mode_prefix(&self.quick_input_query).to_ascii_lowercase();
+        let needle = quick_input::strip_mode_prefix(&self.quick_input_query);
+        let needle_lower = needle.to_ascii_lowercase();
         match self.quick_input_mode {
-            QuickInputMode::Files => self
-                .workspace_files
-                .iter()
-                .filter(|f| {
-                    needle.is_empty()
-                        || f.name.to_ascii_lowercase().contains(&needle)
-                        || f.rel_path
-                            .to_string_lossy()
-                            .to_ascii_lowercase()
-                            .contains(&needle)
-                })
-                .map(|f| QuickInputItem {
-                    label: f.name.clone(),
-                    detail: f.rel_path.to_string_lossy().into_owned(),
-                    hint: f.language.display_name().to_owned(),
-                    action: QuickInputAction::OpenFile(f.rel_path.clone()),
-                })
-                .collect(),
+            QuickInputMode::Files => {
+                if let Some(index) = &self.workspace_index {
+                    index
+                        .fuzzy_match_files(needle, 100)
+                        .into_iter()
+                        .map(|cand| QuickInputItem {
+                            label: cand.name,
+                            detail: cand.rel_path.to_string_lossy().into_owned(),
+                            hint: cand.language.display_name().to_owned(),
+                            action: QuickInputAction::OpenFile(cand.rel_path),
+                        })
+                        .collect()
+                } else {
+                    self.workspace_files
+                        .iter()
+                        .filter(|f| {
+                            needle_lower.is_empty()
+                                || f.name.to_ascii_lowercase().contains(&needle_lower)
+                                || f.rel_path
+                                    .to_string_lossy()
+                                    .to_ascii_lowercase()
+                                    .contains(&needle_lower)
+                        })
+                        .map(|f| QuickInputItem {
+                            label: f.name.clone(),
+                            detail: f.rel_path.to_string_lossy().into_owned(),
+                            hint: f.language.display_name().to_owned(),
+                            action: QuickInputAction::OpenFile(f.rel_path.clone()),
+                        })
+                        .collect()
+                }
+            }
             QuickInputMode::Commands => self
                 .commands
-                .search(&needle)
+                .search(&needle_lower)
                 .into_iter()
                 .map(|desc| QuickInputItem {
                     label: desc.palette_label(),
@@ -802,11 +2056,36 @@ impl WorkbenchApp {
                 })
                 .collect(),
             QuickInputMode::Symbols => {
-                let active_path = self
+                let active_tab = self
                     .editor_groups
                     .active_group()
-                    .and_then(EditorGroup::active_tab_ref)
-                    .map(|t| t.rel_path.as_path());
+                    .and_then(EditorGroup::active_tab_ref);
+                if let Some(entry) = self.active_buffer_entry()
+                    && !entry.syntax.symbols.is_empty()
+                {
+                    let file_name = active_tab
+                        .map(|t| t.title.clone())
+                        .unwrap_or_else(|| "buffer".to_owned());
+                    return entry
+                        .syntax
+                        .symbols
+                        .iter()
+                        .filter(|s| {
+                            needle_lower.is_empty()
+                                || s.name.to_ascii_lowercase().contains(&needle_lower)
+                        })
+                        .map(|s| QuickInputItem {
+                            label: s.name.clone(),
+                            detail: file_name.clone(),
+                            hint: format!("Ln {}", s.line_range.start() + 1),
+                            action: QuickInputAction::GotoLine {
+                                line: s.line_range.start() + 1,
+                                col: Some(1),
+                            },
+                        })
+                        .collect();
+                }
+                let active_path = active_tab.map(|t| t.rel_path.as_path());
                 let file = active_path
                     .and_then(|p| self.workspace_files.iter().find(|f| f.rel_path == p))
                     .or_else(|| self.workspace_files.first());
@@ -814,7 +2093,8 @@ impl WorkbenchApp {
                     f.symbols
                         .iter()
                         .filter(|s| {
-                            needle.is_empty() || s.name.to_ascii_lowercase().contains(&needle)
+                            needle_lower.is_empty()
+                                || s.name.to_ascii_lowercase().contains(&needle_lower)
                         })
                         .map(|s| QuickInputItem {
                             label: s.name.clone(),
@@ -855,9 +2135,9 @@ impl WorkbenchApp {
                 .all()
                 .iter()
                 .filter(|t| {
-                    needle.is_empty()
-                        || t.label.to_ascii_lowercase().contains(&needle)
-                        || t.id.to_ascii_lowercase().contains(&needle)
+                    needle_lower.is_empty()
+                        || t.label.to_ascii_lowercase().contains(&needle_lower)
+                        || t.id.to_ascii_lowercase().contains(&needle_lower)
                 })
                 .map(|t| {
                     let hint = if t.id == self.committed_theme_id {
@@ -939,6 +2219,12 @@ impl WorkbenchApp {
         }
     }
 
+    fn text_input_owns_focus(&self) -> bool {
+        self.quick_input_open
+            || (self.find_widget.open && self.find_widget.input_focused)
+            || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
+    }
+
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
         let ctx = self.when_context();
 
@@ -953,11 +2239,45 @@ impl WorkbenchApp {
                 self.close_quick_input(true);
                 return;
             }
+            if self.explorer_inline.is_some() {
+                self.explorer_inline = None;
+                self.focus_editor_pending = true;
+                return;
+            }
+            if self
+                .active_buffer_entry()
+                .is_some_and(|e| e.buffer.selections().is_multi())
+            {
+                if let Some(entry) = self.active_buffer_entry_mut() {
+                    let mut sels = entry.buffer.selections().clone();
+                    sels.collapse_to_primary();
+                    entry.buffer.set_selections(sels);
+                }
+                self.sync_active_metadata();
+                return;
+            }
+            if self.find_widget.open {
+                self.find_widget.close();
+                self.focus_editor_pending = true;
+                return;
+            }
         }
 
+        // Do not swallow Cmd/Ctrl+C/X/V/Z/A/Shift+Z/Y when a text_input owns focus.
+        self.chord_consumed_text_this_frame = false;
+        let input_focused = self.text_input_owns_focus();
+        let chord_pending = self.keymap.pending_prefix().is_some();
         let mut pressed_stroke = None;
         for &(stroke, shortcut) in &self.candidates {
-            if ui.shortcut_pressed(shortcut) {
+            if input_focused && !chord_pending && is_text_editing_shortcut(stroke) {
+                continue;
+            }
+            let pressed = ui.shortcut_pressed(shortcut)
+                || (chord_pending && ui.input().shortcuts.contains(&shortcut))
+                || (!input_focused
+                    && is_editor_override_shortcut(stroke)
+                    && ui.input().shortcuts.contains(&shortcut));
+            if pressed {
                 pressed_stroke = Some(stroke);
                 break;
             }
@@ -965,6 +2285,39 @@ impl WorkbenchApp {
 
         if let Some(stroke) = pressed_stroke {
             match self.keymap.dispatch(stroke, ctx) {
+                ChordOutcome::Matched(cmd) => {
+                    if chord_pending {
+                        self.chord_consumed_text_this_frame = true;
+                    }
+                    self.pending_chord_banner = None;
+                    self.execute_command(cmd);
+                }
+                ChordOutcome::PendingSecondKey { prefix_display } => {
+                    self.chord_consumed_text_this_frame = true;
+                    self.pending_chord_banner = Some(format!(
+                        "({prefix_display}) was pressed. Waiting for second key of chord..."
+                    ));
+                }
+                ChordOutcome::CanceledPending | ChordOutcome::Unmatched => {
+                    self.pending_chord_banner = None;
+                }
+            }
+        }
+    }
+
+    fn poll_shortcuts_while_quick_input_open(&mut self, ui: &Ui<'_>) {
+        let mut pressed_stroke = None;
+        for &(stroke, shortcut) in &self.candidates {
+            if is_text_editing_shortcut(stroke) {
+                continue;
+            }
+            if ui.shortcut_pressed(shortcut) {
+                pressed_stroke = Some(stroke);
+                break;
+            }
+        }
+        if let Some(stroke) = pressed_stroke {
+            match self.keymap.dispatch(stroke, self.when_context()) {
                 ChordOutcome::Matched(cmd) => {
                     self.pending_chord_banner = None;
                     self.execute_command(cmd);
@@ -979,6 +2332,364 @@ impl WorkbenchApp {
                 }
             }
         }
+    }
+
+    fn handle_editor_input(
+        &mut self,
+        ui: &mut Ui<'_>,
+        group_id: u64,
+        tab_id: u64,
+        resp: &cpui::Response,
+    ) -> (String, Option<Range<usize>>) {
+        let mut preedit = String::new();
+        let mut preedit_cursor = None;
+
+        let is_active_group = group_id == self.editor_groups.active_group_id;
+        let rect = resp.rect();
+        if let Some(view) = self.tab_views.get_mut(&tab_id) {
+            view.last_rect = rect;
+        }
+
+        // Mouse wheel scrolling (tracks hover inside this pane).
+        if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
+            let line_count = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .and_then(|t| self.path_to_buffer.get(&t.rel_path))
+                .and_then(|id| self.buffers.get(id))
+                .map_or(1, |e| e.buffer.line_count());
+            let max_scroll_y = ((line_count as f32 * EDITOR_LINE_HEIGHT) - rect.h * 0.5).max(0.0);
+            if let Some(view) = self.tab_views.get_mut(&tab_id) {
+                view.scroll_y = (view.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
+                view.scroll_x = (view.scroll_x + ui.input().scroll_x).max(0.0);
+            }
+        }
+
+        // Mouse pointer hit-testing: fold click, caret, Alt+Click, Shift+Click, drag, double/triple click.
+        let pointer = ui.pointer();
+        if let Some((px, py)) = pointer
+            && rect.contains(px, py)
+        {
+            let local_x = px - rect.x;
+            let local_y = py - rect.y;
+            let rel_path = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .map(|t| t.rel_path.clone());
+            if let Some(path) = rel_path
+                && let Some(&buf_id) = self.path_to_buffer.get(&path)
+            {
+                let (scroll_x, scroll_y) = self
+                    .tab_views
+                    .get(&tab_id)
+                    .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
+                let hit = {
+                    let entry = &self.buffers[&buf_id];
+                    let folded = self
+                        .tab_views
+                        .get(&tab_id)
+                        .map(|v| &v.folded_lines);
+                    let hidden = folded
+                        .map(|f| editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, f))
+                        .unwrap_or_default();
+                    let layout =
+                        EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
+                    editor_canvas::hit_test_editor_point(
+                        &entry.buffer,
+                        &layout,
+                        &entry.syntax.folds,
+                        &hidden,
+                        scroll_x,
+                        scroll_y,
+                        local_x,
+                        local_y,
+                    )
+                };
+
+                if resp.hovered() {
+                    if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    } else {
+                        ui.set_cursor(CursorIcon::Text);
+                    }
+                }
+
+                if ui.input().pressed && resp.hovered() {
+                    self.editor_groups.focus_group(group_id);
+                    self.terminal_focused = false;
+                    match hit {
+                        EditorHitTarget::FoldChevron { line } => {
+                            let view = self.tab_views.entry(tab_id).or_default();
+                            if !view.folded_lines.remove(&line) {
+                                view.folded_lines.insert(line);
+                            }
+                        }
+                        EditorHitTarget::Text { char_idx } => {
+                            let alt_held = ui
+                                .input()
+                                .shortcuts
+                                .iter()
+                                .any(|s| s.mods.alt);
+                            let shift_held = ui.input().shift;
+                            if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                                if alt_held {
+                                    let mut sels = entry.buffer.selections().clone();
+                                    sels.push_and_make_primary(Selection::caret(char_idx));
+                                    entry.buffer.set_selections(sels);
+                                } else if shift_held {
+                                    let anchor = entry.buffer.selections().primary().anchor;
+                                    entry.buffer.set_selections(SelectionSet::single(
+                                        Selection::range(anchor, char_idx),
+                                    ));
+                                } else {
+                                    entry
+                                        .buffer
+                                        .set_selections(SelectionSet::single(Selection::caret(
+                                            char_idx,
+                                        )));
+                                }
+                            }
+                            self.tab_views.entry(tab_id).or_default().drag_anchor = Some(char_idx);
+                            self.sync_active_metadata();
+                        }
+                    }
+                } else if resp.clicked() {
+                    let clicks = resp.clicks();
+                    if let EditorHitTarget::Text { char_idx } = hit
+                        && let Some(entry) = self.buffers.get_mut(&buf_id)
+                    {
+                        if clicks >= 3 {
+                            let pt = entry.buffer.char_to_point(char_idx);
+                            let r = entry.buffer.line_range_at(pt.line);
+                            entry
+                                .buffer
+                                .set_selections(SelectionSet::single(Selection::range(
+                                    r.start, r.end,
+                                )));
+                            self.sync_active_metadata();
+                        } else if clicks == 2 {
+                            let r = entry.buffer.word_range_at(char_idx);
+                            entry
+                                .buffer
+                                .set_selections(SelectionSet::single(Selection::range(
+                                    r.start, r.end,
+                                )));
+                            self.sync_active_metadata();
+                        }
+                    }
+                } else if ui.input().down
+                    && let Some(anchor) = self.tab_views.get(&tab_id).and_then(|v| v.drag_anchor)
+                    && let EditorHitTarget::Text { char_idx } = hit
+                    && char_idx != anchor
+                {
+                    if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                        entry
+                            .buffer
+                            .set_selections(SelectionSet::single(Selection::range(
+                                anchor, char_idx,
+                            )));
+                    }
+                    self.sync_active_metadata();
+                }
+
+                if ui.input().released
+                    && let Some(view) = self.tab_views.get_mut(&tab_id)
+                {
+                    view.drag_anchor = None;
+                }
+            }
+        }
+
+        // Only process keyboard / IME for the focused active editor pane when no modal text_input owns focus.
+        if !is_active_group {
+            return (preedit, preedit_cursor);
+        }
+
+        if let Some(ime) = ui.ime_on(resp) {
+            self.editor_focused = true;
+            preedit = ime.preedit().to_owned();
+            preedit_cursor = ime.preedit_cursor();
+            let committed = ime.text().to_owned();
+            let pasted = ime.pasted();
+
+            if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
+                if !committed.is_empty() {
+                    let _ = self.apply_editor_command(EditCommand::InsertText(committed));
+                } else if pasted
+                    && let Some(clip) = ui
+                        .clipboard_text()
+                        .or_else(|| self.clipboard_mirror.clone())
+                    && !clip.is_empty()
+                {
+                    let _ = self.apply_editor_command(EditCommand::InsertText(clip));
+                }
+            }
+
+            // Compute and publish native IME caret rect in local coordinates.
+            if let Some(entry) = self.active_buffer_entry() {
+                let view = self.tab_views.get(&tab_id);
+                let (scroll_x, scroll_y) =
+                    view.map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
+                let hidden = view
+                    .map(|v| editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &v.folded_lines))
+                    .unwrap_or_default();
+                let layout = EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
+                let local_caret = editor_canvas::compute_ime_caret_local_rect(
+                    &entry.buffer,
+                    &layout,
+                    &hidden,
+                    scroll_x,
+                    scroll_y,
+                    &preedit,
+                    preedit_cursor.clone(),
+                );
+                ui.set_ime_caret(resp, local_caret);
+                self.last_ime_window_rect = Some(Rect::new(
+                    rect.x + local_caret.x,
+                    rect.y + local_caret.y,
+                    local_caret.w,
+                    local_caret.h,
+                ));
+            }
+        }
+
+        if resp.focused() && !self.text_input_owns_focus() {
+            self.editor_focused = true;
+            // Handle Clipboard Copy/Cut shortcuts (`Cmd/Ctrl+C`, `Cmd/Ctrl+X`).
+            let shortcuts = ui.input().shortcuts.clone();
+            for s in &shortcuts {
+                let is_mod = if cfg!(target_os = "macos") {
+                    s.mods.cmd
+                } else {
+                    s.mods.ctrl
+                };
+                if is_mod && !s.mods.alt && !s.mods.shift {
+                    if s.key == KeyCode::Char('c') {
+                        if let Some(text) = self.selected_text_in_active_buffer() {
+                            ui.copy_text(&text);
+                            self.clipboard_mirror = Some(text);
+                        }
+                    } else if s.key == KeyCode::Char('x')
+                        && let Some(text) = self.selected_text_in_active_buffer()
+                    {
+                        ui.copy_text(&text);
+                        self.clipboard_mirror = Some(text);
+                        let _ = self.apply_editor_command(EditCommand::Backspace);
+                    }
+                }
+            }
+
+            // Handle editing and cursor navigation keys.
+            let shift_held = ui.input().shift;
+            let alt_held = shortcuts.iter().any(|s| s.mods.alt);
+            let cmd_held = shortcuts.iter().any(|s| {
+                if cfg!(target_os = "macos") {
+                    s.mods.cmd
+                } else {
+                    s.mods.ctrl
+                }
+            });
+
+            if ui.key_pressed_on(resp, Key::Enter) {
+                let _ = self.apply_editor_command(EditCommand::InsertNewline);
+            }
+            if ui.key_pressed_on(resp, Key::Backspace) {
+                let _ = self.apply_editor_command(EditCommand::Backspace);
+            }
+            if ui.key_pressed_on(resp, Key::Delete) {
+                let _ = self.apply_editor_command(EditCommand::DeleteForward);
+            }
+            if ui.key_pressed_on(resp, Key::Tab) {
+                if shift_held {
+                    let _ = self.apply_editor_command(EditCommand::Outdent {
+                        spaces: EDITOR_TAB_WIDTH as u8,
+                    });
+                } else {
+                    let _ = self.apply_editor_command(EditCommand::Indent {
+                        spaces: EDITOR_TAB_WIDTH as u8,
+                    });
+                }
+            }
+
+            let mut motion = None;
+            if ui.key_pressed_on(resp, Key::Left) {
+                motion = Some(if cmd_held && cfg!(target_os = "macos") {
+                    CursorMotion::LineHome
+                } else if alt_held || (cmd_held && !cfg!(target_os = "macos")) {
+                    CursorMotion::WordLeft
+                } else {
+                    CursorMotion::Left
+                });
+            } else if ui.key_pressed_on(resp, Key::Right) {
+                motion = Some(if cmd_held && cfg!(target_os = "macos") {
+                    CursorMotion::LineEnd
+                } else if alt_held || (cmd_held && !cfg!(target_os = "macos")) {
+                    CursorMotion::WordRight
+                } else {
+                    CursorMotion::Right
+                });
+            } else if ui.key_pressed_on(resp, Key::Up) && !alt_held {
+                motion = Some(if cmd_held && cfg!(target_os = "macos") {
+                    CursorMotion::DocumentStart
+                } else {
+                    CursorMotion::Up
+                });
+            } else if ui.key_pressed_on(resp, Key::Down) && !alt_held {
+                motion = Some(if cmd_held && cfg!(target_os = "macos") {
+                    CursorMotion::DocumentEnd
+                } else {
+                    CursorMotion::Down
+                });
+            } else if ui.key_pressed_on(resp, Key::Home) {
+                motion = Some(if cmd_held {
+                    CursorMotion::DocumentStart
+                } else {
+                    CursorMotion::LineHome
+                });
+            } else if ui.key_pressed_on(resp, Key::End) {
+                motion = Some(if cmd_held {
+                    CursorMotion::DocumentEnd
+                } else {
+                    CursorMotion::LineEnd
+                });
+            } else if ui.key_pressed_on(resp, Key::PageUp) {
+                let rows = (rect.h / EDITOR_LINE_HEIGHT).floor().max(1.0) as u32;
+                motion = Some(CursorMotion::PageUp(rows));
+            } else if ui.key_pressed_on(resp, Key::PageDown) {
+                let rows = (rect.h / EDITOR_LINE_HEIGHT).floor().max(1.0) as u32;
+                motion = Some(CursorMotion::PageDown(rows));
+            }
+
+            if let Some(m) = motion {
+                if let Some(entry) = self.active_buffer_entry_mut() {
+                    entry.buffer.move_cursors(m, shift_held, EDITOR_TAB_WIDTH);
+                }
+                self.scroll_primary_caret_into_view();
+                self.sync_active_metadata();
+            }
+
+            if ui.key_pressed_on(resp, Key::Escape) {
+                if self
+                    .active_buffer_entry()
+                    .is_some_and(|e| e.buffer.selections().is_multi())
+                {
+                    if let Some(entry) = self.active_buffer_entry_mut() {
+                        let mut sels = entry.buffer.selections().clone();
+                        sels.collapse_to_primary();
+                        entry.buffer.set_selections(sels);
+                    }
+                    self.sync_active_metadata();
+                } else if self.find_widget.open {
+                    self.find_widget.close();
+                }
+            }
+        }
+
+        (preedit, preedit_cursor)
     }
 
     fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
@@ -1008,7 +2719,11 @@ impl WorkbenchApp {
                     ui.row().items_center().gap(6).children(|ui| {
                         render_codicon(
                             ui,
-                            if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                            if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            },
                             self.font_kinds,
                             "code",
                             "<>",
@@ -1035,7 +2750,11 @@ impl WorkbenchApp {
                         .children_with_response(|ui| {
                             render_codicon(
                                 ui,
-                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
                                 self.font_kinds,
                                 "search",
                                 "Q",
@@ -1076,7 +2795,11 @@ impl WorkbenchApp {
                                 .children_with_response(|ui| {
                                     render_codicon(
                                         ui,
-                                        if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                        if self.is_dark_theme {
+                                            &self.icon_theme_dark
+                                        } else {
+                                            &self.icon_theme_light
+                                        },
                                         self.font_kinds,
                                         icon_name,
                                         fallback,
@@ -1146,7 +2869,11 @@ impl WorkbenchApp {
                                         |ui| {
                                             render_codicon(
                                                 ui,
-                                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                                if self.is_dark_theme {
+                                                    &self.icon_theme_dark
+                                                } else {
+                                                    &self.icon_theme_light
+                                                },
                                                 self.font_kinds,
                                                 codicon_name,
                                                 fallback,
@@ -1176,7 +2903,11 @@ impl WorkbenchApp {
                         .children_with_response(|ui| {
                             render_codicon(
                                 ui,
-                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
                                 self.font_kinds,
                                 "settings-gear",
                                 "⚙",
@@ -1202,8 +2933,6 @@ impl WorkbenchApp {
         let fg = to_cpui_color(self.colors.side_bar_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let border = to_cpui_color(self.colors.side_bar_border);
-        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
-        let selected_bg = to_cpui_color(self.colors.list_active_selection_bg);
         let active_path = self
             .editor_groups
             .active_group()
@@ -1215,6 +2944,8 @@ impl WorkbenchApp {
             ActivityView::Search => "SEARCH",
             ActivityView::SourceControl => "SOURCE CONTROL",
         };
+
+        let mut explorer_action = ExplorerAction::None;
 
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             ui.container(Style::column().fill().overflow_hidden())
@@ -1229,124 +2960,26 @@ impl WorkbenchApp {
 
                     match self.activity_view {
                         ActivityView::Explorer => {
-                            let mut toggle_dir: Option<u64> = None;
-                            let mut open_req: Option<(PathBuf, bool)> = None;
-                            let mut hidden_below_depth: Option<u16> = None;
-
-                            ui.scroll().fill().children(|ui| {
-                                ui.column().w_fill().children(|ui| {
-                                    for node in &self.explorer_nodes {
-                                        if let Some(max_d) = hidden_below_depth {
-                                            if node.depth > max_d {
-                                                continue;
-                                            }
-                                            hidden_below_depth = None;
-                                        }
-                                        if node.is_dir && !node.expanded {
-                                            hidden_below_depth = Some(node.depth);
-                                        }
-                                        let is_selected = !node.is_dir
-                                            && active_path.as_deref()
-                                                == Some(node.rel_path.as_path());
-                                        let indent = 10.0 + f32::from(node.depth) * 14.0;
-                                        let (_, row_resp) = ui.key(node.id, |ui| {
-                                            ui.container(
-                                                Style::row()
-                                                    .w_fill()
-                                                    .h(22)
-                                                    .pl(indent)
-                                                    .pr(8)
-                                                    .gap(6)
-                                                    .items_center()
-                                                    .bg(if is_selected {
-                                                        selected_bg
-                                                    } else {
-                                                        transparent()
-                                                    }),
-                                            )
-                                            .hover(|s| {
-                                                if is_selected {
-                                                    s
-                                                } else {
-                                                    s.bg(hover_bg)
-                                                }
-                                            })
-                                            .children_with_response(|ui| {
-                                                if node.is_dir {
-                                                    let chevron = if node.expanded {
-                                                        "chevron-down"
-                                                    } else {
-                                                        "chevron-right"
-                                                    };
-                                                    render_codicon(
-                                                        ui,
-                                                        if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
-                                                        self.font_kinds,
-                                                        chevron,
-                                                        if node.expanded { "▾" } else { "▸" },
-                                                        14.0,
-                                                        muted,
-                                                    );
-                                                    let folder_icon = self
-                                                        .icon_theme()
-                                                        .resolve_folder_icon(
-                                                            &node.name,
-                                                            node.expanded,
-                                                        );
-                                                    render_resolved_icon(
-                                                        ui,
-                                                        folder_icon,
-                                                        self.font_kinds,
-                                                        &self.icon_bitmaps,
-                                                        14.0,
-                                                    );
-                                                } else {
-                                                    let lang =
-                                                        LanguageId::from_path(&node.rel_path);
-                                                    let file_icon = file_icon_for_path(
-                                                        if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
-                                                        &node.rel_path,
-                                                        lang,
-                                                    );
-                                                    render_resolved_icon(
-                                                        ui,
-                                                        file_icon,
-                                                        self.font_kinds,
-                                                        &self.icon_bitmaps,
-                                                        15.0,
-                                                    );
-                                                }
-                                                ui.text(&node.name)
-                                                    .text_sm()
-                                                    .truncate()
-                                                    .text_color(fg);
-                                            })
-                                        });
-                                        if row_resp.hovered() {
-                                            ui.set_cursor(CursorIcon::Pointer);
-                                        }
-                                        if row_resp.double_clicked() && !node.is_dir {
-                                            open_req = Some((node.rel_path.clone(), false));
-                                        } else if row_resp.clicked() {
-                                            if node.is_dir {
-                                                toggle_dir = Some(node.id);
-                                            } else {
-                                                open_req = Some((node.rel_path.clone(), true));
-                                            }
-                                        }
-                                    }
-                                });
-                            });
-
-                            if let Some(id) = toggle_dir
-                                && let Some(node) =
-                                    self.explorer_nodes.iter_mut().find(|n| n.id == id)
-                            {
-                                node.expanded = !node.expanded;
-                            }
-                            if let Some((path, preview)) = open_req {
-                                self.open_file(&path, preview);
-                            }
+                            let rows = self
+                                .workspace_index
+                                .as_ref()
+                                .map(WorkspaceIndex::visible_tree_rows);
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            explorer_action = explorer::render_explorer_tree(
+                                ui,
+                                rows,
+                                &self.explorer_nodes,
+                                active_path.as_deref(),
+                                &mut self.explorer_inline,
+                                &self.active_theme,
+                                icons,
+                                &self.icon_bitmaps,
+                                self.font_kinds,
+                            );
                         }
                         ActivityView::Search => {
                             ui.column().w_fill().px(10).gap(8).children(|ui| {
@@ -1367,7 +3000,10 @@ impl WorkbenchApp {
                                     }
                                 }
                                 if let Some(path) = open_path {
-                                    self.open_file(&path, true);
+                                    explorer_action = ExplorerAction::OpenFile {
+                                        rel_path: path,
+                                        preview: true,
+                                    };
                                 }
                             });
                         }
@@ -1388,6 +3024,10 @@ impl WorkbenchApp {
             ui.container(Style::row().w(1).h_fill().bg(border))
                 .children(|_| {});
         });
+
+        if explorer_action != ExplorerAction::None {
+            self.apply_explorer_action(explorer_action, ui);
+        }
     }
 
     fn render_panel(&mut self, ui: &mut Ui<'_>) {
@@ -1448,7 +3088,11 @@ impl WorkbenchApp {
                     .children_with_response(|ui| {
                         render_codicon(
                             ui,
-                            if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                            if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            },
                             self.font_kinds,
                             "close",
                             "×",
@@ -1515,6 +3159,12 @@ impl WorkbenchApp {
             LineEnding::Lf => "LF",
             LineEnding::CrLf => "CRLF",
         };
+        let sel_count = self
+            .active_buffer_entry()
+            .map_or(1, |e| e.buffer.selections().as_slice().len());
+        let encoding_name = self
+            .active_buffer_entry()
+            .map_or("UTF-8", |e| e.buffer.encoding().name());
 
         ui.container(Style::column().w_fill().h(22).bg(bg))
             .children(|ui| {
@@ -1533,7 +3183,11 @@ impl WorkbenchApp {
                         ui.row().gap(4).items_center().children(|ui| {
                             render_codicon(
                                 ui,
-                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
                                 self.font_kinds,
                                 "git-branch",
                                 "⎇",
@@ -1545,7 +3199,11 @@ impl WorkbenchApp {
                         ui.row().gap(4).items_center().children(|ui| {
                             render_codicon(
                                 ui,
-                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
                                 self.font_kinds,
                                 "error",
                                 "⊗",
@@ -1555,7 +3213,11 @@ impl WorkbenchApp {
                             ui.text("0").text_size(11).text_color(fg);
                             render_codicon(
                                 ui,
-                                if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light },
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
                                 self.font_kinds,
                                 "warning",
                                 "△",
@@ -1576,11 +3238,19 @@ impl WorkbenchApp {
                     });
 
                     ui.row().gap(12).items_center().children(|ui| {
-                        ui.text(format!("Ln {cursor_line}, Col {cursor_col}"))
+                        if sel_count > 1 {
+                            ui.text(format!(
+                                "Ln {cursor_line}, Col {cursor_col} ({sel_count} selected)"
+                            ))
                             .text_size(11)
                             .text_color(fg);
+                        } else {
+                            ui.text(format!("Ln {cursor_line}, Col {cursor_col}"))
+                                .text_size(11)
+                                .text_color(fg);
+                        }
                         ui.text("Spaces: 4").text_size(11).text_color(fg);
-                        ui.text("UTF-8").text_size(11).text_color(fg);
+                        ui.text(encoding_name).text_size(11).text_color(fg);
                         ui.text(ending_str).text_size(11).text_color(fg);
                         ui.text(lang.display_name()).text_size(11).text_color(fg);
                     });
@@ -1711,41 +3381,31 @@ impl WorkbenchApp {
         }
     }
 
-    fn poll_shortcuts_while_quick_input_open(&mut self, ui: &Ui<'_>) {
-        let mut pressed_stroke = None;
-        for &(stroke, shortcut) in &self.candidates {
-            if ui.shortcut_pressed(shortcut) {
-                pressed_stroke = Some(stroke);
-                break;
-            }
-        }
-        if let Some(stroke) = pressed_stroke {
-            match self.keymap.dispatch(stroke, self.when_context()) {
-                ChordOutcome::Matched(cmd) => {
-                    self.pending_chord_banner = None;
-                    self.execute_command(cmd);
-                }
-                ChordOutcome::PendingSecondKey { prefix_display } => {
-                    self.pending_chord_banner = Some(format!(
-                        "({prefix_display}) was pressed. Waiting for second key of chord..."
-                    ));
-                }
-                ChordOutcome::CanceledPending | ChordOutcome::Unmatched => {
-                    self.pending_chord_banner = None;
-                }
-            }
-        }
-    }
-
     fn render_editor_and_panel_zones(
         &mut self,
         ui: &mut Ui<'_>,
         editor_w: f32,
         group_area_h: f32,
     ) {
+        self.paint_snapshots.clear();
         let mut events = GroupEvents::new();
+        let mut canvas_responses: Vec<(u64, u64, cpui::Response)> = Vec::new();
+        let active_group_id = self.editor_groups.active_group_id;
+
+        if self.find_widget.open
+            && let Some(buf_id) = self.active_buffer_id()
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            self.find_widget.refresh_for_buffer(&entry.buffer);
+        }
+        let find_matches = self
+            .find_widget
+            .open
+            .then(|| self.find_widget.matches_arc());
+        let active_find_match = self.find_widget.active_match;
+
         let ctx = GroupRenderCtx {
-            active_group_id: self.editor_groups.active_group_id,
+            active_group_id,
             theme: &self.active_theme,
             icons: if self.is_dark_theme {
                 &self.icon_theme_dark
@@ -1754,8 +3414,15 @@ impl WorkbenchApp {
             },
             icon_bitmaps: &self.icon_bitmaps,
             font_kinds: self.font_kinds,
-            workspace_files: &self.workspace_files,
+            buffers: &self.buffers,
+            path_to_buffer: &self.path_to_buffer,
+            tab_views: &self.tab_views,
+            find_matches: find_matches.as_ref(),
+            active_find_match,
+            focus_editor_pending: self.focus_editor_pending,
+            editor_focused: self.editor_focused,
         };
+
         if self.panel_visible && !self.zen_mode {
             let mut height = self.panel_height;
             ui.resizable(&mut height)
@@ -1771,6 +3438,7 @@ impl WorkbenchApp {
                         editor_w,
                         group_area_h,
                         &mut events,
+                        &mut canvas_responses,
                     );
                 })
                 .second(|ui| {
@@ -1785,11 +3453,15 @@ impl WorkbenchApp {
                 editor_w,
                 group_area_h,
                 &mut events,
+                &mut canvas_responses,
             );
         }
 
+        // Handle group/tab events.
         if let Some(id) = events.focus_group {
             self.editor_groups.focus_group(id);
+            self.terminal_focused = false;
+            self.focus_editor_pending = true;
             self.sync_active_metadata();
         }
         if let Some((group_id, idx)) = events.select_tab {
@@ -1799,6 +3471,9 @@ impl WorkbenchApp {
             {
                 group.active_tab = idx;
             }
+            self.terminal_focused = false;
+            self.focus_editor_pending = true;
+            self.find_widget.mark_dirty();
             self.sync_active_metadata();
         }
         if let Some((group_id, idx)) = events.pin_tab {
@@ -1817,7 +3492,114 @@ impl WorkbenchApp {
             self.editor_groups.focus_group(group_id);
             self.execute_command(CommandId::SPLIT_EDITOR);
         }
+
+        // Focus active editor canvas when requested (and no modal text_input wants focus).
+        if self.focus_editor_pending
+            && !self.text_input_owns_focus()
+            && let Some((_, _, resp)) = canvas_responses
+                .iter()
+                .find(|(gid, _, _)| *gid == self.editor_groups.active_group_id)
+        {
+            ui.focus(resp);
+            self.focus_editor_pending = false;
+        }
+
+        // Process editor input and populate `paint_snapshots` keyed by `tag = group_id as u32`.
+        self.editor_focused = false;
+        let mut active_anchor_rect = Rect::new(
+            if self.zen_mode {
+                0.0
+            } else {
+                48.0 + if self.side_bar_visible {
+                    self.side_bar_width
+                } else {
+                    0.0
+                }
+            },
+            if self.zen_mode { 0.0 } else { 89.0 },
+            editor_w,
+            group_area_h,
+        );
+
+        for (group_id, tab_id, resp) in canvas_responses {
+            let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
+            let rect = resp.rect();
+            if group_id == self.editor_groups.active_group_id {
+                active_anchor_rect = rect;
+            }
+            let rel_path = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .map(|t| t.rel_path.clone());
+            if let Some(path) = rel_path
+                && let Some(&buf_id) = self.path_to_buffer.get(&path)
+            {
+                let (scroll_x, scroll_y) = self
+                    .tab_views
+                    .get(&tab_id)
+                    .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
+                let snap = EditorPaintSnapshot {
+                    buffer_id: buf_id,
+                    tab_id,
+                    group_id,
+                    is_group_active: group_id == self.editor_groups.active_group_id,
+                    is_editor_focused: resp.focused(),
+                    scroll_x,
+                    scroll_y,
+                    preedit,
+                    preedit_cursor,
+                    find_matches: if self.find_widget.open {
+                        Some(self.find_widget.matches_arc())
+                    } else {
+                        None
+                    },
+                    active_find_match: self.find_widget.active_match,
+                    last_rect: rect,
+                };
+                self.paint_snapshots.insert(group_id as u32, snap);
+            }
+        }
+
+        // Render floating Find & Replace widget over top-right of active editor pane.
+        let icons = if self.is_dark_theme {
+            &self.icon_theme_dark
+        } else {
+            &self.icon_theme_light
+        };
+        let find_action = self.find_widget.render_overlay(
+            ui,
+            active_anchor_rect,
+            &self.active_theme,
+            icons,
+            self.font_kinds,
+        );
+        if find_action != FindWidgetAction::None {
+            self.apply_find_action(find_action);
+        }
     }
+}
+
+fn is_text_editing_shortcut(stroke: KeyStroke) -> bool {
+    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
+    if !mod_primary {
+        return false;
+    }
+    matches!(
+        stroke.key,
+        KeyToken::Char('c' | 'x' | 'v' | 'z' | 'y' | 'a')
+    )
+}
+
+fn is_editor_override_shortcut(stroke: KeyStroke) -> bool {
+    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
+    (mod_primary
+        && matches!(
+            stroke.key,
+            KeyToken::Char('s' | 'd' | 'f' | 'h' | 'g' | '/' | 'z' | 'y' | 'a')
+        ))
+        || (stroke.mods.contains(KeyMods::ALT) && matches!(stroke.key, KeyToken::Up | KeyToken::Down))
 }
 
 struct GroupEvents {
@@ -1846,7 +3628,13 @@ struct GroupRenderCtx<'a> {
     icons: &'a VsCodeIconTheme,
     icon_bitmaps: &'a HashMap<u32, Bitmap>,
     font_kinds: WorkbenchFontKinds,
-    workspace_files: &'a [WorkspaceFileEntry],
+    buffers: &'a HashMap<BufferId, BufferEntry>,
+    path_to_buffer: &'a HashMap<PathBuf, BufferId>,
+    tab_views: &'a HashMap<u64, TabViewState>,
+    find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
+    active_find_match: usize,
+    focus_editor_pending: bool,
+    editor_focused: bool,
 }
 
 fn render_group_node(
@@ -1856,10 +3644,11 @@ fn render_group_node(
     avail_w: f32,
     avail_h: f32,
     events: &mut GroupEvents,
+    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
 ) {
     match node {
         EditorGroupNode::Leaf(group) => {
-            render_leaf_group(ui, group, ctx, events);
+            render_leaf_group(ui, group, ctx, events, canvas_responses);
         }
         EditorGroupNode::Split {
             axis,
@@ -1887,10 +3676,18 @@ fn render_group_node(
             }
             split
                 .first(|ui| {
-                    render_group_node(ui, first, ctx, first_w, first_h, events);
+                    render_group_node(ui, first, ctx, first_w, first_h, events, canvas_responses);
                 })
                 .second(|ui| {
-                    render_group_node(ui, second, ctx, second_w, second_h, events);
+                    render_group_node(
+                        ui,
+                        second,
+                        ctx,
+                        second_w,
+                        second_h,
+                        events,
+                        canvas_responses,
+                    );
                 });
 
             *ratio = (first_px / total).clamp(0.15, 0.85);
@@ -1903,6 +3700,7 @@ fn render_leaf_group(
     group: &EditorGroup,
     ctx: &GroupRenderCtx<'_>,
     events: &mut GroupEvents,
+    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
 ) {
     let colors = &ctx.theme.colors;
     let is_group_active = group.id == ctx.active_group_id;
@@ -1914,10 +3712,6 @@ fn render_leaf_group(
     let border_top = to_cpui_color(colors.tab_active_border_top);
     let border = to_cpui_color(colors.tab_border);
     let editor_bg = to_cpui_color(colors.editor_bg);
-    let editor_fg = to_cpui_color(colors.editor_fg);
-    let gutter_fg = to_cpui_color(colors.editor_line_number_fg);
-    let gutter_active_fg = to_cpui_color(colors.editor_line_number_active_fg);
-    let line_hi = to_cpui_color(colors.editor_line_highlight_bg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
     ui.key(group.id, |ui| {
@@ -2102,92 +3896,67 @@ fn render_leaf_group(
                             .children(|_| {});
                     });
 
-                // Pure-CPU Editor Viewport tinted via O(1) ThemePackage::syntax_table
-                ui.scroll()
-                    .fill()
-                    .overflow_hidden()
-                    .bg(editor_bg)
-                    .children(|ui| {
-                        if let Some(tab) = group.active_tab_ref() {
-                            let file_lines = ctx
-                                .workspace_files
-                                .iter()
-                                .find(|f| f.rel_path == tab.rel_path)
-                                .map(|f| f.lines.as_slice())
-                                .unwrap_or(&[]);
-
-                            ui.column().w_fill().py(6).children(|ui| {
-                                for (line_idx, spans) in file_lines.iter().enumerate() {
-                                    let line_no = (line_idx + 1) as u32;
-                                    let is_cur_line = line_no == tab.cursor_line;
-                                    ui.container(
-                                        Style::row()
-                                            .w_fill()
-                                            .h(20)
-                                            .px(10)
-                                            .gap(14)
-                                            .items_center()
-                                            .overflow_hidden()
-                                            .bg(if is_cur_line {
-                                                line_hi
-                                            } else {
-                                                transparent()
-                                            }),
-                                    )
-                                    .children(|ui| {
-                                        ui.container(Style::row().w(34).justify_end()).children(
-                                            |ui| {
-                                                ui.text(format!("{line_no}"))
-                                                    .mono()
-                                                    .text_sm()
-                                                    .tabular_nums(true)
-                                                    .text_color(if is_cur_line {
-                                                        gutter_active_fg
-                                                    } else {
-                                                        gutter_fg
-                                                    });
-                                            },
-                                        );
-
-                                        ui.rich_text::<()>(|t| {
-                                            if spans.is_empty() {
-                                                t.text(" ").mono();
-                                            } else {
-                                                for seg in spans {
-                                                    let capture = syntax_capture_for(seg.kind);
-                                                    let style: HighlightStyle =
-                                                        ctx.theme.style_for(capture.style_id());
-                                                    let color =
-                                                        style.fg.map_or(editor_fg, to_cpui_color);
-                                                    let run =
-                                                        t.text(&seg.text).mono().text_color(color);
-                                                    let run = if style.italic {
-                                                        run.italic()
-                                                    } else {
-                                                        run
-                                                    };
-                                                    if style.bold {
-                                                        let _ = run.font_bold();
-                                                    }
-                                                }
-                                            }
-                                        })
-                                        .truncate();
-                                    });
-                                }
-                            });
-                        } else {
-                            ui.container(Style::column().fill().center()).children(|ui| {
-                                ui.text("rscode")
-                                    .text_size(24)
-                                    .font_semibold()
-                                    .text_color(tab_inactive_fg);
-                                ui.text("Press Cmd+P to open a file")
-                                    .text_sm()
-                                    .text_color(tab_inactive_fg);
-                            });
-                        }
+                // Pure-CPU Frame::cell_* Editor Viewport
+                if let Some(tab) = group.active_tab_ref()
+                    && let Some(&buf_id) = ctx.path_to_buffer.get(&tab.rel_path)
+                    && let Some(entry) = ctx.buffers.get(&buf_id)
+                {
+                    let view = ctx.tab_views.get(&tab.id);
+                    let (scroll_x, scroll_y, last_rect) = view.map_or(
+                        (0.0, 0.0, Rect::default()),
+                        |v| (v.scroll_x, v.scroll_y, v.last_rect),
+                    );
+                    let empty_folds = BTreeSet::new();
+                    let folded = view.map_or(&empty_folds, |v| &v.folded_lines);
+                    let preview_snap = EditorPaintSnapshot {
+                        buffer_id: buf_id,
+                        tab_id: tab.id,
+                        group_id: group.id,
+                        is_group_active,
+                        is_editor_focused: ctx.editor_focused || ctx.focus_editor_pending,
+                        scroll_x,
+                        scroll_y,
+                        preedit: ui.input().preedit.clone(),
+                        preedit_cursor: ui
+                            .input()
+                            .preedit_cursor
+                            .and_then(|(s, e)| {
+                                (s <= e
+                                    && ui.input().preedit.is_char_boundary(s)
+                                    && ui.input().preedit.is_char_boundary(e))
+                                .then_some(s..e)
+                            }),
+                        find_matches: ctx.find_matches.cloned(),
+                        active_find_match: ctx.active_find_match,
+                        last_rect,
+                    };
+                    let rev = hash_editor_revision(
+                        entry,
+                        &preview_snap,
+                        folded,
+                        &ctx.theme.id,
+                        last_rect.w,
+                        last_rect.h,
+                    );
+                    let resp = ui
+                        .custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
+                        .opaque()
+                        .revision(rev)
+                        .ime()
+                        .track_pointer()
+                        .response();
+                    canvas_responses.push((group.id, tab.id, resp));
+                } else {
+                    ui.container(Style::column().fill().center()).children(|ui| {
+                        ui.text("rscode")
+                            .text_size(24)
+                            .font_semibold()
+                            .text_color(tab_inactive_fg);
+                        ui.text("Press Cmd+P to open a file")
+                            .text_sm()
+                            .text_color(tab_inactive_fg);
                     });
+                }
             });
 
         if group_resp.clicked() {
@@ -2197,7 +3966,19 @@ fn render_leaf_group(
 }
 
 impl App for WorkbenchApp {
+    fn update(&mut self, app: &mut AppControl<'_>) {
+        if app.windows().is_empty() {
+            app.quit();
+            return;
+        }
+        self.ensure_workers(app.waker());
+        self.poll_background_updates();
+    }
+
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.ensure_workers(ui.waker());
+        self.poll_background_updates();
+
         if self.theme_dirty {
             ui.set_theme(cpui_theme_from_workbench(&self.colors, self.is_dark_theme));
             self.theme_dirty = false;
@@ -2268,5 +4049,31 @@ impl App for WorkbenchApp {
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
+    }
+
+    fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+        let Some(snap) = self.paint_snapshots.get(&tag) else {
+            return;
+        };
+        let Some(entry) = self.buffers.get(&snap.buffer_id) else {
+            return;
+        };
+        let empty_folds = BTreeSet::new();
+        let folded = self
+            .tab_views
+            .get(&snap.tab_id)
+            .map_or(&empty_folds, |v| &v.folded_lines);
+
+        let cell_w = editor_canvas::paint_editor_viewport(
+            frame,
+            rect,
+            &entry.buffer,
+            &entry.syntax,
+            &entry.gutter_diff,
+            folded,
+            &self.active_theme,
+            snap,
+        );
+        self.last_cell_width = cell_w;
     }
 }

@@ -828,6 +828,21 @@ pub fn seeded_explorer_nodes() -> Vec<ExplorerNode> {
     ]
 }
 
+/// Reconstructs raw UTF-8 source text from a seeded [`WorkspaceFileEntry`].
+#[must_use]
+pub fn seeded_file_text(entry: &WorkspaceFileEntry) -> String {
+    let mut out = String::new();
+    for (idx, line) in entry.lines.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        for seg in line {
+            out.push_str(&seg.text);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

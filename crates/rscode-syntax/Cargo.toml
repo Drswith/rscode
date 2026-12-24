@@ -7,10 +7,23 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
-description = "Headless syntax language registry and Tree-sitter snapshot contracts for rscode."
+description = "Headless pure-CPU Tree-sitter syntax engine, grammars, and background worker for rscode."
 
 [dependencies]
+ropey.workspace = true
 rscode-core.workspace = true
+streaming-iterator.workspace = true
+tree-sitter.workspace = true
+tree-sitter-bash.workspace = true
+tree-sitter-css.workspace = true
+tree-sitter-html.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-json.workspace = true
+tree-sitter-md.workspace = true
+tree-sitter-python.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-toml-ng.workspace = true
+tree-sitter-typescript.workspace = true
 
 [lints]
 workspace = true
