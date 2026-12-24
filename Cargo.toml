@@ -6,6 +6,7 @@ members = [
     "crates/rscode-theme",
     "crates/rscode-workspace",
     "crates/rscode-terminal",
+    "crates/rscode-lsp",
     "crates/rscode-workbench",
     "crates/rscode",
 ]
@@ -33,6 +34,7 @@ rscode-syntax = { version = "0.1.0", path = "crates/rscode-syntax" }
 rscode-theme = { version = "0.1.0", path = "crates/rscode-theme" }
 rscode-workspace = { version = "0.1.0", path = "crates/rscode-workspace" }
 rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
+rscode-lsp = { version = "0.1.0", path = "crates/rscode-lsp" }
 rscode-workbench = { version = "0.1.0", path = "crates/rscode-workbench" }
 
 # Permissive foundational crates
@@ -43,8 +45,10 @@ encoding_rs = "0.8"
 globset = "0.4"
 ignore = "0.4"
 libc = "0.2"
+lsp-types = "0.97"
 memchr = "2.8"
 notify = "8.2"
+pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1.13"
 ropey = { version = "1.6", features = ["simd", "cr_lines"] }
 serde = { version = "1.0", features = ["derive"] }

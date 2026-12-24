@@ -1,0 +1,22 @@
+[package]
+name = "rscode-lsp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless pure-CPU stdio JSON-RPC 2.0 LSP supervisor, UTF-16 position bridge, and Markdown hover parser."
+
+[dependencies]
+lsp-types.workspace = true
+pulldown-cmark.workspace = true
+ropey.workspace = true
+rscode-core.workspace = true
+rscode-syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

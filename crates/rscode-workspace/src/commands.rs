@@ -83,6 +83,20 @@ impl CommandId {
     pub const TERMINAL_KILL: Self = Self("workbench.action.terminal.kill");
     /// `workbench.action.terminal.clear`
     pub const TERMINAL_CLEAR: Self = Self("workbench.action.terminal.clear");
+    /// `editor.action.triggerSuggest` (`Ctrl+Space`, V1.1 M4)
+    pub const TRIGGER_SUGGEST: Self = Self("editor.action.triggerSuggest");
+    /// `editor.action.goToReferences` (`Shift+F12`, V1.1 M4)
+    pub const FIND_REFERENCES: Self = Self("editor.action.goToReferences");
+    /// `editor.action.showHover` (`Cmd/Ctrl+K Cmd/Ctrl+I`, V1.1 M4)
+    pub const SHOW_HOVER: Self = Self("editor.action.showHover");
+    /// `editor.action.formatDocument` (`Shift+Option/Alt+F`, V1.1 M4)
+    pub const FORMAT_DOCUMENT: Self = Self("editor.action.formatDocument");
+    /// `workbench.action.navigateBack` (`Ctrl+-` on macOS, `Alt+Left` on Windows/Linux, V1.1 M4)
+    pub const NAVIGATE_BACK: Self = Self("workbench.action.navigateBack");
+    /// `workbench.action.navigateForward` (`Ctrl+Shift+-` on macOS, `Alt+Right` on Windows/Linux, V1.1 M4)
+    pub const NAVIGATE_FORWARD: Self = Self("workbench.action.navigateForward");
+    /// `workbench.actions.view.problems` (`Cmd/Ctrl+Shift+M`, V1.1 M4)
+    pub const VIEW_PROBLEMS: Self = Self("workbench.actions.view.problems");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -321,6 +335,41 @@ impl CommandRegistry {
                 id: CommandId::TERMINAL_CLEAR,
                 category: "Terminal",
                 title: "Clear",
+            },
+            CommandDescriptor {
+                id: CommandId::TRIGGER_SUGGEST,
+                category: "Editor",
+                title: "Trigger Suggest",
+            },
+            CommandDescriptor {
+                id: CommandId::FIND_REFERENCES,
+                category: "Go",
+                title: "Go to References",
+            },
+            CommandDescriptor {
+                id: CommandId::SHOW_HOVER,
+                category: "Editor",
+                title: "Show Hover",
+            },
+            CommandDescriptor {
+                id: CommandId::FORMAT_DOCUMENT,
+                category: "Editor",
+                title: "Format Document",
+            },
+            CommandDescriptor {
+                id: CommandId::NAVIGATE_BACK,
+                category: "Go",
+                title: "Back",
+            },
+            CommandDescriptor {
+                id: CommandId::NAVIGATE_FORWARD,
+                category: "Go",
+                title: "Forward",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_PROBLEMS,
+                category: "View",
+                title: "Show Problems",
             },
         ] {
             reg.register(desc);
