@@ -8,6 +8,7 @@ members = [
     "crates/rscode-workspace",
     "crates/rscode-terminal",
     "crates/rscode-lsp",
+    "crates/rscode-dap",
     "crates/rscode-workbench",
     "crates/rscode",
     "crates/xtask",
@@ -38,6 +39,7 @@ rscode-vsix = { version = "0.1.0", path = "crates/rscode-vsix" }
 rscode-workspace = { version = "0.1.0", path = "crates/rscode-workspace" }
 rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
 rscode-lsp = { version = "0.1.0", path = "crates/rscode-lsp" }
+rscode-dap = { version = "0.1.0", path = "crates/rscode-dap" }
 rscode-workbench = { version = "0.1.0", path = "crates/rscode-workbench" }
 
 # Permissive foundational crates

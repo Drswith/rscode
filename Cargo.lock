@@ -2383,6 +2383,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rscode-dap"
+version = "0.1.0"
+dependencies = [
+ "rscode-theme",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "rscode-lsp"
 version = "0.1.0"
 dependencies = [
