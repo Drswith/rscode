@@ -7,8 +7,11 @@ mod diff;
 mod find;
 mod undo;
 
-pub use buffer::{CursorMotion, TextBuffer};
-pub use diff::LineDiffMark;
+pub use buffer::{CursorMotion, ExternalChangeAction, TextBuffer};
+pub use diff::{
+    AlignedDiff, AlignedDiffRow, DiffHunk, DiffRowKind, LineDiffMark, build_hunk_patch,
+    compute_aligned_diff,
+};
 pub use find::BufferFindOptions;
 pub use undo::EditCommand;
 
