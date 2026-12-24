@@ -182,13 +182,23 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     assert!(harness.app.is_dark_theme);
     assert!(!settings_path.exists());
 
-    // Reopen, confirm Light Modern with Enter -> persists settings.json.
+    // Reopen, confirm Light Modern with Enter -> persists settings.json asynchronously via SettingsIoWorker.
     harness.shortcut(Shortcut::command('k'));
     harness.shortcut(Shortcut::command('t'));
     harness.key(Key::Enter);
     assert!(!harness.app.quick_input_open);
     assert_eq!(harness.app.committed_theme_id, "light-modern");
-    assert!(settings_path.exists());
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    while !settings_path.exists() && Instant::now() < deadline {
+        harness.app.poll_background_updates();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    harness.app.poll_background_updates();
+    assert!(
+        settings_path.exists(),
+        "timed out waiting for async SettingsIoWorker to persist {}",
+        settings_path.display()
+    );
 
     // Reload fresh WorkbenchApp from the persisted settings.json.
     let reloaded = WorkbenchApp::with_settings_path(Vec::new(), settings_path.clone());
