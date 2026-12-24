@@ -372,7 +372,6 @@ fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSuperviso
     };
     let _ = log;
     // Pass root via wrapper script env so Python knows exact file paths even across symlinks.
-    let runner = root.join("run_mock_lsp.sh");
     let outside_env = root
         .parent()
         .unwrap_or(root)
@@ -380,21 +379,39 @@ fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSuperviso
             "outside_{}.rs",
             root.file_name().and_then(|n| n.to_str()).unwrap_or("ws")
         ));
-    let shell = format!(
-        "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
-        root.display(),
-        log.display(),
-        outside_env.display(),
-        script.display()
-    );
-    fs::write(&runner, shell).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&runner).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&runner, perms).unwrap();
-    }
+    #[cfg(windows)]
+    let runner = {
+        let runner = root.join("run_mock_lsp.cmd");
+        let cmd = format!(
+            "@echo off\r\nset \"MOCK_LSP_ROOT={}\"\r\nset \"MOCK_LSP_LOG={}\"\r\nset \"MOCK_LSP_OUTSIDE={}\"\r\npython \"{}\"\r\n",
+            root.display(),
+            log.display(),
+            outside_env.display(),
+            script.display()
+        );
+        fs::write(&runner, cmd).unwrap();
+        runner
+    };
+    #[cfg(not(windows))]
+    let runner = {
+        let runner = root.join("run_mock_lsp.sh");
+        let shell = format!(
+            "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
+            root.display(),
+            log.display(),
+            outside_env.display(),
+            script.display()
+        );
+        fs::write(&runner, shell).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&runner).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&runner, perms).unwrap();
+        }
+        runner
+    };
     let _ = spec;
     let runner_spec = LanguageServerSpec::new(
         LanguageId::Rust,

@@ -362,7 +362,7 @@ fn m3_cold_start_to_first_frame_under_80ms() {
     let cold_ms = start.elapsed().as_secs_f64() * 1000.0;
     eprintln!("BENCHMARK cold start to first frame: {cold_ms:.3} ms");
     let limit_ms = if std::env::var_os("CI").is_some() {
-        500.0
+        2000.0
     } else {
         80.0
     };

@@ -61,6 +61,7 @@ fn init_temp_git_repo(label: &str) -> PathBuf {
     git_ok(&dir, &["init", "-b", "main"]);
     git_ok(&dir, &["config", "user.name", "rscode Test"]);
     git_ok(&dir, &["config", "user.email", "test@rscode.dev"]);
+    git_ok(&dir, &["config", "core.autocrlf", "false"]);
     fs::write(
         dir.join("app.rs"),
         "fn main() {\n    let version = 1;\n    let mode = \"debug\";\n    println!(\"{version} {mode}\");\n}\n",
@@ -533,6 +534,7 @@ fn m5_working_tree_diff_edit_save_undo_multi_hunk_stage_and_revert() {
     git_ok(&repo, &["init", "-b", "main"]);
     git_ok(&repo, &["config", "user.name", "rscode Test"]);
     git_ok(&repo, &["config", "user.email", "test@rscode.dev"]);
+    git_ok(&repo, &["config", "core.autocrlf", "false"]);
 
     let base = "l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n";
     let modified = "l0\nHUNK_A\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nHUNK_B\nl10\n";

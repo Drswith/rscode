@@ -42,6 +42,7 @@ impl TempRepo {
         self.git(&["config", "user.email", "test@example.com"]);
         self.git(&["config", "user.name", "RSCode Test"]);
         self.git(&["config", "commit.gpgsign", "false"]);
+        self.git(&["config", "core.autocrlf", "false"]);
     }
 
     fn git(&self, args: &[&str]) -> String {

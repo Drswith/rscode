@@ -295,23 +295,39 @@ impl Drop for TempDir {
 fn write_wrapper_script(dir: &Path, mode: &str, encoding: &str, log: &Path, pid: &Path, count: &Path) -> PathBuf {
     let py_path = dir.join("mock_lsp.py");
     fs::write(&py_path, MOCK_LSP_PY).expect("write mock_lsp.py");
-    let wrapper = dir.join("run_mock_lsp.sh");
-    let script = format!(
-        "#!/bin/sh\nexport MOCK_LSP_MODE={mode}\nexport MOCK_LSP_ENCODING={encoding}\nexport MOCK_LSP_LOG=\"{}\"\nexport MOCK_LSP_PID=\"{}\"\nexport MOCK_LSP_COUNT=\"{}\"\nexec python3 \"{}\"\n",
-        log.display(),
-        pid.display(),
-        count.display(),
-        py_path.display(),
-    );
-    fs::write(&wrapper, script).expect("write wrapper");
-    #[cfg(unix)]
+    #[cfg(windows)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&wrapper).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&wrapper, perms).unwrap();
+        let wrapper = dir.join("run_mock_lsp.cmd");
+        let script = format!(
+            "@echo off\r\nset \"MOCK_LSP_MODE={mode}\"\r\nset \"MOCK_LSP_ENCODING={encoding}\"\r\nset \"MOCK_LSP_LOG={}\"\r\nset \"MOCK_LSP_PID={}\"\r\nset \"MOCK_LSP_COUNT={}\"\r\npython \"{}\"\r\n",
+            log.display(),
+            pid.display(),
+            count.display(),
+            py_path.display(),
+        );
+        fs::write(&wrapper, script).expect("write wrapper");
+        return wrapper;
     }
-    wrapper
+    #[cfg(not(windows))]
+    {
+        let wrapper = dir.join("run_mock_lsp.sh");
+        let script = format!(
+            "#!/bin/sh\nexport MOCK_LSP_MODE={mode}\nexport MOCK_LSP_ENCODING={encoding}\nexport MOCK_LSP_LOG=\"{}\"\nexport MOCK_LSP_PID=\"{}\"\nexport MOCK_LSP_COUNT=\"{}\"\nexec python3 \"{}\"\n",
+            log.display(),
+            pid.display(),
+            count.display(),
+            py_path.display(),
+        );
+        fs::write(&wrapper, script).expect("write wrapper");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&wrapper).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&wrapper, perms).unwrap();
+        }
+        wrapper
+    }
 }
 
 fn wait_until<F: FnMut() -> bool>(timeout: Duration, mut pred: F) -> bool {
