@@ -57,7 +57,7 @@ impl std::fmt::Display for TextMateError {
 impl std::error::Error for TextMateError {}
 
 /// Registry of dynamically loaded TextMate grammars executed via pure-Rust `syntect` (`default-fancy`).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TextMateGrammarRegistry {
     definitions: Vec<SyntaxDefinition>,
     scope_to_index: HashMap<String, usize>,
@@ -65,6 +65,15 @@ pub struct TextMateGrammarRegistry {
     filename_to_scope: HashMap<String, String>,
     syntax_set: Option<SyntaxSet>,
     skipped_patterns: usize,
+}
+
+impl std::fmt::Debug for TextMateGrammarRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextMateGrammarRegistry")
+            .field("scopes", &self.scope_to_index.len())
+            .field("compiled", &self.syntax_set.is_some())
+            .finish()
+    }
 }
 
 impl TextMateGrammarRegistry {
@@ -106,6 +115,31 @@ impl TextMateGrammarRegistry {
     pub fn load_tm_language_xml(&mut self, xml: &str) -> Result<String, TextMateError> {
         let value = parse_xml_plist_to_json(xml)?;
         self.register_value(&value, &[])
+    }
+
+    /// Loads a legacy XML plist `.tmLanguage` grammar with explicit VS Code `contributes.languages`
+    /// extensions and exact filenames (e.g. `["Dockerfile"]`).
+    pub fn load_tm_language_xml_with_bindings(
+        &mut self,
+        xml: &str,
+        extensions: &[String],
+        filenames: &[String],
+    ) -> Result<String, TextMateError> {
+        let value = parse_xml_plist_to_json(xml)?;
+        let scope = self.register_value(&value, extensions)?;
+        for name in filenames {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                self.filename_to_scope
+                    .insert(trimmed.to_ascii_lowercase(), scope.clone());
+            }
+        }
+        Ok(scope)
+    }
+
+    /// Pre-compiles the internal `SyntaxSet` so immutable [`Arc`] snapshots can be shared across threads.
+    pub fn compile(&mut self) {
+        let _ = self.ensure_syntax_set();
     }
 
     /// Loads a `.tmLanguage.json` or XML plist `.tmLanguage` file from disk.
@@ -239,7 +273,23 @@ impl TextMateGrammarRegistry {
         scope_name: &str,
         rope: &Rope,
     ) -> Result<Arc<SyntaxSnapshot>, TextMateError> {
-        let ss = self.ensure_syntax_set();
+        self.compile();
+        self.highlight_rope_compiled(buffer_id, version, scope_name, rope)
+    }
+
+    /// Highlights an entire `rope` using a pre-compiled registry (`&self`, lock-free for worker threads).
+    pub fn highlight_rope_compiled(
+        &self,
+        buffer_id: BufferId,
+        version: u64,
+        scope_name: &str,
+        rope: &Rope,
+    ) -> Result<Arc<SyntaxSnapshot>, TextMateError> {
+        let Some(ss) = self.syntax_set.as_ref() else {
+            return Err(TextMateError::Compile(
+                "TextMateGrammarRegistry not compiled".to_owned(),
+            ));
+        };
         let syntax = ss
             .find_syntax_by_scope(
                 scope_name

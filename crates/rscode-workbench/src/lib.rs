@@ -1879,7 +1879,16 @@ impl WorkbenchApp {
             // Seed ParseFull into the worker for all currently open buffers so subsequent
             // incremental edits always hit a valid parse tree.
             for (&buf_id, entry) in &self.buffers {
-                if let Some(worker) = &self.syntax_worker {
+                if let Some(path) = entry.buffer.path()
+                    && self.submit_textmate_parse(
+                        buf_id,
+                        entry.buffer.version(),
+                        path,
+                        entry.buffer.rope(),
+                    )
+                {
+                    self.worker_seeded_buffers.insert(buf_id);
+                } else if let Some(worker) = &self.syntax_worker {
                     worker.send(SyntaxRequest::ParseFull {
                         buffer_id: buf_id,
                         version: entry.buffer.version(),
@@ -2894,18 +2903,9 @@ impl WorkbenchApp {
         let Some(entry) = self.buffers.get(&buffer_id) else {
             return;
         };
-        if let Some(path) = entry.buffer.path().map(Path::to_path_buf)
-            && self.extensions.hot_reload.matches_textmate_path(&path)
+        if let Some(path) = entry.buffer.path()
+            && self.submit_textmate_parse(buffer_id, delta.version, path, entry.buffer.rope())
         {
-            let rope = entry.buffer.rope().clone();
-            if let Some(snap) =
-                self.extensions
-                    .hot_reload
-                    .highlight_if_matched(buffer_id, delta.version, &path, &rope)
-                && let Some(entry_mut) = self.buffers.get_mut(&buffer_id)
-            {
-                entry_mut.syntax = snap;
-            }
             return;
         }
         let Some(worker) = &self.syntax_worker else {
@@ -5333,22 +5333,10 @@ impl WorkbenchApp {
                 if !committed.is_empty() {
                     let is_dot = committed == ".";
                     let is_colon = committed == ":";
-                    let auto_close = if !pasted && committed.chars().count() == 1 {
-                        self.auto_closing_pair_for_active(&committed)
-                    } else {
-                        None
-                    };
-                    if let Some(close) = auto_close {
-                        let pair = format!("{committed}{close}");
-                        let _ = self.apply_editor_command(EditCommand::InsertText(pair));
-                        if let Some(entry) = self.active_buffer_entry_mut() {
-                            entry.buffer.move_cursors(
-                                CursorMotion::Left,
-                                false,
-                                EDITOR_TAB_WIDTH,
-                            );
-                        }
-                    } else {
+                    let handled = !pasted
+                        && committed.chars().count() == 1
+                        && self.try_auto_close_or_surround(&committed);
+                    if !handled {
                         let _ =
                             self.apply_editor_command(EditCommand::InsertText(committed.clone()));
                     }
@@ -5514,7 +5502,7 @@ impl WorkbenchApp {
                     let _ = self.apply_editor_command(EditCommand::Outdent {
                         spaces: EDITOR_TAB_WIDTH as u8,
                     });
-                } else {
+                } else if self.completion_popup.open || !self.try_expand_snippet_on_tab() {
                     let _ = self.apply_editor_command(EditCommand::Indent {
                         spaces: EDITOR_TAB_WIDTH as u8,
                     });

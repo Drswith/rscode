@@ -238,7 +238,12 @@ fn build_full_declarative_vsix(include_js_main: bool) -> Vec<u8> {
   ],
   "autoClosingPairs": [
     { "open": "{", "close": "}" },
-    { "open": "(", "close": ")" }
+    { "open": "(", "close": ")" },
+    { "open": "<", "close": "/>" }
+  ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["(", ")"]
   ]
 }"##;
 
@@ -522,23 +527,123 @@ fn m7_offline_vsix_hot_reload_theme_svg_syntect_lang_config_and_snippets() {
         .to_string();
     assert!(!line0_un.starts_with(";; "), "expected comment toggled off, got {line0_un:?}");
 
-    // 5. snippets/*.json expansion via rscode-core::snippets.
+    // 5. Interactive editor snippet trigger: type "pmodel" + Tab via Harness -> replaces prefix!
     harness
         .app
         .active_buffer_entry_mut()
         .expect("active buffer")
         .buffer
         .move_cursors(CursorMotion::DocumentEnd, false, 4);
-    assert!(harness.app.expand_snippet_at_active_cursor("pmodel"));
-    let expanded = harness
+    harness.type_text("pmodel");
+    harness.key(Key::Tab);
+    let after_tab = harness
         .app
         .active_buffer_entry()
         .expect("active buffer")
         .buffer
         .rope()
         .to_string();
-    assert!(expanded.contains("model User {"));
-    assert!(expanded.contains("id Int @id"));
+    assert!(
+        !after_tab.contains("pmodel"),
+        "Tab snippet expansion must replace typed prefix `pmodel`, got {after_tab:?}"
+    );
+    assert!(after_tab.contains("model User {"));
+    assert!(after_tab.contains("id Int @id"));
+    let selected_placeholder = {
+        let entry = harness.app.active_buffer_entry().expect("active buffer");
+        let sel = entry.buffer.selections().primary();
+        entry.buffer.rope().slice(sel.start()..sel.end()).to_string()
+    };
+    assert_eq!(selected_placeholder, "User", "primary selection must land on `${{1:User}}`");
+
+    // 6. Auto-closing pair wraps non-empty selection instead of clobbering it,
+    //    and multi-char close (`/>`) steps left by `close.chars().count()`.
+    harness.type_text("{");
+    let after_wrap = harness
+        .app
+        .active_buffer_entry()
+        .expect("active buffer")
+        .buffer
+        .rope()
+        .to_string();
+    assert!(
+        after_wrap.contains("model {User} {"),
+        "typing `{{` with selection `User` must wrap it, got {after_wrap:?}"
+    );
+    // Collapse selection and test multi-char auto-close `<` -> `/>` (caret lands between `<` and `/>`).
+    harness
+        .app
+        .active_buffer_entry_mut()
+        .expect("active buffer")
+        .buffer
+        .move_cursors(CursorMotion::DocumentEnd, false, 4);
+    harness.type_text("<");
+    harness.type_text("T");
+    let after_multichar = harness
+        .app
+        .active_buffer_entry()
+        .expect("active buffer")
+        .buffer
+        .rope()
+        .to_string();
+    assert!(
+        after_multichar.ends_with("<T/>"),
+        "multi-char auto-close must place caret before `/>`, got {after_multichar:?}"
+    );
+
+    // 7. Live keystroke Syntect parse completes asynchronously via SyntaxWorker without blocking ui().
+    let ver_before = harness
+        .app
+        .active_buffer_entry()
+        .expect("active buffer")
+        .buffer
+        .version();
+    harness.type_text("\nmodel Post { id Int }");
+    pump_until(&mut harness, Duration::from_secs(3), |app| {
+        app.active_buffer_entry()
+            .is_some_and(|e| e.syntax.version > ver_before && !e.syntax.line_highlights.is_empty())
+    });
+
+    // 8. Verify XML plist `.tmLanguage` grammar honors `contributes.languages` extensions/filenames.
+    let plist_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>name</key><string>CustomConf</string>
+  <key>scopeName</key><string>source.customconf</string>
+  <key>patterns</key><array>
+    <dict><key>match</key><string>#.*$</string><key>name</key><string>comment.line.hash</string></dict>
+  </array>
+</dict></plist>"#;
+    harness
+        .app
+        .extensions
+        .hot_reload
+        .tm_registry
+        .load_tm_language_xml_with_bindings(
+            plist_xml,
+            &[".cconf".to_owned()],
+            &["CustomConfFile".to_owned()],
+        )
+        .expect("load plist with bindings");
+    assert_eq!(
+        harness
+            .app
+            .extensions
+            .hot_reload
+            .tm_registry
+            .find_scope_for_path(std::path::Path::new("app.cconf"))
+            .as_deref(),
+        Some("source.customconf")
+    );
+    assert_eq!(
+        harness
+            .app
+            .extensions
+            .hot_reload
+            .tm_registry
+            .find_scope_for_path(std::path::Path::new("CustomConfFile"))
+            .as_deref(),
+        Some("source.customconf")
+    );
 
     let _ = fs::remove_dir_all(&temp_dir);
 }

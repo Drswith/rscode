@@ -10,19 +10,22 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{Bitmap, Waker};
-use rscode_core::EditCommand;
+use ropey::Rope;
+use rscode_core::{BufferId, CursorMotion, EditCommand, Selection, SelectionSet};
 use rscode_core::snippets::{SnippetContext, apply_snippet_to_buffer};
-use rscode_theme::SvgIconCache;
+use rscode_syntax::SyntaxRequest;
+use rscode_theme::{RgbaBitmap, SvgIconCache};
 use rscode_vsix::{
     CurlTransport, ExtensionId, ExtensionRegistry, HttpTransport, InstalledVsixPackage,
     OpenVsxExtensionSummary, VsixError,
 };
 
 use crate::{
-    ActivityView, QuickInputMode, WorkbenchApp, comment_prefix_for_language, empty_syntax_snapshot,
+    ActivityView, EDITOR_TAB_WIDTH, QuickInputMode, WorkbenchApp, comment_prefix_for_language,
+    empty_syntax_snapshot,
 };
 pub use hot_reload::{HotReloadState, HotReloadSummary, MountedPackageAssets};
-use worker::{OpenVsxWorker, WorkerEvent, WorkerRequest};
+use worker::{OpenVsxWorker, PreloadedRecord, WorkerEvent, WorkerRequest};
 
 /// Pre-formatted installed extension row rendered in the Extensions sidebar.
 #[derive(Clone, Debug)]
@@ -336,8 +339,8 @@ impl WorkbenchApp {
                 WorkerEvent::InstalledSnapshot { records } => {
                     self.sync_installed_records(records);
                 }
-                WorkerEvent::PackageInstalled { pkg } => {
-                    self.mount_and_hot_reload_package(*pkg);
+                WorkerEvent::PackageInstalled { pkg, assets } => {
+                    self.mount_preloaded_package(*pkg, *assets, true);
                 }
                 WorkerEvent::ActionError(err) => {
                     self.extensions.error_message = Some(err);
@@ -347,11 +350,21 @@ impl WorkbenchApp {
         }
     }
 
-    /// Mounts a package's pre-parsed assets into themes, icon themes, `syntect`, lang-config, and snippets.
+    /// Mounts a package's assets (pre-parsed synchronously when invoked outside `ui()`).
     pub fn mount_and_hot_reload_package(&mut self, pkg: InstalledVsixPackage) {
-        let ext_key = pkg.id.dir_key();
         let assets =
             HotReloadState::load_package_assets(&pkg, &mut self.extensions.hot_reload.svg_cache);
+        self.mount_preloaded_package(pkg, assets, false);
+    }
+
+    /// Mounts already-parsed package assets on the UI thread with zero disk I/O, JSONC, or SVG parsing.
+    pub fn mount_preloaded_package(
+        &mut self,
+        pkg: InstalledVsixPackage,
+        assets: MountedPackageAssets,
+        async_textmate: bool,
+    ) {
+        let ext_key = pkg.id.dir_key();
 
         // 1. Register color themes into `ThemeRegistry` & pre-activate first contributed theme.
         let mut activated_theme: Option<String> = None;
@@ -363,23 +376,16 @@ impl WorkbenchApp {
             }
         }
 
-        // 2. Import pre-rasterized `zeno` SVG icon bitmaps & hot-switch active icon theme.
-        let mut activated_icons: Option<(rscode_theme::VsCodeIconTheme, rscode_theme::VsCodeIconTheme, String)> =
-            None;
-        for icon_theme in &assets.icon_themes {
-            insert_svg_bitmaps(
-                &mut self.icon_bitmaps,
-                &self.extensions.hot_reload.svg_cache,
-                icon_theme.bitmap_keys.iter().copied(),
-            );
-            if activated_icons.is_none() {
-                activated_icons = Some((
-                    icon_theme.dark.clone(),
-                    icon_theme.light.clone(),
-                    icon_theme.id.clone(),
-                ));
-            }
-        }
+        // 2. Copy pre-rasterized RGBA bitmaps (already rasterized off-thread via `zeno`).
+        insert_pre_rasterized_bitmaps(
+            &mut self.icon_bitmaps,
+            &mut self.extensions.hot_reload.svg_cache,
+            &assets.pre_rasterized,
+        );
+        let activated_icons = assets
+            .icon_themes
+            .first()
+            .map(|t| (t.dark.clone(), t.light.clone(), t.id.clone()));
 
         let record = ExtensionRecord::from_pkg(pkg, false, Some(&assets));
         self.extensions.hot_reload.mount(assets);
@@ -393,8 +399,12 @@ impl WorkbenchApp {
             self.preview_theme(&theme_id);
         }
 
-        // 3. Re-highlight all open buffers matching newly mounted TextMate grammars.
-        self.rehighlight_open_buffers_with_textmate();
+        // 3. Re-highlight matching open buffers (via `SyntaxWorker` when called from `ui()`).
+        if async_textmate {
+            self.schedule_open_buffers_textmate_rehighlight();
+        } else {
+            self.rehighlight_open_buffers_with_textmate();
+        }
 
         // 4. Update sidebar record list.
         if let Some(existing) = self
@@ -441,8 +451,8 @@ impl WorkbenchApp {
         self.rehighlight_open_buffers_with_textmate();
     }
 
-    fn sync_installed_records(&mut self, records: Vec<(InstalledVsixPackage, bool)>) {
-        let live_keys: HashSet<String> = records.iter().map(|(p, _)| p.id.dir_key()).collect();
+    fn sync_installed_records(&mut self, records: Vec<PreloadedRecord>) {
+        let live_keys: HashSet<String> = records.iter().map(|r| r.pkg.id.dir_key()).collect();
         let stale: Vec<String> = self
             .extensions
             .installed
@@ -454,36 +464,87 @@ impl WorkbenchApp {
             self.unmount_extension_assets(&key);
         }
         let mut next = Vec::with_capacity(records.len());
-        for (pkg, disabled) in records {
-            let key = pkg.id.dir_key();
-            if disabled {
+        for rec in records {
+            let key = rec.pkg.id.dir_key();
+            if rec.disabled {
                 self.unmount_extension_assets(&key);
-                next.push(ExtensionRecord::from_pkg(pkg, true, None));
+                next.push(ExtensionRecord::from_pkg(rec.pkg, true, None));
             } else {
-                if self.extensions.hot_reload.get_mounted(&key).is_none() {
-                    let assets = HotReloadState::load_package_assets(
-                        &pkg,
-                        &mut self.extensions.hot_reload.svg_cache,
-                    );
+                if self.extensions.hot_reload.get_mounted(&key).is_none()
+                    && let Some(assets) = rec.assets
+                {
                     for theme in &assets.themes {
                         self.theme_registry.register(theme.clone());
                     }
-                    for icon_theme in &assets.icon_themes {
-                        insert_svg_bitmaps(
-                            &mut self.icon_bitmaps,
-                            &self.extensions.hot_reload.svg_cache,
-                            icon_theme.bitmap_keys.iter().copied(),
-                        );
-                    }
-                    self.extensions.hot_reload.mount(assets);
+                    insert_pre_rasterized_bitmaps(
+                        &mut self.icon_bitmaps,
+                        &mut self.extensions.hot_reload.svg_cache,
+                        &assets.pre_rasterized,
+                    );
+                    self.extensions.hot_reload.mount(*assets);
                 }
                 let mounted = self.extensions.hot_reload.get_mounted(&key);
-                next.push(ExtensionRecord::from_pkg(pkg, false, mounted));
+                next.push(ExtensionRecord::from_pkg(rec.pkg, false, mounted));
             }
         }
         self.extensions.installed = next;
         self.extensions.refresh_headers();
-        self.rehighlight_open_buffers_with_textmate();
+        self.schedule_open_buffers_textmate_rehighlight();
+    }
+
+    /// Dispatches non-blocking `SyntaxRequest::ParseTextMate` jobs to `SyntaxWorker` for all
+    /// open buffers matching active TextMate grammars (zero `syntect` work on `ui()` thread).
+    pub(crate) fn schedule_open_buffers_textmate_rehighlight(&mut self) {
+        let ids: Vec<(BufferId, PathBuf, u64, Rope)> = self
+            .buffers
+            .iter()
+            .filter_map(|(&id, entry)| {
+                entry.buffer.path().map(|p| {
+                    (
+                        id,
+                        p.to_path_buf(),
+                        entry.buffer.version(),
+                        entry.buffer.rope().clone(),
+                    )
+                })
+            })
+            .collect();
+        for (buf_id, path, ver, rope) in ids {
+            if !self.submit_textmate_parse(buf_id, ver, &path, &rope)
+                && let Some(entry) = self.buffers.get_mut(&buf_id)
+                && entry.language == rscode_syntax::LanguageId::PlainText
+                && !entry.syntax.line_highlights.is_empty()
+            {
+                entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, entry.language));
+            }
+        }
+    }
+
+    /// Enqueues a coalesced TextMate parse on `SyntaxWorker` if `path` matches a mounted grammar.
+    pub(crate) fn submit_textmate_parse(
+        &self,
+        buffer_id: BufferId,
+        version: u64,
+        path: &Path,
+        rope: &Rope,
+    ) -> bool {
+        let Some((scope_name, registry)) = self
+            .extensions
+            .hot_reload
+            .compiled_textmate_for_path(path)
+        else {
+            return false;
+        };
+        if let Some(worker) = &self.syntax_worker {
+            worker.send(SyntaxRequest::ParseTextMate {
+                buffer_id,
+                version,
+                scope_name,
+                registry,
+                rope: rope.clone(),
+            });
+        }
+        true
     }
 
     /// Re-runs `syntect` TextMate highlighting across all open matching buffers.
@@ -544,8 +605,139 @@ impl WorkbenchApp {
             .map(str::to_owned)
     }
 
+    /// Handles extension-contributed `autoClosingPairs` (collapsed carets only, stepping left
+    /// by `close.chars().count()`) and `surroundingPairs` (wrapping non-empty selections).
+    pub(crate) fn try_auto_close_or_surround(&mut self, committed: &str) -> bool {
+        let (all_carets, close_opt, wrap_edits) = {
+            let Some(entry) = self.active_buffer_entry() else {
+                return false;
+            };
+            let Some(path) = entry.buffer.path() else {
+                return false;
+            };
+            let sels = entry.buffer.selections();
+            let all_carets = sels.as_slice().iter().copied().all(Selection::is_caret);
+            if all_carets {
+                let close = self
+                    .extensions
+                    .hot_reload
+                    .auto_closing_pair_for_path(path, entry.language, committed)
+                    .map(str::to_owned);
+                (true, close, Vec::new())
+            } else {
+                let Some(close) = self
+                    .extensions
+                    .hot_reload
+                    .surrounding_pair_for_path(path, entry.language, committed)
+                    .map(str::to_owned)
+                else {
+                    return false;
+                };
+                let rope = entry.buffer.rope();
+                let edits: Vec<(std::ops::Range<usize>, String)> = sels
+                    .as_slice()
+                    .iter()
+                    .map(|sel| {
+                        let range = sel.start()..sel.end();
+                        let selected = rope.slice(range.clone()).to_string();
+                        (range, format!("{committed}{selected}{close}"))
+                    })
+                    .collect();
+                (false, Some(close), edits)
+            }
+        };
+        let Some(close) = close_opt else {
+            return false;
+        };
+        if all_carets {
+            let pair = format!("{committed}{close}");
+            let _ = self.apply_editor_command(EditCommand::InsertText(pair));
+            let steps = close.chars().count();
+            if let Some(entry) = self.active_buffer_entry_mut() {
+                for _ in 0..steps {
+                    entry
+                        .buffer
+                        .move_cursors(CursorMotion::Left, false, EDITOR_TAB_WIDTH);
+                }
+            }
+            true
+        } else {
+            self.apply_editor_command(EditCommand::ReplaceRanges { edits: wrap_edits })
+        }
+    }
+
+    /// Attempts to expand an active `.vsix` snippet whose prefix immediately precedes the caret(s).
+    /// Replaces the typed prefix token(s) atomically and leaves selection on `$1` (or `$0`).
+    pub(crate) fn try_expand_snippet_on_tab(&mut self) -> bool {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return false;
+        };
+        let (prefix_len, body, ctx) = {
+            let Some(entry) = self.buffers.get(&buf_id) else {
+                return false;
+            };
+            let Some(path) = entry.buffer.path() else {
+                return false;
+            };
+            let sels = entry.buffer.selections();
+            if !sels.as_slice().iter().copied().all(Selection::is_caret) {
+                return false;
+            }
+            let rope = entry.buffer.rope();
+            let prefix = word_prefix_before_char(rope, sels.primary().head);
+            if prefix.is_empty() {
+                return false;
+            }
+            let Some(def) =
+                self.extensions
+                    .hot_reload
+                    .find_snippet_by_prefix(path, entry.language, &prefix)
+            else {
+                return false;
+            };
+            let prefix_chars = prefix.chars().count();
+            let all_match = sels.as_slice().iter().all(|sel| {
+                sel.head >= prefix_chars
+                    && rope.slice(sel.head - prefix_chars..sel.head) == prefix.as_str()
+            });
+            if !all_match {
+                return false;
+            }
+            (prefix_chars, def.body.clone(), SnippetContext::from_path(path))
+        };
+        let Some(entry) = self.buffers.get_mut(&buf_id) else {
+            return false;
+        };
+        let sels_slice = entry.buffer.selections().as_slice();
+        let primary_sel = entry.buffer.selections().primary();
+        let primary_idx = sels_slice
+            .iter()
+            .position(|s| *s == primary_sel)
+            .unwrap_or(0);
+        let replaced_sels: Vec<Selection> = sels_slice
+            .iter()
+            .map(|sel| Selection::range(sel.head - prefix_len, sel.head))
+            .collect();
+        entry
+            .buffer
+            .set_selections(SelectionSet::from_selections(replaced_sels, primary_idx));
+        let res = apply_snippet_to_buffer(&mut entry.buffer, &body, &ctx);
+        entry.refresh_gutter_diff();
+        if let Some(first_sels) = res.step_selections.first() {
+            entry.buffer.set_selections(first_sels.clone());
+        }
+        let changed = res.delta.changed;
+        if changed {
+            self.focus_editor_pending = true;
+        }
+        changed
+    }
+
     /// Expands a snippet matching `prefix` (or raw snippet body if no prefix matches) across active cursors.
     pub fn expand_snippet_at_active_cursor(&mut self, prefix_or_body: &str) -> bool {
+        if self.try_expand_snippet_on_tab() {
+            return true;
+        }
         let Some(buf_id) = self.active_buffer_id() else {
             return false;
         };
@@ -572,7 +764,11 @@ impl WorkbenchApp {
         if let Some(first_sels) = res.step_selections.first() {
             entry.buffer.set_selections(first_sels.clone());
         }
-        res.delta.changed
+        let changed = res.delta.changed;
+        if changed {
+            self.focus_editor_pending = true;
+        }
+        changed
     }
 
     /// Toggles line comments in the active editor using dynamic `language-configuration.json` rules.
@@ -621,17 +817,30 @@ impl WorkbenchApp {
     }
 }
 
-fn insert_svg_bitmaps(
+fn word_prefix_before_char(rope: &Rope, char_idx: usize) -> String {
+    let mut start = char_idx.min(rope.len_chars());
+    while start > 0 {
+        let ch = rope.char(start - 1);
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+            start -= 1;
+        } else {
+            break;
+        }
+    }
+    rope.slice(start..char_idx.min(rope.len_chars())).to_string()
+}
+
+fn insert_pre_rasterized_bitmaps(
     icon_bitmaps: &mut HashMap<u32, Bitmap>,
-    cache: &SvgIconCache,
-    keys: impl IntoIterator<Item = u32>,
+    svg_cache: &mut SvgIconCache,
+    pre_rasterized: &[(u32, RgbaBitmap)],
 ) {
-    for key in keys {
-        if let Some(bmp) = cache.get(key)
-            && let Some(cpui_bmp) =
-                Bitmap::from_rgba(u32::from(bmp.width), u32::from(bmp.height), bmp.rgba.clone())
+    for (key, bmp) in pre_rasterized {
+        svg_cache.insert_cached(*key, bmp.clone());
+        if let Some(cpui_bmp) =
+            Bitmap::from_rgba(u32::from(bmp.width), u32::from(bmp.height), bmp.rgba.clone())
         {
-            icon_bitmaps.insert(key, cpui_bmp);
+            icon_bitmaps.insert(*key, cpui_bmp);
         }
     }
 }

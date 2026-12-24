@@ -82,6 +82,14 @@ impl SvgIconCache {
         Some(key)
     }
 
+    /// Inserts a pre-rasterized RGBA bitmap produced on a background worker under `key`.
+    pub fn insert_cached(&mut self, key: u32, bitmap: RgbaBitmap) {
+        self.bitmaps.insert(key, bitmap);
+        if key >= self.next_key {
+            self.next_key = key.saturating_add(1);
+        }
+    }
+
     /// Loads `path` from disk and caches its rasterized RGBA bitmap.
     pub fn insert_svg_path(&mut self, path: &Path, size: u16) -> Option<u32> {
         let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

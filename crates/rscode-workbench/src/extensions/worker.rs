@@ -7,10 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use cpui::Waker;
+use rscode_theme::SvgIconCache;
 use rscode_vsix::{
     ExtensionId, ExtensionRegistry, HttpTransport, InstalledVsixPackage, OpenVsxClient, VsixError,
 };
 
+use crate::extensions::hot_reload::{HotReloadState, MountedPackageAssets};
 use crate::extensions::MarketplaceRow;
 
 const WORKER_CHANNEL_CAPACITY: usize = 32;
@@ -38,6 +40,12 @@ pub(crate) enum WorkerRequest {
     RefreshInstalled,
 }
 
+pub(crate) struct PreloadedRecord {
+    pub(crate) pkg: InstalledVsixPackage,
+    pub(crate) disabled: bool,
+    pub(crate) assets: Option<Box<MountedPackageAssets>>,
+}
+
 pub(crate) enum WorkerEvent {
     SearchResults {
         seq: u64,
@@ -48,10 +56,11 @@ pub(crate) enum WorkerEvent {
         error: String,
     },
     InstalledSnapshot {
-        records: Vec<(InstalledVsixPackage, bool)>,
+        records: Vec<PreloadedRecord>,
     },
     PackageInstalled {
         pkg: Box<InstalledVsixPackage>,
+        assets: Box<MountedPackageAssets>,
     },
     ActionError(String),
 }
@@ -75,8 +84,9 @@ impl OpenVsxWorker {
             .spawn(move || {
                 let registry = ExtensionRegistry::new(registry_dir);
                 let client = OpenVsxClient::with_transport(SharedTransport(transport));
+                let mut svg_cache = SvgIconCache::new();
                 while let Ok(req) = req_rx.recv() {
-                    let event = handle_worker_request(&registry, &client, req);
+                    let event = handle_worker_request(&registry, &client, &mut svg_cache, req);
                     if evt_tx.send(event).is_err() {
                         break;
                     }
@@ -114,6 +124,7 @@ impl HttpTransport for SharedTransport {
 fn handle_worker_request(
     registry: &ExtensionRegistry,
     client: &OpenVsxClient<SharedTransport>,
+    svg_cache: &mut SvgIconCache,
     req: WorkerRequest,
 ) -> WorkerEvent {
     match req {
@@ -159,34 +170,52 @@ fn handle_worker_request(
             let install_res = registry.install_vsix_file(&tmp_path);
             let _ = fs::remove_file(&tmp_path);
             match install_res {
-                Ok(pkg) => WorkerEvent::PackageInstalled { pkg: Box::new(pkg) },
+                Ok(pkg) => {
+                    let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
+                    WorkerEvent::PackageInstalled {
+                        pkg: Box::new(pkg),
+                        assets: Box::new(assets),
+                    }
+                }
                 Err(err) => WorkerEvent::ActionError(err.to_string()),
             }
         }
         WorkerRequest::InstallPath { path } => match registry.install_vsix_file(&path) {
-            Ok(pkg) => WorkerEvent::PackageInstalled { pkg: Box::new(pkg) },
+            Ok(pkg) => {
+                let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
+                WorkerEvent::PackageInstalled {
+                    pkg: Box::new(pkg),
+                    assets: Box::new(assets),
+                }
+            }
             Err(err) => WorkerEvent::ActionError(err.to_string()),
         },
         WorkerRequest::Uninstall { id } => match registry.uninstall(&id) {
-            Ok(()) => snapshot_event(registry),
+            Ok(()) => snapshot_event(registry, svg_cache),
             Err(err) => WorkerEvent::ActionError(err.to_string()),
         },
         WorkerRequest::SetDisabled { id, disabled } => match registry.set_disabled(&id, disabled) {
-            Ok(()) => snapshot_event(registry),
+            Ok(()) => snapshot_event(registry, svg_cache),
             Err(err) => WorkerEvent::ActionError(err.to_string()),
         },
-        WorkerRequest::RefreshInstalled => snapshot_event(registry),
+        WorkerRequest::RefreshInstalled => snapshot_event(registry, svg_cache),
     }
 }
 
-fn snapshot_event(registry: &ExtensionRegistry) -> WorkerEvent {
+fn snapshot_event(registry: &ExtensionRegistry, svg_cache: &mut SvgIconCache) -> WorkerEvent {
     match registry.list_installed() {
         Ok(list) => {
             let records = list
                 .into_iter()
                 .map(|pkg| {
                     let disabled = registry.is_disabled(&pkg.id);
-                    (pkg, disabled)
+                    let assets = (!disabled)
+                        .then(|| Box::new(HotReloadState::load_package_assets(&pkg, svg_cache)));
+                    PreloadedRecord {
+                        pkg,
+                        disabled,
+                        assets,
+                    }
                 })
                 .collect();
             WorkerEvent::InstalledSnapshot { records }

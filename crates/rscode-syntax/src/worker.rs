@@ -8,6 +8,7 @@ use ropey::Rope;
 use rscode_core::BufferId;
 use tree_sitter::InputEdit;
 
+use crate::syntect_track::TextMateGrammarRegistry;
 use crate::{LanguageId, SyntaxEngine, SyntaxSnapshot};
 
 /// Work item submitted to [`SyntaxWorker`].
@@ -46,6 +47,19 @@ pub enum SyntaxRequest {
         /// Ordered edit deltas relative to the previous parsed tree.
         edits: Vec<InputEdit>,
     },
+    /// Parses `rope` on the background thread using a pre-compiled `syntect` TextMate registry.
+    ParseTextMate {
+        /// Target buffer identifier.
+        buffer_id: BufferId,
+        /// Buffer revision corresponding to `rope`.
+        version: u64,
+        /// Root TextMate scope name.
+        scope_name: String,
+        /// Immutable pre-compiled grammar registry snapshot.
+        registry: Arc<TextMateGrammarRegistry>,
+        /// Snapshot of the buffer rope at `version`.
+        rope: Rope,
+    },
     /// Releases cached parse state for a closed buffer.
     CloseBuffer {
         /// Buffer identifier being closed.
@@ -59,6 +73,7 @@ impl SyntaxRequest {
             Self::ParseFull { buffer_id, .. }
             | Self::ParseIncremental { buffer_id, .. }
             | Self::ParseIncrementalBatch { buffer_id, .. }
+            | Self::ParseTextMate { buffer_id, .. }
             | Self::CloseBuffer { buffer_id } => *buffer_id,
         }
     }
@@ -155,7 +170,7 @@ fn coalesce_enqueue(queue: &mut VecDeque<SyntaxRequest>, req: SyntaxRequest) {
             queue.retain(|item| item.buffer_id() != target_id);
             queue.push_back(req);
         }
-        SyntaxRequest::ParseFull { .. } => {
+        SyntaxRequest::ParseFull { .. } | SyntaxRequest::ParseTextMate { .. } => {
             queue.retain(|item| item.buffer_id() != target_id);
             queue.push_back(req);
         }
@@ -203,7 +218,8 @@ fn coalesce_enqueue(queue: &mut VecDeque<SyntaxRequest>, req: SyntaxRequest) {
                         edits.push(edit);
                         return;
                     }
-                    SyntaxRequest::CloseBuffer { .. } => {}
+                    SyntaxRequest::ParseTextMate { .. }
+                    | SyntaxRequest::CloseBuffer { .. } => {}
                 }
             }
             queue.push_back(SyntaxRequest::ParseIncremental {
@@ -255,7 +271,8 @@ fn coalesce_enqueue(queue: &mut VecDeque<SyntaxRequest>, req: SyntaxRequest) {
                         prev_edits.append(&mut edits);
                         return;
                     }
-                    SyntaxRequest::CloseBuffer { .. } => {}
+                    SyntaxRequest::ParseTextMate { .. }
+                    | SyntaxRequest::CloseBuffer { .. } => {}
                 }
             }
             queue.push_back(SyntaxRequest::ParseIncrementalBatch {
@@ -311,6 +328,15 @@ fn worker_loop(
                 rope,
                 edits,
             } => engine.apply_incremental_batch(buffer_id, version, &rope, &edits),
+            SyntaxRequest::ParseTextMate {
+                buffer_id,
+                version,
+                scope_name,
+                registry,
+                rope,
+            } => registry
+                .highlight_rope_compiled(buffer_id, version, &scope_name, &rope)
+                .ok(),
             SyntaxRequest::CloseBuffer { buffer_id } => {
                 engine.close_buffer(buffer_id);
                 None

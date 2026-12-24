@@ -13,7 +13,7 @@ use ropey::Rope;
 use rscode_core::BufferId;
 use rscode_syntax::syntect_track::{SyntaxEngineTrack, TextMateGrammarRegistry};
 use rscode_syntax::{LanguageId, SyntaxSnapshot};
-use rscode_theme::{SvgIconCache, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{RgbaBitmap, SvgIconCache, ThemePackage, VsCodeIconTheme};
 use rscode_vsix::{
     InstalledVsixPackage, LanguageConfiguration, SnippetDefinition,
     load_language_configuration_path, load_snippets_path,
@@ -64,6 +64,8 @@ pub struct MountedPackageAssets {
     pub filename_to_lang: Vec<(String, String)>,
     /// Contributed snippet definitions `(optional language_id, definitions)`.
     pub snippets: Vec<(Option<String>, Vec<SnippetDefinition>)>,
+    /// Pre-rasterized SVG RGBA bitmaps `(cache_key, bitmap)` produced off the UI thread.
+    pub pre_rasterized: Vec<(u32, RgbaBitmap)>,
 }
 
 /// Summary of hot-reloadable assets currently active in the workbench.
@@ -92,6 +94,8 @@ pub struct HotReloadState {
     pub svg_cache: SvgIconCache,
     /// Active pure-Rust `syntect` (`default-fancy`) grammar registry rebuilt on mount/unmount.
     pub tm_registry: TextMateGrammarRegistry,
+    /// Immutable compiled snapshot shared lock-free with `SyntaxWorker`.
+    tm_registry_arc: Option<Arc<TextMateGrammarRegistry>>,
     /// Active icon theme ID contributed by an extension (`None` = built-in Seti).
     pub active_icon_theme_id: Option<String>,
     /// Active `language-configuration.json` rules keyed by lowercase language ID.
@@ -185,6 +189,7 @@ impl HotReloadState {
         }
 
         let mut icon_themes = Vec::new();
+        let mut pre_rasterized = Vec::new();
         for contrib in &pkg.contributes.icon_themes {
             let Some(path) = resolve_ext_path(&ext_dir, &contrib.path) else {
                 continue;
@@ -205,6 +210,11 @@ impl HotReloadState {
                 continue;
             };
             let bitmap_keys = collect_cpu_bitmap_keys(&dark, &light, before_len, svg_cache);
+            for &key in &bitmap_keys {
+                if let Some(bmp) = svg_cache.get(key) {
+                    pre_rasterized.push((key, bmp.clone()));
+                }
+            }
             let id = if contrib.id.trim().is_empty() {
                 normalize_theme_id(&ext_key, "icons")
             } else {
@@ -281,6 +291,7 @@ impl HotReloadState {
             ext_to_lang,
             filename_to_lang,
             snippets,
+            pre_rasterized,
         }
     }
 
@@ -405,6 +416,37 @@ impl HotReloadState {
             .map(|p| p.close.as_str())
     }
 
+    /// Resolves a surrounding delimiter matching `open` for `path` from active `language-configuration.json`.
+    #[must_use]
+    pub fn surrounding_pair_for_path(
+        &self,
+        path: &Path,
+        fallback_lang: LanguageId,
+        open: &str,
+    ) -> Option<&str> {
+        let cfg = self.language_config_for_path(path, fallback_lang)?;
+        cfg.surrounding_pairs
+            .iter()
+            .find(|p| p.open == open)
+            .or_else(|| cfg.auto_closing_pairs.iter().find(|p| p.open == open))
+            .map(|p| p.close.as_str())
+    }
+
+    /// Returns `(scope_name, compiled_registry)` if `path` matches a mounted `syntect` grammar.
+    #[must_use]
+    pub fn compiled_textmate_for_path(
+        &self,
+        path: &Path,
+    ) -> Option<(String, Arc<TextMateGrammarRegistry>)> {
+        match self.tm_registry.select_track_for_path(path) {
+            SyntaxEngineTrack::SyntectFancyRegex { scope_name } => self
+                .tm_registry_arc
+                .as_ref()
+                .map(|arc| (scope_name, Arc::clone(arc))),
+            SyntaxEngineTrack::TreeSitterNative => None,
+        }
+    }
+
     /// Returns all active snippet definitions matching `path` (language-scoped first, then global).
     #[must_use]
     pub fn snippets_for_path(&self, path: &Path, fallback_lang: LanguageId) -> Vec<&SnippetDefinition> {
@@ -500,10 +542,20 @@ impl HotReloadState {
                         &grammar.filenames,
                     );
                 } else {
-                    let _ = self.tm_registry.load_tm_language_xml(&grammar.raw);
+                    let _ = self.tm_registry.load_tm_language_xml_with_bindings(
+                        &grammar.raw,
+                        &grammar.extensions,
+                        &grammar.filenames,
+                    );
                 }
                 let _ = (&grammar.scope_name, &grammar.language_id);
             }
+        }
+        if !self.tm_registry.loaded_scopes().is_empty() {
+            self.tm_registry.compile();
+            self.tm_registry_arc = Some(Arc::new(self.tm_registry.clone()));
+        } else {
+            self.tm_registry_arc = None;
         }
     }
 }
