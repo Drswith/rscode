@@ -509,3 +509,144 @@ pub fn render_header(title: &str) {
 
     harness.assert_snapshot("m5_scm_and_dual_pane_diff");
 }
+
+#[test]
+fn m5_working_tree_diff_edit_save_undo_multi_hunk_stage_and_revert() {
+    let repo = temp_repo_dir("wt_hunks");
+    git_ok(&repo, &["init", "-b", "main"]);
+    git_ok(&repo, &["config", "user.name", "rscode Test"]);
+    git_ok(&repo, &["config", "user.email", "test@rscode.dev"]);
+
+    let base = "l0\nl1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n";
+    let modified = "l0\nHUNK_A\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nHUNK_B\nl10\n";
+    fs::write(repo.join("multi.txt"), base).expect("write multi.txt");
+    git_ok(&repo, &["add", "-A"]);
+    git_ok(&repo, &["commit", "-m", "base"]);
+    fs::write(repo.join("multi.txt"), modified).expect("modify multi.txt");
+
+    let (_setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![repo.clone()]);
+    app.set_font_kinds(kinds);
+    app.refresh_git_scm();
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.scm_view().uncommitted_count() == 1
+    });
+
+    // Open WorkingTree diff: baseline must be Index (not HEAD), both focus flags active.
+    let diff_id = app
+        .open_diff_tab(Path::new("multi.txt"), false, true)
+        .expect("open working tree diff");
+    let ctx = app.when_context();
+    assert!(ctx.contains(WhenContext::DIFF_EDITOR_FOCUS));
+    assert!(ctx.contains(WhenContext::EDITOR_FOCUS));
+    {
+        let diff = app.active_diff_tab().unwrap();
+        assert_eq!(diff.left_title, "Index");
+        assert_eq!(diff.right_title, "Working Tree");
+        assert_eq!(diff.aligned.hunks.len(), 2);
+    }
+
+    // Read-only Staged diff breadcrumbs must stay intact and NOT be marked dirty when editing right buffer.
+    let staged_diff_id = app
+        .open_diff_tab(Path::new("multi.txt"), true, false)
+        .expect("open staged diff");
+    // Re-open WorkingTree diff as active pinned tab.
+    let wt_diff_id = app
+        .open_diff_tab(Path::new("multi.txt"), false, false)
+        .expect("reopen wt diff");
+    assert_ne!(diff_id, wt_diff_id);
+    {
+        let tab = app
+            .editor_groups
+            .active_group()
+            .unwrap()
+            .active_tab_ref()
+            .unwrap();
+        assert_eq!(tab.breadcrumbs.last().map(String::as_str), Some("Index ↔ Working Tree"));
+    }
+
+    // Right-pane edit + Undo + Redo + Save inside WorkingTree diff mode.
+    {
+        let entry = app.active_buffer_entry_mut().unwrap();
+        entry
+            .buffer
+            .set_selections(SelectionSet::single(Selection::caret(0)));
+        let _ = entry.buffer.apply_edit(EditCommand::InsertText("TMP_".to_owned()));
+        assert!(entry.buffer.is_dirty());
+    }
+    app.execute_command(CommandId::UNDO);
+    assert!(
+        !app.active_buffer_entry()
+            .unwrap()
+            .buffer
+            .rope()
+            .to_string()
+            .starts_with("TMP_"),
+        "Cmd/Ctrl+Z undo must work in WorkingTree diff mode"
+    );
+    app.execute_command(CommandId::REDO);
+    assert!(
+        app.active_buffer_entry()
+            .unwrap()
+            .buffer
+            .rope()
+            .to_string()
+            .starts_with("TMP_"),
+        "Cmd/Ctrl+Shift+Z redo must work in WorkingTree diff mode"
+    );
+    app.execute_command(CommandId::UNDO);
+    // Keep file clean matching `modified` for clean multi-hunk staging.
+    assert!(app.save_active_buffer());
+
+    // Breadcrumbs preserved after save/sync_active_metadata.
+    {
+        let tab = app
+            .editor_groups
+            .active_group()
+            .unwrap()
+            .active_tab_ref()
+            .unwrap();
+        assert_eq!(tab.breadcrumbs.last().map(String::as_str), Some("Index ↔ Working Tree"));
+    }
+
+    // Stage hunk 0 -> baseline Index reloads and only hunk B remains!
+    app.apply_diff_header_action(wt_diff_id, DiffHeaderAction::StageHunk(0));
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.active_diff_tab()
+            .is_some_and(|d| d.aligned.hunks.len() == 1)
+    });
+    let idx_after_h0 = git_ok(&repo, &["show", ":multi.txt"]);
+    assert!(idx_after_h0.contains("HUNK_A"));
+    assert!(!idx_after_h0.contains("HUNK_B"));
+
+    // Revert remaining hunk (index 0 now, originally hunk B) -> working tree + buffer sync cleanly!
+    app.apply_diff_header_action(wt_diff_id, DiffHeaderAction::RevertHunk(0));
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.active_diff_tab()
+            .is_some_and(|d| d.aligned.hunks.is_empty())
+    });
+    let wt_after_revert = fs::read_to_string(repo.join("multi.txt")).expect("read reverted");
+    assert!(wt_after_revert.contains("HUNK_A"));
+    assert!(wt_after_revert.contains("l9\n"));
+    assert!(!wt_after_revert.contains("HUNK_B"));
+    assert_eq!(
+        app.active_buffer_entry().unwrap().buffer.rope().to_string(),
+        wt_after_revert
+    );
+
+    // Split the Diff tab across two panes; closing one pane must keep the sibling diff alive,
+    // and closing the final pane must prune it cleanly.
+    let _ = staged_diff_id;
+    app.execute_command(CommandId::SPLIT_EDITOR);
+    assert_eq!(app.editor_groups.leaf_count(), 2);
+    app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(app.editor_groups.leaf_count(), 1);
+    assert!(
+        app.active_diff_tab().is_some(),
+        "closing one pane of a split Diff tab must preserve the sibling pane's DiffTabState"
+    );
+    app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert!(app.active_diff_tab().is_none());
+
+    let _ = fs::remove_dir_all(&repo);
+}

@@ -382,11 +382,32 @@ pub fn discard_changes(root: &Path, rel_path: &Path) -> Result<(), GitError> {
     if is_tracked {
         run_git(root, &["checkout", "--", &path_str]).map(|_| ())
     } else {
+        let canonical_root = fs::canonicalize(root)?;
         let abs = root.join(rel_path);
-        if abs.is_dir() {
-            fs::remove_dir_all(&abs)?;
-        } else if abs.exists() {
-            fs::remove_file(&abs)?;
+        // Verify the nearest existing parent stays inside the canonical repository root so
+        // intermediate symlink components can never escape the workspace.
+        let mut ancestor = abs.parent();
+        while let Some(dir) = ancestor {
+            if dir.exists() {
+                let canon_dir = fs::canonicalize(dir)?;
+                if !canon_dir.starts_with(&canonical_root) {
+                    return Err(GitError::InvalidPath(rel_path.to_path_buf()));
+                }
+                break;
+            }
+            ancestor = dir.parent();
+        }
+        match fs::symlink_metadata(&abs) {
+            Ok(meta) => {
+                let ft = meta.file_type();
+                if ft.is_symlink() || ft.is_file() {
+                    fs::remove_file(&abs)?;
+                } else if ft.is_dir() {
+                    fs::remove_dir_all(&abs)?;
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(GitError::Io(err)),
         }
         Ok(())
     }

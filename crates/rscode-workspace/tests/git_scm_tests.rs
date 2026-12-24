@@ -306,6 +306,83 @@ fn hunk_stage_and_revert_apply_cleanly_with_git() {
 }
 
 #[test]
+fn hunk_patch_eof_no_newline_preserves_exact_bytes() {
+    let cases: &[(&str, &str)] = &[
+        ("a", "a\nb\n"),
+        ("a", "a\nb"),
+        ("a\nb", "a"),
+        ("a\nb\n", "a\nb"),
+    ];
+    for (idx, &(left, right)) in cases.iter().enumerate() {
+        let repo = TempRepo::new(&format!("eof_nl_{idx}"));
+        repo.init_git();
+        let rel = Path::new("eof.txt");
+        fs::write(repo.path.join(rel), left).unwrap();
+        stage_file(&repo.path, rel).unwrap();
+        commit(&repo.path, "base").unwrap();
+
+        fs::write(repo.path.join(rel), right).unwrap();
+        let left_buf = TextBuffer::from_str(BufferId(1), left);
+        let right_buf = TextBuffer::from_str(BufferId(2), right);
+        let patch = build_hunk_patch(rel, left_buf.rope(), right_buf.rope(), 0)
+            .unwrap_or_else(|| panic!("expected hunk patch for {left:?} -> {right:?}"));
+        stage_hunk_patch(&repo.path, &patch)
+            .unwrap_or_else(|e| panic!("stage_hunk_patch failed for {left:?} -> {right:?}\n{patch}\n{e}"));
+        let staged = read_index_blob(&repo.path, rel).unwrap();
+        assert_eq!(
+            String::from_utf8(staged).unwrap(),
+            right,
+            "staged blob mismatch for {left:?} -> {right:?}\npatch:\n{patch}"
+        );
+    }
+}
+
+#[test]
+fn discard_changes_rejects_traversal_and_removes_untracked_symlink_safely() {
+    let repo = TempRepo::new("discard_safe");
+    repo.init_git();
+    let outside = TempRepo::new("discard_outside");
+    fs::write(outside.path.join("precious.txt"), "do not delete").unwrap();
+
+    // Parent directory traversal must be rejected.
+    assert!(matches!(
+        discard_changes(&repo.path, Path::new("../escape.txt")),
+        Err(GitError::InvalidPath(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        // Symlink pointing to an external directory: discard removes the symlink itself without
+        // touching the target directory or its files.
+        let link_dir = repo.path.join("ext_link");
+        symlink(&outside.path, &link_dir).unwrap();
+        discard_changes(&repo.path, Path::new("ext_link")).unwrap();
+        assert!(fs::symlink_metadata(&link_dir).is_err(), "symlink must be removed");
+        assert!(
+            outside.path.join("precious.txt").exists(),
+            "external directory contents must NOT be deleted"
+        );
+
+        // Broken symlink: discard removes it cleanly instead of skipping.
+        let broken = repo.path.join("broken_link");
+        symlink(outside.path.join("does_not_exist"), &broken).unwrap();
+        discard_changes(&repo.path, Path::new("broken_link")).unwrap();
+        assert!(fs::symlink_metadata(&broken).is_err(), "broken symlink must be removed");
+
+        // Intermediate symlink escaping the repo root must be rejected.
+        let dir_link = repo.path.join("escape_dir");
+        symlink(&outside.path, &dir_link).unwrap();
+        assert!(matches!(
+            discard_changes(&repo.path, Path::new("escape_dir/precious.txt")),
+            Err(GitError::InvalidPath(_))
+        ));
+        assert!(outside.path.join("precious.txt").exists());
+    }
+}
+
+#[test]
 fn git_scm_worker_wakes_on_actions_and_external_index_changes() {
     let repo = TempRepo::new("worker");
     repo.init_git();

@@ -332,6 +332,11 @@ fn rope_ends_with_newline(rope: &Rope) -> bool {
     last_byte == b'\n' || last_byte == b'\r'
 }
 
+#[inline]
+fn logical_line_has_newline(idx: usize, logical_len: usize, ends_with_nl: bool) -> bool {
+    ends_with_nl || idx + 1 < logical_len
+}
+
 fn line_cow_stripped(rope: &Rope, line_idx: usize) -> Cow<'_, str> {
     let slice = strip_trailing_line_break(rope.line(line_idx));
     match slice.as_str() {
@@ -355,6 +360,8 @@ fn format_patch_path(rel_path: &Path) -> String {
 fn compute_diff_plan(old_rope: &Rope, new_rope: &Rope) -> DiffPlan {
     let old_len = logical_line_count(old_rope);
     let new_len = logical_line_count(new_rope);
+    let old_ends_nl = rope_ends_with_newline(old_rope);
+    let new_ends_nl = rope_ends_with_newline(new_rope);
 
     if old_len == 0 && new_len == 0 {
         return DiffPlan {
@@ -380,8 +387,17 @@ fn compute_diff_plan(old_rope: &Rope, new_rope: &Rope) -> DiffPlan {
         .min(new_rope.byte_to_line(prefix_byte.min(new_total_bytes)))
         .min(old_len)
         .min(new_len);
+    // Ensure a shared line prefix does not skip over an EOF newline mismatch (e.g. "a" vs "a\nb\n").
+    while prefix > 0
+        && logical_line_has_newline(prefix - 1, old_len, old_ends_nl)
+            != logical_line_has_newline(prefix - 1, new_len, new_ends_nl)
+    {
+        prefix -= 1;
+    }
     while prefix < old_len
         && prefix < new_len
+        && logical_line_has_newline(prefix, old_len, old_ends_nl)
+            == logical_line_has_newline(prefix, new_len, new_ends_nl)
         && strip_trailing_line_break(old_rope.line(prefix))
             == strip_trailing_line_break(new_rope.line(prefix))
     {
@@ -404,8 +420,16 @@ fn compute_diff_plan(old_rope: &Rope, new_rope: &Rope) -> DiffPlan {
         .min(new_len.saturating_sub(new_end_line))
         .min(old_len - prefix)
         .min(new_len - prefix);
+    while suffix > 0
+        && logical_line_has_newline(old_len - suffix, old_len, old_ends_nl)
+            != logical_line_has_newline(new_len - suffix, new_len, new_ends_nl)
+    {
+        suffix -= 1;
+    }
     while suffix < (old_len - prefix)
         && suffix < (new_len - prefix)
+        && logical_line_has_newline(old_len - 1 - suffix, old_len, old_ends_nl)
+            == logical_line_has_newline(new_len - 1 - suffix, new_len, new_ends_nl)
         && strip_trailing_line_break(old_rope.line(old_len - 1 - suffix))
             == strip_trailing_line_break(new_rope.line(new_len - 1 - suffix))
     {
@@ -436,8 +460,8 @@ fn compute_diff_plan(old_rope: &Rope, new_rope: &Rope) -> DiffPlan {
         };
     }
 
-    let old_mid = collect_line_range(old_rope, prefix, old_len - suffix);
-    let new_mid = collect_line_range(new_rope, prefix, new_len - suffix);
+    let old_mid = collect_line_range_with_nl(old_rope, prefix, old_len - suffix, old_len, old_ends_nl);
+    let new_mid = collect_line_range_with_nl(new_rope, prefix, new_len - suffix, new_len, new_ends_nl);
 
     let Some(ops) = myers_diff_ops(&old_mid, &new_mid, MAX_MYERS_EDIT_DISTANCE) else {
         return DiffPlan {
@@ -884,6 +908,25 @@ fn find_changed_byte_window(old_rope: &Rope, new_rope: &Rope) -> (usize, usize) 
     }
 
     (prefix, suffix)
+}
+
+fn collect_line_range_with_nl(
+    rope: &Rope,
+    start: usize,
+    end: usize,
+    logical_len: usize,
+    ends_with_nl: bool,
+) -> Vec<(Cow<'_, str>, bool)> {
+    (start..end)
+        .map(|i| {
+            let slice = strip_trailing_line_break(rope.line(i));
+            let text = match slice.as_str() {
+                Some(s) => Cow::Borrowed(s),
+                None => Cow::Owned(slice.to_string()),
+            };
+            (text, logical_line_has_newline(i, logical_len, ends_with_nl))
+        })
+        .collect()
 }
 
 fn collect_line_range(rope: &Rope, start: usize, end: usize) -> Vec<Cow<'_, str>> {

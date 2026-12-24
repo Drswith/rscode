@@ -851,6 +851,8 @@ pub struct WorkbenchApp {
     diff_focused: bool,
     /// One-shot flag requesting focus on the active Diff editor canvas next frame.
     focus_diff_pending: bool,
+    /// Paths awaiting forced disk reload / tab cleanup once the confirming `ConfirmDiscard` SCM snapshot arrives.
+    pending_discard_reload: HashSet<PathBuf>,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1269,6 +1271,7 @@ impl WorkbenchApp {
             modified_paths_scratch: Vec::with_capacity(8),
             diff_focused: false,
             focus_diff_pending: false,
+            pending_discard_reload: HashSet::new(),
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1931,27 +1934,33 @@ impl WorkbenchApp {
 
     /// Opens (or refreshes) a pure-CPU Diff editor tab for `rel_path`.
     ///
-    /// - When `staged == false`: compares `HEAD` (left read-only) vs live working-tree buffer (right editable).
+    /// - When `staged == false`: compares Git Index (falling back to `HEAD` when absent/untracked)
+    ///   against the live editable working-tree buffer so multi-hunk `Stage Hunk`/`Revert Hunk`
+    ///   always produce valid `git apply --unidiff-zero` patches.
     /// - When `staged == true`: compares `HEAD` (left read-only) vs Git index blob (right read-only).
     pub fn open_diff_tab(&mut self, rel_path: &Path, staged: bool, preview: bool) -> Option<u64> {
         let root = self.workspace_index.as_ref()?.root().to_path_buf();
-        let head_bytes = read_head_blob(&root, rel_path).unwrap_or_default();
-        let left_text = String::from_utf8_lossy(&head_bytes).replace("\r\n", "\n");
-        let left_rope = Rope::from_str(&left_text);
 
-        let (source, left_title, right_title, right_override, live_right_rope, live_right_ver) =
+        let (source, left_title, right_title, left_bytes, right_override, live_right_rope, live_right_ver) =
             if staged {
+                let head_bytes = read_head_blob(&root, rel_path).unwrap_or_default();
                 let idx_bytes = read_index_blob(&root, rel_path).unwrap_or_default();
                 let idx_text = String::from_utf8_lossy(&idx_bytes).replace("\r\n", "\n");
                 (
                     DiffSource::Staged,
                     "HEAD".to_owned(),
                     "Index".to_owned(),
+                    head_bytes,
                     Some(Rope::from_str(&idx_text)),
                     None,
                     1,
                 )
             } else {
+                // Use the staged index blob as baseline so Working Tree hunk patches match what
+                // `git apply --cached` expects; fall back to HEAD when untracked/missing from index.
+                let base_bytes = read_index_blob(&root, rel_path)
+                    .or_else(|_| read_head_blob(&root, rel_path))
+                    .unwrap_or_default();
                 // Ensure the file is loaded as a live editable buffer so right-pane typing works.
                 let abs = root.join(rel_path);
                 if !self.path_to_buffer.contains_key(rel_path) && abs.is_file() {
@@ -1965,13 +1974,17 @@ impl WorkbenchApp {
                     .unwrap_or_else(|| (Rope::new(), 1));
                 (
                     DiffSource::WorkingTree,
-                    "HEAD".to_owned(),
+                    "Index".to_owned(),
                     "Working Tree".to_owned(),
+                    base_bytes,
                     None,
                     Some(r_rope),
                     r_ver,
                 )
             };
+
+        let left_text = String::from_utf8_lossy(&left_bytes).replace("\r\n", "\n");
+        let left_rope = Rope::from_str(&left_text);
 
         let diff_id = self.next_diff_id;
         self.next_diff_id += 1;
@@ -2019,6 +2032,7 @@ impl WorkbenchApp {
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, preview);
         }
+        self.prune_unreferenced_diff_tabs();
         self.terminal_focused = false;
         self.editor_focused = false;
         self.diff_focused = true;
@@ -2110,9 +2124,35 @@ impl WorkbenchApp {
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, true);
         }
+        self.prune_unreferenced_diff_tabs();
         self.diff_focused = true;
         self.focus_diff_pending = true;
         Some(diff_id)
+    }
+
+    fn collect_referenced_diff_ids(node: &EditorGroupNode, out: &mut HashSet<u64>) {
+        match node {
+            EditorGroupNode::Leaf(group) => {
+                for tab in &group.tabs {
+                    if let TabKind::Diff { diff_id } = tab.kind {
+                        out.insert(diff_id);
+                    }
+                }
+            }
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::collect_referenced_diff_ids(first, out);
+                Self::collect_referenced_diff_ids(second, out);
+            }
+        }
+    }
+
+    fn prune_unreferenced_diff_tabs(&mut self) {
+        if self.diff_tabs.is_empty() {
+            return;
+        }
+        let mut live = HashSet::new();
+        Self::collect_referenced_diff_ids(&self.editor_groups.root, &mut live);
+        self.diff_tabs.retain(|id, _| live.contains(id));
     }
 
     /// Resolves an external disk conflict by reloading the on-disk bytes into memory.
@@ -2155,7 +2195,7 @@ impl WorkbenchApp {
             .find(|(_, id)| **id == buf_id)
             .map(|(p, _)| p.clone())
         {
-            Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, false);
+            self.set_dirty_for_path(&rel, false);
         }
         self.find_widget.mark_dirty();
         self.sync_active_metadata();
@@ -2206,7 +2246,7 @@ impl WorkbenchApp {
                         sup.notify_did_open(&entry.buffer, entry.language);
                     }
                 }
-                Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, rel_path, false);
+                self.set_dirty_for_path(rel_path, false);
                 self.find_widget.mark_dirty();
                 self.sync_active_metadata();
             }
@@ -2246,6 +2286,12 @@ impl WorkbenchApp {
             }
             ScmAction::ConfirmDiscard(rel) => {
                 self.scm_view.cancel_discard();
+                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                    && let Some(entry) = self.buffers.get_mut(&buf_id)
+                {
+                    entry.external_conflict = None;
+                }
+                self.pending_discard_reload.insert(rel.clone());
                 if let Some(worker) = &self.git_scm_worker {
                     worker.discard_changes(rel);
                 }
@@ -2279,16 +2325,94 @@ impl WorkbenchApp {
                 }
             }
             DiffHeaderAction::StageHunk(hunk_idx) => {
+                if let Some(buf_id) = self.save_dirty_working_tree_diff_buffer(diff_id) {
+                    let _ = buf_id;
+                }
                 let patch = self.build_patch_for_diff(diff_id, hunk_idx);
                 if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
                     worker.stage_hunk_patch(patch);
                 }
             }
             DiffHeaderAction::RevertHunk(hunk_idx) => {
+                if let Some(rel) = self.save_dirty_working_tree_diff_buffer(diff_id) {
+                    self.pending_discard_reload.insert(rel);
+                } else if let Some(state) = self.diff_tabs.get(&diff_id)
+                    && state.source == DiffSource::WorkingTree
+                {
+                    self.pending_discard_reload.insert(state.rel_path.clone());
+                }
                 let patch = self.build_patch_for_diff(diff_id, hunk_idx);
                 if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
                     worker.revert_hunk_patch(patch);
                 }
+            }
+        }
+    }
+
+    /// Saves the backing buffer of a dirty `WorkingTree` diff tab before running `git apply`
+    /// so disk bytes match the patch lines computed from memory.
+    fn save_dirty_working_tree_diff_buffer(&mut self, diff_id: u64) -> Option<PathBuf> {
+        let (rel_path, is_wt) = self
+            .diff_tabs
+            .get(&diff_id)
+            .map(|s| (s.rel_path.clone(), s.source == DiffSource::WorkingTree))?;
+        if !is_wt {
+            return None;
+        }
+        let &buf_id = self.path_to_buffer.get(&rel_path)?;
+        let is_dirty = self
+            .buffers
+            .get(&buf_id)
+            .is_some_and(|e| e.buffer.is_dirty());
+        if is_dirty {
+            let _ = self.save_buffer_by_id(buf_id);
+        }
+        Some(rel_path)
+    }
+
+    fn reload_git_diff_baselines(&mut self) {
+        let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
+            return;
+        };
+        let keys: Vec<u64> = self.diff_tabs.keys().copied().collect();
+        for diff_id in keys {
+            let Some((rel_path, source)) = self
+                .diff_tabs
+                .get(&diff_id)
+                .map(|s| (s.rel_path.clone(), s.source))
+            else {
+                continue;
+            };
+            match source {
+                DiffSource::WorkingTree => {
+                    let base_bytes = read_index_blob(&root, &rel_path)
+                        .or_else(|_| read_head_blob(&root, &rel_path))
+                        .unwrap_or_default();
+                    let base_text = String::from_utf8_lossy(&base_bytes).replace("\r\n", "\n");
+                    let new_left = Rope::from_str(&base_text);
+                    if let Some(state) = self.diff_tabs.get_mut(&diff_id)
+                        && state.left_rope != new_left
+                    {
+                        state.set_left_rope(new_left);
+                    }
+                }
+                DiffSource::Staged => {
+                    let head_bytes = read_head_blob(&root, &rel_path).unwrap_or_default();
+                    let idx_bytes = read_index_blob(&root, &rel_path).unwrap_or_default();
+                    let head_text = String::from_utf8_lossy(&head_bytes).replace("\r\n", "\n");
+                    let idx_text = String::from_utf8_lossy(&idx_bytes).replace("\r\n", "\n");
+                    let new_left = Rope::from_str(&head_text);
+                    let new_right = Rope::from_str(&idx_text);
+                    if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                        if state.left_rope != new_left {
+                            state.set_left_rope(new_left);
+                        }
+                        if state.right_rope_override.as_ref() != Some(&new_right) {
+                            state.set_right_override(new_right);
+                        }
+                    }
+                }
+                DiffSource::ExternalConflict => {}
             }
         }
     }
@@ -2502,6 +2626,7 @@ impl WorkbenchApp {
                 }
                 self.modified_paths_scratch = paths;
                 self.modified_paths_scratch.clear();
+                self.refresh_git_scm();
             }
         }
         let mut scm_updated = false;
@@ -2521,6 +2646,61 @@ impl WorkbenchApp {
             if let Some(index) = &mut self.workspace_index {
                 let _ = index.set_git_statuses(status_map);
             }
+            // Apply pending discard/revert reloads deterministically once Git finishes mutating disk.
+            if !self.pending_discard_reload.is_empty() {
+                let pending: Vec<PathBuf> = self.pending_discard_reload.drain().collect();
+                let root_opt = self.workspace_index.as_ref().map(|i| i.root().to_path_buf());
+                for rel in pending {
+                    if let Some(root) = &root_opt {
+                        let abs = root.join(&rel);
+                        if abs.is_file() {
+                            if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                                && let Ok(disk_bytes) = fs::read(&abs)
+                            {
+                                let (new_ver, new_rope, lang) = {
+                                    let entry = self.buffers.get_mut(&buf_id).expect("buffer exists");
+                                    entry.external_conflict = None;
+                                    entry.buffer.accept_external_disk_bytes(&disk_bytes);
+                                    entry.refresh_gutter_diff();
+                                    let ver = entry.buffer.version();
+                                    let rope = entry.buffer.rope().clone();
+                                    let lang = entry.language;
+                                    entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, lang));
+                                    (ver, rope, lang)
+                                };
+                                if let Some(worker) = &self.syntax_worker {
+                                    worker.send(SyntaxRequest::ParseFull {
+                                        buffer_id: buf_id,
+                                        version: new_ver,
+                                        language: lang,
+                                        rope: new_rope,
+                                    });
+                                }
+                                if let Some(sup) = &self.lsp_supervisor
+                                    && let Some(entry) = self.buffers.get(&buf_id)
+                                {
+                                    sup.notify_did_open(&entry.buffer, entry.language);
+                                }
+                                self.set_dirty_for_path(&rel, false);
+                            }
+                        } else {
+                            // Untracked file was removed on discard.
+                            self.close_tabs_for_path(&rel);
+                        }
+                    }
+                }
+            }
+            // Reconcile any open WorkingTree diff buffers from disk and reload Git baselines.
+            let wt_rels: Vec<PathBuf> = self
+                .diff_tabs
+                .values()
+                .filter(|s| s.source == DiffSource::WorkingTree)
+                .map(|s| s.rel_path.clone())
+                .collect();
+            for rel in wt_rels {
+                let _ = self.reconcile_external_disk_path(&rel);
+            }
+            self.reload_git_diff_baselines();
         }
         self.refresh_open_diff_tabs();
         let _ = self.search_view.poll_job();
@@ -2793,11 +2973,14 @@ impl WorkbenchApp {
             ctx |= WhenContext::EXPLORER_FOCUS;
         } else if self.terminal_focused && self.panel_visible {
             ctx |= WhenContext::TERMINAL_FOCUS;
-        } else if self.active_diff_tab().is_some()
+        } else if let Some(diff) = self.active_diff_tab()
             && !self.scm_view.commit_input_focused
             && !self.search_view.input_focused
         {
             ctx |= WhenContext::DIFF_EDITOR_FOCUS;
+            if diff.source == DiffSource::WorkingTree {
+                ctx |= WhenContext::EDITOR_FOCUS;
+            }
         } else {
             ctx |= WhenContext::EDITOR_FOCUS;
         }
@@ -3168,14 +3351,24 @@ impl WorkbenchApp {
             tab.cursor_col = col_1;
             tab.line_ending = ending;
             tab.language = lang;
-            if let Some(crumbs) = updated_crumbs {
+            let is_diff = matches!(tab.kind, TabKind::Diff { .. });
+            let is_writable_diff = match tab.kind {
+                TabKind::Diff { diff_id } => self
+                    .diff_tabs
+                    .get(&diff_id)
+                    .is_some_and(|d| d.source == DiffSource::WorkingTree),
+                TabKind::Text => true,
+            };
+            if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
                 self.last_synced_breadcrumbs_key = Some(crumbs_key);
             }
-            if is_dirty {
-                tab.mark_dirty();
-            } else if tab.is_dirty && entry_version > 0 && self.workspace_index.is_some() {
-                tab.is_dirty = false;
+            if is_writable_diff {
+                if is_dirty {
+                    tab.mark_dirty();
+                } else if tab.is_dirty && entry_version > 0 && self.workspace_index.is_some() {
+                    tab.is_dirty = false;
+                }
             }
         }
     }
@@ -3266,9 +3459,10 @@ impl WorkbenchApp {
                     .find(|(_, id)| **id == buf_id)
                     .map(|(p, _)| p.clone());
                 if let Some(rel) = saved_rel {
-                    Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, false);
+                    self.set_dirty_for_path(&rel, false);
                 }
                 self.last_settings_error = None;
+                self.refresh_git_scm();
                 self.sync_active_metadata();
                 true
             }
@@ -3279,11 +3473,34 @@ impl WorkbenchApp {
         }
     }
 
-    fn set_dirty_for_path_in_node(node: &mut EditorGroupNode, rel_path: &Path, is_dirty: bool) {
+    fn set_dirty_for_path(&mut self, rel_path: &Path, is_dirty: bool) {
+        Self::set_dirty_for_path_in_node(
+            &mut self.editor_groups.root,
+            &self.diff_tabs,
+            rel_path,
+            is_dirty,
+        );
+    }
+
+    fn set_dirty_for_path_in_node(
+        node: &mut EditorGroupNode,
+        diff_tabs: &HashMap<u64, DiffTabState>,
+        rel_path: &Path,
+        is_dirty: bool,
+    ) {
         match node {
             EditorGroupNode::Leaf(group) => {
                 for tab in &mut group.tabs {
                     if tab.rel_path == rel_path {
+                        let writable = match tab.kind {
+                            TabKind::Text => true,
+                            TabKind::Diff { diff_id } => diff_tabs
+                                .get(&diff_id)
+                                .is_some_and(|d| d.source == DiffSource::WorkingTree),
+                        };
+                        if !writable {
+                            continue;
+                        }
                         if is_dirty {
                             tab.mark_dirty();
                         } else {
@@ -3293,8 +3510,8 @@ impl WorkbenchApp {
                 }
             }
             EditorGroupNode::Split { first, second, .. } => {
-                Self::set_dirty_for_path_in_node(first, rel_path, is_dirty);
-                Self::set_dirty_for_path_in_node(second, rel_path, is_dirty);
+                Self::set_dirty_for_path_in_node(first, diff_tabs, rel_path, is_dirty);
+                Self::set_dirty_for_path_in_node(second, diff_tabs, rel_path, is_dirty);
             }
         }
     }
@@ -3325,6 +3542,7 @@ impl WorkbenchApp {
             tab.is_dirty = still_dirty;
         }
         self.scroll_primary_caret_into_view();
+        self.refresh_open_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -3354,6 +3572,7 @@ impl WorkbenchApp {
             tab.is_dirty = still_dirty;
         }
         self.scroll_primary_caret_into_view();
+        self.refresh_open_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -3556,6 +3775,7 @@ impl WorkbenchApp {
                         Ok(()) => {
                             self.close_tabs_for_path(&rel_path);
                             self.last_settings_error = None;
+                            self.refresh_git_scm();
                         }
                         Err(err) => {
                             self.last_settings_error = Some(err.to_string());
@@ -3597,6 +3817,7 @@ impl WorkbenchApp {
                 match index.create_file(&new_rel) {
                     Ok(_) => {
                         let _ = self.open_file(&new_rel, false);
+                        self.refresh_git_scm();
                     }
                     Err(err) => self.last_settings_error = Some(err.to_string()),
                 }
@@ -3609,6 +3830,8 @@ impl WorkbenchApp {
                 };
                 if let Err(err) = index.create_dir(&new_rel) {
                     self.last_settings_error = Some(err.to_string());
+                } else {
+                    self.refresh_git_scm();
                 }
             }
             InlineEditKind::Rename => {
@@ -3628,6 +3851,7 @@ impl WorkbenchApp {
                             .as_ref()
                             .map(|i| i.root().join(&new_rel));
                         self.rename_open_tabs(&old_rel, &new_rel, abs_new);
+                        self.refresh_git_scm();
                     }
                     Err(err) => self.last_settings_error = Some(err.to_string()),
                 }
@@ -3647,6 +3871,7 @@ impl WorkbenchApp {
             }
         }
         Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
+        self.prune_unreferenced_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -3897,6 +4122,7 @@ impl WorkbenchApp {
                     .and_then(EditorGroup::active_tab_ref)
                     .map(|t| t.rel_path.clone());
                 self.editor_groups.close_active_tab_or_group();
+                self.prune_unreferenced_diff_tabs();
                 if let Some(rel) = closing_path {
                     self.close_buffer_if_unreferenced(&rel);
                 }
@@ -4355,7 +4581,7 @@ impl WorkbenchApp {
                 .find(|(_, id)| **id == buf_id)
                 .map(|(p, _)| p.clone());
             if let Some(rel) = rel_opt {
-                Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, true);
+                self.set_dirty_for_path(&rel, true);
             }
             self.scroll_primary_caret_into_view();
             self.sync_active_metadata();
@@ -4927,7 +5153,7 @@ impl WorkbenchApp {
                 .find(|(_, id)| **id == buf_id)
                 .map(|(p, _)| p.clone());
             if let Some(rel) = rel {
-                Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, true);
+                self.set_dirty_for_path(&rel, true);
             }
             self.refresh_open_diff_tabs();
         }
@@ -6672,17 +6898,15 @@ impl WorkbenchApp {
             }
         }
         if let Some((group_id, idx)) = events.close_tab {
-            let closing_tab = self
+            let closing_path = self
                 .editor_groups
                 .root
                 .find_group(group_id)
                 .and_then(|g| g.tabs.get(idx))
-                .map(|t| (t.rel_path.clone(), t.kind));
+                .map(|t| t.rel_path.clone());
             self.editor_groups.close_tab_in_group(group_id, idx);
-            if let Some((rel, kind)) = closing_tab {
-                if let TabKind::Diff { diff_id } = kind {
-                    self.diff_tabs.remove(&diff_id);
-                }
+            self.prune_unreferenced_diff_tabs();
+            if let Some(rel) = closing_path {
                 self.close_buffer_if_unreferenced(&rel);
             }
             self.sync_active_metadata();
@@ -7340,15 +7564,19 @@ fn render_leaf_group(
                     if h_act != DiffHeaderAction::None {
                         diff_header_actions.push((diff_id, h_act));
                     }
-                    let right_ver = ctx
+                    let (right_ver, right_caret_head) = ctx
                         .path_to_buffer
                         .get(&diff_state.rel_path)
                         .and_then(|id| ctx.buffers.get(id))
-                        .map_or(0, |e| e.buffer.version());
+                        .map_or((0, 0), |e| {
+                            (e.buffer.version(), e.buffer.selections().primary().head)
+                        });
                     let mut h = DefaultHasher::new();
                     diff_state.id.hash(&mut h);
                     diff_state.left_version.hash(&mut h);
+                    diff_state.right_override_version.hash(&mut h);
                     right_ver.hash(&mut h);
+                    right_caret_head.hash(&mut h);
                     diff_state.inline_mode.hash(&mut h);
                     diff_state.active_hunk.hash(&mut h);
                     diff_state.aligned.rows.len().hash(&mut h);
