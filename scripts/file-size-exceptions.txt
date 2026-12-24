@@ -2,8 +2,8 @@
 # New files MUST stay <= 1200 production lines (target <= 600).
 # Ceilings here are DOWNWARD-ONLY ratchets: shrink them via `./scripts/guardrails.sh --update-exceptions`
 # as modules are decomposed; never raise them without explicit Coordinator approval.
-crates/rscode-lsp/src/supervisor.rs 1339
+crates/rscode-lsp/src/supervisor.rs 1329
 crates/rscode-terminal/src/grid.rs 2017
 crates/rscode-workbench/src/diff_editor.rs 1224
 crates/rscode-workbench/src/editor_canvas.rs 1269
-crates/rscode-workbench/src/lib.rs 7949
+crates/rscode-workbench/src/lib.rs 7838

@@ -1,0 +1,319 @@
+//! Tasks Runner UI state, `OUTPUT` panel rendering, and Problem Matcher -> `PROBLEMS` bridge (`M6-AC4`).
+
+use std::path::Path;
+
+use cpui::{CursorIcon, Style, Ui};
+use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
+use rscode_theme::{Rgba8, ThemePackage};
+use rscode_workspace::{
+    TaskDefinition, TaskDiagnostic, TaskDiagnosticSeverity, TaskEvent, TaskHandle, TaskStream,
+    detect_workspace_tasks,
+};
+
+use crate::problems_panel::DiagnosticsStore;
+use crate::to_cpui_color;
+
+const MAX_OUTPUT_LINES: usize = 2000;
+
+/// Single streamed output line displayed in the `OUTPUT` bottom panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskOutputEntry {
+    /// Stream origin (`Stdout` or `Stderr`).
+    pub stream: TaskStream,
+    /// Line text without trailing newline.
+    pub text: String,
+}
+
+/// State managing detected tasks, active background task handle, and `OUTPUT` panel lines.
+#[derive(Default)]
+pub struct TasksUiState {
+    /// Discovered tasks from `.vscode/tasks.json`, `Cargo.toml`, `package.json`, and `Makefile`.
+    pub tasks: Vec<TaskDefinition>,
+    /// Currently running (or most recently finished) background task handle.
+    active_handle: Option<TaskHandle>,
+    /// Label of the last executed task.
+    pub active_label: Option<String>,
+    /// Whether the active task is currently running.
+    pub running: bool,
+    /// Exit code summary once finished.
+    pub exit_summary: Option<String>,
+    /// Streamed output lines shown in `PanelTab::Output`.
+    pub output_lines: Vec<TaskOutputEntry>,
+    /// Diagnostics extracted by the Problem Matcher during the current task run.
+    pub diagnostics: Vec<TaskDiagnostic>,
+    /// Monotonic revision bumped whenever task output or status changes.
+    pub revision: u64,
+}
+
+impl TasksUiState {
+    /// Creates an empty tasks UI state.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Re-scans `workspace_root` for `.vscode/tasks.json`, `Cargo.toml`, `package.json`, and `Makefile`.
+    pub fn refresh_tasks(&mut self, workspace_root: &Path) {
+        self.tasks = detect_workspace_tasks(workspace_root);
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// Attaches a newly spawned task handle, clearing previous task output and diagnostics.
+    pub fn attach_handle(&mut self, handle: TaskHandle) {
+        self.active_label = Some(handle.label().to_owned());
+        self.running = handle.is_running();
+        self.exit_summary = None;
+        self.output_lines.clear();
+        self.diagnostics.clear();
+        self.active_handle = Some(handle);
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// Clears output lines and exit status summary.
+    pub fn clear_output(&mut self) {
+        self.output_lines.clear();
+        self.exit_summary = None;
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// Cancels the active background task if running.
+    pub fn cancel_active(&mut self) {
+        if let Some(handle) = &self.active_handle {
+            handle.cancel();
+        }
+    }
+
+    /// Drains queued [`TaskEvent`]s into `output_lines` and forwards Problem Matcher
+    /// diagnostics straight into `diagnostics_store` (`PROBLEMS` panel).
+    pub fn poll_events(
+        &mut self,
+        workspace_root: Option<&Path>,
+        diagnostics_store: &mut DiagnosticsStore,
+    ) -> bool {
+        let Some(handle) = &self.active_handle else {
+            return false;
+        };
+        let events = handle.drain_events();
+        if events.is_empty() {
+            let still_running = handle.is_running();
+            if still_running != self.running {
+                self.running = still_running;
+                self.revision = self.revision.wrapping_add(1);
+                return true;
+            }
+            return false;
+        }
+
+        let mut new_diags = Vec::new();
+        for ev in events {
+            match ev {
+                TaskEvent::Started {
+                    task_label,
+                    command_line,
+                } => {
+                    self.active_label = Some(task_label.clone());
+                    self.running = true;
+                    self.push_line(
+                        TaskStream::Stdout,
+                        format!("> Executing task [{task_label}]: {command_line}"),
+                    );
+                }
+                TaskEvent::OutputLine { stream, line } => {
+                    self.push_line(stream, line);
+                }
+                TaskEvent::Diagnostic(diag) => {
+                    self.diagnostics.push(diag.clone());
+                    new_diags.push(diag);
+                }
+                TaskEvent::Finished {
+                    exit_code,
+                    success,
+                    error,
+                } => {
+                    self.running = false;
+                    let summary = if let Some(err) = error {
+                        format!("Failed: {err}")
+                    } else if success {
+                        "Succeeded (exit 0)".to_owned()
+                    } else {
+                        format!("Exited with code {}", exit_code.unwrap_or(-1))
+                    };
+                    self.push_line(
+                        if success {
+                            TaskStream::Stdout
+                        } else {
+                            TaskStream::Stderr
+                        },
+                        format!("> Task finished: {summary}"),
+                    );
+                    self.exit_summary = Some(summary);
+                }
+            }
+        }
+
+        if !new_diags.is_empty() {
+            feed_task_diagnostics_into_store(&self.diagnostics, workspace_root, diagnostics_store);
+        }
+        self.revision = self.revision.wrapping_add(1);
+        true
+    }
+
+    fn push_line(&mut self, stream: TaskStream, text: String) {
+        if self.output_lines.len() >= MAX_OUTPUT_LINES {
+            self.output_lines.remove(0);
+        }
+        self.output_lines.push(TaskOutputEntry { stream, text });
+    }
+}
+
+/// Converts a structured [`TaskDiagnostic`] into an LSP [`Diagnostic`] for `DiagnosticsStore`.
+#[must_use]
+pub fn task_diagnostic_to_lsp(diag: &TaskDiagnostic) -> Diagnostic {
+    let line = diag.line_0();
+    let col = diag.col_0();
+    let severity = match diag.severity {
+        TaskDiagnosticSeverity::Error => DiagnosticSeverity::ERROR,
+        TaskDiagnosticSeverity::Warning => DiagnosticSeverity::WARNING,
+        TaskDiagnosticSeverity::Info => DiagnosticSeverity::INFORMATION,
+    };
+    Diagnostic {
+        range: Range::new(Position::new(line, col), Position::new(line, col + 1)),
+        severity: Some(severity),
+        source: Some("task".to_owned()),
+        message: diag.message.clone(),
+        ..Default::default()
+    }
+}
+
+/// Groups task diagnostics by file and updates `diagnostics_store` (`PROBLEMS` panel).
+pub fn feed_task_diagnostics_into_store(
+    diagnostics: &[TaskDiagnostic],
+    workspace_root: Option<&Path>,
+    store: &mut DiagnosticsStore,
+) {
+    use std::collections::HashMap;
+    let mut by_file: HashMap<std::path::PathBuf, Vec<Diagnostic>> = HashMap::new();
+    for d in diagnostics {
+        let abs = match workspace_root {
+            Some(root) if d.rel_path.is_relative() => root.join(&d.rel_path),
+            _ => d.rel_path.clone(),
+        };
+        by_file
+            .entry(abs)
+            .or_default()
+            .push(task_diagnostic_to_lsp(d));
+    }
+    for (path, items) in by_file {
+        store.set_diagnostics(path, workspace_root, items);
+    }
+}
+
+/// Renders the pure-CPU `OUTPUT` bottom panel (preserving the M1-M5 theme line when idle).
+pub fn render_output_panel(
+    ui: &mut Ui<'_>,
+    state: &mut TasksUiState,
+    theme_label: &str,
+    syntax_slots: usize,
+    theme: &ThemePackage,
+) {
+    let fg = to_cpui_color(theme.colors.panel_title_active_fg);
+    let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let err_fg = to_cpui_color(theme.colors.editor_error_fg);
+    let ok_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x89D185)
+    } else {
+        Rgba8::rgb(0x388A34)
+    });
+
+    if state.output_lines.is_empty() && state.active_label.is_none() {
+        ui.container(Style::column().fill().px(14).py(8).gap(4))
+            .children(|ui| {
+                ui.text(format_args!(
+                    "[workbench] Theme active: {theme_label} ({syntax_slots} syntax slots)."
+                ))
+                .mono()
+                .text_sm()
+                .text_color(muted);
+            });
+        return;
+    }
+
+    let mut clear_clicked = false;
+    let mut cancel_clicked = false;
+    ui.container(Style::column().fill().overflow_hidden())
+        .children(|ui| {
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(24)
+                    .px(14)
+                    .gap(10)
+                    .items_center()
+                    .justify_between(),
+            )
+            .children(|ui| {
+                ui.row().gap(8).items_center().children(|ui| {
+                    if let Some(label) = &state.active_label {
+                        ui.text(format_args!("Task: {label}"))
+                            .text_size(11)
+                            .font_semibold()
+                            .text_color(fg);
+                    }
+                    if state.running {
+                        ui.text("Running...")
+                            .text_size(11)
+                            .text_color(muted);
+                    } else if let Some(summary) = &state.exit_summary {
+                        let is_ok = summary.starts_with("Succeeded");
+                        ui.text(summary.as_str())
+                            .text_size(11)
+                            .text_color(if is_ok { ok_fg } else { err_fg });
+                    }
+                });
+                ui.row().gap(8).items_center().children(|ui| {
+                    if state.running {
+                        let resp = ui.button("Cancel").ghost().small().response();
+                        if resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if resp.clicked() {
+                            cancel_clicked = true;
+                        }
+                    }
+                    let resp = ui.button("Clear").ghost().small().response();
+                    if resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if resp.clicked() {
+                        clear_clicked = true;
+                    }
+                });
+            });
+
+            ui.scroll().fill().children(|ui| {
+                ui.column().w_fill().px(14).py(4).gap(1).children(|ui| {
+                    for (idx, line) in state.output_lines.iter().enumerate() {
+                        let color = match line.stream {
+                            TaskStream::Stdout => fg,
+                            TaskStream::Stderr => err_fg,
+                        };
+                        ui.key(idx as u64, |ui| {
+                            ui.text(line.text.as_str())
+                                .mono()
+                                .text_size(12)
+                                .truncate()
+                                .w_fill()
+                                .text_color(color);
+                        });
+                    }
+                });
+            });
+        });
+
+    if cancel_clicked {
+        state.cancel_active();
+    }
+    if clear_clicked {
+        state.clear_output();
+    }
+}

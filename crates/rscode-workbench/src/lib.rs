@@ -12,6 +12,7 @@ pub mod find_widget;
 pub mod hover_card;
 pub mod problems_panel;
 pub mod quick_input;
+pub mod refactor;
 pub mod scm_view;
 pub mod search_view;
 pub mod session;
@@ -57,12 +58,19 @@ pub use problems_panel::{
     DiagnosticSeverityCounts, DiagnosticsStore, ProblemJumpTarget, ProblemRow,
 };
 pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
+pub use refactor::{
+    CachedInlayHint, CodeActionEntry, CodeActionMenuAction, CodeActionMenuState, InlayHintStore,
+    PathInstallResult, RenameFilePreview, RenameLineDiff, RenamePreviewAction, RenamePreviewState,
+    RenameRollbackBatch, RenameRollbackEntry, TaskOutputEntry, TasksUiState,
+    WorkspaceSymbolEntry, WorkspaceSymbolHit, WorkspaceSymbolIndex,
+};
 pub use scm_view::{ScmAction, ScmViewState};
 pub use search_view::{SearchViewAction, SearchViewState};
 pub use session::{
     CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession,
     default_session_path, load_session, parse_cli_target, save_session,
 };
+use session::{read_git_branch, relativize_display_path, relativize_path};
 pub use settings::{LspServerOverride, WorkbenchSettings};
 pub use terminal_panel::{
     TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
@@ -484,6 +492,7 @@ fn hash_editor_revision(
     active_find_match: usize,
     folded: &BTreeSet<u32>,
     diagnostics_revision: u64,
+    inlay_hints_revision: u64,
     theme_id: &str,
     rect_w: f32,
     rect_h: f32,
@@ -494,6 +503,7 @@ fn hash_editor_revision(
     entry.syntax.version.hash(&mut hasher);
     entry.syntax.line_highlights.len().hash(&mut hasher);
     diagnostics_revision.hash(&mut hasher);
+    inlay_hints_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
@@ -809,6 +819,24 @@ pub struct WorkbenchApp {
     references_popup: ReferencesPopupState,
     /// Inline `F2` Rename Symbol input state (`M4-AC4`).
     rename_popup: RenamePopupState,
+    /// Multi-file `F2` Rename Preview modal and atomic rollback stack (`M6-AC1`).
+    rename_preview: RenamePreviewState,
+    /// Floating `Cmd/Ctrl+.` CodeAction Quick Fix menu (`M6-AC2`).
+    code_action_menu: CodeActionMenuState,
+    /// Pure-CPU inlay hints store (`M6-AC3`).
+    inlay_hints: InlayHintStore,
+    /// Fast workspace symbol fuzzy index (`M6-AC3`).
+    workspace_symbols: WorkspaceSymbolIndex,
+    /// Tasks runner and `OUTPUT` panel state (`M6-AC4`).
+    tasks_ui: TasksUiState,
+    /// Tracks whether the most recent edit was an applied multi-file rename batch.
+    last_edit_was_rename_batch: bool,
+    /// Pending `textDocument/prepareRename` request ID.
+    pending_prepare_rename_req_id: Option<LspRequestId>,
+    /// Pending `workspace/symbol` request ID.
+    pending_workspace_symbols_req_id: Option<LspRequestId>,
+    /// Most recent macOS/CLI `PATH` symlink installation result.
+    last_path_install_result: Option<PathInstallResult>,
     /// Pending `textDocument/definition` request ID.
     pending_def_req_id: Option<LspRequestId>,
     /// Formatting request IDs issued by `editor.formatOnSave` (auto-saved when applied).
@@ -1250,6 +1278,15 @@ impl WorkbenchApp {
             hover_card: HoverCardState::default(),
             references_popup: ReferencesPopupState::default(),
             rename_popup: RenamePopupState::default(),
+            rename_preview: RenamePreviewState::default(),
+            code_action_menu: CodeActionMenuState::default(),
+            inlay_hints: InlayHintStore::new(),
+            workspace_symbols: WorkspaceSymbolIndex::default(),
+            tasks_ui: TasksUiState::new(),
+            last_edit_was_rename_batch: false,
+            pending_prepare_rename_req_id: None,
+            pending_workspace_symbols_req_id: None,
+            last_path_install_result: None,
             pending_def_req_id: None,
             pending_format_on_save_reqs: HashSet::new(),
             nav_back_stack: Vec::new(),
@@ -2707,6 +2744,8 @@ impl WorkbenchApp {
         for sess in &mut self.terminals {
             let _ = sess.drain_pty_output();
         }
+        let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+        let _ = self.tasks_ui.poll_events(root, &mut self.diagnostics);
         self.drain_lsp_events();
         self.sync_active_metadata();
     }
@@ -2823,6 +2862,7 @@ impl WorkbenchApp {
                 }
                 self.apply_workspace_edit(&edit);
             }
+            other => self.handle_m6_lsp_event(other),
         }
     }
 
@@ -2989,6 +3029,9 @@ impl WorkbenchApp {
         }
         if self.completion_popup.open {
             ctx |= WhenContext::COMPLETION_OPEN;
+        }
+        if self.code_action_menu.open {
+            ctx |= WhenContext::CODE_ACTION_OPEN;
         }
         if self.side_bar_visible && !self.zen_mode {
             ctx |= WhenContext::SIDEBAR_VISIBLE;
@@ -3384,6 +3427,7 @@ impl WorkbenchApp {
             entry.buffer.apply_edit(cmd)
         };
         if delta.changed {
+            self.last_edit_was_rename_batch = false;
             if let Some(sup) = &self.lsp_supervisor
                 && let Some(entry) = self.buffers.get(&buf_id)
             {
@@ -3517,6 +3561,9 @@ impl WorkbenchApp {
     }
 
     fn undo_active_buffer(&mut self) {
+        if self.last_edit_was_rename_batch && self.undo_last_rename_batch() {
+            return;
+        }
         let Some(buf_id) = self.active_buffer_id() else {
             return;
         };
@@ -4261,6 +4308,28 @@ impl WorkbenchApp {
             CommandId::NAVIGATE_FORWARD => {
                 self.navigate_forward();
             }
+            CommandId::QUICK_FIX => {
+                self.trigger_code_actions();
+            }
+            CommandId::GOTO_WORKSPACE_SYMBOL => {
+                self.open_quick_input(QuickInputMode::WorkspaceSymbols, "#".to_owned());
+                if let Some(sup) = &self.lsp_supervisor {
+                    self.pending_workspace_symbols_req_id =
+                        sup.request_workspace_symbols(String::new());
+                }
+            }
+            CommandId::RUN_BUILD_TASK => {
+                let _ = self.run_default_build_task();
+            }
+            CommandId::RUN_TASK => {
+                self.open_task_picker();
+            }
+            CommandId::TOGGLE_INLAY_HINTS => {
+                self.toggle_inlay_hints();
+            }
+            CommandId::INSTALL_PATH_COMMAND => {
+                let _ = self.install_path_command();
+            }
             _ => {}
         }
     }
@@ -4437,7 +4506,7 @@ impl WorkbenchApp {
             return;
         }
         if let Some(sup) = &self.lsp_supervisor
-            && let Some(req_id) = sup.request_rename(buf_id, pos, new_name)
+            && let Some(req_id) = sup.request_rename_preview(buf_id, pos, new_name)
         {
             self.rename_popup.pending_req_id = Some(req_id);
         }
@@ -4568,6 +4637,7 @@ impl WorkbenchApp {
             return false;
         };
         if delta.changed {
+            self.last_edit_was_rename_batch = false;
             if let Some(sup) = &self.lsp_supervisor
                 && let Some(entry) = self.buffers.get(&buf_id)
             {
@@ -4590,87 +4660,7 @@ impl WorkbenchApp {
     }
 
     fn apply_workspace_edit(&mut self, edit: &lsp_types::WorkspaceEdit) {
-        let mut grouped: Vec<(lsp_types::Uri, Vec<lsp_types::TextEdit>)> = Vec::new();
-        // Per LSP 3.17, prefer `documentChanges` over `changes` when both are provided.
-        if let Some(doc_changes) = &edit.document_changes {
-            match doc_changes {
-                lsp_types::DocumentChanges::Edits(list) => {
-                    for doc_edit in list {
-                        let edits = doc_edit
-                            .edits
-                            .iter()
-                            .map(|e| match e {
-                                lsp_types::OneOf::Left(te) => te.clone(),
-                                lsp_types::OneOf::Right(ate) => ate.text_edit.clone(),
-                            })
-                            .collect();
-                        grouped.push((doc_edit.text_document.uri.clone(), edits));
-                    }
-                }
-                lsp_types::DocumentChanges::Operations(ops) => {
-                    for op in ops {
-                        if let lsp_types::DocumentChangeOperation::Edit(doc_edit) = op {
-                            let edits = doc_edit
-                                .edits
-                                .iter()
-                                .map(|e| match e {
-                                    lsp_types::OneOf::Left(te) => te.clone(),
-                                    lsp_types::OneOf::Right(ate) => ate.text_edit.clone(),
-                                })
-                                .collect();
-                            grouped.push((doc_edit.text_document.uri.clone(), edits));
-                        }
-                    }
-                }
-            }
-        } else if let Some(changes) = &edit.changes {
-            for (uri, edits) in changes {
-                grouped.push((uri.clone(), edits.clone()));
-            }
-        }
-
-        let canon_root = self
-            .workspace_index
-            .as_ref()
-            .and_then(|i| i.root().canonicalize().ok());
-        for (uri, edits) in grouped {
-            if edits.is_empty() {
-                continue;
-            }
-            let Some(abs_path) = uri_to_path(&uri) else {
-                continue;
-            };
-            // Canonicalize target to resolve `..` segments and symlinks before checking workspace boundary.
-            let Ok(canon_target) = abs_path.canonicalize() else {
-                continue;
-            };
-            let rel_path = match &canon_root {
-                Some(root) => match canon_target.strip_prefix(root) {
-                    Ok(rel) => rel.to_path_buf(),
-                    Err(_) => continue,
-                },
-                None => continue,
-            };
-            if let Some(&buf_id) = self.path_to_buffer.get(&rel_path) {
-                let _ = self.apply_lsp_edits_to_buffer(buf_id, &edits);
-            } else if let Ok(bytes) = fs::read(&canon_target) {
-                let lang = LanguageId::from_path(&canon_target);
-                let enc = self
-                    .lsp_supervisor
-                    .as_ref()
-                    .map_or(PositionEncoding::Utf16, |s| s.position_encoding(lang));
-                let mut temp = TextBuffer::from_bytes_auto_detect(
-                    BufferId(u64::MAX),
-                    Some(canon_target.clone()),
-                    &bytes,
-                );
-                if let Some(delta) = apply_lsp_text_edits(&mut temp, &edits, enc)
-                    && delta.changed
-                {
-                    let _ = temp.save_atomic(Some(&canon_target));
-                }
-            }
-        }
+        refactor::rename_preview::apply_workspace_edit_direct(self, edit);
     }
 
     fn jump_to_location(
@@ -4731,163 +4721,31 @@ impl WorkbenchApp {
             .unwrap_or_default()
     }
 
-    /// Computes candidate items matching the current Quick Input mode and query.
-    #[must_use]
-    pub fn quick_input_items(&self) -> Vec<QuickInputItem> {
-        let needle = quick_input::strip_mode_prefix(&self.quick_input_query);
-        let needle_lower = needle.to_ascii_lowercase();
-        match self.quick_input_mode {
-            QuickInputMode::Files => {
-                if let Some(index) = &self.workspace_index {
-                    index
-                        .fuzzy_match_files(needle, 100)
-                        .into_iter()
-                        .map(|cand| QuickInputItem {
-                            label: cand.name,
-                            detail: cand.rel_path.to_string_lossy().into_owned(),
-                            hint: cand.language.display_name().to_owned(),
-                            action: QuickInputAction::OpenFile(cand.rel_path),
-                        })
-                        .collect()
-                } else {
-                    self.workspace_files
-                        .iter()
-                        .filter(|f| {
-                            needle_lower.is_empty()
-                                || f.name.to_ascii_lowercase().contains(&needle_lower)
-                                || f.rel_path
-                                    .to_string_lossy()
-                                    .to_ascii_lowercase()
-                                    .contains(&needle_lower)
-                        })
-                        .map(|f| QuickInputItem {
-                            label: f.name.clone(),
-                            detail: f.rel_path.to_string_lossy().into_owned(),
-                            hint: f.language.display_name().to_owned(),
-                            action: QuickInputAction::OpenFile(f.rel_path.clone()),
-                        })
-                        .collect()
-                }
-            }
-            QuickInputMode::Commands => self
-                .commands
-                .search(&needle_lower)
-                .into_iter()
-                .map(|desc| QuickInputItem {
-                    label: desc.palette_label(),
-                    detail: desc.id.0.to_owned(),
-                    hint: self.keymap.display_binding_for(desc.id).unwrap_or_default(),
-                    action: QuickInputAction::RunCommand(desc.id),
-                })
-                .collect(),
-            QuickInputMode::Symbols => {
-                let active_tab = self
-                    .editor_groups
-                    .active_group()
-                    .and_then(EditorGroup::active_tab_ref);
-                if let Some(entry) = self.active_buffer_entry()
-                    && !entry.syntax.symbols.is_empty()
-                {
-                    let file_name = active_tab
-                        .map(|t| t.title.clone())
-                        .unwrap_or_else(|| "buffer".to_owned());
-                    return entry
-                        .syntax
-                        .symbols
-                        .iter()
-                        .filter(|s| {
-                            needle_lower.is_empty()
-                                || s.name.to_ascii_lowercase().contains(&needle_lower)
-                        })
-                        .map(|s| QuickInputItem {
-                            label: s.name.clone(),
-                            detail: file_name.clone(),
-                            hint: format!("Ln {}", s.line_range.start() + 1),
-                            action: QuickInputAction::GotoLine {
-                                line: s.line_range.start() + 1,
-                                col: Some(1),
-                            },
-                        })
-                        .collect();
-                }
-                let active_path = active_tab.map(|t| t.rel_path.as_path());
-                let file = active_path
-                    .and_then(|p| self.workspace_files.iter().find(|f| f.rel_path == p))
-                    .or_else(|| self.workspace_files.first());
-                file.map(|f| {
-                    f.symbols
-                        .iter()
-                        .filter(|s| {
-                            needle_lower.is_empty()
-                                || s.name.to_ascii_lowercase().contains(&needle_lower)
-                        })
-                        .map(|s| QuickInputItem {
-                            label: s.name.clone(),
-                            detail: f.name.clone(),
-                            hint: format!("Ln {}", s.line),
-                            action: QuickInputAction::GotoLine {
-                                line: s.line,
-                                col: Some(1),
-                            },
-                        })
-                        .collect()
-                })
-                .unwrap_or_default()
-            }
-            QuickInputMode::GotoLine => {
-                if let Some((line, col)) = quick_input::parse_goto_line(&self.quick_input_query) {
-                    let hint = col.map_or_else(
-                        || format!("Line {line}"),
-                        |c| format!("Line {line}, Column {c}"),
-                    );
-                    vec![QuickInputItem {
-                        label: format!("Go to {hint}"),
-                        detail: "Move cursor in active editor".to_owned(),
-                        hint: "Enter".to_owned(),
-                        action: QuickInputAction::GotoLine { line, col },
-                    }]
-                } else {
-                    vec![QuickInputItem {
-                        label: "Type a line number (e.g. 15 or 15:8)".to_owned(),
-                        detail: "Go to Line/Column".to_owned(),
-                        hint: ":".to_owned(),
-                        action: QuickInputAction::GotoLine { line: 1, col: None },
-                    }]
-                }
-            }
-            QuickInputMode::ThemePicker => self
-                .theme_registry
-                .all()
-                .iter()
-                .filter(|t| {
-                    needle_lower.is_empty()
-                        || t.label.to_ascii_lowercase().contains(&needle_lower)
-                        || t.id.to_ascii_lowercase().contains(&needle_lower)
-                })
-                .map(|t| {
-                    let hint = if t.id == self.committed_theme_id {
-                        "Current".to_owned()
-                    } else if t.is_dark {
-                        "Dark".to_owned()
-                    } else {
-                        "Light".to_owned()
-                    };
-                    QuickInputItem {
-                        label: t.label.clone(),
-                        detail: t.id.clone(),
-                        hint,
-                        action: QuickInputAction::SelectTheme(t.id.clone()),
-                    }
-                })
-                .collect(),
-        }
-    }
-
     fn apply_quick_input_action(&mut self, action: QuickInputAction) {
         match action {
             QuickInputAction::OpenFile(path) => {
                 self.close_quick_input(false);
                 self.open_file(&path, true);
+            }
+            QuickInputAction::OpenLocation {
+                path,
+                line_0,
+                col_utf16,
+            } => {
+                self.close_quick_input(false);
+                self.jump_to_location(&path, line_0, col_utf16, true);
+            }
+            QuickInputAction::RunTask(idx) => {
+                self.close_quick_input(false);
+                if let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
+                    && let Some(root) = self
+                        .workspace_index
+                        .as_ref()
+                        .map(|i| i.root().to_path_buf())
+                        .or_else(|| self.workspace_paths.first().cloned())
+                {
+                    self.run_task_definition(&task, &root);
+                }
             }
             QuickInputAction::RunCommand(cmd) => {
                 self.close_quick_input(false);
@@ -6443,17 +6301,13 @@ impl WorkbenchApp {
                     );
                 }
                 PanelTab::Output => {
-                    ui.container(Style::column().fill().px(14).py(8).gap(4))
-                        .children(|ui| {
-                            ui.text(format_args!(
-                                "[workbench] Theme active: {} ({} syntax slots).",
-                                self.active_theme.label,
-                                self.active_theme.syntax_table.len()
-                            ))
-                            .mono()
-                            .text_sm()
-                            .text_color(inactive_fg);
-                        });
+                    refactor::render_output_panel(
+                        ui,
+                        &mut self.tasks_ui,
+                        &self.active_theme.label,
+                        self.active_theme.syntax_table.len(),
+                        &self.active_theme,
+                    );
                 }
             }
         });
@@ -6669,6 +6523,8 @@ impl WorkbenchApp {
             QuickInputMode::Commands => "Type a command...",
             QuickInputMode::Symbols => "Search symbols in active file...",
             QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
+            QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
+            QuickInputMode::TaskPicker => "Select a workspace task to run...",
             QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
         };
 
@@ -6822,6 +6678,7 @@ impl WorkbenchApp {
             diff_tabs: &self.diff_tabs,
             empty_folds: &self.empty_folds,
             diagnostics_revision: self.diagnostics.revision(),
+            inlay_hints_revision: self.inlay_hints.revision(),
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
@@ -7170,6 +7027,57 @@ impl WorkbenchApp {
                 self.focus_editor_pending = true;
             }
         }
+
+        let code_action_res = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            refactor::render_code_action_menu(
+                ui,
+                &mut self.code_action_menu,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match code_action_res {
+            CodeActionMenuAction::None => {}
+            CodeActionMenuAction::Apply(idx) => {
+                let _ = self.apply_code_action(idx);
+            }
+            CodeActionMenuAction::Close => {
+                self.code_action_menu.close();
+                self.focus_editor_pending = true;
+            }
+        }
+        let rename_preview_res = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            refactor::rename_preview::render_rename_preview_modal(
+                ui,
+                &mut self.rename_preview,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match rename_preview_res {
+            RenamePreviewAction::None => {}
+            RenamePreviewAction::Apply => {
+                let _ = self.apply_rename_preview_batch();
+            }
+            RenamePreviewAction::Cancel => {
+                self.rename_preview.close();
+                self.focus_editor_pending = true;
+            }
+        }
     }
 }
 
@@ -7232,6 +7140,7 @@ struct GroupRenderCtx<'a> {
     diff_tabs: &'a HashMap<u64, DiffTabState>,
     empty_folds: &'a BTreeSet<u32>,
     diagnostics_revision: u64,
+    inlay_hints_revision: u64,
     find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     active_find_match: usize,
     focus_editor_pending: bool,
@@ -7674,6 +7583,7 @@ fn render_leaf_group(
                         ctx.active_find_match,
                         folded,
                         ctx.diagnostics_revision,
+                        ctx.inlay_hints_revision,
                         &ctx.theme.id,
                         last_rect.w,
                         last_rect.h,
@@ -7888,62 +7798,41 @@ impl App for WorkbenchApp {
             &mut self.editor_squiggle_path,
         );
         self.last_cell_width = cell_w;
-    }
-}
-
-fn relativize_path(abs_path: &Path, workspace_root: Option<&Path>) -> PathBuf {
-    if let Some(root) = workspace_root {
-        if let Ok(rel) = abs_path.strip_prefix(root) {
-            return rel.to_path_buf();
+        let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);
+        if !hints.is_empty() {
+            refactor::paint_inlay_hints_viewport(
+                frame,
+                rect,
+                &entry.buffer,
+                hints,
+                &self.editor_visible_lines_buf,
+                snap.scroll_x,
+                snap.scroll_y,
+                cell_w,
+                &self.active_theme,
+            );
         }
-        if let Ok(canon_root) = root.canonicalize() {
-            if let Ok(canon_abs) = abs_path.canonicalize()
-                && let Ok(rel) = canon_abs.strip_prefix(&canon_root)
+        if snap.is_group_active && !diagnostics.is_empty() {
+            let active_line = entry
+                .buffer
+                .char_to_point(entry.buffer.selections().primary().head)
+                .line;
+            if diagnostics
+                .iter()
+                .any(|d| d.range.start.line <= active_line && d.range.end.line >= active_line)
             {
-                return rel.to_path_buf();
-            }
-            if let Ok(rel) = abs_path.strip_prefix(&canon_root) {
-                return rel.to_path_buf();
+                refactor::paint_gutter_lightbulb(
+                    frame,
+                    rect,
+                    entry.buffer.line_count(),
+                    active_line,
+                    &self.editor_visible_lines_buf,
+                    snap.scroll_y,
+                    cell_w,
+                    &self.active_theme,
+                );
             }
         }
-    }
-    abs_path.to_path_buf()
-}
-
-fn relativize_display_path(abs_path: &Path, workspace_root: Option<&Path>) -> String {
-    relativize_path(abs_path, workspace_root)
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// Reads the current Git branch name or detached HEAD short SHA once when a workspace opens.
-fn read_git_branch(root: &Path) -> Option<String> {
-    let git_entry = root.join(".git");
-    let head_path = if git_entry.is_dir() {
-        git_entry.join("HEAD")
-    } else if git_entry.is_file() {
-        let content = fs::read_to_string(&git_entry).ok()?;
-        let gitdir = content.trim().strip_prefix("gitdir:")?.trim();
-        let dir = Path::new(gitdir);
-        let resolved = if dir.is_absolute() {
-            dir.to_path_buf()
-        } else {
-            root.join(dir)
-        };
-        resolved.join("HEAD")
-    } else {
-        return None;
-    };
-    let head = fs::read_to_string(head_path).ok()?;
-    let trimmed = head.trim();
-    if let Some(branch) = trimmed.strip_prefix("ref: refs/heads/") {
-        Some(branch.to_owned())
-    } else if let Some(rest) = trimmed.strip_prefix("ref: ") {
-        rest.rsplit('/').next().map(ToOwned::to_owned)
-    } else if trimmed.len() >= 7 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        Some(trimmed[..7].to_owned())
-    } else {
-        None
     }
 }
 
