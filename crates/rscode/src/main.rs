@@ -1,6 +1,7 @@
 //! `rscode` CLI entrypoint and single-instance desktop launcher.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::env;
 use std::ffi::OsString;
@@ -10,6 +11,10 @@ use cpui_desktop::{Acquired, SingleInstance};
 use rscode_workbench::WorkbenchApp;
 
 const APP_INSTANCE_ID: &str = "io.github.drswith.rscode";
+const APP_VERSION: &str = match option_env!("RSCODE_VERSION") {
+    Some(ver) => ver,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// Parsed command-line action for `rscode`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,13 +47,12 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
 fn main() -> Result<(), cpui::Error> {
     match parse_cli_args(env::args_os().skip(1)) {
         CliAction::ShowVersion => {
-            println!("rscode {}", env!("CARGO_PKG_VERSION"));
+            println!("rscode {APP_VERSION}");
             Ok(())
         }
         CliAction::ShowHelp => {
             println!(
-                "rscode {} — Pure-CPU lightweight code editor\nUsage: rscode [OPTIONS] [PATH...]",
-                env!("CARGO_PKG_VERSION")
+                "rscode {APP_VERSION} — Pure-CPU lightweight code editor\nUsage: rscode [OPTIONS] [PATH...]"
             );
             Ok(())
         }

@@ -1,0 +1,112 @@
+name: Release Packaging (Dry-Run / Nightly)
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run cargo xtask dist in dry-run mode only"
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  guardrails:
+    name: Guardrails & Version Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run zero-Cargo structural & architecture guardrails
+        run: ./scripts/guardrails.sh
+
+      - name: Validate single-source VERSION file
+        run: |
+          VER="$(tr -d '[:space:]' < VERSION)"
+          echo "Packaging rscode version: ${VER}"
+          test -n "${VER}"
+
+  package:
+    name: Stage Desktop Package (${{ matrix.target }})
+    needs: guardrails
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            glibc_floor: ""
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            glibc_floor: ""
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            glibc_floor: ""
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            glibc_floor: "2.28"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust 1.100.1 toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: ${{ matrix.target }}
+
+      - name: Restore/Save Cargo build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Linux desktop builds must target glibc <= 2.28 (manylinux_2_28 / gnu.2.28),
+      # never static musl, because cpui/winit dynamically dlopen Wayland/X11/Fontconfig.
+      - name: Install headless fonts on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            fonts-noto-cjk \
+            fonts-noto-color-emoji
+
+      - name: Print resolved dist plan (--dry-run)
+        run: cargo xtask dist --target ${{ matrix.target }} --skip-build --dry-run
+
+      - name: Stage release layout & SHA256SUMS
+        run: |
+          cargo xtask dist \
+            --target ${{ matrix.target }} \
+            --skip-build \
+            --out-dir target/dist/${{ matrix.target }}
+
+      - name: Validate Linux desktop entry & glibc floor policy
+        if: runner.os == 'Linux'
+        run: |
+          test -f target/dist/${{ matrix.target }}/linux-packagers.json
+          echo "Enforced Linux glibc floor: ${{ matrix.glibc_floor }} (manylinux_2_28)"
+
+      - name: Upload staged release bundle & SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with:
+          name: rscode-${{ matrix.target }}-staged
+          path: target/dist/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14

@@ -18,5 +18,8 @@ cpui.workspace = true
 cpui-desktop.workspace = true
 rscode-workbench.workspace = true
 
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
 [lints]
 workspace = true
