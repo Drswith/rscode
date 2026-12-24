@@ -102,6 +102,10 @@ pub enum TabKind {
         /// Identifier inside `WorkbenchApp::diff_tabs`.
         diff_id: u64,
     },
+    /// Zero-WebView pure-CPU Markdown live preview backed by `WorkbenchApp::preview`.
+    MarkdownPreview,
+    /// Zero-WebView pure-CPU SVG image preview backed by `WorkbenchApp::preview`.
+    SvgPreview,
 }
 
 /// One open tab inside an `EditorGroup`.

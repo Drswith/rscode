@@ -345,6 +345,137 @@ pub(crate) fn read_git_branch(root: &Path) -> Option<String> {
     }
 }
 
+pub(crate) fn activity_view_to_str(v: crate::ActivityView) -> &'static str {
+    match v {
+        crate::ActivityView::Explorer => "explorer",
+        crate::ActivityView::Search => "search",
+        crate::ActivityView::SourceControl => "scm",
+        crate::ActivityView::Extensions => "extensions",
+        crate::ActivityView::Debug => "debug",
+    }
+}
+
+pub(crate) fn activity_view_from_str(s: &str) -> crate::ActivityView {
+    match s {
+        "search" => crate::ActivityView::Search,
+        "scm" => crate::ActivityView::SourceControl,
+        "extensions" => crate::ActivityView::Extensions,
+        "debug" => crate::ActivityView::Debug,
+        _ => crate::ActivityView::Explorer,
+    }
+}
+
+pub(crate) fn panel_tab_to_str(t: crate::PanelTab) -> &'static str {
+    match t {
+        crate::PanelTab::Problems => "problems",
+        crate::PanelTab::Output => "output",
+        crate::PanelTab::DebugConsole => "debugConsole",
+        crate::PanelTab::Terminal => "terminal",
+    }
+}
+
+pub(crate) fn panel_tab_from_str(s: &str) -> crate::PanelTab {
+    match s {
+        "problems" => crate::PanelTab::Problems,
+        "output" => crate::PanelTab::Output,
+        "debugConsole" => crate::PanelTab::DebugConsole,
+        _ => crate::PanelTab::Terminal,
+    }
+}
+
+pub(crate) fn snapshot_group_node(
+    node: &crate::editor_groups::EditorGroupNode,
+    active_group_id: u64,
+    leaf_counter: &mut usize,
+    active_leaf_index: &mut usize,
+) -> SessionGroupNode {
+    use crate::editor_groups::{EditorGroupNode, SplitAxis};
+    match node {
+        EditorGroupNode::Leaf(group) => {
+            if group.id == active_group_id {
+                *active_leaf_index = *leaf_counter;
+            }
+            *leaf_counter += 1;
+            let tabs = group
+                .tabs
+                .iter()
+                .map(|t| SessionTab {
+                    rel_path: t.rel_path.clone(),
+                    is_preview: t.is_preview,
+                    cursor_line: t.cursor_line,
+                    cursor_col: t.cursor_col,
+                })
+                .collect();
+            SessionGroupNode::Leaf {
+                tabs,
+                active_tab: group.active_tab,
+            }
+        }
+        EditorGroupNode::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        } => {
+            let s_axis = match axis {
+                SplitAxis::Horizontal => SessionSplitAxis::Horizontal,
+                SplitAxis::Vertical => SessionSplitAxis::Vertical,
+            };
+            let first = Box::new(snapshot_group_node(
+                first,
+                active_group_id,
+                leaf_counter,
+                active_leaf_index,
+            ));
+            let second = Box::new(snapshot_group_node(
+                second,
+                active_group_id,
+                leaf_counter,
+                active_leaf_index,
+            ));
+            SessionGroupNode::Split {
+                axis: s_axis,
+                ratio: *ratio,
+                first,
+                second,
+            }
+        }
+    }
+}
+
+pub(crate) fn is_text_editing_shortcut(stroke: rscode_workspace::KeyStroke) -> bool {
+    use rscode_workspace::{KeyMods, KeyToken};
+    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
+    if !mod_primary || stroke.mods.contains(KeyMods::SHIFT) || stroke.mods.contains(KeyMods::ALT) {
+        return false;
+    }
+    matches!(
+        stroke.key,
+        KeyToken::Char('c' | 'x' | 'v' | 'z' | 'y' | 'a')
+    )
+}
+
+pub(crate) fn is_editor_override_shortcut(stroke: rscode_workspace::KeyStroke) -> bool {
+    use rscode_workspace::{KeyMods, KeyToken};
+    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
+    (mod_primary
+        && matches!(
+            stroke.key,
+            KeyToken::Char('s' | 'd' | 'f' | 'h' | 'g' | '/' | 'z' | 'y' | 'a')
+        ))
+        || (mod_primary
+            && stroke.mods.contains(KeyMods::SHIFT)
+            && matches!(stroke.key, KeyToken::Char('x')))
+        || (stroke.mods.contains(KeyMods::ALT) && matches!(stroke.key, KeyToken::Up | KeyToken::Down))
+}
+
+pub(crate) fn is_terminal_passthrough_shortcut(stroke: rscode_workspace::KeyStroke) -> bool {
+    use rscode_workspace::{KeyMods, KeyToken};
+    stroke.mods.contains(KeyMods::CTRL)
+        && !stroke.mods.contains(KeyMods::CMD)
+        && matches!(stroke.key, KeyToken::Char('d' | 'l' | 'z' | 'r' | 'u' | 'w'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

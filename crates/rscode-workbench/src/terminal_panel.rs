@@ -558,3 +558,33 @@ pub fn paint_terminal_viewport(
 
     cell_w
 }
+
+pub(crate) fn hash_terminal_revision(
+    session: &TerminalSession,
+    focused: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    theme_id: &str,
+    rect_w: f32,
+    rect_h: f32,
+) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    session.id.hash(&mut hasher);
+    session.revision().hash(&mut hasher);
+    session.display_offset().hash(&mut hasher);
+    session.cols.hash(&mut hasher);
+    session.rows.hash(&mut hasher);
+    focused.hash(&mut hasher);
+    selection.hash(&mut hasher);
+    theme_id.hash(&mut hasher);
+    rect_w.to_bits().hash(&mut hasher);
+    rect_h.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+pub(crate) fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
+    let mut sess = TerminalSession::headless(id, "shell", 80, 24, palette);
+    sess.feed_output(b"rscode pure-CPU shell ready \xe2\x80\x94 zero GPU context.\r\n$ ");
+    sess
+}
