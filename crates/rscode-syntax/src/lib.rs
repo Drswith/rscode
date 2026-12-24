@@ -5,6 +5,7 @@
 mod captures;
 mod engine;
 mod languages;
+pub mod syntect_track;
 mod worker;
 
 use std::ops::{Range, RangeInclusive};
@@ -14,6 +15,10 @@ use rscode_core::BufferId;
 
 pub use captures::capture_style_id_for_name;
 pub use engine::{SyntaxEngine, input_edit_from_points};
+pub use syntect_track::{
+    SyntaxEngineTrack, TextMateError, TextMateGrammarRegistry, scope_stack_to_capture_style_id,
+    textmate_scope_to_capture_style_id,
+};
 pub use tree_sitter::InputEdit;
 pub use worker::{SyntaxRequest, SyntaxWorker};
 

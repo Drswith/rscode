@@ -1,0 +1,225 @@
+//! Background `std::thread` worker for Open VSX REST calls and declarative `.vsix` install/uninstall.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use cpui::Waker;
+use rscode_theme::SvgIconCache;
+use rscode_vsix::{
+    ExtensionId, ExtensionRegistry, HttpTransport, InstalledVsixPackage, OpenVsxClient, VsixError,
+};
+
+use crate::extensions::hot_reload::{HotReloadState, MountedPackageAssets};
+use crate::extensions::MarketplaceRow;
+
+const WORKER_CHANNEL_CAPACITY: usize = 32;
+
+pub(crate) enum WorkerRequest {
+    Search {
+        seq: u64,
+        query: String,
+        size: usize,
+    },
+    InstallMarketplace {
+        id: ExtensionId,
+        version: String,
+    },
+    InstallPath {
+        path: PathBuf,
+    },
+    Uninstall {
+        id: ExtensionId,
+    },
+    SetDisabled {
+        id: ExtensionId,
+        disabled: bool,
+    },
+    RefreshInstalled,
+}
+
+pub(crate) struct PreloadedRecord {
+    pub(crate) pkg: InstalledVsixPackage,
+    pub(crate) disabled: bool,
+    pub(crate) assets: Option<Box<MountedPackageAssets>>,
+}
+
+pub(crate) enum WorkerEvent {
+    SearchResults {
+        seq: u64,
+        items: Vec<MarketplaceRow>,
+    },
+    SearchError {
+        seq: u64,
+        error: String,
+    },
+    InstalledSnapshot {
+        records: Vec<PreloadedRecord>,
+    },
+    PackageInstalled {
+        pkg: Box<InstalledVsixPackage>,
+        assets: Box<MountedPackageAssets>,
+    },
+    ActionError(String),
+}
+
+pub(crate) struct OpenVsxWorker {
+    tx: SyncSender<WorkerRequest>,
+    rx: Receiver<WorkerEvent>,
+}
+
+impl OpenVsxWorker {
+    pub(crate) fn spawn(
+        registry_dir: PathBuf,
+        transport: Arc<dyn HttpTransport>,
+        waker: Arc<Mutex<Option<Waker>>>,
+    ) -> Self {
+        let (req_tx, req_rx) = mpsc::sync_channel::<WorkerRequest>(WORKER_CHANNEL_CAPACITY);
+        let (evt_tx, evt_rx) = mpsc::sync_channel::<WorkerEvent>(WORKER_CHANNEL_CAPACITY);
+
+        let _ = thread::Builder::new()
+            .name("rscode-openvsx-worker".to_owned())
+            .spawn(move || {
+                let registry = ExtensionRegistry::new(registry_dir);
+                let client = OpenVsxClient::with_transport(SharedTransport(transport));
+                let mut svg_cache = SvgIconCache::new();
+                while let Ok(req) = req_rx.recv() {
+                    let event = handle_worker_request(&registry, &client, &mut svg_cache, req);
+                    if evt_tx.send(event).is_err() {
+                        break;
+                    }
+                    if let Ok(guard) = waker.lock()
+                        && let Some(w) = guard.as_ref()
+                    {
+                        w.wake();
+                    }
+                }
+            });
+
+        Self {
+            tx: req_tx,
+            rx: evt_rx,
+        }
+    }
+
+    pub(crate) fn send(&self, req: WorkerRequest) {
+        let _ = self.tx.try_send(req);
+    }
+
+    pub(crate) fn try_recv(&self) -> Result<WorkerEvent, TryRecvError> {
+        self.rx.try_recv()
+    }
+}
+
+struct SharedTransport(Arc<dyn HttpTransport>);
+
+impl HttpTransport for SharedTransport {
+    fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        self.0.get_bytes(url)
+    }
+}
+
+fn handle_worker_request(
+    registry: &ExtensionRegistry,
+    client: &OpenVsxClient<SharedTransport>,
+    svg_cache: &mut SvgIconCache,
+    req: WorkerRequest,
+) -> WorkerEvent {
+    match req {
+        WorkerRequest::Search { seq, query, size } => match client.search(&query, size) {
+            Ok(resp) => WorkerEvent::SearchResults {
+                seq,
+                items: resp
+                    .extensions
+                    .into_iter()
+                    .map(MarketplaceRow::from)
+                    .collect(),
+            },
+            Err(err) => WorkerEvent::SearchError {
+                seq,
+                error: err.to_string(),
+            },
+        },
+        WorkerRequest::InstallMarketplace { id, version } => {
+            let ver_opt = (!version.trim().is_empty()).then_some(version.as_str());
+            let detail = match client.extension_detail(&id.publisher, &id.name, ver_opt) {
+                Ok(d) => d,
+                Err(err) => return WorkerEvent::ActionError(err.to_string()),
+            };
+            let Some(dl_url) = detail.download_url() else {
+                return WorkerEvent::ActionError(format!(
+                    "Open VSX extension {id} has no download URL"
+                ));
+            };
+            let bytes = match client.download_vsix(dl_url) {
+                Ok(b) => b,
+                Err(err) => return WorkerEvent::ActionError(err.to_string()),
+            };
+            let tmp_path = registry.root_dir().join(format!(
+                ".download-{}-{}.vsix",
+                id.dir_key(),
+                std::process::id()
+            ));
+            if let Err(err) = fs::create_dir_all(registry.root_dir())
+                .and_then(|()| fs::write(&tmp_path, &bytes))
+            {
+                return WorkerEvent::ActionError(err.to_string());
+            }
+            let install_res = registry.install_vsix_file(&tmp_path);
+            let _ = fs::remove_file(&tmp_path);
+            match install_res {
+                Ok(pkg) => {
+                    let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
+                    WorkerEvent::PackageInstalled {
+                        pkg: Box::new(pkg),
+                        assets: Box::new(assets),
+                    }
+                }
+                Err(err) => WorkerEvent::ActionError(err.to_string()),
+            }
+        }
+        WorkerRequest::InstallPath { path } => match registry.install_vsix_file(&path) {
+            Ok(pkg) => {
+                let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
+                WorkerEvent::PackageInstalled {
+                    pkg: Box::new(pkg),
+                    assets: Box::new(assets),
+                }
+            }
+            Err(err) => WorkerEvent::ActionError(err.to_string()),
+        },
+        WorkerRequest::Uninstall { id } => match registry.uninstall(&id) {
+            Ok(()) => snapshot_event(registry, svg_cache),
+            Err(err) => WorkerEvent::ActionError(err.to_string()),
+        },
+        WorkerRequest::SetDisabled { id, disabled } => match registry.set_disabled(&id, disabled) {
+            Ok(()) => snapshot_event(registry, svg_cache),
+            Err(err) => WorkerEvent::ActionError(err.to_string()),
+        },
+        WorkerRequest::RefreshInstalled => snapshot_event(registry, svg_cache),
+    }
+}
+
+fn snapshot_event(registry: &ExtensionRegistry, svg_cache: &mut SvgIconCache) -> WorkerEvent {
+    match registry.list_installed() {
+        Ok(list) => {
+            let records = list
+                .into_iter()
+                .map(|pkg| {
+                    let disabled = registry.is_disabled(&pkg.id);
+                    let assets = (!disabled)
+                        .then(|| Box::new(HotReloadState::load_package_assets(&pkg, svg_cache)));
+                    PreloadedRecord {
+                        pkg,
+                        disabled,
+                        assets,
+                    }
+                })
+                .collect();
+            WorkerEvent::InstalledSnapshot { records }
+        }
+        Err(err) => WorkerEvent::ActionError(err.to_string()),
+    }
+}

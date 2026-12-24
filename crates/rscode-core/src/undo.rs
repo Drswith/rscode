@@ -37,6 +37,11 @@ pub enum EditCommand {
         /// Comment prefix string (for example `"// "` or `"# "`).
         prefix: &'static str,
     },
+    /// Toggles a dynamically supplied `prefix` (e.g. from `language-configuration.json`).
+    ToggleLineCommentDynamic {
+        /// Comment prefix string (for example `"// "` or `"# "`).
+        prefix: String,
+    },
     /// Applies explicit char-offset range replacements as one atomic transaction.
     ReplaceRanges {
         /// List of `(char_range, replacement_text)` edits.
@@ -211,6 +216,9 @@ impl TextBuffer {
             EditCommand::MoveLinesUp => self.prepare_move_lines_up(),
             EditCommand::MoveLinesDown => self.prepare_move_lines_down(),
             EditCommand::ToggleLineComment { prefix } => self.prepare_toggle_comment(prefix),
+            EditCommand::ToggleLineCommentDynamic { prefix } => {
+                self.prepare_toggle_comment(&prefix)
+            }
             EditCommand::ReplaceRanges { edits } => self.prepare_replace_ranges(edits),
         }
     }
@@ -470,7 +478,7 @@ impl TextBuffer {
         }
     }
 
-    fn prepare_toggle_comment(&self, prefix: &'static str) -> PreparedEdit {
+    fn prepare_toggle_comment(&self, prefix: &str) -> PreparedEdit {
         if prefix.is_empty() {
             return PreparedEdit {
                 replacements: Vec::new(),

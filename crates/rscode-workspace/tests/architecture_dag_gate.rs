@@ -22,6 +22,7 @@ fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
         ("rscode-core", true, false),
         ("rscode-syntax", true, false),
         ("rscode-theme", true, false),
+        ("rscode-vsix", true, false),
         ("rscode-workspace", true, false),
         ("rscode-terminal", false, false), // sole crate permitted controlled OS PTY unsafe in M3
         ("rscode-lsp", true, false),       // headless stdio JSON-RPC LSP client in M4

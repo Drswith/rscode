@@ -8,6 +8,7 @@ pub mod diff_editor;
 pub mod editor_canvas;
 pub mod editor_groups;
 pub mod explorer;
+pub mod extensions;
 pub mod find_widget;
 pub mod hover_card;
 pub mod problems_panel;
@@ -31,7 +32,7 @@ use std::sync::{Arc, Mutex};
 
 use cpui::{
     App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Place, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker, Window,
+    KeyCode, Mods, Options, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
@@ -47,6 +48,10 @@ pub use editor_canvas::{
 pub use editor_groups::{
     EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol,
     PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry,
+};
+pub use extensions::{
+    ExtensionRecord, ExtensionsAction, ExtensionsState, HotReloadState, HotReloadSummary,
+    MarketplaceRow, MountedPackageAssets,
 };
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
@@ -145,6 +150,8 @@ pub enum ActivityView {
     Search,
     /// Git Source Control (`Ctrl+Shift+G`).
     SourceControl,
+    /// Open VSX & offline `.vsix` Extensions (`Cmd/Ctrl+Shift+X`).
+    Extensions,
 }
 
 /// Active bottom panel tab aligned with VS Code panel tabs.
@@ -417,20 +424,6 @@ pub(crate) fn file_icon_for_path(
     icons.resolve_file_icon(name, ext, lang)
 }
 
-fn comment_prefix_for_language(lang: LanguageId) -> &'static str {
-    match lang {
-        LanguageId::Python | LanguageId::Toml | LanguageId::Bash => "# ",
-        LanguageId::Css => "/* ",
-        LanguageId::Html | LanguageId::Markdown => "<!-- ",
-        LanguageId::PlainText => "",
-        LanguageId::Rust
-        | LanguageId::TypeScript
-        | LanguageId::Tsx
-        | LanguageId::JavaScript
-        | LanguageId::Json => "// ",
-    }
-}
-
 fn empty_syntax_snapshot(buffer_id: BufferId, version: u64, language: LanguageId) -> SyntaxSnapshot {
     SyntaxSnapshot {
         buffer_id,
@@ -555,6 +548,7 @@ fn activity_view_to_str(v: ActivityView) -> &'static str {
         ActivityView::Explorer => "explorer",
         ActivityView::Search => "search",
         ActivityView::SourceControl => "scm",
+        ActivityView::Extensions => "extensions",
     }
 }
 
@@ -562,6 +556,7 @@ fn activity_view_from_str(s: &str) -> ActivityView {
     match s {
         "search" => ActivityView::Search,
         "scm" => ActivityView::SourceControl,
+        "extensions" => ActivityView::Extensions,
         _ => ActivityView::Explorer,
     }
 }
@@ -883,6 +878,8 @@ pub struct WorkbenchApp {
     focus_diff_pending: bool,
     /// Paths awaiting forced disk reload / tab cleanup once the confirming `ConfirmDiscard` SCM snapshot arrives.
     pending_discard_reload: HashSet<PathBuf>,
+    /// Open VSX & offline `.vsix` extensions subsystem state (`M7`, `DRS-304`).
+    pub extensions: ExtensionsState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1312,6 +1309,7 @@ impl WorkbenchApp {
             diff_focused: false,
             focus_diff_pending: false,
             pending_discard_reload: HashSet::new(),
+            extensions: ExtensionsState::new(),
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1867,7 +1865,16 @@ impl WorkbenchApp {
             // Seed ParseFull into the worker for all currently open buffers so subsequent
             // incremental edits always hit a valid parse tree.
             for (&buf_id, entry) in &self.buffers {
-                if let Some(worker) = &self.syntax_worker {
+                if let Some(path) = entry.buffer.path()
+                    && self.submit_textmate_parse(
+                        buf_id,
+                        entry.buffer.version(),
+                        path,
+                        entry.buffer.rope(),
+                    )
+                {
+                    self.worker_seeded_buffers.insert(buf_id);
+                } else if let Some(worker) = &self.syntax_worker {
                     worker.send(SyntaxRequest::ParseFull {
                         buffer_id: buf_id,
                         version: entry.buffer.version(),
@@ -2091,10 +2098,17 @@ impl WorkbenchApp {
         let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs), &bytes);
         let ver = buf.version();
         let rope = buf.rope().clone();
-        let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
+        let snap = self
+            .extensions
+            .hot_reload
+            .highlight_if_matched(id, ver, rel_path, buf.rope())
+            .unwrap_or_else(|| Arc::new(empty_syntax_snapshot(id, ver, lang)));
+        let is_tm = self.extensions.hot_reload.matches_textmate_path(rel_path);
         self.path_to_buffer.insert(rel_path.to_path_buf(), id);
         self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
-        if let Some(worker) = &self.syntax_worker {
+        if !is_tm
+            && let Some(worker) = &self.syntax_worker
+        {
             worker.send(SyntaxRequest::ParseFull {
                 buffer_id: id,
                 version: ver,
@@ -2644,6 +2658,7 @@ impl WorkbenchApp {
     /// Non-blocking drain of background `SyntaxWorker` snapshots, `WorkspaceIndex` events,
     /// active `SearchJobHandle` matches, live PTY terminal output, and `LspEvent`s.
     pub fn poll_background_updates(&mut self) {
+        self.poll_extensions_updates();
         if let Some(worker) = &self.syntax_worker {
             for snap in worker.drain_snapshots() {
                 if let Some(entry) = self.buffers.get_mut(&snap.buffer_id)
@@ -2874,6 +2889,11 @@ impl WorkbenchApp {
         let Some(entry) = self.buffers.get(&buffer_id) else {
             return;
         };
+        if let Some(path) = entry.buffer.path()
+            && self.submit_textmate_parse(buffer_id, delta.version, path, entry.buffer.rope())
+        {
+            return;
+        }
         let Some(worker) = &self.syntax_worker else {
             return;
         };
@@ -3120,7 +3140,14 @@ impl WorkbenchApp {
         let mut buf = TextBuffer::from_str(id, text);
         buf.set_path(Some(rel_path.clone()));
         let mut engine = SyntaxEngine::new();
-        let snap = if text.len() <= 512 * 1024 {
+        let is_tm = self.extensions.hot_reload.matches_textmate_path(&rel_path);
+        let snap = if let Some(tm_snap) =
+            self.extensions
+                .hot_reload
+                .highlight_if_matched(id, buf.version(), &rel_path, buf.rope())
+        {
+            tm_snap
+        } else if text.len() <= 512 * 1024 {
             engine.parse_full(id, buf.version(), lang, buf.rope())
         } else {
             Arc::new(empty_syntax_snapshot(id, buf.version(), lang))
@@ -3136,7 +3163,8 @@ impl WorkbenchApp {
 
         self.path_to_buffer.insert(rel_path.clone(), id);
         self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
-        if let Some(worker) = &self.syntax_worker
+        if !is_tm
+            && let Some(worker) = &self.syntax_worker
             && let Some(entry) = self.buffers.get(&id)
         {
             worker.send(SyntaxRequest::ParseFull {
@@ -3429,20 +3457,24 @@ impl WorkbenchApp {
             entry.buffer.apply_edit(cmd)
         };
         if delta.changed {
-            self.last_edit_was_rename_batch = false;
-            if let Some(sup) = &self.lsp_supervisor
-                && let Some(entry) = self.buffers.get(&buf_id)
-            {
-                sup.notify_did_change(&entry.buffer, &delta);
-                self.request_inlay_hints_for_buffer(buf_id);
-            }
-            self.submit_syntax_delta(buf_id, &delta);
-            self.find_widget.mark_dirty();
-            self.pin_and_mark_active_tab_dirty();
-            self.scroll_primary_caret_into_view();
-            self.sync_active_metadata();
+            self.finish_editor_edit(buf_id, &delta);
         }
         delta.changed
+    }
+
+    pub(crate) fn finish_editor_edit(&mut self, buf_id: BufferId, delta: &EditDelta) {
+        self.last_edit_was_rename_batch = false;
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_change(&entry.buffer, delta);
+            self.request_inlay_hints_for_buffer(buf_id);
+        }
+        self.submit_syntax_delta(buf_id, delta);
+        self.find_widget.mark_dirty();
+        self.pin_and_mark_active_tab_dirty();
+        self.scroll_primary_caret_into_view();
+        self.sync_active_metadata();
     }
 
     fn pin_and_mark_active_tab_dirty(&mut self) {
@@ -4110,6 +4142,12 @@ impl WorkbenchApp {
                 self.terminal_focused = false;
                 self.refresh_git_scm();
             }
+            CommandId::VIEW_EXTENSIONS => {
+                self.focus_extensions_view();
+            }
+            CommandId::INSTALL_FROM_VSIX => {
+                self.open_quick_input(QuickInputMode::InstallVsixPath, String::new());
+            }
             CommandId::DIFF_NEXT_CHANGE => {
                 if let Some(state) = self.active_diff_tab_mut() {
                     let _ = state.next_change();
@@ -4226,8 +4264,7 @@ impl WorkbenchApp {
                 let _ = self.apply_editor_command(EditCommand::MoveLinesDown);
             }
             CommandId::COMMENT_LINE => {
-                let prefix = comment_prefix_for_language(self.active_language);
-                let _ = self.apply_editor_command(EditCommand::ToggleLineComment { prefix });
+                self.toggle_comment_active();
             }
             CommandId::FIND_IN_FILE => {
                 self.open_find_widget(false);
@@ -4765,6 +4802,12 @@ impl WorkbenchApp {
                 self.commit_theme(&theme_id);
                 self.close_quick_input(false);
             }
+            QuickInputAction::InstallVsix(path) => {
+                self.close_quick_input(false);
+                if !path.as_os_str().is_empty() {
+                    self.queue_install_vsix_from_path(path);
+                }
+            }
         }
     }
 
@@ -5280,7 +5323,13 @@ impl WorkbenchApp {
                 if !committed.is_empty() {
                     let is_dot = committed == ".";
                     let is_colon = committed == ":";
-                    let _ = self.apply_editor_command(EditCommand::InsertText(committed.clone()));
+                    let handled = !pasted
+                        && committed.chars().count() == 1
+                        && self.try_auto_close_or_surround(&committed);
+                    if !handled {
+                        let _ =
+                            self.apply_editor_command(EditCommand::InsertText(committed.clone()));
+                    }
                     if self.lsp_supervisor.is_some() {
                         let is_double_colon = is_colon
                             && self.active_buffer_entry().is_some_and(|e| {
@@ -5443,7 +5492,7 @@ impl WorkbenchApp {
                     let _ = self.apply_editor_command(EditCommand::Outdent {
                         spaces: EDITOR_TAB_WIDTH as u8,
                     });
-                } else {
+                } else if self.completion_popup.open || !self.try_expand_snippet_on_tab() {
                     let _ = self.apply_editor_command(EditCommand::Indent {
                         spaces: EDITOR_TAB_WIDTH as u8,
                     });
@@ -5691,6 +5740,7 @@ impl WorkbenchApp {
                                 "G",
                                 "Source Control",
                             ),
+                            (ActivityView::Extensions, "extensions", "X", "Extensions"),
                         ] {
                             let is_active = self.side_bar_visible && self.activity_view == view;
                             let (_, resp) = ui
@@ -5784,6 +5834,10 @@ impl WorkbenchApp {
                                 {
                                     self.search_view.focus_query_pending = true;
                                     self.terminal_focused = false;
+                                } else if self.side_bar_visible
+                                    && self.activity_view == ActivityView::Extensions
+                                {
+                                    self.focus_extensions_view();
                                 }
                             }
                         }
@@ -6038,11 +6092,13 @@ impl WorkbenchApp {
             ActivityView::Explorer => "EXPLORER",
             ActivityView::Search => "SEARCH",
             ActivityView::SourceControl => "SOURCE CONTROL",
+            ActivityView::Extensions => "EXTENSIONS",
         };
 
         let mut explorer_action = ExplorerAction::None;
         let mut search_action = SearchViewAction::None;
         let mut scm_action = ScmAction::None;
+        let mut extensions_action = ExtensionsAction::None;
 
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             ui.container(Style::column().fill().overflow_hidden())
@@ -6107,6 +6163,20 @@ impl WorkbenchApp {
                                 self.font_kinds,
                             );
                         }
+                        ActivityView::Extensions => {
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            extensions_action = extensions::view::render_extensions_sidebar(
+                                &mut self.extensions,
+                                ui,
+                                &self.active_theme,
+                                icons,
+                                self.font_kinds,
+                            );
+                        }
                     }
                 });
 
@@ -6119,6 +6189,9 @@ impl WorkbenchApp {
         }
         if scm_action != ScmAction::None {
             self.apply_scm_action(scm_action);
+        }
+        if extensions_action != ExtensionsAction::None {
+            self.apply_extensions_action(extensions_action);
         }
         match search_action {
             SearchViewAction::None => {}
@@ -6501,147 +6574,6 @@ impl WorkbenchApp {
                     });
                 });
             });
-    }
-
-    fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
-        if !self.quick_input_open {
-            return;
-        }
-        let bg = to_cpui_color(self.colors.quick_input_bg);
-        let fg = to_cpui_color(self.colors.quick_input_fg);
-        let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let border = to_cpui_color(self.colors.side_bar_border);
-        let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
-        let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
-        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
-
-        let (win_w, _) = ui.window_size();
-        let modal_w = 600.0_f32.min((win_w - 40.0).max(320.0));
-        let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
-
-        let items = self.quick_input_items();
-        if self.quick_input_selected >= items.len() {
-            self.quick_input_selected = 0;
-        }
-
-        let placeholder = match self.quick_input_mode {
-            QuickInputMode::Files => "Search files by name (type > commands, @ symbols, : line)",
-            QuickInputMode::Commands => "Type a command...",
-            QuickInputMode::Symbols => "Search symbols in active file...",
-            QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
-            QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
-            QuickInputMode::TaskPicker => "Select a workspace task to run...",
-            QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
-        };
-
-        let mut clicked_action: Option<QuickInputAction> = None;
-        let mut ws_symbol_query: Option<String> = None;
-
-        let list_h = (items.len() as f32 * 28.0).clamp(28.0, 280.0);
-        let modal_h = list_h + 56.0;
-        ui.overlay(Place::At(modal_x, 36.0))
-            .size(modal_w, modal_h)
-            .bg(bg)
-            .border(1, border)
-            .rounded(6)
-            .shadow_lg()
-            .p(8)
-            .gap(6)
-            .children(|ui| {
-                self.poll_quick_input_keys(ui);
-                if !self.quick_input_open {
-                    return;
-                }
-                let input_resp = ui
-                    .text_input(&mut self.quick_input_query)
-                    .placeholder(placeholder)
-                    .w_fill()
-                    .autofocus()
-                    .response();
-                if input_resp.changed() {
-                    let next_mode =
-                        quick_input::mode_for_query(self.quick_input_mode, &self.quick_input_query);
-                    self.quick_input_mode = next_mode;
-                    self.quick_input_selected = 0;
-                    if next_mode == QuickInputMode::WorkspaceSymbols {
-                        ws_symbol_query = Some(quick_input::strip_mode_prefix(&self.quick_input_query).to_owned());
-                    }
-                }
-
-                ui.scroll()
-                    .w_fill()
-                    .h(list_h)
-                    .overflow_hidden()
-                    .children(|ui| {
-                        ui.column().w_fill().gap(2).children(|ui| {
-                            for (idx, item) in items.iter().enumerate() {
-                                let is_selected = idx == self.quick_input_selected;
-                                let row_fg = if is_selected { focus_fg } else { fg };
-                                let row_muted = if is_selected { focus_fg } else { muted };
-                                let (_, resp) = ui.key(idx, |ui| {
-                                    ui.container(
-                                        Style::row()
-                                            .w_fill()
-                                            .h(26)
-                                            .px(8)
-                                            .gap(12)
-                                            .rounded(4)
-                                            .items_center()
-                                            .justify_between()
-                                            .overflow_hidden()
-                                            .bg(if is_selected {
-                                                focus_bg
-                                            } else {
-                                                transparent()
-                                            }),
-                                    )
-                                    .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
-                                    .children_with_response(|ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .w_fill()
-                                                .gap(8)
-                                                .items_center()
-                                                .overflow_hidden(),
-                                        )
-                                        .children(|ui| {
-                                            ui.text(&item.label)
-                                                .text_sm()
-                                                .truncate()
-                                                .text_color(row_fg);
-                                            if !item.detail.is_empty() {
-                                                ui.text(&item.detail)
-                                                    .text_size(11)
-                                                    .truncate()
-                                                    .w_fill()
-                                                    .text_color(row_muted);
-                                            }
-                                        });
-                                        if !item.hint.is_empty() {
-                                            ui.text(&item.hint)
-                                                .text_size(11)
-                                                .truncate()
-                                                .text_color(row_muted);
-                                        }
-                                    })
-                                });
-                                if resp.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                if resp.clicked() {
-                                    clicked_action = Some(item.action.clone());
-                                }
-                            }
-                        });
-                    });
-            });
-
-        if let Some(q) = ws_symbol_query {
-            self.request_workspace_symbols_live(&q);
-        }
-        if let Some(action) = clicked_action {
-            self.apply_quick_input_action(action);
-        }
     }
 
     fn render_editor_and_panel_zones(
@@ -7047,7 +6979,7 @@ impl WorkbenchApp {
 
 fn is_text_editing_shortcut(stroke: KeyStroke) -> bool {
     let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
-    if !mod_primary {
+    if !mod_primary || stroke.mods.contains(KeyMods::SHIFT) || stroke.mods.contains(KeyMods::ALT) {
         return false;
     }
     matches!(
@@ -7063,6 +6995,9 @@ fn is_editor_override_shortcut(stroke: KeyStroke) -> bool {
             stroke.key,
             KeyToken::Char('s' | 'd' | 'f' | 'h' | 'g' | '/' | 'z' | 'y' | 'a')
         ))
+        || (mod_primary
+            && stroke.mods.contains(KeyMods::SHIFT)
+            && matches!(stroke.key, KeyToken::Char('x')))
         || (stroke.mods.contains(KeyMods::ALT) && matches!(stroke.key, KeyToken::Up | KeyToken::Down))
 }
 

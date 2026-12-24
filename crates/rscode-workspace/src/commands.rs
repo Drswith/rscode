@@ -123,6 +123,10 @@ impl CommandId {
     pub const TOGGLE_INLAY_HINTS: Self = Self("editor.action.toggleInlayHints");
     /// `workbench.action.installCommandLine` (V1.3 M6 macOS PATH helper)
     pub const INSTALL_PATH_COMMAND: Self = Self("workbench.action.installCommandLine");
+    /// `workbench.view.extensions` (`Cmd/Ctrl+Shift+X`, V1.4 M7)
+    pub const VIEW_EXTENSIONS: Self = Self("workbench.view.extensions");
+    /// `workbench.extensions.action.installVSIX` (V1.4 M7)
+    pub const INSTALL_FROM_VSIX: Self = Self("workbench.extensions.action.installVSIX");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -461,6 +465,16 @@ impl CommandRegistry {
                 id: CommandId::INSTALL_PATH_COMMAND,
                 category: "Shell Command",
                 title: "Install 'rscode' command in PATH",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_EXTENSIONS,
+                category: "View",
+                title: "Show Extensions",
+            },
+            CommandDescriptor {
+                id: CommandId::INSTALL_FROM_VSIX,
+                category: "Extensions",
+                title: "Install from VSIX...",
             },
         ] {
             reg.register(desc);
