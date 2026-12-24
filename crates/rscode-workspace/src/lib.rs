@@ -32,10 +32,10 @@ pub use search::{
 pub use settings::{
     ExtensionConfigProperty, ExtensionConfigSchema, MergedSettingDescriptor, ResolvedSettings,
     SETTING_DESCRIPTORS, SecurityWarning, SettingDescriptor, SettingScope, SettingSupportTier,
-    SettingValueType, SettingsError, SettingsLayer, TypedSettingValue, default_user_settings_path,
-    find_descriptor, is_application_scoped, merge_extension_configs, mutate_jsonc_setting,
-    parse_jsonc_object, read_jsonc_setting, read_vscode_user_settings, search_descriptors,
-    tier_counts, vscode_user_settings_path,
+    SettingValueType, SettingsError, SettingsLayer, SettingsWatchEvent, SettingsWatcher,
+    TypedSettingValue, default_user_settings_path, find_descriptor, is_application_scoped,
+    merge_extension_configs, mutate_jsonc_setting, parse_jsonc_object, read_jsonc_setting,
+    read_vscode_user_settings, search_descriptors, tier_counts, vscode_user_settings_path,
 };
 pub use tasks::{
     ProblemMatcherKind, ProblemMatcherState, TaskDefinition, TaskDiagnostic,

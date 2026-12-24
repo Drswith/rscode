@@ -188,7 +188,7 @@ const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 /// Static catalog of 120 honest VS Code setting descriptors (84 Tier A, 24 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (22) ---
-    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "14", ["font", "m11"]),
+    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "editor.fontFamily", "Text Editor", "Font Family", "Controls the editor font family list.", SettingValueType::String, "\"Menlo, Monaco, 'Courier New', monospace\"", ["font", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "editor.lineHeight", "Text Editor", "Line Height", "Controls line height (`0` derives from font size).", SettingValueType::Float { min: Some(0.0), max: Some(100.0) }, "0", ["font", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.tabSize", "Text Editor", "Tab Size", "Number of spaces equivalent to one tab.", SettingValueType::Int { min: Some(1), max: Some(16) }, "4", ["indent", "m11"]),

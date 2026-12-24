@@ -72,6 +72,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) diagnostics_revision: u64,
     pub(crate) inlay_hints_revision: u64,
     pub(crate) debug_gutter_revision: u64,
+    pub(crate) settings_revision: u64,
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     pub(crate) active_find_match: usize,
@@ -440,6 +441,10 @@ fn render_leaf_group(
                     ctx.theme.id.hash(&mut h);
                     diff_state.last_rect.w.to_bits().hash(&mut h);
                     diff_state.last_rect.h.to_bits().hash(&mut h);
+                    ctx.settings_revision.hash(&mut h);
+                    if ctx.diff_focused {
+                        ctx.blink_visible.hash(&mut h);
+                    }
                     let resp = ui
                         .custom_area(DIFF_CANVAS_TAG_BASE + group.id as u32, Sizing::FILL, Sizing::FILL)
                         .opaque()
@@ -477,6 +482,7 @@ fn render_leaf_group(
                         ctx.diagnostics_revision,
                         ctx.inlay_hints_revision,
                         ctx.debug_gutter_revision,
+                        ctx.settings_revision,
                         &ctx.theme.id,
                         last_rect.w,
                         last_rect.h,

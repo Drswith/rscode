@@ -11,6 +11,7 @@
 pub mod cascade;
 pub mod cst;
 pub mod schema;
+pub mod watcher;
 
 pub use cascade::{
     ResolvedSettings, SecurityWarning, SettingsLayer, TypedSettingValue, default_user_settings_path,
@@ -22,6 +23,7 @@ pub use schema::{
     SettingDescriptor, SettingScope, SettingSupportTier, SettingValueType, find_descriptor,
     is_application_scoped, merge_extension_configs, search_descriptors, tier_counts,
 };
+pub use watcher::{SettingsWatchEvent, SettingsWatcher};
 
 use thiserror::Error;
 

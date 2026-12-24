@@ -342,7 +342,7 @@ impl ResolvedSettings {
 
     // --- Convenience strongly-typed accessors ---
     /// Effective `editor.fontSize`.
-    #[must_use] pub fn editor_font_size(&self, lang_id: Option<&str>) -> i64 { self.int_or("editor.fontSize", lang_id, 14) }
+    #[must_use] pub fn editor_font_size(&self, lang_id: Option<&str>) -> i64 { self.int_or("editor.fontSize", lang_id, 13) }
     /// Effective `editor.fontFamily`.
     #[must_use] pub fn editor_font_family(&self) -> String { self.string_or("editor.fontFamily", None, "Menlo, Monaco, 'Courier New', monospace") }
     /// Effective `editor.lineHeight`.
