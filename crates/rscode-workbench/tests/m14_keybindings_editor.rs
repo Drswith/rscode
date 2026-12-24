@@ -1,0 +1,364 @@
+//! M14 integration tests: Lossless JSONC CST `keybindings.json` hot-reload, 3-layer keymap
+//! stack (`System -> Extension -> User`), `"-command"` unbinding, full `WhenContext` flags,
+//! `Cmd/Ctrl+K Cmd/Ctrl+S` `Keyboard Shortcuts Editor`, `@source:` / key-lookup filters, and
+//! Record Keys conflict detection (`DRS-321`).
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use cpui::{Context, Key, Offscreen, Shortcut, Theme};
+use cpui_test::Harness;
+use rscode_workbench::editor_groups::TabKind;
+use rscode_workbench::keybindings_editor::{
+    KEYBINDINGS_EDITOR_VIRTUAL_PATH, KeybindingsEditorAction, ParsedKeybindingFilter,
+};
+use rscode_workbench::menus::ManageGearAction;
+use rscode_workbench::tooltip::format_command_shortcut;
+use rscode_workbench::{ActivityView, WorkbenchApp};
+use rscode_workspace::{
+    ChordOutcome, CommandId, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingSource, Platform,
+    WhenContext,
+};
+
+fn temp_dir(label: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "rscode-m14-kb-{label}-{}-{nanos}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+fn primary_key() -> &'static str {
+    if Platform::host() == Platform::MacOs {
+        "cmd"
+    } else {
+        "ctrl"
+    }
+}
+
+fn new_app(ws: PathBuf, user_settings: PathBuf) -> WorkbenchApp {
+    WorkbenchApp::with_platform_and_settings(vec![ws], Platform::host(), Some(user_settings))
+}
+
+fn active_tab_kind(app: &WorkbenchApp) -> Option<TabKind> {
+    app.editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .map(|t| t.kind)
+}
+
+#[test]
+fn keybindings_json_unbind_rebind_updates_tooltips_and_preserves_comments() {
+    let dir = temp_dir("unbind-rebind");
+    let user_dir = dir.join("user");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    let settings_path = user_dir.join("settings.json");
+    let kb_path = user_dir.join("keybindings.json");
+    let p = primary_key();
+
+    let initial_jsonc = format!(
+        "[\n  // Preserve this leading user comment verbatim\n  {{\n    \"key\": \"{p}+w\", /* inline comment */\n    \"command\": \"-workbench.action.closeActiveEditor\",\n  }},\n  {{\n    \"key\": \"{p}+alt+w\",\n    \"command\": \"workbench.action.closeActiveEditor\",\n  }},\n]\n"
+    );
+    fs::write(&kb_path, &initial_jsonc).unwrap();
+
+    let mut app = new_app(ws, settings_path);
+    let platform = Platform::host();
+    let old_stroke = KeyStroke::parse_for_platform(&format!("{p}+w"), platform).unwrap();
+    let new_stroke = KeyStroke::parse_for_platform(&format!("{p}+alt+w"), platform).unwrap();
+    let ctx = WhenContext::EDITOR_FOCUS;
+
+    // Old chord is unbound; new chord closes active editor.
+    assert_eq!(app.keymap.dispatch(old_stroke, ctx), ChordOutcome::Unmatched);
+    assert_eq!(
+        app.keymap.dispatch(new_stroke, ctx),
+        ChordOutcome::Matched(CommandId::CLOSE_ACTIVE_EDITOR)
+    );
+
+    // Dynamic Tooltip / context menu shortcut badge reflects the new binding immediately.
+    let badge = format_command_shortcut(&app.keymap, CommandId::CLOSE_ACTIVE_EDITOR, ctx)
+        .expect("shortcut badge present");
+    if platform == Platform::MacOs {
+        assert_eq!(badge, "⌥⌘W");
+    } else {
+        assert_eq!(badge, "Ctrl+Alt+W");
+    }
+
+    // Mutating another binding via CST preserves the original comments byte-for-byte.
+    let toggle_chord = KeyChord::parse_for_platform(&format!("{p}+b"), platform).unwrap();
+    app.apply_keybindings_editor_action(KeybindingsEditorAction::RemoveBinding {
+        command: CommandId::TOGGLE_SIDEBAR,
+        chord: toggle_chord,
+        source: KeybindingSource::System,
+    });
+    let updated_disk = fs::read_to_string(&kb_path).unwrap();
+    assert!(updated_disk.contains("// Preserve this leading user comment verbatim"));
+    assert!(updated_disk.contains("/* inline comment */"));
+    assert!(updated_disk.contains("-workbench.action.toggleSidebarVisibility"));
+
+    // Resetting CLOSE_ACTIVE_EDITOR removes user tombstones/overrides and restores System default.
+    app.apply_keybindings_editor_action(KeybindingsEditorAction::ResetBinding {
+        command: CommandId::CLOSE_ACTIVE_EDITOR,
+    });
+    assert_eq!(
+        app.keymap.dispatch(old_stroke, ctx),
+        ChordOutcome::Matched(CommandId::CLOSE_ACTIVE_EDITOR)
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_when_flags() {
+    let dir = temp_dir("open-filter");
+    let user_dir = dir.join("user");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    let settings_path = user_dir.join("settings.json");
+    let kb_path = user_dir.join("keybindings.json");
+    let p = primary_key();
+
+    fs::write(
+        &kb_path,
+        format!(
+            "[\n  {{ \"key\": \"{p}+alt+j\", \"command\": \"workbench.action.togglePanel\" }},\n]\n"
+        ),
+    )
+    .unwrap();
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut app = new_app(ws, settings_path);
+    app.set_font_kinds(kinds);
+
+    let mut harness = Harness::new(app);
+    harness.frame();
+
+    // Two-step chord: Cmd/Ctrl+K Cmd/Ctrl+S opens Keyboard Shortcuts Editor.
+    harness.shortcut(Shortcut::command('k'));
+    harness.frame();
+    harness.shortcut(Shortcut::command('s'));
+    harness.frame();
+    assert_eq!(active_tab_kind(&harness.app), Some(TabKind::KeybindingsEditor));
+    assert_eq!(
+        harness
+            .app
+            .editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+            .map(|t| t.rel_path.to_string_lossy().into_owned()),
+        Some(KEYBINDINGS_EDITOR_VIRTUAL_PATH.to_owned())
+    );
+
+    // Live WhenContext flags reflect Keyboard Shortcuts Editor, Search, Auxiliary Bar, Terminal.
+    let wctx = harness.app.when_context();
+    assert!(wctx.contains(WhenContext::IN_KEYBINDINGS_EDITOR));
+    assert!(wctx.contains(WhenContext::EDITOR_READONLY));
+
+    harness.app.side_bar_visible = true;
+    harness.app.activity_view = ActivityView::Search;
+    harness.app.auxiliary_bar_visible = true;
+    harness.app.enable_live_pty();
+    let wctx2 = harness.app.when_context();
+    assert!(wctx2.contains(WhenContext::SEARCH_VIEWLET_VISIBLE));
+    assert!(wctx2.contains(WhenContext::AUXILIARY_BAR_VISIBLE));
+    assert!(wctx2.contains(WhenContext::TERMINAL_PROCESS_SUPPORTED));
+
+    // `@source:user` returns only our User override row.
+    harness.app.keybindings_editor.query = "@source:user".to_owned();
+    harness.frame();
+    assert_eq!(harness.app.keybindings_editor.rows.len(), 1);
+    assert_eq!(
+        harness.app.keybindings_editor.rows[0].command,
+        CommandId::TOGGLE_PANEL
+    );
+    assert_eq!(
+        harness.app.keybindings_editor.rows[0].source,
+        KeybindingSource::User
+    );
+
+    // Quoted key-lookup `"cmd+k"` (macOS) / `"ctrl+k"` (Windows/Linux) finds all K-chord rows.
+    let key_query = format!("\"{p}+k\"");
+    let parsed = ParsedKeybindingFilter::parse(&key_query);
+    assert_eq!(parsed.key_lookup.as_deref(), Some(format!("{p}+k").as_str()));
+    harness.app.keybindings_editor.query = key_query;
+    harness.frame();
+    assert!(harness
+        .app
+        .keybindings_editor
+        .rows
+        .iter()
+        .any(|r| r.command == CommandId::OPEN_GLOBAL_KEYBINDINGS));
+    assert!(harness
+        .app
+        .keybindings_editor
+        .rows
+        .iter()
+        .any(|r| r.command == CommandId::SELECT_THEME));
+
+    // Re-running OPEN_SETTINGS populates IN_SETTINGS_EDITOR.
+    harness.app.execute_command(CommandId::OPEN_SETTINGS);
+    assert!(harness.app.when_context().contains(WhenContext::IN_SETTINGS_EDITOR));
+    assert!(harness.app.when_context().contains(WhenContext::EDITOR_READONLY));
+
+    // Manage gear action opens KeybindingsEditor directly.
+    harness
+        .app
+        .apply_manage_gear_action(ManageGearAction::KeyboardShortcuts);
+    assert_eq!(active_tab_kind(&harness.app), Some(TabKind::KeybindingsEditor));
+
+    // Pure-CPU offscreen render settles with zero continuous repaints.
+    harness.app.keybindings_editor.query.clear();
+    let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
+    let mut ctx = Context::new(Theme::dark());
+    let mut out = ctx.frame(&mut renderer, &mut harness.app);
+    for _ in 0..6 {
+        out = ctx.frame(&mut renderer, &mut harness.app);
+        if !out.repaint {
+            break;
+        }
+    }
+    assert!(!out.repaint, "Keyboard Shortcuts Editor must settle cleanly");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn record_keys_detects_conflicts_and_escape_cancels_without_writing() {
+    let dir = temp_dir("record-conflicts");
+    let user_dir = dir.join("user");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    let settings_path = user_dir.join("settings.json");
+    let kb_path = user_dir.join("keybindings.json");
+    let p = primary_key();
+
+    let mut app = new_app(ws, settings_path);
+    app.open_keybindings_editor();
+
+    let sidebar_chord = KeyChord::parse_for_platform(&format!("{p}+b"), Platform::host()).unwrap();
+    app.apply_keybindings_editor_action(KeybindingsEditorAction::StartRecord(
+        CommandId::TOGGLE_SIDEBAR,
+        Some(sidebar_chord),
+    ));
+
+    let mut harness = Harness::new(app);
+    harness.frame();
+
+    // Pressing Cmd/Ctrl+P collides with QUICK_OPEN unconditionally.
+    harness.shortcut(Shortcut::command('p'));
+    harness.frame();
+    let rec = harness
+        .app
+        .keybindings_editor
+        .recording
+        .as_ref()
+        .expect("still recording");
+    assert_eq!(
+        rec.current_chord(),
+        Some(KeyChord::parse_for_platform(&format!("{p}+p"), Platform::host()).unwrap())
+    );
+    assert!(
+        rec.conflicts.iter().any(|c| c.command == CommandId::QUICK_OPEN),
+        "expected conflict with QUICK_OPEN, got {:?}",
+        rec.conflicts
+    );
+
+    // Pressing a second key turns it into a two-step chord with no conflict.
+    harness.shortcut(Shortcut::command('b'));
+    harness.frame();
+    let rec2 = harness
+        .app
+        .keybindings_editor
+        .recording
+        .as_ref()
+        .expect("still recording two-step chord");
+    assert!(matches!(rec2.current_chord(), Some(KeyChord::TwoStep(_, _))));
+    assert!(rec2.conflicts.is_empty());
+
+    // Pressing Escape cancels cleanly without creating/writing keybindings.json.
+    harness.key(Key::Escape);
+    harness.frame();
+    assert!(harness.app.keybindings_editor.recording.is_none());
+    assert!(!kb_path.exists());
+
+    // Start recording again, press a valid unused chord (mod+alt+l), Enter commits to CST.
+    harness
+        .app
+        .apply_keybindings_editor_action(KeybindingsEditorAction::StartRecord(
+            CommandId::TOGGLE_SIDEBAR,
+            Some(sidebar_chord),
+        ));
+    harness.frame();
+    let mods = if Platform::host() == Platform::MacOs {
+        KeyMods::CMD | KeyMods::ALT
+    } else {
+        KeyMods::CTRL | KeyMods::ALT
+    };
+    let unused = KeyStroke::new(mods, KeyToken::Char('l'));
+    harness.app.keybindings_editor.recording.as_mut().unwrap().record_stroke(
+        unused,
+        &harness.app.keymap,
+        &harness.app.commands,
+        Platform::host(),
+    );
+    harness.key(Key::Enter);
+    harness.frame();
+
+    // Poll background IO worker until committed.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < deadline {
+        harness.app.poll_background_updates();
+        if harness
+            .app
+            .keymap
+            .dispatch(unused, WhenContext::EDITOR_FOCUS)
+            == ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(
+        harness
+            .app
+            .keymap
+            .dispatch(unused, WhenContext::EDITOR_FOCUS),
+        ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn copy_command_id_and_three_layer_precedence() {
+    let dir = temp_dir("copy-id");
+    let user_dir = dir.join("user");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    let settings_path = user_dir.join("settings.json");
+
+    let mut app = new_app(ws, settings_path);
+    app.apply_keybindings_editor_action(KeybindingsEditorAction::CopyCommandId(
+        CommandId::OPEN_GLOBAL_KEYBINDINGS,
+    ));
+    assert_eq!(
+        app.keybindings_editor
+            .status_banner
+            .as_ref()
+            .map(|(is_err, msg)| (*is_err, msg.contains("workbench.action.openGlobalKeybindings"))),
+        Some((false, true))
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

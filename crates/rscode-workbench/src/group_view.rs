@@ -20,6 +20,9 @@ pub use crate::group_modal::{DirtyGroupCloseAction, PendingGroupClose};
 use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
 use crate::preview::PreviewState;
+use crate::keybindings_editor::{
+    KeybindingsEditorAction, KeybindingsEditorState, render as keybindings_render,
+};
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, render as settings_render};
 use crate::shell_metrics::{EditorTabStyle, ShellMetrics};
 use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
@@ -41,6 +44,7 @@ pub(crate) struct GroupEvents {
     pub(crate) more_menu_command: Option<(u64, CommandId)>,
     pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
     pub(crate) settings_editor_action: SettingsEditorAction,
+    pub(crate) keybindings_editor_action: KeybindingsEditorAction,
     pub(crate) hovered_tab: Option<u64>,
 }
 
@@ -57,6 +61,7 @@ impl GroupEvents {
             more_menu_command: None,
             tab_context_action: None,
             settings_editor_action: SettingsEditorAction::None,
+            keybindings_editor_action: KeybindingsEditorAction::None,
             hovered_tab: None,
         }
     }
@@ -92,6 +97,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) keymap: &'a KeychordMachine,
     pub(crate) when_ctx: WhenContext,
     pub(crate) extensions: Option<&'a ExtensionsState>,
+    pub(crate) commands: &'a rscode_workspace::CommandRegistry,
     pub(crate) shell_metrics: ShellMetrics,
     pub(crate) hovered_tab: Option<u64>,
 }
@@ -104,6 +110,7 @@ pub(crate) fn render_group_node(
     ctx: &GroupRenderCtx<'_>,
     preview: &mut PreviewState,
     settings_editor: &mut SettingsEditorState,
+    keybindings_editor: &mut KeybindingsEditorState,
     avail_w: f32,
     avail_h: f32,
     events: &mut GroupEvents,
@@ -116,9 +123,9 @@ pub(crate) fn render_group_node(
 ) {
     match node {
         EditorGroupNode::Leaf(group) => render_leaf_group(
-            ui, group, ctx, preview, settings_editor, events, canvas_responses,
-            diff_canvas_responses, diff_header_actions, conflict_banner_actions,
-            group_close_rects, group_more_rects,
+            ui, group, ctx, preview, settings_editor, keybindings_editor, events,
+            canvas_responses, diff_canvas_responses, diff_header_actions,
+            conflict_banner_actions, group_close_rects, group_more_rects,
         ),
         EditorGroupNode::Split { axis, ratio, first, second } => {
             let total = match axis {
@@ -147,16 +154,18 @@ pub(crate) fn render_group_node(
             split
                 .first(|ui| {
                     render_group_node(
-                        ui, first, ctx, preview, settings_editor, first_w, first_h, events,
-                        canvas_responses, diff_canvas_responses, diff_header_actions,
-                        conflict_banner_actions, group_close_rects, group_more_rects,
+                        ui, first, ctx, preview, settings_editor, keybindings_editor,
+                        first_w, first_h, events, canvas_responses, diff_canvas_responses,
+                        diff_header_actions, conflict_banner_actions, group_close_rects,
+                        group_more_rects,
                     );
                 })
                 .second(|ui| {
                     render_group_node(
-                        ui, second, ctx, preview, settings_editor, second_w, second_h, events,
-                        canvas_responses, diff_canvas_responses, diff_header_actions,
-                        conflict_banner_actions, group_close_rects, group_more_rects,
+                        ui, second, ctx, preview, settings_editor, keybindings_editor,
+                        second_w, second_h, events, canvas_responses, diff_canvas_responses,
+                        diff_header_actions, conflict_banner_actions, group_close_rects,
+                        group_more_rects,
                     );
                 });
             let lo = (min_px / total).clamp(0.05, 0.95);
@@ -173,6 +182,7 @@ fn render_leaf_group(
     ctx: &GroupRenderCtx<'_>,
     preview: &mut PreviewState,
     settings_editor: &mut SettingsEditorState,
+    keybindings_editor: &mut KeybindingsEditorState,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
     diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
@@ -654,6 +664,21 @@ fn render_leaf_group(
                     );
                     if act != SettingsEditorAction::None {
                         events.settings_editor_action = act;
+                    }
+                } else if let Some(tab) = group.active_tab_ref()
+                    && tab.kind == TabKind::KeybindingsEditor
+                {
+                    let act = keybindings_render::render_keybindings_editor(
+                        ui,
+                        keybindings_editor,
+                        ctx.keymap,
+                        ctx.commands,
+                        ctx.theme,
+                        ctx.icons,
+                        ctx.font_kinds,
+                    );
+                    if act != KeybindingsEditorAction::None {
+                        events.keybindings_editor_action = act;
                     }
                 } else if let Some(tab) = group.active_tab_ref()
                     && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)

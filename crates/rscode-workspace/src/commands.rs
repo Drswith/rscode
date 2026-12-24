@@ -52,6 +52,12 @@ impl CommandId {
     pub const FIND_IN_FILE: Self = Self("actions.find");
     /// `workbench.action.openGlobalKeybindings` (`Cmd/Ctrl+K Cmd/Ctrl+S`)
     pub const OPEN_GLOBAL_KEYBINDINGS: Self = Self("workbench.action.openGlobalKeybindings");
+    /// Alias matching `ADR-0004` Decision F (`workbench.action.openGlobalKeybindings`).
+    pub const OPEN_KEYBINDINGS: Self = Self::OPEN_GLOBAL_KEYBINDINGS;
+    /// `workbench.action.openGlobalKeybindingsFile` (`M14`)
+    pub const OPEN_KEYBINDINGS_JSON: Self = Self("workbench.action.openGlobalKeybindingsFile");
+    /// `workbench.action.importVsCodeKeybindings` (`M14`)
+    pub const IMPORT_VSCODE_KEYBINDINGS: Self = Self("workbench.action.importVsCodeKeybindings");
     /// `workbench.action.selectTheme` (`Cmd/Ctrl+K Cmd/Ctrl+T`)
     pub const SELECT_THEME: Self = Self("workbench.action.selectTheme");
     /// `workbench.action.toggleZenMode` (`Cmd/Ctrl+K Z`)
@@ -334,6 +340,16 @@ impl CommandRegistry {
                 id: CommandId::OPEN_GLOBAL_KEYBINDINGS,
                 category: "Preferences",
                 title: "Open Keyboard Shortcuts",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_KEYBINDINGS_JSON,
+                category: "Preferences",
+                title: "Open Keyboard Shortcuts (JSON)",
+            },
+            CommandDescriptor {
+                id: CommandId::IMPORT_VSCODE_KEYBINDINGS,
+                category: "Preferences",
+                title: "Import Keybindings from VS Code",
             },
             CommandDescriptor {
                 id: CommandId::SELECT_THEME,
