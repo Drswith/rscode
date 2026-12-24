@@ -97,6 +97,58 @@ impl fmt::Display for Version {
     }
 }
 
+/// Implements SemVer 2.0.0 precedence ordering (build metadata is ignored).
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self.major, self.minor, self.patch).cmp(&(other.major, other.minor, other.patch)) {
+            Ordering::Equal => match (&self.prerelease, &other.prerelease) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(a), Some(b)) => compare_prerelease(a, b),
+            },
+            ord => ord,
+        }
+    }
+}
+
+fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let mut a_parts = a.split('.');
+    let mut b_parts = b.split('.');
+    loop {
+        match (a_parts.next(), b_parts.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) => {
+                if x == y {
+                    continue;
+                }
+                let x_num = x.bytes().all(|c| c.is_ascii_digit());
+                let y_num = y.bytes().all(|c| c.is_ascii_digit());
+                return match (x_num, y_num) {
+                    (true, true) => x
+                        .parse::<u128>()
+                        .unwrap_or(u128::MAX)
+                        .cmp(&y.parse::<u128>().unwrap_or(u128::MAX))
+                        .then_with(|| x.cmp(y)),
+                    (true, false) => Ordering::Less,
+                    (false, true) => Ordering::Greater,
+                    (false, false) => x.cmp(y),
+                };
+            }
+        }
+    }
+}
+
 /// Reads and validates the single-source root `VERSION` file inside `workspace_root`.
 pub fn read_workspace_version(workspace_root: &Path) -> Result<Version, ModelError> {
     let path = workspace_root.join("VERSION");
@@ -350,7 +402,7 @@ impl DistFormat {
             Self::LinuxDeb => format!("rscode-{version}-{target_triple}.deb"),
             Self::LinuxRpm => format!("rscode-{version}-{target_triple}.rpm"),
             Self::LinuxAppImage => format!("rscode-{version}-{target_triple}.AppImage"),
-            Self::RemoteServerMusl => format!("rscode-server-{version}-{target_triple}.tar.gz"),
+            Self::RemoteServerMusl => format!("rscode-server-v{version}-{target_triple}.tar.gz"),
         }
     }
 }

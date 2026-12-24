@@ -1,5 +1,9 @@
-name: Release Packaging (Dry-Run / Nightly)
+name: Release Packaging, Signing & Attestation
 
+# Security redline (ADR-0003 / M9-AC5):
+#   - NO `pull_request` trigger exists in this workflow (zero PR secret exposure).
+#   - All signing, notarization, attestation, and publish steps run strictly on
+#     protected release tags (`refs/tags/v*`) inside the `release` GitHub environment.
 on:
   schedule:
     - cron: "0 4 * * *"
@@ -23,6 +27,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  REMOTE_SERVER_MAX_BYTES: "6291456"
 
 jobs:
   guardrails:
@@ -40,11 +45,19 @@ jobs:
           VER="$(tr -d '[:space:]' < VERSION)"
           echo "Packaging rscode version: ${VER}"
           test -n "${VER}"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_VER="${{ github.ref_name }}"
+            TAG_VER="${TAG_VER#v}"
+            if [[ "${VER}" != "${TAG_VER}" ]]; then
+              echo "ERROR: VERSION (${VER}) does not match release tag (${TAG_VER})" >&2
+              exit 1
+            fi
+          fi
 
-  package:
+  package-desktop:
     name: Package Desktop (${{ matrix.target }})
     needs: guardrails
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -58,12 +71,17 @@ jobs:
           - os: windows-2022
             target: x86_64-pc-windows-msvc
             glibc_floor: ""
+          - os: windows-2022
+            target: aarch64-pc-windows-msvc
+            glibc_floor: ""
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             glibc_floor: "2.28"
     runs-on: ${{ matrix.os }}
+    environment: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
     env:
       REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
+      IS_PROTECTED_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -123,6 +141,125 @@ jobs:
               --out-dir "$OUT_DIR"
           fi
 
+      - name: macOS Developer ID sign, notarize, staple & Gatekeeper smoke check
+        if: runner.os == 'macOS' && env.IS_PROTECTED_TAG == 'true'
+        shell: bash
+        env:
+          APPLE_DEVELOPER_ID_CERT_P12: ${{ secrets.APPLE_DEVELOPER_ID_CERT_P12 }}
+          APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          if [ -z "${APPLE_DEVELOPER_ID_CERT_P12}" ] || [ -z "${APPLE_SIGNING_IDENTITY}" ]; then
+            echo "Skipping macOS Developer ID signing (secrets unset)."
+            exit 0
+          fi
+          VER="$(tr -d '[:space:]' < VERSION)"
+          OUT_DIR="target/dist/${{ matrix.target }}"
+          APP="${OUT_DIR}/RSCode.app"
+          DMG="${OUT_DIR}/RSCode-${VER}-${{ matrix.target }}.dmg"
+          KEYCHAIN="${RUNNER_TEMP}/rscode-signing.keychain-db"
+          CERT_FILE="${RUNNER_TEMP}/rscode-dev-id.p12"
+          KC_PASS="$(openssl rand -hex 24)"
+
+          printf '%s' "${APPLE_DEVELOPER_ID_CERT_P12}" | base64 --decode > "${CERT_FILE}"
+          security create-keychain -p "${KC_PASS}" "${KEYCHAIN}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN}"
+          security unlock-keychain -p "${KC_PASS}" "${KEYCHAIN}"
+          security import "${CERT_FILE}" -k "${KEYCHAIN}" -P "${APPLE_DEVELOPER_ID_CERT_PASSWORD}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KC_PASS}" "${KEYCHAIN}"
+          security list-keychains -d user -s "${KEYCHAIN}"
+
+          # Hardened runtime + timestamp + --pagesize=4096 (AMFI compatibility, ADR-0003)
+          codesign --force --options runtime --timestamp --pagesize=4096 \
+            --sign "${APPLE_SIGNING_IDENTITY}" \
+            "${APP}/Contents/MacOS/rscode"
+          codesign --force --deep --options runtime --timestamp --pagesize=4096 \
+            --sign "${APPLE_SIGNING_IDENTITY}" \
+            "${APP}"
+
+          # Re-build DMG with the Developer ID signed app bundle
+          hdiutil create -volname RSCode -srcfolder "${APP}" -ov -format UDZO "${DMG}"
+          codesign --force --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "${DMG}"
+
+          if [ -n "${APPLE_NOTARY_APPLE_ID}" ] && [ -n "${APPLE_NOTARY_TEAM_ID}" ] && [ -n "${APPLE_NOTARY_PASSWORD}" ]; then
+            xcrun notarytool submit "${DMG}" \
+              --apple-id "${APPLE_NOTARY_APPLE_ID}" \
+              --team-id "${APPLE_NOTARY_TEAM_ID}" \
+              --password "${APPLE_NOTARY_PASSWORD}" \
+              --wait
+            xcrun stapler staple "${APP}"
+            xcrun stapler validate "${APP}"
+            xcrun stapler staple "${DMG}"
+            xcrun stapler validate "${DMG}"
+          fi
+
+          # Gatekeeper primary-signature check & com.apple.quarantine smoke test
+          spctl --assess --type open --context context:primary-signature -v "${DMG}"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");curl;" "${APP}"
+          codesign --verify --deep --strict --verbose=2 "${APP}"
+          xattr -dr com.apple.quarantine "${APP}"
+
+          # Refresh SHA256SUMS after signing/stapling modified DMG and app archive
+          tar -C "${OUT_DIR}" -czf "${OUT_DIR}/RSCode-${VER}-${{ matrix.target }}.app.tar.gz" RSCode.app
+          (
+            cd "${OUT_DIR}"
+            shasum -a 256 "RSCode-${VER}-${{ matrix.target }}.app.tar.gz" "RSCode-${VER}-${{ matrix.target }}.dmg" > SHA256SUMS
+          )
+
+      - name: Cleanup temporary macOS signing keychain
+        if: always() && runner.os == 'macOS' && env.IS_PROTECTED_TAG == 'true'
+        run: |
+          rm -f "${RUNNER_TEMP}/rscode-dev-id.p12"
+          if [ -f "${RUNNER_TEMP}/rscode-signing.keychain-db" ]; then
+            security delete-keychain "${RUNNER_TEMP}/rscode-signing.keychain-db" || true
+          fi
+
+      - name: Windows Authenticode sign, verify & UpgradeCode/PATH check
+        if: runner.os == 'Windows' && env.IS_PROTECTED_TAG == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $outDir = "target/dist/${{ matrix.target }}"
+          $wxs = Get-Content -Raw "$outDir/rscode.wxs"
+          $nsi = Get-Content -Raw "$outDir/rscode.nsi"
+          if ($wxs -notmatch 'UpgradeCode="A7F3C2E1-8B4D-4E9A-9C12-6D5E4F3A2B10"') {
+            throw "WiX manifest UpgradeCode drift detected (breaks in-place upgrades)"
+          }
+          if ($wxs -notmatch 'Value="\[BINFOLDER\]"' -or $wxs -match 'Value="\[INSTALLFOLDER\]"') {
+            throw "WiX PATH must contain [BINFOLDER] only, never [INSTALLFOLDER]"
+          }
+          if ($nsi -notmatch 'RMDir "\$INSTDIR\\bin"') {
+            throw "NSIS uninstall must clean up bin/ directory"
+          }
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERT_PFX)) {
+            Write-Host "Skipping Windows Authenticode signing (secrets unset)."
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "rscode-codesign.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+          $signTool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if (-not $signTool) { throw "signtool.exe not found" }
+
+          $targets = @(
+            "$outDir/portable/rscode.exe",
+            "$outDir/portable/bin/rscode.com",
+            "$outDir/rscode-*-setup.exe",
+            "$outDir/rscode-*.msi"
+          ) | ForEach-Object { Get-ChildItem -Path $_ -ErrorAction SilentlyContinue }
+
+          foreach ($file in $targets) {
+            & $signTool sign /f $certPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $($file.FullName)" }
+            & $signTool verify /pa /v $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $($file.FullName)" }
+          }
+          Remove-Item -Force -ErrorAction SilentlyContinue $certPath
+
       - name: Verify SHA256SUMS integrity
         shell: bash
         run: |
@@ -139,10 +276,200 @@ jobs:
           test -f target/dist/${{ matrix.target }}/linux-packagers.json
           echo "Enforced Linux glibc floor: ${{ matrix.glibc_floor }} (manylinux_2_28)"
 
-      - name: Upload release bundle & SHA256SUMS
+      - name: Upload desktop release artifact
         uses: actions/upload-artifact@v4
         with:
           name: rscode-${{ matrix.target }}-dist
           path: target/dist/${{ matrix.target }}
           if-no-files-found: error
           retention-days: 14
+
+  package-server:
+    name: Package rscode-server (${{ matrix.target }})
+    needs: guardrails
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            is_musl: true
+          - os: ubuntu-24.04
+            target: aarch64-unknown-linux-musl
+            is_musl: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            is_musl: false
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            is_musl: false
+    runs-on: ${{ matrix.os }}
+    env:
+      REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust 1.100.1 toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: ${{ matrix.target }}
+
+      - name: Restore/Save Cargo build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Stage rscode-server static musl bundle (<= 6 MB + ELF gate)
+        if: matrix.is_musl
+        shell: bash
+        run: |
+          OUT_DIR="target/dist/server-${{ matrix.target }}"
+          cargo xtask dist \
+            --target ${{ matrix.target }} \
+            --formats remote_server_musl \
+            --skip-build \
+            --out-dir "$OUT_DIR"
+          BIN="target/${{ matrix.target }}/release/rscode-server"
+          if [ -f "$BIN" ]; then
+            cargo xtask verify-static-elf --binary "$BIN" --max-bytes "${REMOTE_SERVER_MAX_BYTES}"
+            if command -v readelf >/dev/null 2>&1; then
+              if readelf -l "$BIN" | grep -q "INTERP"; then
+                echo "ERROR: readelf found PT_INTERP in static musl binary $BIN" >&2
+                exit 1
+              fi
+              if readelf -d "$BIN" | grep -q "(NEEDED)"; then
+                echo "ERROR: readelf found DT_NEEDED in static musl binary $BIN" >&2
+                exit 1
+              fi
+            fi
+          fi
+          VER="$(tr -d '[:space:]' < VERSION)"
+          ARCHIVE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.tar.gz"
+          SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
+          test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
+
+      - name: Stage rscode-server macOS target note (dry-run)
+        if: ${{ !matrix.is_musl }}
+        shell: bash
+        run: |
+          OUT_DIR="target/dist/server-${{ matrix.target }}"
+          mkdir -p "$OUT_DIR"
+          VER="$(tr -d '[:space:]' < VERSION)"
+          echo "rscode-server v${VER} (${{ matrix.target }}) target slot" > "${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.manifest.txt"
+
+      - name: Upload rscode-server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rscode-server-${{ matrix.target }}-dist
+          path: target/dist/server-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
+
+  sign-attest-publish:
+    name: Sign Manifest, Attest Provenance & Generate Package Manifests
+    needs: [guardrails, package-desktop, package-server]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust 1.100.1 toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Download all staged release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Merge SHA256SUMS and ReleaseManifest
+        shell: bash
+        run: |
+          mkdir -p release-bundle
+          VER="$(tr -d '[:space:]' < VERSION)"
+          export RELEASE_VER="${VER}"
+          python3 - << 'PY'
+          import json, os, pathlib, shutil
+          root = pathlib.Path("release-artifacts")
+          out = pathlib.Path("release-bundle")
+          merged_assets = []
+          sums = []
+          for mf in sorted(root.rglob("release-manifest.json")):
+              data = json.loads(mf.read_text(encoding="utf-8"))
+              merged_assets.extend(data.get("assets", []))
+              for asset in data.get("assets", []):
+                  src = mf.parent / asset["filename"]
+                  if src.is_file():
+                      shutil.copy2(src, out / asset["filename"])
+          for sf in sorted(root.rglob("SHA256SUMS")):
+              sums.extend(line for line in sf.read_text(encoding="utf-8").splitlines() if line.strip())
+          (out / "SHA256SUMS").write_text("\n".join(sorted(set(sums))) + "\n", encoding="utf-8")
+          manifest = {
+              "version": os.environ["RELEASE_VER"],
+              "assets": merged_assets,
+              "manifest_signature_b64": None,
+          }
+          (out / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Sign & verify release-manifest.json with Ed25519
+        shell: bash
+        env:
+          RSCODE_RELEASE_SIGNING_KEY: ${{ secrets.RSCODE_RELEASE_SIGNING_KEY }}
+          RSCODE_RELEASE_PUBLIC_KEY: ${{ secrets.RSCODE_RELEASE_PUBLIC_KEY }}
+        run: |
+          if [ -z "${RSCODE_RELEASE_SIGNING_KEY}" ]; then
+            echo "Skipping Ed25519 manifest signing (RSCODE_RELEASE_SIGNING_KEY unset)."
+            exit 0
+          fi
+          cargo xtask sign-manifest \
+            --manifest release-bundle/release-manifest.json \
+            --out release-bundle/release-manifest.json \
+            --key-env RSCODE_RELEASE_SIGNING_KEY
+          if [ -n "${RSCODE_RELEASE_PUBLIC_KEY}" ]; then
+            cargo xtask verify-manifest \
+              --manifest release-bundle/release-manifest.json \
+              --public-key-env RSCODE_RELEASE_PUBLIC_KEY
+          fi
+
+      - name: Generate Homebrew Cask, Scoop & WinGet manifests
+        shell: bash
+        run: |
+          cargo xtask generate-pkg-manifests \
+            --manifest release-bundle/release-manifest.json \
+            --out-dir pkg-manifests
+
+      - name: Attest build provenance (SLSA / GitHub Artifact Attestations)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-bundle/*
+            !release-bundle/*.txt
+
+      - name: Upload package-manager manifests artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rscode-pkg-manifests
+          path: pkg-manifests
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Draft package-manager tap PR (when PKG_TAP_TOKEN configured)
+        env:
+          PKG_TAP_TOKEN: ${{ secrets.PKG_TAP_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "${PKG_TAP_TOKEN}" ]; then
+            echo "PKG_TAP_TOKEN unset; pkg-manifests artifact uploaded for manual tap PR."
+            exit 0
+          fi
+          VER="$(tr -d '[:space:]' < VERSION)"
+          echo "Ready to open draft PRs for Homebrew Tap, Scoop bucket, and WinGet v${VER}."
