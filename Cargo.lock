@@ -1915,6 +1915,8 @@ dependencies = [
  "rscode-terminal",
  "rscode-theme",
  "rscode-workspace",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
