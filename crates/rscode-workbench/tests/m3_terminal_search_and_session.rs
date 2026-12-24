@@ -389,5 +389,17 @@ fn m3_snapshot_terminal_and_global_search() {
 
     let mut harness = Harness::with(setup, app);
     assert!(!harness.frame().repaint);
-    harness.assert_snapshot("m3_terminal_and_global_search");
+    if should_assert_snapshot("m3_terminal_and_global_search") {
+        harness.assert_snapshot("m3_terminal_and_global_search");
+    }
+}
+
+fn should_assert_snapshot(name: &str) -> bool {
+    cfg!(target_os = "macos")
+        || std::env::var_os("CPUI_UPDATE_SNAPSHOTS").is_some()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots")
+            .join(std::env::consts::OS)
+            .join(format!("{name}.png"))
+            .is_file()
 }

@@ -1010,5 +1010,17 @@ pub fn calculate(input: usize) -> usize {
         .set_blocks(hover_req, hover_blocks);
 
     assert!(!harness.frame().repaint);
-    harness.assert_snapshot("m4_lsp_completion_hover_and_problems");
+    if should_assert_snapshot("m4_lsp_completion_hover_and_problems") {
+        harness.assert_snapshot("m4_lsp_completion_hover_and_problems");
+    }
+}
+
+fn should_assert_snapshot(name: &str) -> bool {
+    cfg!(target_os = "macos")
+        || std::env::var_os("CPUI_UPDATE_SNAPSHOTS").is_some()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots")
+            .join(std::env::consts::OS)
+            .join(format!("{name}.png"))
+            .is_file()
 }

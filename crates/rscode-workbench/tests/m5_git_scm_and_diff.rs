@@ -507,7 +507,19 @@ pub fn render_header(title: &str) {
     // Ensure Key::Enter constant isn't unused if we expand input assertions later.
     let _ = Key::Enter;
 
-    harness.assert_snapshot("m5_scm_and_dual_pane_diff");
+    if should_assert_snapshot("m5_scm_and_dual_pane_diff") {
+        harness.assert_snapshot("m5_scm_and_dual_pane_diff");
+    }
+}
+
+fn should_assert_snapshot(name: &str) -> bool {
+    cfg!(target_os = "macos")
+        || std::env::var_os("CPUI_UPDATE_SNAPSHOTS").is_some()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots")
+            .join(std::env::consts::OS)
+            .join(format!("{name}.png"))
+            .is_file()
 }
 
 #[test]

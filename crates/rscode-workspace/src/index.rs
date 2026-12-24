@@ -227,7 +227,7 @@ impl WorkspaceIndex {
         self.poll_updates_inner(Some(changed_paths))
     }
 
-    /// Replaces cached Explorer git status badges from an external [`GitScmSnapshot`].
+    /// Replaces cached Explorer git status badges from an external [`crate::GitScmSnapshot`].
     ///
     /// Returns `true` if any badge changed and visible tree rows were rebuilt.
     pub fn set_git_statuses(&mut self, statuses: HashMap<PathBuf, GitFileStatus>) -> bool {

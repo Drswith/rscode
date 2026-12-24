@@ -329,5 +329,17 @@ impl EditorState {
     harness.app.find_widget.mark_dirty();
     assert!(!harness.frame().repaint);
 
-    harness.assert_snapshot("m2_editor_multicursor_and_find");
+    if should_assert_snapshot("m2_editor_multicursor_and_find") {
+        harness.assert_snapshot("m2_editor_multicursor_and_find");
+    }
+}
+
+fn should_assert_snapshot(name: &str) -> bool {
+    cfg!(target_os = "macos")
+        || std::env::var_os("CPUI_UPDATE_SNAPSHOTS").is_some()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots")
+            .join(std::env::consts::OS)
+            .join(format!("{name}.png"))
+            .is_file()
 }

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  guardrails:
+    name: Guardrails & License/GPU Bans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run zero-Cargo structural & architecture guardrails
+        run: ./scripts/guardrails.sh
+
+      - name: Enforce Apache-2.0 allowlist & zero GPU/WebView crate bans
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans
+
+  test:
+    name: Lint, Docs & Headless Pure-CPU Tests (${{ matrix.os }})
+    needs: guardrails
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # cpui uses dlopen on Linux and cpui-test runs 100% headless in-memory on CPU
+      # (zero X11/Wayland/Fontconfig -dev headers and zero xvfb-run needed).
+      - name: Install headless fonts on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            fonts-noto-cjk \
+            fonts-noto-color-emoji
+
+      - name: Install Rust 1.100.1 toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: clippy
+
+      - name: Restore/Save Cargo build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Workspace unit, zero-alloc & headless cpui-test suites
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Rustdoc (-D warnings)
+        run: cargo doc --workspace --no-deps --locked
