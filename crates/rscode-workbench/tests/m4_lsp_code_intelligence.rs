@@ -60,10 +60,16 @@ def write_msg(obj):
 
 def uri_to_path(uri):
     parsed = urllib.parse.urlparse(uri)
-    return urllib.parse.unquote(parsed.path)
+    p = urllib.parse.unquote(parsed.path)
+    if os.name == "nt" and len(p) >= 3 and p[0] == "/" and p[2] == ":":
+        p = p[1:]
+    return p
 
 def path_to_uri(path):
-    return "file://" + urllib.parse.quote(path)
+    norm = path.replace("\\", "/")
+    if not norm.startswith("/"):
+        norm = "/" + norm
+    return "file://" + urllib.parse.quote(norm, safe="/:")
 
 def log_event(log_path, entry):
     if not log_path:
@@ -256,7 +262,7 @@ def main():
                     }]
                 }
                 outside_edit = {
-                    "textDocument": {"uri": "file://" + urllib.parse.quote(outside_path), "version": None},
+                    "textDocument": {"uri": path_to_uri(outside_path), "version": None},
                     "edits": [{
                         "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
                         "newText": "PWNED"
