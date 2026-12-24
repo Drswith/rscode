@@ -665,6 +665,8 @@ pub struct WorkbenchApp {
     pub explorer_nodes: Vec<ExplorerNode>,
     /// Live disk workspace index (present when `workspace_paths` contains an existing directory).
     pub workspace_index: Option<WorkspaceIndex>,
+    /// Cached Git branch name (or 7-char detached SHA) read once when a workspace opens.
+    git_branch: Option<String>,
     /// Active inline creation/rename editor in the Explorer sidebar.
     pub explorer_inline: Option<ExplorerInlineEdit>,
     /// Last relative path copied via Explorer context menu (for clipboard test verification).
@@ -838,10 +840,15 @@ impl WorkbenchApp {
         let loaded_session = session_path.as_deref().and_then(session::load_session);
 
         // Parse CLI targets into workspace directories and file[:line[:col]] opens.
+        let cli_cwd = if live_pty_enabled {
+            std::env::current_dir().ok()
+        } else {
+            None
+        };
         let mut cli_dirs: Vec<PathBuf> = Vec::new();
         let mut cli_files: Vec<CliTarget> = Vec::new();
         for raw in &workspace_paths {
-            let target = parse_cli_target(raw, None);
+            let target = parse_cli_target(raw, cli_cwd.as_deref());
             if target.path.is_dir() {
                 cli_dirs.push(target.path);
             } else {
@@ -903,8 +910,21 @@ impl WorkbenchApp {
                 .ok()
             });
 
-        let workspace_files = editor_groups::seeded_workspace_files();
-        let explorer_nodes = editor_groups::seeded_explorer_nodes();
+        let git_branch = workspace_index
+            .as_ref()
+            .and_then(|index| read_git_branch(index.root()));
+
+        let seed_demo_workspace = workspace_index.is_none() && !live_pty_enabled;
+        let workspace_files = if seed_demo_workspace {
+            editor_groups::seeded_workspace_files()
+        } else {
+            Vec::new()
+        };
+        let explorer_nodes = if seed_demo_workspace {
+            editor_groups::seeded_explorer_nodes()
+        } else {
+            Vec::new()
+        };
 
         let mut buffers: HashMap<BufferId, BufferEntry> = HashMap::new();
         let mut path_to_buffer: HashMap<PathBuf, BufferId> = HashMap::new();
@@ -912,7 +932,7 @@ impl WorkbenchApp {
         let mut initial_tabs: Vec<EditorTab> = Vec::new();
         let mut tab_views: HashMap<u64, TabViewState> = HashMap::new();
 
-        if workspace_index.is_none() {
+        if seed_demo_workspace {
             // Seed M1 showcase buffers with initial synchronous Tree-sitter snapshots so
             // syntax colors, breadcrumbs, symbols, and all existing M1 tests work seamlessly.
             let mut engine = SyntaxEngine::new();
@@ -1061,6 +1081,7 @@ impl WorkbenchApp {
             workspace_files,
             explorer_nodes,
             workspace_index,
+            git_branch,
             explorer_inline: None,
             last_copied_rel_path: None,
             buffers,
@@ -1442,6 +1463,7 @@ impl WorkbenchApp {
         if target.path.is_dir() {
             let root = target.path.clone();
             if let Ok(index) = WorkspaceIndex::open(root.clone(), self.make_wake_cb()) {
+                self.git_branch = read_git_branch(index.root());
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![root];
                 self.search_view.cancel_job();
@@ -1463,6 +1485,7 @@ impl WorkbenchApp {
                     .strip_prefix(parent)
                     .unwrap_or(&target.path)
                     .to_path_buf();
+                self.git_branch = read_git_branch(index.root());
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![parent.to_path_buf()];
                 rel
@@ -2710,7 +2733,13 @@ impl WorkbenchApp {
             }
             CommandId::TOGGLE_PANEL => {
                 self.panel_visible = !self.panel_visible;
-                if !self.panel_visible {
+                if self.panel_visible {
+                    if self.live_pty_enabled && self.panel_tab == PanelTab::Terminal {
+                        self.ensure_terminal_for_panel();
+                        self.terminal_focused = true;
+                        self.focus_terminal_pending = true;
+                    }
+                } else {
                     self.terminal_focused = false;
                 }
             }
@@ -3781,6 +3810,11 @@ impl WorkbenchApp {
                                     self.activity_view = view;
                                     self.side_bar_visible = true;
                                 }
+                                if self.side_bar_visible && self.activity_view == ActivityView::Search
+                                {
+                                    self.search_view.focus_query_pending = true;
+                                    self.terminal_focused = false;
+                                }
                             }
                         }
                     });
@@ -4379,22 +4413,29 @@ impl WorkbenchApp {
                 )
                 .children(|ui| {
                     ui.row().gap(12).items_center().children(|ui| {
-                        ui.row().gap(4).items_center().children(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "git-branch",
-                                "⎇",
-                                12.0,
-                                fg,
-                            );
-                            ui.text("main").text_size(11).text_color(fg);
-                        });
+                        let branch_label = if self.workspace_index.is_some() {
+                            self.git_branch.as_deref()
+                        } else {
+                            Some("main")
+                        };
+                        if let Some(branch) = branch_label {
+                            ui.row().gap(4).items_center().children(|ui| {
+                                render_codicon(
+                                    ui,
+                                    if self.is_dark_theme {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    },
+                                    self.font_kinds,
+                                    "git-branch",
+                                    "⎇",
+                                    12.0,
+                                    fg,
+                                );
+                                ui.text(branch).text_size(11).text_color(fg);
+                            });
+                        }
                         ui.row().gap(4).items_center().children(|ui| {
                             render_codicon(
                                 ui,
@@ -4532,9 +4573,11 @@ impl WorkbenchApp {
                                             .w_fill()
                                             .h(26)
                                             .px(8)
+                                            .gap(12)
                                             .rounded(4)
                                             .items_center()
                                             .justify_between()
+                                            .overflow_hidden()
                                             .bg(if is_selected {
                                                 focus_bg
                                             } else {
@@ -4551,16 +4594,23 @@ impl WorkbenchApp {
                                                 .overflow_hidden(),
                                         )
                                         .children(|ui| {
-                                            ui.text(&item.label).text_sm().text_color(row_fg);
+                                            ui.text(&item.label)
+                                                .text_sm()
+                                                .truncate()
+                                                .text_color(row_fg);
                                             if !item.detail.is_empty() {
                                                 ui.text(&item.detail)
                                                     .text_size(11)
                                                     .truncate()
+                                                    .w_fill()
                                                     .text_color(row_muted);
                                             }
                                         });
                                         if !item.hint.is_empty() {
-                                            ui.text(&item.hint).text_size(11).text_color(row_muted);
+                                            ui.text(&item.hint)
+                                                .text_size(11)
+                                                .truncate()
+                                                .text_color(row_muted);
                                         }
                                     })
                                 });
@@ -4868,10 +4918,17 @@ fn render_group_node(
                 SplitAxis::Horizontal => avail_w.max(200.0),
                 SplitAxis::Vertical => avail_h.max(160.0),
             };
-            let min_px = 100.0_f32.min(total * 0.35);
-            let max_px = (total - min_px).max(min_px);
+            let first_leaves = first.leaf_count().max(1) as f32;
+            let second_leaves = second.leaf_count().max(1) as f32;
+            let min_per_leaf = match axis {
+                SplitAxis::Horizontal => 80.0_f32,
+                SplitAxis::Vertical => 60.0_f32,
+            };
+            let unit_min = min_per_leaf.min(total / (first_leaves + second_leaves));
+            let min_px = first_leaves * unit_min;
+            let max_px = (total - second_leaves * unit_min).max(min_px);
             let mut first_px = (*ratio * total).clamp(min_px, max_px);
-            let second_px = (total - first_px).max(min_px);
+            let second_px = (total - first_px).max(second_leaves * unit_min);
 
             let (first_w, first_h, second_w, second_h) = match axis {
                 SplitAxis::Horizontal => (first_px, avail_h, second_px, avail_h),
@@ -4898,7 +4955,9 @@ fn render_group_node(
                     );
                 });
 
-            *ratio = (first_px / total).clamp(0.15, 0.85);
+            let lo = (min_px / total).clamp(0.05, 0.95);
+            let hi = (max_px / total).clamp(lo, 0.95);
+            *ratio = (first_px / total).clamp(lo, hi);
         }
     }
 }
@@ -4924,17 +4983,18 @@ fn render_leaf_group(
 
     ui.key(group.id, |ui| {
         let (_, group_resp) = ui
-            .container(Style::column().fill().bg(editor_bg))
+            .container(Style::column().fill().bg(editor_bg).overflow_hidden())
             .children_with_response(|ui| {
                 // 35px Tab Bar
-                ui.container(Style::column().w_fill().h(35).bg(tab_bar_bg))
+                ui.container(Style::column().w_fill().h(35).bg(tab_bar_bg).overflow_hidden())
                     .children(|ui| {
                         ui.container(
                             Style::row()
                                 .w_fill()
                                 .h(34)
                                 .items_center()
-                                .justify_between(),
+                                .justify_between()
+                                .overflow_hidden(),
                         )
                         .children(|ui| {
                             ui.container(
@@ -5079,9 +5139,16 @@ fn render_leaf_group(
                     });
 
                 // 22px Breadcrumbs Bar
-                ui.container(Style::column().w_fill().h(22).bg(editor_bg))
+                ui.container(Style::column().w_fill().h(22).bg(editor_bg).overflow_hidden())
                     .children(|ui| {
-                        ui.container(Style::row().w_fill().h(21).px(12).items_center())
+                        ui.container(
+                            Style::row()
+                                .w_fill()
+                                .h(21)
+                                .px(12)
+                                .items_center()
+                                .overflow_hidden(),
+                        )
                             .children(|ui| {
                                 if let Some(tab) = group.active_tab_ref() {
                                     let len = tab.breadcrumbs.len();
@@ -5097,6 +5164,8 @@ fn render_leaf_group(
                                 } else {
                                     ui.text("No open editor")
                                         .text_size(11)
+                                        .truncate()
+                                        .w_fill()
                                         .text_color(tab_inactive_fg);
                                 }
                             });
@@ -5145,15 +5214,18 @@ fn render_leaf_group(
                         .response();
                     canvas_responses.push((group.id, tab.id, resp));
                 } else {
-                    ui.container(Style::column().fill().center()).children(|ui| {
-                        ui.text("rscode")
-                            .text_size(24)
-                            .font_semibold()
-                            .text_color(tab_inactive_fg);
-                        ui.text("Press Cmd+P to open a file")
-                            .text_sm()
-                            .text_color(tab_inactive_fg);
-                    });
+                    ui.container(Style::column().fill().center().overflow_hidden())
+                        .children(|ui| {
+                            ui.text("rscode")
+                                .text_size(24)
+                                .font_semibold()
+                                .truncate()
+                                .text_color(tab_inactive_fg);
+                            ui.text("Press Cmd+P to open a file")
+                                .text_sm()
+                                .truncate()
+                                .text_color(tab_inactive_fg);
+                        });
                 }
             });
 
@@ -5307,5 +5379,100 @@ impl App for WorkbenchApp {
             &mut self.editor_hidden_ranges_buf,
         );
         self.last_cell_width = cell_w;
+    }
+}
+
+/// Reads the current Git branch name or detached HEAD short SHA once when a workspace opens.
+fn read_git_branch(root: &Path) -> Option<String> {
+    let git_entry = root.join(".git");
+    let head_path = if git_entry.is_dir() {
+        git_entry.join("HEAD")
+    } else if git_entry.is_file() {
+        let content = fs::read_to_string(&git_entry).ok()?;
+        let gitdir = content.trim().strip_prefix("gitdir:")?.trim();
+        let dir = Path::new(gitdir);
+        let resolved = if dir.is_absolute() {
+            dir.to_path_buf()
+        } else {
+            root.join(dir)
+        };
+        resolved.join("HEAD")
+    } else {
+        return None;
+    };
+    let head = fs::read_to_string(head_path).ok()?;
+    let trimmed = head.trim();
+    if let Some(branch) = trimmed.strip_prefix("ref: refs/heads/") {
+        Some(branch.to_owned())
+    } else if let Some(rest) = trimmed.strip_prefix("ref: ") {
+        rest.rsplit('/').next().map(ToOwned::to_owned)
+    } else if trimmed.len() >= 7 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(trimmed[..7].to_owned())
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod polish_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_tmp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "rscode-polish-{label}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn reads_git_branch_from_dir_gitdir_detached_and_non_git() {
+        let repo = make_tmp_dir("branch");
+        assert_eq!(read_git_branch(&repo), None);
+
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join(".git/HEAD"), "ref: refs/heads/feat/polish\n").unwrap();
+        assert_eq!(read_git_branch(&repo).as_deref(), Some("feat/polish"));
+
+        fs::write(
+            repo.join(".git/HEAD"),
+            "0123456789abcdef0123456789abcdef01234567\n",
+        )
+        .unwrap();
+        assert_eq!(read_git_branch(&repo).as_deref(), Some("0123456"));
+
+        let wt = make_tmp_dir("worktree");
+        let real_gitdir = wt.join("real_gitdir");
+        fs::create_dir_all(&real_gitdir).unwrap();
+        fs::write(real_gitdir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(wt.join(".git"), "gitdir: real_gitdir\n").unwrap();
+        assert_eq!(read_git_branch(&wt).as_deref(), Some("main"));
+
+        let _ = fs::remove_dir_all(&repo);
+        let _ = fs::remove_dir_all(&wt);
+    }
+
+    #[test]
+    fn desktop_empty_launch_starts_with_clean_welcome_state() {
+        let app = WorkbenchApp::with_options(Vec::new(), Platform::host(), None, None, true);
+        assert!(app.workspace_files.is_empty());
+        assert!(app.explorer_nodes.is_empty());
+        assert_eq!(app.editor_groups.active_group().unwrap().tabs.len(), 0);
+    }
+
+    #[test]
+    fn five_way_horizontal_split_keeps_all_leaves_and_positive_bounds() {
+        let mut app = WorkbenchApp::new(Vec::new());
+        for _ in 0..4 {
+            app.execute_command(CommandId::SPLIT_EDITOR);
+        }
+        assert_eq!(app.editor_groups.leaf_count(), 5);
+        assert_eq!(app.editor_group_count, 5);
     }
 }

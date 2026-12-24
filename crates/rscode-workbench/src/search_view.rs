@@ -398,7 +398,11 @@ impl SearchViewState {
                                         muted,
                                     );
                                     render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 14.0);
-                                    ui.text(file_name).text_sm().truncate().text_color(fg);
+                                    ui.text(file_name)
+                                        .text_sm()
+                                        .truncate()
+                                        .w_fill()
+                                        .text_color(fg);
                                 });
                                 ui.row().gap(4).items_center().children(|ui| {
                                     ui.container(
@@ -470,6 +474,7 @@ impl SearchViewState {
                                             .mono()
                                             .text_size(11)
                                             .truncate()
+                                            .w_fill()
                                             .text_color(fg);
                                     });
                                     let (_, dm_r) = ui

@@ -104,6 +104,11 @@ impl LanguageId {
     /// Resolves a `LanguageId` from a file path or filename without heap allocation.
     #[must_use]
     pub fn from_path(path: &Path) -> Self {
+        if let Some(name) = path.file_name().and_then(|n| n.to_str())
+            && name.eq_ignore_ascii_case("Cargo.lock")
+        {
+            return Self::Toml;
+        }
         let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
             return Self::PlainText;
         };
@@ -575,5 +580,14 @@ mod tests {
         let full_snap = full_engine.parse_full(BufferId(50), 2, LanguageId::Rust, &r2);
         assert_eq!(batch_snap.line_highlights, full_snap.line_highlights);
         assert_eq!(batch_snap.symbols, full_snap.symbols);
+    }
+
+    #[test]
+    fn maps_cargo_lock_to_toml() {
+        assert_eq!(LanguageId::from_path(Path::new("Cargo.lock")), LanguageId::Toml);
+        assert_eq!(
+            LanguageId::from_path(Path::new("/tmp/workspace/cargo.lock")),
+            LanguageId::Toml
+        );
     }
 }
