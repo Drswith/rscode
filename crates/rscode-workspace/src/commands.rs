@@ -170,6 +170,10 @@ impl CommandId {
     pub const SPLIT_EDITOR_DOWN: Self = Self("workbench.action.splitEditorDown");
     /// `workbench.action.toggleAuxiliaryBar` (`Cmd/Ctrl+Alt+B`, V2.4 M13)
     pub const TOGGLE_AUXILIARY_BAR: Self = Self("workbench.action.toggleAuxiliaryBar");
+    /// `workbench.action.customizeLayout` (V2.4 M13)
+    pub const CUSTOMIZE_LAYOUT: Self = Self("workbench.action.customizeLayout");
+    /// `workbench.action.resetViewLocations` (V2.4 M13)
+    pub const RESET_VIEW_LOCATIONS: Self = Self("workbench.action.resetViewLocations");
     /// `workbench.action.toggleCenteredLayout` (V2.4 M13)
     pub const CENTERED_LAYOUT: Self = Self("workbench.action.toggleCenteredLayout");
 }
@@ -625,6 +629,16 @@ impl CommandRegistry {
                 id: CommandId::TOGGLE_AUXILIARY_BAR,
                 category: "View",
                 title: "Toggle Secondary Side Bar Visibility",
+            },
+            CommandDescriptor {
+                id: CommandId::CUSTOMIZE_LAYOUT,
+                category: "View",
+                title: "Customize Layout...",
+            },
+            CommandDescriptor {
+                id: CommandId::RESET_VIEW_LOCATIONS,
+                category: "View",
+                title: "Reset View Locations",
             },
             CommandDescriptor {
                 id: CommandId::CENTERED_LAYOUT,

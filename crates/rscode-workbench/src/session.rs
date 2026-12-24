@@ -151,6 +151,10 @@ fn default_side_bar_width() -> f32 {
     260.0
 }
 
+fn default_auxiliary_bar_width() -> f32 {
+    crate::layout::DEFAULT_AUXILIARY_BAR_WIDTH
+}
+
 fn default_panel_height() -> f32 {
     240.0
 }
@@ -185,6 +189,12 @@ pub struct WorkspaceSession {
     /// Primary side bar width in logical pixels.
     #[serde(default = "default_side_bar_width")]
     pub side_bar_width: f32,
+    /// Secondary/Auxiliary side bar visibility (`Cmd/Ctrl+Alt+B`).
+    #[serde(default)]
+    pub auxiliary_bar_visible: bool,
+    /// Secondary/Auxiliary side bar width in logical pixels.
+    #[serde(default = "default_auxiliary_bar_width")]
+    pub auxiliary_bar_width: f32,
     /// Active Activity Bar viewlet (`"explorer"`, `"search"`, `"scm"`).
     #[serde(default = "default_activity_view")]
     pub activity_view: String,
@@ -209,6 +219,9 @@ pub struct WorkspaceSession {
     /// Zero-based leaf index of the focused editor group.
     #[serde(default)]
     pub active_group_index: usize,
+    /// Relocated view container slot assignments, order, and active view per slot.
+    #[serde(default)]
+    pub view_containers: Option<crate::view_containers::ViewContainerRegistry>,
 }
 
 impl Default for WorkspaceSession {
@@ -218,6 +231,8 @@ impl Default for WorkspaceSession {
             color_theme: default_color_theme(),
             side_bar_visible: default_side_bar_visible(),
             side_bar_width: default_side_bar_width(),
+            auxiliary_bar_visible: false,
+            auxiliary_bar_width: default_auxiliary_bar_width(),
             activity_view: default_activity_view(),
             panel_visible: false,
             panel_height: default_panel_height(),
@@ -226,6 +241,7 @@ impl Default for WorkspaceSession {
             workspace_paths: Vec::new(),
             editor_groups: default_editor_groups(),
             active_group_index: 0,
+            view_containers: None,
         }
     }
 }
@@ -474,6 +490,46 @@ pub(crate) fn is_terminal_passthrough_shortcut(stroke: rscode_workspace::KeyStro
     stroke.mods.contains(KeyMods::CTRL)
         && !stroke.mods.contains(KeyMods::CMD)
         && matches!(stroke.key, KeyToken::Char('d' | 'l' | 'z' | 'r' | 'u' | 'w'))
+}
+
+impl crate::WorkbenchApp {
+    /// Captures a serializable [`WorkspaceSession`] snapshot of current layout, theme, tabs, and cursors.
+    #[must_use]
+    pub fn snapshot_session(&self) -> WorkspaceSession {
+        let mut leaf_counter = 0_usize;
+        let mut active_leaf_index = 0_usize;
+        let editor_groups = snapshot_group_node(
+            &self.editor_groups.root,
+            self.editor_groups.active_group_id,
+            &mut leaf_counter,
+            &mut active_leaf_index,
+        );
+        WorkspaceSession {
+            window_size: self.window_size,
+            color_theme: self.committed_theme_id.clone(),
+            side_bar_visible: self.side_bar_visible,
+            side_bar_width: self.side_bar_width,
+            auxiliary_bar_visible: self.auxiliary_bar_visible,
+            auxiliary_bar_width: self.auxiliary_bar_width,
+            activity_view: activity_view_to_str(self.activity_view).to_owned(),
+            panel_visible: self.panel_visible,
+            panel_height: self.panel_height,
+            panel_tab: panel_tab_to_str(self.panel_tab).to_owned(),
+            zen_mode: self.zen_mode,
+            workspace_paths: self.workspace_paths.clone(),
+            editor_groups,
+            active_group_index: active_leaf_index,
+            view_containers: Some(self.view_containers.clone()),
+        }
+    }
+
+    /// Atomically persists the current workbench session to `session_path` (if configured).
+    pub fn save_session_now(&self) -> io::Result<()> {
+        let Some(path) = self.session_path.as_deref() else {
+            return Ok(());
+        };
+        save_session(path, &self.snapshot_session())
+    }
 }
 
 #[cfg(test)]

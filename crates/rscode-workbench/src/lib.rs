@@ -19,7 +19,9 @@ pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
 pub mod layout;
+pub mod layout_popover;
 pub mod menus;
+pub mod outline_view;
 mod panels_shell;
 pub mod preview;
 pub mod problems_panel;
@@ -36,13 +38,14 @@ pub use settings::runtime as settings_runtime;
 pub mod shell_metrics;
 pub mod terminal_panel;
 pub mod tooltip;
+pub mod view_containers;
+mod view_host;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -98,9 +101,8 @@ pub use preview::{
     SvgPreviewAction, SvgPreviewAsset,
 };
 use session::{
-    activity_view_from_str, activity_view_to_str, is_editor_override_shortcut,
-    is_terminal_passthrough_shortcut, is_text_editing_shortcut, panel_tab_from_str,
-    panel_tab_to_str, snapshot_group_node,
+    activity_view_from_str, is_editor_override_shortcut, is_terminal_passthrough_shortcut,
+    is_text_editing_shortcut, panel_tab_from_str,
 };
 use terminal_panel::seed_headless_terminal;
 pub use hover_card::{
@@ -121,6 +123,10 @@ pub use layout::{
     ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH, DEFAULT_AUXILIARY_BAR_WIDTH,
     DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation,
     WorkbenchRects, compute_workbench_rects,
+};
+pub use layout_popover::{LayoutPopoverAction, LayoutPopoverState};
+pub use view_containers::{
+    ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot,
 };
 pub use sash::{
     DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome,
@@ -920,6 +926,12 @@ pub struct WorkbenchApp {
     pub pending_explorer_delete: Option<PathBuf>,
     /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
     pub settings_editor: settings_editor::SettingsEditorState,
+    /// Unified cross-pane view container registry (`DRS-319`).
+    pub view_containers: ViewContainerRegistry,
+    /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
+    pub view_drag: ViewDragState,
+    /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
+    pub layout_popover: LayoutPopoverState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1202,34 +1214,60 @@ impl WorkbenchApp {
             window_size,
             side_bar_visible,
             side_bar_width,
+            auxiliary_bar_visible,
+            auxiliary_bar_width,
             activity_view,
             panel_visible,
             panel_height,
             panel_tab,
             zen_mode,
+            mut view_containers,
         ) = if let Some(sess) = &loaded_session {
+            let mut vc = sess
+                .view_containers
+                .clone()
+                .unwrap_or_else(ViewContainerRegistry::vscode_defaults);
+            vc.ensure_builtins_present();
+            let av = activity_view_from_str(&sess.activity_view);
+            let pt = panel_tab_from_str(&sess.panel_tab);
+            if sess.view_containers.is_none() {
+                vc.set_active(&ViewContainerId::from_activity_view(av));
+                vc.set_active(&ViewContainerId::from_panel_tab(pt));
+            }
             (
                 (sess.window_size.0.max(640), sess.window_size.1.max(420)),
                 sess.side_bar_visible,
                 sess.side_bar_width.clamp(170.0, 520.0),
-                activity_view_from_str(&sess.activity_view),
+                sess.auxiliary_bar_visible,
+                sess.auxiliary_bar_width.clamp(170.0, 520.0),
+                vc.active_view(ViewSlot::PrimarySideBar)
+                    .and_then(ViewContainerId::to_activity_view)
+                    .unwrap_or(av),
                 sess.panel_visible,
                 sess.panel_height.clamp(100.0, 480.0),
-                panel_tab_from_str(&sess.panel_tab),
+                vc.active_view(ViewSlot::Panel)
+                    .and_then(ViewContainerId::to_panel_tab)
+                    .unwrap_or(pt),
                 sess.zen_mode,
+                vc,
             )
         } else {
             (
                 (1280, 800),
                 true,
                 260.0,
+                false,
+                DEFAULT_AUXILIARY_BAR_WIDTH,
                 ActivityView::Explorer,
                 false,
                 240.0,
                 PanelTab::Terminal,
                 false,
+                ViewContainerRegistry::vscode_defaults(),
             )
         };
+        view_containers.ensure_builtins_present();
+        view_containers.mark_legacy_synced(activity_view, panel_tab);
 
         let mut app = Self {
             workspace_paths: effective_paths,
@@ -1259,8 +1297,8 @@ impl WorkbenchApp {
             side_bar_width,
             side_bar_location: SideBarLocation::Left,
             activity_bar_location: ActivityBarLocation::Default,
-            auxiliary_bar_visible: false,
-            auxiliary_bar_width: DEFAULT_AUXILIARY_BAR_WIDTH,
+            auxiliary_bar_visible,
+            auxiliary_bar_width,
             panel_location: PanelLocation::Bottom,
             panel_alignment: PanelAlignment::Center,
             panel_visible,
@@ -1398,6 +1436,9 @@ impl WorkbenchApp {
             prev_window_focused: true,
             pending_explorer_delete: None,
             settings_editor: settings_editor::SettingsEditorState::new(),
+            view_containers,
+            view_drag: ViewDragState::default(),
+            layout_popover: LayoutPopoverState::default(),
         };
 
         // Load persisted User + Workspace JSONC settings cascade on startup.
@@ -1509,72 +1550,6 @@ impl WorkbenchApp {
             self.close_buffer_if_unreferenced(&tab.rel_path);
         }
         self.sync_active_metadata();
-    }
-
-    /// Attempts to close `group_id`, opening a confirmation modal if any tab is dirty.
-    pub fn request_close_editor_group(&mut self, group_id: u64) {
-        self.group_more_menu_open = None;
-        let mut dirty_titles = Vec::new();
-        let mut dirty_paths = Vec::new();
-        let mut seen = HashSet::new();
-        if let Some(group) = self.editor_groups.root.find_group(group_id) {
-            for tab in &group.tabs {
-                if tab.is_dirty && seen.insert(tab.rel_path.clone()) {
-                    dirty_titles.push(tab.title.clone());
-                    dirty_paths.push(tab.rel_path.clone());
-                }
-            }
-        }
-        if dirty_paths.is_empty() {
-            self.force_close_editor_group(group_id);
-        } else {
-            self.pending_close_group = Some(PendingGroupClose {
-                group_id,
-                dirty_titles,
-                dirty_paths,
-            });
-        }
-    }
-
-    /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
-    pub fn resolve_pending_group_close(&mut self, action: DirtyGroupCloseAction) {
-        let Some(pending) = self.pending_close_group.take() else {
-            return;
-        };
-        match action {
-            DirtyGroupCloseAction::None => {
-                self.pending_close_group = Some(pending);
-            }
-            DirtyGroupCloseAction::Cancel => {
-                self.focus_editor_pending = true;
-            }
-            DirtyGroupCloseAction::DontSave => {
-                self.force_close_editor_group(pending.group_id);
-            }
-            DirtyGroupCloseAction::SaveAllAndClose => {
-                let mut all_saved = true;
-                for rel in &pending.dirty_paths {
-                    if let Some(&buf_id) = self.path_to_buffer.get(rel)
-                        && !self.save_buffer_by_id(buf_id)
-                    {
-                        all_saved = false;
-                    }
-                }
-                if all_saved {
-                    self.force_close_editor_group(pending.group_id);
-                } else {
-                    self.pending_close_group = Some(pending);
-                }
-            }
-        }
-    }
-
-    /// Closes `group_id` immediately without prompting for dirty tabs.
-    pub fn force_close_editor_group(&mut self, group_id: u64) {
-        let removed = self.editor_groups.close_group(group_id);
-        self.group_more_menu_open = None;
-        self.release_closed_tabs(removed);
-        self.focus_editor_pending = true;
     }
 
     /// Attaches a `SingleInstance` handle drained inside `App::update()`.
@@ -1698,41 +1673,6 @@ impl WorkbenchApp {
         if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
             self.new_terminal();
         }
-    }
-
-    /// Captures a serializable [`WorkspaceSession`] snapshot of current layout, theme, tabs, and cursors.
-    #[must_use]
-    pub fn snapshot_session(&self) -> WorkspaceSession {
-        let mut leaf_counter = 0_usize;
-        let mut active_leaf_index = 0_usize;
-        let editor_groups = snapshot_group_node(
-            &self.editor_groups.root,
-            self.editor_groups.active_group_id,
-            &mut leaf_counter,
-            &mut active_leaf_index,
-        );
-        WorkspaceSession {
-            window_size: self.window_size,
-            color_theme: self.committed_theme_id.clone(),
-            side_bar_visible: self.side_bar_visible,
-            side_bar_width: self.side_bar_width,
-            activity_view: activity_view_to_str(self.activity_view).to_owned(),
-            panel_visible: self.panel_visible,
-            panel_height: self.panel_height,
-            panel_tab: panel_tab_to_str(self.panel_tab).to_owned(),
-            zen_mode: self.zen_mode,
-            workspace_paths: self.workspace_paths.clone(),
-            editor_groups,
-            active_group_index: active_leaf_index,
-        }
-    }
-
-    /// Atomically persists the current workbench session to `session_path` (if configured).
-    pub fn save_session_now(&self) -> io::Result<()> {
-        let Some(path) = self.session_path.as_deref() else {
-            return Ok(());
-        };
-        session::save_session(path, &self.snapshot_session())
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -4368,19 +4308,25 @@ impl WorkbenchApp {
                 }
             }
             CommandId::TOGGLE_TERMINAL => {
-                if !self.panel_visible {
-                    self.panel_visible = true;
-                    self.panel_tab = PanelTab::Terminal;
-                    self.ensure_terminal_for_panel();
-                    self.terminal_focused = true;
-                    self.focus_terminal_pending = true;
-                } else if self.panel_tab != PanelTab::Terminal || !self.terminal_focused {
-                    self.panel_tab = PanelTab::Terminal;
+                let slot = self.view_containers.slot_of(&ViewContainerId::Terminal);
+                self.view_containers.set_active(&ViewContainerId::Terminal);
+                let visible = match slot {
+                    ViewSlot::PrimarySideBar => &mut self.side_bar_visible,
+                    ViewSlot::SecondarySideBar => &mut self.auxiliary_bar_visible,
+                    ViewSlot::Panel => &mut self.panel_visible,
+                };
+                if !*visible || !self.terminal_focused
+                    || (slot == ViewSlot::Panel && self.panel_tab != PanelTab::Terminal)
+                {
+                    *visible = true;
+                    if slot == ViewSlot::Panel {
+                        self.panel_tab = PanelTab::Terminal;
+                    }
                     self.ensure_terminal_for_panel();
                     self.terminal_focused = true;
                     self.focus_terminal_pending = true;
                 } else {
-                    self.panel_visible = false;
+                    *visible = false;
                     self.terminal_focused = false;
                 }
             }
@@ -4395,17 +4341,17 @@ impl WorkbenchApp {
             }
             CommandId::VIEW_EXPLORER => {
                 self.activity_view = ActivityView::Explorer;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Explorer);
             }
             CommandId::VIEW_SEARCH => {
                 self.activity_view = ActivityView::Search;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Search);
                 self.search_view.focus_query_pending = true;
                 self.terminal_focused = false;
             }
             CommandId::REPLACE_IN_FILES => {
                 self.activity_view = ActivityView::Search;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Search);
                 self.search_view.replace_expanded = true;
                 self.search_view.focus_query_pending = self.search_view.query.is_empty();
                 self.search_view.focus_replace_pending = !self.search_view.query.is_empty();
@@ -4413,7 +4359,7 @@ impl WorkbenchApp {
             }
             CommandId::VIEW_SCM => {
                 self.activity_view = ActivityView::SourceControl;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::SourceControl);
                 self.scm_view.focus_commit_pending = true;
                 self.terminal_focused = false;
                 self.refresh_git_scm();
@@ -4581,6 +4527,16 @@ impl WorkbenchApp {
             CommandId::TOGGLE_AUXILIARY_BAR => {
                 self.auxiliary_bar_visible = !self.auxiliary_bar_visible;
             }
+            CommandId::CUSTOMIZE_LAYOUT => {
+                if self.layout_popover.open {
+                    self.layout_popover.close();
+                } else {
+                    self.layout_popover.open = true;
+                }
+            }
+            CommandId::RESET_VIEW_LOCATIONS => {
+                self.reset_view_locations();
+            }
             CommandId::CENTERED_LAYOUT => {
                 self.centered_layout = !self.centered_layout;
             }
@@ -4703,8 +4659,8 @@ impl WorkbenchApp {
                 self.trigger_format_document();
             }
             CommandId::VIEW_PROBLEMS => {
-                self.panel_visible = true;
                 self.panel_tab = PanelTab::Problems;
+                self.reveal_view_slot(&ViewContainerId::Problems);
                 self.terminal_focused = false;
             }
             CommandId::NAVIGATE_BACK => {
@@ -5251,6 +5207,10 @@ impl WorkbenchApp {
                 self.pending_chord_banner = None;
                 return;
             }
+            if self.layout_popover.open {
+                self.layout_popover.close();
+                return;
+            }
             if self.quick_input_open {
                 self.close_quick_input(true);
                 return;
@@ -5717,6 +5677,9 @@ impl App for WorkbenchApp {
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
+
+        // Floating Title Bar `Customize Layout` popover (`DRS-319`).
+        self.render_layout_popover(ui);
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

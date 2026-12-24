@@ -55,6 +55,8 @@ impl WorkbenchApp {
 
     /// Renders all six workbench zones (plus optional Secondary/Auxiliary Side Bar & Centered gutters).
     pub(crate) fn render_six_zones(&mut self, ui: &mut Ui<'_>, win_w: f32, win_h: f32) {
+        self.view_containers
+            .sync_from_legacy_fields(self.activity_view, self.panel_tab);
         let config = self.layout_config();
         let metrics = self.shell_metrics;
         let layout = compute_workbench_rects(Rect::new(0.0, 0.0, win_w, win_h), config, metrics);
@@ -130,7 +132,7 @@ impl WorkbenchApp {
                         card_border,
                     );
                     ui.container(style)
-                        .children(|ui| self.render_auxiliary_bar_slot(ui));
+                        .children(|ui| self.render_auxiliary_bar(ui));
                 }
 
                 let er = layout.editor_rect;
@@ -272,32 +274,5 @@ impl WorkbenchApp {
         } else {
             self.render_editor_groups_only(ui, editor_w, group_area_h, layout);
         }
-    }
-
-    /// Clean placeholder slot rendered inside `secondary_side_bar_rect` (`DRS-319` hook).
-    fn render_auxiliary_bar_slot(&mut self, ui: &mut Ui<'_>) {
-        let is_modern = self.shell_metrics.is_modern();
-        let fg = to_cpui_color(self.colors.side_bar_fg);
-        let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let label = self
-            .shell_metrics
-            .header_label("SECONDARY SIDE BAR", "Secondary Side Bar");
-        ui.container(Style::column().fill().overflow_hidden())
-            .children(|ui| {
-                ui.container(Style::row().w_fill().h(35).px(12).items_center())
-                    .children(|ui| {
-                        let hdr = ui.text(label).text_size(if is_modern { 12 } else { 11 });
-                        if is_modern {
-                            hdr.font_medium().text_color(fg);
-                        } else {
-                            hdr.font_semibold().text_color(muted);
-                        }
-                    });
-                ui.container(Style::column().fill().p(12)).children(|ui| {
-                    ui.text("Secondary Side Bar ready for view containers.")
-                        .text_sm()
-                        .text_color(muted);
-                });
-            });
     }
 }

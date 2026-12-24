@@ -108,10 +108,11 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
 
     let mut h = make_harness(app);
 
-    // Title bar right-hand buttons sit around y=16:
-    // Toggle Side Bar (~x=1206), Split Editor Right (~x=1236), Toggle Panel (~x=1262)
-    let toggle_sb_pos = (1202.0, 16.0);
-    let split_pos = (1232.0, 16.0);
+    // Title bar right-hand buttons sit around y=16 (right-aligned, 24px wide, 6px gap, 10px pad):
+    // Toggle Side Bar (~x=1138), Split Editor Right (~x=1168), Toggle Panel (~x=1198),
+    // Toggle Secondary Side Bar (~x=1228), Customize Layout (~x=1258)
+    let toggle_sb_pos = (1138.0, 16.0);
+    let split_pos = (1168.0, 16.0);
     h.move_to(toggle_sb_pos);
     // Before 100ms delay, tooltip should NOT yet be open.
     h.advance(Duration::from_millis(40));

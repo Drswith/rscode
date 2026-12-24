@@ -4,4 +4,4 @@
 # as modules are decomposed; never raise them without explicit Coordinator approval.
 crates/rscode-lsp/src/supervisor.rs 1327
 crates/rscode-terminal/src/grid.rs 2017
-crates/rscode-workbench/src/lib.rs 5952
+crates/rscode-workbench/src/lib.rs 5915

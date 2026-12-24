@@ -425,8 +425,14 @@ impl WorkbenchApp {
                 self.status_bar_visible = !self.status_bar_visible;
             }
             ChromeContextAction::SelectPanelTab(tab) => {
-                self.panel_visible = true;
+                let id = crate::view_containers::ViewContainerId::from_panel_tab(tab);
                 self.panel_tab = tab;
+                self.view_containers.set_active(&id);
+                match self.view_containers.slot_of(&id) {
+                    crate::view_containers::ViewSlot::PrimarySideBar => self.side_bar_visible = true,
+                    crate::view_containers::ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
+                    crate::view_containers::ViewSlot::Panel => self.panel_visible = true,
+                }
                 self.terminal_focused = tab == PanelTab::Terminal;
                 if tab == PanelTab::Terminal {
                     self.ensure_terminal_for_panel();

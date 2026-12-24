@@ -588,7 +588,12 @@ impl WorkbenchApp {
         match id {
             CommandId::VIEW_DEBUG => {
                 self.activity_view = ActivityView::Debug;
-                self.side_bar_visible = true;
+                self.view_containers.set_active(&crate::view_containers::ViewContainerId::RunAndDebug);
+                match self.view_containers.slot_of(&crate::view_containers::ViewContainerId::RunAndDebug) {
+                    crate::view_containers::ViewSlot::PrimarySideBar => self.side_bar_visible = true,
+                    crate::view_containers::ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
+                    crate::view_containers::ViewSlot::Panel => self.panel_visible = true,
+                }
                 if !self.debug.configs_loaded {
                     self.load_debug_launch_configs();
                 }
