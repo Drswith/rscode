@@ -1,0 +1,511 @@
+//! M5 integration tests: Source Control panel, pure-CPU `Frame::cell_*` + `zeno` Bezier
+//! dual-pane Diff editor, external disk conflict guard, 10k-line scroll benchmark, and snapshot.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use cpui::{Key, Theme};
+use cpui_test::Harness;
+use rscode_core::{EditCommand, ExternalChangeAction, Selection, SelectionSet};
+use rscode_workbench::{
+    ActivityView, DiffHeaderAction, DiffSource, ScmAction, TabKind, WorkbenchApp,
+};
+use rscode_workspace::{
+    CommandId, GitFileStatus, GitScmSnapshot, KeyStroke, KeychordMachine, Platform,
+    ScmFileEntry, WhenContext,
+};
+
+fn make_setup() -> (cpui_test::Setup, rscode_workbench::WorkbenchFontKinds) {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let setup = cpui_test::Setup::new()
+        .size(1280, 800)
+        .scale(1.0)
+        .theme(Theme::dark())
+        .fonts(fonts);
+    (setup, kinds)
+}
+
+fn temp_repo_dir(label: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock ok")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "rscode_m5_{label}_{}_{nanos}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).expect("create temp repo dir");
+    dir
+}
+
+fn git_ok(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("run git");
+    assert!(
+        out.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn init_temp_git_repo(label: &str) -> PathBuf {
+    let dir = temp_repo_dir(label);
+    git_ok(&dir, &["init", "-b", "main"]);
+    git_ok(&dir, &["config", "user.name", "rscode Test"]);
+    git_ok(&dir, &["config", "user.email", "test@rscode.dev"]);
+    fs::write(
+        dir.join("app.rs"),
+        "fn main() {\n    let version = 1;\n    let mode = \"debug\";\n    println!(\"{version} {mode}\");\n}\n",
+    )
+    .expect("write app.rs");
+    fs::write(dir.join("keep.rs"), "pub fn keep() -> u32 { 42 }\n").expect("write keep.rs");
+    git_ok(&dir, &["add", "-A"]);
+    git_ok(&dir, &["commit", "-m", "initial commit"]);
+    dir
+}
+
+fn poll_until(app: &mut WorkbenchApp, timeout: Duration, mut pred: impl FnMut(&WorkbenchApp) -> bool) {
+    let start = Instant::now();
+    loop {
+        app.poll_background_updates();
+        if pred(app) {
+            return;
+        }
+        assert!(
+            start.elapsed() < timeout,
+            "timed out waiting for SCM condition after {timeout:?} (uncommitted={}, error={:?}, snap={:?})",
+            app.scm_view().uncommitted_count(),
+            app.scm_view().error_message,
+            app.scm_view().snapshot()
+        );
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
+#[test]
+fn m5_commands_and_keybindings_registered() {
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    let _ = setup;
+
+    for id in [
+        CommandId::DIFF_NEXT_CHANGE,
+        CommandId::DIFF_PREV_CHANGE,
+        CommandId::DIFF_TOGGLE_INLINE,
+        CommandId::GIT_COMMIT,
+        CommandId::GIT_STAGE_ALL,
+        CommandId::GIT_UNSTAGE_ALL,
+        CommandId::GIT_REFRESH,
+    ] {
+        assert!(
+            app.commands.get(id).is_some(),
+            "command {:?} must be registered in CommandRegistry",
+            id.0
+        );
+    }
+
+    for platform in [Platform::MacOs, Platform::WindowsLinux] {
+        let mut km = KeychordMachine::vscode_defaults(platform);
+        let diff_ctx = WhenContext::DIFF_EDITOR_FOCUS | WhenContext::SIDEBAR_VISIBLE;
+        let editor_ctx = WhenContext::EDITOR_FOCUS;
+
+        let f7 = KeyStroke::parse_for_platform("f7", platform).unwrap();
+        let sf7 = KeyStroke::parse_for_platform("shift+f7", platform).unwrap();
+        let mod_enter = KeyStroke::parse_for_platform("mod+enter", platform).unwrap();
+
+        assert_eq!(
+            km.dispatch(f7, diff_ctx),
+            rscode_workspace::ChordOutcome::Matched(CommandId::DIFF_NEXT_CHANGE)
+        );
+        assert_eq!(
+            km.dispatch(sf7, diff_ctx),
+            rscode_workspace::ChordOutcome::Matched(CommandId::DIFF_PREV_CHANGE)
+        );
+        assert_eq!(
+            km.dispatch(f7, editor_ctx),
+            rscode_workspace::ChordOutcome::Unmatched
+        );
+        assert_eq!(
+            km.dispatch(mod_enter, WhenContext::SIDEBAR_VISIBLE),
+            rscode_workspace::ChordOutcome::Matched(CommandId::GIT_COMMIT)
+        );
+    }
+}
+
+#[test]
+fn m5_scm_end_to_end_stage_discard_diff_edit_commit() {
+    let repo = init_temp_git_repo("e2e");
+    fs::write(
+        repo.join("app.rs"),
+        "fn main() {\n    let version = 2;\n    let mode = \"release\";\n    let fast = true;\n    println!(\"{version} {mode} {fast}\");\n}\n\nfn helper() {}\n",
+    )
+    .expect("modify app.rs");
+    fs::write(repo.join("notes.txt"), "untracked note\n").expect("write notes.txt");
+
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![repo.clone()]);
+    app.set_font_kinds(kinds);
+    app.refresh_git_scm();
+
+    // Wait for initial SCM snapshot.
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.scm_view().uncommitted_count() == 2
+    });
+    assert_eq!(app.scm_view().uncommitted_badge_str(), Some("2"));
+    assert_eq!(app.scm_view().status_branch_label(), Some("main"));
+
+    // Verify Explorer git badges synced from snapshot.
+    let idx = app.workspace_index.as_ref().expect("workspace index open");
+    assert_eq!(idx.git_status_for(Path::new("app.rs")), GitFileStatus::Modified);
+    assert_eq!(
+        idx.git_status_for(Path::new("notes.txt")),
+        GitFileStatus::Untracked
+    );
+
+    // Switch to Source Control view (`Ctrl+Shift+G`).
+    app.execute_command(CommandId::VIEW_SCM);
+    assert_eq!(app.activity_view, ActivityView::SourceControl);
+    assert!(app.side_bar_visible);
+
+    // Open dual-pane Working Tree Diff for app.rs.
+    let diff_id = app
+        .open_diff_tab(Path::new("app.rs"), false, true)
+        .expect("open diff tab");
+    assert!(app.when_context().contains(WhenContext::DIFF_EDITOR_FOCUS));
+    {
+        let diff = app.active_diff_tab().expect("active diff tab");
+        assert_eq!(diff.source, DiffSource::WorkingTree);
+        assert!(diff.aligned.hunks.len() >= 2, "expected multiple hunks");
+        assert!(
+            diff.aligned
+                .rows
+                .iter()
+                .any(|r| !r.left_char_highlights.is_empty() && !r.right_char_highlights.is_empty()),
+            "expected inline char-level highlight spans on modified lines"
+        );
+    }
+
+    // Exercise F7 / Shift+F7 hunk jump.
+    app.execute_command(CommandId::DIFF_NEXT_CHANGE);
+    assert_eq!(app.active_diff_tab().unwrap().active_hunk, 1);
+    app.execute_command(CommandId::DIFF_PREV_CHANGE);
+    assert_eq!(app.active_diff_tab().unwrap().active_hunk, 0);
+
+    // Toggle Inline <-> Side-by-Side mode.
+    app.execute_command(CommandId::DIFF_TOGGLE_INLINE);
+    assert!(app.active_diff_tab().unwrap().inline_mode);
+    assert!(!app.active_diff_tab().unwrap().inline_rows.is_empty());
+    app.apply_diff_header_action(diff_id, DiffHeaderAction::ToggleInline);
+    assert!(!app.active_diff_tab().unwrap().inline_mode);
+
+    // Verify Discard confirmation prompt guards against accidental deletion.
+    app.apply_scm_action(ScmAction::RequestDiscard(PathBuf::from("notes.txt")));
+    assert_eq!(
+        app.scm_view().pending_discard.as_deref(),
+        Some(Path::new("notes.txt"))
+    );
+    app.apply_scm_action(ScmAction::CancelDiscard);
+    assert!(repo.join("notes.txt").exists(), "cancel must preserve file");
+
+    app.apply_scm_action(ScmAction::RequestDiscard(PathBuf::from("notes.txt")));
+    app.apply_scm_action(ScmAction::ConfirmDiscard(PathBuf::from("notes.txt")));
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.scm_view().uncommitted_count() == 1
+    });
+    assert!(!repo.join("notes.txt").exists(), "confirmed discard removes untracked file");
+
+    // Stage app.rs via SCM action.
+    app.apply_scm_action(ScmAction::StageFile(PathBuf::from("app.rs")));
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.scm_view()
+            .snapshot()
+            .is_some_and(|s| s.staged.len() == 1 && s.working_tree.is_empty())
+    });
+
+    // Empty commit message must show inline error banner.
+    app.scm_view_mut().commit_message = "   ".to_owned();
+    app.execute_command(CommandId::GIT_COMMIT);
+    assert!(app.scm_view().error_message.is_some());
+
+    // Valid commit via GIT_COMMIT command.
+    app.scm_view_mut().commit_message = "feat: update app from SCM\n\nCommitted via rscode.".to_owned();
+    app.execute_command(CommandId::GIT_COMMIT);
+    poll_until(&mut app, Duration::from_secs(5), |a| {
+        a.scm_view().uncommitted_count() == 0
+    });
+    assert_eq!(app.scm_view().uncommitted_badge_str(), None);
+    let subject = git_ok(&repo, &["log", "-1", "--pretty=%s"]);
+    assert_eq!(subject, "feat: update app from SCM");
+
+    // Render one frame to confirm clean UI layout with empty SCM state.
+    let mut harness = Harness::with(setup, app);
+    let _ = harness.frame();
+
+    let _ = fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn m5_external_disk_modification_silent_and_conflict() {
+    let dir = temp_repo_dir("ext_mod");
+    let file_path = dir.join("doc.rs");
+    fs::write(&file_path, "line 1\nline 2\nline 3\nline 4\n").expect("write doc.rs");
+
+    let (_setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.set_font_kinds(kinds);
+    assert!(app.open_file(Path::new("doc.rs"), false));
+    let buf_id = app.active_buffer_id().expect("active buffer");
+
+    // Move cursor to line 3 (0-based 2).
+    app.goto_line_in_active_tab(3, Some(4));
+
+    // 1. Clean buffer: external modification silently reloads preserving cursor line.
+    fs::write(&file_path, "line 1\nline 2 updated\nline 3 updated\nline 4\nline 5\n")
+        .expect("external update");
+    let outcome = app.reconcile_external_disk_path(Path::new("doc.rs"));
+    assert_eq!(outcome, Some(ExternalChangeAction::SilentReloaded));
+    assert!(!app.buffer_external_conflict(buf_id));
+    let (line_1, _) = app
+        .active_buffer_entry()
+        .unwrap()
+        .buffer
+        .primary_cursor_line_col_1based(4);
+    assert_eq!(line_1, 3, "silent reload must preserve cursor line");
+    assert!(
+        app.active_buffer_entry()
+            .unwrap()
+            .buffer
+            .rope()
+            .to_string()
+            .contains("line 3 updated")
+    );
+
+    // 2. Dirty buffer: external modification triggers conflict banner state.
+    {
+        let entry = app.active_buffer_entry_mut().unwrap();
+        let _ = entry.buffer.apply_edit(EditCommand::InsertText("MEMORY ".to_owned()));
+        assert!(entry.buffer.is_dirty());
+    }
+    fs::write(&file_path, "DISK version line 1\nline 2\n").expect("conflicting disk write");
+    let outcome = app.reconcile_external_disk_path(Path::new("doc.rs"));
+    assert!(matches!(
+        outcome,
+        Some(ExternalChangeAction::ConflictDetected { .. })
+    ));
+    assert!(app.buffer_external_conflict(buf_id));
+
+    // Compare Diff opens a Memory <-> Disk dual-pane diff tab.
+    let diff_id = app
+        .open_external_conflict_diff(buf_id)
+        .expect("open conflict diff");
+    {
+        let tab = app
+            .editor_groups
+            .active_group()
+            .unwrap()
+            .active_tab_ref()
+            .unwrap();
+        assert_eq!(tab.kind, TabKind::Diff { diff_id });
+        let diff = app.active_diff_tab().unwrap();
+        assert_eq!(diff.source, DiffSource::ExternalConflict);
+        assert_eq!(diff.left_title, "Memory");
+        assert_eq!(diff.right_title, "Disk");
+    }
+
+    // Reload from Disk resolves conflict and updates buffer content.
+    assert!(app.resolve_external_conflict_reload(buf_id));
+    assert!(!app.buffer_external_conflict(buf_id));
+    assert!(app.open_file(Path::new("doc.rs"), false));
+    assert_eq!(
+        app.active_buffer_entry().unwrap().buffer.rope().to_string(),
+        "DISK version line 1\nline 2\n"
+    );
+    assert!(!app.active_buffer_entry().unwrap().buffer.is_dirty());
+
+    // 3. Overwrite (Save) writes memory buffer over disk and clears conflict.
+    {
+        let entry = app.active_buffer_entry_mut().unwrap();
+        entry
+            .buffer
+            .set_selections(SelectionSet::single(Selection::caret(0)));
+        let _ = entry.buffer.apply_edit(EditCommand::InsertText("SAVED ".to_owned()));
+    }
+    fs::write(&file_path, "ANOTHER EXTERNAL EDIT\n").expect("another conflict");
+    assert!(matches!(
+        app.reconcile_external_disk_path(Path::new("doc.rs")),
+        Some(ExternalChangeAction::ConflictDetected { .. })
+    ));
+    assert!(app.resolve_external_conflict_overwrite(buf_id));
+    assert!(!app.buffer_external_conflict(buf_id));
+    let on_disk = fs::read_to_string(&file_path).expect("read doc.rs");
+    assert!(on_disk.starts_with("SAVED "));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m5_10k_line_dual_pane_diff_scroll_under_2_5ms() {
+    let mut left = String::with_capacity(420_000);
+    let mut right = String::with_capacity(420_000);
+    for i in 0..10_000_u32 {
+        if i % 250 == 10 {
+            left.push_str(&format!("pub fn compute_item_{i}(val: i32) -> i32 {{ val + 1 }}\n"));
+            right.push_str(&format!("pub fn compute_item_{i}(val: i64) -> i64 {{ val * 2 }}\n"));
+        } else if i % 500 == 25 {
+            right.push_str(&format!("// newly inserted benchmark comment {i}\n"));
+            left.push_str(&format!("let row_{i}: usize = {i};\n"));
+            right.push_str(&format!("let row_{i}: usize = {i};\n"));
+        } else {
+            left.push_str(&format!("let row_{i}: usize = {i};\n"));
+            right.push_str(&format!("let row_{i}: usize = {i};\n"));
+        }
+    }
+
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    let _diff_id = app.open_synthetic_diff_tab_for_test("bench_10k.rs", &left, &right);
+    let mut harness = Harness::with(setup, app);
+
+    // Warm up caches and fonts.
+    for _ in 0..3 {
+        let _ = harness.frame();
+    }
+    assert!(
+        harness.app.active_diff_tab().unwrap().aligned.rows.len() >= 10_000,
+        "expected >= 10k aligned rows"
+    );
+
+    // Benchmark full workbench frames while scrolling synchronously across the 10k-line dual-pane diff.
+    let scroll_positions = [0.0_f32, 4_000.0, 50_000.0, 120_000.0, 185_000.0];
+    let mut worst_ms = 0.0_f64;
+    let mut total_ms = 0.0_f64;
+    for &sy in &scroll_positions {
+        harness.app.active_diff_tab_mut().unwrap().scroll_y = sy;
+        let t0 = Instant::now();
+        let _ = harness.frame();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        total_ms += elapsed_ms;
+        worst_ms = worst_ms.max(elapsed_ms);
+    }
+    let avg_ms = total_ms / scroll_positions.len() as f64;
+    eprintln!(
+        "BENCHMARK diff_10k_dual_pane avg_frame_ms={avg_ms:.3} worst_frame_ms={worst_ms:.3}"
+    );
+    assert!(
+        avg_ms < 2.5,
+        "10k-line dual-pane diff scroll avg frame took {avg_ms:.3} ms (worst {worst_ms:.3} ms, expected < 2.5 ms)"
+    );
+}
+
+#[test]
+fn m5_snapshot_scm_and_dual_pane_diff() {
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.side_bar_visible = true;
+    app.panel_visible = false;
+    app.activity_view = ActivityView::SourceControl;
+
+    // Seed deterministic SCM snapshot showing staged + working-tree entries & ahead/behind.
+    app.scm_view_mut().set_snapshot(GitScmSnapshot {
+        branch: Some("feat/m5-git-scm-diff".to_owned()),
+        ahead: 2,
+        behind: 0,
+        staged: vec![ScmFileEntry {
+            rel_path: PathBuf::from("crates/rscode-core/src/diff.rs"),
+            old_path: None,
+            status: GitFileStatus::Added,
+            staged: true,
+        }],
+        working_tree: vec![
+            ScmFileEntry {
+                rel_path: PathBuf::from("crates/rscode-workbench/src/diff_editor.rs"),
+                old_path: None,
+                status: GitFileStatus::Modified,
+                staged: false,
+            },
+            ScmFileEntry {
+                rel_path: PathBuf::from("crates/rscode-workbench/src/scm_view.rs"),
+                old_path: None,
+                status: GitFileStatus::Untracked,
+                staged: false,
+            },
+        ],
+    });
+    app.scm_view_mut().commit_message =
+        "feat(workbench): add pure-CPU SCM & Bezier diff".to_owned();
+
+    // Multi-hunk sample showcasing Modified (char-level highlights), Removed, and Inserted Bezier ribbons.
+    let left_sample = "\
+use cpui_render::{FillRule, Frame, Path};
+
+pub struct DiffConfig {
+    pub center_width: f32,
+    pub show_inline: bool,
+    pub legacy_flag: bool,
+}
+
+impl DiffConfig {
+    pub fn default_config() -> Self {
+        Self {
+            center_width: 24.0,
+            show_inline: false,
+            legacy_flag: true,
+        }
+    }
+}
+
+pub fn render_header(title: &str) {
+    println!(\"old header: {title}\");
+}
+";
+    let right_sample = "\
+use cpui_render::{FillRule, Frame, Path};
+
+pub struct DiffConfig {
+    pub center_width: f32,
+    pub show_inline: bool,
+    pub smooth_bezier: bool,
+}
+
+impl DiffConfig {
+    pub fn default_config() -> Self {
+        Self {
+            center_width: 28.0,
+            show_inline: false,
+            smooth_bezier: true,
+        }
+    }
+
+    pub fn is_dual_pane(&self) -> bool {
+        !self.show_inline
+    }
+}
+
+pub fn render_header(title: &str) {
+    println!(\"diff header: {title}\");
+}
+";
+
+    let _diff_id = app.open_synthetic_diff_tab_for_test("diff_editor.rs", left_sample, right_sample);
+
+    let mut harness = Harness::with(setup, app);
+    // Prime layout rect then render settled frame.
+    let _ = harness.frame();
+    assert!(!harness.frame().repaint);
+
+    // Ensure Key::Enter constant isn't unused if we expand input assertions later.
+    let _ = Key::Enter;
+
+    harness.assert_snapshot("m5_scm_and_dual_pane_diff");
+}

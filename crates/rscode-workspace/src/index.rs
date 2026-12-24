@@ -218,6 +218,28 @@ impl WorkspaceIndex {
     /// Non-blockingly drains pending filesystem watcher and git status updates.
     /// Returns `true` if the visible tree, fuzzy index, or git badges changed.
     pub fn poll_updates(&mut self) -> bool {
+        self.poll_updates_inner(None)
+    }
+
+    /// Non-blockingly drains pending filesystem watcher and git status updates, appending any
+    /// changed workspace-relative file paths into `changed_paths` (zero allocation when idle).
+    pub fn poll_updates_with_paths(&mut self, changed_paths: &mut Vec<PathBuf>) -> bool {
+        self.poll_updates_inner(Some(changed_paths))
+    }
+
+    /// Replaces cached Explorer git status badges from an external [`GitScmSnapshot`].
+    ///
+    /// Returns `true` if any badge changed and visible tree rows were rebuilt.
+    pub fn set_git_statuses(&mut self, statuses: HashMap<PathBuf, GitFileStatus>) -> bool {
+        if statuses == self.git_statuses {
+            return false;
+        }
+        self.git_statuses = statuses;
+        self.rebuild_visible_rows();
+        true
+    }
+
+    fn poll_updates_inner(&mut self, mut changed_paths: Option<&mut Vec<PathBuf>>) -> bool {
         let Some(rx) = self.event_rx.as_ref() else {
             return false;
         };
@@ -246,6 +268,9 @@ impl WorkspaceIndex {
             for rel in fs_paths {
                 if rel.as_os_str().is_empty() || is_git_internal(&rel) {
                     continue;
+                }
+                if let Some(out) = changed_paths.as_deref_mut() {
+                    out.push(rel.clone());
                 }
                 let abs = self.root.join(&rel);
                 if rel.file_name().is_some_and(|n| n == ".gitignore") {
@@ -915,6 +940,7 @@ fn run_git_status_porcelain(root: &Path) -> HashMap<PathBuf, GitFileStatus> {
         return HashMap::new();
     }
     let Ok(output) = Command::new("git")
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(root)
         .args(["status", "--porcelain=v1", "-z"])

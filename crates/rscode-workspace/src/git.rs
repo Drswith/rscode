@@ -281,6 +281,7 @@ pub fn read_scm_snapshot(root: &Path) -> Result<GitScmSnapshot, GitError> {
     let output = run_git(
         root,
         &[
+            "--no-optional-locks",
             "status",
             "--porcelain=v2",
             "--branch",
