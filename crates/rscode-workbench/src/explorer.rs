@@ -3,13 +3,19 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use cpui::{Color, CursorIcon, Key, Style, Ui};
+use cpui::{Color, CursorIcon, Key, Side, Style, Ui};
 use lsp_types::DiagnosticSeverity;
 use rscode_syntax::LanguageId;
 use rscode_theme::{IconThemeProvider, Rgba8, ThemePackage, VsCodeIconTheme};
-use rscode_workspace::{FlatTreeRow, GitFileStatus};
+use rscode_vsix::MenuLocation;
+use rscode_workspace::{CommandId, FlatTreeRow, GitFileStatus, KeychordMachine, WhenContext};
 
 use crate::editor_groups::ExplorerNode;
+use crate::extensions::ExtensionsState;
+use crate::menus::builders::render_explorer_blank_menu;
+use crate::menus::ext_menus::render_ext_menu_section;
+use crate::menus::{ExplorerBlankAction, menu_item_for_cmd};
+use crate::tooltip::workbench_tooltip_owned;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
     transparent,
@@ -87,6 +93,23 @@ pub enum ExplorerAction {
         /// Workspace-relative path.
         rel_path: PathBuf,
     },
+    /// Open file in a horizontal split group to the side.
+    OpenToSide {
+        /// Workspace-relative path.
+        rel_path: PathBuf,
+    },
+    /// Reveal file or directory location.
+    RevealInFileManager {
+        /// Workspace-relative path.
+        rel_path: PathBuf,
+    },
+    /// Open Integrated Terminal targeting file/directory location.
+    OpenInTerminal {
+        /// Workspace-relative path.
+        rel_path: PathBuf,
+    },
+    /// Invoke an extension command mounted via `contributes.menus` (`explorer/context`).
+    ExtensionCommand(String),
     /// Commit the active inline input.
     SubmitInline,
     /// Cancel the active inline input.
@@ -170,6 +193,9 @@ pub fn render_explorer_tree(
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    extensions: Option<&ExtensionsState>,
 ) -> ExplorerAction {
     let colors = &theme.colors;
     let fg = to_cpui_color(colors.side_bar_fg);
@@ -180,7 +206,10 @@ pub fn render_explorer_tree(
     let warning_fg = to_cpui_color(colors.editor_warning_fg);
     let mut action = ExplorerAction::None;
 
-    ui.scroll().fill().children(|ui| {
+    let (_, blank_resp) = ui
+        .container(Style::column().fill())
+        .children_with_response(|ui| {
+            ui.scroll().fill().children(|ui| {
         ui.column().w_fill().children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
@@ -226,6 +255,9 @@ pub fn render_explorer_tree(
                         icons,
                         icon_bitmaps,
                         font_kinds,
+                        keymap,
+                        when_ctx,
+                        extensions,
                     );
                     if row_act != ExplorerAction::None {
                         action = row_act;
@@ -284,6 +316,9 @@ pub fn render_explorer_tree(
                         icons,
                         icon_bitmaps,
                         font_kinds,
+                        keymap,
+                        when_ctx,
+                        extensions,
                     );
                     if row_act != ExplorerAction::None {
                         action = row_act;
@@ -292,6 +327,23 @@ pub fn render_explorer_tree(
             }
         });
     });
+    });
+
+    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx) {
+        ExplorerBlankAction::None => {}
+        ExplorerBlankAction::NewFile => {
+            action = ExplorerAction::BeginCreateFile { parent_dir: PathBuf::new() };
+        }
+        ExplorerBlankAction::NewFolder => {
+            action = ExplorerAction::BeginCreateFolder { parent_dir: PathBuf::new() };
+        }
+        ExplorerBlankAction::RevealInFileManager => {
+            action = ExplorerAction::RevealInFileManager { rel_path: PathBuf::new() };
+        }
+        ExplorerBlankAction::OpenInTerminal => {
+            action = ExplorerAction::OpenInTerminal { rel_path: PathBuf::new() };
+        }
+    }
 
     action
 }
@@ -354,6 +406,9 @@ fn render_single_row(
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    extensions: Option<&ExtensionsState>,
 ) -> ExplorerAction {
     let is_selected = !is_dir && active_path == Some(rel_path);
     let indent = 10.0 + f32::from(depth) * 14.0;
@@ -425,6 +480,7 @@ fn render_single_row(
     if row_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
+    workbench_tooltip_owned(ui, &row_resp, rel_path.display(), None, Side::Right, keymap, when_ctx);
 
     let mut action = ExplorerAction::None;
     if row_resp.double_clicked() && !is_dir {
@@ -444,24 +500,42 @@ fn render_single_row(
     }
 
     ui.context_menu(&row_resp).children(|ui| {
-        if ui.menu_item("New File...").clicked() {
+        if !is_dir {
+            if ui.menu_item("Open to the Side").clicked() {
+                action = ExplorerAction::OpenToSide {
+                    rel_path: rel_path.to_path_buf(),
+                };
+            }
+            ui.menu_separator();
+        }
+        if menu_item_for_cmd(ui, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true).clicked() {
             action = ExplorerAction::BeginCreateFile {
                 parent_dir: parent_dir_for_row(rel_path, is_dir),
             };
         }
-        if ui.menu_item("New Folder...").clicked() {
+        if menu_item_for_cmd(ui, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true).clicked() {
             action = ExplorerAction::BeginCreateFolder {
                 parent_dir: parent_dir_for_row(rel_path, is_dir),
             };
         }
+        if ui.menu_item("Reveal in File Manager").clicked() {
+            action = ExplorerAction::RevealInFileManager {
+                rel_path: rel_path.to_path_buf(),
+            };
+        }
+        if ui.menu_item("Open in Integrated Terminal").clicked() {
+            action = ExplorerAction::OpenInTerminal {
+                rel_path: rel_path.to_path_buf(),
+            };
+        }
         ui.menu_separator();
-        if ui.menu_item("Rename...").clicked() {
+        if menu_item_for_cmd(ui, "Rename...", Some(CommandId::RENAME_FILE), keymap, when_ctx, true).clicked() {
             action = ExplorerAction::BeginRename {
                 rel_path: rel_path.to_path_buf(),
                 current_name: name.to_owned(),
             };
         }
-        if ui.menu_item("Copy Relative Path").clicked() {
+        if menu_item_for_cmd(ui, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true).clicked() {
             action = ExplorerAction::CopyRelativePath {
                 rel_path: rel_path.to_path_buf(),
             };
@@ -471,6 +545,11 @@ fn render_single_row(
             action = ExplorerAction::MoveToTrash {
                 rel_path: rel_path.to_path_buf(),
             };
+        }
+        if let Some(cmd) =
+            render_ext_menu_section(ui, extensions, MenuLocation::ExplorerContext, when_ctx)
+        {
+            action = ExplorerAction::ExtensionCommand(cmd);
         }
     });
 

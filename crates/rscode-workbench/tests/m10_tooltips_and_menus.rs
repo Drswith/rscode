@@ -1,0 +1,513 @@
+//! Integration tests for DRS-312 (`M10 [V2.1]`):
+//! - Dynamic-keymap warm Hover Tooltips (`tooltip.rs`) with `100 ms` delay & `500 ms` warm handoff
+//! - All 8 `WhenExpr`-driven native context menu zones (`menus/`) + keyboard nav + `Themes` submenu
+//! - Dynamic `.vsix` `contributes.menus` mounting filtered by `WhenExpr`
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use cpui::Key;
+use cpui_test::{Harness, Role, Setup};
+use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
+use rscode_core::{Selection, SelectionSet};
+use rscode_vsix::parse_extension_manifest_jsonc;
+use rscode_workbench::extensions::ExtensionRecord;
+use rscode_workbench::{ActivityView, PanelTab, WorkbenchApp};
+use rscode_workspace::{CommandId, Platform};
+
+fn make_harness(app: WorkbenchApp) -> Harness<WorkbenchApp> {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut app = app;
+    app.set_font_kinds(kinds);
+    let mut h = Harness::with(
+        Setup::new()
+            .size(1280.0, 800.0)
+            .scale(1.0)
+            .fonts(fonts)
+            .motion(false),
+        app,
+    );
+    h.settle();
+    h
+}
+
+fn all_text_labels(h: &Harness<WorkbenchApp>) -> Vec<String> {
+    h.all(Role::Label)
+        .into_iter()
+        .filter_map(|e| e.name().map(ToOwned::to_owned))
+        .collect()
+}
+
+fn has_menu_item(h: &Harness<WorkbenchApp>, name: &str) -> bool {
+    h.find(Role::MenuItem, name).is_some()
+}
+
+fn has_menu_checkbox(h: &Harness<WorkbenchApp>, name: &str) -> bool {
+    h.find(Role::MenuItemCheckBox, name).is_some()
+}
+
+fn seed_demo_ext_menus(app: &mut WorkbenchApp) {
+    let pkg = parse_extension_manifest_jsonc(
+        r#"{
+            "name": "menu-demo",
+            "publisher": "acme",
+            "version": "1.0.0",
+            "contributes": {
+                "commands": [
+                    { "command": "acme.alwaysEditor", "title": "Acme Always", "category": "Acme" },
+                    { "command": "acme.selEditor", "title": "Acme Selection Only" },
+                    { "command": "acme.explorerAction", "title": "Acme Explorer Tool" },
+                    { "command": "acme.tabAction", "title": "Acme Tab Tool" },
+                    { "command": "acme.scmAction", "title": "Acme SCM Tool" }
+                ],
+                "menus": {
+                    "editor/context": [
+                        { "command": "acme.alwaysEditor", "group": "navigation@1" },
+                        { "command": "acme.selEditor", "when": "editorHasSelection", "group": "1_edit@1" }
+                    ],
+                    "explorer/context": [
+                        { "command": "acme.explorerAction", "group": "navigation@1" }
+                    ],
+                    "editor/title/context": [
+                        { "command": "acme.tabAction", "group": "navigation@1" }
+                    ],
+                    "scm/resourceState/context": [
+                        { "command": "acme.scmAction", "group": "navigation@1" }
+                    ]
+                }
+            }
+        }"#,
+        PathBuf::from("/tmp/acme-menu-demo"),
+    )
+    .expect("parse demo package.json");
+    app.extensions.installed.push(ExtensionRecord {
+        pkg,
+        disabled: false,
+        meta_line: "acme.menu-demo · v1.0.0".into(),
+        theme_ids: Vec::new(),
+        icon_theme_ids: Vec::new(),
+    });
+}
+
+#[test]
+fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.side_bar_visible = true;
+    app.panel_visible = true;
+    // Rebind TOGGLE_SIDEBAR to confirm zero hardcoded shortcut badges.
+    app.keymap
+        .apply_keybindings_jsonc(
+            r#"[
+                { "key": "cmd+b", "command": "-workbench.action.toggleSidebarVisibility" },
+                { "key": "cmd+shift+l", "command": "workbench.action.toggleSidebarVisibility" }
+            ]"#,
+            &app.commands,
+        )
+        .expect("apply custom keybinding");
+
+    let mut h = make_harness(app);
+
+    // Title bar right-hand buttons sit around y=16:
+    // Toggle Side Bar (~x=1206), Split Editor Right (~x=1236), Toggle Panel (~x=1262)
+    let toggle_sb_pos = (1202.0, 16.0);
+    let split_pos = (1232.0, 16.0);
+    h.move_to(toggle_sb_pos);
+    // Before 100ms delay, tooltip should NOT yet be open.
+    h.advance(Duration::from_millis(40));
+    assert!(
+        h.all(Role::Tooltip).is_empty(),
+        "tooltip should wait for cpui default 100ms delay"
+    );
+
+    // After crossing 100ms, tooltip MUST appear with dynamic rebound shortcut badge!
+    h.advance(Duration::from_millis(90));
+    let labels = all_text_labels(&h);
+    assert!(
+        labels.iter().any(|l| l.contains("Toggle Side Bar")),
+        "expected Toggle Side Bar tooltip, got: {labels:?}"
+    );
+    let expected_badge = if Platform::host() == Platform::MacOs {
+        "⇧⌘L"
+    } else {
+        "Shift+Cmd+L"
+    };
+    assert!(
+        labels.iter().any(|l| l.contains(expected_badge)),
+        "expected rebound shortcut badge {expected_badge} in tooltip, got: {labels:?}"
+    );
+
+    // Warm 500ms handoff: moving immediately to neighbor button shows its tooltip WITHOUT waiting 100ms!
+    h.move_to(split_pos);
+    h.frame();
+    let warm_labels = all_text_labels(&h);
+    assert!(
+        warm_labels.iter().any(|l| l.contains("Split Editor Right")),
+        "expected immediate warm handoff to Split Editor Right tooltip, got: {warm_labels:?}"
+    );
+
+    // Activity Bar Explorer icon tooltip (left rail x=24, y=60).
+    h.move_to((24.0, 60.0));
+    h.advance(Duration::from_millis(120));
+    let ab_labels = all_text_labels(&h);
+    assert!(
+        ab_labels.iter().any(|l| l.contains("Explorer")),
+        "expected Activity Bar Explorer tooltip, got: {ab_labels:?}"
+    );
+
+    // Status Bar cursor tooltip (near bottom-right y=789).
+    if let Some(ln_el) = h.all(Role::Label).into_iter().find(|e| {
+        e.name().is_some_and(|n| n.starts_with("Ln "))
+    }) {
+        h.move_to(ln_el.center());
+        h.advance(Duration::from_millis(120));
+        let sb_labels = all_text_labels(&h);
+        assert!(
+            sb_labels.iter().any(|l| l.contains("Go to Line/Column")),
+            "expected Status Bar Go to Line/Column tooltip, got: {sb_labels:?}"
+        );
+    }
+
+    // Tab full relative path tooltip.
+    let active_rel = h
+        .app
+        .editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .map(|t| t.rel_path.to_string_lossy().into_owned())
+        .expect("seeded active tab");
+    let tab_title = h
+        .app
+        .editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .map(|t| t.title.clone())
+        .expect("tab title");
+    if let Some(tab_el) = h.all(Role::Label).into_iter().find(|e| {
+        e.name() == Some(tab_title.as_str()) && e.rect().y > 32.0 && e.rect().y < 70.0
+    }) {
+        h.move_to(tab_el.center());
+        h.advance(Duration::from_millis(120));
+        let tab_labels = all_text_labels(&h);
+        assert!(
+            tab_labels.iter().any(|l| l.contains(&active_rel)),
+            "expected full relative path {active_rel} in tab tooltip, got: {tab_labels:?}"
+        );
+    }
+}
+
+#[test]
+fn all_eight_context_menu_zones_and_ext_menus_work() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.side_bar_visible = true;
+    app.panel_visible = true;
+    app.execute_command(CommandId::TOGGLE_TERMINAL);
+    app.panel_visible = true;
+    app.panel_tab = PanelTab::Problems;
+    seed_demo_ext_menus(&mut app);
+
+    // Seed one diagnostic row for Zone 5 (Problems).
+    let diag_file = PathBuf::from("src/main.rs");
+    app.diagnostics_mut_for_test().set_diagnostics(
+        diag_file,
+        None,
+        vec![Diagnostic {
+            range: Range::new(Position::new(0, 0), Position::new(0, 5)),
+            severity: Some(DiagnosticSeverity::ERROR),
+            message: "expected semicolon".into(),
+            ..Default::default()
+        }],
+    );
+
+    let mut h = make_harness(app);
+
+    // --- Zone 1: Editor code canvas (no selection -> Cut/Copy disabled, acme.selEditor hidden) ---
+    h.secondary_click_at((650.0, 260.0));
+    assert!(has_menu_item(&h, "Go to Definition"), "Zone 1 missing Go to Definition");
+    assert!(has_menu_item(&h, "Find All References"), "Zone 1 missing Find All References");
+    assert!(has_menu_item(&h, "Rename Symbol"), "Zone 1 missing Rename Symbol");
+    assert!(has_menu_item(&h, "Quick Fix..."), "Zone 1 missing Quick Fix...");
+    assert!(has_menu_item(&h, "Format Document"), "Zone 1 missing Format Document");
+    assert!(has_menu_item(&h, "Paste"), "Zone 1 missing Paste");
+    assert!(has_menu_item(&h, "Command Palette..."), "Zone 1 missing Command Palette...");
+    assert!(has_menu_item(&h, "Acme: Acme Always"), "Zone 1 missing mounted ext menu item");
+    assert!(
+        !has_menu_item(&h, "Acme Selection Only"),
+        "Zone 1 should hide editorHasSelection ext menu item when no selection"
+    );
+    // Keyboard navigation: Escape closes context menu.
+    h.key(Key::Down);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!has_menu_item(&h, "Go to Definition"), "Escape should close Zone 1 menu");
+
+    // Now create a non-empty selection in active editor buffer -> acme.selEditor MUST appear!
+    if let Some(buf) = h.app.active_buffer_entry_mut() {
+        buf.buffer
+            .set_selections(SelectionSet::single(Selection::range(0, 4)));
+    }
+    h.frame();
+    h.secondary_click_at((650.0, 260.0));
+    assert!(
+        has_menu_item(&h, "Acme Selection Only"),
+        "Zone 1 should mount editorHasSelection ext menu item when text is selected"
+    );
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 2: Editor Tab context menu ---
+    let tab_title = h
+        .app
+        .editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .map(|t| t.title.clone())
+        .expect("active tab");
+    let tab_pos = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(tab_title.as_str()) && e.rect().y > 32.0 && e.rect().y < 70.0)
+        .expect("tab label")
+        .center();
+    h.secondary_click_at(tab_pos);
+    for expected in [
+        "Close",
+        "Close Others",
+        "Close to the Right",
+        "Close Saved",
+        "Keep Open",
+        "Split Right",
+        "Split Down",
+        "Copy Path",
+        "Copy Relative Path",
+        "Acme Tab Tool",
+    ] {
+        assert!(has_menu_item(&h, expected), "Zone 2 missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 3: Explorer row & blank area ---
+    h.app.activity_view = ActivityView::Explorer;
+    h.settle();
+    let row_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.rect().x > 48.0 && e.rect().x < 250.0 && e.rect().y > 70.0 && e.rect().y < 140.0)
+        .expect("explorer row");
+    h.secondary_click_at(row_el.center());
+    for expected in [
+        "New File...",
+        "New Folder...",
+        "Reveal in File Manager",
+        "Open in Integrated Terminal",
+        "Rename...",
+        "Copy Relative Path",
+        "Move to Trash",
+        "Acme Explorer Tool",
+    ] {
+        assert!(has_menu_item(&h, expected), "Zone 3a missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // Explorer blank area (lower inside sidebar).
+    h.secondary_click_at((140.0, 620.0));
+    assert!(has_menu_item(&h, "New File..."), "Zone 3b missing New File...");
+    assert!(has_menu_item(&h, "New Folder..."), "Zone 3b missing New Folder...");
+    assert!(has_menu_item(&h, "Open in Integrated Terminal"), "Zone 3b missing Open in Terminal");
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 5: Problems diagnostic row ---
+    let prob_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name().is_some_and(|n| n.contains("expected semicolon")))
+        .expect("problem diagnostic row");
+    h.secondary_click_at(prob_el.center());
+    for expected in ["Copy", "Copy Message", "Quick Fix..."] {
+        assert!(has_menu_item(&h, expected), "Zone 5 missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 6: Integrated Terminal canvas ---
+    h.app.execute_command(CommandId::TOGGLE_TERMINAL);
+    h.app.panel_visible = true;
+    h.app.panel_tab = PanelTab::Terminal;
+    h.settle();
+    h.secondary_click_at((650.0, 700.0));
+    for expected in ["Paste", "Select All", "Clear", "Split Terminal", "Kill Terminal"] {
+        assert!(has_menu_item(&h, expected), "Zone 6 missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 7: Chrome visibility toggles (.checked checkboxes) ---
+    h.secondary_click_at((24.0, 420.0));
+    assert!(has_menu_checkbox(&h, "Primary Side Bar"), "Zone 7 missing Primary Side Bar");
+    assert!(has_menu_checkbox(&h, "Panel"), "Zone 7 missing Panel");
+    assert!(has_menu_checkbox(&h, "Status Bar"), "Zone 7 missing Status Bar");
+    let sb_center = h.find(Role::MenuItemCheckBox, "Status Bar").unwrap().center();
+    h.click_at(sb_center);
+    h.settle();
+    assert!(!h.app.status_bar_visible, "Zone 7 clicking Status Bar should toggle visibility");
+    h.key(Key::Escape);
+    h.settle();
+
+    // --- Zone 8: Activity Bar Manage Gear menu + Themes submenu ---
+    h.secondary_click_at((24.0, 760.0));
+    for expected in [
+        "Command Palette...",
+        "Settings",
+        "Keyboard Shortcuts",
+        "Extensions",
+        "Themes",
+    ] {
+        assert!(has_menu_item(&h, expected), "Zone 8 missing {expected}");
+    }
+    let themes_pos = h.find(Role::MenuItem, "Themes").unwrap().center();
+    h.click_at(themes_pos);
+    h.settle();
+    assert!(has_menu_item(&h, "Color Theme"), "Zone 8 Themes submenu missing Color Theme");
+    assert!(has_menu_item(&h, "File Icon Theme"), "Zone 8 Themes submenu missing File Icon Theme");
+    h.key(Key::Escape);
+    h.settle();
+}
+
+#[test]
+fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
+    use cpui::{App, Color, Style, Ui};
+    use rscode_workbench::ext_ui::{ExtensionStatusBarItem, ExtensionUiState};
+    use rscode_workbench::extensions::ExtensionsState;
+    use rscode_workbench::menus::builders::{render_diff_context_menu, render_scm_row_menu};
+    use rscode_workbench::menus::ScmRowContextAction;
+    use rscode_workspace::{KeychordMachine, WhenContext};
+
+    struct MiniMenuApp {
+        ext_ui: ExtensionUiState,
+        extensions: ExtensionsState,
+        keymap: KeychordMachine,
+        last_scm: ScmRowContextAction,
+    }
+
+    impl App for MiniMenuApp {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let ctx = WhenContext::EDITOR_FOCUS;
+            ui.column().fill().gap(8).p(12).children(|ui| {
+                let (_, scm_r) = ui
+                    .container(Style::row().w(200).h(24))
+                    .children_with_response(|ui| {
+                        ui.text("modified.rs");
+                    });
+                let act = render_scm_row_menu(
+                    ui,
+                    &scm_r,
+                    false,
+                    &self.keymap,
+                    ctx,
+                    Some(&self.extensions),
+                );
+                if act != ScmRowContextAction::None {
+                    self.last_scm = act;
+                }
+
+                let (_, diff_r) = ui
+                    .container(Style::row().w(200).h(40))
+                    .children_with_response(|ui| {
+                        ui.text("diff canvas");
+                    });
+                let _ = render_diff_context_menu(
+                    ui,
+                    &diff_r,
+                    std::path::Path::new("modified.rs"),
+                    &self.keymap,
+                    ctx,
+                    Some(&self.extensions),
+                );
+
+                let _ = rscode_workbench::ext_ui::render::render_extension_status_bar_items(
+                    &self.ext_ui,
+                    ui,
+                    Color::hex(0xFFFFFF),
+                    Color::hex(0x333333),
+                    &self.keymap,
+                    ctx,
+                );
+            });
+        }
+    }
+
+    let mut ext_ui = ExtensionUiState::default();
+    ext_ui.status_bar_items.push(ExtensionStatusBarItem {
+        plugin_id: "acme.demo".into(),
+        item_id: "lint".into(),
+        text: "Lint: OK".into(),
+        tooltip: Some("Acme Linter Healthy".into()),
+        command: None,
+    });
+    let mut extensions = ExtensionsState::new();
+    let pkg = parse_extension_manifest_jsonc(
+        r#"{
+            "name": "scm-demo",
+            "publisher": "acme",
+            "version": "1.0.0",
+            "contributes": {
+                "commands": [{ "command": "acme.scmRun", "title": "Acme SCM Run" }],
+                "menus": {
+                    "scm/resourceState/context": [{ "command": "acme.scmRun", "group": "navigation@1" }]
+                }
+            }
+        }"#,
+        PathBuf::from("/tmp/acme-scm"),
+    )
+    .unwrap();
+    extensions.installed.push(ExtensionRecord {
+        pkg,
+        disabled: false,
+        meta_line: "acme.scm-demo · v1.0.0".into(),
+        theme_ids: Vec::new(),
+        icon_theme_ids: Vec::new(),
+    });
+
+    let mut h = Harness::with(
+        Setup::new().size(480.0, 320.0).scale(1.0).fonts(cpui_test::fonts()).motion(false),
+        MiniMenuApp {
+            ext_ui,
+            extensions,
+            keymap: KeychordMachine::vscode_defaults(Platform::host()),
+            last_scm: ScmRowContextAction::None,
+        },
+    );
+    h.settle();
+
+    // Zone 4a: SCM row context menu + mounted ext item
+    let scm_pos = h.find(Role::Label, "modified.rs").unwrap().center();
+    h.secondary_click_at(scm_pos);
+    for expected in ["Open Changes", "Open File", "Stage Changes", "Discard Changes...", "Acme SCM Run"] {
+        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4a missing {expected}");
+    }
+    let stage_pos = h.find(Role::MenuItem, "Stage Changes").unwrap().center();
+    h.click_at(stage_pos);
+    h.settle();
+    assert_eq!(h.app.last_scm, ScmRowContextAction::Stage);
+
+    // Zone 4b: Diff canvas context menu
+    let diff_pos = h.find(Role::Label, "diff canvas").unwrap().center();
+    h.secondary_click_at(diff_pos);
+    for expected in ["Open File", "Previous Change", "Next Change", "Toggle Inline View", "Command Palette..."] {
+        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4b missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // Extension Status Bar tooltip
+    let ext_sb_pos = h.find(Role::Label, "Lint: OK").unwrap().center();
+    h.move_to(ext_sb_pos);
+    h.advance(Duration::from_millis(120));
+    assert!(
+        h.all(Role::Label).into_iter().any(|e| e.name() == Some("Acme Linter Healthy")),
+        "expected ExtensionStatusBarItem.tooltip to appear on hover"
+    );
+}

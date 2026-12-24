@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use cpui::{CursorIcon, Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity};
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{KeychordMachine, WhenContext};
 
+use crate::menus::ProblemContextAction;
+use crate::menus::builders::render_problem_context_menu;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 /// Cached workspace-wide counts by diagnostic severity (zero per-frame allocations).
@@ -317,14 +320,17 @@ pub fn severity_style(
     }
 }
 
-/// Renders the pure-CPU `PROBLEMS` bottom panel list.
+/// Renders the pure-CPU `PROBLEMS` bottom panel list with context menu support.
+#[allow(clippy::too_many_arguments)]
 pub fn render_problems_panel(
     ui: &mut Ui<'_>,
     store: &DiagnosticsStore,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
-) -> Option<ProblemJumpTarget> {
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) -> (Option<ProblemJumpTarget>, Option<(usize, ProblemContextAction)>) {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
@@ -336,10 +342,11 @@ pub fn render_problems_panel(
                     .text_sm()
                     .text_color(muted);
             });
-        return None;
+        return (None, None);
     }
 
     let mut jump = None;
+    let mut ctx_action = None;
     ui.scroll().fill().children(|ui| {
         ui.column().w_fill().py(4).children(|ui| {
             for (idx, row) in store.rows().iter().enumerate() {
@@ -394,11 +401,15 @@ pub fn render_problems_panel(
                         col_utf16: row.col_utf16,
                     });
                 }
+                let menu_act = render_problem_context_menu(ui, &resp, keymap, when_ctx);
+                if menu_act != ProblemContextAction::None {
+                    ctx_action = Some((idx, menu_act));
+                }
             }
         });
     });
 
-    jump
+    (jump, ctx_action)
 }
 
 #[cfg(test)]

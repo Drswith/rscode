@@ -7,16 +7,20 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cpui::{Bitmap, CursorIcon, Rect, Sizing, Style, Ui};
+use cpui::{Bitmap, CursorIcon, Rect, Side, Sizing, Style, Ui};
 use rscode_core::BufferId;
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
-use rscode_workspace::CommandId;
+use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
 use crate::diff_editor::{self, DiffHeaderAction, DiffTabState};
 use crate::editor_groups::{EditorGroup, EditorGroupNode, SplitAxis, TabKind};
+use crate::extensions::ExtensionsState;
 use crate::group_modal::render_group_more_menu;
 pub use crate::group_modal::{DirtyGroupCloseAction, PendingGroupClose};
+use crate::menus::TabContextAction;
+use crate::menus::builders::render_tab_context_menu;
 use crate::preview::PreviewState;
+use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
 use crate::{
     BufferEntry, ConflictBannerAction, DIFF_CANVAS_TAG_BASE, TabViewState, WorkbenchFontKinds,
     file_icon_for_path, hash_editor_revision, render_codicon, render_resolved_icon, to_cpui_color,
@@ -33,6 +37,7 @@ pub(crate) struct GroupEvents {
     pub(crate) close_group: Option<u64>,
     pub(crate) toggle_more_menu: Option<u64>,
     pub(crate) more_menu_command: Option<(u64, CommandId)>,
+    pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
 }
 
 impl GroupEvents {
@@ -46,6 +51,7 @@ impl GroupEvents {
             close_group: None,
             toggle_more_menu: None,
             more_menu_command: None,
+            tab_context_action: None,
         }
     }
 }
@@ -76,6 +82,9 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) blink_visible: bool,
     pub(crate) group_more_menu_open: Option<u64>,
     pub(crate) win_size: (f32, f32),
+    pub(crate) keymap: &'a KeychordMachine,
+    pub(crate) when_ctx: WhenContext,
+    pub(crate) extensions: Option<&'a ExtensionsState>,
 }
 
 /// Recursively renders the binary split tree of editor groups using pure-CPU `cpui` widgets.
@@ -244,11 +253,42 @@ fn render_leaf_group(
                                                         if close_r.clicked() {
                                                             events.close_tab = Some((group.id, idx));
                                                         }
+                                                        workbench_tooltip(
+                                                            ui,
+                                                            &close_r,
+                                                            "Close",
+                                                            Some(CommandId::CLOSE_ACTIVE_EDITOR),
+                                                            Side::Bottom,
+                                                            ctx.keymap,
+                                                            ctx.when_ctx,
+                                                        );
                                                     });
                                             })
                                         });
                                         if tab_resp.hovered() {
                                             ui.set_cursor(CursorIcon::Pointer);
+                                        }
+                                        workbench_tooltip_owned(
+                                            ui,
+                                            &tab_resp,
+                                            tab.rel_path.display(),
+                                            None,
+                                            Side::Bottom,
+                                            ctx.keymap,
+                                            ctx.when_ctx,
+                                        );
+                                        let tab_ctx_act = render_tab_context_menu(
+                                            ui,
+                                            &tab_resp,
+                                            tab.is_preview,
+                                            ctx.leaf_count,
+                                            ctx.keymap,
+                                            ctx.when_ctx,
+                                            ctx.extensions,
+                                        );
+                                        if tab_ctx_act != TabContextAction::None {
+                                            events.tab_context_action =
+                                                Some((group.id, idx, tab_ctx_act));
                                         }
                                         if tab_resp.double_clicked() {
                                             events.pin_tab = Some((group.id, idx));
@@ -271,6 +311,15 @@ fn render_leaf_group(
                                 if split_r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
+                                workbench_tooltip(
+                                    ui,
+                                    &split_r,
+                                    "Split Editor Right",
+                                    Some(CommandId::SPLIT_EDITOR),
+                                    Side::Bottom,
+                                    ctx.keymap,
+                                    ctx.when_ctx,
+                                );
                                 if split_r.clicked() {
                                     events.split_group = Some(group.id);
                                 }
@@ -288,6 +337,15 @@ fn render_leaf_group(
                                     if close_g_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
+                                    workbench_tooltip(
+                                        ui,
+                                        &close_g_r,
+                                        "Close Group",
+                                        Some(CommandId::CLOSE_EDITOR_GROUP),
+                                        Side::Bottom,
+                                        ctx.keymap,
+                                        ctx.when_ctx,
+                                    );
                                     if close_g_r.clicked() {
                                         events.close_group = Some(group.id);
                                     }
@@ -305,6 +363,15 @@ fn render_leaf_group(
                                     if more_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
+                                    workbench_tooltip(
+                                        ui,
+                                        &more_r,
+                                        "More Actions...",
+                                        None,
+                                        Side::Bottom,
+                                        ctx.keymap,
+                                        ctx.when_ctx,
+                                    );
                                     if more_r.clicked() {
                                         events.toggle_more_menu = Some(group.id);
                                     }

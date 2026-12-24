@@ -17,6 +17,7 @@ pub mod find_widget;
 pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
+pub mod menus;
 pub mod preview;
 pub mod problems_panel;
 pub mod quick_input;
@@ -27,6 +28,7 @@ pub mod search_view;
 pub mod session;
 pub mod settings;
 pub mod terminal_panel;
+pub mod tooltip;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -40,7 +42,7 @@ use std::sync::{Arc, Mutex};
 
 use cpui::{
     App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker, Window,
+    KeyCode, Mods, Options, Rect, Shortcut, Side, Sizing, Style, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
@@ -610,6 +612,8 @@ pub struct WorkbenchApp {
     pub side_bar_width: f32,
     /// Bottom Panel visibility (`Cmd/Ctrl+J` / `` Ctrl+` ``).
     pub panel_visible: bool,
+    /// Status Bar visibility (toggled via Zone 7 context menu).
+    pub status_bar_visible: bool,
     /// Bottom Panel height in logical pixels (clamped `100..=480`).
     pub panel_height: f32,
     /// Active tab inside the Bottom Panel.
@@ -1155,6 +1159,7 @@ impl WorkbenchApp {
             side_bar_visible,
             side_bar_width,
             panel_visible,
+            status_bar_visible: true,
             panel_height,
             panel_tab,
             zen_mode,
@@ -2451,6 +2456,12 @@ impl WorkbenchApp {
             ScmAction::OpenDiff { rel_path, staged } => {
                 let _ = self.open_diff_tab(&rel_path, staged, true);
             }
+            ScmAction::OpenFile(rel_path) => {
+                let _ = self.open_file(&rel_path, false);
+            }
+            ScmAction::ExtensionCommand(cmd) => {
+                self.invoke_extension_command(&cmd);
+            }
         }
     }
 
@@ -3168,6 +3179,12 @@ impl WorkbenchApp {
         }
         if self.debug.is_session_active() {
             ctx |= WhenContext::DEBUG_IN_PROGRESS;
+        }
+        if self
+            .active_buffer_entry()
+            .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
+        {
+            ctx |= WhenContext::EDITOR_HAS_SELECTION;
         }
         ctx
     }
@@ -3973,6 +3990,18 @@ impl WorkbenchApp {
                     self.explorer_nodes.retain(|n| n.rel_path != rel_path);
                     self.close_tabs_for_path(&rel_path);
                 }
+            }
+            ExplorerAction::OpenToSide { rel_path } => {
+                self.open_file_to_side(&rel_path);
+            }
+            ExplorerAction::RevealInFileManager { rel_path } => {
+                self.reveal_rel_path_in_status(&rel_path);
+            }
+            ExplorerAction::OpenInTerminal { rel_path } => {
+                self.open_terminal_at_rel_path(&rel_path);
+            }
+            ExplorerAction::ExtensionCommand(cmd) => {
+                self.invoke_extension_command(&cmd);
             }
             ExplorerAction::CancelInline => {
                 self.explorer_inline = None;
@@ -5767,162 +5796,6 @@ impl WorkbenchApp {
         (preedit, preedit_cursor)
     }
 
-    fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.activity_bar_bg);
-        let active_fg = to_cpui_color(self.colors.activity_bar_fg);
-        let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
-        let active_border = to_cpui_color(self.colors.activity_bar_active_border);
-        let border = to_cpui_color(self.colors.side_bar_border);
-
-        ui.container(Style::row().w(48).h_fill().bg(bg))
-            .children(|ui| {
-                ui.container(
-                    Style::column()
-                        .w(47)
-                        .h_fill()
-                        .py(4)
-                        .justify_between()
-                        .items_center(),
-                )
-                .children(|ui| {
-                    ui.column().w_fill().gap(2).items_center().children(|ui| {
-                        for (view, codicon_name, fallback, tip) in [
-                            (ActivityView::Explorer, "files", "E", "Explorer"),
-                            (ActivityView::Search, "search", "S", "Search"),
-                            (ActivityView::SourceControl, "source-control", "G", "Source Control"),
-                            (ActivityView::Debug, "debug-alt", "D", "Run and Debug"),
-                            (ActivityView::Extensions, "extensions", "X", "Extensions"),
-                        ] {
-                            let is_active = self.side_bar_visible && self.activity_view == view;
-                            let (_, resp) = ui
-                                .container(Style::row().w(47).h(48).items_center())
-                                .children_with_response(|ui| {
-                                    ui.container(Style::row().w(2).h(48).bg(if is_active {
-                                        active_border
-                                    } else {
-                                        transparent()
-                                    }))
-                                    .children(|_| {});
-                                    ui.container(Style::row().w(45).h(48).center()).children(
-                                        |ui| {
-                                            let icons = if self.is_dark_theme {
-                                                &self.icon_theme_dark
-                                            } else {
-                                                &self.icon_theme_light
-                                            };
-                                            let icon_color = if is_active {
-                                                active_fg
-                                            } else {
-                                                inactive_fg
-                                            };
-                                            if view == ActivityView::SourceControl
-                                                && let Some(badge) =
-                                                    self.scm_view.uncommitted_badge_str()
-                                            {
-                                                ui.stack().size(32, 32).children(|ui| {
-                                                    ui.container(Style::row().size(32, 32).center())
-                                                        .children(|ui| {
-                                                            render_codicon(
-                                                                ui,
-                                                                icons,
-                                                                self.font_kinds,
-                                                                codicon_name,
-                                                                fallback,
-                                                                24.0,
-                                                                icon_color,
-                                                            );
-                                                        });
-                                                    ui.container(
-                                                        Style::row()
-                                                            .size(32, 32)
-                                                            .items_end()
-                                                            .justify_end(),
-                                                    )
-                                                    .children(|ui| {
-                                                        ui.container(
-                                                            Style::row()
-                                                                .min_w(15)
-                                                                .h(15)
-                                                                .px(3)
-                                                                .rounded(8)
-                                                                .bg(active_border)
-                                                                .center(),
-                                                        )
-                                                        .children(|ui| {
-                                                            ui.text(badge)
-                                                                .text_size(9)
-                                                                .font_semibold()
-                                                                .text_color(Color::hex(0xFFFFFF));
-                                                        });
-                                                    });
-                                                });
-                                            } else {
-                                                render_codicon(
-                                                    ui,
-                                                    icons,
-                                                    self.font_kinds,
-                                                    codicon_name,
-                                                    fallback,
-                                                    24.0,
-                                                    icon_color,
-                                                );
-                                            }
-                                            let _ = tip;
-                                        },
-                                    );
-                                });
-                            if resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if resp.clicked() {
-                                if self.activity_view == view {
-                                    self.side_bar_visible = !self.side_bar_visible;
-                                } else {
-                                    self.activity_view = view;
-                                    self.side_bar_visible = true;
-                                }
-                                if self.side_bar_visible && self.activity_view == ActivityView::Search {
-                                    self.search_view.focus_query_pending = true;
-                                    self.terminal_focused = false;
-                                } else if self.side_bar_visible && self.activity_view == ActivityView::Extensions {
-                                    self.focus_extensions_view();
-                                } else if self.side_bar_visible && self.activity_view == ActivityView::Debug && !self.debug.configs_loaded() {
-                                    self.load_debug_launch_configs();
-                                }
-                            }
-                        }
-                    });
-
-                    let (_, gear_resp) = ui
-                        .container(Style::row().w(47).h(44).center())
-                        .children_with_response(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "settings-gear",
-                                "⚙",
-                                22.0,
-                                inactive_fg,
-                            );
-                        });
-                    if gear_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if gear_resp.clicked() {
-                        self.execute_command(CommandId::SELECT_THEME);
-                    }
-                });
-
-                ui.container(Style::row().w(1).h_fill().bg(border))
-                    .children(|_| {});
-            });
-    }
-
     fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response) {
         let rect = resp.rect();
         if self.terminals.is_empty() {
@@ -6141,6 +6014,7 @@ impl WorkbenchApp {
             .active_group()
             .and_then(EditorGroup::active_tab_ref)
             .map(|t| t.rel_path.as_path());
+        let when_ctx = self.when_context();
 
         let header = match self.activity_view {
             ActivityView::Explorer => "EXPLORER",
@@ -6190,6 +6064,9 @@ impl WorkbenchApp {
                                 icons,
                                 &self.icon_bitmaps,
                                 self.font_kinds,
+                                &self.keymap,
+                                when_ctx,
+                                Some(&self.extensions),
                             );
                         }
                         ActivityView::Search => {
@@ -6218,6 +6095,9 @@ impl WorkbenchApp {
                                 icons,
                                 &self.icon_bitmaps,
                                 self.font_kinds,
+                                &self.keymap,
+                                when_ctx,
+                                Some(&self.extensions),
                             );
                         }
                         ActivityView::Debug => {
@@ -6330,20 +6210,24 @@ impl WorkbenchApp {
         let mut term_action = TerminalPanelAction::None;
         let mut term_canvas_resp: Option<cpui::Response> = None;
         let mut problem_jump: Option<ProblemJumpTarget> = None;
+        let mut problem_ctx_action: Option<(usize, menus::ProblemContextAction)> = None;
         let mut debug_console_action = DebugConsoleAction::None;
+        let mut chrome_action = menus::ChromeContextAction::None;
+        let when_ctx = self.when_context();
 
         ui.container(Style::column().fill().bg(bg)).children(|ui| {
             ui.container(Style::row().w_fill().h(1).bg(border))
                 .children(|_| {});
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .h(34)
-                    .px(12)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
+            let (_, panel_hdr_resp) = ui
+                .container(
+                    Style::row()
+                        .w_fill()
+                        .h(34)
+                        .px(12)
+                        .items_center()
+                        .justify_between(),
+                )
+                .children_with_response(|ui| {
                 ui.row().h_fill().gap(18).items_center().children(|ui| {
                     for (tab, label) in [
                         (PanelTab::Problems, "PROBLEMS"),
@@ -6367,6 +6251,13 @@ impl WorkbenchApp {
                                 }))
                                 .children(|_| {});
                             });
+                        let (tip, cmd) = match tab {
+                            PanelTab::Problems => ("Problems", Some(CommandId::VIEW_PROBLEMS)),
+                            PanelTab::Output => ("Output", None),
+                            PanelTab::DebugConsole => ("Debug Console", None),
+                            PanelTab::Terminal => ("Terminal", Some(CommandId::TOGGLE_TERMINAL)),
+                        };
+                        tooltip::workbench_tooltip(ui, &resp, tip, cmd, Side::Top, &self.keymap, when_ctx);
                         if resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
@@ -6399,6 +6290,7 @@ impl WorkbenchApp {
                             inactive_fg,
                         );
                     });
+                tooltip::workbench_tooltip(ui, &close_resp, "Close Panel", Some(CommandId::TOGGLE_PANEL), Side::Top, &self.keymap, when_ctx);
                 if close_resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -6407,6 +6299,14 @@ impl WorkbenchApp {
                     self.terminal_focused = false;
                 }
             });
+            chrome_action = menus::builders::render_chrome_visibility_menu(
+                ui,
+                &panel_hdr_resp,
+                self.side_bar_visible,
+                self.panel_visible,
+                self.status_bar_visible,
+                self.panel_tab,
+            );
 
             match self.panel_tab {
                 PanelTab::Terminal => {
@@ -6422,6 +6322,8 @@ impl WorkbenchApp {
                         &self.active_theme,
                         icons,
                         self.font_kinds,
+                        &self.keymap,
+                        when_ctx,
                     );
                     if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
                         let sel_norm = self
@@ -6463,13 +6365,17 @@ impl WorkbenchApp {
                     } else {
                         &self.icon_theme_light
                     };
-                    problem_jump = problems_panel::render_problems_panel(
+                    let (pj, pca) = problems_panel::render_problems_panel(
                         ui,
                         &self.diagnostics,
                         &self.active_theme,
                         icons,
                         self.font_kinds,
+                        &self.keymap,
+                        when_ctx,
                     );
+                    problem_jump = pj;
+                    problem_ctx_action = pca;
                 }
                 PanelTab::Output => {
                     refactor::render_output_panel(
@@ -6509,6 +6415,27 @@ impl WorkbenchApp {
         if let Some(target) = problem_jump {
             self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
         }
+        if let Some((idx, act)) = problem_ctx_action
+            && let Some(row) = self.diagnostics.rows().get(idx).cloned()
+        {
+            match act {
+                menus::ProblemContextAction::None => {}
+                menus::ProblemContextAction::Copy => {
+                    let text = format!("{} [{}:{}]: {}", row.display_path, row.line_1, row.col_1, row.message);
+                    ui.copy_text(&text);
+                    self.clipboard_mirror = Some(text);
+                }
+                menus::ProblemContextAction::CopyMessage => {
+                    ui.copy_text(&row.message);
+                    self.clipboard_mirror = Some(row.message);
+                }
+                menus::ProblemContextAction::QuickFix => {
+                    self.jump_to_location(&row.open_path, row.line_0, row.col_utf16, true);
+                    self.execute_command(CommandId::QUICK_FIX);
+                }
+            }
+        }
+        self.apply_chrome_context_action(chrome_action);
 
         match term_action {
             TerminalPanelAction::None => {}
@@ -6527,6 +6454,15 @@ impl WorkbenchApp {
 
         if let Some(resp) = term_canvas_resp {
             self.handle_terminal_input(ui, &resp);
+            let has_term_sel = self.terminal_selection.is_some_and(|s| s.is_non_empty());
+            let term_ctx_act = menus::builders::render_terminal_context_menu(
+                ui,
+                &resp,
+                has_term_sel,
+                &self.keymap,
+                when_ctx,
+            );
+            self.apply_terminal_context_action(ui, term_ctx_act);
             if !self.terminals.is_empty() {
                 let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
                 let sel_norm = self
@@ -6624,6 +6560,9 @@ impl WorkbenchApp {
             blink_visible: self.cursor_blink.editor_cursor_visible(),
             group_more_menu_open: self.group_more_menu_open,
             win_size: ui.window_size(),
+            keymap: &self.keymap,
+            when_ctx: self.when_context(),
+            extensions: Some(&self.extensions),
         };
 
         if self.panel_visible && !self.zen_mode {
@@ -6736,6 +6675,9 @@ impl WorkbenchApp {
             self.editor_groups.focus_group(group_id);
             self.execute_command(cmd);
         }
+        if let Some((group_id, tab_idx, act)) = events.tab_context_action {
+            self.apply_tab_context_action(ui, group_id, tab_idx, act);
+        }
 
         // Restoring focus if panel visibility changed moved the editor canvas widget ID.
         if self.panel_visible != self.prev_panel_visible {
@@ -6774,8 +6716,20 @@ impl WorkbenchApp {
             group_area_h,
         );
 
+        let mut pending_editor_ctx: Option<(u64, menus::EditorContextAction)> = None;
+        let menu_when_ctx = self.when_context();
         for (group_id, tab_id, resp) in canvas_responses.drain(..) {
             let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
+            let ctx_act = menus::builders::render_editor_context_menu(
+                ui,
+                &resp,
+                &self.keymap,
+                menu_when_ctx,
+                Some(&self.extensions),
+            );
+            if ctx_act != menus::EditorContextAction::None {
+                pending_editor_ctx = Some((group_id, ctx_act));
+            }
             let rect = resp.rect();
             if group_id == self.editor_groups.active_group_id {
                 active_anchor_rect = rect;
@@ -6818,6 +6772,9 @@ impl WorkbenchApp {
             }
         }
         self.canvas_responses = canvas_responses;
+        if let Some((gid, act)) = pending_editor_ctx {
+            self.apply_editor_context_action(ui, gid, act);
+        }
 
         // Apply Diff header toolbar actions and external disk conflict banner actions.
         for (diff_id, act) in diff_header_actions.drain(..) {
@@ -6854,7 +6811,21 @@ impl WorkbenchApp {
 
         // Process Diff editor input and populate `diff_paint_snapshots`.
         self.diff_focused = false;
+        let mut pending_diff_ctx: Option<(u64, u64, menus::DiffContextAction)> = None;
         for (group_id, _tab_id, diff_id, resp) in diff_canvas_responses.drain(..) {
+            if let Some(rel_path) = self.diff_tabs.get(&diff_id).map(|s| s.rel_path.clone()) {
+                let d_act = menus::builders::render_diff_context_menu(
+                    ui,
+                    &resp,
+                    &rel_path,
+                    &self.keymap,
+                    menu_when_ctx,
+                    Some(&self.extensions),
+                );
+                if d_act != menus::DiffContextAction::None {
+                    pending_diff_ctx = Some((group_id, diff_id, d_act));
+                }
+            }
             let rect = resp.rect();
             let focused = resp.focused();
             if focused {
@@ -6908,6 +6879,9 @@ impl WorkbenchApp {
                 .insert(tag, DiffPaintSnapshot { diff_id });
         }
         self.diff_canvas_responses = diff_canvas_responses;
+        if let Some((gid, did, act)) = pending_diff_ctx {
+            self.apply_diff_context_action(gid, did, act);
+        }
 
         // Render floating Find & Replace widget over top-right of active editor pane.
         let find_action = {
@@ -7093,8 +7067,8 @@ impl App for WorkbenchApp {
                     }
                 });
 
-                // Zone 6: Status Bar (22px fixed, hidden in Zen Mode)
-                if !self.zen_mode {
+                // Zone 6: Status Bar (22px fixed, hidden in Zen Mode or toggled via context menu)
+                if !self.zen_mode && self.status_bar_visible {
                     self.render_status_bar(ui);
                 }
             });

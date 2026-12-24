@@ -2,14 +2,16 @@
 
 use std::collections::HashMap;
 
-use cpui::{CursorIcon, Key, Place, Style, Ui};
+use cpui::{CursorIcon, Key, Place, Side, Style, Ui};
 use cpui_render::{Font, Frame};
 use rscode_core::TextBuffer;
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{KeychordMachine, WhenContext};
 
 use crate::editor_canvas::{EDITOR_FONT_SIZE, EDITOR_TAB_WIDTH, EditorLayout, string_cell_width};
 use crate::ext_ui::ExtensionUiState;
 use crate::preview::markdown::render_markdown_preview;
+use crate::tooltip::workbench_tooltip_owned;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Renders extension-contributed Status Bar badge items.
@@ -21,6 +23,8 @@ pub fn render_extension_status_bar_items(
     ui: &mut Ui<'_>,
     fg: cpui::Color,
     hover_bg: cpui::Color,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
 ) -> Option<String> {
     if state.status_bar_items.is_empty() {
         return None;
@@ -33,6 +37,9 @@ pub fn render_extension_status_bar_items(
             .children_with_response(|ui| {
                 ui.text(item.text.as_str()).text_size(11).text_color(fg);
             });
+        if let Some(tip) = item.tooltip.as_deref() {
+            workbench_tooltip_owned(ui, &resp, tip, None, Side::Top, keymap, when_ctx);
+        }
         if resp.hovered() && item.command.is_some() {
             ui.set_cursor(CursorIcon::Pointer);
         }
