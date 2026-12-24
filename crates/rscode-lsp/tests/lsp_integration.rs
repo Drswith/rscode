@@ -306,7 +306,7 @@ fn write_wrapper_script(dir: &Path, mode: &str, encoding: &str, log: &Path, pid:
             py_path.display(),
         );
         fs::write(&wrapper, script).expect("write wrapper");
-        return wrapper;
+        wrapper
     }
     #[cfg(not(windows))]
     {
