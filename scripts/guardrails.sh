@@ -1,0 +1,244 @@
+#!/bin/sh
+# Fast zero-Cargo structural, architectural, and hygiene guardrails for Drswith/rscode.
+# Combines file-size downward ratchet, folder-shape check, crate DAG/#![forbid(unsafe_code)] boundary scan,
+# and public-repo privacy / marketplace compliance checks.
+#
+# Usage:
+#   ./scripts/guardrails.sh                     # validate all guardrails
+#   ./scripts/guardrails.sh --update-exceptions # ratchet file-size-exceptions.txt ceilings downward
+
+set -eu
+
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+export REPO_ROOT
+MODE="${1:-check}"
+export MODE
+
+python3 - << 'EOF'
+import collections
+import os
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(os.environ["REPO_ROOT"])
+mode = os.environ["MODE"]
+exceptions_path = root / "scripts" / "file-size-exceptions.txt"
+
+WARN_PROD_LINES = 600
+MAX_PROD_LINES = 1200
+WARN_TEST_LINES = 1100
+WARN_DIR_FILES = 40
+MAX_DIR_FILES = 60
+
+SYNTHETIC_TEST_USERS = {
+    "dev",
+    "alice",
+    "bob",
+    "test",
+    "user",
+    "example",
+    "My Name",
+    "My%20Name",
+}
+
+MAC_USER_RE = re.compile(r'/Users/([^/"\'\s\\]+)')
+WIN_USER_RE = re.compile(r'[A-Za-z]:(?:\\|/)+Users(?:\\|/)+([^\\/"\']+)')
+
+errors = []
+warnings = []
+
+# Load downward-only exceptions table
+exceptions = {}
+header_comments = []
+if exceptions_path.is_file():
+    for raw in exceptions_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            if raw.startswith("#"):
+                header_comments.append(raw)
+            continue
+        parts = stripped.split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            errors.append(f"Invalid line in scripts/file-size-exceptions.txt: {raw!r}")
+            continue
+        exceptions[parts[0]] = int(parts[1])
+
+def split_prod_line_count(lines):
+    prod = 0
+    for line in lines:
+        if line.strip().startswith("#[cfg(test)]"):
+            break
+        prod += 1
+    return prod
+
+crates_dir = root / "crates"
+dir_prod_files = collections.defaultdict(list)
+observed_prod = {}
+
+# 1. Scan all .rs files under crates/
+for rs_path in sorted(crates_dir.rglob("*.rs")):
+    rel = rs_path.relative_to(root).as_posix()
+    text = rs_path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    total_lines = len(lines)
+    is_test_file = "/tests/" in f"/{rel}" or rel.endswith("_tests.rs")
+    prod_boundary = 0 if is_test_file else split_prod_line_count(lines)
+
+    for idx, line in enumerate(lines, 1):
+        in_test_zone = is_test_file or idx > prod_boundary
+        code_only = line.split("//", 1)[0].strip()
+
+        # Wildcard crate import ban
+        if "use crate::*;" in code_only:
+            errors.append(f"{rel}:{idx}: forbidden wildcard `use crate::*;`")
+
+        # Privacy & local-machine path leak scan
+        if "/private/var/" in line:
+            errors.append(f"{rel}:{idx}: leaked `/private/var/` machine-local path in source")
+
+        for m in MAC_USER_RE.finditer(line):
+            uname = m.group(1)
+            if not (in_test_zone and uname in SYNTHETIC_TEST_USERS):
+                errors.append(f"{rel}:{idx}: leaked `/Users/{uname}` machine-local path in source")
+
+        for m in WIN_USER_RE.finditer(line):
+            uname = m.group(1)
+            if not (in_test_zone and uname in SYNTHETIC_TEST_USERS):
+                errors.append(f"{rel}:{idx}: leaked `Users\\{uname}` machine-local path in source")
+
+        # Marketplace ToS compliance ban in production code
+        if not in_test_zone and "marketplace.visualstudio.com" in line:
+            errors.append(
+                f"{rel}:{idx}: forbidden `marketplace.visualstudio.com` reference in production code (ADR-0002 allows open-vsx.org only)"
+            )
+
+    if is_test_file:
+        if total_lines > WARN_TEST_LINES:
+            warnings.append(f"{rel}: test file has {total_lines} lines (> {WARN_TEST_LINES})")
+        continue
+
+    prod_lines = prod_boundary
+    observed_prod[rel] = prod_lines
+    dir_prod_files[rs_path.parent.relative_to(root).as_posix()].append(rs_path.name)
+
+    if rel in exceptions:
+        ceiling = exceptions[rel]
+        if prod_lines > ceiling:
+            errors.append(
+                f"{rel}: {prod_lines} production lines exceeds downward-ratchet ceiling {ceiling} (decompose into submodules instead of growing)"
+            )
+    else:
+        if prod_lines > MAX_PROD_LINES:
+            errors.append(
+                f"{rel}: {prod_lines} production lines exceeds hard cap {MAX_PROD_LINES} (split into focused submodules)"
+            )
+        elif prod_lines > WARN_PROD_LINES:
+            warnings.append(
+                f"{rel}: {prod_lines} production lines (> {WARN_PROD_LINES} soft target)"
+            )
+
+# Optional downward-only ratchet update
+if mode == "--update-exceptions":
+    new_entries = []
+    for rel, old_ceiling in sorted(exceptions.items()):
+        cur = observed_prod.get(rel)
+        if cur is None or cur <= MAX_PROD_LINES:
+            print(f"[ratchet] graduated {rel} (now {cur} <= {MAX_PROD_LINES})")
+            continue
+        new_ceiling = min(old_ceiling, cur)
+        if new_ceiling < old_ceiling:
+            print(f"[ratchet] tightened {rel}: {old_ceiling} -> {new_ceiling}")
+        new_entries.append((rel, new_ceiling))
+    out_lines = header_comments or ["# Grandfathered production line-count ceilings (downward-only)."]
+    for rel, ceil in new_entries:
+        out_lines.append(f"{rel} {ceil}")
+    exceptions_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    sys.exit(0)
+elif mode != "check":
+    print(f"Unknown argument: {mode} (expected no args or --update-exceptions)", file=sys.stderr)
+    sys.exit(2)
+
+# 2. Folder-shape check (breadth + prefix-family accumulation)
+for dir_rel, names in sorted(dir_prod_files.items()):
+    count = len(names)
+    if count > MAX_DIR_FILES:
+        errors.append(f"{dir_rel}: contains {count} source files (> {MAX_DIR_FILES} hard cap)")
+    elif count > WARN_DIR_FILES:
+        warnings.append(f"{dir_rel}: contains {count} source files (> {WARN_DIR_FILES} soft warn)")
+
+    stems = {n[:-3] for n in names if n.endswith(".rs") and n not in ("lib.rs", "main.rs", "mod.rs")}
+    prefix_groups = collections.defaultdict(list)
+    for stem in sorted(stems):
+        if "_" in stem:
+            prefix = stem.split("_", 1)[0]
+            prefix_groups[prefix].append(stem)
+    for prefix, group in sorted(prefix_groups.items()):
+        has_base = prefix in stems or (root / dir_rel / prefix).is_dir()
+        if (has_base and len(group) >= 2) or len(group) >= 3:
+            joined = ", ".join(f"{s}.rs" for s in group)
+            errors.append(
+                f"{dir_rel}: prefix family `{prefix}_*.rs` ({joined}) should be grouped under `{dir_rel}/{prefix}/`"
+            )
+
+# 3. Crate boundary, cpui isolation, and #![forbid(unsafe_code)] fast check
+UI_ALLOWED_CRATES = {"rscode-workbench", "rscode"}
+PTY_UNSAFE_CRATE = "rscode-terminal"
+
+root_cargo = (root / "Cargo.toml").read_text(encoding="utf-8")
+for bad_ver in ('cpui = "0.4.1"', 'cpui = "=0.4.1"', 'cpui = "0.4.2"', 'cpui = "=0.4.2"'):
+    if bad_ver in root_cargo:
+        errors.append(f"Cargo.toml: forbidden DXGI cpui version `{bad_ver}` (must stay >= 0.4.3 pure-CPU)")
+
+for manifest_path in sorted(crates_dir.glob("*/Cargo.toml")):
+    crate_dir = manifest_path.parent
+    crate_name = crate_dir.name
+    manifest_text = manifest_path.read_text(encoding="utf-8")
+
+    if crate_name not in UI_ALLOWED_CRATES:
+        for ui_dep in ("cpui", "cpui-render", "cpui-desktop", "cpui-icons"):
+            if re.search(rf"(?m)^\s*{re.escape(ui_dep)}\b", manifest_text):
+                errors.append(f"crates/{crate_name}/Cargo.toml: headless crate must not depend on `{ui_dep}`")
+
+    entry_rs = crate_dir / "src" / "lib.rs"
+    if not entry_rs.is_file():
+        entry_rs = crate_dir / "src" / "main.rs"
+    if entry_rs.is_file():
+        entry_text = entry_rs.read_text(encoding="utf-8")
+        if crate_name != PTY_UNSAFE_CRATE:
+            if "#![forbid(unsafe_code)]" not in entry_text:
+                errors.append(f"{entry_rs.relative_to(root)}: missing `#![forbid(unsafe_code)]`")
+        else:
+            for term_rs in sorted((crate_dir / "src").rglob("*.rs")):
+                term_rel = term_rs.relative_to(root).as_posix()
+                if "/src/pty/" not in term_rel:
+                    term_text = term_rs.read_text(encoding="utf-8")
+                    if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", term_text):
+                        errors.append(f"{term_rel}: `unsafe` in rscode-terminal must stay isolated inside `src/pty/`")
+
+# 4. Required root compliance & architecture files
+for req in (
+    "LICENSE",
+    "NOTICE",
+    "deny.toml",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/ARCHITECTURE.md",
+    "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md",
+    "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md",
+    "docs/ADR-0003-cross-platform-desktop-packaging-and-release-pipeline.md",
+):
+    if not (root / req).is_file():
+        errors.append(f"Missing required repository artifact: {req}")
+
+for w in warnings:
+    print(f"WARN: {w}")
+
+if errors:
+    for e in errors:
+        print(f"ERROR: {e}", file=sys.stderr)
+    print(f"\nguardrails FAILED with {len(errors)} error(s) and {len(warnings)} warning(s).", file=sys.stderr)
+    sys.exit(1)
+
+print(f"guardrails OK ({len(observed_prod)} production .rs files checked, {len(warnings)} soft warning(s), 0 errors).")
+EOF
