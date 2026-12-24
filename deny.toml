@@ -1,0 +1,62 @@
+# cargo-deny static compliance gate for Drswith/rscode (M0-AC2)
+# Enforces:
+#   1. 100% permissive license allowlist (zero GPL / LGPL / AGPL / MPL contamination).
+#   2. 100% pure-CPU rendering & zero OS WebView dependency graph.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[licenses]
+version = 2
+include-dev = true
+unused-allowed-license = "allow"
+confidence-threshold = 0.8
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "0BSD",
+    "CC0-1.0",
+    "OFL-1.1",
+]
+
+[licenses.private]
+ignore = false
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Hard ban on GPU graphics backends, shader compilers, GPU 2D engines, and OS WebViews.
+deny = [
+    { name = "wgpu" },
+    { name = "wgpu-core" },
+    { name = "wgpu-hal" },
+    { name = "wgpu-types" },
+    { name = "naga" },
+    { name = "glow" },
+    { name = "ash" },
+    { name = "vulkano" },
+    { name = "metal" },
+    { name = "d3d12" },
+    { name = "glutin" },
+    { name = "vello" },
+    { name = "skia-safe" },
+    { name = "skia-bindings" },
+    { name = "femtovg" },
+    { name = "wry" },
+    { name = "tao" },
+    { name = "webkit2gtk" },
+    { name = "webkit2gtk-sys" },
+    { name = "webview2-com" },
+    { name = "webview2-com-sys" },
+    { name = "objc2-web-kit" },
+]

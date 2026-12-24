@@ -1,0 +1,16 @@
+[package]
+name = "rscode-theme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "VS Code JSONC color theme contracts, Dark/Light Modern palettes, and pure-CPU icon traits."
+
+[dependencies]
+rscode-syntax.workspace = true
+
+[lints]
+workspace = true

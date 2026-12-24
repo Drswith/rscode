@@ -1,0 +1,22 @@
+[package]
+name = "rscode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Lightweight pure-CPU VS Code clone built on CPUI 0.4.3."
+
+[[bin]]
+name = "rscode"
+path = "src/main.rs"
+
+[dependencies]
+cpui.workspace = true
+cpui-desktop.workspace = true
+rscode-workbench.workspace = true
+
+[lints]
+workspace = true

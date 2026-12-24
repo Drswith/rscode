@@ -1,0 +1,25 @@
+[package]
+name = "rscode-workbench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Pure-CPU VS Code workbench shell and CPUI shortcut/chord bridge for rscode."
+
+[dependencies]
+cpui.workspace = true
+cpui-render.workspace = true
+rscode-core.workspace = true
+rscode-syntax.workspace = true
+rscode-terminal.workspace = true
+rscode-theme.workspace = true
+rscode-workspace.workspace = true
+
+[dev-dependencies]
+cpui-test.workspace = true
+
+[lints]
+workspace = true

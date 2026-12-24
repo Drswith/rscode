@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rscode-core",
+    "crates/rscode-syntax",
+    "crates/rscode-theme",
+    "crates/rscode-workspace",
+    "crates/rscode-terminal",
+    "crates/rscode-workbench",
+    "crates/rscode",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+repository = "https://github.com/Drswith/rscode"
+authors = ["Drswith"]
+publish = false
+
+[workspace.dependencies]
+# Pure-CPU immediate-mode UI & renderer baseline (B1: DEEIX-AI/cpui v0.4.3, Apache-2.0).
+# Locked strictly to =0.4.3 to exclude experimental Windows D3D11/DXGI code from 0.4.1/0.4.2.
+cpui = "=0.4.3"
+cpui-render = "=0.4.3"
+cpui-desktop = "=0.4.3"
+cpui-test = "=0.4.3"
+
+# Internal workspace crates
+rscode-core = { version = "0.1.0", path = "crates/rscode-core" }
+rscode-syntax = { version = "0.1.0", path = "crates/rscode-syntax" }
+rscode-theme = { version = "0.1.0", path = "crates/rscode-theme" }
+rscode-workspace = { version = "0.1.0", path = "crates/rscode-workspace" }
+rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
+rscode-workbench = { version = "0.1.0", path = "crates/rscode-workbench" }
+
+# Permissive foundational crates
+bitflags = "2.9"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Optimize dependencies and pure-CPU pixel compositing in dev builds for 120Hz responsiveness.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev.package.cpui-render]
+opt-level = 2
+
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
