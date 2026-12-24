@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod archive;
 pub mod checksum;
 pub mod dist;
 pub mod glibc;

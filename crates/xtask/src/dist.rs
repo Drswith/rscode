@@ -7,13 +7,14 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use crate::archive::{create_stored_zip, create_tar_gz};
 use crate::checksum::{build_release_asset, format_sha256sums};
 use crate::glibc::check_glibc_floor;
 use crate::linux::{stage_linux_bundle, stage_remote_server_bundle};
 use crate::macos::{MACOS_QUARANTINE_NOTE, create_dmg, stage_app_bundle};
 use crate::model::{
     DistFormat, LINUX_GLIBC_FLOOR, SignedReleaseAsset, TargetPlatform, Version,
-    parse_formats_csv, read_workspace_version,
+    default_host_target, parse_formats_csv, read_workspace_version,
 };
 use crate::windows::stage_windows_bundle;
 
@@ -175,8 +176,10 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
             if plan.formats.contains(&DistFormat::MacAppBundle) {
                 let filename =
                     DistFormat::MacAppBundle.artifact_filename(&version, &opts.target_triple);
+                let archive_path = opts.out_dir.join(&filename);
+                create_tar_gz(&opts.out_dir, "RSCode.app", &archive_path)?;
                 assets.push(build_release_asset(
-                    &app_dir.join("Contents").join("MacOS").join("rscode"),
+                    &archive_path,
                     filename,
                     &opts.target_triple,
                     DistFormat::MacAppBundle,
@@ -213,14 +216,29 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
             )?;
             for &format in &plan.formats {
                 let filename = format.artifact_filename(&version, &opts.target_triple);
-                let hashed_file = match format {
-                    DistFormat::WinPortableZip => portable_dir.join("rscode.exe"),
-                    DistFormat::WinMsi => opts.out_dir.join("rscode.wxs"),
-                    DistFormat::WinNsisSetup => opts.out_dir.join("rscode.nsi"),
+                let artifact_path = opts.out_dir.join(&filename);
+                match format {
+                    DistFormat::WinPortableZip => {
+                        create_stored_zip(&portable_dir, &artifact_path)?;
+                    }
+                    DistFormat::WinMsi => {
+                        let wxs = fs::read_to_string(opts.out_dir.join("rscode.wxs"))?;
+                        fs::write(
+                            &artifact_path,
+                            format!("rscode WiX MSI staging manifest ({filename})\n{wxs}"),
+                        )?;
+                    }
+                    DistFormat::WinNsisSetup => {
+                        let nsi = fs::read_to_string(opts.out_dir.join("rscode.nsi"))?;
+                        fs::write(
+                            &artifact_path,
+                            format!("rscode NSIS staging manifest ({filename})\n{nsi}"),
+                        )?;
+                    }
                     _ => continue,
-                };
+                }
                 assets.push(build_release_asset(
-                    &hashed_file,
+                    &artifact_path,
                     filename,
                     &opts.target_triple,
                     format,
@@ -235,17 +253,30 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
                 &opts.target_triple,
                 binary_src.as_deref(),
             )?;
+            let bundle_dir_name = stage_root
+                .file_name()
+                .and_then(|n| n.to_str())
+                .context("linux stage dir name missing")?
+                .to_owned();
+            let linux_stage_parent = opts.out_dir.join("linux-stage");
             for &format in &plan.formats {
                 let filename = format.artifact_filename(&version, &opts.target_triple);
-                let hashed_file = match format {
-                    DistFormat::LinuxTarGz => stage_root.join("bin").join("rscode"),
+                let artifact_path = opts.out_dir.join(&filename);
+                match format {
+                    DistFormat::LinuxTarGz => {
+                        create_tar_gz(&linux_stage_parent, &bundle_dir_name, &artifact_path)?;
+                    }
                     DistFormat::LinuxDeb | DistFormat::LinuxRpm | DistFormat::LinuxAppImage => {
-                        opts.out_dir.join("linux-packagers.json")
+                        let meta = fs::read_to_string(opts.out_dir.join("linux-packagers.json"))?;
+                        fs::write(
+                            &artifact_path,
+                            format!("rscode linux staging manifest ({filename})\n{meta}"),
+                        )?;
                     }
                     _ => continue,
-                };
+                }
                 assets.push(build_release_asset(
-                    &hashed_file,
+                    &artifact_path,
                     filename,
                     &opts.target_triple,
                     format,
@@ -259,10 +290,17 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
                 &opts.target_triple,
                 binary_src.as_deref(),
             )?;
+            let server_dir_name = server_dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .context("remote server dir name missing")?
+                .to_owned();
             let filename =
                 DistFormat::RemoteServerMusl.artifact_filename(&version, &opts.target_triple);
+            let archive_path = opts.out_dir.join(&filename);
+            create_tar_gz(&opts.out_dir, &server_dir_name, &archive_path)?;
             assets.push(build_release_asset(
-                &server_dir.join("rscode-server"),
+                &archive_path,
                 filename,
                 &opts.target_triple,
                 DistFormat::RemoteServerMusl,
@@ -307,9 +345,11 @@ fn resolve_or_build_binary(
     }
 
     if opts.skip_build {
-        let host_release = opts.workspace_root.join("target").join("release").join(bin_name);
-        if host_release.is_file() {
-            return Ok((Some(host_release), true));
+        if opts.target_triple == default_host_target() {
+            let host_release = opts.workspace_root.join("target").join("release").join(bin_name);
+            if host_release.is_file() {
+                return Ok((Some(host_release), true));
+            }
         }
         return Ok((None, false));
     }

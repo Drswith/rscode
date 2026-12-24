@@ -138,8 +138,12 @@ Section "Install"
   SetOutPath "$INSTDIR\bin"
   File "portable\bin\rscode.cmd"
   File "portable\bin\rscode"
-  ; Add only $INSTDIR\bin to user PATH (keep rscode.exe out of PATH)
-  WriteRegStr HKCU "Environment" "RSCODE_BIN" "$INSTDIR\bin"
+  ; Append only $INSTDIR\bin to user PATH (preserving existing PATH, keeping rscode.exe out of PATH)
+  ReadRegStr $0 HKCU "Environment" "Path"
+  StrCmp $0 "" 0 +3
+    WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR\bin"
+    Goto +2
+    WriteRegExpandStr HKCU "Environment" "Path" "$0;$INSTDIR\bin"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 SectionEnd
 

@@ -236,6 +236,9 @@ fn renders_windows_dual_mode_shims_wix_and_nsis() {
     let nsi = render_nsis_script(&pre_version, "x86_64-pc-windows-msvc");
     assert!(nsi.contains("!define APP_VERSION \"0.1.3\""));
     assert!(nsi.contains("RequestExecutionLevel user"));
+    assert!(nsi.contains("ReadRegStr $0 HKCU \"Environment\" \"Path\""));
+    assert!(nsi.contains("WriteRegExpandStr HKCU \"Environment\" \"Path\" \"$0;$INSTDIR\\bin\""));
+    assert!(!nsi.contains("RSCODE_BIN"));
 }
 
 #[test]
@@ -303,6 +306,14 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     assert!(mac_out.join("MACOS-QUARANTINE-NOTE.txt").is_file());
     assert!(mac_out.join("SHA256SUMS").is_file());
     assert_eq!(mac.assets.len(), 2);
+    for asset in &mac.assets {
+        assert!(
+            mac_out.join(&asset.filename).is_file(),
+            "missing macOS asset file `{}`",
+            asset.filename
+        );
+    }
+    assert_eq!(verify_sha256sums(&mac_out, &mac.sha256sums).unwrap(), 2);
 
     // 2. Windows
     let win_out = base.join("win");
@@ -322,6 +333,17 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     assert!(win_out.join("rscode.wxs").is_file());
     assert!(win_out.join("rscode.nsi").is_file());
     assert_eq!(win.assets.len(), 3);
+    let zip_bytes =
+        fs::read(win_out.join("rscode-0.1.3-x86_64-pc-windows-msvc-portable.zip")).unwrap();
+    assert!(zip_bytes.starts_with(b"PK\x03\x04"), "portable.zip must be a valid ZIP");
+    for asset in &win.assets {
+        assert!(
+            win_out.join(&asset.filename).is_file(),
+            "missing Windows asset file `{}`",
+            asset.filename
+        );
+    }
+    assert_eq!(verify_sha256sums(&win_out, &win.sha256sums).unwrap(), 3);
 
     // 3. Linux GNU
     let linux_out = base.join("linux");
@@ -342,6 +364,29 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     );
     assert!(linux_out.join("linux-packagers.json").is_file());
     assert_eq!(linux.assets.len(), 4);
+    for asset in &linux.assets {
+        assert!(
+            linux_out.join(&asset.filename).is_file(),
+            "missing Linux asset file `{}`",
+            asset.filename
+        );
+    }
+    assert_eq!(verify_sha256sums(&linux_out, &linux.sha256sums).unwrap(), 4);
+
+    // 3b. Linux static musl remote server
+    let musl_out = base.join("musl");
+    let musl = run_dist(&DistOptions {
+        workspace_root: root.clone(),
+        target_triple: "x86_64-unknown-linux-musl".to_owned(),
+        formats_csv: None,
+        out_dir: musl_out.clone(),
+        binary_path: None,
+        skip_build: true,
+        dry_run: false,
+    })
+    .expect("musl remote server skip-build staging succeeds");
+    assert_eq!(musl.assets.len(), 1);
+    assert_eq!(verify_sha256sums(&musl_out, &musl.sha256sums).unwrap(), 1);
 
     // 4. Dry-run on host target creates no output dir
     let dry_out = base.join("dry-host");

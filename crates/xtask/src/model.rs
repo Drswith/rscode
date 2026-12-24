@@ -341,7 +341,7 @@ impl DistFormat {
     #[must_use]
     pub fn artifact_filename(self, version: &Version, target_triple: &str) -> String {
         match self {
-            Self::MacAppBundle => format!("RSCode-{version}-{target_triple}.app"),
+            Self::MacAppBundle => format!("RSCode-{version}-{target_triple}.app.tar.gz"),
             Self::MacDmg => format!("RSCode-{version}-{target_triple}.dmg"),
             Self::WinPortableZip => format!("rscode-{version}-{target_triple}-portable.zip"),
             Self::WinMsi => format!("rscode-{version}-{target_triple}.msi"),
