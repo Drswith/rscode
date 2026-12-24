@@ -1896,6 +1896,11 @@ name = "rscode-theme"
 version = "0.1.0"
 dependencies = [
  "rscode-syntax",
+ "serde",
+ "serde_json",
+ "skrifa",
+ "thiserror 2.0.24",
+ "zeno",
 ]
 
 [[package]]
@@ -1910,6 +1915,8 @@ dependencies = [
  "rscode-terminal",
  "rscode-theme",
  "rscode-workspace",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

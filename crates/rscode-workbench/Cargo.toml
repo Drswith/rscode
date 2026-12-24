@@ -17,6 +17,8 @@ rscode-syntax.workspace = true
 rscode-terminal.workspace = true
 rscode-theme.workspace = true
 rscode-workspace.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 cpui-test.workspace = true
