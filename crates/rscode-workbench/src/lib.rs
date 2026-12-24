@@ -21,6 +21,7 @@ pub mod hover_card;
 pub mod layout;
 pub mod layout_popover;
 pub mod menus;
+pub mod nav_history;
 pub mod outline_view;
 mod panels_shell;
 pub mod preview;
@@ -112,7 +113,10 @@ pub use hover_card::{
 pub use problems_panel::{
     DiagnosticSeverityCounts, DiagnosticsStore, ProblemJumpTarget, ProblemRow,
 };
-pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
+pub use nav_history::{NavHistory, NavLocation};
+pub use quick_input::{
+    ParsedFileQuery, QuickInputAction, QuickInputItem, QuickInputMode, SymbolPeekState,
+};
 pub use refactor::{
     CachedInlayHint, CodeActionEntry, CodeActionMenuAction, CodeActionMenuState, InlayHintStore,
     PathInstallResult, RenameFilePreview, RenameLineDiff, RenamePreviewAction, RenamePreviewState,
@@ -688,6 +692,10 @@ pub struct WorkbenchApp {
     pub quick_input_query: String,
     /// Highlighted candidate index inside the Quick Input list.
     pub quick_input_selected: usize,
+    /// Whether Quick Input was opened from the Title Bar Command Center capsule.
+    pub quick_input_from_command_center: bool,
+    /// Saved viewport scroll state while peeking symbols in `@:` mode.
+    pub quick_input_peek: Option<SymbolPeekState>,
     /// Floating top-right Find & Replace widget state (`Cmd/Ctrl+F` / `Cmd/Ctrl+H`).
     pub find_widget: FindWidgetState,
     /// Recursive split editor group tree.
@@ -822,10 +830,8 @@ pub struct WorkbenchApp {
     pending_def_req_id: Option<LspRequestId>,
     /// Formatting request IDs issued by `editor.formatOnSave` (auto-saved when applied).
     pending_format_on_save_reqs: HashSet<LspRequestId>,
-    /// Navigation back stack for `F12` / `Cmd+Click` / `Ctrl+-`.
-    nav_back_stack: Vec<NavLocation>,
-    /// Navigation forward stack for `Ctrl+Shift+-`.
-    nav_forward_stack: Vec<NavLocation>,
+    /// Bounded navigation back/forward history stack and MRU file tracker (`DRS-320`).
+    pub nav_history: NavHistory,
     /// Last warm completion round-trip latency in milliseconds.
     last_completion_latency_ms: Option<f64>,
     /// Reusable scratch `cpui_render::Path` for wavy diagnostic squiggles (zero steady alloc).
@@ -932,14 +938,6 @@ pub struct WorkbenchApp {
     pub view_drag: ViewDragState,
     /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
     pub layout_popover: LayoutPopoverState,
-}
-
-/// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct NavLocation {
-    path: PathBuf,
-    line_1: u32,
-    col_1: u32,
 }
 
 impl Default for WorkbenchApp {
@@ -1314,6 +1312,8 @@ impl WorkbenchApp {
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
             quick_input_selected: 0,
+            quick_input_from_command_center: false,
+            quick_input_peek: None,
             find_widget: FindWidgetState::default(),
             editor_groups,
             editor_group_count,
@@ -1381,8 +1381,7 @@ impl WorkbenchApp {
             last_path_install_result: None,
             pending_def_req_id: None,
             pending_format_on_save_reqs: HashSet::new(),
-            nav_back_stack: Vec::new(),
-            nav_forward_stack: Vec::new(),
+            nav_history: NavHistory::default(),
             last_completion_latency_ms: None,
             editor_squiggle_path: RenderPath::new(),
             saving_after_format: false,
@@ -2776,13 +2775,13 @@ impl WorkbenchApp {
     /// Returns the depth of the navigation back stack (`F12` / `Ctrl+-`).
     #[must_use]
     pub fn nav_back_len(&self) -> usize {
-        self.nav_back_stack.len()
+        self.nav_history.back_len()
     }
 
     /// Returns the depth of the navigation forward stack (`Ctrl+Shift+-`).
     #[must_use]
     pub fn nav_forward_len(&self) -> usize {
-        self.nav_forward_stack.len()
+        self.nav_history.forward_len()
     }
 
     /// Returns a mutable reference to [`DiagnosticsStore`] (for deterministic snapshot/UI tests).
@@ -3422,7 +3421,17 @@ impl WorkbenchApp {
 
     /// Opens a workspace file in the active editor group (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        self.open_file_with_history(rel_path, preview, true)
+    }
+
+    pub(crate) fn open_file_with_history(
+        &mut self,
+        rel_path: &Path,
+        preview: bool,
+        record_nav: bool,
+    ) -> bool {
         let preview = preview && self.workbench_enable_preview;
+        let prev_loc = self.current_nav_location();
         if self.auto_save.mode() == AutoSaveMode::OnFocusChange
             && let Some(prev_buf_id) = self.active_buffer_id()
             && self.buffers.get(&prev_buf_id).is_some_and(|e| e.buffer.is_dirty())
@@ -3432,6 +3441,12 @@ impl WorkbenchApp {
         let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
             return false;
         };
+        if record_nav
+            && let Some(prev) = prev_loc
+            && prev.path != rel_path
+        {
+            self.nav_history.record_jump(prev);
+        }
         let Some(entry) = self.buffers.get(&buf_id) else {
             return false;
         };
@@ -3465,6 +3480,7 @@ impl WorkbenchApp {
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, preview);
         }
+        self.nav_history.record_opened_file(rel_path);
         self.find_widget.mark_dirty();
         self.terminal_focused = false;
         self.focus_editor_pending = true;
@@ -4256,26 +4272,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Opens Quick Input in the specified mode with initial query text.
-    pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
-        self.quick_input_open = true;
-        self.quick_input_mode = mode;
-        self.quick_input_query = query;
-        self.quick_input_selected = 0;
-    }
-
-    /// Closes Quick Input, reverting any uncommitted Theme Picker live preview.
-    pub fn close_quick_input(&mut self, revert_theme: bool) {
-        if revert_theme && self.quick_input_mode == QuickInputMode::ThemePicker {
-            self.revert_theme_preview();
-        }
-        self.quick_input_open = false;
-        self.quick_input_query.clear();
-        self.quick_input_selected = 0;
-        self.quick_input_mode = QuickInputMode::Files;
-        self.focus_editor_pending = true;
-    }
-
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
         self.last_command = Some(id);
@@ -4886,40 +4882,36 @@ impl WorkbenchApp {
 
     /// Navigates backward along the `F12` / `Cmd+Click` jump stack (`Ctrl+-` / `Alt+Left`).
     pub fn navigate_back(&mut self) {
-        let Some(target) = self.nav_back_stack.pop() else {
+        let current = self.current_nav_location();
+        let Some(target) = self.nav_history.go_back(current) else {
             return;
         };
-        if let Some(cur) = self.current_nav_location() {
-            self.nav_forward_stack.push(cur);
-        }
-        if self.open_file(&target.path, false) {
+        if self.open_file_with_history(&target.path, false, false) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
 
     /// Navigates forward along the jump stack (`Ctrl+Shift+-` / `Alt+Right`).
     pub fn navigate_forward(&mut self) {
-        let Some(target) = self.nav_forward_stack.pop() else {
+        let current = self.current_nav_location();
+        let Some(target) = self.nav_history.go_forward(current) else {
             return;
         };
-        if let Some(cur) = self.current_nav_location() {
-            self.nav_back_stack.push(cur);
-        }
-        if self.open_file(&target.path, false) {
+        if self.open_file_with_history(&target.path, false, false) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
 
-    fn current_nav_location(&self) -> Option<NavLocation> {
+    pub(crate) fn current_nav_location(&self) -> Option<NavLocation> {
         let tab = self
             .editor_groups
             .active_group()
             .and_then(EditorGroup::active_tab_ref)?;
-        Some(NavLocation {
-            path: tab.rel_path.clone(),
-            line_1: tab.cursor_line,
-            col_1: tab.cursor_col,
-        })
+        Some(NavLocation::new(
+            tab.rel_path.clone(),
+            tab.cursor_line,
+            tab.cursor_col,
+        ))
     }
 
     fn active_lsp_cursor(&self) -> Option<(BufferId, lsp_types::Position, usize, LanguageId)> {
@@ -5027,7 +5019,7 @@ impl WorkbenchApp {
         refactor::rename_preview::apply_workspace_edit_direct(self, edit);
     }
 
-    fn jump_to_location(
+    pub(crate) fn jump_to_location(
         &mut self,
         path: &Path,
         line_0: u32,
@@ -5037,12 +5029,11 @@ impl WorkbenchApp {
         if push_history
             && let Some(cur) = self.current_nav_location()
         {
-            self.nav_back_stack.push(cur);
-            self.nav_forward_stack.clear();
+            self.nav_history.record_jump(cur);
         }
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let rel = relativize_path(path, root);
-        if !self.open_file(&rel, false) {
+        if !self.open_file_with_history(&rel, false, false) {
             return;
         }
         let col_1 = if let Some(entry) = self.active_buffer_entry() {
@@ -5083,93 +5074,6 @@ impl WorkbenchApp {
             .ok()
             .and_then(|s| s.lines().nth(line_0 as usize).map(|l| l.trim().to_owned()))
             .unwrap_or_default()
-    }
-
-    fn apply_quick_input_action(&mut self, action: QuickInputAction) {
-        match action {
-            QuickInputAction::OpenFile(path) => {
-                self.close_quick_input(false);
-                self.open_file(&path, true);
-            }
-            QuickInputAction::OpenLocation {
-                path,
-                line_0,
-                col_utf16,
-            } => {
-                self.close_quick_input(false);
-                self.jump_to_location(&path, line_0, col_utf16, true);
-            }
-            QuickInputAction::RunTask(idx) => {
-                self.close_quick_input(false);
-                if let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
-                    && let Some(root) = self
-                        .workspace_index
-                        .as_ref()
-                        .map(|i| i.root().to_path_buf())
-                        .or_else(|| self.workspace_paths.first().cloned())
-                {
-                    self.run_task_definition(&task, &root);
-                }
-            }
-            QuickInputAction::RunCommand(cmd) => {
-                self.close_quick_input(false);
-                self.execute_command(cmd);
-            }
-            QuickInputAction::GotoLine { line, col } => {
-                self.close_quick_input(false);
-                self.goto_line_in_active_tab(line, col);
-            }
-            QuickInputAction::SelectTheme(theme_id) => {
-                self.commit_theme(&theme_id);
-                self.close_quick_input(false);
-            }
-            QuickInputAction::InstallVsix(path) => {
-                self.close_quick_input(false);
-                if !path.as_os_str().is_empty() {
-                    self.queue_install_vsix_from_path(path);
-                }
-            }
-        }
-    }
-
-    fn poll_quick_input_keys(&mut self, ui: &mut Ui<'_>) {
-        if !self.quick_input_open {
-            return;
-        }
-        if ui.take_key(Key::Escape) {
-            self.close_quick_input(true);
-            return;
-        }
-        let items = self.quick_input_items();
-        if ui.take_key(Key::Down) && !items.is_empty() {
-            self.quick_input_selected = (self.quick_input_selected + 1) % items.len();
-            if self.quick_input_mode == QuickInputMode::ThemePicker
-                && let QuickInputAction::SelectTheme(ref id) =
-                    items[self.quick_input_selected].action
-            {
-                let target = id.clone();
-                self.preview_theme(&target);
-            }
-        }
-        if ui.take_key(Key::Up) && !items.is_empty() {
-            self.quick_input_selected = if self.quick_input_selected == 0 {
-                items.len() - 1
-            } else {
-                self.quick_input_selected - 1
-            };
-            if self.quick_input_mode == QuickInputMode::ThemePicker
-                && let QuickInputAction::SelectTheme(ref id) =
-                    items[self.quick_input_selected].action
-            {
-                let target = id.clone();
-                self.preview_theme(&target);
-            }
-        }
-        if ui.take_key(Key::Enter)
-            && let Some(item) = items.get(self.quick_input_selected).cloned()
-        {
-            self.apply_quick_input_action(item.action);
-        }
     }
 
     fn text_input_owns_focus(&self) -> bool {

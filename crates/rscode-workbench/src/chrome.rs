@@ -14,6 +14,39 @@ use crate::view_containers::{
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
+    /// Returns the dynamic zero-allocation Command Center capsule label:
+    /// workspace folder name, or active tab filename, or `"rscode"` fallback.
+    #[must_use]
+    pub fn command_center_title(&self) -> &str {
+        if let Some(name) = self
+            .workspace_index
+            .as_ref()
+            .and_then(|idx| idx.root().file_name())
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+        {
+            return name;
+        }
+        if let Some(name) = self
+            .workspace_paths
+            .first()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+        {
+            return name;
+        }
+        if let Some(tab) = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .filter(|t| !t.title.is_empty())
+        {
+            return tab.title.as_str();
+        }
+        "rscode"
+    }
+
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
         let metrics = self.shell_metrics;
         let hard_borders = metrics.has_hard_chrome_borders();
@@ -69,52 +102,115 @@ impl WorkbenchApp {
                     });
 
                     if self.window_command_center {
-                        let (_, capsule_resp) = ui
-                            .container(
-                                Style::row()
-                                    .w(380)
-                                    .h(22)
-                                    .px(10)
-                                    .gap(6)
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(capsule_bg)
-                                    .border(1, capsule_border)
-                                    .rounded(if metrics.is_modern() { 6 } else { 5 }),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(
+                        let can_back = self.nav_history.can_go_back();
+                        let can_fwd = self.nav_history.can_go_forward();
+                        let title = self.command_center_title();
+                        let icons = if self.is_dark_theme {
+                            &self.icon_theme_dark
+                        } else {
+                            &self.icon_theme_light
+                        };
+                        let mut nav_cmd: Option<CommandId> = None;
+                        let mut capsule_clicked = false;
+                        ui.row().items_center().gap(4).children(|ui| {
+                            for (enabled, icon_name, fallback, tip, cmd) in [
+                                (
+                                    can_back,
+                                    "arrow-left",
+                                    "←",
+                                    "Go Back",
+                                    CommandId::NAVIGATE_BACK,
+                                ),
+                                (
+                                    can_fwd,
+                                    "arrow-right",
+                                    "→",
+                                    "Go Forward",
+                                    CommandId::NAVIGATE_FORWARD,
+                                ),
+                            ] {
+                                let icon_color = if enabled { fg } else { muted };
+                                let mut nav_style = Style::row().size(22, 22).rounded(4).center();
+                                if !enabled {
+                                    nav_style = nav_style.opacity(0.45);
+                                }
+                                let (_, nav_resp) = ui
+                                    .container(nav_style)
+                                    .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+                                    .children_with_response(|ui| {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            self.font_kinds,
+                                            icon_name,
+                                            fallback,
+                                            14.0,
+                                            icon_color,
+                                        );
+                                    });
+                                if enabled && nav_resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                workbench_tooltip(
                                     ui,
-                                    if self.is_dark_theme {
-                                        &self.icon_theme_dark
-                                    } else {
-                                        &self.icon_theme_light
-                                    },
-                                    self.font_kinds,
-                                    "search",
-                                    "Q",
-                                    12.0,
-                                    muted,
+                                    &nav_resp,
+                                    tip,
+                                    Some(cmd),
+                                    Side::Bottom,
+                                    &self.keymap,
+                                    when_ctx,
                                 );
-                                ui.text("Search rscode  (Cmd+P)")
-                                    .text_sm()
-                                    .text_color(muted);
-                            });
-                        if capsule_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        workbench_tooltip(
-                            ui,
-                            &capsule_resp,
-                            "Search Files",
-                            Some(CommandId::QUICK_OPEN),
-                            Side::Bottom,
-                            &self.keymap,
-                            when_ctx,
-                        );
-                        if capsule_resp.clicked() {
-                            self.execute_command(CommandId::QUICK_OPEN);
+                                if enabled && nav_resp.clicked() {
+                                    nav_cmd = Some(cmd);
+                                }
+                            }
+
+                            let (_, capsule_resp) = ui
+                                .container(
+                                    Style::row()
+                                        .w(380)
+                                        .h(22)
+                                        .px(10)
+                                        .gap(6)
+                                        .items_center()
+                                        .justify_center()
+                                        .bg(capsule_bg)
+                                        .border(1, capsule_border)
+                                        .rounded(if metrics.is_modern() { 6 } else { 5 }),
+                                )
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        self.font_kinds,
+                                        "search",
+                                        "Q",
+                                        12.0,
+                                        muted,
+                                    );
+                                    ui.text(title).text_sm().truncate().text_color(muted);
+                                });
+                            if capsule_resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            workbench_tooltip(
+                                ui,
+                                &capsule_resp,
+                                "Search Files",
+                                Some(CommandId::QUICK_OPEN),
+                                Side::Bottom,
+                                &self.keymap,
+                                when_ctx,
+                            );
+                            if capsule_resp.clicked() {
+                                capsule_clicked = true;
+                            }
+                        });
+                        if let Some(cmd) = nav_cmd {
+                            self.execute_command(cmd);
+                        } else if capsule_clicked {
+                            self.open_quick_input_from_command_center();
                         }
                     }
 
