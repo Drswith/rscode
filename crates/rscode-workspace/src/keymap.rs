@@ -449,6 +449,8 @@ impl KeychordMachine {
             ("ctrl+`", CommandId::TOGGLE_TERMINAL, ""),
             ("mod+shift+e", CommandId::VIEW_EXPLORER, ""),
             ("mod+shift+f", CommandId::VIEW_SEARCH, ""),
+            ("mod+shift+h", CommandId::REPLACE_IN_FILES, ""),
+            ("ctrl+shift+`", CommandId::TERMINAL_NEW, ""),
             ("ctrl+shift+g", CommandId::VIEW_SCM, ""),
             ("mod+\\", CommandId::SPLIT_EDITOR, ""),
             ("mod+w", CommandId::CLOSE_ACTIVE_EDITOR, "!terminalFocus"),
@@ -879,6 +881,40 @@ mod tests {
                 win.dispatch(stroke, ctx),
                 ChordOutcome::Matched(expected),
                 "Windows/Linux {chord}"
+            );
+        }
+    }
+
+    #[test]
+    fn verifies_m3_search_replace_and_terminal_commands() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for raw in [
+            "workbench.action.replaceInFiles",
+            "workbench.action.terminal.new",
+            "workbench.action.terminal.kill",
+            "workbench.action.terminal.clear",
+        ] {
+            assert!(reg.resolve_id(raw).is_some(), "missing M3 command: {raw}");
+        }
+
+        for (platform, primary) in [
+            (Platform::MacOs, "cmd"),
+            (Platform::WindowsLinux, "ctrl"),
+        ] {
+            let mut km = KeychordMachine::vscode_defaults(platform);
+            let replace_chord =
+                KeyStroke::parse_for_platform(&format!("{primary}+shift+h"), platform).unwrap();
+            assert_eq!(
+                km.dispatch(replace_chord, WhenContext::empty()),
+                ChordOutcome::Matched(CommandId::REPLACE_IN_FILES),
+                "{platform:?} replaceInFiles"
+            );
+
+            let new_term_chord = KeyStroke::parse_for_platform("ctrl+shift+`", platform).unwrap();
+            assert_eq!(
+                km.dispatch(new_term_chord, WhenContext::empty()),
+                ChordOutcome::Matched(CommandId::TERMINAL_NEW),
+                "{platform:?} terminal.new"
             );
         }
     }

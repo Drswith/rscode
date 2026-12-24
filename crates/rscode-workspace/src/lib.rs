@@ -6,15 +6,20 @@ pub mod commands;
 pub mod fuzzy;
 pub mod index;
 pub mod keymap;
+pub mod search;
 
 use std::path::PathBuf;
 
 pub use commands::{CommandDescriptor, CommandId, CommandRegistry};
 pub use fuzzy::QuickOpenCandidate;
-pub use index::{ProjectSearchQuery, SearchJobHandle, SearchMatch, WorkspaceIndex};
+pub use index::WorkspaceIndex;
 pub use keymap::{
     ChordOutcome, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingRule, KeychordMachine,
     KeymapError, Platform, WhenContext, WhenExpr,
+};
+pub use search::{
+    BatchReplaceReport, FileSearchGroup, ProjectSearchQuery, ProjectSearchResults, SearchJobHandle,
+    SearchMatch, apply_project_batch_replace,
 };
 
 /// Lightweight Git working-tree file status displayed in Explorer and tabs.

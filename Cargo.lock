@@ -2209,7 +2209,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
+ "globset",
  "ignore",
+ "memchr",
  "notify",
  "regex",
  "rscode-core",

@@ -12,7 +12,9 @@ description = "Headless VS Code command registry, two-key chord keymap engine, w
 [dependencies]
 anyhow.workspace = true
 bitflags.workspace = true
+globset.workspace = true
 ignore.workspace = true
+memchr.workspace = true
 notify.workspace = true
 regex.workspace = true
 rscode-core.workspace = true
