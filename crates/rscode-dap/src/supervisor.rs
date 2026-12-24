@@ -175,6 +175,7 @@ impl DapSupervisor {
             });
             return Err(DapError::InvalidLaunchConfig(msg));
         };
+        let stderr = child.stderr.take();
 
         let mut launch_arguments = config.launch_arguments.clone();
         if let Some(obj) = launch_arguments.as_object_mut() {
@@ -209,7 +210,7 @@ impl DapSupervisor {
             threads: Mutex::new(Vec::new()),
         });
 
-        let mut threads = Vec::with_capacity(2);
+        let mut threads = Vec::with_capacity(3);
         let writer_thread = thread::Builder::new()
             .name("rscode-dap-writer".into())
             .spawn(move || {
@@ -223,6 +224,32 @@ impl DapSupervisor {
             .ok();
         if let Some(t) = writer_thread {
             threads.push(t);
+        }
+
+        if let Some(stderr_pipe) = stderr {
+            let stderr_inner = Arc::clone(&self.inner);
+            let stderr_handle = Arc::clone(&handle);
+            let stderr_thread = thread::Builder::new()
+                .name("rscode-dap-stderr".into())
+                .spawn(move || {
+                    use std::io::BufRead;
+                    let reader = BufReader::new(stderr_pipe);
+                    for line in reader.lines() {
+                        let Ok(text) = line else {
+                            break;
+                        };
+                        if !stderr_handle.shutting_down.load(Ordering::Acquire) {
+                            stderr_inner.push_event(DapEvent::Output {
+                                category: "stderr".to_owned(),
+                                text: format!("{text}\n"),
+                            });
+                        }
+                    }
+                })
+                .ok();
+            if let Some(t) = stderr_thread {
+                threads.push(t);
+            }
         }
 
         let reader_inner = Arc::clone(&self.inner);

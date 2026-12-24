@@ -138,6 +138,10 @@ pub struct DebugState {
     pub breakpoints_open: bool,
     /// Whether `launch.json` has been read for the current workspace.
     configs_loaded: bool,
+    /// Active background `launch.json` loader receiver.
+    config_rx: Option<std::sync::mpsc::Receiver<Result<Vec<DapLaunchConfig>, String>>>,
+    /// Whether `F5` should automatically start debugging once async config loading completes.
+    start_after_config_load: bool,
 }
 
 impl Default for DebugState {
@@ -180,7 +184,15 @@ impl DebugState {
             callstack_open: true,
             breakpoints_open: true,
             configs_loaded: false,
+            config_rx: None,
+            start_after_config_load: false,
         }
+    }
+
+    /// Returns `true` if `.vscode/launch.json` has already been loaded or queued.
+    #[must_use]
+    pub fn configs_loaded(&self) -> bool {
+        self.configs_loaded || self.config_rx.is_some()
     }
 
     /// Returns `true` while a debug session is starting, running, or stopped.
@@ -354,30 +366,33 @@ impl WorkbenchApp {
         &mut self.debug
     }
 
-    /// Loads `<workspace>/.vscode/launch.json` via `rscode_dap::load_launch_configs`.
+    /// Loads `<workspace>/.vscode/launch.json` off-thread via `rscode_dap::load_launch_configs`.
     pub fn load_debug_launch_configs(&mut self) {
         self.debug.configs_loaded = true;
         let Some(root) = self
             .workspace_index
             .as_ref()
-            .map(WorkspaceIndex::root)
-            .or_else(|| self.workspace_paths.first().map(PathBuf::as_path))
+            .map(|i| i.root().to_path_buf())
+            .or_else(|| self.workspace_paths.first().cloned())
         else {
             self.debug.launch_configs.clear();
+            self.debug.config_rx = None;
             return;
         };
-        match load_launch_configs(root) {
-            Ok(configs) => {
-                self.debug.launch_configs = configs;
-                if self.debug.selected_config_idx >= self.debug.launch_configs.len() {
-                    self.debug.selected_config_idx = 0;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waker_slot = Arc::clone(&self.shared_waker);
+        self.debug.config_rx = Some(rx);
+        let _ = std::thread::Builder::new()
+            .name("rscode-dap-config".into())
+            .spawn(move || {
+                let res = load_launch_configs(&root).map_err(|e| e.to_string());
+                let _ = tx.send(res);
+                if let Ok(guard) = waker_slot.lock()
+                    && let Some(w) = guard.as_ref()
+                {
+                    w.wake();
                 }
-                self.debug.last_error = None;
-            }
-            Err(err) => {
-                self.debug.last_error = Some(err.to_string());
-            }
-        }
+            });
     }
 
     /// Toggles a breakpoint at 1-based `line_1` in `rel_path` and syncs with `DapSupervisor`.
@@ -456,8 +471,14 @@ impl WorkbenchApp {
             }
             return;
         }
-        if !self.debug.configs_loaded {
+        if !self.debug.configs_loaded && self.debug.launch_configs.is_empty() {
+            self.debug.start_after_config_load = true;
             self.load_debug_launch_configs();
+            return;
+        }
+        if self.debug.config_rx.is_some() && self.debug.launch_configs.is_empty() {
+            self.debug.start_after_config_load = true;
+            return;
         }
         let Some(cfg) = self.debug.selected_config().cloned() else {
             self.debug.last_error = Some("No .vscode/launch.json configuration found".to_owned());
@@ -672,8 +693,35 @@ impl WorkbenchApp {
         }
     }
 
-    /// Drains all pending [`DapEvent`]s from the background supervisor threads.
+    /// Drains async `launch.json` results and pending [`DapEvent`]s from background threads.
     pub(crate) fn drain_dap_events(&mut self) {
+        if let Some(rx) = &self.debug.config_rx {
+            match rx.try_recv() {
+                Ok(res) => {
+                    self.debug.config_rx = None;
+                    match res {
+                        Ok(configs) => {
+                            self.debug.launch_configs = configs;
+                            if self.debug.selected_config_idx >= self.debug.launch_configs.len() {
+                                self.debug.selected_config_idx = 0;
+                            }
+                            self.debug.last_error = None;
+                        }
+                        Err(err) => {
+                            self.debug.last_error = Some(err);
+                        }
+                    }
+                    if std::mem::take(&mut self.debug.start_after_config_load) {
+                        self.debug_start_or_continue();
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.debug.config_rx = None;
+                    self.debug.start_after_config_load = false;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         let events = match &self.debug.supervisor {
             Some(sup) => sup.drain_events(),
             None => return,

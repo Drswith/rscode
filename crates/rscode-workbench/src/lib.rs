@@ -1811,15 +1811,14 @@ impl WorkbenchApp {
     }
 
     fn maybe_start_git_scm_worker(&mut self) {
-        if self.git_scm_worker.is_some() {
+        if self.git_scm_worker.is_some() || self.scm_view.git_probed {
             return;
         }
         let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
             return;
         };
-        if resolve_git_dir(&root).is_none() {
-            return;
-        }
+        self.scm_view.git_probed = true;
+        if resolve_git_dir(&root).is_none() { return; }
         if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
             self.git_scm_worker = Some(worker);
         }
@@ -5753,14 +5752,13 @@ impl WorkbenchApp {
                                     self.activity_view = view;
                                     self.side_bar_visible = true;
                                 }
-                                if self.side_bar_visible && self.activity_view == ActivityView::Search
-                                {
+                                if self.side_bar_visible && self.activity_view == ActivityView::Search {
                                     self.search_view.focus_query_pending = true;
                                     self.terminal_focused = false;
-                                } else if self.side_bar_visible
-                                    && self.activity_view == ActivityView::Extensions
-                                {
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Extensions {
                                     self.focus_extensions_view();
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Debug && !self.debug.configs_loaded() {
+                                    self.load_debug_launch_configs();
                                 }
                             }
                         }
@@ -6574,10 +6572,7 @@ impl WorkbenchApp {
             .then(|| self.find_widget.matches_arc());
         let active_find_match = self.find_widget.active_match;
 
-        let workspace_root = self
-            .workspace_index
-            .as_ref()
-            .map(|i| i.root().to_path_buf());
+        let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         self.preview.refresh_source_ratios(
             &self.editor_groups.root,
             &self.path_to_buffer,
@@ -6604,7 +6599,7 @@ impl WorkbenchApp {
             diagnostics_revision: self.diagnostics.revision(),
             inlay_hints_revision: self.inlay_hints.revision(),
             debug_gutter_revision: self.debug.gutter_revision,
-            workspace_root: workspace_root.as_deref(),
+            workspace_root,
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,

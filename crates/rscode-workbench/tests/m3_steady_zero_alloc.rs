@@ -114,3 +114,67 @@ fn settled_full_workbench_steady_frames_allocate_zero() {
         "expected 0 heap allocations across 16 steady frames, got {allocations}"
     );
 }
+
+#[test]
+fn settled_workspace_split_markdown_preview_allocates_zero() {
+    let dir = std::env::temp_dir().join(format!("rscode-m8-zero-alloc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(
+        dir.join("README.md"),
+        "# Zero Alloc\n\nPure-CPU **Markdown** preview.\n",
+    )
+    .expect("write md");
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
+
+    let mut ctx = Context::new(Theme::dark());
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.set_font_kinds(kinds);
+    app.side_bar_visible = false;
+    app.panel_visible = false;
+    assert!(app.open_file(std::path::Path::new("README.md"), false));
+    app.execute_command(CommandId::PREVIEW_MARKDOWN_SIDE);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        app.poll_background_updates();
+        let _ = ctx.frame(&mut renderer, &mut app);
+        if app.preview.markdown_doc(std::path::Path::new("README.md")).is_some() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for md preview");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    let mut last_out = ctx.frame(&mut renderer, &mut app);
+    for _ in 0..8 {
+        last_out = ctx.frame(&mut renderer, &mut app);
+        if !last_out.repaint {
+            break;
+        }
+    }
+    assert!(
+        !last_out.repaint,
+        "workspace + split MarkdownPreview must settle without requesting continuous repaints"
+    );
+
+    let mut outputs = Vec::with_capacity(16);
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        outputs.push(ctx.frame(&mut renderer, &mut app));
+    }
+    COUNTING.with(|on| on.set(false));
+
+    let allocations = ALLOCATIONS.with(Cell::get);
+    let _ = std::fs::remove_dir_all(&dir);
+    eprintln!("BENCHMARK workspace_preview_steady_frames=16 allocations={allocations}");
+    assert!(outputs.iter().all(|o| !o.repaint));
+    assert_eq!(
+        allocations, 0,
+        "expected 0 heap allocations across 16 workspace + preview steady frames, got {allocations}"
+    );
+}

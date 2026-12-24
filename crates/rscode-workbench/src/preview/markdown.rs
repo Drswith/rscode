@@ -114,10 +114,13 @@ pub enum PreviewImageEntry {
 }
 
 /// Parses a Markdown document into cached [`MdBlock`]s with `rscode-syntax` fenced code highlighting.
+///
+/// Local image references are lexically confined within `boundary_root` (or `base_dir` if absent).
 pub fn parse_markdown_document(
     markdown: &str,
     version: u64,
     base_dir: Option<&Path>,
+    boundary_root: Option<&Path>,
     engine: &mut SyntaxEngine,
 ) -> CachedMarkdownDoc {
     let mut opts = Options::empty();
@@ -407,7 +410,7 @@ pub fn parse_markdown_document(
                             list_stack.len(),
                             blockquote_depth,
                         );
-                        let resolved = resolve_local_image_path(&src, base_dir);
+                        let resolved = resolve_local_image_path(&src, base_dir, boundary_root);
                         if let Some(ref abs) = resolved
                             && !referenced_images.contains(abs)
                         {
@@ -567,21 +570,48 @@ const fn heading_level_num(level: HeadingLevel) -> u8 {
     }
 }
 
-fn resolve_local_image_path(src: &str, base_dir: Option<&Path>) -> Option<PathBuf> {
+fn normalize_lexical(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(comp.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    return None;
+                }
+            }
+            Component::Normal(s) => out.push(s),
+        }
+    }
+    Some(out)
+}
+
+fn resolve_local_image_path(
+    src: &str,
+    base_dir: Option<&Path>,
+    boundary_root: Option<&Path>,
+) -> Option<PathBuf> {
     let trimmed = src.trim();
     if trimmed.is_empty()
         || trimmed.starts_with("http://")
         || trimmed.starts_with("https://")
         || trimmed.starts_with("data:")
+        || trimmed.starts_with("file:")
     {
         return None;
     }
-    let path = Path::new(trimmed);
-    if path.is_absolute() {
-        Some(path.to_path_buf())
-    } else {
-        base_dir.map(|dir| dir.join(path))
+    let rel = Path::new(trimmed);
+    if rel.is_absolute() {
+        return None;
     }
+    let base = base_dir?;
+    let boundary = boundary_root.unwrap_or(base);
+    let norm_boundary = normalize_lexical(boundary)?;
+    let norm_target = normalize_lexical(&base.join(rel))?;
+    norm_target.starts_with(&norm_boundary).then_some(norm_target)
 }
 
 fn resolve_fence_language(info: &str) -> LanguageId {

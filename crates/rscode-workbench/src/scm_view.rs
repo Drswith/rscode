@@ -79,6 +79,8 @@ pub struct ScmViewState {
     changes_header: String,
     /// Pre-formatted discard confirmation message for `pending_discard`.
     pending_discard_prompt: String,
+    /// Whether `resolve_git_dir` has already been probed for the current workspace (prevents per-frame allocs).
+    pub(crate) git_probed: bool,
 }
 
 impl Default for ScmViewState {
@@ -99,6 +101,7 @@ impl Default for ScmViewState {
             staged_header: "Staged Changes (0)".to_owned(),
             changes_header: "Changes (0)".to_owned(),
             pending_discard_prompt: String::new(),
+            git_probed: false,
         }
     }
 }

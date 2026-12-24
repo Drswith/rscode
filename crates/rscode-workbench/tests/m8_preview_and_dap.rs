@@ -90,17 +90,19 @@ fn markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll() {
         .expect("preview tab");
     assert_eq!(active_tab.kind, TabKind::MarkdownPreview);
 
-    // Pump frames until background zeno SVG rasterizer finishes loading diagram.svg.
+    // Pump frames until background Markdown parse + zeno SVG rasterizer finishes loading diagram.svg.
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         app.poll_background_updates();
         let _ = ctx.frame(&mut renderer, &mut app);
-        if app.preview.has_loaded_image(&svg_path) {
+        if app.preview.markdown_doc(Path::new("README.md")).is_some()
+            && app.preview.has_loaded_image(&svg_path)
+        {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "timed out waiting for off-thread zeno SVG rasterization"
+            "timed out waiting for off-thread Markdown parse + zeno SVG rasterization"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -167,13 +169,75 @@ fn markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll() {
     loop {
         app.poll_background_updates();
         let _ = ctx.frame(&mut renderer, &mut app);
-        if app.preview.svg_assets.contains_key(&svg_path) {
+        if app.preview.svg_assets.contains_key(Path::new("diagram.svg")) {
             break;
         }
         assert!(Instant::now() < deadline, "timed out loading standalone SVG preview");
         std::thread::sleep(Duration::from_millis(10));
     }
     let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn preview_blocks_outside_workspace_image_paths() {
+    let parent = make_temp_dir("rscode-m8-boundary");
+    let ws = parent.join("repo");
+    let outside = parent.join("outside.svg");
+    fs::create_dir_all(&ws).expect("mkdir repo");
+    fs::write(
+        &outside,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#FF0000"/></svg>"##,
+    )
+    .expect("write outside svg");
+
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(&outside, ws.join("escape_link.svg"));
+    }
+
+    let md = format!(
+        "# Security Check\n\n\
+         ![rel](../outside.svg)\n\n\
+         ![abs]({})\n\n\
+         ![link](escape_link.svg)\n",
+        outside.display()
+    );
+    fs::write(ws.join("README.md"), md).expect("write md");
+
+    let (mut renderer, mut ctx, mut app) = new_harness(ws.clone());
+    assert!(app.open_file(Path::new("README.md"), false));
+    app.execute_command(CommandId::PREVIEW_MARKDOWN_SIDE);
+
+    pump_until(&mut renderer, &mut ctx, &mut app, "md parse complete", |a| {
+        a.preview.markdown_doc(Path::new("README.md")).is_some()
+    });
+    // Allow any queued symlink image check to settle off-thread.
+    for _ in 0..10 {
+        app.poll_background_updates();
+        let _ = ctx.frame(&mut renderer, &mut app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let doc = app.preview.markdown_doc(Path::new("README.md")).expect("doc");
+    let img_blocks: Vec<_> = doc
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            MdBlock::Image {
+                alt, resolved_path, ..
+            } => Some((alt.as_str(), resolved_path.as_ref())),
+            _ => None,
+        })
+        .collect();
+    assert!(img_blocks.iter().any(|(alt, p)| *alt == "rel" && p.is_none()));
+    assert!(img_blocks.iter().any(|(alt, p)| *alt == "abs" && p.is_none()));
+    assert!(!app.preview.has_loaded_image(&outside));
+    assert!(
+        !app.preview.has_loaded_image(&ws.join("escape_link.svg")),
+        "symlink escaping workspace must never be loaded"
+    );
+
+    let _ = fs::remove_dir_all(&parent);
 }
 
 const MOCK_DAP_PY: &str = r#"
@@ -362,10 +426,12 @@ fn mock_dap_full_debug_lifecycle_e2e() {
     assert!(app.open_file(Path::new("main.rs"), false));
     app.goto_line_in_active_tab(5, Some(1));
 
-    // Toggle Debug sidebar (Cmd/Ctrl+Shift+D) and verify launch.json loaded.
+    // Toggle Debug sidebar (Cmd/Ctrl+Shift+D) and await async launch.json load.
     app.execute_command(CommandId::VIEW_DEBUG);
     assert_eq!(app.activity_view, ActivityView::Debug);
-    assert_eq!(app.debug_state().launch_configs.len(), 1);
+    pump_until(&mut renderer, &mut ctx, &mut app, "async launch.json load", |a| {
+        a.debug_state().launch_configs.len() == 1
+    });
 
     // Override selected config to point directly at our cross-platform mock DAP server.
     app.debug_state_mut().launch_configs = vec![DapLaunchConfig {

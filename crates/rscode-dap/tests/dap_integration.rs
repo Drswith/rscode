@@ -651,3 +651,45 @@ fn drop_kills_and_reaps_unresponsive_adapter_pid() {
         }
     }
 }
+
+#[test]
+fn drains_large_stderr_without_deadlocking_and_emits_output_events() {
+    let dir = TempDir::new("stderr-drain");
+    let script = dir.path().join("noisy_stderr.py");
+    fs::write(
+        &script,
+        r#"import sys
+sys.stderr.write(("stderr-line-" + "x" * 120 + "\n") * 2000)
+sys.stderr.flush()
+"#,
+    )
+    .unwrap();
+    #[cfg(windows)]
+    let (program, args) = ("python".to_owned(), vec![script.to_string_lossy().into_owned()]);
+    #[cfg(not(windows))]
+    let (program, args) = ("python3".to_owned(), vec![script.to_string_lossy().into_owned()]);
+
+    let supervisor = DapSupervisor::new(dir.path().to_path_buf(), Box::new(|| {}));
+    let cfg = DapLaunchConfig {
+        name: "NoisyStderr".to_owned(),
+        adapter_program: program,
+        adapter_args: args,
+        request: DapRequestKind::Launch,
+        launch_arguments: serde_json::json!({ "type": "mock" }),
+    };
+    supervisor.start_session(&cfg).unwrap();
+
+    let mut stderr_count = 0usize;
+    let reached = wait_until(Duration::from_secs(5), || {
+        for ev in supervisor.drain_events() {
+            if let DapEvent::Output { category, text } = ev
+                && category == "stderr"
+                && text.starts_with("stderr-line-")
+            {
+                stderr_count += 1;
+            }
+        }
+        stderr_count >= 1500
+    });
+    assert!(reached, "expected drained stderr lines without deadlock, got {stderr_count}");
+}
