@@ -34,7 +34,7 @@ fn temp_dir(label: &str) -> PathBuf {
 }
 
 fn new_app(ws: PathBuf, user_settings: PathBuf) -> WorkbenchApp {
-    WorkbenchApp::with_platform_and_settings(vec![ws], Platform::MacOs, Some(user_settings))
+    WorkbenchApp::with_platform_and_settings(vec![ws], Platform::host(), Some(user_settings))
 }
 
 fn active_tab_kind(app: &WorkbenchApp) -> Option<TabKind> {

@@ -5801,7 +5801,10 @@ impl WorkbenchApp {
         } else {
             render_groups_now!(ui);
         }
-        self.hovered_tab = events.hovered_tab;
+        if self.hovered_tab != events.hovered_tab {
+            self.hovered_tab = events.hovered_tab;
+            ui.request_repaint();
+        }
         self.preview = preview;
         self.settings_editor = settings_editor;
         if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
@@ -6255,15 +6258,7 @@ impl App for WorkbenchApp {
         } else {
             0.0
         };
-        let editor_w = (win_w
-            - activity_w
-            - outer_pad * 2.0
-            - if self.side_bar_visible && !self.zen_mode {
-                sidebar_w + gap
-            } else {
-                0.0
-            })
-        .max(200.0);
+        let editor_w = (win_w - activity_w - outer_pad - if self.side_bar_visible && !self.zen_mode { sidebar_w + gap } else { 0.0 }).max(200.0);
         let panel_h = if self.panel_visible && !self.zen_mode {
             self.panel_height.clamp(100.0, 480.0)
         } else {

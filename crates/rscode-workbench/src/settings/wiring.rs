@@ -160,13 +160,20 @@ impl WorkbenchApp {
 
         // Hot-rewire `workbench.colorTheme`, `workbench.colorCustomizations`,
         // and `editor.tokenColorCustomizations`.
-        let next_base_theme_id = if resolved
+        let prev_had_theme_override = self
+            .resolved_settings
+            .is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
+            || self.resolved_settings.is_modified_in(
+                rscode_workspace::SettingsLayer::Workspace,
+                "workbench.colorTheme",
+            );
+        let next_has_theme_override = resolved
             .is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
             || resolved.is_modified_in(
                 rscode_workspace::SettingsLayer::Workspace,
                 "workbench.colorTheme",
-            )
-        {
+            );
+        let next_base_theme_id = if next_has_theme_override || prev_had_theme_override {
             resolved.workbench_color_theme()
         } else {
             self.active_theme_id.clone()
@@ -183,13 +190,7 @@ impl WorkbenchApp {
                 token_cust_val.as_ref(),
             );
             if self.committed_theme_id != next_pkg.id
-                && (resolved.is_modified_in(
-                    rscode_workspace::SettingsLayer::User,
-                    "workbench.colorTheme",
-                ) || resolved.is_modified_in(
-                    rscode_workspace::SettingsLayer::Workspace,
-                    "workbench.colorTheme",
-                ))
+                && (next_has_theme_override || prev_had_theme_override)
             {
                 self.committed_theme_id = next_pkg.id.clone();
                 self.settings.color_theme = next_pkg.id.clone();

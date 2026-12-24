@@ -247,6 +247,7 @@ fn render_leaf_group(
                                 let reserve_close_slot =
                                     !is_modern || metrics.tab_action_reserve_space || show_close_glyph;
                                 let next_is_active = idx + 1 == active_idx;
+                                let mut close_hovered = false;
                                 let (_, tab_resp) = ui.key(tab.id, |ui| {
                                     if is_modern && is_pill {
                                         let pill_style = if is_active {
@@ -318,6 +319,10 @@ fn render_leaf_group(
                                                                         );
                                                                     }
                                                                 });
+                                                            if close_r.hovered() {
+                                                                close_hovered = true;
+                                                                ui.set_cursor(CursorIcon::Pointer);
+                                                            }
                                                             if close_r.clicked() {
                                                                 events.close_tab = Some((group.id, idx));
                                                             }
@@ -394,6 +399,10 @@ fn render_leaf_group(
                                                                         );
                                                                     }
                                                                 });
+                                                            if close_r.hovered() {
+                                                                close_hovered = true;
+                                                                ui.set_cursor(CursorIcon::Pointer);
+                                                            }
                                                             if close_r.clicked() {
                                                                 events.close_tab = Some((group.id, idx));
                                                             }
@@ -476,7 +485,7 @@ fn render_leaf_group(
                                         })
                                     }
                                 });
-                                if tab_resp.hovered() {
+                                if tab_resp.hovered() || close_hovered {
                                     ui.set_cursor(CursorIcon::Pointer);
                                     events.hovered_tab = Some(tab.id);
                                 }
