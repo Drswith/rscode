@@ -21,8 +21,9 @@ use serde_json::{Value, json};
 
 use crate::hover::hover_contents_to_blocks;
 use crate::position::{PositionEncoding, build_content_changes};
+use crate::requests::{handle_extended_response, parse_locations};
 use crate::transport::{read_message, write_message};
-use crate::uri::{path_to_uri, uri_to_path};
+use crate::uri::{path_to_uri, strip_windows_verbatim_prefix, uri_to_path};
 use crate::{LanguageServerSpec, LspEvent, LspRequestId, LspServerId};
 
 const MAX_CRASH_RETRIES: u32 = 3;
@@ -33,73 +34,77 @@ const CHILD_EXIT_WAIT: Duration = Duration::from_millis(300);
 
 /// Headless supervisor managing lazy per-language stdio JSON-RPC 2.0 LSP servers.
 pub struct LspSupervisor {
-    inner: Arc<SupervisorInner>,
+    pub(crate) inner: Arc<SupervisorInner>,
     monitor_thread: Mutex<Option<JoinHandle<()>>>,
 }
 
-struct SupervisorInner {
+pub(crate) struct SupervisorInner {
     workspace_root: PathBuf,
     specs: HashMap<LanguageId, LanguageServerSpec>,
     wake: Box<dyn Fn() + Send + Sync>,
     events: Mutex<VecDeque<LspEvent>>,
     next_server_id: AtomicU32,
-    next_request_id: AtomicU64,
-    next_rpc_id: AtomicU64,
+    pub(crate) next_request_id: AtomicU64,
+    pub(crate) next_rpc_id: AtomicU64,
     next_generation: AtomicU64,
-    request_timeout: Mutex<Duration>,
+    pub(crate) request_timeout: Mutex<Duration>,
     restart_backoff_base: Mutex<Duration>,
-    shutdown_flag: AtomicBool,
-    monitor_cv: Condvar,
-    state: Mutex<SupervisorState>,
+    pub(crate) shutdown_flag: AtomicBool,
+    pub(crate) monitor_cv: Condvar,
+    pub(crate) state: Mutex<SupervisorState>,
 }
 
 #[derive(Default)]
-struct SupervisorState {
-    servers: HashMap<LanguageId, Arc<ServerHandle>>,
-    docs: HashMap<BufferId, OpenDocument>,
-    req_routing: HashMap<LspRequestId, (LanguageId, u64)>,
+pub(crate) struct SupervisorState {
+    pub(crate) servers: HashMap<LanguageId, Arc<ServerHandle>>,
+    pub(crate) docs: HashMap<BufferId, OpenDocument>,
+    pub(crate) req_routing: HashMap<LspRequestId, (LanguageId, u64)>,
     crash_retries: HashMap<LanguageId, u32>,
     pending_restarts: HashMap<LanguageId, Instant>,
-    /// Tracks active generation per language so exited old readers cannot trigger duplicate restarts.
     active_generation: HashMap<LanguageId, u64>,
 }
 
-struct OpenDocument {
+pub(crate) struct OpenDocument {
     uri: lsp_types::Uri,
-    language: LanguageId,
+    pub(crate) language: LanguageId,
     lsp_version: i32,
     buffer_version: u64,
     shadow_rope: Rope,
 }
 
-struct ServerHandle {
+pub(crate) struct ServerHandle {
     server_id: LspServerId,
     language: LanguageId,
     generation: u64,
-    ready: AtomicBool,
+    pub(crate) ready: AtomicBool,
     shutting_down: AtomicBool,
     negotiated_encoding: Mutex<PositionEncoding>,
     outgoing_tx: Mutex<Option<mpsc::Sender<Value>>>,
-    pending: Mutex<HashMap<u64, PendingRequest>>,
+    pub(crate) pending: Mutex<HashMap<u64, PendingRequest>>,
     pre_ready_queue: Mutex<Vec<Value>>,
     shutdown_ack: (Mutex<bool>, Condvar),
     child: Mutex<Option<Child>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
-struct PendingRequest {
-    req_id: Option<LspRequestId>,
-    kind: RequestKind,
-    deadline: Instant,
+pub(crate) struct PendingRequest {
+    pub(crate) req_id: Option<LspRequestId>,
+    pub(crate) kind: RequestKind,
+    pub(crate) deadline: Instant,
 }
 
-enum RequestKind {
+pub(crate) enum RequestKind {
     Initialize,
     Shutdown,
     Completion,
     Hover,
     Location,
     Rename { label: String },
+    PrepareRename,
+    RenamePreview { new_name: String },
+    CodeActions,
+    WorkspaceSymbols,
+    InlayHints { buffer_id: BufferId },
     Formatting { buffer_id: BufferId, version: u64 },
 }
 
@@ -499,7 +504,7 @@ impl LspSupervisor {
         }
     }
 
-    fn send_buffer_request<P, K>(
+    pub(crate) fn send_buffer_request<P, K>(
         &self,
         buffer_id: BufferId,
         method: &'static str,
@@ -562,7 +567,7 @@ impl Drop for LspSupervisor {
 }
 
 impl SupervisorInner {
-    fn emit(&self, event: LspEvent) {
+    pub(crate) fn emit(&self, event: LspEvent) {
         self.events
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -570,7 +575,7 @@ impl SupervisorInner {
         (self.wake)();
     }
 
-    fn ensure_server(self: &Arc<Self>, language: LanguageId) -> Option<Arc<ServerHandle>> {
+    pub(crate) fn ensure_server(self: &Arc<Self>, language: LanguageId) -> Option<Arc<ServerHandle>> {
         if self.shutdown_flag.load(Ordering::Acquire) {
             return None;
         }
@@ -592,9 +597,10 @@ impl SupervisorInner {
         let server_id = LspServerId(self.next_server_id.fetch_add(1, Ordering::Relaxed));
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
 
+        let clean_root = strip_windows_verbatim_prefix(&self.workspace_root);
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args)
-            .current_dir(&self.workspace_root)
+            .current_dir(&clean_root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -714,12 +720,8 @@ impl SupervisorInner {
             },
         );
 
-        let root_uri = path_to_uri(&self.workspace_root);
-        let workspace_name = self
-            .workspace_root
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("workspace");
+        let root_uri = path_to_uri(&clean_root);
+        let workspace_name = clean_root.file_name().and_then(|n| n.to_str()).unwrap_or("workspace");
         let workspace_folders = root_uri.as_ref().map(|uri| {
             json!([{
                 "uri": uri.as_str(),
@@ -758,13 +760,23 @@ impl SupervisorInner {
                         },
                         "definition": { "dynamicRegistration": false },
                         "references": { "dynamicRegistration": false },
-                        "rename": { "dynamicRegistration": false },
+                        "rename": { "dynamicRegistration": false, "prepareSupport": true },
+                        "codeAction": {
+                            "dynamicRegistration": false,
+                            "codeActionLiteralSupport": {
+                                "codeActionKind": {
+                                    "valueSet": ["quickfix", "refactor", "source.organizeImports"]
+                                }
+                            }
+                        },
+                        "inlayHint": { "dynamicRegistration": false },
                         "formatting": { "dynamicRegistration": false },
                         "publishDiagnostics": { "versionSupport": true }
                     },
                     "workspace": {
                         "applyEdit": true,
-                        "configuration": true
+                        "configuration": true,
+                        "symbol": { "dynamicRegistration": false }
                     }
                 }
             }
@@ -786,7 +798,7 @@ impl ServerHandle {
         }
     }
 
-    fn send_or_queue(&self, msg: Value) {
+    pub(crate) fn send_or_queue(&self, msg: Value) {
         if self.ready.load(Ordering::Acquire) {
             self.send_immediate(msg);
             return;
@@ -991,6 +1003,7 @@ fn handle_incoming_message(
                 edits,
             });
         }
+        other => handle_extended_response(inner, handle, req.req_id, other, result, has_error),
     }
 }
 
@@ -1313,27 +1326,4 @@ fn shutdown_server(inner: &SupervisorInner, handle: &Arc<ServerHandle>) {
     for t in threads {
         let _ = t.join();
     }
-}
-
-fn parse_locations(result: Option<Value>) -> Vec<lsp_types::Location> {
-    let Some(val) = result else {
-        return Vec::new();
-    };
-    if val.is_null() {
-        return Vec::new();
-    }
-    if let Ok(resp) = serde_json::from_value::<lsp_types::GotoDefinitionResponse>(val.clone()) {
-        return match resp {
-            lsp_types::GotoDefinitionResponse::Scalar(loc) => vec![loc],
-            lsp_types::GotoDefinitionResponse::Array(locs) => locs,
-            lsp_types::GotoDefinitionResponse::Link(links) => links
-                .into_iter()
-                .map(|link| lsp_types::Location {
-                    uri: link.target_uri,
-                    range: link.target_selection_range,
-                })
-                .collect(),
-        };
-    }
-    serde_json::from_value::<Vec<lsp_types::Location>>(val).unwrap_or_default()
 }
