@@ -813,7 +813,12 @@ impl WorkbenchApp {
 
     pub(crate) fn focus_extensions_view(&mut self) {
         self.activity_view = ActivityView::Extensions;
-        self.side_bar_visible = true;
+        self.view_containers.set_active(&crate::view_containers::ViewContainerId::Extensions);
+        match self.view_containers.slot_of(&crate::view_containers::ViewContainerId::Extensions) {
+            crate::view_containers::ViewSlot::PrimarySideBar => self.side_bar_visible = true,
+            crate::view_containers::ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
+            crate::view_containers::ViewSlot::Panel => self.panel_visible = true,
+        }
         self.extensions.focus_search_pending = true;
         self.terminal_focused = false;
         self.refresh_installed_extensions();

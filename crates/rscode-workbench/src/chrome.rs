@@ -8,6 +8,9 @@ use crate::editor_groups::EditorGroup;
 use crate::ext_ui::render::render_extension_status_bar_items;
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
 use crate::tooltip::workbench_tooltip;
+use crate::view_containers::{
+    ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
+};
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
@@ -65,52 +68,54 @@ impl WorkbenchApp {
                         ui.text("rscode").text_sm().font_semibold().text_color(fg);
                     });
 
-                    let (_, capsule_resp) = ui
-                        .container(
-                            Style::row()
-                                .w(380)
-                                .h(22)
-                                .px(10)
-                                .gap(6)
-                                .items_center()
-                                .justify_center()
-                                .bg(capsule_bg)
-                                .border(1, capsule_border)
-                                .rounded(if metrics.is_modern() { 6 } else { 5 }),
-                        )
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "search",
-                                "Q",
-                                12.0,
-                                muted,
-                            );
-                            ui.text("Search rscode  (Cmd+P)")
-                                .text_sm()
-                                .text_color(muted);
-                        });
-                    if capsule_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    workbench_tooltip(
-                        ui,
-                        &capsule_resp,
-                        "Search Files",
-                        Some(CommandId::QUICK_OPEN),
-                        Side::Bottom,
-                        &self.keymap,
-                        when_ctx,
-                    );
-                    if capsule_resp.clicked() {
-                        self.execute_command(CommandId::QUICK_OPEN);
+                    if self.window_command_center {
+                        let (_, capsule_resp) = ui
+                            .container(
+                                Style::row()
+                                    .w(380)
+                                    .h(22)
+                                    .px(10)
+                                    .gap(6)
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(capsule_bg)
+                                    .border(1, capsule_border)
+                                    .rounded(if metrics.is_modern() { 6 } else { 5 }),
+                            )
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(
+                                    ui,
+                                    if self.is_dark_theme {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    },
+                                    self.font_kinds,
+                                    "search",
+                                    "Q",
+                                    12.0,
+                                    muted,
+                                );
+                                ui.text("Search rscode  (Cmd+P)")
+                                    .text_sm()
+                                    .text_color(muted);
+                            });
+                        if capsule_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(
+                            ui,
+                            &capsule_resp,
+                            "Search Files",
+                            Some(CommandId::QUICK_OPEN),
+                            Side::Bottom,
+                            &self.keymap,
+                            when_ctx,
+                        );
+                        if capsule_resp.clicked() {
+                            self.execute_command(CommandId::QUICK_OPEN);
+                        }
                     }
 
                     ui.row().items_center().gap(6).children(|ui| {
@@ -129,6 +134,18 @@ impl WorkbenchApp {
                                 CommandId::SPLIT_EDITOR,
                             ),
                             ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                            (
+                                "layout-sidebar-right",
+                                "◨",
+                                "Toggle Secondary Side Bar",
+                                CommandId::TOGGLE_AUXILIARY_BAR,
+                            ),
+                            (
+                                "layout",
+                                "⊞",
+                                "Customize Layout",
+                                CommandId::CUSTOMIZE_LAYOUT,
+                            ),
                         ] {
                             let (_, r) = ui
                                 .container(Style::row().size(24, 22).rounded(4).center())
@@ -148,6 +165,9 @@ impl WorkbenchApp {
                                         fg,
                                     );
                                 });
+                            if cmd == CommandId::CUSTOMIZE_LAYOUT {
+                                self.layout_popover.anchor_rect = Some(r.rect());
+                            }
                             workbench_tooltip(
                                 ui,
                                 &r,
@@ -433,9 +453,17 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         let mut gear_action = crate::menus::ManageGearAction::None;
 
+        let border_on_left = !is_modern
+            && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
+        let mut clicked_view_idx: Option<usize> = None;
+        let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
+        let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
         let (_, ab_resp) = ui
             .container(Style::row().w(bar_w).h_fill().bg(bg))
             .children_with_response(|ui| {
+                if border_on_left {
+                    ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                }
                 ui.container(
                     Style::column()
                         .w(inner_w)
@@ -446,20 +474,18 @@ impl WorkbenchApp {
                 )
                 .children(|ui| {
                     ui.column().w_fill().gap(2).items_center().children(|ui| {
-                        for (view, codicon_name, fallback, tip, cmd) in [
-                            (ActivityView::Explorer, "files", "E", "Explorer", CommandId::VIEW_EXPLORER),
-                            (ActivityView::Search, "search", "S", "Search", CommandId::VIEW_SEARCH),
-                            (ActivityView::SourceControl, "source-control", "G", "Source Control", CommandId::VIEW_SCM),
-                            (ActivityView::Debug, "debug-alt", "D", "Run and Debug", CommandId::VIEW_DEBUG),
-                            (ActivityView::Extensions, "extensions", "X", "Extensions", CommandId::VIEW_EXTENSIONS),
-                        ] {
-                            let is_active = self.side_bar_visible && self.activity_view == view;
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
+                        let icons = if self.is_dark_theme {
+                            &self.icon_theme_dark
+                        } else {
+                            &self.icon_theme_light
+                        };
+                        for (idx, id) in self.view_containers.primary.iter().enumerate() {
+                            if !id.show_in_activity_bar() {
+                                continue;
+                            }
+                            let is_active = self.side_bar_visible && active_primary_id == Some(id);
                             let icon_color = if is_active { active_fg } else { inactive_fg };
+                            let show_scm_badge = *id == ViewContainerId::SourceControl;
                             let (_, resp) = if is_modern {
                                 ui.container(Style::row().w(inner_w).h(item_h).center())
                                     .children_with_response(|ui| {
@@ -476,12 +502,12 @@ impl WorkbenchApp {
                                                 .center(),
                                         )
                                         .children(|ui| {
-                                            if view == ActivityView::SourceControl
+                                            if show_scm_badge
                                                 && let Some(badge) = self.scm_view.uncommitted_badge_str()
                                             {
                                                 ui.stack().size(chip_size, chip_size).children(|ui| {
                                                     ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
-                                                        render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, icon_size, icon_color);
+                                                        render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
                                                     });
                                                     ui.container(Style::row().size(chip_size, chip_size).items_end().justify_end()).children(|ui| {
                                                         ui.container(Style::row().min_w(14).h(14).px(3).rounded(7).bg(active_border).center()).children(|ui| {
@@ -490,7 +516,7 @@ impl WorkbenchApp {
                                                     });
                                                 });
                                             } else {
-                                                render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, icon_size, icon_color);
+                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
                                             }
                                         });
                                     })
@@ -504,12 +530,12 @@ impl WorkbenchApp {
                                         }))
                                         .children(|_| {});
                                         ui.container(Style::row().w(45).h(48).center()).children(|ui| {
-                                            if view == ActivityView::SourceControl
+                                            if show_scm_badge
                                                 && let Some(badge) = self.scm_view.uncommitted_badge_str()
                                             {
                                                 ui.stack().size(32, 32).children(|ui| {
                                                     ui.container(Style::row().size(32, 32).center()).children(|ui| {
-                                                        render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                                        render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
                                                     });
                                                     ui.container(Style::row().size(32, 32).items_end().justify_end()).children(|ui| {
                                                         ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(active_border).center()).children(|ui| {
@@ -518,30 +544,21 @@ impl WorkbenchApp {
                                                     });
                                                 });
                                             } else {
-                                                render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
                                             }
                                         });
                                     })
                             };
-                            workbench_tooltip(ui, &resp, tip, Some(cmd), Side::Right, &self.keymap, when_ctx);
+                            workbench_tooltip(ui, &resp, id.tooltip_label(), id.focus_command(), Side::Right, &self.keymap, when_ctx);
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if resp.clicked() {
-                                if self.activity_view == view {
-                                    self.side_bar_visible = !self.side_bar_visible;
-                                } else {
-                                    self.activity_view = view;
-                                    self.side_bar_visible = true;
-                                }
-                                if self.side_bar_visible && self.activity_view == ActivityView::Search {
-                                    self.search_view.focus_query_pending = true;
-                                    self.terminal_focused = false;
-                                } else if self.side_bar_visible && self.activity_view == ActivityView::Extensions {
-                                    self.focus_extensions_view();
-                                } else if self.side_bar_visible && self.activity_view == ActivityView::Debug && !self.debug.configs_loaded() {
-                                    self.load_debug_launch_configs();
-                                }
+                                clicked_view_idx = Some(idx);
+                            }
+                            let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::PrimarySideBar);
+                            if reloc != ViewRelocationAction::None {
+                                pending_reloc = Some((idx, reloc));
                             }
                         }
                     });
@@ -563,10 +580,38 @@ impl WorkbenchApp {
                     gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
                 });
 
-                if !is_modern {
+                if !is_modern && !border_on_left {
                     ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
                 }
             });
+
+        if let Some(idx) = clicked_view_idx
+            && let Some(id) = self.view_containers.primary.get(idx).cloned()
+        {
+            let already_active = self.view_containers.active_view(ViewSlot::PrimarySideBar) == Some(&id);
+            if already_active {
+                self.side_bar_visible = !self.side_bar_visible;
+            } else {
+                self.view_containers.set_active(&id);
+                if let Some(av) = id.to_activity_view() {
+                    self.activity_view = av;
+                }
+                self.side_bar_visible = true;
+            }
+            if self.side_bar_visible && self.activity_view == ActivityView::Search && id == ViewContainerId::Search {
+                self.search_view.focus_query_pending = true;
+                self.terminal_focused = false;
+            } else if self.side_bar_visible && id == ViewContainerId::Extensions {
+                self.focus_extensions_view();
+            } else if self.side_bar_visible && id == ViewContainerId::RunAndDebug && !self.debug.configs_loaded() {
+                self.load_debug_launch_configs();
+            }
+        }
+        if let Some((idx, reloc)) = pending_reloc
+            && let Some(id) = self.view_containers.primary.get(idx).cloned()
+        {
+            self.apply_view_relocation_action(&id, reloc);
+        }
 
         let chrome_action = render_chrome_visibility_menu(
             ui,

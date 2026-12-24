@@ -90,16 +90,16 @@ pub(crate) fn render_group_more_menu(
 pub(crate) fn render_dirty_group_close_modal(
     ui: &mut Ui<'_>,
     pending: &PendingGroupClose,
-    win_size: (f32, f32),
+    viewport: cpui::Rect,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) -> DirtyGroupCloseAction {
-    let modal_w = 420.0_f32;
+    let modal_w = 420.0_f32.min(viewport.w.max(240.0));
     let listed = pending.dirty_titles.len().min(6);
     let modal_h = (132.0 + listed as f32 * 18.0).min(280.0);
-    let x = ((win_size.0 - modal_w) * 0.5).max(16.0);
-    let y = ((win_size.1 - modal_h) * 0.35).max(36.0);
+    let x = (viewport.x + (viewport.w - modal_w) * 0.5).max(viewport.x);
+    let y = (viewport.y + (viewport.h - modal_h) * 0.35).max(viewport.y);
     let bg = to_cpui_color(theme.colors.side_bar_bg);
     let border = to_cpui_color(theme.colors.tab_border);
     let fg = to_cpui_color(theme.colors.editor_fg);
@@ -157,4 +157,72 @@ pub(crate) fn render_dirty_group_close_modal(
                 });
         });
     action
+}
+
+impl crate::WorkbenchApp {
+    /// Attempts to close `group_id`, opening a confirmation modal if any tab is dirty.
+    pub fn request_close_editor_group(&mut self, group_id: u64) {
+        self.group_more_menu_open = None;
+        let mut dirty_titles = Vec::new();
+        let mut dirty_paths = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        if let Some(group) = self.editor_groups.root.find_group(group_id) {
+            for tab in &group.tabs {
+                if tab.is_dirty && seen.insert(tab.rel_path.clone()) {
+                    dirty_titles.push(tab.title.clone());
+                    dirty_paths.push(tab.rel_path.clone());
+                }
+            }
+        }
+        if dirty_paths.is_empty() {
+            self.force_close_editor_group(group_id);
+        } else {
+            self.pending_close_group = Some(PendingGroupClose {
+                group_id,
+                dirty_titles,
+                dirty_paths,
+            });
+        }
+    }
+
+    /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
+    pub fn resolve_pending_group_close(&mut self, action: DirtyGroupCloseAction) {
+        let Some(pending) = self.pending_close_group.take() else {
+            return;
+        };
+        match action {
+            DirtyGroupCloseAction::None => {
+                self.pending_close_group = Some(pending);
+            }
+            DirtyGroupCloseAction::Cancel => {
+                self.focus_editor_pending = true;
+            }
+            DirtyGroupCloseAction::DontSave => {
+                self.force_close_editor_group(pending.group_id);
+            }
+            DirtyGroupCloseAction::SaveAllAndClose => {
+                let mut all_saved = true;
+                for rel in &pending.dirty_paths {
+                    if let Some(&buf_id) = self.path_to_buffer.get(rel)
+                        && !self.save_buffer_by_id(buf_id)
+                    {
+                        all_saved = false;
+                    }
+                }
+                if all_saved {
+                    self.force_close_editor_group(pending.group_id);
+                } else {
+                    self.pending_close_group = Some(pending);
+                }
+            }
+        }
+    }
+
+    /// Closes `group_id` immediately without prompting for dirty tabs.
+    pub fn force_close_editor_group(&mut self, group_id: u64) {
+        let removed = self.editor_groups.close_group(group_id);
+        self.group_more_menu_open = None;
+        self.release_closed_tabs(removed);
+        self.focus_editor_pending = true;
+    }
 }

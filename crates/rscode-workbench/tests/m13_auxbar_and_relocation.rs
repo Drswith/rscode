@@ -1,0 +1,336 @@
+//! Integration tests for `DRS-319` (`M13 [V2.4]`):
+//! - Mirror-side `Secondary Side Bar` / `Auxiliary Bar` (`Cmd/Ctrl+Alt+B`) opposite `sideBar.location`
+//! - `ViewContainerId` cross-pane relocation (`Outline` & `Source Control` -> `SecondarySideBar`),
+//!   session persistence (`session.rs`) restoring exact 4-column layout & view ownership, and
+//!   `Reset View Locations`
+//! - Real pure-CPU `Outline` view rendering active buffer `tree-sitter` / seeded symbols
+//! - Title Bar `Customize Layout` popover toggling `Primary Side Bar Position = Right`,
+//!   `Panel Alignment = Justify`, and `Window Layout Density = Compact`, immediately reflowing
+//!   layout rects and persisting losslessly via `SettingsIoWorker` preserving JSONC comments
+//! - `AuxiliaryBar` `WorkbenchSash` drag resize + double-click reset.
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use cpui::{Mods, Shortcut};
+use cpui_test::{Harness, Setup};
+use rscode_workbench::{
+    DEFAULT_AUXILIARY_BAR_WIDTH, LayoutPopoverAction, PanelAlignment, ShellMode, SideBarLocation,
+    ViewContainerId, ViewSlot, WorkbenchApp, WorkbenchFontKinds,
+};
+use rscode_workspace::{CommandId, Platform};
+
+fn make_setup(w: u32, h: u32) -> (Setup, WorkbenchFontKinds) {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let setup = Setup::new().size(w, h).scale(1.0).fonts(fonts);
+    (setup, kinds)
+}
+
+fn cmd_alt_b() -> Shortcut {
+    let mut sc = Shortcut::command('b');
+    sc.mods = Mods {
+        alt: true,
+        ..sc.mods
+    };
+    sc
+}
+
+fn temp_path(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("rscode-m13-auxbar-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("mkdir temp");
+    dir
+}
+
+fn wait_for_settings_substr(harness: &mut Harness<WorkbenchApp>, path: &std::path::Path, needle: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        harness.app.poll_background_updates();
+        let _ = harness.frame();
+        if let Ok(content) = fs::read_to_string(path)
+            && content.contains(needle)
+        {
+            return content;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for `{needle}` in {}",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
+#[test]
+fn cmd_alt_b_toggles_auxiliary_bar_opposite_sidebar_location_both_sides() {
+    let (setup, kinds) = make_setup(1440, 900);
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(setup, app);
+    assert!(!harness.frame().repaint);
+    assert!(!harness.app.auxiliary_bar_visible);
+
+    // Default `sideBar.location = left` -> Auxiliary Bar must dock on the RIGHT.
+    harness.shortcut(cmd_alt_b());
+    let out = harness.frame();
+    assert!(!out.repaint);
+    assert!(harness.app.auxiliary_bar_visible);
+    let aux_r = harness.app.last_layout.secondary_side_bar_rect.expect("aux rect");
+    let ed_r = harness.app.last_layout.editor_content_rect;
+    let sb_r = harness.app.last_layout.side_bar_rect.expect("primary rect");
+    assert!(sb_r.x < ed_r.x && ed_r.x + ed_r.w <= aux_r.x + 1.0);
+
+    // Flip `workbench.sideBar.location` to `"right"` -> Auxiliary Bar must mirror to LEFT.
+    harness
+        .app
+        .apply_settings_jsonc(Some(r#"{ "workbench.sideBar.location": "right" }"#), None)
+        .unwrap();
+    harness.frame();
+    let aux_l = harness.app.last_layout.secondary_side_bar_rect.expect("aux rect");
+    let ed_r2 = harness.app.last_layout.editor_content_rect;
+    let sb_r2 = harness.app.last_layout.side_bar_rect.expect("primary rect");
+    assert!(aux_l.x < ed_r2.x && ed_r2.x + ed_r2.w <= sb_r2.x + 1.0);
+
+    // Toggle off via `Cmd/Ctrl+Alt+B`.
+    harness.shortcut(cmd_alt_b());
+    harness.frame();
+    assert!(!harness.app.auxiliary_bar_visible);
+    assert!(harness.app.last_layout.secondary_side_bar_rect.is_none());
+}
+
+#[test]
+fn relocating_outline_and_scm_persists_4col_session_and_resets_defaults() {
+    let dir = temp_path("session");
+    let session_path = dir.join("session.jsonc");
+    let (setup, kinds) = make_setup(1440, 900);
+
+    let mut app = WorkbenchApp::with_options(
+        Vec::new(),
+        Platform::host(),
+        None,
+        Some(session_path.clone()),
+        false,
+    );
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(setup, app);
+    harness.frame();
+
+    // Open Panel + relocate `Outline` and `SourceControl` to Secondary Side Bar.
+    harness.app.panel_visible = true;
+    harness.app.move_view_to_slot(ViewContainerId::SourceControl, ViewSlot::SecondarySideBar);
+    harness.app.move_view_to_slot(ViewContainerId::Outline, ViewSlot::SecondarySideBar);
+    harness.app.auxiliary_bar_width = 300.0;
+    let out = harness.frame();
+    assert!(!out.repaint);
+
+    assert_eq!(
+        harness.app.view_containers.slot_of(&ViewContainerId::Outline),
+        ViewSlot::SecondarySideBar
+    );
+    assert_eq!(
+        harness.app.view_containers.slot_of(&ViewContainerId::SourceControl),
+        ViewSlot::SecondarySideBar
+    );
+    assert_eq!(
+        harness.app.view_containers.active_view(ViewSlot::SecondarySideBar),
+        Some(&ViewContainerId::Outline)
+    );
+    // All 4 columns/zones visible simultaneously.
+    assert!(harness.app.last_layout.side_bar_rect.is_some());
+    assert!(harness.app.last_layout.secondary_side_bar_rect.is_some());
+    assert!(harness.app.last_layout.panel_rect.is_some());
+    assert!(harness.app.last_layout.editor_content_rect.w > 120.0);
+
+    harness.app.save_session_now().expect("save session");
+
+    // Restart from the saved session file and verify 100% restoration.
+    let (setup2, kinds2) = make_setup(1440, 900);
+    let mut restored = WorkbenchApp::with_options(
+        Vec::new(),
+        Platform::host(),
+        None,
+        Some(session_path),
+        false,
+    );
+    restored.set_font_kinds(kinds2);
+    let mut h2 = Harness::with(setup2, restored);
+    h2.frame();
+
+    assert!(h2.app.side_bar_visible);
+    assert!(h2.app.auxiliary_bar_visible);
+    assert!(h2.app.panel_visible);
+    assert_eq!(h2.app.auxiliary_bar_width, 300.0);
+    assert_eq!(
+        h2.app.view_containers.slot_of(&ViewContainerId::Outline),
+        ViewSlot::SecondarySideBar
+    );
+    assert_eq!(
+        h2.app.view_containers.slot_of(&ViewContainerId::SourceControl),
+        ViewSlot::SecondarySideBar
+    );
+    assert_eq!(
+        h2.app.view_containers.active_view(ViewSlot::SecondarySideBar),
+        Some(&ViewContainerId::Outline)
+    );
+
+    // Reset View Locations restores defaults cleanly.
+    h2.app.execute_command(CommandId::RESET_VIEW_LOCATIONS);
+    h2.frame();
+    assert_eq!(
+        h2.app.view_containers.slot_of(&ViewContainerId::Outline),
+        ViewSlot::PrimarySideBar
+    );
+    assert_eq!(
+        h2.app.view_containers.slot_of(&ViewContainerId::SourceControl),
+        ViewSlot::PrimarySideBar
+    );
+    assert_eq!(
+        h2.app.view_containers.slot_of(&ViewContainerId::Preview),
+        ViewSlot::SecondarySideBar
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn customize_layout_popover_reflows_and_persists_lossless_jsonc_via_worker() {
+    let dir = temp_path("popover");
+    let settings_path = dir.join("settings.json");
+    let initial_jsonc = r#"{
+    // Preserve this user comment verbatim
+    "editor.fontSize": 14,
+}
+"#;
+    fs::write(&settings_path, initial_jsonc).expect("write initial settings");
+
+    let (setup, kinds) = make_setup(1440, 900);
+    let mut app = WorkbenchApp::with_platform_and_settings(
+        Vec::new(),
+        Platform::host(),
+        Some(settings_path.clone()),
+    );
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(setup, app);
+    harness.app.panel_visible = true;
+    harness.frame();
+
+    // Open Customize Layout popover via command.
+    harness.app.execute_command(CommandId::CUSTOMIZE_LAYOUT);
+    harness.frame();
+    harness.frame();
+    assert!(harness.app.layout_popover.open);
+    let pop_rect = harness.app.layout_popover_rect().expect("popover rect");
+    assert!(pop_rect.w > 200.0 && pop_rect.h > 250.0);
+
+    // 1. Primary Side Bar Position = Right
+    let right_btn = harness
+        .app
+        .layout_popover
+        .item_rect(LayoutPopoverAction::SideBarRight)
+        .expect("SideBarRight rect");
+    assert!(right_btn.w > 10.0 && right_btn.h > 10.0, "bad SideBarRight rect: {right_btn:?}");
+    harness.click_at((right_btn.x + right_btn.w * 0.5, right_btn.y + right_btn.h * 0.5));
+    harness.frame();
+    assert_eq!(harness.app.side_bar_location, SideBarLocation::Right, "click at {right_btn:?} in pop {pop_rect:?}");
+    let sb = harness.app.last_layout.side_bar_rect.expect("sb right");
+    assert!(sb.x > harness.app.last_layout.editor_content_rect.x);
+
+    // 2. Panel Alignment = Justify
+    let justify_btn = harness
+        .app
+        .layout_popover
+        .item_rect(LayoutPopoverAction::PanelAlignJustify)
+        .expect("PanelAlignJustify rect");
+    harness.click_at((
+        justify_btn.x + justify_btn.w * 0.5,
+        justify_btn.y + justify_btn.h * 0.5,
+    ));
+    harness.frame();
+    assert_eq!(harness.app.panel_alignment, PanelAlignment::Justify);
+    let panel = harness.app.last_layout.panel_rect.expect("panel rect");
+    let sb_after = harness.app.last_layout.side_bar_rect.expect("sb rect");
+    assert!(
+        panel.w > harness.app.last_layout.editor_content_rect.w + sb_after.w * 0.5,
+        "Justify panel must span full width under sidebar & editor: panel={panel:?} sb={sb_after:?}"
+    );
+
+    // 3. Window Layout Density = Compact
+    let compact_btn = harness
+        .app
+        .layout_popover
+        .item_rect(LayoutPopoverAction::DensityCompact)
+        .expect("DensityCompact rect");
+    harness.click_at((
+        compact_btn.x + compact_btn.w * 0.5,
+        compact_btn.y + compact_btn.h * 0.5,
+    ));
+    harness.frame();
+    assert_eq!(harness.app.shell_metrics().mode, ShellMode::ModernCompact);
+    assert_eq!(harness.app.last_layout.gap, 0.0);
+
+    // Wait for off-thread SettingsIoWorker lossless CST writes and verify comment preserved.
+    let saved = wait_for_settings_substr(&mut harness, &settings_path, "\"window.density.layout\": \"compact\"");
+    assert!(saved.contains("// Preserve this user comment verbatim"), "comment lost:\n{saved}");
+    assert!(saved.contains("\"editor.fontSize\": 14"), "unrelated key lost:\n{saved}");
+    assert!(saved.contains("\"workbench.sideBar.location\": \"right\""), "missing sideBar.location:\n{saved}");
+    assert!(saved.contains("\"workbench.panel.alignment\": \"justify\""), "missing panel.alignment:\n{saved}");
+
+    // Escape closes Customize Layout popover.
+    harness.shortcut(Shortcut::new(cpui::Key::Escape));
+    harness.frame();
+    assert!(!harness.app.layout_popover.open);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn outline_view_renders_active_buffer_symbols_in_secondary_side_bar() {
+    let (setup, kinds) = make_setup(1440, 900);
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(setup, app);
+    harness.app.move_view_to_slot(ViewContainerId::Outline, ViewSlot::SecondarySideBar);
+    let out = harness.frame();
+    assert!(!out.repaint);
+    // Verify active buffer has real Outline symbols (either live tree-sitter or seeded symbols)
+    // and Secondary Side Bar renders with non-trivial area.
+    let aux = harness.app.last_layout.secondary_side_bar_rect.expect("aux rect");
+    assert!(aux.w >= 170.0 && aux.h > 200.0);
+    let has_symbols = harness
+        .app
+        .active_buffer_symbols_for_test();
+    assert!(has_symbols, "expected active buffer to expose Outline symbols");
+}
+
+#[test]
+fn auxiliary_bar_sash_drag_and_double_click_reset() {
+    let (setup, kinds) = make_setup(1440, 900);
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(setup, app);
+    harness.app.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+    harness.frame();
+    assert_eq!(harness.app.auxiliary_bar_width, DEFAULT_AUXILIARY_BAR_WIDTH);
+
+    // Right-docked Auxiliary Bar: dragging LEFT widens it.
+    let slot = harness.app.last_layout.auxiliary_sash.expect("aux sash");
+    let seam_x = slot.x + slot.gap * 0.5;
+    let seam_y = slot.y + slot.length * 0.5;
+    harness.drag_at((seam_x, seam_y), (seam_x - 65.0, seam_y));
+    harness.frame();
+    assert!(
+        harness.app.auxiliary_bar_width > DEFAULT_AUXILIARY_BAR_WIDTH + 35.0,
+        "expected drag left to widen right-docked aux bar, got {}",
+        harness.app.auxiliary_bar_width
+    );
+
+    // Double-click resets back to canonical default width.
+    let moved = harness.app.last_layout.auxiliary_sash.expect("moved sash");
+    let mx = moved.x + moved.gap * 0.5;
+    harness.click_at((mx, seam_y));
+    harness.click_at((mx, seam_y));
+    harness.frame();
+    assert_eq!(harness.app.auxiliary_bar_width, DEFAULT_AUXILIARY_BAR_WIDTH);
+}

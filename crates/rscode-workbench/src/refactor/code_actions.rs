@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use cpui::{CursorIcon, Key, Place, Style, Ui};
+use cpui::{CursorIcon, Key, Place, Rect, Style, Ui};
 use lsp_types::CodeActionOrCommand;
 use rscode_core::BufferId;
 use rscode_lsp::LspRequestId;
@@ -151,11 +151,11 @@ pub fn extract_workspace_edit(raw: &CodeActionOrCommand) -> Option<&lsp_types::W
     }
 }
 
-/// Renders the floating Quick Fix menu anchored near the caret.
+/// Renders the floating Quick Fix menu anchored near the caret and clamped inside `viewport`.
 pub fn render_code_action_menu(
     ui: &mut Ui<'_>,
     state: &mut CodeActionMenuState,
-    window_size: (f32, f32),
+    viewport: Rect,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -192,22 +192,17 @@ pub fn render_code_action_menu(
     });
 
     let visible = state.entries.len().min(MAX_VISIBLE_ACTIONS);
-    let popup_w = 380.0_f32.min((window_size.0 - 24.0).max(220.0));
+    let popup_w = 380.0_f32.min((viewport.w - 8.0).max(220.0));
     let popup_h = visible as f32 * ROW_HEIGHT + 6.0;
 
-    let mut x = state.anchor_window_pos.0;
-    let mut y = state.anchor_window_pos.1 + state.anchor_line_h + 2.0;
-    if x + popup_w > window_size.0 - 8.0 {
-        x = (window_size.0 - popup_w - 8.0).max(8.0);
-    }
-    if y + popup_h > window_size.1 - 26.0 {
-        let above = state.anchor_window_pos.1 - popup_h - 2.0;
-        if above >= 36.0 {
-            y = above;
-        }
-    }
-    x = x.max(8.0);
-    y = y.max(36.0);
+    let (x, y) = crate::layout::anchor_overlay_near_caret(
+        state.anchor_window_pos,
+        state.anchor_line_h,
+        (popup_w, popup_h),
+        false,
+        viewport,
+        2.0,
+    );
 
     let mut action = CodeActionMenuAction::None;
     ui.overlay(Place::At(x, y))

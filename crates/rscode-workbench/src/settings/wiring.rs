@@ -213,6 +213,16 @@ impl WorkbenchApp {
         }
 
         self.shell_metrics = crate::shell_metrics::ShellMetrics::from_resolved(&resolved);
+        self.activity_bar_location = crate::layout::ActivityBarLocation::parse(
+            &resolved.workbench_activity_bar_location(),
+        );
+        self.side_bar_location =
+            crate::layout::SideBarLocation::parse(&resolved.workbench_side_bar_location());
+        self.panel_location =
+            crate::layout::PanelLocation::parse(&resolved.workbench_panel_default_location());
+        self.panel_alignment =
+            crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
+        self.window_command_center = resolved.window_command_center();
 
         let use_ignore_files = match resolved.get_typed_value("search.useIgnoreFiles", None) {
             Some(TypedSettingValue::Bool(b)) => b,

@@ -275,7 +275,7 @@ impl ResolvedSettings {
             "search.smartCase" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
             "search.maxResults" => TypedSettingValue::Int(self.int_or(key, None, 20_000)),
 
-            // Workbench (11)
+            // Workbench (15)
             "workbench.colorTheme" => TypedSettingValue::String(self.workbench_color_theme()),
             "workbench.colorCustomizations" => TypedSettingValue::Json(Value::Object(self.workbench_color_customizations())),
             "workbench.editor.enablePreview" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
@@ -285,10 +285,15 @@ impl ResolvedSettings {
             "workbench.experimental.modernUIEditorTabStyle" => TypedSettingValue::String(self.workbench_modern_ui_tab_style()),
             "workbench.experimental.modernUIUppercaseViewHeaders" => TypedSettingValue::Bool(self.workbench_modern_ui_uppercase_view_headers()),
             "workbench.activityBar.compact" => TypedSettingValue::Bool(self.workbench_activity_bar_compact()),
+            "workbench.activityBar.location" => TypedSettingValue::String(self.workbench_activity_bar_location()),
+            "workbench.sideBar.location" => TypedSettingValue::String(self.workbench_side_bar_location()),
+            "workbench.panel.defaultLocation" => TypedSettingValue::String(self.workbench_panel_default_location()),
+            "workbench.panel.alignment" => TypedSettingValue::String(self.workbench_panel_alignment()),
             "workbench.statusBar.visible" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "workbench.sizeCustomizations" => TypedSettingValue::Json(Value::Object(self.workbench_size_customizations())),
 
-            // Window (1)
+            // Window (2)
+            "window.commandCenter" => TypedSettingValue::Bool(self.window_command_center()),
             "window.density.layout" => TypedSettingValue::String(self.window_density_layout()),
 
             // Terminal (8)
@@ -374,6 +379,14 @@ impl ResolvedSettings {
     #[must_use] pub fn workbench_tab_action_reserve_space(&self) -> bool { self.bool_or("workbench.editor.tabActionReserveSpace", None, false) }
     /// Effective `workbench.activityBar.compact`.
     #[must_use] pub fn workbench_activity_bar_compact(&self) -> bool { self.bool_or("workbench.activityBar.compact", None, false) }
+    /// Effective `workbench.activityBar.location` (`"default"` | `"top"` | `"bottom"` | `"hidden"`).
+    #[must_use] pub fn workbench_activity_bar_location(&self) -> String { self.string_or("workbench.activityBar.location", None, "default") }
+    /// Effective `workbench.sideBar.location` (`"left"` | `"right"`).
+    #[must_use] pub fn workbench_side_bar_location(&self) -> String { self.string_or("workbench.sideBar.location", None, "left") }
+    /// Effective `workbench.panel.defaultLocation` (`"bottom"` | `"top"` | `"left"` | `"right"`).
+    #[must_use] pub fn workbench_panel_default_location(&self) -> String { self.string_or("workbench.panel.defaultLocation", None, "bottom") }
+    /// Effective `workbench.panel.alignment` (`"center"` | `"justify"` | `"left"` | `"right"`).
+    #[must_use] pub fn workbench_panel_alignment(&self) -> String { self.string_or("workbench.panel.alignment", None, "center") }
     /// Effective `window.commandCenter`.
     #[must_use] pub fn window_command_center(&self) -> bool { self.bool_or("window.commandCenter", None, true) }
     /// Effective `window.density.layout`.

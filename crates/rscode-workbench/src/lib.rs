@@ -18,7 +18,10 @@ pub mod find_widget;
 pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
+pub mod layout;
+pub mod layout_popover;
 pub mod menus;
+pub mod outline_view;
 mod panels_shell;
 pub mod preview;
 pub mod problems_panel;
@@ -35,20 +38,21 @@ pub use settings::runtime as settings_runtime;
 pub mod shell_metrics;
 pub mod terminal_panel;
 pub mod tooltip;
+pub mod view_containers;
+mod view_host;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{
     App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Rect, Shortcut, Style, Theme, Ui, Waker, Window,
+    KeyCode, Mods, Options, Rect, Shortcut, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
@@ -97,9 +101,8 @@ pub use preview::{
     SvgPreviewAction, SvgPreviewAsset,
 };
 use session::{
-    activity_view_from_str, activity_view_to_str, is_editor_override_shortcut,
-    is_terminal_passthrough_shortcut, is_text_editing_shortcut, panel_tab_from_str,
-    panel_tab_to_str, snapshot_group_node,
+    activity_view_from_str, is_editor_override_shortcut, is_terminal_passthrough_shortcut,
+    is_text_editing_shortcut, panel_tab_from_str,
 };
 use terminal_panel::seed_headless_terminal;
 pub use hover_card::{
@@ -115,6 +118,15 @@ pub use refactor::{
     PathInstallResult, RenameFilePreview, RenameLineDiff, RenamePreviewAction, RenamePreviewState,
     RenameRollbackBatch, RenameRollbackEntry, TaskOutputEntry, TasksUiState,
     WorkspaceSymbolEntry, WorkspaceSymbolHit, WorkspaceSymbolIndex,
+};
+pub use layout::{
+    ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH, DEFAULT_AUXILIARY_BAR_WIDTH,
+    DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation,
+    WorkbenchRects, compute_workbench_rects,
+};
+pub use layout_popover::{LayoutPopoverAction, LayoutPopoverState};
+pub use view_containers::{
+    ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot,
 };
 pub use sash::{
     DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome,
@@ -638,16 +650,36 @@ pub struct WorkbenchApp {
     pub side_bar_visible: bool,
     /// Primary Side Bar width in logical pixels (clamped `170..=520`).
     pub side_bar_width: f32,
-    /// Bottom Panel visibility (`Cmd/Ctrl+J` / `` Ctrl+` ``).
+    /// Primary Side Bar horizontal placement (`workbench.sideBar.location`).
+    pub side_bar_location: SideBarLocation,
+    /// Activity Bar placement (`workbench.activityBar.location`).
+    pub activity_bar_location: ActivityBarLocation,
+    /// Secondary/Auxiliary Side Bar visibility (`Cmd/Ctrl+Alt+B`, hook for `DRS-319`).
+    pub auxiliary_bar_visible: bool,
+    /// Secondary/Auxiliary Side Bar width in logical pixels (clamped `170..=520`).
+    pub auxiliary_bar_width: f32,
+    /// Panel docking edge (`workbench.panel.defaultLocation`).
+    pub panel_location: PanelLocation,
+    /// Panel horizontal alignment (`workbench.panel.alignment`).
+    pub panel_alignment: PanelAlignment,
+    /// Bottom/Top Panel visibility (`Cmd/Ctrl+J` / `` Ctrl+` ``).
     pub panel_visible: bool,
     /// Status Bar visibility (toggled via Zone 7 context menu).
     pub status_bar_visible: bool,
-    /// Bottom Panel height in logical pixels (clamped `100..=480`).
+    /// Command Center capsule visibility (`window.commandCenter`).
+    pub window_command_center: bool,
+    /// Horizontal Panel height in logical pixels (clamped `100..=480`).
     pub panel_height: f32,
+    /// Vertical side Panel width in logical pixels (clamped `180..=520`).
+    pub panel_width: f32,
     /// Active tab inside the Bottom Panel.
     pub panel_tab: PanelTab,
     /// Zen Mode active flag (`Cmd/Ctrl+K Z`).
     pub zen_mode: bool,
+    /// Centered Layout active flag (`workbench.action.toggleCenteredLayout`).
+    pub centered_layout: bool,
+    /// Exact zone rectangles captured from the most recent layout pass (dynamic overlay anchor).
+    pub last_layout: WorkbenchRects,
     /// Floating Quick Input / Command Palette open flag (`Cmd/Ctrl+P` / `Cmd/Ctrl+Shift+P`).
     pub quick_input_open: bool,
     /// Active Quick Input mode (`Files`, `Commands`, `Symbols`, `GotoLine`, `ThemePicker`).
@@ -894,6 +926,12 @@ pub struct WorkbenchApp {
     pub pending_explorer_delete: Option<PathBuf>,
     /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
     pub settings_editor: settings_editor::SettingsEditorState,
+    /// Unified cross-pane view container registry (`DRS-319`).
+    pub view_containers: ViewContainerRegistry,
+    /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
+    pub view_drag: ViewDragState,
+    /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
+    pub layout_popover: LayoutPopoverState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1176,34 +1214,60 @@ impl WorkbenchApp {
             window_size,
             side_bar_visible,
             side_bar_width,
+            auxiliary_bar_visible,
+            auxiliary_bar_width,
             activity_view,
             panel_visible,
             panel_height,
             panel_tab,
             zen_mode,
+            mut view_containers,
         ) = if let Some(sess) = &loaded_session {
+            let mut vc = sess
+                .view_containers
+                .clone()
+                .unwrap_or_else(ViewContainerRegistry::vscode_defaults);
+            vc.ensure_builtins_present();
+            let av = activity_view_from_str(&sess.activity_view);
+            let pt = panel_tab_from_str(&sess.panel_tab);
+            if sess.view_containers.is_none() {
+                vc.set_active(&ViewContainerId::from_activity_view(av));
+                vc.set_active(&ViewContainerId::from_panel_tab(pt));
+            }
             (
                 (sess.window_size.0.max(640), sess.window_size.1.max(420)),
                 sess.side_bar_visible,
                 sess.side_bar_width.clamp(170.0, 520.0),
-                activity_view_from_str(&sess.activity_view),
+                sess.auxiliary_bar_visible,
+                sess.auxiliary_bar_width.clamp(170.0, 520.0),
+                vc.active_view(ViewSlot::PrimarySideBar)
+                    .and_then(ViewContainerId::to_activity_view)
+                    .unwrap_or(av),
                 sess.panel_visible,
                 sess.panel_height.clamp(100.0, 480.0),
-                panel_tab_from_str(&sess.panel_tab),
+                vc.active_view(ViewSlot::Panel)
+                    .and_then(ViewContainerId::to_panel_tab)
+                    .unwrap_or(pt),
                 sess.zen_mode,
+                vc,
             )
         } else {
             (
                 (1280, 800),
                 true,
                 260.0,
+                false,
+                DEFAULT_AUXILIARY_BAR_WIDTH,
                 ActivityView::Explorer,
                 false,
                 240.0,
                 PanelTab::Terminal,
                 false,
+                ViewContainerRegistry::vscode_defaults(),
             )
         };
+        view_containers.ensure_builtins_present();
+        view_containers.mark_legacy_synced(activity_view, panel_tab);
 
         let mut app = Self {
             workspace_paths: effective_paths,
@@ -1231,11 +1295,21 @@ impl WorkbenchApp {
             activity_view,
             side_bar_visible,
             side_bar_width,
+            side_bar_location: SideBarLocation::Left,
+            activity_bar_location: ActivityBarLocation::Default,
+            auxiliary_bar_visible,
+            auxiliary_bar_width,
+            panel_location: PanelLocation::Bottom,
+            panel_alignment: PanelAlignment::Center,
             panel_visible,
             status_bar_visible: true,
+            window_command_center: true,
             panel_height,
+            panel_width: DEFAULT_PANEL_WIDTH,
             panel_tab,
             zen_mode,
+            centered_layout: false,
+            last_layout: WorkbenchRects::default(),
             quick_input_open: false,
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
@@ -1362,6 +1436,9 @@ impl WorkbenchApp {
             prev_window_focused: true,
             pending_explorer_delete: None,
             settings_editor: settings_editor::SettingsEditorState::new(),
+            view_containers,
+            view_drag: ViewDragState::default(),
+            layout_popover: LayoutPopoverState::default(),
         };
 
         // Load persisted User + Workspace JSONC settings cascade on startup.
@@ -1473,72 +1550,6 @@ impl WorkbenchApp {
             self.close_buffer_if_unreferenced(&tab.rel_path);
         }
         self.sync_active_metadata();
-    }
-
-    /// Attempts to close `group_id`, opening a confirmation modal if any tab is dirty.
-    pub fn request_close_editor_group(&mut self, group_id: u64) {
-        self.group_more_menu_open = None;
-        let mut dirty_titles = Vec::new();
-        let mut dirty_paths = Vec::new();
-        let mut seen = HashSet::new();
-        if let Some(group) = self.editor_groups.root.find_group(group_id) {
-            for tab in &group.tabs {
-                if tab.is_dirty && seen.insert(tab.rel_path.clone()) {
-                    dirty_titles.push(tab.title.clone());
-                    dirty_paths.push(tab.rel_path.clone());
-                }
-            }
-        }
-        if dirty_paths.is_empty() {
-            self.force_close_editor_group(group_id);
-        } else {
-            self.pending_close_group = Some(PendingGroupClose {
-                group_id,
-                dirty_titles,
-                dirty_paths,
-            });
-        }
-    }
-
-    /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
-    pub fn resolve_pending_group_close(&mut self, action: DirtyGroupCloseAction) {
-        let Some(pending) = self.pending_close_group.take() else {
-            return;
-        };
-        match action {
-            DirtyGroupCloseAction::None => {
-                self.pending_close_group = Some(pending);
-            }
-            DirtyGroupCloseAction::Cancel => {
-                self.focus_editor_pending = true;
-            }
-            DirtyGroupCloseAction::DontSave => {
-                self.force_close_editor_group(pending.group_id);
-            }
-            DirtyGroupCloseAction::SaveAllAndClose => {
-                let mut all_saved = true;
-                for rel in &pending.dirty_paths {
-                    if let Some(&buf_id) = self.path_to_buffer.get(rel)
-                        && !self.save_buffer_by_id(buf_id)
-                    {
-                        all_saved = false;
-                    }
-                }
-                if all_saved {
-                    self.force_close_editor_group(pending.group_id);
-                } else {
-                    self.pending_close_group = Some(pending);
-                }
-            }
-        }
-    }
-
-    /// Closes `group_id` immediately without prompting for dirty tabs.
-    pub fn force_close_editor_group(&mut self, group_id: u64) {
-        let removed = self.editor_groups.close_group(group_id);
-        self.group_more_menu_open = None;
-        self.release_closed_tabs(removed);
-        self.focus_editor_pending = true;
     }
 
     /// Attaches a `SingleInstance` handle drained inside `App::update()`.
@@ -1662,41 +1673,6 @@ impl WorkbenchApp {
         if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
             self.new_terminal();
         }
-    }
-
-    /// Captures a serializable [`WorkspaceSession`] snapshot of current layout, theme, tabs, and cursors.
-    #[must_use]
-    pub fn snapshot_session(&self) -> WorkspaceSession {
-        let mut leaf_counter = 0_usize;
-        let mut active_leaf_index = 0_usize;
-        let editor_groups = snapshot_group_node(
-            &self.editor_groups.root,
-            self.editor_groups.active_group_id,
-            &mut leaf_counter,
-            &mut active_leaf_index,
-        );
-        WorkspaceSession {
-            window_size: self.window_size,
-            color_theme: self.committed_theme_id.clone(),
-            side_bar_visible: self.side_bar_visible,
-            side_bar_width: self.side_bar_width,
-            activity_view: activity_view_to_str(self.activity_view).to_owned(),
-            panel_visible: self.panel_visible,
-            panel_height: self.panel_height,
-            panel_tab: panel_tab_to_str(self.panel_tab).to_owned(),
-            zen_mode: self.zen_mode,
-            workspace_paths: self.workspace_paths.clone(),
-            editor_groups,
-            active_group_index: active_leaf_index,
-        }
-    }
-
-    /// Atomically persists the current workbench session to `session_path` (if configured).
-    pub fn save_session_now(&self) -> io::Result<()> {
-        let Some(path) = self.session_path.as_deref() else {
-            return Ok(());
-        };
-        session::save_session(path, &self.snapshot_session())
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -4332,19 +4308,25 @@ impl WorkbenchApp {
                 }
             }
             CommandId::TOGGLE_TERMINAL => {
-                if !self.panel_visible {
-                    self.panel_visible = true;
-                    self.panel_tab = PanelTab::Terminal;
-                    self.ensure_terminal_for_panel();
-                    self.terminal_focused = true;
-                    self.focus_terminal_pending = true;
-                } else if self.panel_tab != PanelTab::Terminal || !self.terminal_focused {
-                    self.panel_tab = PanelTab::Terminal;
+                let slot = self.view_containers.slot_of(&ViewContainerId::Terminal);
+                self.view_containers.set_active(&ViewContainerId::Terminal);
+                let visible = match slot {
+                    ViewSlot::PrimarySideBar => &mut self.side_bar_visible,
+                    ViewSlot::SecondarySideBar => &mut self.auxiliary_bar_visible,
+                    ViewSlot::Panel => &mut self.panel_visible,
+                };
+                if !*visible || !self.terminal_focused
+                    || (slot == ViewSlot::Panel && self.panel_tab != PanelTab::Terminal)
+                {
+                    *visible = true;
+                    if slot == ViewSlot::Panel {
+                        self.panel_tab = PanelTab::Terminal;
+                    }
                     self.ensure_terminal_for_panel();
                     self.terminal_focused = true;
                     self.focus_terminal_pending = true;
                 } else {
-                    self.panel_visible = false;
+                    *visible = false;
                     self.terminal_focused = false;
                 }
             }
@@ -4359,17 +4341,17 @@ impl WorkbenchApp {
             }
             CommandId::VIEW_EXPLORER => {
                 self.activity_view = ActivityView::Explorer;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Explorer);
             }
             CommandId::VIEW_SEARCH => {
                 self.activity_view = ActivityView::Search;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Search);
                 self.search_view.focus_query_pending = true;
                 self.terminal_focused = false;
             }
             CommandId::REPLACE_IN_FILES => {
                 self.activity_view = ActivityView::Search;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::Search);
                 self.search_view.replace_expanded = true;
                 self.search_view.focus_query_pending = self.search_view.query.is_empty();
                 self.search_view.focus_replace_pending = !self.search_view.query.is_empty();
@@ -4377,7 +4359,7 @@ impl WorkbenchApp {
             }
             CommandId::VIEW_SCM => {
                 self.activity_view = ActivityView::SourceControl;
-                self.side_bar_visible = true;
+                self.reveal_view_slot(&ViewContainerId::SourceControl);
                 self.scm_view.focus_commit_pending = true;
                 self.terminal_focused = false;
                 self.refresh_git_scm();
@@ -4542,6 +4524,22 @@ impl WorkbenchApp {
             CommandId::TOGGLE_ZEN_MODE => {
                 self.zen_mode = !self.zen_mode;
             }
+            CommandId::TOGGLE_AUXILIARY_BAR => {
+                self.auxiliary_bar_visible = !self.auxiliary_bar_visible;
+            }
+            CommandId::CUSTOMIZE_LAYOUT => {
+                if self.layout_popover.open {
+                    self.layout_popover.close();
+                } else {
+                    self.layout_popover.open = true;
+                }
+            }
+            CommandId::RESET_VIEW_LOCATIONS => {
+                self.reset_view_locations();
+            }
+            CommandId::CENTERED_LAYOUT => {
+                self.centered_layout = !self.centered_layout;
+            }
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
                 let all = self.theme_registry.all();
@@ -4661,8 +4659,8 @@ impl WorkbenchApp {
                 self.trigger_format_document();
             }
             CommandId::VIEW_PROBLEMS => {
-                self.panel_visible = true;
                 self.panel_tab = PanelTab::Problems;
+                self.reveal_view_slot(&ViewContainerId::Problems);
                 self.terminal_focused = false;
             }
             CommandId::NAVIGATE_BACK => {
@@ -4937,18 +4935,20 @@ impl WorkbenchApp {
     }
 
     fn caret_window_pos_for_active(&self) -> (f32, f32, f32) {
+        let fallback_rect = self.last_layout.editor_content_rect;
+        let fallback = (fallback_rect.x + 48.0, fallback_rect.y + 32.0, EDITOR_LINE_HEIGHT);
         let Some(tab) = self
             .editor_groups
             .active_group()
             .and_then(EditorGroup::active_tab_ref)
         else {
-            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+            return fallback;
         };
         let Some(&buf_id) = self.path_to_buffer.get(&tab.rel_path) else {
-            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+            return fallback;
         };
         let Some(entry) = self.buffers.get(&buf_id) else {
-            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+            return fallback;
         };
         let view = self.tab_views.get(&tab.id);
         let (scroll_x, scroll_y, rect) =
@@ -5205,6 +5205,10 @@ impl WorkbenchApp {
                 let esc = KeyStroke::new(KeyMods::empty(), KeyToken::Escape);
                 let _ = self.keymap.dispatch(esc, ctx);
                 self.pending_chord_banner = None;
+                return;
+            }
+            if self.layout_popover.open {
+                self.layout_popover.close();
                 return;
             }
             if self.quick_input_open {
@@ -5617,561 +5621,6 @@ impl WorkbenchApp {
             }
         }
     }
-
-    fn render_editor_and_panel_zones(
-        &mut self,
-        ui: &mut Ui<'_>,
-        editor_w: f32,
-        group_area_h: f32,
-    ) {
-        self.paint_snapshots.clear();
-        self.diff_paint_snapshots.clear();
-        let mut events = group_view::GroupEvents::new();
-        let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
-        canvas_responses.clear();
-        let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
-        diff_canvas_responses.clear();
-        let mut diff_header_actions = std::mem::take(&mut self.diff_header_actions);
-        diff_header_actions.clear();
-        let mut conflict_banner_actions = std::mem::take(&mut self.conflict_banner_actions);
-        conflict_banner_actions.clear();
-        let mut group_close_rects = std::mem::take(&mut self.group_close_rects);
-        group_close_rects.clear();
-        let mut group_more_rects = std::mem::take(&mut self.group_more_rects);
-        group_more_rects.clear();
-        let active_group_id = self.editor_groups.active_group_id;
-        let leaf_count = self.editor_groups.leaf_count();
-
-        if self.find_widget.open
-            && let Some(buf_id) = self.active_buffer_id()
-            && let Some(entry) = self.buffers.get(&buf_id)
-        {
-            self.find_widget.refresh_for_buffer(&entry.buffer);
-        }
-        let find_matches = self
-            .find_widget
-            .open
-            .then(|| self.find_widget.matches_arc());
-        let active_find_match = self.find_widget.active_match;
-
-        self.sync_settings_editor_for_render();
-        self.preview.refresh_source_ratios(
-            &self.editor_groups.root,
-            &self.path_to_buffer,
-            &self.buffers,
-            &self.tab_views,
-        );
-        let mut settings_editor = std::mem::take(&mut self.settings_editor);
-        let mut preview = std::mem::take(&mut self.preview);
-        let when_ctx = self.when_context();
-        let metrics = self.shell_metrics;
-        let is_modern = metrics.is_modern();
-        let editor_bg = to_cpui_color(self.colors.editor_bg);
-        let panel_bg = to_cpui_color(self.colors.panel_bg);
-        let card_border = to_cpui_color(self.colors.card_border);
-
-        macro_rules! render_groups_now {
-            ($ui:expr) => {{
-                let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
-                let ctx = group_view::GroupRenderCtx {
-                    active_group_id,
-                    leaf_count,
-                    theme: &self.active_theme,
-                    icons: if self.is_dark_theme {
-                        &self.icon_theme_dark
-                    } else {
-                        &self.icon_theme_light
-                    },
-                    icon_bitmaps: &self.icon_bitmaps,
-                    font_kinds: self.font_kinds,
-                    buffers: &self.buffers,
-                    path_to_buffer: &self.path_to_buffer,
-                    tab_views: &self.tab_views,
-                    diff_tabs: &self.diff_tabs,
-                    empty_folds: &self.empty_folds,
-                    diagnostics_revision: self.diagnostics.revision(),
-                    inlay_hints_revision: self.inlay_hints.revision(),
-                    debug_gutter_revision: self.debug.gutter_revision,
-                    settings_revision: self.settings_revision,
-                    workspace_root,
-                    find_matches: find_matches.as_ref(),
-                    active_find_match,
-                    focus_editor_pending: self.focus_editor_pending,
-                    editor_focused: self.editor_focused,
-                    focus_diff_pending: self.focus_diff_pending,
-                    diff_focused: self.diff_focused,
-                    blink_visible: self.cursor_blink.editor_cursor_visible(),
-                    group_more_menu_open: self.group_more_menu_open,
-                    win_size: $ui.window_size(),
-                    keymap: &self.keymap,
-                    when_ctx,
-                    extensions: Some(&self.extensions),
-                    shell_metrics: self.shell_metrics,
-                    hovered_tab: self.hovered_tab,
-                };
-                group_view::render_group_node(
-                    $ui,
-                    &mut self.editor_groups.root,
-                    &ctx,
-                    &mut preview,
-                    &mut settings_editor,
-                    editor_w,
-                    group_area_h,
-                    &mut events,
-                    &mut canvas_responses,
-                    &mut diff_canvas_responses,
-                    &mut diff_header_actions,
-                    &mut conflict_banner_actions,
-                    &mut group_close_rects,
-                    &mut group_more_rects,
-                );
-            }};
-        }
-
-        if self.panel_visible && !self.zen_mode {
-            if is_modern {
-                let gap = metrics.spacing;
-                let panel_h = self.panel_height.clamp(100.0, 480.0);
-                let mut next_panel_h = self.panel_height;
-                let mut next_drag = self.sash_drag;
-                let sash_style = SashStyle {
-                    spacing: gap,
-                    grip_color: to_cpui_color(self.colors.sash_grip_fg),
-                    accent_color: to_cpui_color(self.colors.focus_border),
-                    border_color: to_cpui_color(self.colors.panel_border),
-                };
-                ui.container(Style::stack().fill()).children(|ui| {
-                    ui.container(Style::column().fill()).children(|ui| {
-                        ui.container(metrics.apply_card_style(
-                            Style::column().w_fill().h(group_area_h),
-                            editor_bg,
-                            card_border,
-                        ))
-                        .children(|ui| {
-                            render_groups_now!(ui);
-                        });
-                        if gap > 0.0 {
-                            ui.container(Style::row().w_fill().h(gap)).children(|_| {});
-                        }
-                        ui.container(metrics.apply_card_style(
-                            Style::column().w_fill().h(panel_h),
-                            panel_bg,
-                            card_border,
-                        ))
-                        .children(|ui| {
-                            self.render_panel(ui);
-                        });
-                    });
-                    sash::render_sash_overlay(
-                        ui,
-                        SashId::Panel,
-                        SashAxis::Horizontal,
-                        group_area_h,
-                        &mut next_panel_h,
-                        DEFAULT_PANEL_HEIGHT,
-                        100.0,
-                        480.0,
-                        true,
-                        &mut next_drag,
-                        sash_style,
-                    );
-                });
-                self.panel_height = next_panel_h;
-                self.sash_drag = next_drag;
-            } else {
-                let mut height = self.panel_height;
-                ui.resizable(&mut height)
-                    .vertical()
-                    .size_second()
-                    .min(100)
-                    .max(480)
-                    .first(|ui| {
-                        render_groups_now!(ui);
-                    })
-                    .second(|ui| {
-                        self.render_panel(ui);
-                    });
-                self.panel_height = height;
-            }
-        } else if metrics.is_floating_cards() && !self.zen_mode {
-            ui.container(metrics.apply_card_style(Style::column().fill(), editor_bg, card_border))
-                .children(|ui| {
-                    render_groups_now!(ui);
-                });
-        } else {
-            render_groups_now!(ui);
-        }
-        if self.hovered_tab != events.hovered_tab {
-            self.hovered_tab = events.hovered_tab;
-            ui.request_repaint();
-        }
-        self.preview = preview;
-        self.settings_editor = settings_editor;
-        if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
-            self.apply_settings_editor_action(events.settings_editor_action);
-        }
-        self.group_close_rects = group_close_rects;
-        self.group_more_rects = group_more_rects;
-
-        // Handle group/tab events.
-        if let Some(id) = events.focus_group {
-            self.editor_groups.focus_group(id);
-            self.terminal_focused = false;
-            self.focus_editor_pending = true;
-            self.sync_active_metadata();
-        }
-        if let Some((group_id, idx)) = events.select_tab {
-            self.editor_groups.focus_group(group_id);
-            if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
-                && idx < group.tabs.len()
-            {
-                group.active_tab = idx;
-            }
-            self.terminal_focused = false;
-            self.focus_editor_pending = true;
-            self.find_widget.mark_dirty();
-            self.sync_active_metadata();
-        }
-        if let Some((group_id, idx)) = events.pin_tab {
-            self.editor_groups.focus_group(group_id);
-            if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
-                && let Some(tab) = group.tabs.get_mut(idx)
-            {
-                tab.pin();
-            }
-        }
-        if let Some((group_id, idx)) = events.close_tab {
-            let closing_path = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(|g| g.tabs.get(idx))
-                .map(|t| t.rel_path.clone());
-            self.editor_groups
-                .close_tab_in_group_with_policy(group_id, idx, self.close_empty_groups);
-            self.prune_unreferenced_diff_tabs();
-            if let Some(rel) = closing_path {
-                self.close_buffer_if_unreferenced(&rel);
-            }
-            self.sync_active_metadata();
-        }
-        if let Some(group_id) = events.split_group {
-            self.editor_groups.focus_group(group_id);
-            self.execute_command(CommandId::SPLIT_EDITOR);
-        }
-        if let Some(group_id) = events.close_group {
-            self.request_close_editor_group(group_id);
-        }
-        if let Some(group_id) = events.toggle_more_menu {
-            self.group_more_menu_open = if self.group_more_menu_open == Some(group_id) {
-                None
-            } else {
-                Some(group_id)
-            };
-        }
-        if let Some((group_id, cmd)) = events.more_menu_command {
-            self.group_more_menu_open = None;
-            self.editor_groups.focus_group(group_id);
-            self.execute_command(cmd);
-        }
-        if let Some((group_id, tab_idx, act)) = events.tab_context_action {
-            self.apply_tab_context_action(ui, group_id, tab_idx, act);
-        }
-
-        // Restoring focus if panel visibility changed moved the editor canvas widget ID.
-        if self.panel_visible != self.prev_panel_visible {
-            self.prev_panel_visible = self.panel_visible;
-            if !self.terminal_focused && !self.text_input_owns_focus() {
-                self.focus_editor_pending = true;
-            }
-        }
-
-        // Focus active editor canvas when requested (and no modal text_input or terminal wants focus).
-        if self.focus_editor_pending
-            && !self.text_input_owns_focus()
-            && !self.terminal_focused
-            && let Some((_, _, resp)) = canvas_responses
-                .iter()
-                .find(|(gid, _, _)| *gid == self.editor_groups.active_group_id)
-        {
-            ui.focus(resp);
-            self.focus_editor_pending = false;
-        }
-
-        // Process editor input and populate `paint_snapshots` keyed by `tag = group_id as u32`.
-        self.editor_focused = false;
-        let mut active_anchor_rect = Rect::new(
-            if self.zen_mode {
-                0.0
-            } else {
-                48.0 + if self.side_bar_visible {
-                    self.side_bar_width
-                } else {
-                    0.0
-                }
-            },
-            if self.zen_mode { 0.0 } else { 89.0 },
-            editor_w,
-            group_area_h,
-        );
-
-        let mut pending_editor_ctx: Option<(u64, menus::EditorContextAction)> = None;
-        let menu_when_ctx = self.when_context();
-        for (group_id, tab_id, resp) in canvas_responses.drain(..) {
-            let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
-            let ctx_act = menus::builders::render_editor_context_menu(
-                ui,
-                &resp,
-                &self.keymap,
-                menu_when_ctx,
-                Some(&self.extensions),
-            );
-            if ctx_act != menus::EditorContextAction::None {
-                pending_editor_ctx = Some((group_id, ctx_act));
-            }
-            let rect = resp.rect();
-            if group_id == self.editor_groups.active_group_id {
-                active_anchor_rect = rect;
-            }
-            let buf_id_opt = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
-            if let Some(buf_id) = buf_id_opt {
-                let (scroll_x, scroll_y) = self
-                    .tab_views
-                    .get(&tab_id)
-                    .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let snap = EditorPaintSnapshot {
-                    buffer_id: buf_id,
-                    tab_id,
-                    group_id,
-                    is_group_active: group_id == self.editor_groups.active_group_id,
-                    is_editor_focused: resp.focused(),
-                    blink_visible: if group_id == self.editor_groups.active_group_id {
-                        self.cursor_blink.editor_cursor_visible()
-                    } else {
-                        true
-                    },
-                    scroll_x,
-                    scroll_y,
-                    preedit,
-                    preedit_cursor,
-                    find_matches: if self.find_widget.open {
-                        Some(self.find_widget.matches_arc())
-                    } else {
-                        None
-                    },
-                    active_find_match: self.find_widget.active_match,
-                    last_rect: rect,
-                };
-                self.paint_snapshots.insert(group_id as u32, snap);
-            }
-        }
-        self.canvas_responses = canvas_responses;
-        if let Some((gid, act)) = pending_editor_ctx {
-            self.apply_editor_context_action(ui, gid, act);
-        }
-
-        // Apply Diff header toolbar actions and external disk conflict banner actions.
-        for (diff_id, act) in diff_header_actions.drain(..) {
-            self.apply_diff_header_action(diff_id, act);
-        }
-        self.diff_header_actions = diff_header_actions;
-
-        for (buf_id, act) in conflict_banner_actions.drain(..) {
-            match act {
-                ConflictBannerAction::CompareDiff => {
-                    let _ = self.open_external_conflict_diff(buf_id);
-                }
-                ConflictBannerAction::OverwriteSave => {
-                    let _ = self.resolve_external_conflict_overwrite(buf_id);
-                }
-                ConflictBannerAction::ReloadFromDisk => {
-                    let _ = self.resolve_external_conflict_reload(buf_id);
-                }
-            }
-        }
-        self.conflict_banner_actions = conflict_banner_actions;
-
-        // Focus active Diff canvas when requested.
-        if self.focus_diff_pending
-            && !self.text_input_owns_focus()
-            && !self.terminal_focused
-            && let Some((_, _, _, resp)) = diff_canvas_responses
-                .iter()
-                .find(|(gid, _, _, _)| *gid == self.editor_groups.active_group_id)
-        {
-            ui.focus(resp);
-            self.focus_diff_pending = false;
-        }
-
-        // Process Diff editor input and populate `diff_paint_snapshots`.
-        self.diff_focused = false;
-        let mut pending_diff_ctx: Option<(u64, u64, menus::DiffContextAction)> = None;
-        for (group_id, _tab_id, diff_id, resp) in diff_canvas_responses.drain(..) {
-            if let Some(rel_path) = self.diff_tabs.get(&diff_id).map(|s| s.rel_path.clone()) {
-                let d_act = menus::builders::render_diff_context_menu(
-                    ui,
-                    &resp,
-                    &rel_path,
-                    &self.keymap,
-                    menu_when_ctx,
-                    Some(&self.extensions),
-                );
-                if d_act != menus::DiffContextAction::None {
-                    pending_diff_ctx = Some((group_id, diff_id, d_act));
-                }
-            }
-            let rect = resp.rect();
-            let focused = resp.focused();
-            if focused {
-                self.diff_focused = true;
-            }
-            if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
-                state.last_rect = rect;
-                state.focused = focused;
-                if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
-                    let max_scroll_y = ((state.total_rows() as f32 * DIFF_LINE_HEIGHT)
-                        - rect.h * 0.5)
-                        .max(0.0);
-                    state.scroll_y = (state.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
-                    state.scroll_x = (state.scroll_x + ui.input().scroll_x).max(0.0);
-                }
-            }
-            if resp.clicked() {
-                self.editor_groups.focus_group(group_id);
-                self.terminal_focused = false;
-                self.editor_focused = false;
-                self.diff_focused = true;
-                ui.focus(&resp);
-                if let Some((px, py)) = ui.pointer()
-                    && let Some(state) = self.diff_tabs.get(&diff_id)
-                    && state.source == DiffSource::WorkingTree
-                    && let Some(&buf_id) = self.path_to_buffer.get(&state.rel_path)
-                    && let Some(entry) = self.buffers.get(&buf_id)
-                    && let Some(char_idx) =
-                        state.hit_test_right_pane(px - rect.x, py - rect.y, &entry.buffer)
-                    && let Some(entry) = self.buffers.get_mut(&buf_id)
-                {
-                    entry
-                        .buffer
-                        .set_selections(SelectionSet::single(Selection::caret(char_idx)));
-                }
-            }
-            if focused {
-                let target_rel = self
-                    .diff_tabs
-                    .get(&diff_id)
-                    .filter(|s| s.source == DiffSource::WorkingTree)
-                    .map(|s| s.rel_path.clone());
-                if let Some(rel) = target_rel
-                    && let Some(&buf_id) = self.path_to_buffer.get(&rel)
-                {
-                    self.handle_diff_right_pane_typing(ui, buf_id);
-                }
-            }
-            let tag = DIFF_CANVAS_TAG_BASE + group_id as u32;
-            self.diff_paint_snapshots
-                .insert(tag, DiffPaintSnapshot { diff_id });
-        }
-        self.diff_canvas_responses = diff_canvas_responses;
-        if let Some((gid, did, act)) = pending_diff_ctx {
-            self.apply_diff_context_action(gid, did, act);
-        }
-
-        // Render floating Find & Replace widget over top-right of active editor pane.
-        let find_action = {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            self.find_widget.render_overlay(
-                ui,
-                active_anchor_rect,
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            )
-        };
-        if find_action != FindWidgetAction::None {
-            self.apply_find_action(find_action);
-        }
-
-        // Render pure-CPU LSP overlays (completion popup, hover card, references, rename).
-        let win_size = ui.window_size();
-        self.last_editor_win_size = win_size;
-        let comp_action = {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            completion_popup::render_completion_popup(
-                ui,
-                &mut self.completion_popup,
-                win_size,
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            )
-        };
-        match comp_action {
-            CompletionPopupAction::None => {}
-            CompletionPopupAction::Accept(orig_idx) => {
-                let _ = self.accept_completion_item(orig_idx);
-            }
-            CompletionPopupAction::Close => self.completion_popup.close(),
-        }
-
-        hover_card::render_hover_card(ui, &self.hover_card, win_size, &self.active_theme);
-
-        let refs_action = {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            hover_card::render_references_popup(
-                ui,
-                &mut self.references_popup,
-                win_size,
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            )
-        };
-        match refs_action {
-            ReferencesPopupAction::None => {}
-            ReferencesPopupAction::Jump(idx) => {
-                if let Some(item) = self.references_popup.items.get(idx).cloned() {
-                    self.references_popup.close();
-                    self.jump_to_location(&item.path, item.line_0, item.col_utf16, true);
-                }
-            }
-            ReferencesPopupAction::Close => self.references_popup.close(),
-        }
-
-        let rename_action = hover_card::render_rename_popup(
-            ui,
-            &mut self.rename_popup,
-            win_size,
-            &self.active_theme,
-        );
-        match rename_action {
-            RenamePopupAction::None => {}
-            RenamePopupAction::Submit => self.submit_rename(),
-            RenamePopupAction::Cancel => {
-                self.rename_popup.close();
-                self.focus_editor_pending = true;
-            }
-        }
-
-        self.render_m6_overlays(ui, win_size);
-    }
 }
 
 impl App for WorkbenchApp {
@@ -6224,135 +5673,13 @@ impl App for WorkbenchApp {
             self.poll_shortcuts_while_quick_input_open(ui);
         }
 
-        let metrics = self.shell_metrics;
-        let is_modern = metrics.is_modern();
-        let root_bg = if metrics.is_floating_cards() {
-            to_cpui_color(self.colors.shell_bg)
-        } else {
-            to_cpui_color(self.colors.editor_bg)
-        };
-        let top_h = if self.zen_mode { 0.0 } else { 32.0 };
-        let bot_h = if self.zen_mode || !self.status_bar_visible {
-            0.0
-        } else {
-            22.0
-        };
-        let mid_h = (win_h - top_h - bot_h).max(160.0);
-        let activity_w = if self.zen_mode {
-            0.0
-        } else {
-            metrics.activity_bar_width()
-        };
-        let gap = if is_modern && !self.zen_mode {
-            metrics.spacing
-        } else {
-            0.0
-        };
-        let outer_pad = if metrics.is_floating_cards() && !self.zen_mode {
-            gap
-        } else {
-            0.0
-        };
-        let sidebar_w = if self.side_bar_visible && !self.zen_mode {
-            self.side_bar_width.clamp(170.0, 520.0)
-        } else {
-            0.0
-        };
-        let editor_w = (win_w - activity_w - outer_pad - if self.side_bar_visible && !self.zen_mode { sidebar_w + gap } else { 0.0 }).max(200.0);
-        let panel_h = if self.panel_visible && !self.zen_mode {
-            self.panel_height.clamp(100.0, 480.0)
-        } else {
-            0.0
-        };
-        let group_area_h = (mid_h
-            - if self.panel_visible && !self.zen_mode {
-                panel_h + gap
-            } else {
-                0.0
-            })
-        .max(120.0);
-
-        ui.container(Style::column().fill().bg(root_bg))
-            .children(|ui| {
-                // Zone 1: Title Bar (32px, hidden in Zen Mode)
-                if !self.zen_mode {
-                    self.render_title_bar(ui);
-                }
-
-                // Middle row: Zone 2 + Zone 3 + Zone 4/5
-                ui.container(Style::row().fill().pr(outer_pad)).children(|ui| {
-                    // Zone 2: Activity Bar (48px or compact 36px, hidden in Zen Mode)
-                    if !self.zen_mode {
-                        self.render_activity_bar(ui);
-                    }
-
-                    // Zone 3: Primary Side Bar + Zone 4/5 Editor/Panel column
-                    if self.side_bar_visible && !self.zen_mode {
-                        if is_modern {
-                            let side_bar_bg = to_cpui_color(self.colors.side_bar_bg);
-                            let card_border = to_cpui_color(self.colors.card_border);
-                            let sash_style = SashStyle {
-                                spacing: gap,
-                                grip_color: to_cpui_color(self.colors.sash_grip_fg),
-                                accent_color: to_cpui_color(self.colors.focus_border),
-                                border_color: to_cpui_color(self.colors.side_bar_border),
-                            };
-                            ui.container(Style::stack().fill()).children(|ui| {
-                                ui.container(Style::row().fill()).children(|ui| {
-                                    ui.container(metrics.apply_card_style(
-                                        Style::column().w(sidebar_w).h_fill(),
-                                        side_bar_bg,
-                                        card_border,
-                                    ))
-                                    .children(|ui| {
-                                        self.render_side_bar(ui);
-                                    });
-                                    if gap > 0.0 {
-                                        ui.container(Style::column().w(gap).h_fill())
-                                            .children(|_| {});
-                                    }
-                                    self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
-                                });
-                                sash::render_sash_overlay(
-                                    ui,
-                                    SashId::SideBar,
-                                    SashAxis::Vertical,
-                                    sidebar_w,
-                                    &mut self.side_bar_width,
-                                    DEFAULT_SIDE_BAR_WIDTH,
-                                    170.0,
-                                    520.0,
-                                    false,
-                                    &mut self.sash_drag,
-                                    sash_style,
-                                );
-                            });
-                        } else {
-                            let mut width = self.side_bar_width;
-                            ui.resizable(&mut width)
-                                .min(170)
-                                .max(520)
-                                .first(|ui| {
-                                    self.render_side_bar(ui);
-                                })
-                                .second(|ui| {
-                                    self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
-                                });
-                            self.side_bar_width = width;
-                        }
-                    } else {
-                        self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
-                    }
-                });
-
-                // Zone 6: Status Bar (22px fixed, hidden in Zen Mode or toggled via context menu)
-                if !self.zen_mode && self.status_bar_visible {
-                    self.render_status_bar(ui);
-                }
-            });
+        self.render_six_zones(ui, win_w, win_h);
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
+
+        // Floating Title Bar `Customize Layout` popover (`DRS-319`).
+        self.render_layout_popover(ui);
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {
@@ -6382,7 +5709,7 @@ impl App for WorkbenchApp {
             let act = group_modal::render_dirty_group_close_modal(
                 ui,
                 pending,
-                (win_w, win_h),
+                self.last_layout.overlay_bounds(),
                 &self.active_theme,
                 icons,
                 self.font_kinds,

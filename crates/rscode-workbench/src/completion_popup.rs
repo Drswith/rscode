@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use cpui::{CursorIcon, Place, Style, Ui};
+use cpui::{CursorIcon, Place, Rect, Style, Ui};
 use lsp_types::{CompletionItem, CompletionItemKind};
 use rscode_core::BufferId;
 use rscode_lsp::LspRequestId;
@@ -302,11 +302,11 @@ pub fn completion_kind_codicon(
     }
 }
 
-/// Renders the cursor-following pure-CPU completion popup overlay.
+/// Renders the cursor-following pure-CPU completion popup overlay clamped inside `viewport`.
 pub fn render_completion_popup(
     ui: &mut Ui<'_>,
     state: &mut CompletionPopupState,
-    window_size: (f32, f32),
+    viewport: Rect,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -326,22 +326,17 @@ pub fn render_completion_popup(
 
     let total = state.filtered_indices.len();
     let visible_count = total.min(MAX_VISIBLE_ITEMS);
-    let popup_w = 340.0_f32.min((window_size.0 - 24.0).max(200.0));
+    let popup_w = 340.0_f32.min((viewport.w - 8.0).max(200.0));
     let popup_h = visible_count as f32 * ROW_HEIGHT + 4.0;
 
-    let mut x = state.anchor_window_pos.0;
-    let mut y = state.anchor_window_pos.1 + state.anchor_line_h + 2.0;
-    if x + popup_w > window_size.0 - 8.0 {
-        x = (window_size.0 - popup_w - 8.0).max(8.0);
-    }
-    if y + popup_h > window_size.1 - 26.0 {
-        let above = state.anchor_window_pos.1 - popup_h - 2.0;
-        if above >= 36.0 {
-            y = above;
-        }
-    }
-    x = x.max(8.0);
-    y = y.max(36.0);
+    let (x, y) = crate::layout::anchor_overlay_near_caret(
+        state.anchor_window_pos,
+        state.anchor_line_h,
+        (popup_w, popup_h),
+        false,
+        viewport,
+        2.0,
+    );
 
     let start = state
         .scroll_offset

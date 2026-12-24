@@ -185,11 +185,13 @@ impl FindWidgetState {
         }
     }
 
-    /// Renders the floating top-right Find & Replace overlay anchored inside `anchor_rect`.
+    /// Renders the floating top-right Find & Replace overlay anchored inside `anchor_rect`
+    /// and clamped strictly inside `viewport`.
     pub fn render_overlay(
         &mut self,
         ui: &mut Ui<'_>,
         anchor_rect: Rect,
+        viewport: Rect,
         theme: &ThemePackage,
         icons: &VsCodeIconTheme,
         font_kinds: WorkbenchFontKinds,
@@ -208,10 +210,18 @@ impl FindWidgetState {
         let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.32);
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
 
-        let widget_w = 408.0_f32.min((anchor_rect.w - 20.0).max(280.0));
+        let widget_w = 408.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         let widget_h = if self.replace_expanded { 74.0 } else { 40.0 };
-        let x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
-        let y = (anchor_rect.y + 4.0).max(36.0);
+        let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
+        let raw_y = anchor_rect.y + 4.0;
+        let (x, y) = crate::layout::clamp_overlay_to_viewport(
+            raw_x,
+            raw_y,
+            widget_w,
+            widget_h,
+            viewport,
+            0.0,
+        );
 
         let mut action = FindWidgetAction::None;
         let mut any_focused = false;

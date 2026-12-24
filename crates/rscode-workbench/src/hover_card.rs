@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use cpui::{CursorIcon, Key, Place, Style, Ui};
+use cpui::{CursorIcon, Key, Place, Rect, Style, Ui};
 use rscode_core::BufferId;
 use rscode_lsp::{LspRequestId, PureCpuHoverBlock, StyledTextRun};
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
@@ -212,7 +212,7 @@ impl RenamePopupState {
 pub fn render_hover_card(
     ui: &mut Ui<'_>,
     state: &HoverCardState,
-    window_size: (f32, f32),
+    viewport: Rect,
     theme: &ThemePackage,
 ) {
     if !state.open || state.blocks.is_empty() {
@@ -234,19 +234,17 @@ pub fn render_hover_card(
         Rgba8::rgba(0x00000014)
     });
 
-    let card_w = 480.0_f32.min((window_size.0 - 24.0).max(240.0));
-    let est_h = estimate_hover_height(&state.blocks).min((window_size.1 - 80.0).max(120.0));
+    let card_w = 480.0_f32.min((viewport.w - 8.0).max(240.0));
+    let est_h = estimate_hover_height(&state.blocks).min((viewport.h - 20.0).max(120.0));
 
-    let mut x = state.anchor_window_pos.0;
-    let mut y = state.anchor_window_pos.1 - est_h - 4.0;
-    if y < 36.0 {
-        y = state.anchor_window_pos.1 + state.anchor_line_h + 4.0;
-    }
-    if x + card_w > window_size.0 - 8.0 {
-        x = (window_size.0 - card_w - 8.0).max(8.0);
-    }
-    x = x.max(8.0);
-    y = y.max(36.0);
+    let (x, y) = crate::layout::anchor_overlay_near_caret(
+        state.anchor_window_pos,
+        state.anchor_line_h,
+        (card_w, est_h),
+        true,
+        viewport,
+        4.0,
+    );
 
     ui.overlay(Place::At(x, y))
         .size(card_w, est_h)
@@ -423,7 +421,7 @@ fn render_highlighted_hover_line(
 pub fn render_references_popup(
     ui: &mut Ui<'_>,
     state: &mut ReferencesPopupState,
-    window_size: (f32, f32),
+    viewport: Rect,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -441,11 +439,17 @@ pub fn render_references_popup(
     let sel_fg = to_cpui_color(colors.quick_input_list_focus_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
-    let popup_w = 560.0_f32.min((window_size.0 - 40.0).max(280.0));
+    let popup_w = 560.0_f32.min((viewport.w - 24.0).max(280.0));
     let rows = state.items.len().clamp(1, 10);
     let popup_h = 30.0 + rows as f32 * 24.0 + 8.0;
-    let x = ((window_size.0 - popup_w) * 0.5).max(12.0);
-    let y = 64.0_f32;
+    let (x, y) = crate::layout::clamp_overlay_to_viewport(
+        viewport.x + (viewport.w - popup_w) * 0.5,
+        viewport.y + 28.0,
+        popup_w,
+        popup_h,
+        viewport,
+        0.0,
+    );
     let mut action = ReferencesPopupAction::None;
 
     ui.overlay(Place::At(x, y))
@@ -568,7 +572,7 @@ pub fn render_references_popup(
 pub fn render_rename_popup(
     ui: &mut Ui<'_>,
     state: &mut RenamePopupState,
-    window_size: (f32, f32),
+    viewport: Rect,
     theme: &ThemePackage,
 ) -> RenamePopupAction {
     if !state.open {
@@ -581,18 +585,16 @@ pub fn render_rename_popup(
     let border = to_cpui_color(colors.focus_border);
     let muted = to_cpui_color(colors.tab_inactive_fg);
 
-    let w = 260.0_f32.min((window_size.0 - 24.0).max(180.0));
+    let w = 260.0_f32.min((viewport.w - 8.0).max(180.0));
     let h = 48.0_f32;
-    let mut x = state.anchor_window_pos.0;
-    let mut y = state.anchor_window_pos.1 + state.anchor_line_h + 2.0;
-    if x + w > window_size.0 - 8.0 {
-        x = (window_size.0 - w - 8.0).max(8.0);
-    }
-    if y + h > window_size.1 - 26.0 {
-        y = (state.anchor_window_pos.1 - h - 2.0).max(36.0);
-    }
-    x = x.max(8.0);
-    y = y.max(36.0);
+    let (x, y) = crate::layout::anchor_overlay_near_caret(
+        state.anchor_window_pos,
+        state.anchor_line_h,
+        (w, h),
+        false,
+        viewport,
+        2.0,
+    );
 
     let mut action = RenamePopupAction::None;
     ui.overlay(Place::At(x, y))

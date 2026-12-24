@@ -474,6 +474,7 @@ impl KeychordMachine {
             ("f1", CommandId::SHOW_COMMANDS, ""),
             ("mod+p", CommandId::QUICK_OPEN, ""),
             ("mod+b", CommandId::TOGGLE_SIDEBAR, ""),
+            ("mod+alt+b", CommandId::TOGGLE_AUXILIARY_BAR, ""),
             ("mod+j", CommandId::TOGGLE_PANEL, ""),
             ("ctrl+`", CommandId::TOGGLE_TERMINAL, ""),
             ("mod+shift+e", CommandId::VIEW_EXPLORER, ""),
