@@ -855,8 +855,16 @@ pub struct WorkbenchApp {
     pub workbench_enable_preview: bool,
     /// Whether `explorer.confirmDelete` requires confirmation before deleting.
     pub explorer_confirm_delete: bool,
-    /// Whether `git.autofetch` is enabled.
-    pub git_autofetch: bool,
+    /// Whether `git.enabled` activates integrated Git SCM.
+    pub git_enabled: bool,
+    /// Whether `git.autorefresh` refreshes SCM status automatically.
+    pub git_autorefresh: bool,
+    /// Custom `git` executable path from `Application`-scoped `git.path`.
+    git_program: Option<PathBuf>,
+    /// Off-thread worker for UI-initiated settings CST writes, imports & blur auto-save.
+    settings_io_worker: Option<settings_editor::io_worker::SettingsIoWorker>,
+    /// `true` while executing inside `App::ui()` so commands avoid synchronous disk I/O.
+    in_ui_frame: bool,
     /// Whether `problems.visibility` displays the Problems panel tab/status badge.
     pub problems_visibility: bool,
     /// Whether `problems.decorations.enabled` tints Explorer entries and draws editor squiggles.
@@ -1323,7 +1331,11 @@ impl WorkbenchApp {
             settings_watcher: None,
             workbench_enable_preview: true,
             explorer_confirm_delete: true,
-            git_autofetch: false,
+            git_enabled: true,
+            git_autorefresh: true,
+            git_program: None,
+            settings_io_worker: None,
+            in_ui_frame: false,
             problems_visibility: true,
             problems_decorations_enabled: true,
             empty_diagnostics_map: HashMap::new(),
@@ -1575,12 +1587,12 @@ impl WorkbenchApp {
             let opts = rscode_terminal::TerminalSpawnOptions {
                 id,
                 title: None,
-                shell: None,
+                shell: self.terminal_settings.shell_override.clone(),
                 args: Vec::new(),
                 cols: self.terminal_size.cols,
                 rows: self.terminal_size.rows,
                 palette,
-                scrollback_limit: rscode_terminal::DEFAULT_SCROLLBACK_LIMIT,
+                scrollback_limit: self.terminal_settings.scrollback,
                 wake: self.make_wake_cb(),
             };
             match TerminalSession::spawn_with_options(&cwd, opts) {
@@ -1879,60 +1891,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
-    pub fn start_project_search(&mut self) {
-        self.search_view.cancel_job();
-        self.search_view.results.clear();
-        self.search_view.error = None;
-        self.search_view.status_message = None;
-        self.search_query.clone_from(&self.search_view.query);
-
-        if self.search_view.query.is_empty() {
-            return;
-        }
-        let mut query = self.search_view.build_query();
-        let files_excl = self.resolved_settings.files_exclude();
-        let search_excl = self.resolved_settings.search_exclude();
-        query.exclude_globs =
-            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &files_excl);
-        query.exclude_globs =
-            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &search_excl);
-        let use_ignore = match self
-            .resolved_settings
-            .get_typed_value("search.useIgnoreFiles", None)
-        {
-            Some(rscode_workspace::TypedSettingValue::Bool(b)) => b,
-            _ => true,
-        };
-        query.use_ignore_files = use_ignore;
-        if let Some(index) = &self.workspace_index {
-            match index.spawn_project_search(query, self.make_wake_cb()) {
-                Ok(handle) => self.search_view.set_active_job(handle),
-                Err(err) => self.search_view.error = Some(err.to_string()),
-            }
-        } else {
-            // In-memory fallback for seeded M1/M2 demo workspace.
-            let sources: Vec<(PathBuf, String)> = self
-                .workspace_files
-                .iter()
-                .map(|f| {
-                    let text = if let Some(&buf_id) = self.path_to_buffer.get(&f.rel_path)
-                        && let Some(entry) = self.buffers.get(&buf_id)
-                    {
-                        entry.buffer.rope().to_string()
-                    } else {
-                        editor_groups::seeded_file_text(f)
-                    };
-                    (f.rel_path.clone(), text)
-                })
-                .collect();
-            match search_view::search_in_memory_sources(&query, &sources) {
-                Ok(matches) => self.search_view.results.ingest(matches),
-                Err(err) => self.search_view.error = Some(err),
-            }
-        }
-    }
-
     /// Executes atomic cross-file batch replace over current undismissed search results.
     ///
     /// Returns the total number of replacements applied.
@@ -1941,7 +1899,8 @@ impl WorkbenchApp {
         if self.search_view.query.is_empty() || self.search_view.results.total_matches() == 0 {
             return 0;
         }
-        let query = self.search_view.build_query();
+        let mut query = self.search_view.build_query();
+        self.apply_search_settings_to_query(&mut query);
         let replacement = self.search_view.replace_text.clone();
         if let Some(index) = &self.workspace_index {
             let root = index.root().to_path_buf();
@@ -2048,6 +2007,16 @@ impl WorkbenchApp {
                 instance.wake_with(waker);
             }
         }
+        if self.settings_watcher.is_none()
+            && (self.settings_path.is_some() || self.live_pty_enabled)
+        {
+            let ws_root = self.workspace_index.as_ref().map(|i| i.root().to_path_buf());
+            self.settings_watcher = Some(rscode_workspace::SettingsWatcher::spawn(
+                self.settings_path.clone(),
+                ws_root,
+                self.make_wake_cb(),
+            ));
+        }
         if self.syntax_worker.is_none() {
             self.syntax_worker = Some(SyntaxWorker::spawn(self.make_wake_cb()));
             // Seed ParseFull into the worker for all currently open buffers so subsequent
@@ -2101,9 +2070,14 @@ impl WorkbenchApp {
         let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
             return;
         };
+        if !self.git_enabled {
+            return;
+        }
         self.scm_view.git_probed = true;
         if resolve_git_dir(&root).is_none() { return; }
         if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
+            worker.set_autorefresh(self.git_autorefresh);
+            worker.set_git_program(self.git_program.clone());
             self.git_scm_worker = Some(worker);
         }
     }
@@ -2115,10 +2089,15 @@ impl WorkbenchApp {
 
     /// Triggers an asynchronous Git SCM snapshot refresh, if a worker is attached.
     pub fn refresh_git_scm(&mut self) {
+        if !self.git_enabled {
+            return;
+        }
         if self.git_scm_worker.is_none() {
             self.maybe_start_git_scm_worker();
         }
-        if let Some(worker) = &self.git_scm_worker {
+        if self.git_autorefresh
+            && let Some(worker) = &self.git_scm_worker
+        {
             worker.refresh();
         }
     }
@@ -2850,6 +2829,7 @@ impl WorkbenchApp {
     /// active `SearchJobHandle` matches, live PTY terminal output, and `LspEvent`s.
     pub fn poll_background_updates(&mut self) {
         let _ = self.cursor_blink.poll();
+        self.poll_settings_io_events();
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {
@@ -4519,13 +4499,25 @@ impl WorkbenchApp {
             }
             CommandId::OPEN_SETTINGS => self.open_settings_editor(),
             CommandId::OPEN_SETTINGS_JSON => {
-                let _ = self.open_settings_json(settings_editor::SettingsScopeTab::User);
+                if self.in_ui_frame {
+                    self.open_settings_json_async(settings_editor::SettingsScopeTab::User);
+                } else {
+                    let _ = self.open_settings_json(settings_editor::SettingsScopeTab::User);
+                }
             }
             CommandId::OPEN_WORKSPACE_SETTINGS_JSON => {
-                let _ = self.open_settings_json(settings_editor::SettingsScopeTab::Workspace);
+                if self.in_ui_frame {
+                    self.open_settings_json_async(settings_editor::SettingsScopeTab::Workspace);
+                } else {
+                    let _ = self.open_settings_json(settings_editor::SettingsScopeTab::Workspace);
+                }
             }
             CommandId::IMPORT_VSCODE_SETTINGS => {
-                let _ = self.import_vscode_settings();
+                if self.in_ui_frame {
+                    self.import_vscode_settings_async();
+                } else {
+                    let _ = self.import_vscode_settings();
+                }
             }
             CommandId::TOGGLE_ZEN_MODE => {
                 self.zen_mode = !self.zen_mode;
@@ -6626,7 +6618,7 @@ impl App for WorkbenchApp {
         if self.prev_window_focused && !win_focused
             && self.auto_save.mode() == AutoSaveMode::OnWindowChange
         {
-            self.save_all_dirty_buffers();
+            self.enqueue_blur_auto_save();
         }
         self.prev_window_focused = win_focused;
         self.cursor_blink.set_window_active(win_focused);
@@ -6641,11 +6633,13 @@ impl App for WorkbenchApp {
             self.theme_dirty = false;
         }
 
+        self.in_ui_frame = true;
         if !self.quick_input_open {
             self.poll_shortcuts(ui);
         } else {
             self.poll_shortcuts_while_quick_input_open(ui);
         }
+        self.in_ui_frame = false;
 
         let editor_bg = to_cpui_color(self.colors.editor_bg);
         let top_h = if self.zen_mode { 0.0 } else { 32.0 };
@@ -6886,7 +6880,7 @@ impl App for WorkbenchApp {
             );
         }
         let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);
-        if !hints.is_empty() {
+        if !hints.is_empty() && self.editor_settings_for_lang(entry.language).inlay_hints_enabled {
             refactor::paint_inlay_hints_viewport(
                 frame,
                 rect,

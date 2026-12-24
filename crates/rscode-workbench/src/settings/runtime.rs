@@ -116,7 +116,7 @@ impl EffectiveEditorSettings {
         let word_wrap = WordWrapMode::from_settings(&settings.editor_word_wrap(lang_id), word_wrap_col);
         let font_ligatures = match settings.get_typed_value("editor.fontLigatures", None) {
             Some(TypedSettingValue::Bool(b)) => b,
-            _ => true,
+            _ => false,
         };
         let render_line_highlight = match settings.get_typed_value("editor.renderLineHighlight", lang_id) {
             Some(TypedSettingValue::String(s)) => s.trim() != "none",

@@ -1,16 +1,17 @@
 //! Off-thread settings file watcher publishing immutable [`ResolvedSettings`] snapshots
-//! over a bounded channel (`std::sync::mpsc::sync_channel`) with zero UI-thread disk I/O.
+//! over a bounded channel (`std::sync::mpsc::sync_channel`) with zero UI-thread disk I/O
+//! and clean drop-before-join shutdown.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-use super::cascade::ResolvedSettings;
 use super::SettingsError;
+use super::cascade::ResolvedSettings;
 
 /// Bounded capacity for resolved settings snapshots emitted by [`SettingsWatcher`].
 const SNAPSHOT_CHANNEL_CAP: usize = 4;
@@ -26,61 +27,81 @@ pub enum SettingsWatchEvent {
     Error(String),
 }
 
+enum WatchCmd {
+    Reload,
+    Shutdown,
+}
+
 /// Off-thread watcher monitoring User `settings.json` and `<workspace>/.vscode/settings.json`.
 ///
-/// All filesystem reads, JSONC parsing, and `notify` registration happen off the UI thread.
-/// Call [`Self::poll`] in `poll_background_updates()` to drain the latest snapshot in `O(1)`.
+/// All filesystem reads, `canonicalize`, JSONC parsing, and `notify` registration run strictly
+/// on the background thread. Call [`Self::poll`] in `poll_background_updates()` to drain the
+/// latest snapshot in `O(1)`. Dropping sends `Shutdown`, drops the sender, and joins cleanly.
 pub struct SettingsWatcher {
     rx: mpsc::Receiver<SettingsWatchEvent>,
-    reload_tx: mpsc::Sender<()>,
-    _watcher: Option<RecommendedWatcher>,
+    cmd_tx: Option<mpsc::Sender<WatchCmd>>,
+    worker: Option<thread::JoinHandle<()>>,
 }
 
 impl SettingsWatcher {
-    /// Spawns a background watcher thread and immediately emits an initial reload when requested.
-    ///
-    /// Returns `Ok(SettingsWatcher)` immediately without blocking on disk I/O or `notify` setup.
+    /// Spawns a background watcher thread without performing any filesystem syscalls on the
+    /// caller thread.
     pub fn spawn(
         user_path: Option<PathBuf>,
         workspace_root: Option<PathBuf>,
         wake: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
         let (snap_tx, snap_rx) = mpsc::sync_channel::<SettingsWatchEvent>(SNAPSHOT_CHANNEL_CAP);
-        let (reload_tx, reload_rx) = mpsc::channel::<()>();
+        let (cmd_tx, cmd_rx) = mpsc::channel::<WatchCmd>();
         let wake_arc: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
+        let watcher_cmd_tx = cmd_tx.clone();
 
-        let watch_user = user_path.clone();
-        let watch_ws = workspace_root.clone();
-        let watcher_reload_tx = reload_tx.clone();
-        let watcher = init_notify_watcher(watch_user, watch_ws, watcher_reload_tx);
-
-        let _ = thread::Builder::new()
+        let worker = thread::Builder::new()
             .name("rscode-settings-watch".to_owned())
             .spawn(move || {
-                while reload_rx.recv().is_ok() {
-                    while reload_rx.recv_timeout(DEBOUNCE_WINDOW).is_ok() {}
+                // Initialize OS filesystem watcher off-thread (zero UI-thread syscalls).
+                let watcher = init_notify_watcher(
+                    user_path.clone(),
+                    workspace_root.clone(),
+                    watcher_cmd_tx,
+                );
+                while let Ok(WatchCmd::Reload) = cmd_rx.recv() {
+                    let mut shutdown = false;
+                    while let Ok(next) = cmd_rx.recv_timeout(DEBOUNCE_WINDOW) {
+                        if matches!(next, WatchCmd::Shutdown) {
+                            shutdown = true;
+                            break;
+                        }
+                    }
+                    if shutdown {
+                        break;
+                    }
                     let evt = match load_snapshot(user_path.as_deref(), workspace_root.as_deref()) {
                         Ok(resolved) => SettingsWatchEvent::Reloaded(resolved),
                         Err(err) => SettingsWatchEvent::Error(err.to_string()),
                     };
-                    // Drop stale queued snapshot if channel is full so UI always sees the newest.
                     if snap_tx.try_send(evt.clone()).is_err() {
-                        let _ = snap_tx.send(evt);
+                        let _ = snap_tx.try_send(evt);
                     }
                     (wake_arc)();
                 }
-            });
+                // Drop OS watcher explicitly before exiting thread so callbacks stop immediately.
+                drop(watcher);
+            })
+            .ok();
 
         Self {
             rx: snap_rx,
-            reload_tx,
-            _watcher: watcher,
+            cmd_tx: Some(cmd_tx),
+            worker,
         }
     }
 
     /// Requests an asynchronous reload on the background watcher thread (non-blocking).
     pub fn trigger_reload(&self) {
-        let _ = self.reload_tx.send(());
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(WatchCmd::Reload);
+        }
     }
 
     /// Non-blocking drain returning the most recent event, if any arrived since last poll.
@@ -95,6 +116,18 @@ impl SettingsWatcher {
     }
 }
 
+impl Drop for SettingsWatcher {
+    fn drop(&mut self) {
+        if let Some(tx) = self.cmd_tx.take() {
+            let _ = tx.send(WatchCmd::Shutdown);
+            drop(tx);
+        }
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 fn load_snapshot(
     user_path: Option<&Path>,
     workspace_root: Option<&Path>,
@@ -105,7 +138,7 @@ fn load_snapshot(
 fn init_notify_watcher(
     user_path: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
-    reload_tx: mpsc::Sender<()>,
+    cmd_tx: mpsc::Sender<WatchCmd>,
 ) -> Option<RecommendedWatcher> {
     let ws_settings = workspace_root.map(|r| r.join(".vscode").join("settings.json"));
     let mut watched_files: HashSet<PathBuf> = HashSet::new();
@@ -144,13 +177,12 @@ fn init_notify_watcher(
                 return true;
             }
             p.file_name().is_some_and(|n| n == "settings.json")
-                && watch_files_cb.iter().any(|target| {
-                    target.parent() == p.parent()
-                        || target.file_name() == p.file_name()
-                })
+                && watch_files_cb
+                    .iter()
+                    .any(|target| target.parent() == p.parent())
         });
         if matches_target {
-            let _ = reload_tx.send(());
+            let _ = cmd_tx.send(WatchCmd::Reload);
         }
     })
     .ok()?;

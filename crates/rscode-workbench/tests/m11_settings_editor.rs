@@ -486,3 +486,85 @@ fn saving_open_settings_json_buffer_updates_settings_editor_and_live_runtime() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn commit_theme_uses_lossless_cst_and_color_theme_hot_rewires() {
+    let dir = temp_dir("theme-cst");
+    let user_dir = dir.join("user");
+    let ws = dir.join("ws");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    let user_settings = user_dir.join("settings.json");
+    let initial = r#"{
+    // Keep user comment on theme switch
+    "editor.tabSize": 2,
+    "[rust]": {
+        "editor.wordWrap": "on"
+    },
+    "workbench.colorTheme": "dark-modern"
+}
+"#;
+    fs::write(&user_settings, initial).unwrap();
+
+    let mut app = new_app(ws, user_settings.clone());
+    assert_eq!(app.committed_theme_id, "dark-modern");
+    assert!(app.commit_theme("light-modern"));
+
+    let on_disk = fs::read_to_string(&user_settings).unwrap();
+    assert!(on_disk.contains("// Keep user comment on theme switch"));
+    assert!(on_disk.contains("\"editor.tabSize\": 2"));
+    assert!(on_disk.contains("\"[rust]\""));
+    assert!(on_disk.contains("\"editor.wordWrap\": \"on\""));
+    assert!(on_disk.contains("\"workbench.colorTheme\": \"light-modern\""));
+
+    // Hot-rewiring `workbench.colorTheme` via `apply_settings_jsonc` switches active theme.
+    app.apply_settings_jsonc(Some(r#"{ "workbench.colorTheme": "dark-modern" }"#), None)
+        .unwrap();
+    assert_eq!(app.committed_theme_id, "dark-modern");
+    assert_eq!(app.active_theme_id, "dark-modern");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn tier_a_honesty_demotes_unwired_keys_and_watcher_shuts_down_cleanly() {
+    let (a, b, c) = rscode_workspace::tier_counts();
+    assert_eq!(a, 42);
+    assert_eq!(b, 66);
+    assert_eq!(c, 12);
+
+    // Keys scheduled for M12/M13/M14 or unimplemented must be read-only Tier B, never zombie switches.
+    for key in [
+        "workbench.experimental.modernUI",
+        "workbench.panel.alignment",
+        "window.commandCenter",
+        "editor.fontFamily",
+        "files.encoding",
+        "terminal.integrated.profiles.osx",
+        "git.autofetch",
+    ] {
+        let desc = rscode_workspace::find_descriptor(key).expect(key);
+        assert_eq!(
+            desc.tier,
+            SettingSupportTier::PlannedUnwired,
+            "expected `{key}` to be demoted to PlannedUnwired"
+        );
+    }
+
+    // `SettingsWatcher` must initialize off-thread and drop-before-join cleanly.
+    let dir = temp_dir("watcher-drop");
+    let user_settings = dir.join("settings.json");
+    fs::write(&user_settings, "{\n}\n").unwrap();
+    let watcher = rscode_workspace::SettingsWatcher::spawn(
+        Some(user_settings),
+        None,
+        Box::new(|| {}),
+    );
+    let started = std::time::Instant::now();
+    drop(watcher);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "SettingsWatcher::drop must shut down promptly"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

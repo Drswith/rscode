@@ -28,9 +28,10 @@ impl WorkbenchApp {
             view.last_rect = rect;
         }
 
-        // Mouse wheel scrolling (tracks hover inside this pane).
+        // Mouse wheel scrolling (tracks hover inside this pane, honoring word wrap visual rows).
         if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
-            let (line_count, line_h) = self
+            let cell_w = self.last_cell_width.max(1.0);
+            let (visual_rows, line_h) = self
                 .editor_groups
                 .root
                 .find_group(group_id)
@@ -38,12 +39,43 @@ impl WorkbenchApp {
                 .and_then(|t| self.path_to_buffer.get(&t.rel_path))
                 .and_then(|id| self.buffers.get(id))
                 .map_or((1, self.default_editor_settings.render.line_height), |e| {
-                    (
-                        e.buffer.line_count(),
-                        self.editor_settings_for_lang(e.language).render.line_height,
-                    )
+                    let eff = self.editor_settings_for_lang(e.language);
+                    let line_h = eff.render.line_height;
+                    let wrap_mode = eff.render.word_wrap;
+                    let tab_width = eff.render.tab_width;
+                    let line_numbers = eff.render.line_numbers;
+                    let rows = if wrap_mode != editor_canvas::WordWrapMode::Off {
+                        let layout = EditorLayout::compute_with_metrics(
+                            e.buffer.line_count(),
+                            cell_w,
+                            line_h,
+                            line_numbers,
+                        );
+                        let code_w =
+                            (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                        if let Some(cols) =
+                            editor_canvas::effective_wrap_columns(wrap_mode, code_w, cell_w)
+                        {
+                            let folded = self
+                                .tab_views
+                                .get(&tab_id)
+                                .map_or(&self.empty_folds, |v| &v.folded_lines);
+                            let hidden = editor_canvas::hidden_ranges_from_folds(
+                                &e.syntax.folds,
+                                folded,
+                            );
+                            editor_canvas::total_visual_rows_for_buffer(
+                                &e.buffer, &hidden, cols, tab_width,
+                            )
+                        } else {
+                            e.buffer.line_count()
+                        }
+                    } else {
+                        e.buffer.line_count()
+                    };
+                    (rows, line_h)
                 });
-            let max_scroll_y = ((line_count as f32 * line_h) - rect.h * 0.5).max(0.0);
+            let max_scroll_y = ((visual_rows as f32 * line_h) - rect.h * 0.5).max(0.0);
             if let Some(view) = self.tab_views.get_mut(&tab_id) {
                 view.scroll_y = (view.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
                 view.scroll_x = (view.scroll_x + ui.input().scroll_x).max(0.0);
@@ -506,10 +538,19 @@ impl WorkbenchApp {
                 };
                 if let Some(cols) = wrap_cols {
                     let down = matches!(m, CursorMotion::Down);
+                    let folded = self
+                        .tab_views
+                        .get(&tab_id)
+                        .map(|v| v.folded_lines.clone())
+                        .unwrap_or_default();
                     if let Some(entry) = self.active_buffer_entry_mut() {
+                        let hidden = editor_canvas::hidden_ranges_from_folds(
+                            &entry.syntax.folds,
+                            &folded,
+                        );
                         let next_char = editor_canvas::move_cursor_visual_vertical(
                             &entry.buffer,
-                            &[],
+                            &hidden,
                             cols,
                             tab_width,
                             down,

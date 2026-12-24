@@ -264,6 +264,9 @@ impl WorkbenchApp {
         let (Some(sup), Some(entry)) = (&self.lsp_supervisor, self.buffers.get(&buf_id)) else {
             return;
         };
+        if !self.editor_settings_for_lang(entry.language).inlay_hints_enabled {
+            return;
+        }
         let end_line = entry.buffer.line_count().saturating_sub(1);
         let range = lsp_types::Range::new(
             lsp_types::Position::new(0, 0),

@@ -302,13 +302,28 @@ pub fn read_index_blob(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitError
 /// Reads the raw bytes of `rel_path` from `HEAD` (`git show HEAD:<rel_path>`).
 ///
 /// Returns `Ok(Vec::new())` cleanly when `HEAD` is unborn or `rel_path` does not exist in `HEAD`.
-pub fn read_head_blob(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitError> {
+fn git_cmd() -> Command {
+    WORKER_GIT_PROGRAM.with(|slot| {
+        let guard = slot.borrow();
+        match guard.as_deref() {
+            Some(prog) if !prog.as_os_str().is_empty() => Command::new(prog),
+            _ => Command::new("git"),
+        }
+    })
+}
+
+thread_local! {
+    static WORKER_GIT_PROGRAM: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn read_head_blob_inner(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitError> {
     validate_rel_path(rel_path)?;
     if !has_head_commit(root) {
         return Ok(Vec::new());
     }
     let spec = format!("HEAD:{}", format_git_path(rel_path));
-    let output = Command::new("git")
+    let output = git_cmd()
         .arg("-C")
         .arg(root)
         .args(["show", &spec])
@@ -370,7 +385,7 @@ pub fn unstage_all(root: &Path) -> Result<(), GitError> {
 pub fn discard_changes(root: &Path, rel_path: &Path) -> Result<(), GitError> {
     validate_rel_path(rel_path)?;
     let path_str = format_git_path(rel_path);
-    let is_tracked = Command::new("git")
+    let is_tracked = git_cmd()
         .arg("-C")
         .arg(root)
         .args(["ls-files", "--error-unmatch", "--", &path_str])
@@ -442,7 +457,7 @@ pub fn commit(root: &Path, message: &str) -> Result<(), GitError> {
 }
 
 fn has_head_commit(root: &Path) -> bool {
-    Command::new("git")
+    git_cmd()
         .arg("-C")
         .arg(root)
         .args(["rev-parse", "--verify", "HEAD"])
@@ -487,7 +502,7 @@ fn format_git_path(rel_path: &Path) -> String {
 }
 
 fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-    let output = Command::new("git")
+    let output = git_cmd()
         .arg("-C")
         .arg(root)
         .args(args)
@@ -503,7 +518,7 @@ fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
 }
 
 fn run_git_with_stdin(root: &Path, args: &[&str], stdin_bytes: &[u8]) -> Result<Vec<u8>, GitError> {
-    let mut child = Command::new("git")
+    let mut child = git_cmd()
         .arg("-C")
         .arg(root)
         .args(args)
@@ -525,8 +540,17 @@ fn run_git_with_stdin(root: &Path, args: &[&str], stdin_bytes: &[u8]) -> Result<
     }
 }
 
+/// Reads the raw bytes of `rel_path` from `HEAD` (`git show HEAD:<rel_path>`).
+///
+/// Returns `Ok(Vec::new())` cleanly when `HEAD` is unborn or `rel_path` does not exist in `HEAD`.
+pub fn read_head_blob(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitError> {
+    read_head_blob_inner(root, rel_path)
+}
+
 enum WorkerCmd {
     Refresh,
+    SetGitProgram(Option<PathBuf>),
+    SetAutorefresh(bool),
     StageFile(PathBuf),
     StageAll,
     UnstageFile(PathBuf),
@@ -612,6 +636,16 @@ impl GitScmWorker {
     /// Requests an asynchronous SCM status refresh.
     pub fn refresh(&self) {
         let _ = self.cmd_tx.send(WorkerCmd::Refresh);
+    }
+
+    /// Configures a custom `git` executable path (from `Application`-scoped `git.path`).
+    pub fn set_git_program(&self, program: Option<PathBuf>) {
+        let _ = self.cmd_tx.send(WorkerCmd::SetGitProgram(program));
+    }
+
+    /// Enables or disables automatic refresh on `.git` watcher events (`git.autorefresh`).
+    pub fn set_autorefresh(&self, enabled: bool) {
+        let _ = self.cmd_tx.send(WorkerCmd::SetAutorefresh(enabled));
     }
 
     /// Non-blockingly drains queued snapshots, returning the newest one if any arrived.
@@ -724,13 +758,29 @@ fn run_worker_loop(
     wake: Arc<dyn Fn() + Send + Sync>,
 ) {
     let mut pending_refresh = false;
+    let mut autorefresh = true;
     while let Ok(cmd) = cmd_rx.recv() {
         let mut current = Some(cmd);
         let mut debounce_deadline: Option<Instant> = None;
         while let Some(c) = current.take() {
             let action_res = match c {
                 WorkerCmd::Refresh => {
-                    pending_refresh = true;
+                    if autorefresh {
+                        pending_refresh = true;
+                    }
+                    Ok(())
+                }
+                WorkerCmd::SetGitProgram(program) => {
+                    WORKER_GIT_PROGRAM.with(|slot| {
+                        *slot.borrow_mut() = program.filter(|p| !p.as_os_str().is_empty());
+                    });
+                    if autorefresh {
+                        pending_refresh = true;
+                    }
+                    Ok(())
+                }
+                WorkerCmd::SetAutorefresh(enabled) => {
+                    autorefresh = enabled;
                     Ok(())
                 }
                 WorkerCmd::StageFile(p) => {

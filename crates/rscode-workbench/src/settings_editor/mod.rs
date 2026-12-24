@@ -9,6 +9,7 @@
 //!   `Unsupported in pure-CPU runtime` badge when searched or filtered via `@unsupported`.
 
 mod filter;
+pub(crate) mod io_worker;
 pub mod render;
 pub mod sync;
 mod widgets;

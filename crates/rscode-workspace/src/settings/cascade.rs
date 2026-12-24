@@ -57,6 +57,8 @@ pub enum TypedSettingValue {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ResolvedSettings {
     defaults: Map<String, Value>,
+    user_raw: Map<String, Value>,
+    workspace_raw: Map<String, Value>,
     user_top: Map<String, Value>,
     user_lang: BTreeMap<String, Map<String, Value>>,
     workspace_top: Map<String, Value>,
@@ -108,8 +110,8 @@ impl ResolvedSettings {
             }
         }
 
-        let (user_top, user_lang) = split_language_overrides(user_raw);
-        let (raw_ws_top, raw_ws_lang) = split_language_overrides(workspace_raw);
+        let (user_top, user_lang) = split_language_overrides(user_raw.clone());
+        let (raw_ws_top, raw_ws_lang) = split_language_overrides(workspace_raw.clone());
 
         let mut security_warnings = Vec::new();
         let mut workspace_top = Map::new();
@@ -147,12 +149,26 @@ impl ResolvedSettings {
 
         Self {
             defaults,
+            user_raw,
+            workspace_raw,
             user_top,
             user_lang,
             workspace_top,
             workspace_lang,
             security_warnings,
         }
+    }
+
+    /// Returns the pre-parsed raw `User` JSONC object (zero disk I/O / parsing on UI thread).
+    #[must_use]
+    pub fn user_raw(&self) -> &Map<String, Value> {
+        &self.user_raw
+    }
+
+    /// Returns the pre-parsed raw `Workspace` JSONC object (zero disk I/O / parsing on UI thread).
+    #[must_use]
+    pub fn workspace_raw(&self) -> &Map<String, Value> {
+        &self.workspace_raw
     }
 
     /// Returns any security warnings generated while filtering `Workspace` settings.
@@ -229,9 +245,8 @@ impl ResolvedSettings {
     #[must_use]
     pub fn get_typed_value(&self, key: &str, lang_id: Option<&str>) -> Option<TypedSettingValue> {
         let v = match key {
-            // Text Editor
+            // Text Editor (13)
             "editor.fontSize" => TypedSettingValue::Int(self.editor_font_size(lang_id)),
-            "editor.fontFamily" => TypedSettingValue::String(self.editor_font_family()),
             "editor.lineHeight" => TypedSettingValue::Float(self.editor_line_height()),
             "editor.tabSize" => TypedSettingValue::Int(self.editor_tab_size(lang_id)),
             "editor.insertSpaces" => TypedSettingValue::Bool(self.editor_insert_spaces(lang_id)),
@@ -243,96 +258,51 @@ impl ResolvedSettings {
             "editor.rulers" => TypedSettingValue::Json(self.effective_value(key, lang_id)?),
             "editor.formatOnSave" => TypedSettingValue::Bool(self.editor_format_on_save(lang_id)),
             "editor.lineNumbers" => TypedSettingValue::String(self.editor_line_numbers(lang_id)),
-            "editor.fontLigatures" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
-            "editor.autoClosingBrackets" => TypedSettingValue::String(self.string_or(key, lang_id, "languageDefined")),
-            "editor.trimAutoWhitespace" => TypedSettingValue::Bool(self.bool_or(key, lang_id, true)),
-            "editor.bracketPairColorization.enabled" => TypedSettingValue::Bool(self.bool_or(key, lang_id, true)),
-            "editor.quickSuggestions" => TypedSettingValue::Bool(self.bool_or(key, lang_id, true)),
             "editor.inlayHints.enabled" => TypedSettingValue::String(self.string_or(key, lang_id, "on")),
-            "editor.detectIndentation" => TypedSettingValue::Bool(self.bool_or(key, lang_id, true)),
-            "editor.renderLineHighlight" => TypedSettingValue::String(self.string_or(key, lang_id, "line")),
-            "editor.tokenColorCustomizations" => TypedSettingValue::Json(self.object_or_empty(key)),
 
-            // Files
+            // Files (6)
             "files.autoSave" => TypedSettingValue::String(self.files_auto_save()),
             "files.autoSaveDelay" => TypedSettingValue::Int(self.files_auto_save_delay()),
             "files.trimTrailingWhitespace" => TypedSettingValue::Bool(self.bool_or(key, lang_id, false)),
             "files.insertFinalNewline" => TypedSettingValue::Bool(self.bool_or(key, lang_id, false)),
             "files.eol" => TypedSettingValue::String(self.string_or(key, lang_id, "auto")),
             "files.exclude" => TypedSettingValue::Json(Value::Object(self.files_exclude())),
-            "files.encoding" => TypedSettingValue::String(self.string_or(key, lang_id, "utf8")),
-            "files.associations" => TypedSettingValue::Json(self.object_or_empty(key)),
-            "files.hotExit" => TypedSettingValue::String(self.string_or(key, None, "onExit")),
 
-            // Search
+            // Search (4)
             "search.exclude" => TypedSettingValue::Json(Value::Object(self.search_exclude())),
             "search.useIgnoreFiles" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "search.followSymlinks" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "search.smartCase" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
-            "search.showLineNumbers" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
             "search.maxResults" => TypedSettingValue::Int(self.int_or(key, None, 20_000)),
 
-            // Workbench
+            // Workbench (4)
             "workbench.colorTheme" => TypedSettingValue::String(self.workbench_color_theme()),
-            "workbench.iconTheme" => TypedSettingValue::String(self.workbench_icon_theme()),
-            "workbench.colorCustomizations" => {
-                TypedSettingValue::Json(Value::Object(self.workbench_color_customizations()))
-            }
             "workbench.editor.enablePreview" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "workbench.editor.closeEmptyGroups" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "workbench.editor.tabActionReserveSpace" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
-            "workbench.editor.showTabs" => TypedSettingValue::String(self.string_or(key, None, "multiple")),
-            "workbench.experimental.modernUI" => TypedSettingValue::Bool(self.workbench_modern_ui()),
-            "workbench.experimental.modernUIEditorTabStyle" => TypedSettingValue::String(self.string_or(key, None, "connected")),
-            "workbench.experimental.modernUIUppercaseViewHeaders" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
-            "workbench.activityBar.compact" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
-            "workbench.activityBar.location" => TypedSettingValue::String(self.string_or(key, None, "default")),
-            "workbench.sideBar.location" => TypedSettingValue::String(self.string_or(key, None, "left")),
-            "workbench.panel.defaultLocation" => TypedSettingValue::String(self.string_or(key, None, "bottom")),
-            "workbench.panel.alignment" => TypedSettingValue::String(self.string_or(key, None, "center")),
             "workbench.statusBar.visible" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "workbench.sizeCustomizations" => TypedSettingValue::Json(self.object_or_empty(key)),
-            "workbench.startupEditor" => TypedSettingValue::String(self.string_or(key, None, "welcomePage")),
 
-            // Window
-            "window.commandCenter" => TypedSettingValue::Bool(self.window_command_center()),
-            "window.density.layout" => TypedSettingValue::String(self.window_density_layout()),
-            "window.zoomLevel" => TypedSettingValue::Float(self.float_or(key, None, 0.0)),
-
-            // Terminal
+            // Terminal (8)
             "terminal.integrated.fontSize" => TypedSettingValue::Int(self.terminal_font_size()),
-            "terminal.integrated.fontFamily" => TypedSettingValue::String(self.string_or(key, None, "")),
             "terminal.integrated.lineHeight" => TypedSettingValue::Float(self.float_or(key, None, 1.2)),
             "terminal.integrated.scrollback" => TypedSettingValue::Int(self.int_or(key, None, 10_000)),
             "terminal.integrated.cursorStyle" => TypedSettingValue::String(self.string_or(key, None, "block")),
             "terminal.integrated.cursorBlinking" => TypedSettingValue::Bool(self.terminal_cursor_blinking()),
-            "terminal.integrated.tabs.location" => TypedSettingValue::String(self.string_or(key, None, "right")),
             "terminal.integrated.shell.osx" => TypedSettingValue::String(self.string_or(key, None, "")),
             "terminal.integrated.shell.linux" => TypedSettingValue::String(self.string_or(key, None, "")),
             "terminal.integrated.shell.windows" => TypedSettingValue::String(self.string_or(key, None, "")),
-            "terminal.integrated.profiles.osx" => TypedSettingValue::Json(self.object_or_empty(key)),
-            "terminal.integrated.profiles.linux" => TypedSettingValue::Json(self.object_or_empty(key)),
-            "terminal.integrated.profiles.windows" => TypedSettingValue::Json(self.object_or_empty(key)),
 
-            // Git
+            // Git (3)
             "git.enabled" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "git.autofetch" => TypedSettingValue::Bool(self.bool_or(key, None, false)),
             "git.path" => TypedSettingValue::String(self.git_path()),
-            "git.confirmSync" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "git.autorefresh" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
 
-            // Explorer
+            // Explorer (1)
             "explorer.confirmDelete" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "explorer.confirmDragAndDrop" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "explorer.compactFolders" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
-            "explorer.openEditors.visible" => TypedSettingValue::Int(self.int_or(key, None, 9)),
-            "explorer.sortOrder" => TypedSettingValue::String(self.string_or(key, None, "default")),
 
-            // Problems
+            // Problems (2)
             "problems.visibility" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "problems.decorations.enabled" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
 
-            // LSP
+            // LSP (1)
             "lsp.servers" => TypedSettingValue::Json(self.lsp_servers()),
 
             _ => return None,

@@ -22,8 +22,12 @@ pub const SETTINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://settings";
 
 impl WorkbenchApp {
     /// Opens or focuses the `Settings Editor` tab (reusing an existing tab if open).
+    ///
+    /// Performs **zero disk I/O and zero JSONC parsing** on the UI thread by reading pre-parsed
+    /// maps directly from [`ResolvedSettings`].
     pub fn open_settings_editor(&mut self) {
-        self.sync_settings_editor_raw_layers();
+        self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
+        self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
         if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
             self.editor_groups.focus_group(gid);
             if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
@@ -247,19 +251,7 @@ impl WorkbenchApp {
         }
     }
 
-    /// Refreshes cached raw `user_raw` / `workspace_raw` maps without writing to disk.
-    pub(crate) fn sync_settings_editor_raw_layers(&mut self) {
-        let (user_src, ws_src) = self.load_both_layer_sources();
-        if let Ok(map) = parse_jsonc_object(&user_src) {
-            self.settings_editor.user_raw = map;
-        }
-        if let Ok(map) = parse_jsonc_object(&ws_src) {
-            self.settings_editor.workspace_raw = map;
-        }
-        self.settings_editor.mark_dirty();
-    }
-
-    /// Applies an emitted [`SettingsEditorAction`] against workbench state.
+    /// Applies an emitted [`SettingsEditorAction`] against workbench state (zero UI-thread I/O).
     pub(crate) fn apply_settings_editor_action(&mut self, action: SettingsEditorAction) {
         match action {
             SettingsEditorAction::None => {}
@@ -278,10 +270,10 @@ impl WorkbenchApp {
                 key,
                 value,
             } => {
-                let _ = self.mutate_setting_in_scope(scope, lang.as_deref(), &key, Some(value));
+                self.enqueue_setting_mutation(scope, lang, key, Some(value));
             }
             SettingsEditorAction::ResetSetting { scope, lang, key } => {
-                let _ = self.mutate_setting_in_scope(scope, lang.as_deref(), &key, None);
+                self.enqueue_setting_mutation(scope, lang, key, None);
             }
             SettingsEditorAction::OpenInUserSettings(key) => {
                 self.settings_editor.scope_tab = SettingsScopeTab::User;
@@ -291,10 +283,10 @@ impl WorkbenchApp {
                 self.settings_editor.mark_dirty();
             }
             SettingsEditorAction::OpenSettingsJson(scope) => {
-                let _ = self.open_settings_json(scope);
+                self.open_settings_json_async(scope);
             }
             SettingsEditorAction::ImportVsCodeSettings => {
-                let _ = self.import_vscode_settings();
+                self.import_vscode_settings_async();
             }
         }
     }
@@ -363,7 +355,7 @@ impl WorkbenchApp {
         }
     }
 
-    fn open_buffer_text_for_path(&self, target: &Path) -> Option<String> {
+    pub(super) fn open_buffer_text_for_path(&self, target: &Path) -> Option<String> {
         for (&id, entry) in &self.buffers {
             if let Some(abs) = self.buffer_abs_path(id)
                 && paths_match(&abs, target)
@@ -374,7 +366,7 @@ impl WorkbenchApp {
         None
     }
 
-    fn refresh_open_settings_buffer(&mut self, target: &Path, new_text: &str) {
+    pub(super) fn refresh_open_settings_buffer(&mut self, target: &Path, new_text: &str) {
         let matching: Vec<BufferId> = self
             .buffers
             .keys()
@@ -415,7 +407,7 @@ impl WorkbenchApp {
         }
     }
 
-    fn buffer_abs_path(&self, buf_id: BufferId) -> Option<PathBuf> {
+    pub(super) fn buffer_abs_path(&self, buf_id: BufferId) -> Option<PathBuf> {
         let entry = self.buffers.get(&buf_id)?;
         if let Some(p) = entry.buffer.path() {
             if p.is_absolute() {
@@ -429,7 +421,7 @@ impl WorkbenchApp {
         None
     }
 
-    fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
+    pub(super) fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
         let Ok(bytes) = fs::read(abs_path) else {
             return false;
         };

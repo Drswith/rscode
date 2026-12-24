@@ -113,14 +113,33 @@ impl WorkbenchApp {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => true,
         };
+        self.status_bar_visible = match resolved.get_typed_value("workbench.statusBar.visible", None) {
+            Some(TypedSettingValue::Bool(b)) => b,
+            _ => true,
+        };
         self.explorer_confirm_delete = match resolved.get_typed_value("explorer.confirmDelete", None) {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => true,
         };
-        self.git_autofetch = match resolved.get_typed_value("git.autofetch", None) {
+        self.git_enabled = match resolved.get_typed_value("git.enabled", None) {
             Some(TypedSettingValue::Bool(b)) => b,
-            _ => false,
+            _ => true,
         };
+        self.git_autorefresh = match resolved.get_typed_value("git.autorefresh", None) {
+            Some(TypedSettingValue::Bool(b)) => b,
+            _ => true,
+        };
+        let git_path = resolved.git_path();
+        let next_git_program = if git_path.trim().is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(git_path.trim()))
+        };
+        self.git_program = next_git_program.clone();
+        if let Some(worker) = &self.git_scm_worker {
+            worker.set_autorefresh(self.git_autorefresh);
+            worker.set_git_program(next_git_program);
+        }
         self.problems_visibility = match resolved.get_typed_value("problems.visibility", None) {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => true,
@@ -130,6 +149,29 @@ impl WorkbenchApp {
                 Some(TypedSettingValue::Bool(b)) => b,
                 _ => true,
             };
+        if let Ok(overrides) = serde_json::from_value::<
+            std::collections::HashMap<String, super::LspServerOverride>,
+        >(resolved.lsp_servers())
+        {
+            self.settings.lsp_servers = overrides;
+        }
+
+        // Hot-rewire `workbench.colorTheme` when explicitly set in User or Workspace layer.
+        if resolved.is_modified_in(rscode_workspace::SettingsLayer::User, "workbench.colorTheme")
+            || resolved.is_modified_in(
+                rscode_workspace::SettingsLayer::Workspace,
+                "workbench.colorTheme",
+            )
+        {
+            let theme_id = resolved.workbench_color_theme();
+            if self.theme_registry.get(&theme_id).is_some()
+                && self.committed_theme_id != theme_id
+            {
+                self.committed_theme_id = theme_id.clone();
+                self.settings.color_theme = theme_id.clone();
+                let _ = self.preview_theme(&theme_id);
+            }
+        }
 
         let use_ignore_files = match resolved.get_typed_value("search.useIgnoreFiles", None) {
             Some(TypedSettingValue::Bool(b)) => b,
@@ -139,6 +181,10 @@ impl WorkbenchApp {
         if let Some(index) = &mut self.workspace_index {
             let _ = index.set_exclude_filters(&files_exclude, use_ignore_files);
         }
+
+        self.settings_editor.user_raw = resolved.user_raw().clone();
+        self.settings_editor.workspace_raw = resolved.workspace_raw().clone();
+        self.settings_editor.mark_dirty();
 
         self.default_editor_settings = default_eff;
         self.lang_editor_settings = lang_map;
@@ -306,20 +352,104 @@ impl WorkbenchApp {
         true
     }
 
-    /// Commits a theme by ID and persists `settings.json` when a settings path is configured.
+    /// Commits a theme by ID and persists `"workbench.colorTheme"` via lossless JSONC CST
+    /// (preserving all comments, `[lang]` overrides, and unrelated settings).
     pub fn commit_theme(&mut self, theme_id: &str) -> bool {
         if !self.preview_theme(theme_id) {
             return false;
         }
         self.committed_theme_id = theme_id.to_owned();
-        if let Some(path) = self.settings_path.as_deref() {
-            self.settings.color_theme = self.committed_theme_id.clone();
-            match super::save_settings(path, &self.settings) {
+        self.settings.color_theme = self.committed_theme_id.clone();
+        if self.settings_path.is_some() {
+            match self.mutate_setting_in_scope(
+                crate::settings_editor::SettingsScopeTab::User,
+                None,
+                "workbench.colorTheme",
+                Some(serde_json::Value::String(self.committed_theme_id.clone())),
+            ) {
                 Ok(()) => self.last_settings_error = None,
-                Err(err) => self.last_settings_error = Some(err.to_string()),
+                Err(err) => self.last_settings_error = Some(err),
             }
         }
         true
+    }
+
+    /// Applies `files.exclude`, `search.exclude`, `search.useIgnoreFiles`, `search.smartCase`,
+    /// and `search.maxResults` to a [`rscode_workspace::ProjectSearchQuery`].
+    pub(crate) fn apply_search_settings_to_query(
+        &self,
+        query: &mut rscode_workspace::ProjectSearchQuery,
+    ) {
+        let files_excl = self.resolved_settings.files_exclude();
+        let search_excl = self.resolved_settings.search_exclude();
+        query.exclude_globs =
+            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &files_excl);
+        query.exclude_globs =
+            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &search_excl);
+        query.use_ignore_files = match self
+            .resolved_settings
+            .get_typed_value("search.useIgnoreFiles", None)
+        {
+            Some(TypedSettingValue::Bool(b)) => b,
+            _ => true,
+        };
+        let smart_case = match self
+            .resolved_settings
+            .get_typed_value("search.smartCase", None)
+        {
+            Some(TypedSettingValue::Bool(b)) => b,
+            _ => false,
+        };
+        if smart_case && !self.search_view.case_sensitive {
+            query.case_sensitive = query.pattern.chars().any(char::is_uppercase);
+        }
+        if let Some(TypedSettingValue::Int(max)) = self
+            .resolved_settings
+            .get_typed_value("search.maxResults", None)
+            && max > 0
+        {
+            query.max_matches = max as usize;
+        }
+    }
+
+    /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
+    pub fn start_project_search(&mut self) {
+        self.search_view.cancel_job();
+        self.search_view.results.clear();
+        self.search_view.error = None;
+        self.search_view.status_message = None;
+        self.search_query.clone_from(&self.search_view.query);
+
+        if self.search_view.query.is_empty() {
+            return;
+        }
+        let mut query = self.search_view.build_query();
+        self.apply_search_settings_to_query(&mut query);
+        if let Some(index) = &self.workspace_index {
+            match index.spawn_project_search(query, self.make_wake_cb()) {
+                Ok(handle) => self.search_view.set_active_job(handle),
+                Err(err) => self.search_view.error = Some(err.to_string()),
+            }
+        } else {
+            let sources: Vec<(PathBuf, String)> = self
+                .workspace_files
+                .iter()
+                .map(|f| {
+                    let text = if let Some(&buf_id) = self.path_to_buffer.get(&f.rel_path)
+                        && let Some(entry) = self.buffers.get(&buf_id)
+                    {
+                        entry.buffer.rope().to_string()
+                    } else {
+                        crate::editor_groups::seeded_file_text(f)
+                    };
+                    (f.rel_path.clone(), text)
+                })
+                .collect();
+            match crate::search_view::search_in_memory_sources(&query, &sources) {
+                Ok(matches) => self.search_view.results.ingest(matches),
+                Err(err) => self.search_view.error = Some(err),
+            }
+        }
     }
 
     /// Reverts the active preview back to `committed_theme_id`.

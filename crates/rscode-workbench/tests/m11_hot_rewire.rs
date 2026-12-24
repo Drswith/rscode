@@ -357,7 +357,9 @@ fn workbench_preview_close_empty_explorer_confirm_and_problems_flags() {
             "workbench.editor.enablePreview": false,
             "workbench.editor.closeEmptyGroups": false,
             "explorer.confirmDelete": true,
-            "git.autofetch": true,
+            "git.enabled": false,
+            "git.autorefresh": false,
+            "workbench.statusBar.visible": false,
             "problems.visibility": false,
             "problems.decorations.enabled": false
         }"#),
@@ -367,7 +369,9 @@ fn workbench_preview_close_empty_explorer_confirm_and_problems_flags() {
     assert!(!app.workbench_enable_preview);
     assert!(!app.close_empty_groups);
     assert!(app.explorer_confirm_delete);
-    assert!(app.git_autofetch);
+    assert!(!app.git_enabled);
+    assert!(!app.git_autorefresh);
+    assert!(!app.status_bar_visible);
     assert!(!app.problems_visibility);
     assert!(!app.problems_decorations_enabled);
 
