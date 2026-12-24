@@ -65,52 +65,54 @@ impl WorkbenchApp {
                         ui.text("rscode").text_sm().font_semibold().text_color(fg);
                     });
 
-                    let (_, capsule_resp) = ui
-                        .container(
-                            Style::row()
-                                .w(380)
-                                .h(22)
-                                .px(10)
-                                .gap(6)
-                                .items_center()
-                                .justify_center()
-                                .bg(capsule_bg)
-                                .border(1, capsule_border)
-                                .rounded(if metrics.is_modern() { 6 } else { 5 }),
-                        )
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "search",
-                                "Q",
-                                12.0,
-                                muted,
-                            );
-                            ui.text("Search rscode  (Cmd+P)")
-                                .text_sm()
-                                .text_color(muted);
-                        });
-                    if capsule_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    workbench_tooltip(
-                        ui,
-                        &capsule_resp,
-                        "Search Files",
-                        Some(CommandId::QUICK_OPEN),
-                        Side::Bottom,
-                        &self.keymap,
-                        when_ctx,
-                    );
-                    if capsule_resp.clicked() {
-                        self.execute_command(CommandId::QUICK_OPEN);
+                    if self.window_command_center {
+                        let (_, capsule_resp) = ui
+                            .container(
+                                Style::row()
+                                    .w(380)
+                                    .h(22)
+                                    .px(10)
+                                    .gap(6)
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(capsule_bg)
+                                    .border(1, capsule_border)
+                                    .rounded(if metrics.is_modern() { 6 } else { 5 }),
+                            )
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(
+                                    ui,
+                                    if self.is_dark_theme {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    },
+                                    self.font_kinds,
+                                    "search",
+                                    "Q",
+                                    12.0,
+                                    muted,
+                                );
+                                ui.text("Search rscode  (Cmd+P)")
+                                    .text_sm()
+                                    .text_color(muted);
+                            });
+                        if capsule_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(
+                            ui,
+                            &capsule_resp,
+                            "Search Files",
+                            Some(CommandId::QUICK_OPEN),
+                            Side::Bottom,
+                            &self.keymap,
+                            when_ctx,
+                        );
+                        if capsule_resp.clicked() {
+                            self.execute_command(CommandId::QUICK_OPEN);
+                        }
                     }
 
                     ui.row().items_center().gap(6).children(|ui| {
@@ -433,9 +435,14 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         let mut gear_action = crate::menus::ManageGearAction::None;
 
+        let border_on_left = !is_modern
+            && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
         let (_, ab_resp) = ui
             .container(Style::row().w(bar_w).h_fill().bg(bg))
             .children_with_response(|ui| {
+                if border_on_left {
+                    ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                }
                 ui.container(
                     Style::column()
                         .w(inner_w)
@@ -563,7 +570,7 @@ impl WorkbenchApp {
                     gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
                 });
 
-                if !is_modern {
+                if !is_modern && !border_on_left {
                     ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
                 }
             });

@@ -185,7 +185,7 @@ const INDENT_GUIDES_OPTS: &[&str] = &["always", "onHover", "none"];
 const TELEMETRY_OPTS: &[&str] = &["all", "error", "crash", "off"];
 const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 
-/// Static catalog of 120 honest VS Code setting descriptors (51 Tier A, 57 Tier B, 12 Tier C).
+/// Static catalog of 120 honest VS Code setting descriptors (56 Tier A, 52 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
     setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
@@ -242,16 +242,16 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, UserOrWorkspace, "workbench.experimental.modernUIEditorTabStyle", "Workbench", "Modern UI Tab Style", "Selects `connected` or `pill` editor tabs.", SettingValueType::Enum { options: TAB_STYLE_OPTS }, "\"connected\"", ["modernUI", "m12"]),
     setting!(WiredAndTested, UserOrWorkspace, "workbench.experimental.modernUIUppercaseViewHeaders", "Workbench", "Uppercase View Headers", "Renders sidebar view headers in uppercase.", SettingValueType::Bool, "false", ["modernUI", "m12"]),
     setting!(WiredAndTested, UserOrWorkspace, "workbench.activityBar.compact", "Workbench", "Compact Activity Bar", "Uses reduced icon sizing in the activity bar.", SettingValueType::Bool, "false", ["layout", "m12"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.activityBar.location", "Workbench", "Activity Bar Location", "Controls placement of the activity bar.", SettingValueType::Enum { options: ACTIVITY_LOC_OPTS }, "\"default\"", ["layout", "m13", "planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.sideBar.location", "Workbench", "Side Bar Location", "Places primary side bar on left or right.", SettingValueType::Enum { options: SIDEBAR_LOC_OPTS }, "\"left\"", ["layout", "m13", "planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.panel.defaultLocation", "Workbench", "Panel Default Location", "Default dock location for the bottom panel.", SettingValueType::Enum { options: PANEL_LOC_OPTS }, "\"bottom\"", ["layout", "m13", "planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.panel.alignment", "Workbench", "Panel Alignment", "Controls horizontal alignment of the panel.", SettingValueType::Enum { options: PANEL_ALIGN_OPTS }, "\"center\"", ["layout", "m13", "planned"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.activityBar.location", "Workbench", "Activity Bar Location", "Controls placement of the activity bar.", SettingValueType::Enum { options: ACTIVITY_LOC_OPTS }, "\"default\"", ["layout", "m13"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.sideBar.location", "Workbench", "Side Bar Location", "Places primary side bar on left or right.", SettingValueType::Enum { options: SIDEBAR_LOC_OPTS }, "\"left\"", ["layout", "m13"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.panel.defaultLocation", "Workbench", "Panel Default Location", "Default dock location for the bottom panel.", SettingValueType::Enum { options: PANEL_LOC_OPTS }, "\"bottom\"", ["layout", "m13"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.panel.alignment", "Workbench", "Panel Alignment", "Controls horizontal alignment of the panel.", SettingValueType::Enum { options: PANEL_ALIGN_OPTS }, "\"center\"", ["layout", "m13"]),
     setting!(WiredAndTested, UserOrWorkspace, "workbench.statusBar.visible", "Workbench", "Status Bar Visible", "Controls visibility of the bottom status bar.", SettingValueType::Bool, "true", ["layout", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "workbench.sizeCustomizations", "Workbench", "Size Customizations", "Custom shell dimension overrides.", SettingValueType::Object, "{}", ["layout", "m12"]),
     setting!(PlannedUnwired, UserOrWorkspace, "workbench.startupEditor", "Workbench", "Startup Editor", "Controls which editor opens on empty launch.", SettingValueType::Enum { options: STARTUP_OPTS }, "\"welcomePage\"", ["startup", "planned"]),
 
     // --- Planned Window (3) ---
-    setting!(PlannedUnwired, UserOrWorkspace, "window.commandCenter", "Window", "Command Center", "Shows centered Command Center capsule in title bar.", SettingValueType::Bool, "true", ["titlebar", "m14", "planned"]),
+    setting!(WiredAndTested, UserOrWorkspace, "window.commandCenter", "Window", "Command Center", "Shows centered Command Center capsule in title bar.", SettingValueType::Bool, "true", ["titlebar", "m13"]),
     setting!(WiredAndTested, UserOrWorkspace, "window.density.layout", "Window", "Density Layout", "Controls workbench density (`default` or `compact`).", SettingValueType::Enum { options: DENSITY_OPTS }, "\"default\"", ["modernUI", "m12"]),
     setting!(PlannedUnwired, UserOrWorkspace, "window.zoomLevel", "Window", "Zoom Level", "Adjusts overall UI zoom level.", SettingValueType::Float { min: Some(-8.0), max: Some(9.0) }, "0.0", ["zoom", "m12", "planned"]),
 

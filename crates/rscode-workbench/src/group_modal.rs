@@ -90,16 +90,16 @@ pub(crate) fn render_group_more_menu(
 pub(crate) fn render_dirty_group_close_modal(
     ui: &mut Ui<'_>,
     pending: &PendingGroupClose,
-    win_size: (f32, f32),
+    viewport: cpui::Rect,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) -> DirtyGroupCloseAction {
-    let modal_w = 420.0_f32;
+    let modal_w = 420.0_f32.min(viewport.w.max(240.0));
     let listed = pending.dirty_titles.len().min(6);
     let modal_h = (132.0 + listed as f32 * 18.0).min(280.0);
-    let x = ((win_size.0 - modal_w) * 0.5).max(16.0);
-    let y = ((win_size.1 - modal_h) * 0.35).max(36.0);
+    let x = (viewport.x + (viewport.w - modal_w) * 0.5).max(viewport.x);
+    let y = (viewport.y + (viewport.h - modal_h) * 0.35).max(viewport.y);
     let bg = to_cpui_color(theme.colors.side_bar_bg);
     let border = to_cpui_color(theme.colors.tab_border);
     let fg = to_cpui_color(theme.colors.editor_fg);

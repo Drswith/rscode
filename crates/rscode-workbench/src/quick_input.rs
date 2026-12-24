@@ -339,7 +339,8 @@ impl crate::WorkbenchApp {
 
         let list_h = (items.len() as f32 * 28.0).clamp(28.0, 280.0);
         let modal_h = list_h + 56.0;
-        ui.overlay(Place::At(modal_x, 36.0))
+        let overlay_top = self.last_layout.overlay_bounds().y;
+        ui.overlay(Place::At(modal_x, overlay_top))
             .size(modal_w, modal_h)
             .bg(bg)
             .border(1, border)

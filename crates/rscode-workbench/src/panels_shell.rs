@@ -64,7 +64,13 @@ impl WorkbenchApp {
         let mut extensions_action = ExtensionsAction::None;
         let mut ext_tree_cmd: Option<String> = None;
 
+        let border_on_left = !is_modern
+            && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
+            if border_on_left {
+                ui.container(Style::row().w(1).h_fill().bg(border))
+                    .children(|_| {});
+            }
             ui.container(Style::column().fill().overflow_hidden())
                 .children(|ui| {
                     ui.container(Style::row().w_fill().h(35).px(12).items_center())
@@ -182,7 +188,7 @@ impl WorkbenchApp {
                     }
                 });
 
-            if !is_modern {
+            if !is_modern && !border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border))
                     .children(|_| {});
             }

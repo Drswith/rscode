@@ -315,7 +315,12 @@ impl WorkbenchApp {
     }
 
     /// Renders M6 floating CodeAction Quick Fix menu and dual-pane Rename Preview modal.
-    pub(crate) fn render_m6_overlays(&mut self, ui: &mut cpui::Ui<'_>, win_size: (f32, f32)) {
+    pub(crate) fn render_m6_overlays(
+        &mut self,
+        ui: &mut cpui::Ui<'_>,
+        win_size: (f32, f32),
+        viewport: cpui::Rect,
+    ) {
         let code_action_res = {
             let icons = if self.is_dark_theme {
                 &self.icon_theme_dark
@@ -325,7 +330,7 @@ impl WorkbenchApp {
             render_code_action_menu(
                 ui,
                 &mut self.code_action_menu,
-                win_size,
+                viewport,
                 &self.active_theme,
                 icons,
                 self.font_kinds,

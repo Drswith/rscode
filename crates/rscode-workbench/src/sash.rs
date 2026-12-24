@@ -18,9 +18,11 @@ pub const MIN_SASH_HIT_SIZE: f32 = 8.0;
 /// Identifies which workbench sash is being dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SashId {
-    /// Vertical divider between Primary Side Bar and Editor/Panel stack.
+    /// Vertical divider between Primary Side Bar and its adjacent zone.
     SideBar,
-    /// Horizontal divider between Editor Group area and Bottom Panel.
+    /// Vertical divider between Secondary/Auxiliary Side Bar and its adjacent zone.
+    AuxiliaryBar,
+    /// Divider between Editor Group area and Panel (horizontal or vertical).
     Panel,
 }
 
@@ -199,6 +201,124 @@ pub fn render_sash_overlay(
             }
         }
     } else if drag.active == Some(id) {
+        drag.active = None;
+    }
+
+    SashOutcome::None
+}
+
+/// Renders an absolutely-positioned sash overlay using exact window-relative coordinates
+/// from [`crate::layout::SashSlot`], supporting all 6 layout axes and 4 panel alignments.
+pub fn render_sash_slot(
+    ui: &mut Ui<'_>,
+    slot: crate::layout::SashSlot,
+    size: &mut f32,
+    drag: &mut SashDragState,
+    style: SashStyle,
+) -> SashOutcome {
+    let hit_thickness = slot.gap.max(MIN_SASH_HIT_SIZE);
+    let pad = (hit_thickness - slot.gap) * 0.5;
+    let is_dragging = drag.active == Some(slot.id);
+    let show_resting_dots = slot.gap >= 3.0;
+    let is_zero_gap = slot.gap < 0.5;
+
+    let hit_style = match slot.axis {
+        SashAxis::Vertical => Style::column()
+            .absolute()
+            .left((slot.x - pad).max(0.0))
+            .top(slot.y)
+            .w(hit_thickness)
+            .h(slot.length)
+            .center(),
+        SashAxis::Horizontal => Style::row()
+            .absolute()
+            .left(slot.x)
+            .top((slot.y - pad).max(0.0))
+            .w(slot.length)
+            .h(hit_thickness)
+            .center(),
+    };
+
+    let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
+        if is_zero_gap && !is_dragging {
+            let line = match slot.axis {
+                SashAxis::Vertical => Style::column().w(1).h_fill().bg(style.border_color),
+                SashAxis::Horizontal => Style::row().h(1).w_fill().bg(style.border_color),
+            };
+            ui.container(line).children(|_| {});
+        } else if is_dragging {
+            render_accent_bar(ui, slot.axis, style.accent_color);
+        } else if show_resting_dots {
+            render_three_dots(ui, slot.axis, style.grip_color);
+        }
+    });
+
+    let hovered = resp.hovered();
+    if hovered && !is_dragging {
+        let hover_style = match slot.axis {
+            SashAxis::Vertical => Style::column()
+                .absolute()
+                .left((slot.x + slot.gap * 0.5 - 1.0).max(0.0))
+                .top(slot.y)
+                .w(2)
+                .h(slot.length)
+                .center(),
+            SashAxis::Horizontal => Style::row()
+                .absolute()
+                .left(slot.x)
+                .top((slot.y + slot.gap * 0.5 - 1.0).max(0.0))
+                .w(slot.length)
+                .h(2)
+                .center(),
+        };
+        ui.container(hover_style).children(|ui| {
+            let pill = match slot.axis {
+                SashAxis::Vertical => Style::column().w(2).h(36).rounded(1).bg(style.accent_color),
+                SashAxis::Horizontal => Style::row().h(2).w(36).rounded(1).bg(style.accent_color),
+            };
+            ui.container(pill).children(|_| {});
+        });
+    }
+
+    if hovered || is_dragging {
+        ui.set_cursor(match slot.axis {
+            SashAxis::Vertical => CursorIcon::ResizeColumn,
+            SashAxis::Horizontal => CursorIcon::ResizeRow,
+        });
+    }
+
+    if resp.double_clicked() {
+        drag.active = None;
+        *size = slot.default_size.clamp(slot.min, slot.max);
+        return SashOutcome::Reset;
+    }
+
+    if resp.pressed() {
+        if let Some((px, py)) = ui.pointer() {
+            let current = match slot.axis {
+                SashAxis::Vertical => px,
+                SashAxis::Horizontal => py,
+            };
+            if drag.active != Some(slot.id) {
+                drag.active = Some(slot.id);
+                drag.start_pointer = current;
+                drag.start_size = *size;
+                return SashOutcome::None;
+            }
+            let next = compute_sash_drag(
+                drag.start_size,
+                drag.start_pointer,
+                current,
+                slot.invert,
+                slot.min,
+                slot.max,
+            );
+            if (next - *size).abs() > f32::EPSILON {
+                *size = next;
+                return SashOutcome::Dragged;
+            }
+        }
+    } else if drag.active == Some(slot.id) {
         drag.active = None;
     }
 
