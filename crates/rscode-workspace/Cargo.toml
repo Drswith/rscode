@@ -1,0 +1,22 @@
+[package]
+name = "rscode-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless VS Code command registry, two-key chord keymap engine, and workspace models."
+
+[dependencies]
+bitflags.workspace = true
+rscode-core.workspace = true
+rscode-syntax.workspace = true
+rscode-theme.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,56 @@
+rscode
+Copyright 2026 Drswith
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Third-Party Attributions & Clean-Room Reference Baselines
+================================================================================
+
+1. CPUI (B1 — Direct Runtime & Test Dependency)
+   Repository: https://github.com/DEEIX-AI/cpui (locked at tag v0.4.3, commit 1ae45c625a4f63c00e7c4814a406711393dda7bc)
+   Copyright 2026 Chenyme and DEEIX AI
+   Licensed under the Apache License, Version 2.0.
+   Note: `cpui-test` (dev-dependency only) bundles test fonts (Inter and Geist Mono)
+   under the SIL Open Font License 1.1 (Apache-2.0 AND OFL-1.1).
+   CPUI trademarks and logos remain the property of their respective owners.
+
+2. Winc Pre-0.2.0 Headless Baseline (B2 — Clean-Room Source Reference Ceiling)
+   Repository: https://github.com/DEEIX-AI/Winc
+   Locked Tag / Commit: v0.1.970 (b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf, 2026-11-25)
+   Copyright 2026 Chenyme and DEEIX AI
+   Licensed under the Apache License, Version 2.0.
+   Clean-Boundary Declaration:
+   Only headless Apache-2.0 modules from Winc v0.1.970 (strictly prior to PR #634 /
+   v0.2.0 GPL-3.0-or-later relicensing) are eligible for architectural or source-level
+   reference. Any adapted files carry explicit modification notices per Apache-2.0 Section 4(b).
+   If Windows builds bundle `conpty.dll` and `OpenConsole.exe` from Microsoft Windows
+   Terminal (https://github.com/microsoft/terminal), those binaries remain under the MIT License
+   (Copyright (c) Microsoft Corporation).
+
+3. Architectural Decoupling Reference (B3 — Conceptual Reference Only, Zero Code Copied)
+   Repository: https://github.com/rokartur/rscode (v1.151.0.5)
+   Licensed under the Apache License, Version 2.0.
+   Referenced solely for workspace crate decoupling and central CommandId dispatch concepts.
+
+4. Visual Studio Code Default Themes, Keymap Specification & Seti File Icons (B4)
+   Repositories:
+   - https://github.com/microsoft/vscode (tag 1.151.1, commit 5333c1d)
+   - https://github.com/jesseweed/seti-ui
+   Copyright (c) 2015 - present Microsoft Corporation
+   Copyright (c) Jesse Weed
+   Licensed under the MIT License.
+
+5. Microsoft Codicons UI Icon Set (B5)
+   Repository: https://github.com/microsoft/vscode-codicons (tag v0.0.46-61, commit 05cd078)
+   Copyright (c) Microsoft Corporation
+   - Icon assets and font (`codicon.ttf`) are licensed under the Creative Commons
+     Attribution 4.0 International License (CC-BY-4.0):
+     https://creativecommons.org/licenses/by/4.0/
+   - Build scripts and codepoint mappings (`mapping.json`) are licensed under the MIT License.
+
+6. Optional Compatible File Icon Themes (B6)
+   - Catppuccin Icons for VS Code (https://github.com/catppuccin/vscode-icons, v1.26.0)
+     Copyright (c) 2023 Catppuccin & thang-nm — Licensed under the MIT License.
+   - Material Icon Theme (https://github.com/material-extensions/vscode-material-icon-theme, v5.41.0)
+     Copyright (c) 2025 Material Extensions — Licensed under the MIT License.

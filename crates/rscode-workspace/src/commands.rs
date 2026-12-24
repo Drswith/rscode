@@ -1,0 +1,281 @@
+//! Canonical VS Code Command IDs and central `CommandRegistry`.
+
+use std::collections::HashMap;
+
+/// Canonical VS Code command identifier (e.g. `CommandId("workbench.action.quickOpen")`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CommandId(pub &'static str);
+
+impl CommandId {
+    /// `workbench.action.showCommands` (`Cmd/Ctrl+Shift+P` / `F1`)
+    pub const SHOW_COMMANDS: Self = Self("workbench.action.showCommands");
+    /// `workbench.action.quickOpen` (`Cmd/Ctrl+P`)
+    pub const QUICK_OPEN: Self = Self("workbench.action.quickOpen");
+    /// `workbench.action.toggleSidebarVisibility` (`Cmd/Ctrl+B`)
+    pub const TOGGLE_SIDEBAR: Self = Self("workbench.action.toggleSidebarVisibility");
+    /// `workbench.action.togglePanel` (`Cmd/Ctrl+J`)
+    pub const TOGGLE_PANEL: Self = Self("workbench.action.togglePanel");
+    /// `workbench.action.terminal.toggleTerminal` (`` Ctrl+` ``)
+    pub const TOGGLE_TERMINAL: Self = Self("workbench.action.terminal.toggleTerminal");
+    /// `workbench.view.explorer` (`Cmd/Ctrl+Shift+E`)
+    pub const VIEW_EXPLORER: Self = Self("workbench.view.explorer");
+    /// `workbench.view.search` (`Cmd/Ctrl+Shift+F`)
+    pub const VIEW_SEARCH: Self = Self("workbench.view.search");
+    /// `workbench.view.scm` (`Ctrl+Shift+G`)
+    pub const VIEW_SCM: Self = Self("workbench.view.scm");
+    /// `workbench.action.splitEditor` (`Cmd/Ctrl+\`)
+    pub const SPLIT_EDITOR: Self = Self("workbench.action.splitEditor");
+    /// `workbench.action.closeActiveEditor` (`Cmd/Ctrl+W`)
+    pub const CLOSE_ACTIVE_EDITOR: Self = Self("workbench.action.closeActiveEditor");
+    /// `editor.action.addSelectionToNextFindMatch` (`Cmd/Ctrl+D`)
+    pub const ADD_NEXT_FIND_MATCH: Self = Self("editor.action.addSelectionToNextFindMatch");
+    /// `editor.action.moveLinesUpAction` (`Option/Alt+Up`)
+    pub const MOVE_LINES_UP: Self = Self("editor.action.moveLinesUpAction");
+    /// `editor.action.moveLinesDownAction` (`Option/Alt+Down`)
+    pub const MOVE_LINES_DOWN: Self = Self("editor.action.moveLinesDownAction");
+    /// `editor.action.commentLine` (`Cmd/Ctrl+/`)
+    pub const COMMENT_LINE: Self = Self("editor.action.commentLine");
+    /// `workbench.action.gotoLine` (`Ctrl+G`)
+    pub const GOTO_LINE: Self = Self("workbench.action.gotoLine");
+    /// `workbench.action.openSettings` (`Cmd/Ctrl+,`)
+    pub const OPEN_SETTINGS: Self = Self("workbench.action.openSettings");
+    /// `workbench.action.files.save` (`Cmd/Ctrl+S`)
+    pub const SAVE: Self = Self("workbench.action.files.save");
+    /// `actions.find` (`Cmd/Ctrl+F`)
+    pub const FIND_IN_FILE: Self = Self("actions.find");
+    /// `workbench.action.openGlobalKeybindings` (`Cmd/Ctrl+K Cmd/Ctrl+S`)
+    pub const OPEN_GLOBAL_KEYBINDINGS: Self = Self("workbench.action.openGlobalKeybindings");
+    /// `workbench.action.selectTheme` (`Cmd/Ctrl+K Cmd/Ctrl+T`)
+    pub const SELECT_THEME: Self = Self("workbench.action.selectTheme");
+    /// `workbench.action.toggleZenMode` (`Cmd/Ctrl+K Z`)
+    pub const TOGGLE_ZEN_MODE: Self = Self("workbench.action.toggleZenMode");
+    /// `editor.action.revealDefinition` (`F12`, V1.1 M4)
+    pub const REVEAL_DEFINITION: Self = Self("editor.action.revealDefinition");
+    /// `editor.action.rename` (`F2`, V1.1 M4)
+    pub const RENAME_SYMBOL: Self = Self("editor.action.rename");
+}
+
+/// Metadata entry displayed in the Command Palette (`>` mode).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandDescriptor {
+    /// Canonical VS Code command identifier.
+    pub id: CommandId,
+    /// Category prefix shown in Command Palette (e.g. `"View"`, `"File"`, `"Selection"`).
+    pub category: &'static str,
+    /// Human-readable command title.
+    pub title: &'static str,
+}
+
+impl CommandDescriptor {
+    /// Formats `"Category: Title"` as rendered in VS Code's Command Palette.
+    #[must_use]
+    pub fn palette_label(&self) -> String {
+        format!("{}: {}", self.category, self.title)
+    }
+}
+
+/// Central registry of all executable Workbench and Editor commands.
+#[derive(Clone, Debug)]
+pub struct CommandRegistry {
+    ordered: Vec<CommandDescriptor>,
+    by_raw_id: HashMap<&'static str, usize>,
+}
+
+impl Default for CommandRegistry {
+    fn default() -> Self {
+        Self::with_vscode_defaults()
+    }
+}
+
+impl CommandRegistry {
+    /// Creates an empty command registry.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            ordered: Vec::new(),
+            by_raw_id: HashMap::new(),
+        }
+    }
+
+    /// Creates a registry populated with all canonical V1 VS Code commands.
+    #[must_use]
+    pub fn with_vscode_defaults() -> Self {
+        let mut reg = Self::new();
+        for desc in [
+            CommandDescriptor {
+                id: CommandId::SHOW_COMMANDS,
+                category: "View",
+                title: "Show All Commands",
+            },
+            CommandDescriptor {
+                id: CommandId::QUICK_OPEN,
+                category: "Go",
+                title: "Go to File...",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_SIDEBAR,
+                category: "View",
+                title: "Toggle Primary Side Bar Visibility",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_PANEL,
+                category: "View",
+                title: "Toggle Panel",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_TERMINAL,
+                category: "View",
+                title: "Toggle Terminal",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_EXPLORER,
+                category: "View",
+                title: "Show Explorer",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_SEARCH,
+                category: "View",
+                title: "Show Search",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_SCM,
+                category: "View",
+                title: "Show Source Control",
+            },
+            CommandDescriptor {
+                id: CommandId::SPLIT_EDITOR,
+                category: "View",
+                title: "Split Editor Right",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_ACTIVE_EDITOR,
+                category: "View",
+                title: "Close Editor",
+            },
+            CommandDescriptor {
+                id: CommandId::ADD_NEXT_FIND_MATCH,
+                category: "Selection",
+                title: "Add Selection To Next Find Match",
+            },
+            CommandDescriptor {
+                id: CommandId::MOVE_LINES_UP,
+                category: "Editor",
+                title: "Move Line Up",
+            },
+            CommandDescriptor {
+                id: CommandId::MOVE_LINES_DOWN,
+                category: "Editor",
+                title: "Move Line Down",
+            },
+            CommandDescriptor {
+                id: CommandId::COMMENT_LINE,
+                category: "Editor",
+                title: "Toggle Line Comment",
+            },
+            CommandDescriptor {
+                id: CommandId::GOTO_LINE,
+                category: "Go",
+                title: "Go to Line/Column...",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_SETTINGS,
+                category: "Preferences",
+                title: "Open Settings",
+            },
+            CommandDescriptor {
+                id: CommandId::SAVE,
+                category: "File",
+                title: "Save",
+            },
+            CommandDescriptor {
+                id: CommandId::FIND_IN_FILE,
+                category: "Editor",
+                title: "Find",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_GLOBAL_KEYBINDINGS,
+                category: "Preferences",
+                title: "Open Keyboard Shortcuts",
+            },
+            CommandDescriptor {
+                id: CommandId::SELECT_THEME,
+                category: "Preferences",
+                title: "Color Theme",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_ZEN_MODE,
+                category: "View",
+                title: "Toggle Zen Mode",
+            },
+            CommandDescriptor {
+                id: CommandId::REVEAL_DEFINITION,
+                category: "Go",
+                title: "Go to Definition",
+            },
+            CommandDescriptor {
+                id: CommandId::RENAME_SYMBOL,
+                category: "Editor",
+                title: "Rename Symbol",
+            },
+        ] {
+            reg.register(desc);
+        }
+        reg
+    }
+
+    /// Registers or updates a command descriptor.
+    pub fn register(&mut self, descriptor: CommandDescriptor) {
+        if let Some(&idx) = self.by_raw_id.get(descriptor.id.0) {
+            self.ordered[idx] = descriptor;
+        } else {
+            let idx = self.ordered.len();
+            self.by_raw_id.insert(descriptor.id.0, idx);
+            self.ordered.push(descriptor);
+        }
+    }
+
+    /// Resolves a static `CommandId` from a dynamic string (such as `keybindings.json`).
+    #[must_use]
+    pub fn resolve_id(&self, raw: &str) -> Option<CommandId> {
+        let &idx = self.by_raw_id.get(raw)?;
+        Some(self.ordered[idx].id)
+    }
+
+    /// Looks up a command's descriptor.
+    #[must_use]
+    pub fn get(&self, id: CommandId) -> Option<&CommandDescriptor> {
+        let &idx = self.by_raw_id.get(id.0)?;
+        self.ordered.get(idx)
+    }
+
+    /// Returns all registered commands in registration order.
+    #[must_use]
+    pub fn all(&self) -> &[CommandDescriptor] {
+        &self.ordered
+    }
+
+    /// Filters commands by case-insensitive query tokens for Command Palette (`>` mode).
+    #[must_use]
+    pub fn search<'a>(&'a self, query: &str) -> Vec<&'a CommandDescriptor> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return self.ordered.iter().collect();
+        }
+        let tokens: Vec<String> = trimmed
+            .split_whitespace()
+            .map(str::to_ascii_lowercase)
+            .collect();
+        self.ordered
+            .iter()
+            .filter(|desc| {
+                let hay = format!(
+                    "{} {} {}",
+                    desc.category.to_ascii_lowercase(),
+                    desc.title.to_ascii_lowercase(),
+                    desc.id.0.to_ascii_lowercase()
+                );
+                tokens.iter().all(|tok| hay.contains(tok))
+            })
+            .collect()
+    }
+}

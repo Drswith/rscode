@@ -1,0 +1,16 @@
+[package]
+name = "rscode-syntax"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless syntax language registry and Tree-sitter snapshot contracts for rscode."
+
+[dependencies]
+rscode-core.workspace = true
+
+[lints]
+workspace = true
