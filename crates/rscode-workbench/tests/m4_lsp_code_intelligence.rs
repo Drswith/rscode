@@ -240,6 +240,43 @@ def main():
         elif method == "textDocument/rename":
             new_name = params.get("newName", "renamed")
             main_text = docs.get(path_to_uri(main_path), "")
+            if new_name == "traversal_check":
+                outside_path = os.environ.get("MOCK_LSP_OUTSIDE") or os.path.join(root, "src", "..", "..", "outside_rscode_test.rs")
+                helper_dotdot = os.path.join(root, "src", "..", "src", "helper.rs")
+                with open(helper_path, "r", encoding="utf-8") as f:
+                    helper_disk = f.read()
+                h_idx = helper_disk.index("compute_answer")
+                h_line = helper_disk[:h_idx].count("\n")
+                h_col = h_idx - (helper_disk.rfind("\n", 0, h_idx) + 1)
+                doc_edit = {
+                    "textDocument": {"uri": path_to_uri(helper_dotdot), "version": None},
+                    "edits": [{
+                        "range": {"start": {"line": h_line, "character": h_col}, "end": {"line": h_line, "character": h_col + len("compute_answer")}},
+                        "newText": "safe_renamed"
+                    }]
+                }
+                outside_edit = {
+                    "textDocument": {"uri": "file://" + urllib.parse.quote(outside_path), "version": None},
+                    "edits": [{
+                        "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
+                        "newText": "PWNED"
+                    }]
+                }
+                # Populate BOTH `documentChanges` and `changes` (changes would double-prefix if not ignored).
+                write_msg({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "documentChanges": [doc_edit, outside_edit],
+                        "changes": {
+                            path_to_uri(helper_dotdot): [{
+                                "range": {"start": {"line": h_line, "character": h_col}, "end": {"line": h_line, "character": h_col + len("compute_answer")}},
+                                "newText": "DOUBLE_APPLIED"
+                            }]
+                        }
+                    }
+                })
+                continue
             edits_map = {}
             if "compute_answer" in main_text:
                 idx = main_text.index("compute_answer")
@@ -293,11 +330,14 @@ fn make_setup() -> (Setup, rscode_workbench::WorkbenchFontKinds) {
 }
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}-{seq}", std::process::id()));
     fs::create_dir_all(&dir).expect("create temp workspace dir");
     dir
 }
@@ -333,10 +373,18 @@ fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSuperviso
     let _ = log;
     // Pass root via wrapper script env so Python knows exact file paths even across symlinks.
     let runner = root.join("run_mock_lsp.sh");
+    let outside_env = root
+        .parent()
+        .unwrap_or(root)
+        .join(format!(
+            "outside_{}.rs",
+            root.file_name().and_then(|n| n.to_str()).unwrap_or("ws")
+        ));
     let shell = format!(
-        "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' exec python3 '{}'\n",
+        "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
         root.display(),
         log.display(),
+        outside_env.display(),
         script.display()
     );
     fs::write(&runner, shell).unwrap();
@@ -737,6 +785,123 @@ fn m4_e2e_hover_definition_nav_stack_references_rename_and_format() {
     assert!(
         saved_disk.contains("let x = 1;"),
         "expected formatOnSave to persist formatted text on disk, got:\n{saved_disk}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
+    let (root, script, log) = create_mock_workspace();
+    let outside_dir = root.parent().unwrap();
+    let outside_file = outside_dir.join(format!(
+        "outside_{}.rs",
+        root.file_name().and_then(|n| n.to_str()).unwrap_or("ws")
+    ));
+    fs::write(&outside_file, "hello original\n").unwrap();
+
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::with_platform(vec![root.clone()], Platform::MacOs);
+    app.set_font_kinds(kinds);
+    let sup = spawn_mock_supervisor(&root, &script, &log);
+    app.attach_lsp_supervisor(sup);
+    assert!(app.open_file(Path::new("src/main.rs"), false));
+
+    let mut harness = Harness::with(setup, app);
+    harness.frame();
+    wait_until(&mut harness, Duration::from_secs(5), |a| {
+        a.lsp_supervisor()
+            .is_some_and(|s| s.is_server_ready(LanguageId::Rust))
+    });
+
+    // 1. Mid-identifier Ctrl+Space completion filters & replaces typed prefix without duplicating it.
+    harness.app.goto_line_in_active_tab(5, Some(22));
+    harness.frame();
+    harness.type_text("HashM");
+    harness.app.execute_command(CommandId::TRIGGER_SUGGEST);
+    wait_until(&mut harness, Duration::from_secs(3), |a| {
+        a.completion_popup().open
+    });
+    assert_eq!(harness.app.completion_popup().filter, "HashM");
+    assert_eq!(harness.app.completion_popup().filtered_indices.len(), 1);
+    let orig = harness
+        .app
+        .completion_popup()
+        .selected_item_index()
+        .expect("HashMap matched");
+    assert!(harness.app.accept_completion_item(orig));
+    let text_after_comp = harness.app.active_buffer_entry().unwrap().buffer.text();
+    assert!(
+        !text_after_comp.contains("HashMHashMap"),
+        "mid-word Ctrl+Space must replace prefix, got:\n{text_after_comp}"
+    );
+    assert!(text_after_comp.contains("HashMap::new()"));
+
+    // 2. Pointer hover dwell triggers hover card automatically without Cmd+K Cmd+I.
+    let editor_rect = harness.app.active_tab_view().unwrap().last_rect;
+    // Line 0 is the auto-imported `use`, line 1 is `fn main()`, line 2 contains `compute_answer`.
+    let hover_pt = (editor_rect.x + 170.0, editor_rect.y + 56.0);
+    harness.move_to(hover_pt);
+    std::thread::sleep(Duration::from_millis(360));
+    harness.move_to(hover_pt);
+    wait_until(&mut harness, Duration::from_secs(3), |a| {
+        a.hover_card().open
+    });
+    assert!(harness.app.hover_card().open, "pointer dwell must open hover card");
+    harness.key(Key::Escape);
+    assert!(!harness.app.hover_card().open);
+
+    // 3. Cmd/Ctrl+Click on `compute_answer` triggers Go-to-Definition and pushes nav_back_stack.
+    let back_before = harness.app.nav_back_len();
+    harness.hold_command(true);
+    harness.click_at(hover_pt);
+    harness.hold_command(false);
+    wait_until(&mut harness, Duration::from_secs(3), |a| {
+        a.editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+            .is_some_and(|t| t.title == "helper.rs")
+    });
+    assert_eq!(harness.app.nav_back_len(), back_before + 1);
+
+    // 4. Open dirty buffer + path traversal rejection + documentChanges precedence.
+    // Make helper.rs dirty with an unsaved comment on line 1 (keep `compute_answer` on line 2).
+    harness.app.goto_line_in_active_tab(1, Some(1));
+    harness.frame();
+    harness.type_text("// UNSAVED_DIRTY ");
+    assert!(harness.app.active_buffer_entry().unwrap().buffer.is_dirty());
+
+    harness.app.open_file(Path::new("src/main.rs"), false);
+    harness.app.goto_line_in_active_tab(2, Some(15));
+    harness.frame();
+    harness.app.execute_command(CommandId::RENAME_SYMBOL);
+    harness.app.set_rename_input_for_test("traversal_check");
+    harness.app.submit_rename();
+    std::thread::sleep(Duration::from_millis(120));
+    harness.app.poll_background_updates();
+
+    // Verify outside file was NOT modified.
+    let outside_after = fs::read_to_string(&outside_file).unwrap();
+    assert_eq!(
+        outside_after, "hello original\n",
+        "WorkspaceEdit must reject out-of-workspace traversal URIs"
+    );
+    let _ = fs::remove_file(&outside_file);
+
+    // Verify open dirty helper.rs received `safe_renamed` (not `DOUBLE_APPLIED`) while preserving unsaved edit!
+    harness.app.open_file(Path::new("src/helper.rs"), false);
+    let helper_mem = harness.app.active_buffer_entry().unwrap().buffer.text();
+    assert!(
+        helper_mem.contains("// UNSAVED_DIRTY "),
+        "open dirty buffer edits must be preserved:\n{helper_mem}"
+    );
+    assert!(
+        helper_mem.contains("pub fn safe_renamed("),
+        "documentChanges via src/../src/helper.rs must match open dirty buffer:\n{helper_mem}"
+    );
+    assert!(
+        !helper_mem.contains("DOUBLE_APPLIED"),
+        "must prefer documentChanges over changes without double-applying:\n{helper_mem}"
     );
 
     let _ = fs::remove_dir_all(&root);

@@ -3367,6 +3367,20 @@ impl WorkbenchApp {
         let Some((buf_id, pos, char_idx, lang)) = self.active_lsp_cursor() else {
             return;
         };
+        // Scan backward across identifier chars so mid-word `Ctrl+Space` filters and replaces the prefix.
+        let trigger_char_idx = self.buffers.get(&buf_id).map_or(char_idx, |entry| {
+            let rope = entry.buffer.rope();
+            let mut idx = char_idx.min(rope.len_chars());
+            while idx > 0 {
+                let ch = rope.char(idx - 1);
+                if ch.is_alphanumeric() || ch == '_' {
+                    idx -= 1;
+                } else {
+                    break;
+                }
+            }
+            idx
+        });
         let (win_x, win_y, line_h) = self.caret_window_pos_for_active();
         let req_id = match &self.lsp_supervisor {
             Some(sup) => {
@@ -3376,8 +3390,13 @@ impl WorkbenchApp {
             None => return,
         };
         if let Some(req_id) = req_id {
-            self.completion_popup
-                .begin_request(req_id, buf_id, char_idx, (win_x, win_y), line_h);
+            self.completion_popup.begin_request(
+                req_id,
+                buf_id,
+                trigger_char_idx,
+                (win_x, win_y),
+                line_h,
+            );
         }
     }
 
@@ -3669,11 +3688,7 @@ impl WorkbenchApp {
 
     fn apply_workspace_edit(&mut self, edit: &lsp_types::WorkspaceEdit) {
         let mut grouped: Vec<(lsp_types::Uri, Vec<lsp_types::TextEdit>)> = Vec::new();
-        if let Some(changes) = &edit.changes {
-            for (uri, edits) in changes {
-                grouped.push((uri.clone(), edits.clone()));
-            }
-        }
+        // Per LSP 3.17, prefer `documentChanges` over `changes` when both are provided.
         if let Some(doc_changes) = &edit.document_changes {
             match doc_changes {
                 lsp_types::DocumentChanges::Edits(list) => {
@@ -3705,12 +3720,16 @@ impl WorkbenchApp {
                     }
                 }
             }
+        } else if let Some(changes) = &edit.changes {
+            for (uri, edits) in changes {
+                grouped.push((uri.clone(), edits.clone()));
+            }
         }
 
-        let root = self
+        let canon_root = self
             .workspace_index
             .as_ref()
-            .map(|i| i.root().to_path_buf());
+            .and_then(|i| i.root().canonicalize().ok());
         for (uri, edits) in grouped {
             if edits.is_empty() {
                 continue;
@@ -3718,24 +3737,34 @@ impl WorkbenchApp {
             let Some(abs_path) = uri_to_path(&uri) else {
                 continue;
             };
-            let rel_path = relativize_path(&abs_path, root.as_deref());
+            // Canonicalize target to resolve `..` segments and symlinks before checking workspace boundary.
+            let Ok(canon_target) = abs_path.canonicalize() else {
+                continue;
+            };
+            let rel_path = match &canon_root {
+                Some(root) => match canon_target.strip_prefix(root) {
+                    Ok(rel) => rel.to_path_buf(),
+                    Err(_) => continue,
+                },
+                None => continue,
+            };
             if let Some(&buf_id) = self.path_to_buffer.get(&rel_path) {
                 let _ = self.apply_lsp_edits_to_buffer(buf_id, &edits);
-            } else if let Ok(bytes) = fs::read(&abs_path) {
-                let lang = LanguageId::from_path(&abs_path);
+            } else if let Ok(bytes) = fs::read(&canon_target) {
+                let lang = LanguageId::from_path(&canon_target);
                 let enc = self
                     .lsp_supervisor
                     .as_ref()
                     .map_or(PositionEncoding::Utf16, |s| s.position_encoding(lang));
                 let mut temp = TextBuffer::from_bytes_auto_detect(
                     BufferId(u64::MAX),
-                    Some(abs_path.clone()),
+                    Some(canon_target.clone()),
                     &bytes,
                 );
                 if let Some(delta) = apply_lsp_text_edits(&mut temp, &edits, enc)
                     && delta.changed
                 {
-                    let _ = temp.save_atomic(Some(&abs_path));
+                    let _ = temp.save_atomic(Some(&canon_target));
                 }
             }
         }
@@ -4231,9 +4260,69 @@ impl WorkbenchApp {
                 if resp.hovered() {
                     if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
                         ui.set_cursor(CursorIcon::Pointer);
+                        self.hover_card.dwell_target = None;
                     } else {
                         ui.set_cursor(CursorIcon::Text);
+                        // Pointer hover dwell (M4-AC4): only active when an LSP supervisor is attached.
+                        if self.lsp_supervisor.is_some()
+                            && !self.text_input_owns_focus()
+                            && !self.completion_popup.open
+                            && !self.references_popup.open
+                            && !self.rename_popup.open
+                            && !ui.input().down
+                            && let EditorHitTarget::Text { char_idx } = hit
+                        {
+                            let word_info = self.buffers.get(&buf_id).and_then(|entry| {
+                                let wr = entry.buffer.word_range_at(char_idx);
+                                if wr.start >= wr.end {
+                                    return None;
+                                }
+                                let enc = self
+                                    .lsp_supervisor
+                                    .as_ref()
+                                    .map_or(PositionEncoding::Utf16, |s| {
+                                        s.position_encoding(entry.language)
+                                    });
+                                let pos = char_idx_to_lsp_position(
+                                    entry.buffer.rope(),
+                                    wr.start,
+                                    enc,
+                                );
+                                Some((wr.start, pos))
+                            });
+                            if let Some((word_start, hover_pos)) = word_info {
+                                let now = std::time::Instant::now();
+                                let should_fire = match self.hover_card.dwell_target {
+                                    Some((prev_start, started_at))
+                                        if prev_start == word_start =>
+                                    {
+                                        now.duration_since(started_at)
+                                            >= std::time::Duration::from_millis(320)
+                                            && self.hover_card.char_idx != Some(word_start)
+                                    }
+                                    _ => {
+                                        self.hover_card.dwell_target = Some((word_start, now));
+                                        false
+                                    }
+                                };
+                                if should_fire
+                                    && let Some(sup) = &self.lsp_supervisor
+                                    && let Some(req_id) = sup.request_hover(buf_id, hover_pos)
+                                {
+                                    self.hover_card.begin_request(
+                                        req_id,
+                                        word_start,
+                                        (px, py),
+                                        EDITOR_LINE_HEIGHT,
+                                    );
+                                }
+                            } else {
+                                self.hover_card.dwell_target = None;
+                            }
+                        }
                     }
+                } else if self.lsp_supervisor.is_some() {
+                    self.hover_card.dwell_target = None;
                 }
 
                 if ui.input().pressed && resp.hovered() {
@@ -4252,13 +4341,14 @@ impl WorkbenchApp {
                                 .shortcuts
                                 .iter()
                                 .any(|s| s.mods.alt);
-                            let mod_held = ui.input().shortcuts.iter().any(|s| {
-                                if cfg!(target_os = "macos") {
-                                    s.mods.cmd
-                                } else {
-                                    s.mods.ctrl
-                                }
-                            });
+                            let mod_held = ui.input().command
+                                || ui.input().shortcuts.iter().any(|s| {
+                                    if cfg!(target_os = "macos") {
+                                        s.mods.cmd
+                                    } else {
+                                        s.mods.ctrl
+                                    }
+                                });
                             let shift_held = ui.input().shift;
                             if let Some(entry) = self.buffers.get_mut(&buf_id) {
                                 if alt_held {
