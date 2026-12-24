@@ -63,6 +63,12 @@ pub struct TerminalPaintSnapshot {
     pub focused: bool,
     /// Whether the 2 Hz cursor blink state machine currently shows the cursor.
     pub blink_visible: bool,
+    /// Dynamic terminal font size (`terminal.integrated.fontSize`).
+    pub font_size: f32,
+    /// Dynamic terminal line height (`terminal.integrated.lineHeight`).
+    pub line_height: f32,
+    /// Dynamic cursor style override (`terminal.integrated.cursorStyle`).
+    pub cursor_style: TermCursorShape,
     /// Active normalized selection range, if any.
     pub selection: Option<((i32, u16), (i32, u16))>,
     /// Selection highlight fill color.
@@ -89,11 +95,22 @@ pub enum TerminalPanelAction {
 /// Computes `(cols, rows)` fitting inside `rect` given the measured monospace `cell_w`.
 #[must_use]
 pub fn compute_terminal_grid_size(rect: Rect, cell_w: f32) -> (u16, u16) {
+    compute_terminal_grid_size_with_line_height(rect, cell_w, TERMINAL_LINE_HEIGHT)
+}
+
+/// Live-line-height variant of [`compute_terminal_grid_size`].
+#[must_use]
+pub fn compute_terminal_grid_size_with_line_height(
+    rect: Rect,
+    cell_w: f32,
+    line_height: f32,
+) -> (u16, u16) {
     let cw = cell_w.max(4.0);
+    let lh = line_height.max(8.0);
     let inner_w = (rect.w - TERMINAL_PAD_X * 2.0).max(cw * 2.0);
-    let inner_h = (rect.h - TERMINAL_PAD_Y * 2.0).max(TERMINAL_LINE_HEIGHT);
+    let inner_h = (rect.h - TERMINAL_PAD_Y * 2.0).max(lh);
     let cols = (inner_w / cw).floor().clamp(2.0, 500.0) as u16;
-    let rows = (inner_h / TERMINAL_LINE_HEIGHT).floor().clamp(1.0, 300.0) as u16;
+    let rows = (inner_h / lh).floor().clamp(1.0, 300.0) as u16;
     (cols, rows)
 }
 
@@ -312,15 +329,37 @@ pub fn paint_terminal_viewport(
     selection_bg: Color,
     ascii_run_buf: &mut String,
 ) -> f32 {
+    paint_terminal_viewport_with_metrics(
+        frame, rect, session, palette, focused, blink_visible, selection, selection_bg,
+        TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, session.cursor_state().shape, ascii_run_buf,
+    )
+}
+
+/// Settings-aware terminal viewport renderer honoring `terminal.integrated.{fontSize,lineHeight,cursorStyle}`.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_terminal_viewport_with_metrics(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    session: &TerminalSession,
+    palette: TerminalPalette,
+    focused: bool,
+    blink_visible: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    selection_bg: Color,
+    font_size: f32,
+    line_height: f32,
+    cursor_shape: TermCursorShape,
+    ascii_run_buf: &mut String,
+) -> f32 {
     let default_bg = to_cpui_color(palette.background);
     let default_fg = to_cpui_color(palette.foreground);
     let cursor_color = to_cpui_color(palette.cursor);
 
-    let base_font = Font::mono(TERMINAL_FONT_SIZE);
+    let base_font = Font::mono(font_size.clamp(6.0, 100.0));
+    let line_h = line_height.max(8.0);
     let metrics = frame.metrics(base_font);
     let cell_w = metrics.cell.max(4.0);
-    let baseline_offset =
-        ((TERMINAL_LINE_HEIGHT + metrics.ascent - metrics.descent) * 0.5).round();
+    let baseline_offset = ((line_h + metrics.ascent - metrics.descent) * 0.5).round();
     let x0 = rect.x + TERMINAL_PAD_X;
     let y0 = rect.y + TERMINAL_PAD_Y;
     let display_offset = session.display_offset() as i32;
@@ -331,8 +370,8 @@ pub fn paint_terminal_viewport(
         frame.rect(rect, default_bg);
 
         for vis_row in 0..rows {
-            let row_y = y0 + f32::from(vis_row) * TERMINAL_LINE_HEIGHT;
-            if row_y + TERMINAL_LINE_HEIGHT < rect.y || row_y > rect.y + rect.h {
+            let row_y = y0 + f32::from(vis_row) * line_h;
+            if row_y + line_h < rect.y || row_y > rect.y + rect.h {
                 continue;
             }
             let baseline = row_y + baseline_offset;
@@ -353,83 +392,36 @@ pub fn paint_terminal_viewport(
                 let bg = to_cpui_color(bg_rgba);
                 let needs_bg = bg_rgba != palette.background;
                 if needs_bg {
-                    if run_bg_color == Some(bg) {
-                        // Extend current background run.
-                    } else {
+                    if run_bg_color != Some(bg) {
                         if let Some(prev_bg) = run_bg_color {
                             let rx = x0 + f32::from(run_bg_start) * cell_w;
-                            let rw = f32::from(col - run_bg_start) * cell_w;
-                            frame.rect_clipped(
-                                Rect::new(rx, row_y, rw, TERMINAL_LINE_HEIGHT),
-                                0.0,
-                                prev_bg,
-                                rect,
-                            );
+                            frame.rect_clipped(Rect::new(rx, row_y, f32::from(col - run_bg_start) * cell_w, line_h), 0.0, prev_bg, rect);
                         }
                         run_bg_color = Some(bg);
                         run_bg_start = col;
                     }
                 } else if let Some(prev_bg) = run_bg_color.take() {
                     let rx = x0 + f32::from(run_bg_start) * cell_w;
-                    let rw = f32::from(col - run_bg_start) * cell_w;
-                    frame.rect_clipped(
-                        Rect::new(rx, row_y, rw, TERMINAL_LINE_HEIGHT),
-                        0.0,
-                        prev_bg,
-                        rect,
-                    );
+                    frame.rect_clipped(Rect::new(rx, row_y, f32::from(col - run_bg_start) * cell_w, line_h), 0.0, prev_bg, rect);
                 }
 
                 let selected = cell_is_selected(signed_row, col, selection);
                 if selected && sel_start.is_none() {
                     sel_start = Some(col);
-                } else if !selected
-                    && let Some(s) = sel_start.take()
-                {
-                    let rx = x0 + f32::from(s) * cell_w;
-                    let rw = f32::from(col - s) * cell_w;
-                    frame.rect_clipped(
-                        Rect::new(rx, row_y, rw, TERMINAL_LINE_HEIGHT),
-                        0.0,
-                        selection_bg,
-                        rect,
-                    );
+                } else if !selected && let Some(s) = sel_start.take() {
+                    frame.rect_clipped(Rect::new(x0 + f32::from(s) * cell_w, row_y, f32::from(col - s) * cell_w, line_h), 0.0, selection_bg, rect);
                 }
 
                 if cell.flags.contains(TermCellFlags::UNDERLINE) {
-                    let ux = x0 + f32::from(col) * cell_w;
-                    let uw = if cell.flags.contains(TermCellFlags::WIDE_CHAR) {
-                        cell_w * 2.0
-                    } else {
-                        cell_w
-                    };
-                    frame.rect_clipped(
-                        Rect::new(ux, row_y + TERMINAL_LINE_HEIGHT - 2.0, uw, 1.0),
-                        0.0,
-                        to_cpui_color(fg_rgba),
-                        rect,
-                    );
+                    let uw = if cell.flags.contains(TermCellFlags::WIDE_CHAR) { cell_w * 2.0 } else { cell_w };
+                    frame.rect_clipped(Rect::new(x0 + f32::from(col) * cell_w, row_y + line_h - 2.0, uw, 1.0), 0.0, to_cpui_color(fg_rgba), rect);
                 }
             }
             if let Some(prev_bg) = run_bg_color {
-                let rx = x0 + f32::from(run_bg_start) * cell_w;
-                let rw = f32::from(cells.len() as u16 - run_bg_start) * cell_w;
-                frame.rect_clipped(
-                    Rect::new(rx, row_y, rw, TERMINAL_LINE_HEIGHT),
-                    0.0,
-                    prev_bg,
-                    rect,
-                );
+                frame.rect_clipped(Rect::new(x0 + f32::from(run_bg_start) * cell_w, row_y, f32::from(cells.len() as u16 - run_bg_start) * cell_w, line_h), 0.0, prev_bg, rect);
             }
             if let Some(s) = sel_start {
-                let rx = x0 + f32::from(s) * cell_w;
-                let rw = f32::from(cells.len() as u16 - s) * cell_w;
-                frame.rect_clipped(
-                    Rect::new(rx, row_y, rw, TERMINAL_LINE_HEIGHT),
-                    0.0,
-                    selection_bg,
-                    rect,
-                );
+                frame.rect_clipped(Rect::new(x0 + f32::from(s) * cell_w, row_y, f32::from(cells.len() as u16 - s) * cell_w, line_h), 0.0, selection_bg, rect);
             }
 
             // Pass 2: Batched ASCII runs by `(fg, bold, italic)` and `cell_char` for non-ASCII/wide.
@@ -518,53 +510,23 @@ pub fn paint_terminal_viewport(
             && cursor.col < cols
         {
             let cx = x0 + f32::from(cursor.col) * cell_w;
-            let cy = y0 + f32::from(cursor.row) * TERMINAL_LINE_HEIGHT;
-            match cursor.shape {
+            let cy = y0 + f32::from(cursor.row) * line_h;
+            match cursor_shape {
                 TermCursorShape::Block => {
                     if focused {
-                        frame.rect_clipped(
-                            Rect::new(cx, cy, cell_w, TERMINAL_LINE_HEIGHT),
-                            0.0,
-                            cursor_color.alpha(0.75),
-                            rect,
-                        );
+                        frame.rect_clipped(Rect::new(cx, cy, cell_w, line_h), 0.0, cursor_color.alpha(0.75), rect);
                     } else {
                         frame.rect_clipped(Rect::new(cx, cy, cell_w, 1.0), 0.0, cursor_color, rect);
-                        frame.rect_clipped(
-                            Rect::new(cx, cy + TERMINAL_LINE_HEIGHT - 1.0, cell_w, 1.0),
-                            0.0,
-                            cursor_color,
-                            rect,
-                        );
-                        frame.rect_clipped(
-                            Rect::new(cx, cy, 1.0, TERMINAL_LINE_HEIGHT),
-                            0.0,
-                            cursor_color,
-                            rect,
-                        );
-                        frame.rect_clipped(
-                            Rect::new(cx + cell_w - 1.0, cy, 1.0, TERMINAL_LINE_HEIGHT),
-                            0.0,
-                            cursor_color,
-                            rect,
-                        );
+                        frame.rect_clipped(Rect::new(cx, cy + line_h - 1.0, cell_w, 1.0), 0.0, cursor_color, rect);
+                        frame.rect_clipped(Rect::new(cx, cy, 1.0, line_h), 0.0, cursor_color, rect);
+                        frame.rect_clipped(Rect::new(cx + cell_w - 1.0, cy, 1.0, line_h), 0.0, cursor_color, rect);
                     }
                 }
                 TermCursorShape::Beam => {
-                    frame.rect_clipped(
-                        Rect::new(cx, cy + 1.0, 2.0, TERMINAL_LINE_HEIGHT - 2.0),
-                        0.0,
-                        cursor_color,
-                        rect,
-                    );
+                    frame.rect_clipped(Rect::new(cx, cy + 1.0, 2.0, line_h - 2.0), 0.0, cursor_color, rect);
                 }
                 TermCursorShape::Underline => {
-                    frame.rect_clipped(
-                        Rect::new(cx, cy + TERMINAL_LINE_HEIGHT - 2.0, cell_w, 2.0),
-                        0.0,
-                        cursor_color,
-                        rect,
-                    );
+                    frame.rect_clipped(Rect::new(cx, cy + line_h - 2.0, cell_w, 2.0), 0.0, cursor_color, rect);
                 }
             }
         }
@@ -573,12 +535,14 @@ pub fn paint_terminal_viewport(
     cell_w
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn hash_terminal_revision(
     session: &TerminalSession,
     focused: bool,
     blink_visible: bool,
     selection: Option<((i32, u16), (i32, u16))>,
     theme_id: &str,
+    settings_revision: u64,
     rect_w: f32,
     rect_h: f32,
 ) -> u64 {
@@ -594,6 +558,7 @@ pub(crate) fn hash_terminal_revision(
     blink_visible.hash(&mut hasher);
     selection.hash(&mut hasher);
     theme_id.hash(&mut hasher);
+    settings_revision.hash(&mut hasher);
     rect_w.to_bits().hash(&mut hasher);
     rect_h.to_bits().hash(&mut hasher);
     hasher.finish()

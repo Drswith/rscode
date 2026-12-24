@@ -20,6 +20,7 @@ pub use crate::group_modal::{DirtyGroupCloseAction, PendingGroupClose};
 use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
 use crate::preview::PreviewState;
+use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, render as settings_render};
 use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
 use crate::{
     BufferEntry, ConflictBannerAction, DIFF_CANVAS_TAG_BASE, TabViewState, WorkbenchFontKinds,
@@ -38,6 +39,7 @@ pub(crate) struct GroupEvents {
     pub(crate) toggle_more_menu: Option<u64>,
     pub(crate) more_menu_command: Option<(u64, CommandId)>,
     pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
+    pub(crate) settings_editor_action: SettingsEditorAction,
 }
 
 impl GroupEvents {
@@ -52,6 +54,7 @@ impl GroupEvents {
             toggle_more_menu: None,
             more_menu_command: None,
             tab_context_action: None,
+            settings_editor_action: SettingsEditorAction::None,
         }
     }
 }
@@ -72,6 +75,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) diagnostics_revision: u64,
     pub(crate) inlay_hints_revision: u64,
     pub(crate) debug_gutter_revision: u64,
+    pub(crate) settings_revision: u64,
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     pub(crate) active_find_match: usize,
@@ -94,6 +98,7 @@ pub(crate) fn render_group_node(
     node: &mut EditorGroupNode,
     ctx: &GroupRenderCtx<'_>,
     preview: &mut PreviewState,
+    settings_editor: &mut SettingsEditorState,
     avail_w: f32,
     avail_h: f32,
     events: &mut GroupEvents,
@@ -106,8 +111,9 @@ pub(crate) fn render_group_node(
 ) {
     match node {
         EditorGroupNode::Leaf(group) => render_leaf_group(
-            ui, group, ctx, preview, events, canvas_responses, diff_canvas_responses,
-            diff_header_actions, conflict_banner_actions, group_close_rects, group_more_rects,
+            ui, group, ctx, preview, settings_editor, events, canvas_responses,
+            diff_canvas_responses, diff_header_actions, conflict_banner_actions,
+            group_close_rects, group_more_rects,
         ),
         EditorGroupNode::Split { axis, ratio, first, second } => {
             let total = match axis {
@@ -136,16 +142,16 @@ pub(crate) fn render_group_node(
             split
                 .first(|ui| {
                     render_group_node(
-                        ui, first, ctx, preview, first_w, first_h, events, canvas_responses,
-                        diff_canvas_responses, diff_header_actions, conflict_banner_actions,
-                        group_close_rects, group_more_rects,
+                        ui, first, ctx, preview, settings_editor, first_w, first_h, events,
+                        canvas_responses, diff_canvas_responses, diff_header_actions,
+                        conflict_banner_actions, group_close_rects, group_more_rects,
                     );
                 })
                 .second(|ui| {
                     render_group_node(
-                        ui, second, ctx, preview, second_w, second_h, events, canvas_responses,
-                        diff_canvas_responses, diff_header_actions, conflict_banner_actions,
-                        group_close_rects, group_more_rects,
+                        ui, second, ctx, preview, settings_editor, second_w, second_h, events,
+                        canvas_responses, diff_canvas_responses, diff_header_actions,
+                        conflict_banner_actions, group_close_rects, group_more_rects,
                     );
                 });
             let lo = (min_px / total).clamp(0.05, 0.95);
@@ -161,6 +167,7 @@ fn render_leaf_group(
     group: &EditorGroup,
     ctx: &GroupRenderCtx<'_>,
     preview: &mut PreviewState,
+    settings_editor: &mut SettingsEditorState,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
     diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
@@ -407,8 +414,23 @@ fn render_leaf_group(
                         ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
                     });
 
-                // Pure-CPU Preview, Diff Viewport, OR Frame::cell_* Editor Viewport
+                // Pure-CPU Settings Editor, Preview, Diff Viewport, OR Frame::cell_* Editor Viewport
                 if let Some(tab) = group.active_tab_ref()
+                    && tab.kind == TabKind::SettingsEditor
+                {
+                    let act = settings_render::render_settings_editor(
+                        ui,
+                        settings_editor,
+                        ctx.theme,
+                        ctx.icons,
+                        ctx.font_kinds,
+                        ctx.keymap,
+                        ctx.when_ctx,
+                    );
+                    if act != SettingsEditorAction::None {
+                        events.settings_editor_action = act;
+                    }
+                } else if let Some(tab) = group.active_tab_ref()
                     && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)
                 {
                     preview.render_tab(ui, &tab.rel_path, tab.kind, ctx.workspace_root, ctx.theme);
@@ -440,6 +462,10 @@ fn render_leaf_group(
                     ctx.theme.id.hash(&mut h);
                     diff_state.last_rect.w.to_bits().hash(&mut h);
                     diff_state.last_rect.h.to_bits().hash(&mut h);
+                    ctx.settings_revision.hash(&mut h);
+                    if ctx.diff_focused {
+                        ctx.blink_visible.hash(&mut h);
+                    }
                     let resp = ui
                         .custom_area(DIFF_CANVAS_TAG_BASE + group.id as u32, Sizing::FILL, Sizing::FILL)
                         .opaque()
@@ -477,6 +503,7 @@ fn render_leaf_group(
                         ctx.diagnostics_revision,
                         ctx.inlay_hints_revision,
                         ctx.debug_gutter_revision,
+                        ctx.settings_revision,
                         &ctx.theme.id,
                         last_rect.w,
                         last_rect.h,

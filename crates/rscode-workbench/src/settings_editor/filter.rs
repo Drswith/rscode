@@ -1,0 +1,285 @@
+//! Filter parsing and row builder for the table-driven `Settings Editor` (`DRS-315`).
+
+use std::collections::BTreeSet;
+
+use rscode_workspace::{
+    MergedSettingDescriptor, ResolvedSettings, SETTING_DESCRIPTORS, SettingDescriptor,
+    SettingScope, SettingSupportTier, SettingValueType,
+};
+use serde_json::Value;
+
+use super::{
+    ParsedSearchFilter, RowWidgetState, SettingsEditorRow, SettingsEditorState, SettingsScopeTab,
+};
+
+pub(super) fn collect_categories(ext_descriptors: &[MergedSettingDescriptor]) -> Vec<String> {
+    let mut set = BTreeSet::new();
+    let mut out = Vec::new();
+    for desc in SETTING_DESCRIPTORS {
+        if desc.tier == SettingSupportTier::WiredAndTested && set.insert(desc.category) {
+            out.push(desc.category.to_owned());
+        }
+    }
+    if !ext_descriptors.is_empty() {
+        out.push("Extensions".to_owned());
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_rows(
+    resolved: &ResolvedSettings,
+    user_raw: &serde_json::Map<String, Value>,
+    workspace_raw: &serde_json::Map<String, Value>,
+    ext_descriptors: &[MergedSettingDescriptor],
+    scope: SettingsScopeTab,
+    filter: &ParsedSearchFilter,
+    selected_category: Option<&str>,
+    highlighted_key: Option<&str>,
+) -> Vec<SettingsEditorRow> {
+    let mut rows = Vec::new();
+    let lang = filter.lang_filter.as_deref();
+    let reveal_unsupported = filter.include_unsupported || !filter.terms.is_empty();
+
+    if filter.ext_filter.is_none() {
+        for desc in SETTING_DESCRIPTORS {
+            if let Some(cat) = selected_category
+                && cat != desc.category
+            {
+                continue;
+            }
+            match desc.tier {
+                SettingSupportTier::WiredAndTested => {
+                    if filter.include_unsupported && filter.terms.is_empty() && !filter.modified_only
+                    {
+                        continue;
+                    }
+                }
+                SettingSupportTier::PlannedUnwired | SettingSupportTier::IgnoredPureCpu => {
+                    if !reveal_unsupported {
+                        continue;
+                    }
+                }
+            }
+            if lang.is_some() && desc.scope != SettingScope::LanguageOverridable {
+                continue;
+            }
+            let modified = SettingsEditorState::is_modified_in_scope(
+                user_raw,
+                workspace_raw,
+                scope,
+                lang,
+                desc.key,
+            );
+            if filter.modified_only && !modified {
+                continue;
+            }
+            if !matches_terms_builtin(desc, &filter.terms) {
+                continue;
+            }
+            rows.push(build_builtin_row(
+                desc,
+                resolved,
+                scope,
+                lang,
+                modified,
+                highlighted_key == Some(desc.key),
+            ));
+        }
+    }
+
+    let show_ext = filter.ext_filter.is_some()
+        || selected_category == Some("Extensions")
+        || filter.include_unsupported
+        || !filter.terms.is_empty();
+    if show_ext {
+        for ext in ext_descriptors {
+            if let Some(ext_q) = filter.ext_filter.as_deref()
+                && !ext
+                    .source_extension
+                    .as_deref()
+                    .is_some_and(|id| id.to_ascii_lowercase().contains(ext_q))
+            {
+                continue;
+            }
+            if lang.is_some() && ext.scope != SettingScope::LanguageOverridable {
+                continue;
+            }
+            let modified = SettingsEditorState::is_modified_in_scope(
+                user_raw,
+                workspace_raw,
+                scope,
+                lang,
+                &ext.key,
+            );
+            if filter.modified_only && !modified {
+                continue;
+            }
+            if !matches_terms_owned(ext, &filter.terms) {
+                continue;
+            }
+            let meta_label = match (&ext.source_extension, lang) {
+                (Some(src), Some(l)) => format!("[{l}] · {src} · {}", ext.key),
+                (Some(src), None) => format!("{src} · {}", ext.key),
+                (None, Some(l)) => format!("[{l}] · {}", ext.key),
+                (None, None) => ext.key.clone(),
+            };
+            rows.push(SettingsEditorRow {
+                key: ext.key.clone(),
+                category: ext.category.clone(),
+                title: ext.title.clone(),
+                description: ext.description.clone(),
+                tier: ext.tier,
+                scope: ext.scope,
+                source_extension: ext.source_extension.clone(),
+                meta_label,
+                modified_in_active_scope: modified,
+                blocked_application_scope: scope == SettingsScopeTab::Workspace
+                    && ext.scope == SettingScope::Application,
+                highlighted: highlighted_key == Some(ext.key.as_str()),
+                widget: RowWidgetState::ReadOnly,
+            });
+        }
+    }
+
+    rows
+}
+
+fn build_builtin_row(
+    desc: &SettingDescriptor,
+    resolved: &ResolvedSettings,
+    scope: SettingsScopeTab,
+    lang: Option<&str>,
+    modified: bool,
+    highlighted: bool,
+) -> SettingsEditorRow {
+    let blocked_application_scope =
+        scope == SettingsScopeTab::Workspace && desc.scope == SettingScope::Application;
+    let meta_label = if let Some(l) = lang {
+        format!("[{l}] · {} · {}", desc.category, desc.key)
+    } else {
+        format!("{} · {}", desc.category, desc.key)
+    };
+    let widget = if desc.tier != SettingSupportTier::WiredAndTested || blocked_application_scope {
+        RowWidgetState::ReadOnly
+    } else {
+        let effective = resolved.effective_value(desc.key, lang);
+        build_widget_state(desc.value_type, effective.as_ref(), desc.default_json)
+    };
+    SettingsEditorRow {
+        key: desc.key.to_owned(),
+        category: desc.category.to_owned(),
+        title: desc.title.to_owned(),
+        description: desc.description.to_owned(),
+        tier: desc.tier,
+        scope: desc.scope,
+        source_extension: None,
+        meta_label,
+        modified_in_active_scope: modified,
+        blocked_application_scope,
+        highlighted,
+        widget,
+    }
+}
+
+fn build_widget_state(
+    ty: SettingValueType,
+    effective: Option<&Value>,
+    default_json: &str,
+) -> RowWidgetState {
+    let parsed_def = serde_json::from_str::<Value>(default_json).ok();
+    let val = effective.or(parsed_def.as_ref());
+    match ty {
+        SettingValueType::Bool => {
+            RowWidgetState::Bool(val.and_then(Value::as_bool).unwrap_or(false))
+        }
+        SettingValueType::Enum { options } => {
+            let current = val.and_then(Value::as_str).unwrap_or_default();
+            let selected = options.iter().position(|&o| o == current).unwrap_or(0);
+            let pairs = options.iter().enumerate().map(|(i, &o)| (i, o)).collect();
+            RowWidgetState::Enum {
+                selected,
+                options: pairs,
+            }
+        }
+        SettingValueType::Int { min, max } => {
+            let num = val.and_then(Value::as_i64).unwrap_or(0);
+            RowWidgetState::Int {
+                draft: num.to_string(),
+                min,
+                max,
+                error: None,
+            }
+        }
+        SettingValueType::Float { min, max } => {
+            let num = val.and_then(Value::as_f64).unwrap_or(0.0);
+            let draft = if num.fract() == 0.0 {
+                format!("{num:.0}")
+            } else {
+                format!("{num}")
+            };
+            RowWidgetState::Float {
+                draft,
+                min,
+                max,
+                error: None,
+            }
+        }
+        SettingValueType::String => RowWidgetState::String {
+            draft: val
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        },
+        SettingValueType::StringArray => {
+            let items = val
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            RowWidgetState::StringArray {
+                items,
+                add_draft: String::new(),
+            }
+        }
+        SettingValueType::Object => {
+            let preview = val
+                .and_then(|v| serde_json::to_string(v).ok())
+                .unwrap_or_else(|| "{}".to_owned());
+            RowWidgetState::Object { preview }
+        }
+    }
+}
+
+fn matches_terms_builtin(desc: &SettingDescriptor, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    terms.iter().all(|tok| {
+        desc.key.to_ascii_lowercase().contains(tok)
+            || desc.title.to_ascii_lowercase().contains(tok)
+            || desc.description.to_ascii_lowercase().contains(tok)
+            || desc.category.to_ascii_lowercase().contains(tok)
+            || desc.tags.iter().any(|t| t.to_ascii_lowercase().contains(tok))
+    })
+}
+
+fn matches_terms_owned(desc: &MergedSettingDescriptor, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    terms.iter().all(|tok| {
+        desc.key.to_ascii_lowercase().contains(tok)
+            || desc.title.to_ascii_lowercase().contains(tok)
+            || desc.description.to_ascii_lowercase().contains(tok)
+            || desc.category.to_ascii_lowercase().contains(tok)
+            || desc
+                .source_extension
+                .as_deref()
+                .is_some_and(|e| e.to_ascii_lowercase().contains(tok))
+            || desc.tags.iter().any(|t| t.to_ascii_lowercase().contains(tok))
+    })
+}

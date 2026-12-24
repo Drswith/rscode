@@ -37,6 +37,8 @@ pub struct ProjectSearchQuery {
     pub include_globs: String,
     /// Optional comma/whitespace/semicolon-separated exclude glob patterns (e.g. `"target/**, *.lock"`).
     pub exclude_globs: String,
+    /// When `true`, respect `.gitignore` and ignore files during search.
+    pub use_ignore_files: bool,
     /// Maximum number of matches to emit before stopping early.
     pub max_matches: usize,
 }
@@ -52,6 +54,7 @@ impl ProjectSearchQuery {
             whole_word: false,
             include_globs: String::new(),
             exclude_globs: String::new(),
+            use_ignore_files: true,
             max_matches: DEFAULT_MAX_MATCHES,
         }
     }
@@ -66,6 +69,7 @@ impl ProjectSearchQuery {
             whole_word: false,
             include_globs: String::new(),
             exclude_globs: String::new(),
+            use_ignore_files: true,
             max_matches: DEFAULT_MAX_MATCHES,
         }
     }
@@ -95,6 +99,13 @@ impl ProjectSearchQuery {
     #[must_use]
     pub fn with_exclude_globs(mut self, exclude_globs: impl Into<String>) -> Self {
         self.exclude_globs = exclude_globs.into();
+        self
+    }
+
+    /// Sets whether `.gitignore` and ignore files are respected (`search.useIgnoreFiles`).
+    #[must_use]
+    pub fn with_use_ignore_files(mut self, use_ignore_files: bool) -> Self {
+        self.use_ignore_files = use_ignore_files;
         self
     }
 
@@ -435,6 +446,54 @@ enum MatcherStrategy {
         whole_word: bool,
     },
     Regex(Regex),
+}
+
+/// Merges enabled boolean entries from a VS Code `files.exclude` / `search.exclude` object
+/// onto an existing comma-separated glob pattern string.
+#[must_use]
+pub fn merge_exclude_patterns(
+    base: &str,
+    exclude_map: &serde_json::Map<String, serde_json::Value>,
+) -> String {
+    let mut parts: Vec<String> = base
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    for (pat, val) in exclude_map {
+        let p = pat.trim();
+        if !p.is_empty() && val.as_bool() == Some(true) && !parts.iter().any(|x| x == p) {
+            parts.push(p.to_owned());
+        }
+    }
+    parts.join(", ")
+}
+
+/// Extracts sorted enabled glob pattern strings from a VS Code exclude map.
+pub(crate) fn enabled_exclude_patterns(
+    exclude_map: &serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let mut out: Vec<String> = exclude_map
+        .iter()
+        .filter(|(k, v)| !k.trim().is_empty() && v.as_bool() == Some(true))
+        .map(|(k, _)| k.trim().to_owned())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub(crate) fn compile_exclude_glob_set(patterns: &[String]) -> Option<GlobSet> {
+    if patterns.is_empty() {
+        return None;
+    }
+    let joined = patterns.join(",");
+    compile_glob_set(&joined, "exclude").ok().flatten()
+}
+
+pub(crate) fn path_is_excluded(rel: &Path, exclude: &GlobSet) -> bool {
+    !path_matches_globs(rel, None, Some(exclude))
 }
 
 /// Spawns a parallel, cancellable, `memchr`-accelerated streaming search over `files` under `root`.

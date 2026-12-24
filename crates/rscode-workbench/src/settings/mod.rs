@@ -1,5 +1,8 @@
 //! Persistent workbench settings (`settings.json`) with JSONC reading and atomic writes.
 
+pub mod runtime;
+mod wiring;
+
 use std::collections::HashMap;
 use std::fs;
 use std::io;

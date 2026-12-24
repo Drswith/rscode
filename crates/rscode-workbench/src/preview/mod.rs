@@ -459,7 +459,7 @@ impl PreviewState {
                     }
                 }
             }
-            TabKind::Text | TabKind::Diff { .. } => {}
+            TabKind::Text | TabKind::Diff { .. } | TabKind::SettingsEditor => {}
         }
     }
 }

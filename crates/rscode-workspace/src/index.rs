@@ -22,6 +22,11 @@ use crate::{FlatTreeRow, GitFileStatus};
 enum IndexEvent {
     FsChanged(Vec<PathBuf>),
     GitStatuses(HashMap<PathBuf, GitFileStatus>),
+    Rebuilt {
+        generation: u64,
+        dirs: Vec<PathBuf>,
+        files: Vec<PathBuf>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -47,8 +52,14 @@ pub struct WorkspaceIndex {
     visible_rows: Vec<FlatTreeRow>,
     git_statuses: HashMap<PathBuf, GitFileStatus>,
     gitignore: Gitignore,
+    exclude_patterns: Vec<String>,
+    exclude_set: Option<globset::GlobSet>,
+    use_ignore_files: bool,
+    rebuild_generation: u64,
     fuzzy: FuzzyIndex,
+    event_tx: Option<mpsc::Sender<IndexEvent>>,
     event_rx: Option<mpsc::Receiver<IndexEvent>>,
+    wake_cb: Option<Arc<dyn Fn() + Send + Sync>>,
     git_refresh_tx: Option<mpsc::Sender<()>>,
     _watcher: Option<RecommendedWatcher>,
     delete_permanently_for_test: bool,
@@ -117,8 +128,8 @@ impl WorkspaceIndex {
             .with_context(|| format!("failed to watch workspace root: {}", root.display()))?;
 
         // Start lightweight background git status refresher (gracefully no-ops outside git repos).
-        let git_tx = event_tx;
-        let git_wake = wake_arc;
+        let git_tx = event_tx.clone();
+        let git_wake = Arc::clone(&wake_arc);
         let git_root = root.clone();
         let _ = git_refresh_tx.send(()); // initial async status load
         thread::Builder::new()
@@ -142,7 +153,9 @@ impl WorkspaceIndex {
             .ok();
 
         let mut index = Self::build_from_entries(root, dirs, files);
+        index.event_tx = Some(event_tx);
         index.event_rx = Some(event_rx);
+        index.wake_cb = Some(wake_arc);
         index.git_refresh_tx = Some(git_refresh_tx);
         index._watcher = Some(watcher);
         Ok(index)
@@ -192,8 +205,14 @@ impl WorkspaceIndex {
             visible_rows: Vec::new(),
             git_statuses: HashMap::new(),
             gitignore,
+            exclude_patterns: Vec::new(),
+            exclude_set: None,
+            use_ignore_files: true,
+            rebuild_generation: 0,
             fuzzy: FuzzyIndex::from_rel_paths(files.clone()),
+            event_tx: None,
             event_rx: None,
+            wake_cb: None,
             git_refresh_tx: None,
             _watcher: None,
             delete_permanently_for_test: false,
@@ -243,20 +262,103 @@ impl WorkspaceIndex {
         true
     }
 
+    /// Updates `files.exclude` and `search.useIgnoreFiles` filters, triggering a background
+    /// re-walk for disk-backed indices (or instant in-memory filtering for test indices).
+    /// Returns `true` when the filter configuration actually changed.
+    pub fn set_exclude_filters(
+        &mut self,
+        files_exclude: &serde_json::Map<String, serde_json::Value>,
+        use_ignore_files: bool,
+    ) -> bool {
+        let next_patterns = crate::search::enabled_exclude_patterns(files_exclude);
+        if next_patterns == self.exclude_patterns && use_ignore_files == self.use_ignore_files {
+            return false;
+        }
+        let next_set = crate::search::compile_exclude_glob_set(&next_patterns);
+        self.exclude_patterns = next_patterns;
+        self.exclude_set = next_set.clone();
+        self.use_ignore_files = use_ignore_files;
+        self.rebuild_generation = self.rebuild_generation.wrapping_add(1);
+        let generation = self.rebuild_generation;
+
+        if let (Some(tx), Some(wake)) = (self.event_tx.clone(), self.wake_cb.clone()) {
+            let root = self.root.clone();
+            let _ = thread::Builder::new()
+                .name("rscode-index-rebuild".to_owned())
+                .spawn(move || {
+                    let (dirs, files) =
+                        walk_workspace_filtered(&root, next_set.as_ref(), use_ignore_files);
+                    let _ = tx.send(IndexEvent::Rebuilt {
+                        generation,
+                        dirs,
+                        files,
+                    });
+                    (wake)();
+                });
+        } else {
+            let paths: Vec<PathBuf> = self
+                .fuzzy
+                .rel_paths_snapshot()
+                .into_iter()
+                .filter(|p| {
+                    self.exclude_set
+                        .as_ref()
+                        .is_none_or(|s| !crate::search::path_is_excluded(p, s))
+                })
+                .collect();
+            let mut dir_set: HashSet<PathBuf> = HashSet::new();
+            for p in &paths {
+                let mut cur = p.parent();
+                while let Some(parent) = cur {
+                    if parent.as_os_str().is_empty() || !dir_set.insert(parent.to_path_buf()) {
+                        break;
+                    }
+                    cur = parent.parent();
+                }
+            }
+            let dirs: Vec<PathBuf> = dir_set.into_iter().collect();
+            self.fuzzy = FuzzyIndex::from_rel_paths(paths.clone());
+            self.rebuild_tree(dirs, paths);
+        }
+        true
+    }
+
+    /// Returns whether `.gitignore` rules are currently applied to the index.
+    #[must_use]
+    pub fn use_ignore_files(&self) -> bool {
+        self.use_ignore_files
+    }
+
     fn poll_updates_inner(&mut self, mut changed_paths: Option<&mut Vec<PathBuf>>) -> bool {
         let Some(rx) = self.event_rx.as_ref() else {
             return false;
         };
         let mut fs_paths: Vec<PathBuf> = Vec::new();
         let mut new_git: Option<HashMap<PathBuf, GitFileStatus>> = None;
+        let mut rebuilt: Option<(u64, Vec<PathBuf>, Vec<PathBuf>)> = None;
         while let Ok(evt) = rx.try_recv() {
             match evt {
                 IndexEvent::FsChanged(paths) => fs_paths.extend(paths),
                 IndexEvent::GitStatuses(statuses) => new_git = Some(statuses),
+                IndexEvent::Rebuilt {
+                    generation,
+                    dirs,
+                    files,
+                } => {
+                    if generation == self.rebuild_generation {
+                        rebuilt = Some((generation, dirs, files));
+                    }
+                }
             }
         }
 
         let mut changed = false;
+
+        if let Some((_, dirs, files)) = rebuilt {
+            self.fuzzy = FuzzyIndex::from_rel_paths(files.clone());
+            self.rebuild_tree(dirs, files);
+            changed = true;
+        }
 
         if let Some(statuses) = new_git
             && statuses != self.git_statuses
@@ -282,22 +384,37 @@ impl WorkspaceIndex {
                 }
                 if abs.exists() {
                     let is_dir = abs.is_dir();
-                    if self
-                        .gitignore
-                        .matched_path_or_any_parents(&abs, is_dir)
-                        .is_ignore()
+                    if self.exclude_set.as_ref().is_some_and(|s| {
+                        crate::search::path_is_excluded(&rel, s)
+                            || (is_dir && crate::search::path_is_excluded(&rel.join("_"), s))
+                    }) {
+                        continue;
+                    }
+                    if self.use_ignore_files
+                        && self
+                            .gitignore
+                            .matched_path_or_any_parents(&abs, is_dir)
+                            .is_ignore()
                     {
                         continue;
                     }
                     if is_dir {
-                        // Scan subtree respecting `.gitignore` so newly added nested files show up.
-                        let (sub_dirs, sub_files) = walk_workspace(&abs);
+                        // Scan subtree respecting active ignore & exclude filters.
+                        let (sub_dirs, sub_files) =
+                            walk_workspace_filtered(&abs, None, self.use_ignore_files);
                         if !self.path_to_node.contains_key(&rel) {
                             self.insert_dir_entry(&rel);
                             tree_dirty = true;
                         }
                         for d in sub_dirs {
                             let full_rel = rel.join(d);
+                            if self
+                                .exclude_set
+                                .as_ref()
+                                .is_some_and(|s| crate::search::path_is_excluded(&full_rel, s))
+                            {
+                                continue;
+                            }
                             if !self.path_to_node.contains_key(&full_rel) {
                                 self.insert_dir_entry(&full_rel);
                                 tree_dirty = true;
@@ -305,6 +422,13 @@ impl WorkspaceIndex {
                         }
                         for f in sub_files {
                             let full_rel = rel.join(f);
+                            if self
+                                .exclude_set
+                                .as_ref()
+                                .is_some_and(|s| crate::search::path_is_excluded(&full_rel, s))
+                            {
+                                continue;
+                            }
                             if !self.path_to_node.contains_key(&full_rel) {
                                 self.insert_file_entry(&full_rel);
                                 tree_dirty = true;
@@ -518,12 +642,14 @@ impl WorkspaceIndex {
         query: ProjectSearchQuery,
         wake: Box<dyn Fn() + Send + Sync>,
     ) -> anyhow::Result<SearchJobHandle> {
-        crate::search::spawn_project_search(
-            self.root.clone(),
-            self.fuzzy.rel_paths_snapshot(),
-            query,
-            wake,
-        )
+        let files = if !query.use_ignore_files && self.use_ignore_files && self.event_rx.is_some() {
+            let (_, all_files) =
+                walk_workspace_filtered(&self.root, self.exclude_set.as_ref(), false);
+            all_files
+        } else {
+            self.fuzzy.rel_paths_snapshot()
+        };
+        crate::search::spawn_project_search(self.root.clone(), files, query, wake)
     }
 
     fn resolve_safe_path(&self, rel_path: &Path) -> anyhow::Result<PathBuf> {
@@ -867,15 +993,23 @@ fn build_root_gitignore(root: &Path) -> Gitignore {
 }
 
 fn walk_workspace(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    walk_workspace_filtered(root, None, true)
+}
+
+fn walk_workspace_filtered(
+    root: &Path,
+    exclude_set: Option<&globset::GlobSet>,
+    use_ignore_files: bool,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut dirs = Vec::new();
     let mut files = Vec::new();
 
     let walker = WalkBuilder::new(root)
         .hidden(false)
-        .git_ignore(true)
-        .git_global(true)
-        .git_exclude(true)
-        .ignore(true)
+        .git_ignore(use_ignore_files)
+        .git_global(use_ignore_files)
+        .git_exclude(use_ignore_files)
+        .ignore(use_ignore_files)
         .filter_entry(|entry| entry.file_name() != ".git")
         .build();
 
@@ -888,6 +1022,9 @@ fn walk_workspace(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
             continue;
         };
         if rel.as_os_str().is_empty() || is_git_internal(rel) {
+            continue;
+        }
+        if exclude_set.is_some_and(|s| crate::search::path_is_excluded(rel, s)) {
             continue;
         }
         if entry.file_type().is_some_and(|ft| ft.is_dir()) {

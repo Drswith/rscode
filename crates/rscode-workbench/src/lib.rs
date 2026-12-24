@@ -10,6 +10,7 @@ pub mod debug;
 pub mod diff_editor;
 pub mod editor_canvas;
 pub mod editor_groups;
+mod editor_input;
 pub mod explorer;
 pub mod ext_ui;
 pub mod extensions;
@@ -27,6 +28,8 @@ pub mod scm_view;
 pub mod search_view;
 pub mod session;
 pub mod settings;
+pub mod settings_editor;
+pub use settings::runtime as settings_runtime;
 pub mod terminal_panel;
 pub mod tooltip;
 
@@ -49,12 +52,18 @@ use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
 pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
 pub use cursor_blink::{CURSOR_BLINK_INTERVAL, CURSOR_SOLID_HOLD, CursorBlinkState};
 pub use diff_editor::{
-    DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffSource, DiffTabState,
-    InlineDiffRow, InlineRowKind,
+    DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffRenderOptions, DiffSource,
+    DiffTabState, InlineDiffRow, InlineRowKind,
 };
 pub use editor_canvas::{
-    EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout,
-    EditorPaintSnapshot,
+    CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget,
+    EditorLayout, EditorPaintSnapshot, EditorRenderOptions, LineNumbersMode, RenderWhitespaceMode,
+    WordWrapMode,
+};
+pub use settings::runtime::{
+    AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings,
+    EffectiveTerminalSettings, EolMode, apply_save_transforms, language_id_to_setting_key,
+    resolve_line_height,
 };
 pub use editor_groups::{
     EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol,
@@ -527,6 +536,7 @@ pub(crate) fn hash_editor_revision(
     diagnostics_revision: u64,
     inlay_hints_revision: u64,
     debug_gutter_revision: u64,
+    settings_revision: u64,
     theme_id: &str,
     rect_w: f32,
     rect_h: f32,
@@ -539,6 +549,7 @@ pub(crate) fn hash_editor_revision(
     diagnostics_revision.hash(&mut hasher);
     inlay_hints_revision.hash(&mut hasher);
     debug_gutter_revision.hash(&mut hasher);
+    settings_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
@@ -824,6 +835,48 @@ pub struct WorkbenchApp {
     group_more_rects: Vec<(u64, Rect)>,
     /// 2 Hz zero-idle-spin cursor blink state machine for editor and terminal viewports.
     cursor_blink: CursorBlinkState,
+    /// Immutable 4-layer resolved settings snapshot (`DRS-313`/`DRS-314`).
+    resolved_settings: rscode_workspace::ResolvedSettings,
+    /// Monotonic revision bumped whenever `resolved_settings` changes.
+    settings_revision: u64,
+    /// Cached default effective editor settings (zero steady-frame allocations).
+    default_editor_settings: EffectiveEditorSettings,
+    /// Cached per-`LanguageId` effective editor settings (zero steady-frame allocations).
+    lang_editor_settings: HashMap<LanguageId, EffectiveEditorSettings>,
+    /// Cached effective integrated terminal settings.
+    terminal_settings: EffectiveTerminalSettings,
+    /// Non-blocking `files.autoSave` deadline state machine.
+    auto_save: AutoSaveTracker,
+    /// Reusable scratch vec draining due auto-save buffer IDs (zero steady-frame allocations).
+    auto_save_due_buf: Vec<BufferId>,
+    /// Off-thread `settings.json` watcher (zero disk I/O inside `ui()`).
+    settings_watcher: Option<rscode_workspace::SettingsWatcher>,
+    /// Whether `workbench.editor.enablePreview` permits single-click preview tabs.
+    pub workbench_enable_preview: bool,
+    /// Whether `explorer.confirmDelete` requires confirmation before deleting.
+    pub explorer_confirm_delete: bool,
+    /// Whether `git.enabled` activates integrated Git SCM.
+    pub git_enabled: bool,
+    /// Whether `git.autorefresh` refreshes SCM status automatically.
+    pub git_autorefresh: bool,
+    /// Custom `git` executable path from `Application`-scoped `git.path`.
+    git_program: Option<PathBuf>,
+    /// Off-thread worker for UI-initiated settings CST writes, imports & blur auto-save.
+    settings_io_worker: Option<settings_editor::io_worker::SettingsIoWorker>,
+    /// `true` while executing inside `App::ui()` so commands avoid synchronous disk I/O.
+    in_ui_frame: bool,
+    /// Whether `problems.visibility` displays the Problems panel tab/status badge.
+    pub problems_visibility: bool,
+    /// Whether `problems.decorations.enabled` tints Explorer entries and draws editor squiggles.
+    pub problems_decorations_enabled: bool,
+    /// Pre-allocated empty map returned when `problems.decorations.enabled == false`.
+    empty_diagnostics_map: HashMap<PathBuf, lsp_types::DiagnosticSeverity>,
+    /// Tracks last window focus state for `files.autoSave = "onWindowChange"`.
+    prev_window_focused: bool,
+    /// Optional pending Explorer delete target awaiting confirmation when `explorer.confirmDelete = true`.
+    pub pending_explorer_delete: Option<PathBuf>,
+    /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
+    pub settings_editor: settings_editor::SettingsEditorState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1265,7 +1318,42 @@ impl WorkbenchApp {
             group_close_rects: Vec::with_capacity(8),
             group_more_rects: Vec::with_capacity(8),
             cursor_blink: CursorBlinkState::new(live_pty_enabled),
+            resolved_settings: rscode_workspace::ResolvedSettings::from_maps(
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+            ),
+            settings_revision: 1,
+            default_editor_settings: EffectiveEditorSettings::default(),
+            lang_editor_settings: HashMap::new(),
+            terminal_settings: EffectiveTerminalSettings::default(),
+            auto_save: AutoSaveTracker::default(),
+            auto_save_due_buf: Vec::new(),
+            settings_watcher: None,
+            workbench_enable_preview: true,
+            explorer_confirm_delete: true,
+            git_enabled: true,
+            git_autorefresh: true,
+            git_program: None,
+            settings_io_worker: None,
+            in_ui_frame: false,
+            problems_visibility: true,
+            problems_decorations_enabled: true,
+            empty_diagnostics_map: HashMap::new(),
+            prev_window_focused: true,
+            pending_explorer_delete: None,
+            settings_editor: settings_editor::SettingsEditorState::new(),
         };
+
+        // Load persisted User + Workspace JSONC settings cascade on startup.
+        if app.settings_path.is_some() || app.workspace_index.is_some() {
+            let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
+            if let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(
+                app.settings_path.as_deref(),
+                ws_root,
+            ) {
+                app.apply_resolved_settings(resolved);
+            }
+        }
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
         if let Some(sess) = loaded_session {
@@ -1499,12 +1587,12 @@ impl WorkbenchApp {
             let opts = rscode_terminal::TerminalSpawnOptions {
                 id,
                 title: None,
-                shell: None,
+                shell: self.terminal_settings.shell_override.clone(),
                 args: Vec::new(),
                 cols: self.terminal_size.cols,
                 rows: self.terminal_size.rows,
                 palette,
-                scrollback_limit: rscode_terminal::DEFAULT_SCROLLBACK_LIMIT,
+                scrollback_limit: self.terminal_settings.scrollback,
                 wake: self.make_wake_cb(),
             };
             match TerminalSession::spawn_with_options(&cwd, opts) {
@@ -1803,46 +1891,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
-    pub fn start_project_search(&mut self) {
-        self.search_view.cancel_job();
-        self.search_view.results.clear();
-        self.search_view.error = None;
-        self.search_view.status_message = None;
-        self.search_query.clone_from(&self.search_view.query);
-
-        if self.search_view.query.is_empty() {
-            return;
-        }
-        let query = self.search_view.build_query();
-        if let Some(index) = &self.workspace_index {
-            match index.spawn_project_search(query, self.make_wake_cb()) {
-                Ok(handle) => self.search_view.set_active_job(handle),
-                Err(err) => self.search_view.error = Some(err.to_string()),
-            }
-        } else {
-            // In-memory fallback for seeded M1/M2 demo workspace.
-            let sources: Vec<(PathBuf, String)> = self
-                .workspace_files
-                .iter()
-                .map(|f| {
-                    let text = if let Some(&buf_id) = self.path_to_buffer.get(&f.rel_path)
-                        && let Some(entry) = self.buffers.get(&buf_id)
-                    {
-                        entry.buffer.rope().to_string()
-                    } else {
-                        editor_groups::seeded_file_text(f)
-                    };
-                    (f.rel_path.clone(), text)
-                })
-                .collect();
-            match search_view::search_in_memory_sources(&query, &sources) {
-                Ok(matches) => self.search_view.results.ingest(matches),
-                Err(err) => self.search_view.error = Some(err),
-            }
-        }
-    }
-
     /// Executes atomic cross-file batch replace over current undismissed search results.
     ///
     /// Returns the total number of replacements applied.
@@ -1851,7 +1899,8 @@ impl WorkbenchApp {
         if self.search_view.query.is_empty() || self.search_view.results.total_matches() == 0 {
             return 0;
         }
-        let query = self.search_view.build_query();
+        let mut query = self.search_view.build_query();
+        self.apply_search_settings_to_query(&mut query);
         let replacement = self.search_view.replace_text.clone();
         if let Some(index) = &self.workspace_index {
             let root = index.root().to_path_buf();
@@ -1958,6 +2007,16 @@ impl WorkbenchApp {
                 instance.wake_with(waker);
             }
         }
+        if self.settings_watcher.is_none()
+            && (self.settings_path.is_some() || self.live_pty_enabled)
+        {
+            let ws_root = self.workspace_index.as_ref().map(|i| i.root().to_path_buf());
+            self.settings_watcher = Some(rscode_workspace::SettingsWatcher::spawn(
+                self.settings_path.clone(),
+                ws_root,
+                self.make_wake_cb(),
+            ));
+        }
         if self.syntax_worker.is_none() {
             self.syntax_worker = Some(SyntaxWorker::spawn(self.make_wake_cb()));
             // Seed ParseFull into the worker for all currently open buffers so subsequent
@@ -2011,9 +2070,14 @@ impl WorkbenchApp {
         let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
             return;
         };
+        if !self.git_enabled {
+            return;
+        }
         self.scm_view.git_probed = true;
         if resolve_git_dir(&root).is_none() { return; }
         if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
+            worker.set_autorefresh(self.git_autorefresh);
+            worker.set_git_program(self.git_program.clone());
             self.git_scm_worker = Some(worker);
         }
     }
@@ -2025,10 +2089,15 @@ impl WorkbenchApp {
 
     /// Triggers an asynchronous Git SCM snapshot refresh, if a worker is attached.
     pub fn refresh_git_scm(&mut self) {
+        if !self.git_enabled {
+            return;
+        }
         if self.git_scm_worker.is_none() {
             self.maybe_start_git_scm_worker();
         }
-        if let Some(worker) = &self.git_scm_worker {
+        if self.git_autorefresh
+            && let Some(worker) = &self.git_scm_worker
+        {
             worker.refresh();
         }
     }
@@ -2678,11 +2747,6 @@ impl WorkbenchApp {
         &self.settings
     }
 
-    /// Enables or disables `editor.formatOnSave` at runtime.
-    pub fn set_format_on_save(&mut self, enabled: bool) {
-        self.settings.format_on_save = enabled;
-    }
-
     /// Returns the last warm completion request round-trip latency in milliseconds.
     #[must_use]
     pub fn last_completion_latency_ms(&self) -> Option<f64> {
@@ -2765,6 +2829,33 @@ impl WorkbenchApp {
     /// active `SearchJobHandle` matches, live PTY terminal output, and `LspEvent`s.
     pub fn poll_background_updates(&mut self) {
         let _ = self.cursor_blink.poll();
+        self.poll_settings_io_events();
+        if let Some(watcher) = &self.settings_watcher
+            && let Some(evt) = watcher.poll()
+        {
+            match evt {
+                rscode_workspace::SettingsWatchEvent::Reloaded(resolved) => {
+                    self.apply_resolved_settings(resolved);
+                }
+                rscode_workspace::SettingsWatchEvent::Error(err) => {
+                    self.last_settings_error = Some(err);
+                }
+            }
+        }
+        if self.auto_save.mode() != AutoSaveMode::Off {
+            self.auto_save
+                .drain_due(std::time::Instant::now(), &mut self.auto_save_due_buf);
+            if !self.auto_save_due_buf.is_empty() {
+                let due = std::mem::take(&mut self.auto_save_due_buf);
+                for buf_id in &due {
+                    if self.buffers.get(buf_id).is_some_and(|e| e.buffer.is_dirty()) {
+                        let _ = self.save_buffer_by_id(*buf_id);
+                    }
+                }
+                self.auto_save_due_buf = due;
+                self.auto_save_due_buf.clear();
+            }
+        }
         self.poll_extensions_updates();
         self.poll_ext_ui_updates();
         self.poll_remote_updates();
@@ -3211,47 +3302,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Live-previews a theme by ID across all 6 workbench zones without writing to disk.
-    pub fn preview_theme(&mut self, theme_id: &str) -> bool {
-        let Some(pkg) = self.theme_registry.get(theme_id).cloned() else {
-            return false;
-        };
-        if self.active_theme_id != pkg.id || self.is_dark_theme != pkg.is_dark {
-            self.active_theme_id = pkg.id.clone();
-            self.colors = pkg.colors.clone();
-            self.is_dark_theme = pkg.is_dark;
-            self.active_theme = pkg;
-            self.theme_dirty = true;
-            let term_palette = TerminalPalette::from_workbench_colors(&self.colors);
-            for sess in &mut self.terminals {
-                sess.set_palette(term_palette);
-            }
-        }
-        true
-    }
-
-    /// Commits a theme by ID and persists `settings.json` when a settings path is configured.
-    pub fn commit_theme(&mut self, theme_id: &str) -> bool {
-        if !self.preview_theme(theme_id) {
-            return false;
-        }
-        self.committed_theme_id = theme_id.to_owned();
-        if let Some(path) = self.settings_path.as_deref() {
-            self.settings.color_theme = self.committed_theme_id.clone();
-            match settings::save_settings(path, &self.settings) {
-                Ok(()) => self.last_settings_error = None,
-                Err(err) => self.last_settings_error = Some(err.to_string()),
-            }
-        }
-        true
-    }
-
-    /// Reverts the active preview back to `committed_theme_id`.
-    pub fn revert_theme_preview(&mut self) {
-        let committed = self.committed_theme_id.clone();
-        self.preview_theme(&committed);
-    }
-
     /// Opens an in-memory buffer at `rel_path` (used for virtual buffers and benchmarks).
     pub fn open_memory_buffer(&mut self, rel_path: PathBuf, text: &str, preview: bool) -> BufferId {
         let lang = LanguageId::from_path(&rel_path);
@@ -3376,6 +3426,13 @@ impl WorkbenchApp {
 
     /// Opens a workspace file in the active editor group (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        let preview = preview && self.workbench_enable_preview;
+        if self.auto_save.mode() == AutoSaveMode::OnFocusChange
+            && let Some(prev_buf_id) = self.active_buffer_id()
+            && self.buffers.get(&prev_buf_id).is_some_and(|e| e.buffer.is_dirty())
+        {
+            let _ = self.save_buffer_by_id(prev_buf_id);
+        }
         let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
             return false;
         };
@@ -3387,7 +3444,8 @@ impl WorkbenchApp {
             .and_then(|n| n.to_str())
             .unwrap_or("untitled")
             .to_owned();
-        let (line_1, col_1) = entry.buffer.primary_cursor_line_col_1based(EDITOR_TAB_WIDTH);
+        let tab_width = self.editor_settings_for_lang(entry.language).render.tab_width;
+        let (line_1, col_1) = entry.buffer.primary_cursor_line_col_1based(tab_width);
         let line_ending = entry.buffer.line_ending();
         let is_dirty = entry.buffer.is_dirty();
         let lang = entry.language;
@@ -3458,14 +3516,23 @@ impl WorkbenchApp {
         let Some(entry) = self.buffers.get(&buf_id) else {
             return;
         };
+        let eff = self
+            .lang_editor_settings
+            .get(&entry.language)
+            .unwrap_or(&self.default_editor_settings);
         let view = self.tab_views.entry(tab_id).or_default();
         let rect = view.last_rect;
         if rect.w <= 1.0 || rect.h <= 1.0 {
             return;
         }
-        let layout = EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
+        let layout = EditorLayout::compute_with_metrics(
+            entry.buffer.line_count(),
+            self.last_cell_width,
+            eff.render.line_height,
+            eff.render.line_numbers,
+        );
         let hidden = editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &view.folded_lines);
-        let caret = editor_canvas::compute_ime_caret_local_rect(
+        let caret = editor_canvas::compute_ime_caret_local_rect_with_tab(
             &entry.buffer,
             &layout,
             &hidden,
@@ -3473,6 +3540,7 @@ impl WorkbenchApp {
             view.scroll_y,
             "",
             None,
+            eff.render.tab_width,
         );
         let margin_y = layout.line_h;
         if caret.y < margin_y {
@@ -3551,7 +3619,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview => false,
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3585,6 +3653,8 @@ impl WorkbenchApp {
 
     pub(crate) fn finish_editor_edit(&mut self, buf_id: BufferId, delta: &EditDelta) {
         self.cursor_blink.notify_activity();
+        self.auto_save
+            .on_buffer_edited(buf_id, std::time::Instant::now());
         self.last_edit_was_rename_batch = false;
         if let Some(sup) = &self.lsp_supervisor
             && let Some(entry) = self.buffers.get(&buf_id)
@@ -3621,9 +3691,10 @@ impl WorkbenchApp {
             && let Some(entry) = self.buffers.get(&buf_id)
         {
             sup.notify_did_save(&entry.buffer);
-            if self.settings.format_on_save
+            let eff = self.editor_settings_for_lang(entry.language);
+            if eff.format_on_save
                 && !self.saving_after_format
-                && let Some(req_id) = sup.request_formatting(buf_id, EDITOR_TAB_WIDTH, true)
+                && let Some(req_id) = sup.request_formatting(buf_id, eff.render.tab_width, eff.insert_spaces)
             {
                 self.pending_format_on_save_reqs.insert(req_id);
             }
@@ -3632,10 +3703,28 @@ impl WorkbenchApp {
     }
 
     fn save_buffer_by_id(&mut self, buf_id: BufferId) -> bool {
+        self.auto_save.clear_buffer(buf_id);
+        let (trim_ws, insert_final_nl, eol) = match self.buffers.get(&buf_id) {
+            Some(entry) => {
+                let eff = self.editor_settings_for_lang(entry.language);
+                (eff.trim_trailing_whitespace, eff.insert_final_newline, eff.eol)
+            }
+            None => return false,
+        };
         let save_res = {
             let Some(entry) = self.buffers.get_mut(&buf_id) else {
                 return false;
             };
+            if trim_ws || insert_final_nl || eol != EolMode::Auto {
+                let original = entry.buffer.rope().to_string();
+                let transformed = apply_save_transforms(&original, trim_ws, insert_final_nl, eol);
+                if transformed != original {
+                    let end = entry.buffer.rope().len_chars();
+                    entry.buffer.apply_edit(EditCommand::ReplaceRanges {
+                        edits: vec![(0..end, transformed)],
+                    });
+                }
+            }
             if entry.buffer.path().is_some_and(Path::is_absolute) {
                 entry.buffer.save_atomic(None)
             } else if let Some(index) = &self.workspace_index
@@ -3663,6 +3752,7 @@ impl WorkbenchApp {
                     self.set_dirty_for_path(&rel, false);
                 }
                 self.last_settings_error = None;
+                self.sync_settings_on_buffer_save(buf_id);
                 self.refresh_git_scm();
                 self.sync_active_metadata();
                 true
@@ -3698,7 +3788,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview => false,
+                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
                         };
                         if !writable {
                             continue;
@@ -3975,20 +4065,10 @@ impl WorkbenchApp {
                 self.last_copied_rel_path = Some(text);
             }
             ExplorerAction::MoveToTrash { rel_path } => {
-                if let Some(index) = &mut self.workspace_index {
-                    match index.move_to_trash(&rel_path) {
-                        Ok(()) => {
-                            self.close_tabs_for_path(&rel_path);
-                            self.last_settings_error = None;
-                            self.refresh_git_scm();
-                        }
-                        Err(err) => {
-                            self.last_settings_error = Some(err.to_string());
-                        }
-                    }
+                if self.explorer_confirm_delete {
+                    self.pending_explorer_delete = Some(rel_path);
                 } else {
-                    self.explorer_nodes.retain(|n| n.rel_path != rel_path);
-                    self.close_tabs_for_path(&rel_path);
+                    self.execute_explorer_delete(&rel_path);
                 }
             }
             ExplorerAction::OpenToSide { rel_path } => {
@@ -4416,6 +4496,28 @@ impl WorkbenchApp {
                     self.close_buffer_if_unreferenced(&rel);
                 }
                 self.sync_active_metadata();
+            }
+            CommandId::OPEN_SETTINGS => self.open_settings_editor(),
+            CommandId::OPEN_SETTINGS_JSON => {
+                if self.in_ui_frame {
+                    self.open_settings_json_async(settings_editor::SettingsScopeTab::User);
+                } else {
+                    let _ = self.open_settings_json(settings_editor::SettingsScopeTab::User);
+                }
+            }
+            CommandId::OPEN_WORKSPACE_SETTINGS_JSON => {
+                if self.in_ui_frame {
+                    self.open_settings_json_async(settings_editor::SettingsScopeTab::Workspace);
+                } else {
+                    let _ = self.open_settings_json(settings_editor::SettingsScopeTab::Workspace);
+                }
+            }
+            CommandId::IMPORT_VSCODE_SETTINGS => {
+                if self.in_ui_frame {
+                    self.import_vscode_settings_async();
+                } else {
+                    let _ = self.import_vscode_settings();
+                }
             }
             CommandId::TOGGLE_ZEN_MODE => {
                 self.zen_mode = !self.zen_mode;
@@ -5067,6 +5169,12 @@ impl WorkbenchApp {
                 self.panel_tab,
             )
             || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
+            || (self.settings_editor.input_focused
+                && self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                    .is_some_and(|t| t.kind == TabKind::SettingsEditor))
     }
 
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
@@ -5279,523 +5387,6 @@ impl WorkbenchApp {
         }
     }
 
-    fn handle_editor_input(
-        &mut self,
-        ui: &mut Ui<'_>,
-        group_id: u64,
-        tab_id: u64,
-        resp: &cpui::Response,
-    ) -> (String, Option<Range<usize>>) {
-        let mut preedit = String::new();
-        let mut preedit_cursor = None;
-
-        let is_active_group = group_id == self.editor_groups.active_group_id;
-        let rect = resp.rect();
-        if let Some(view) = self.tab_views.get_mut(&tab_id) {
-            view.last_rect = rect;
-        }
-
-        // Mouse wheel scrolling (tracks hover inside this pane).
-        if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
-            let line_count = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .and_then(|t| self.path_to_buffer.get(&t.rel_path))
-                .and_then(|id| self.buffers.get(id))
-                .map_or(1, |e| e.buffer.line_count());
-            let max_scroll_y = ((line_count as f32 * EDITOR_LINE_HEIGHT) - rect.h * 0.5).max(0.0);
-            if let Some(view) = self.tab_views.get_mut(&tab_id) {
-                view.scroll_y = (view.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
-                view.scroll_x = (view.scroll_x + ui.input().scroll_x).max(0.0);
-            }
-        }
-
-        // Mouse pointer hit-testing: fold click, caret, Alt+Click, Shift+Click, drag, double/triple click.
-        let pointer = ui.pointer();
-        if let Some((px, py)) = pointer
-            && rect.contains(px, py)
-        {
-            let local_x = px - rect.x;
-            let local_y = py - rect.y;
-            let rel_path = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .map(|t| t.rel_path.clone());
-            if let Some(path) = rel_path
-                && let Some(&buf_id) = self.path_to_buffer.get(&path)
-            {
-                let (scroll_x, scroll_y) = self
-                    .tab_views
-                    .get(&tab_id)
-                    .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let hit = {
-                    let entry = &self.buffers[&buf_id];
-                    let folded = self
-                        .tab_views
-                        .get(&tab_id)
-                        .map(|v| &v.folded_lines);
-                    let hidden = folded
-                        .map(|f| editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, f))
-                        .unwrap_or_default();
-                    let layout =
-                        EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
-                    editor_canvas::hit_test_editor_point(
-                        &entry.buffer,
-                        &layout,
-                        &entry.syntax.folds,
-                        &hidden,
-                        scroll_x,
-                        scroll_y,
-                        local_x,
-                        local_y,
-                    )
-                };
-
-                if resp.hovered() {
-                    if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
-                        ui.set_cursor(CursorIcon::Pointer);
-                        self.hover_card.dwell_target = None;
-                    } else {
-                        ui.set_cursor(CursorIcon::Text);
-                        // Pointer hover dwell (M4-AC4): only active when an LSP supervisor is attached.
-                        if self.lsp_supervisor.is_some()
-                            && !self.text_input_owns_focus()
-                            && !self.completion_popup.open
-                            && !self.references_popup.open
-                            && !self.rename_popup.open
-                            && !ui.input().down
-                            && let EditorHitTarget::Text { char_idx } = hit
-                        {
-                            let word_info = self.buffers.get(&buf_id).and_then(|entry| {
-                                let wr = entry.buffer.word_range_at(char_idx);
-                                if wr.start >= wr.end {
-                                    return None;
-                                }
-                                let enc = self
-                                    .lsp_supervisor
-                                    .as_ref()
-                                    .map_or(PositionEncoding::Utf16, |s| {
-                                        s.position_encoding(entry.language)
-                                    });
-                                let pos = char_idx_to_lsp_position(
-                                    entry.buffer.rope(),
-                                    wr.start,
-                                    enc,
-                                );
-                                Some((wr.start, pos))
-                            });
-                            if let Some((word_start, hover_pos)) = word_info {
-                                let now = std::time::Instant::now();
-                                let should_fire = match self.hover_card.dwell_target {
-                                    Some((prev_start, started_at))
-                                        if prev_start == word_start =>
-                                    {
-                                        now.duration_since(started_at)
-                                            >= std::time::Duration::from_millis(320)
-                                            && self.hover_card.char_idx != Some(word_start)
-                                    }
-                                    _ => {
-                                        self.hover_card.dwell_target = Some((word_start, now));
-                                        false
-                                    }
-                                };
-                                if should_fire
-                                    && let Some(sup) = &self.lsp_supervisor
-                                    && let Some(req_id) = sup.request_hover(buf_id, hover_pos)
-                                {
-                                    self.hover_card.begin_request(
-                                        req_id,
-                                        word_start,
-                                        (px, py),
-                                        EDITOR_LINE_HEIGHT,
-                                    );
-                                }
-                            } else {
-                                self.hover_card.dwell_target = None;
-                            }
-                        }
-                    }
-                } else if self.lsp_supervisor.is_some() {
-                    self.hover_card.dwell_target = None;
-                }
-
-                if ui.input().pressed && resp.hovered() {
-                    self.editor_groups.focus_group(group_id);
-                    self.terminal_focused = false;
-                    let bp_line_count = self.buffers.get(&buf_id).map_or(1, |e| e.buffer.line_count());
-                    if self.try_toggle_gutter_breakpoint(&path, bp_line_count, local_x, local_y, scroll_y) {
-                        return (preedit, preedit_cursor);
-                    }
-                    match hit {
-                        EditorHitTarget::FoldChevron { line } => {
-                            let view = self.tab_views.entry(tab_id).or_default();
-                            if !view.folded_lines.remove(&line) {
-                                view.folded_lines.insert(line);
-                            }
-                        }
-                        EditorHitTarget::Text { char_idx } => {
-                            let alt_held = ui
-                                .input()
-                                .shortcuts
-                                .iter()
-                                .any(|s| s.mods.alt);
-                            let mod_held = ui.input().command
-                                || ui.input().shortcuts.iter().any(|s| {
-                                    if cfg!(target_os = "macos") {
-                                        s.mods.cmd
-                                    } else {
-                                        s.mods.ctrl
-                                    }
-                                });
-                            let shift_held = ui.input().shift;
-                            if let Some(entry) = self.buffers.get_mut(&buf_id) {
-                                if alt_held {
-                                    let mut sels = entry.buffer.selections().clone();
-                                    sels.push_and_make_primary(Selection::caret(char_idx));
-                                    entry.buffer.set_selections(sels);
-                                } else if shift_held {
-                                    let anchor = entry.buffer.selections().primary().anchor;
-                                    entry.buffer.set_selections(SelectionSet::single(
-                                        Selection::range(anchor, char_idx),
-                                    ));
-                                } else {
-                                    entry
-                                        .buffer
-                                        .set_selections(SelectionSet::single(Selection::caret(
-                                            char_idx,
-                                        )));
-                                }
-                            }
-                            self.tab_views.entry(tab_id).or_default().drag_anchor = Some(char_idx);
-                            self.sync_active_metadata();
-                            if mod_held && !alt_held && !shift_held && self.lsp_supervisor.is_some() {
-                                self.trigger_definition();
-                            }
-                        }
-                    }
-                } else if resp.clicked() {
-                    let clicks = resp.clicks();
-                    if let EditorHitTarget::Text { char_idx } = hit
-                        && let Some(entry) = self.buffers.get_mut(&buf_id)
-                    {
-                        if clicks >= 3 {
-                            let pt = entry.buffer.char_to_point(char_idx);
-                            let r = entry.buffer.line_range_at(pt.line);
-                            entry
-                                .buffer
-                                .set_selections(SelectionSet::single(Selection::range(
-                                    r.start, r.end,
-                                )));
-                            self.sync_active_metadata();
-                        } else if clicks == 2 {
-                            let r = entry.buffer.word_range_at(char_idx);
-                            entry
-                                .buffer
-                                .set_selections(SelectionSet::single(Selection::range(
-                                    r.start, r.end,
-                                )));
-                            self.sync_active_metadata();
-                        }
-                    }
-                } else if ui.input().down
-                    && let Some(anchor) = self.tab_views.get(&tab_id).and_then(|v| v.drag_anchor)
-                    && let EditorHitTarget::Text { char_idx } = hit
-                    && char_idx != anchor
-                {
-                    if let Some(entry) = self.buffers.get_mut(&buf_id) {
-                        entry
-                            .buffer
-                            .set_selections(SelectionSet::single(Selection::range(
-                                anchor, char_idx,
-                            )));
-                    }
-                    self.sync_active_metadata();
-                }
-
-                if ui.input().released
-                    && let Some(view) = self.tab_views.get_mut(&tab_id)
-                {
-                    view.drag_anchor = None;
-                }
-            }
-        }
-
-        // Only process keyboard / IME for the focused active editor pane when no modal text_input owns focus.
-        if !is_active_group {
-            return (preedit, preedit_cursor);
-        }
-
-        if let Some(ime) = ui.ime_on(resp) {
-            self.editor_focused = true;
-            preedit = ime.preedit().to_owned();
-            preedit_cursor = ime.preedit_cursor();
-            let committed = ime.text().to_owned();
-            let pasted = ime.pasted();
-
-            if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
-                if !committed.is_empty() {
-                    let is_dot = committed == ".";
-                    let is_colon = committed == ":";
-                    let handled = !pasted
-                        && committed.chars().count() == 1
-                        && self.try_auto_close_or_surround(&committed);
-                    if !handled {
-                        let _ =
-                            self.apply_editor_command(EditCommand::InsertText(committed.clone()));
-                    }
-                    if self.lsp_supervisor.is_some() {
-                        let is_double_colon = is_colon
-                            && self.active_buffer_entry().is_some_and(|e| {
-                                let head = e.buffer.selections().primary().head;
-                                if head < 2 {
-                                    return false;
-                                }
-                                let prev = e.buffer.rope().slice(head - 2..head);
-                                prev.chars().collect::<String>() == "::"
-                            });
-                        if is_dot || is_double_colon {
-                            self.trigger_completion();
-                        } else if self.completion_popup.open {
-                            let filter = self.completion_filter_from_active_buffer();
-                            self.completion_popup.update_filter(filter);
-                        }
-                    }
-                    self.hover_card.close();
-                } else if pasted
-                    && let Some(clip) = ui
-                        .clipboard_text()
-                        .or_else(|| self.clipboard_mirror.clone())
-                    && !clip.is_empty()
-                {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(clip));
-                }
-            }
-
-            // Compute and publish native IME caret rect in local coordinates.
-            if let Some(entry) = self.active_buffer_entry() {
-                let view = self.tab_views.get(&tab_id);
-                let (scroll_x, scroll_y) =
-                    view.map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let hidden = view
-                    .map(|v| editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &v.folded_lines))
-                    .unwrap_or_default();
-                let layout = EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
-                let local_caret = editor_canvas::compute_ime_caret_local_rect(
-                    &entry.buffer,
-                    &layout,
-                    &hidden,
-                    scroll_x,
-                    scroll_y,
-                    &preedit,
-                    preedit_cursor.clone(),
-                );
-                ui.set_ime_caret(resp, local_caret);
-                self.last_ime_window_rect = Some(Rect::new(
-                    rect.x + local_caret.x,
-                    rect.y + local_caret.y,
-                    local_caret.w,
-                    local_caret.h,
-                ));
-            }
-        }
-
-        if resp.focused() && !self.text_input_owns_focus() {
-            self.editor_focused = true;
-            // Handle Clipboard Copy/Cut shortcuts (`Cmd/Ctrl+C`, `Cmd/Ctrl+X`).
-            let shortcuts = ui.input().shortcuts.clone();
-            for s in &shortcuts {
-                let is_mod = if cfg!(target_os = "macos") {
-                    s.mods.cmd
-                } else {
-                    s.mods.ctrl
-                };
-                if is_mod && !s.mods.alt && !s.mods.shift {
-                    if s.key == KeyCode::Char('c') {
-                        if let Some(text) = self.selected_text_in_active_buffer() {
-                            ui.copy_text(&text);
-                            self.clipboard_mirror = Some(text);
-                        }
-                    } else if s.key == KeyCode::Char('x')
-                        && let Some(text) = self.selected_text_in_active_buffer()
-                    {
-                        ui.copy_text(&text);
-                        self.clipboard_mirror = Some(text);
-                        let _ = self.apply_editor_command(EditCommand::Backspace);
-                    }
-                }
-            }
-
-            // Handle editing and cursor navigation keys.
-            let shift_held = ui.input().shift;
-            let alt_held = shortcuts.iter().any(|s| s.mods.alt);
-            let cmd_held = shortcuts.iter().any(|s| {
-                if cfg!(target_os = "macos") {
-                    s.mods.cmd
-                } else {
-                    s.mods.ctrl
-                }
-            });
-
-            if self.completion_popup.open {
-                if ui.key_pressed_on(resp, Key::Down) {
-                    self.completion_popup.select_next();
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Up) {
-                    self.completion_popup.select_prev();
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Enter) || ui.key_pressed_on(resp, Key::Tab) {
-                    if let Some(orig_idx) = self.completion_popup.selected_item_index() {
-                        let _ = self.accept_completion_item(orig_idx);
-                    } else {
-                        self.completion_popup.close();
-                    }
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Escape) {
-                    self.completion_popup.close();
-                    return (preedit, preedit_cursor);
-                }
-            } else if self.references_popup.open {
-                if ui.key_pressed_on(resp, Key::Down) {
-                    self.references_popup.select_next();
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Up) {
-                    self.references_popup.select_prev();
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Enter) {
-                    let idx = self.references_popup.selected;
-                    if let Some(item) = self.references_popup.items.get(idx).cloned() {
-                        self.references_popup.close();
-                        self.jump_to_location(&item.path, item.line_0, item.col_utf16, true);
-                    }
-                    return (preedit, preedit_cursor);
-                }
-                if ui.key_pressed_on(resp, Key::Escape) {
-                    self.references_popup.close();
-                    return (preedit, preedit_cursor);
-                }
-            }
-
-            if ui.key_pressed_on(resp, Key::Enter) {
-                let _ = self.apply_editor_command(EditCommand::InsertNewline);
-            }
-            if ui.key_pressed_on(resp, Key::Backspace) {
-                let _ = self.apply_editor_command(EditCommand::Backspace);
-                if self.completion_popup.open {
-                    let head = self
-                        .active_buffer_entry()
-                        .map_or(0, |e| e.buffer.selections().primary().head);
-                    if head < self.completion_popup.trigger_char_idx {
-                        self.completion_popup.close();
-                    } else {
-                        let filter = self.completion_filter_from_active_buffer();
-                        self.completion_popup.update_filter(filter);
-                    }
-                }
-            }
-            if ui.key_pressed_on(resp, Key::Delete) {
-                let _ = self.apply_editor_command(EditCommand::DeleteForward);
-            }
-            if ui.key_pressed_on(resp, Key::Tab) {
-                if shift_held {
-                    let _ = self.apply_editor_command(EditCommand::Outdent {
-                        spaces: EDITOR_TAB_WIDTH as u8,
-                    });
-                } else if self.completion_popup.open || !self.try_expand_snippet_on_tab() {
-                    let _ = self.apply_editor_command(EditCommand::Indent {
-                        spaces: EDITOR_TAB_WIDTH as u8,
-                    });
-                }
-            }
-
-            let mut motion = None;
-            if ui.key_pressed_on(resp, Key::Left) {
-                motion = Some(if cmd_held && cfg!(target_os = "macos") {
-                    CursorMotion::LineHome
-                } else if alt_held || (cmd_held && !cfg!(target_os = "macos")) {
-                    CursorMotion::WordLeft
-                } else {
-                    CursorMotion::Left
-                });
-            } else if ui.key_pressed_on(resp, Key::Right) {
-                motion = Some(if cmd_held && cfg!(target_os = "macos") {
-                    CursorMotion::LineEnd
-                } else if alt_held || (cmd_held && !cfg!(target_os = "macos")) {
-                    CursorMotion::WordRight
-                } else {
-                    CursorMotion::Right
-                });
-            } else if ui.key_pressed_on(resp, Key::Up) && !alt_held {
-                motion = Some(if cmd_held && cfg!(target_os = "macos") {
-                    CursorMotion::DocumentStart
-                } else {
-                    CursorMotion::Up
-                });
-            } else if ui.key_pressed_on(resp, Key::Down) && !alt_held {
-                motion = Some(if cmd_held && cfg!(target_os = "macos") {
-                    CursorMotion::DocumentEnd
-                } else {
-                    CursorMotion::Down
-                });
-            } else if ui.key_pressed_on(resp, Key::Home) {
-                motion = Some(if cmd_held {
-                    CursorMotion::DocumentStart
-                } else {
-                    CursorMotion::LineHome
-                });
-            } else if ui.key_pressed_on(resp, Key::End) {
-                motion = Some(if cmd_held {
-                    CursorMotion::DocumentEnd
-                } else {
-                    CursorMotion::LineEnd
-                });
-            } else if ui.key_pressed_on(resp, Key::PageUp) {
-                let rows = (rect.h / EDITOR_LINE_HEIGHT).floor().max(1.0) as u32;
-                motion = Some(CursorMotion::PageUp(rows));
-            } else if ui.key_pressed_on(resp, Key::PageDown) {
-                let rows = (rect.h / EDITOR_LINE_HEIGHT).floor().max(1.0) as u32;
-                motion = Some(CursorMotion::PageDown(rows));
-            }
-
-            if let Some(m) = motion {
-                self.cursor_blink.notify_activity();
-                if let Some(entry) = self.active_buffer_entry_mut() {
-                    entry.buffer.move_cursors(m, shift_held, EDITOR_TAB_WIDTH);
-                }
-                self.scroll_primary_caret_into_view();
-                self.sync_active_metadata();
-            }
-
-            if ui.key_pressed_on(resp, Key::Escape) {
-                if self.hover_card.open {
-                    self.hover_card.close();
-                } else if self
-                    .active_buffer_entry()
-                    .is_some_and(|e| e.buffer.selections().is_multi())
-                {
-                    if let Some(entry) = self.active_buffer_entry_mut() {
-                        let mut sels = entry.buffer.selections().clone();
-                        sels.collapse_to_primary();
-                        entry.buffer.set_selections(sels);
-                    }
-                    self.sync_active_metadata();
-                } else if self.find_widget.open {
-                    self.find_widget.close();
-                }
-            }
-        }
-
-        (preedit, preedit_cursor)
-    }
-
     fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response) {
         let rect = resp.rect();
         if self.terminals.is_empty() {
@@ -5805,8 +5396,11 @@ impl WorkbenchApp {
 
         // Dynamic resize when live PTY is attached and canvas rect changed.
         if rect.w >= 16.0 && rect.h >= 16.0 && self.terminals[idx].child_pid().is_some() {
-            let (cols, rows) =
-                terminal_panel::compute_terminal_grid_size(rect, self.terminal_cell_width);
+            let (cols, rows) = terminal_panel::compute_terminal_grid_size_with_line_height(
+                rect,
+                self.terminal_cell_width,
+                self.terminal_settings.line_height,
+            );
             if cols != self.terminals[idx].cols || rows != self.terminals[idx].rows {
                 let _ = self.terminals[idx].resize(cols, rows);
                 self.terminal_size = TerminalSize { cols, rows };
@@ -6053,12 +5647,17 @@ impl WorkbenchApp {
                             } else {
                                 &self.icon_theme_light
                             };
+                            let diag_map = if self.problems_decorations_enabled {
+                                self.diagnostics.explorer_severities()
+                            } else {
+                                &self.empty_diagnostics_map
+                            };
                             explorer_action = explorer::render_explorer_tree(
                                 ui,
                                 rows,
                                 &self.explorer_nodes,
                                 active_path,
-                                self.diagnostics.explorer_severities(),
+                                diag_map,
                                 &mut self.explorer_inline,
                                 &self.active_theme,
                                 icons,
@@ -6235,6 +5834,9 @@ impl WorkbenchApp {
                         (PanelTab::DebugConsole, "DEBUG CONSOLE"),
                         (PanelTab::Terminal, "TERMINAL"),
                     ] {
+                        if tab == PanelTab::Problems && !self.problems_visibility {
+                            continue;
+                        }
                         let active = self.panel_tab == tab;
                         let (_, resp) = ui
                             .container(Style::column().h_fill().justify_between().items_center())
@@ -6340,6 +5942,7 @@ impl WorkbenchApp {
                             term_blink,
                             sel_norm,
                             &self.active_theme_id,
+                            self.settings_revision,
                             last_rect.w,
                             last_rect.h,
                         );
@@ -6474,6 +6077,9 @@ impl WorkbenchApp {
                     palette: TerminalPalette::from_workbench_colors(&self.colors),
                     focused: self.terminal_focused && resp.focused(),
                     blink_visible: self.cursor_blink.terminal_cursor_visible(),
+                    font_size: self.terminal_settings.font_size,
+                    line_height: self.terminal_settings.line_height,
+                    cursor_style: self.terminal_settings.cursor_style,
                     selection: sel_norm,
                     selection_bg: to_cpui_color(self.colors.editor_selection_bg),
                     last_rect: resp.rect(),
@@ -6522,6 +6128,7 @@ impl WorkbenchApp {
             .then(|| self.find_widget.matches_arc());
         let active_find_match = self.find_widget.active_match;
 
+        self.sync_settings_editor_for_render();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         self.preview.refresh_source_ratios(
             &self.editor_groups.root,
@@ -6529,6 +6136,7 @@ impl WorkbenchApp {
             &self.buffers,
             &self.tab_views,
         );
+        let mut settings_editor = std::mem::take(&mut self.settings_editor);
         let mut preview = std::mem::take(&mut self.preview);
 
         let ctx = group_view::GroupRenderCtx {
@@ -6550,6 +6158,7 @@ impl WorkbenchApp {
             diagnostics_revision: self.diagnostics.revision(),
             inlay_hints_revision: self.inlay_hints.revision(),
             debug_gutter_revision: self.debug.gutter_revision,
+            settings_revision: self.settings_revision,
             workspace_root,
             find_matches: find_matches.as_ref(),
             active_find_match,
@@ -6578,6 +6187,7 @@ impl WorkbenchApp {
                         &mut self.editor_groups.root,
                         &ctx,
                         &mut preview,
+                        &mut settings_editor,
                         editor_w,
                         group_area_h,
                         &mut events,
@@ -6599,6 +6209,7 @@ impl WorkbenchApp {
                 &mut self.editor_groups.root,
                 &ctx,
                 &mut preview,
+                &mut settings_editor,
                 editor_w,
                 group_area_h,
                 &mut events,
@@ -6611,6 +6222,10 @@ impl WorkbenchApp {
             );
         }
         self.preview = preview;
+        self.settings_editor = settings_editor;
+        if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
+            self.apply_settings_editor_action(events.settings_editor_action);
+        }
         self.group_close_rects = group_close_rects;
         self.group_more_rects = group_more_rects;
 
@@ -6999,7 +6614,14 @@ impl App for WorkbenchApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.ensure_workers(ui.waker());
         self.poll_background_updates();
-        self.cursor_blink.set_window_active(ui.window_focused());
+        let win_focused = ui.window_focused();
+        if self.prev_window_focused && !win_focused
+            && self.auto_save.mode() == AutoSaveMode::OnWindowChange
+        {
+            self.enqueue_blur_auto_save();
+        }
+        self.prev_window_focused = win_focused;
+        self.cursor_blink.set_window_active(win_focused);
 
         let (win_w, win_h) = ui.window_size();
         if win_w >= 100.0 && win_h >= 100.0 {
@@ -7011,6 +6633,7 @@ impl App for WorkbenchApp {
             self.theme_dirty = false;
         }
 
+        self.in_ui_frame = true;
         if !self.quick_input_open {
             self.poll_shortcuts(ui);
         } else {
@@ -7117,6 +6740,7 @@ impl App for WorkbenchApp {
         // Sync cursor blink focus state after input handling (zero-lock fast path when unchanged).
         self.cursor_blink
             .sync_focus(self.editor_focused, self.terminal_focused);
+        self.in_ui_frame = false;
     }
 
     fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
@@ -7124,7 +6748,7 @@ impl App for WorkbenchApp {
             if let Some(snap) = self.terminal_paint_snapshot
                 && let Some(sess) = self.terminals.get(snap.session_index)
             {
-                let cell_w = terminal_panel::paint_terminal_viewport(
+                let cell_w = terminal_panel::paint_terminal_viewport_with_metrics(
                     frame,
                     rect,
                     sess,
@@ -7133,6 +6757,9 @@ impl App for WorkbenchApp {
                     snap.blink_visible,
                     snap.selection,
                     snap.selection_bg,
+                    snap.font_size,
+                    snap.line_height,
+                    snap.cursor_style,
                     &mut self.terminal_ascii_buf,
                 );
                 self.terminal_cell_width = cell_w;
@@ -7146,17 +6773,28 @@ impl App for WorkbenchApp {
             let Some(diff_state) = self.diff_tabs.get_mut(&snap.diff_id) else {
                 return;
             };
-            let live_right = self
+            let live_entry = self
                 .path_to_buffer
                 .get(&diff_state.rel_path)
-                .and_then(|id| self.buffers.get(id))
-                .map(|e| &e.buffer);
-            let cell_w = diff_editor::paint_diff_viewport(
+                .and_then(|id| self.buffers.get(id));
+            let live_right = live_entry.map(|e| &e.buffer);
+            let eff = live_entry
+                .and_then(|e| self.lang_editor_settings.get(&e.language))
+                .unwrap_or(&self.default_editor_settings);
+            let diff_opts = DiffRenderOptions {
+                font_size: eff.render.font_size,
+                line_height: eff.render.line_height,
+                tab_width: eff.render.tab_width,
+                cursor_style: eff.render.cursor_style,
+                blink_visible: self.cursor_blink.editor_cursor_visible(),
+            };
+            let cell_w = diff_editor::paint_diff_viewport_with_options(
                 frame,
                 rect,
                 diff_state,
                 live_right,
                 &self.active_theme,
+                &diff_opts,
                 &mut self.diff_bezier_path,
             );
             diff_state.last_cell_width = cell_w;
@@ -7174,16 +6812,24 @@ impl App for WorkbenchApp {
             .map_or(&self.empty_folds, |v| &v.folded_lines);
 
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
-        let diagnostics = entry
-            .buffer
-            .path()
-            .map_or(&[][..], |p| self.diagnostics.diagnostics_for_path(p, root));
+        let diagnostics = if self.problems_decorations_enabled {
+            entry
+                .buffer
+                .path()
+                .map_or(&[][..], |p| self.diagnostics.diagnostics_for_path(p, root))
+        } else {
+            &[]
+        };
         let diag_encoding = self
             .lsp_supervisor
             .as_ref()
             .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+        let eff = self
+            .lang_editor_settings
+            .get(&entry.language)
+            .unwrap_or(&self.default_editor_settings);
 
-        let cell_w = editor_canvas::paint_editor_viewport_with_buf(
+        let cell_w = editor_canvas::paint_editor_viewport_with_options(
             frame,
             rect,
             &entry.buffer,
@@ -7194,6 +6840,7 @@ impl App for WorkbenchApp {
             folded,
             &self.active_theme,
             snap,
+            &eff.render,
             &mut self.editor_visible_lines_buf,
             &mut self.editor_hidden_ranges_buf,
             &mut self.editor_squiggle_path,
@@ -7233,7 +6880,7 @@ impl App for WorkbenchApp {
             );
         }
         let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);
-        if !hints.is_empty() {
+        if !hints.is_empty() && self.editor_settings_for_lang(entry.language).inlay_hints_enabled {
             refactor::paint_inlay_hints_viewport(
                 frame,
                 rect,
