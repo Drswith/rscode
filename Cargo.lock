@@ -2193,6 +2193,7 @@ dependencies = [
  "cpui",
  "cpui-render",
  "cpui-test",
+ "ropey",
  "rscode-core",
  "rscode-syntax",
  "rscode-terminal",

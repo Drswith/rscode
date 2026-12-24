@@ -629,14 +629,14 @@ impl TextBuffer {
             let ch = self.rope.char(pos);
             if let Some(close) = opening_bracket_partner(ch) {
                 let mut depth = 0_usize;
-                let end = (pos + 1 + MAX_BRACKET_SCAN_CHARS).min(len);
-                for i in (pos + 1)..end {
-                    let c = self.rope.char(i);
+                let start = pos + 1;
+                let end = (start + MAX_BRACKET_SCAN_CHARS).min(len);
+                for (offset, c) in self.rope.slice(start..end).chars().enumerate() {
                     if c == ch {
                         depth += 1;
                     } else if c == close {
                         if depth == 0 {
-                            return Some((pos, i));
+                            return Some((pos, start + offset));
                         }
                         depth -= 1;
                     }
@@ -645,10 +645,10 @@ impl TextBuffer {
             } else if let Some(open) = closing_bracket_partner(ch) {
                 let mut depth = 0_usize;
                 let start = pos.saturating_sub(MAX_BRACKET_SCAN_CHARS);
+                let mut iter = self.rope.slice(start..pos).chars_at(pos - start);
                 let mut i = pos;
-                while i > start {
+                while let Some(c) = iter.prev() {
                     i -= 1;
-                    let c = self.rope.char(i);
                     if c == ch {
                         depth += 1;
                     } else if c == open {

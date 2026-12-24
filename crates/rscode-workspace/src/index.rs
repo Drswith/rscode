@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{bail, Context};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::WalkBuilder;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use regex::RegexBuilder;
@@ -156,6 +157,7 @@ pub struct WorkspaceIndex {
     expanded_paths: HashSet<PathBuf>,
     visible_rows: Vec<FlatTreeRow>,
     git_statuses: HashMap<PathBuf, GitFileStatus>,
+    gitignore: Gitignore,
     fuzzy: FuzzyIndex,
     event_rx: Option<mpsc::Receiver<IndexEvent>>,
     git_refresh_tx: Option<mpsc::Sender<()>>,
@@ -275,6 +277,7 @@ impl WorkspaceIndex {
         dirs: Vec<PathBuf>,
         files: Vec<PathBuf>,
     ) -> Self {
+        let gitignore = build_root_gitignore(&root);
         let mut index = Self {
             root,
             nodes: Vec::new(),
@@ -285,6 +288,7 @@ impl WorkspaceIndex {
             expanded_paths: HashSet::new(),
             visible_rows: Vec::new(),
             git_statuses: HashMap::new(),
+            gitignore,
             fuzzy: FuzzyIndex::from_rel_paths(files.clone()),
             event_rx: None,
             git_refresh_tx: None,
@@ -345,8 +349,19 @@ impl WorkspaceIndex {
                     continue;
                 }
                 let abs = self.root.join(&rel);
+                if rel.file_name().is_some_and(|n| n == ".gitignore") {
+                    self.gitignore = build_root_gitignore(&self.root);
+                }
                 if abs.exists() {
-                    if abs.is_dir() {
+                    let is_dir = abs.is_dir();
+                    if self
+                        .gitignore
+                        .matched_path_or_any_parents(&abs, is_dir)
+                        .is_ignore()
+                    {
+                        continue;
+                    }
+                    if is_dir {
                         // Scan subtree respecting `.gitignore` so newly added nested files show up.
                         let (sub_dirs, sub_files) = walk_workspace(&abs);
                         if !self.path_to_node.contains_key(&rel) {
@@ -991,6 +1006,19 @@ fn cmp_tree_nodes(a: &TreeNode, b: &TreeNode) -> Ordering {
         .cmp(&a.is_dir)
         .then_with(|| a.name_lower.cmp(&b.name_lower))
         .then_with(|| a.name.cmp(&b.name))
+}
+
+fn build_root_gitignore(root: &Path) -> Gitignore {
+    let mut builder = GitignoreBuilder::new(root);
+    let root_gi = root.join(".gitignore");
+    if root_gi.is_file() {
+        let _ = builder.add(&root_gi);
+    }
+    let exclude = root.join(".git").join("info").join("exclude");
+    if exclude.is_file() {
+        let _ = builder.add(&exclude);
+    }
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
 fn walk_workspace(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {

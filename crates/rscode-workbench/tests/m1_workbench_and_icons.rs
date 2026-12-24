@@ -120,7 +120,9 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
         );
     }
 
-    // 7. Ctrl+G (`:`) jumps cursor to exact line:col.
+    // 7. Ctrl+G (`:`) jumps cursor to exact line:col in a multi-line file (`lib.rs`, 18 lines).
+    harness.app.open_file(Path::new("crates/rscode-workbench/src/lib.rs"), false);
+    harness.frame();
     harness.shortcut(Shortcut::new('g').ctrl());
     assert_eq!(harness.app.quick_input_mode, QuickInputMode::GotoLine);
     harness.type_text("12:4");
@@ -137,8 +139,6 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     }
 
     // 8. `@` symbol outline navigates to active file symbol line.
-    harness.app.open_file(Path::new("crates/rscode-workbench/src/lib.rs"), false);
-    harness.frame();
     harness.shortcut(Shortcut::command('p'));
     harness.type_text("@cpui_theme_from_workbench");
     assert_eq!(harness.app.quick_input_mode, QuickInputMode::Symbols);
@@ -151,7 +151,7 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
             .unwrap()
             .active_tab_ref()
             .unwrap();
-        assert_eq!(active.cursor_line, 14);
+        assert_eq!(active.cursor_line, 15);
     }
 
     // 9. Cmd/Ctrl+K Z toggles Zen Mode.

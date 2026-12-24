@@ -360,7 +360,7 @@ impl TextBuffer {
         let blocks = touched_line_blocks(&self.rope, &self.selections);
         let len_lines = self.rope.len_lines();
         let mut replacements = Vec::new();
-        let mut shift_rules: Vec<(usize, usize, isize)> = Vec::new();
+        let mut shift_rules: Vec<(usize, usize, isize, bool)> = Vec::new();
 
         for (first, last) in blocks {
             if first == 0 {
@@ -381,7 +381,8 @@ impl TextBuffer {
             let replacement = format!("{block_text}\n{above_text}{trailing_nl}");
             replacements.push((swap_start..swap_end, replacement));
             let delta = -(above_text.chars().count() as isize + 1);
-            shift_rules.push((block_start, swap_end, delta));
+            let inclusive_end = last + 1 == len_lines;
+            shift_rules.push((block_start, swap_end, delta, inclusive_end));
         }
 
         let after_selections = if shift_rules.is_empty() {
@@ -392,10 +393,15 @@ impl TextBuffer {
                 .selections
                 .as_slice()
                 .iter()
-                .map(|&s| Selection {
-                    anchor: apply_move_shift(s.anchor, &shift_rules),
-                    head: apply_move_shift(s.head, &shift_rules),
-                    preferred_visual_col: s.preferred_visual_col,
+                .map(|&s| {
+                    let is_range = !s.is_caret();
+                    let a = apply_move_shift(s.anchor, &shift_rules, is_range && s.anchor > s.head);
+                    let h = apply_move_shift(s.head, &shift_rules, is_range && s.head > s.anchor);
+                    Selection {
+                        anchor: a,
+                        head: h,
+                        preferred_visual_col: s.preferred_visual_col,
+                    }
                 })
                 .collect();
             SelectionSet::from_selections(next, primary_idx)
@@ -411,7 +417,7 @@ impl TextBuffer {
         let blocks = touched_line_blocks(&self.rope, &self.selections);
         let len_lines = self.rope.len_lines();
         let mut replacements = Vec::new();
-        let mut shift_rules: Vec<(usize, usize, isize)> = Vec::new();
+        let mut shift_rules: Vec<(usize, usize, isize, bool)> = Vec::new();
 
         for (first, last) in blocks {
             let below_line = last + 1;
@@ -433,7 +439,7 @@ impl TextBuffer {
             let replacement = format!("{below_text}\n{block_text}{trailing_nl}");
             replacements.push((swap_start..swap_end, replacement));
             let delta = below_text.chars().count() as isize + 1;
-            shift_rules.push((swap_start, below_start, delta));
+            shift_rules.push((swap_start, below_start, delta, false));
         }
 
         let after_selections = if shift_rules.is_empty() {
@@ -444,10 +450,15 @@ impl TextBuffer {
                 .selections
                 .as_slice()
                 .iter()
-                .map(|&s| Selection {
-                    anchor: apply_move_shift(s.anchor, &shift_rules),
-                    head: apply_move_shift(s.head, &shift_rules),
-                    preferred_visual_col: s.preferred_visual_col,
+                .map(|&s| {
+                    let is_range = !s.is_caret();
+                    let a = apply_move_shift(s.anchor, &shift_rules, is_range && s.anchor > s.head);
+                    let h = apply_move_shift(s.head, &shift_rules, is_range && s.head > s.anchor);
+                    Selection {
+                        anchor: a,
+                        head: h,
+                        preferred_visual_col: s.preferred_visual_col,
+                    }
                 })
                 .collect();
             SelectionSet::from_selections(next, primary_idx)
@@ -634,9 +645,13 @@ fn touched_line_blocks(rope: &Rope, selections: &SelectionSet) -> Vec<(usize, us
     blocks
 }
 
-fn apply_move_shift(offset: usize, rules: &[(usize, usize, isize)]) -> usize {
-    for &(start, end, delta) in rules {
-        if offset >= start && offset < end {
+fn apply_move_shift(
+    offset: usize,
+    rules: &[(usize, usize, isize, bool)],
+    is_selection_end: bool,
+) -> usize {
+    for &(start, end, delta, inclusive_end) in rules {
+        if offset >= start && (offset < end || ((inclusive_end || is_selection_end) && offset == end)) {
             return (offset as isize + delta).max(0) as usize;
         }
     }
