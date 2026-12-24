@@ -27,6 +27,8 @@ fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
         ("rscode-terminal", false, false), // sole crate permitted controlled OS PTY unsafe in M3
         ("rscode-lsp", true, false),       // headless stdio JSON-RPC LSP client in M4
         ("rscode-dap", true, false),       // headless stdio DAP client in M8
+        ("rscode-ext-host", true, false),  // headless extension host & wasmi sandbox in M9
+        ("rscode-server", true, false),    // headless static musl SSH remote server in M9
         ("rscode-workbench", true, true),  // sole UI library crate permitted cpui* dependencies
         ("rscode", true, true),            // binary entrypoint permitted cpui/cpui-desktop
         ("xtask", true, false),            // headless cross-platform packaging CLI (M6 DRS-308)

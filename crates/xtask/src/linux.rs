@@ -168,13 +168,20 @@ pub fn stage_remote_server_bundle(
     target_triple: &str,
     binary_src: Option<&Path>,
 ) -> Result<PathBuf> {
-    let dir = out_dir.join(format!("rscode-server-{version}-{target_triple}"));
+    let dir = out_dir.join(format!("rscode-server-v{version}-{target_triple}"));
     fs::create_dir_all(&dir)?;
     let bin_dest = dir.join("rscode-server");
     if let Some(src) = binary_src {
         fs::copy(src, &bin_dest)?;
     } else {
         fs::write(&bin_dest, b"rscode-server static musl placeholder\n")?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&bin_dest)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&bin_dest, perms)?;
     }
     fs::write(
         dir.join("README.txt"),

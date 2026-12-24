@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::archive::{create_stored_zip, create_tar_gz};
 use crate::checksum::{build_release_asset, format_sha256sums};
+use crate::elf::{REMOTE_SERVER_MAX_BYTES, check_linux_static_musl_elf, check_size_ceiling};
 use crate::glibc::check_glibc_floor;
 use crate::linux::{stage_linux_bundle, stage_remote_server_bundle};
 use crate::macos::{MACOS_QUARANTINE_NOTE, create_dmg, stage_app_bundle};
@@ -16,6 +17,7 @@ use crate::model::{
     DistFormat, LINUX_GLIBC_FLOOR, SignedReleaseAsset, TargetPlatform, Version,
     default_host_target, parse_formats_csv, read_workspace_version,
 };
+use crate::signing::ReleaseManifest;
 use crate::windows::stage_windows_bundle;
 
 /// Input options for a `dist` invocation.
@@ -84,10 +86,14 @@ pub fn plan_dist(opts: &DistOptions) -> Result<(Version, DistPlan)> {
         .map(|f| f.artifact_filename(&version, &opts.target_triple))
         .collect();
 
+    let pkg_name = match platform {
+        TargetPlatform::LinuxMusl => "rscode-server",
+        _ => "rscode",
+    };
     let mut commands = Vec::new();
     if !opts.skip_build {
         commands.push(format!(
-            "cargo build --release --package rscode --target {}",
+            "cargo build --release --package {pkg_name} --target {}",
             opts.target_triple
         ));
     }
@@ -114,6 +120,7 @@ pub fn plan_dist(opts: &DistOptions) -> Result<(Version, DistPlan)> {
             commands.push("stage rscode.desktop + hicolor icons + linux-packagers.json".to_owned());
         }
         TargetPlatform::LinuxMusl => {
+            commands.push("verify_linux_static_musl_elf (no PT_INTERP, no DT_NEEDED, <= 6 MB)".to_owned());
             commands.push("stage headless static musl rscode-server".to_owned());
         }
     }
@@ -158,6 +165,18 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
         check_glibc_floor(bin, LINUX_GLIBC_FLOOR).with_context(|| {
             format!(
                 "GLIBC floor check failed for desktop Linux binary `{}`",
+                bin.display()
+            )
+        })?;
+    }
+
+    if plan.platform == TargetPlatform::LinuxMusl
+        && is_real_binary
+        && let Some(bin) = binary_src.as_deref()
+    {
+        check_linux_static_musl_elf(bin).with_context(|| {
+            format!(
+                "static musl ELF64 check failed for remote server binary `{}`",
                 bin.display()
             )
         })?;
@@ -299,6 +318,12 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
                 DistFormat::RemoteServerMusl.artifact_filename(&version, &opts.target_triple);
             let archive_path = opts.out_dir.join(&filename);
             create_tar_gz(&opts.out_dir, &server_dir_name, &archive_path)?;
+            check_size_ceiling(&archive_path, REMOTE_SERVER_MAX_BYTES).with_context(|| {
+                format!(
+                    "remote server archive `{}` exceeds 6 MB ceiling",
+                    archive_path.display()
+                )
+            })?;
             assets.push(build_release_asset(
                 &archive_path,
                 filename,
@@ -311,9 +336,13 @@ pub fn run_dist(opts: &DistOptions) -> Result<DistOutcome> {
     let sha256sums = format_sha256sums(&assets);
     fs::write(opts.out_dir.join("SHA256SUMS"), &sha256sums)
         .context("failed to write SHA256SUMS")?;
-    let manifest_json = serde_json::to_string_pretty(&assets)?;
-    fs::write(opts.out_dir.join("release-manifest.json"), manifest_json)
-        .context("failed to write release-manifest.json")?;
+    let manifest = ReleaseManifest::unsigned(version.to_string(), assets.clone());
+    let manifest_json = serde_json::to_string_pretty(&manifest)?;
+    fs::write(
+        opts.out_dir.join("release-manifest.json"),
+        format!("{manifest_json}\n"),
+    )
+    .context("failed to write release-manifest.json")?;
 
     Ok(DistOutcome {
         plan,
@@ -354,13 +383,17 @@ fn resolve_or_build_binary(
         return Ok((None, false));
     }
 
+    let pkg_name = match platform {
+        TargetPlatform::LinuxMusl => "rscode-server",
+        _ => "rscode",
+    };
     let status = Command::new("cargo")
         .current_dir(&opts.workspace_root)
         .args([
             "build",
             "--release",
             "--package",
-            "rscode",
+            pkg_name,
             "--target",
             &opts.target_triple,
         ])
