@@ -130,7 +130,7 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     let expected_badge = if Platform::host() == Platform::MacOs {
         "⇧⌘L"
     } else {
-        "Shift+Cmd+L"
+        "Cmd+Shift+L"
     };
     assert!(
         labels.iter().any(|l| l.contains(expected_badge)),
