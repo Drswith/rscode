@@ -19,6 +19,7 @@ pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
 pub mod menus;
+mod panels_shell;
 pub mod preview;
 pub mod problems_panel;
 pub mod quick_input;
@@ -26,10 +27,12 @@ pub mod refactor;
 pub mod remote;
 pub mod scm_view;
 pub mod search_view;
+pub mod sash;
 pub mod session;
 pub mod settings;
 pub mod settings_editor;
 pub use settings::runtime as settings_runtime;
+pub mod shell_metrics;
 pub mod terminal_panel;
 pub mod tooltip;
 
@@ -45,7 +48,7 @@ use std::sync::{Arc, Mutex};
 
 use cpui::{
     App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Rect, Shortcut, Side, Sizing, Style, Theme, Ui, Waker, Window,
+    KeyCode, Mods, Options, Rect, Shortcut, Style, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
@@ -98,7 +101,7 @@ use session::{
     is_terminal_passthrough_shortcut, is_text_editing_shortcut, panel_tab_from_str,
     panel_tab_to_str, snapshot_group_node,
 };
-use terminal_panel::{hash_terminal_revision, seed_headless_terminal};
+use terminal_panel::seed_headless_terminal;
 pub use hover_card::{
     HoverCardState, ReferencesPopupAction, ReferencesPopupState, RenamePopupAction,
     RenamePopupState, ResolvedReferenceItem,
@@ -112,6 +115,14 @@ pub use refactor::{
     PathInstallResult, RenameFilePreview, RenameLineDiff, RenamePreviewAction, RenamePreviewState,
     RenameRollbackBatch, RenameRollbackEntry, TaskOutputEntry, TasksUiState,
     WorkspaceSymbolEntry, WorkspaceSymbolHit, WorkspaceSymbolIndex,
+};
+pub use sash::{
+    DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome,
+    SashStyle,
+};
+pub use shell_metrics::{
+    ACTIVITY_BAR_WIDTH, COMPACT_ACTIVITY_BAR_WIDTH, DEFAULT_CARD_RADIUS, DEFAULT_CARD_SPACING,
+    EditorTabStyle, ShellMetrics, ShellMode,
 };
 pub use scm_view::{ScmAction, ScmViewState};
 pub use search_view::{SearchViewAction, SearchViewState};
@@ -611,8 +622,14 @@ pub struct WorkbenchApp {
     pub committed_theme_id: String,
     /// Currently previewed/active theme ID.
     pub active_theme_id: String,
-    /// Current active theme palette (`Dark Modern` by default).
+    /// Current active theme palette (`Dark 2026` by default).
     pub colors: WorkbenchColors,
+    /// Copyable 3-state Modern UI shell geometry (`ModernDefault` by default).
+    shell_metrics: ShellMetrics,
+    /// Copyable zero-alloc drag state for `WorkbenchSash` dividers.
+    sash_drag: SashDragState,
+    /// ID of the tab currently hovered by the pointer (for `tabActionReserveSpace = false`).
+    hovered_tab: Option<u64>,
     /// Whether the active theme has a dark base (`true`) or light base (`false`).
     pub is_dark_theme: bool,
     /// Active Activity Bar viewlet.
@@ -1022,12 +1039,12 @@ impl WorkbenchApp {
             .map(|_| loaded_settings.color_theme.clone())
             .or_else(|| loaded_session.as_ref().map(|s| s.color_theme.clone()))
             .filter(|id| theme_registry.get(id).is_some())
-            .unwrap_or_else(|| "dark-modern".to_owned());
+            .unwrap_or_else(|| "dark-2026".to_owned());
 
         let active_theme = theme_registry
             .get(&initial_theme_id)
             .cloned()
-            .unwrap_or_else(ThemePackage::dark_modern);
+            .unwrap_or_else(ThemePackage::dark_2026);
         let icon_theme_dark = VsCodeIconTheme::builtin_for_appearance(true);
         let icon_theme_light = VsCodeIconTheme::builtin_for_appearance(false);
 
@@ -1196,6 +1213,9 @@ impl WorkbenchApp {
             committed_theme_id: active_theme.id.clone(),
             active_theme_id: active_theme.id.clone(),
             colors: active_theme.colors.clone(),
+            shell_metrics: ShellMetrics::default(),
+            sash_drag: SashDragState::default(),
+            hovered_tab: None,
             is_dark_theme: active_theme.is_dark,
             active_theme,
             theme_registry,
@@ -4527,8 +4547,8 @@ impl WorkbenchApp {
                 let all = self.theme_registry.all();
                 let alt_idx = all
                     .iter()
-                    .position(|t| t.id != self.committed_theme_id)
-                    .unwrap_or(0);
+                    .position(|t| t.is_dark != self.is_dark_theme)
+                    .or_else(|| all.iter().position(|t| t.id != self.committed_theme_id)).unwrap_or(0);
                 self.quick_input_selected = alt_idx;
                 if let Some(target) = all.get(alt_idx) {
                     let preview_id = target.id.clone();
@@ -5598,500 +5618,6 @@ impl WorkbenchApp {
         }
     }
 
-    fn render_side_bar(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.side_bar_bg);
-        let _fg = to_cpui_color(self.colors.side_bar_fg);
-        let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let border = to_cpui_color(self.colors.side_bar_border);
-        let active_path = self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .map(|t| t.rel_path.as_path());
-        let when_ctx = self.when_context();
-
-        let header = match self.activity_view {
-            ActivityView::Explorer => "EXPLORER",
-            ActivityView::Search => "SEARCH",
-            ActivityView::SourceControl => "SOURCE CONTROL",
-            ActivityView::Debug => "RUN AND DEBUG",
-            ActivityView::Extensions => "EXTENSIONS",
-        };
-
-        let mut explorer_action = ExplorerAction::None;
-        let mut search_action = SearchViewAction::None;
-        let mut scm_action = ScmAction::None;
-        let mut debug_action = DebugSidebarAction::None;
-        let mut extensions_action = ExtensionsAction::None;
-        let mut ext_tree_cmd: Option<String> = None;
-
-        ui.container(Style::row().fill().bg(bg)).children(|ui| {
-            ui.container(Style::column().fill().overflow_hidden())
-                .children(|ui| {
-                    ui.container(Style::row().w_fill().h(35).px(12).items_center())
-                        .children(|ui| {
-                            ui.text(header)
-                                .text_size(11)
-                                .font_semibold()
-                                .text_color(muted);
-                        });
-
-                    match self.activity_view {
-                        ActivityView::Explorer => {
-                            let rows = self
-                                .workspace_index
-                                .as_ref()
-                                .map(WorkspaceIndex::visible_tree_rows);
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            let diag_map = if self.problems_decorations_enabled {
-                                self.diagnostics.explorer_severities()
-                            } else {
-                                &self.empty_diagnostics_map
-                            };
-                            explorer_action = explorer::render_explorer_tree(
-                                ui,
-                                rows,
-                                &self.explorer_nodes,
-                                active_path,
-                                diag_map,
-                                &mut self.explorer_inline,
-                                &self.active_theme,
-                                icons,
-                                &self.icon_bitmaps,
-                                self.font_kinds,
-                                &self.keymap,
-                                when_ctx,
-                                Some(&self.extensions),
-                            );
-                        }
-                        ActivityView::Search => {
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            search_action = self.search_view.render(
-                                ui,
-                                &self.active_theme,
-                                icons,
-                                &self.icon_bitmaps,
-                                self.font_kinds,
-                            );
-                        }
-                        ActivityView::SourceControl => {
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            scm_action = self.scm_view.render(
-                                ui,
-                                &self.active_theme,
-                                icons,
-                                &self.icon_bitmaps,
-                                self.font_kinds,
-                                &self.keymap,
-                                when_ctx,
-                                Some(&self.extensions),
-                            );
-                        }
-                        ActivityView::Debug => {
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            debug_action = debug::panel::render_debug_sidebar(
-                                &mut self.debug,
-                                ui,
-                                &self.active_theme,
-                                icons,
-                                self.font_kinds,
-                            );
-                        }
-                        ActivityView::Extensions => {
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            extensions_action = extensions::view::render_extensions_sidebar(
-                                &mut self.extensions,
-                                ui,
-                                &self.active_theme,
-                                icons,
-                                self.font_kinds,
-                            );
-                            if !self.ext_ui.tree_views.is_empty()
-                                && let Some(cmd) = ext_ui::render::render_extension_tree_views(
-                                    &mut self.ext_ui,
-                                    ui,
-                                    &self.active_theme,
-                                    icons,
-                                    self.font_kinds,
-                                )
-                            {
-                                ext_tree_cmd = Some(cmd);
-                            }
-                        }
-                    }
-                });
-
-            ui.container(Style::row().w(1).h_fill().bg(border))
-                .children(|_| {});
-        });
-
-        if explorer_action != ExplorerAction::None {
-            self.apply_explorer_action(explorer_action, ui);
-        }
-        if scm_action != ScmAction::None {
-            self.apply_scm_action(scm_action);
-        }
-        if debug_action != DebugSidebarAction::None {
-            self.apply_debug_sidebar_action(debug_action);
-        }
-        if extensions_action != ExtensionsAction::None {
-            self.apply_extensions_action(extensions_action);
-        }
-        if let Some(cmd) = ext_tree_cmd {
-            self.invoke_extension_command(&cmd);
-        }
-        match search_action {
-            SearchViewAction::None => {}
-            SearchViewAction::QueryChanged => self.start_project_search(),
-            SearchViewAction::ReplaceAll => {
-                let _ = self.execute_project_replace_all();
-            }
-            SearchViewAction::ToggleFile { rel_path } => {
-                self.search_view.results.toggle_file_collapsed(&rel_path);
-            }
-            SearchViewAction::DismissFile { rel_path } => {
-                self.search_view.results.dismiss_file(&rel_path);
-            }
-            SearchViewAction::DismissMatch { rel_path, match_id } => {
-                self.search_view.results.dismiss_match(&rel_path, match_id);
-            }
-            SearchViewAction::OpenMatch {
-                rel_path,
-                line,
-                byte_col,
-                ..
-            } => {
-                if self.open_file(&rel_path, false) {
-                    let col_1 = self
-                        .active_buffer_entry()
-                        .map(|e| {
-                            let line_str = e.buffer.line_cow_without_newline(line);
-                            let safe = byte_col.min(line_str.len());
-                            let prefix = line_str
-                                .get(..safe)
-                                .unwrap_or_else(|| line_str.as_ref());
-                            prefix.chars().count() as u32 + 1
-                        })
-                        .unwrap_or(byte_col as u32 + 1);
-                    self.goto_line_in_active_tab(line + 1, Some(col_1));
-                }
-            }
-        }
-    }
-
-    fn render_panel(&mut self, ui: &mut Ui<'_>) {
-        let bg = to_cpui_color(self.colors.panel_bg);
-        let active_fg = to_cpui_color(self.colors.panel_title_active_fg);
-        let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
-        let border = to_cpui_color(self.colors.panel_border);
-        let accent = to_cpui_color(self.colors.panel_title_active_border);
-
-        let mut term_action = TerminalPanelAction::None;
-        let mut term_canvas_resp: Option<cpui::Response> = None;
-        let mut problem_jump: Option<ProblemJumpTarget> = None;
-        let mut problem_ctx_action: Option<(usize, menus::ProblemContextAction)> = None;
-        let mut debug_console_action = DebugConsoleAction::None;
-        let mut chrome_action = menus::ChromeContextAction::None;
-        let when_ctx = self.when_context();
-
-        ui.container(Style::column().fill().bg(bg)).children(|ui| {
-            ui.container(Style::row().w_fill().h(1).bg(border))
-                .children(|_| {});
-            let (_, panel_hdr_resp) = ui
-                .container(
-                    Style::row()
-                        .w_fill()
-                        .h(34)
-                        .px(12)
-                        .items_center()
-                        .justify_between(),
-                )
-                .children_with_response(|ui| {
-                ui.row().h_fill().gap(18).items_center().children(|ui| {
-                    for (tab, label) in [
-                        (PanelTab::Problems, "PROBLEMS"),
-                        (PanelTab::Output, "OUTPUT"),
-                        (PanelTab::DebugConsole, "DEBUG CONSOLE"),
-                        (PanelTab::Terminal, "TERMINAL"),
-                    ] {
-                        if tab == PanelTab::Problems && !self.problems_visibility {
-                            continue;
-                        }
-                        let active = self.panel_tab == tab;
-                        let (_, resp) = ui
-                            .container(Style::column().h_fill().justify_between().items_center())
-                            .children_with_response(|ui| {
-                                ui.container(Style::row().h(1)).children(|_| {});
-                                ui.text(label)
-                                    .text_size(11)
-                                    .font_semibold()
-                                    .text_color(if active { active_fg } else { inactive_fg });
-                                ui.container(Style::row().w(56).h(2).bg(if active {
-                                    accent
-                                } else {
-                                    transparent()
-                                }))
-                                .children(|_| {});
-                            });
-                        let (tip, cmd) = match tab {
-                            PanelTab::Problems => ("Problems", Some(CommandId::VIEW_PROBLEMS)),
-                            PanelTab::Output => ("Output", None),
-                            PanelTab::DebugConsole => ("Debug Console", None),
-                            PanelTab::Terminal => ("Terminal", Some(CommandId::TOGGLE_TERMINAL)),
-                        };
-                        tooltip::workbench_tooltip(ui, &resp, tip, cmd, Side::Top, &self.keymap, when_ctx);
-                        if resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if resp.clicked() {
-                            self.panel_tab = tab;
-                            self.terminal_focused = tab == PanelTab::Terminal;
-                            if tab == PanelTab::Terminal {
-                                self.ensure_terminal_for_panel();
-                                self.focus_terminal_pending = true;
-                            }
-                        }
-                    }
-                });
-
-                let (_, close_resp) = ui
-                    .container(Style::row().size(22, 22).rounded(4).center())
-                    .hover(|s| s.bg(to_cpui_color(self.colors.list_hover_bg)))
-                    .children_with_response(|ui| {
-                        render_codicon(
-                            ui,
-                            if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            },
-                            self.font_kinds,
-                            "close",
-                            "×",
-                            14.0,
-                            inactive_fg,
-                        );
-                    });
-                tooltip::workbench_tooltip(ui, &close_resp, "Close Panel", Some(CommandId::TOGGLE_PANEL), Side::Top, &self.keymap, when_ctx);
-                if close_resp.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if close_resp.clicked() {
-                    self.panel_visible = false;
-                    self.terminal_focused = false;
-                }
-            });
-            chrome_action = menus::builders::render_chrome_visibility_menu(
-                ui,
-                &panel_hdr_resp,
-                self.side_bar_visible,
-                self.panel_visible,
-                self.status_bar_visible,
-                self.panel_tab,
-            );
-
-            match self.panel_tab {
-                PanelTab::Terminal => {
-                    let icons = if self.is_dark_theme {
-                        &self.icon_theme_dark
-                    } else {
-                        &self.icon_theme_light
-                    };
-                    term_action = terminal_panel::render_terminal_header(
-                        ui,
-                        &self.terminals,
-                        self.active_terminal_idx,
-                        &self.active_theme,
-                        icons,
-                        self.font_kinds,
-                        &self.keymap,
-                        when_ctx,
-                    );
-                    if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
-                        let sel_norm = self
-                            .terminal_selection
-                            .filter(|s| s.is_non_empty())
-                            .map(TerminalSelection::normalized);
-                        let last_rect = self
-                            .terminal_paint_snapshot
-                            .map_or(Rect::default(), |s| s.last_rect);
-                        let term_blink = self.cursor_blink.terminal_cursor_visible();
-                        let rev = hash_terminal_revision(
-                            sess,
-                            self.terminal_focused,
-                            term_blink,
-                            sel_norm,
-                            &self.active_theme_id,
-                            self.settings_revision,
-                            last_rect.w,
-                            last_rect.h,
-                        );
-                        let resp = ui
-                            .custom_area(TERMINAL_CANVAS_TAG, Sizing::FILL, Sizing::FILL)
-                            .opaque()
-                            .revision(rev)
-                            .ime()
-                            .track_pointer()
-                            .response();
-                        term_canvas_resp = Some(resp);
-                    } else {
-                        ui.container(Style::column().fill().center()).children(|ui| {
-                            ui.text("No active terminal. Click + to open a shell.")
-                                .text_sm()
-                                .text_color(inactive_fg);
-                        });
-                    }
-                }
-                PanelTab::Problems => {
-                    let icons = if self.is_dark_theme {
-                        &self.icon_theme_dark
-                    } else {
-                        &self.icon_theme_light
-                    };
-                    let (pj, pca) = problems_panel::render_problems_panel(
-                        ui,
-                        &self.diagnostics,
-                        &self.active_theme,
-                        icons,
-                        self.font_kinds,
-                        &self.keymap,
-                        when_ctx,
-                    );
-                    problem_jump = pj;
-                    problem_ctx_action = pca;
-                }
-                PanelTab::Output => {
-                    refactor::render_output_panel(
-                        ui,
-                        &mut self.tasks_ui,
-                        &self.active_theme.label,
-                        self.active_theme.syntax_table.len(),
-                        &self.active_theme,
-                    );
-                }
-                PanelTab::DebugConsole => {
-                    let icons = if self.is_dark_theme {
-                        &self.icon_theme_dark
-                    } else {
-                        &self.icon_theme_light
-                    };
-                    debug_console_action = debug::console::render_debug_console(
-                        ui,
-                        &self.debug.console_output,
-                        &mut self.debug.console_input,
-                        &mut self.debug.console_input_focused,
-                        &mut self.debug.focus_console_pending,
-                        &self.active_theme,
-                        icons,
-                        self.font_kinds,
-                    );
-                }
-            }
-        });
-
-        match debug_console_action {
-            DebugConsoleAction::None => {}
-            DebugConsoleAction::Evaluate(expr) => self.debug_evaluate_console(expr),
-            DebugConsoleAction::Clear => self.debug.console_output.clear(),
-        }
-
-        if let Some(target) = problem_jump {
-            self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
-        }
-        if let Some((idx, act)) = problem_ctx_action
-            && let Some(row) = self.diagnostics.rows().get(idx).cloned()
-        {
-            match act {
-                menus::ProblemContextAction::None => {}
-                menus::ProblemContextAction::Copy => {
-                    let text = format!("{} [{}:{}]: {}", row.display_path, row.line_1, row.col_1, row.message);
-                    ui.copy_text(&text);
-                    self.clipboard_mirror = Some(text);
-                }
-                menus::ProblemContextAction::CopyMessage => {
-                    ui.copy_text(&row.message);
-                    self.clipboard_mirror = Some(row.message);
-                }
-                menus::ProblemContextAction::QuickFix => {
-                    self.jump_to_location(&row.open_path, row.line_0, row.col_utf16, true);
-                    self.execute_command(CommandId::QUICK_FIX);
-                }
-            }
-        }
-        self.apply_chrome_context_action(chrome_action);
-
-        match term_action {
-            TerminalPanelAction::None => {}
-            TerminalPanelAction::SelectSession(idx) => {
-                if idx < self.terminals.len() {
-                    self.active_terminal_idx = idx;
-                    self.terminal_selection = None;
-                    self.terminal_focused = true;
-                    self.focus_terminal_pending = true;
-                }
-            }
-            TerminalPanelAction::NewTerminal => self.new_terminal(),
-            TerminalPanelAction::ClearTerminal => self.clear_active_terminal(),
-            TerminalPanelAction::KillActive => self.kill_active_terminal(),
-        }
-
-        if let Some(resp) = term_canvas_resp {
-            self.handle_terminal_input(ui, &resp);
-            let has_term_sel = self.terminal_selection.is_some_and(|s| s.is_non_empty());
-            let term_ctx_act = menus::builders::render_terminal_context_menu(
-                ui,
-                &resp,
-                has_term_sel,
-                &self.keymap,
-                when_ctx,
-            );
-            self.apply_terminal_context_action(ui, term_ctx_act);
-            if !self.terminals.is_empty() {
-                let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
-                let sel_norm = self
-                    .terminal_selection
-                    .filter(|s| s.is_non_empty())
-                    .map(TerminalSelection::normalized);
-                self.terminal_paint_snapshot = Some(TerminalPaintSnapshot {
-                    session_index: idx,
-                    palette: TerminalPalette::from_workbench_colors(&self.colors),
-                    focused: self.terminal_focused && resp.focused(),
-                    blink_visible: self.cursor_blink.terminal_cursor_visible(),
-                    font_size: self.terminal_settings.font_size,
-                    line_height: self.terminal_settings.line_height,
-                    cursor_style: self.terminal_settings.cursor_style,
-                    selection: sel_norm,
-                    selection_bg: to_cpui_color(self.colors.editor_selection_bg),
-                    last_rect: resp.rect(),
-                });
-            } else {
-                self.terminal_paint_snapshot = None;
-            }
-        } else {
-            self.terminal_paint_snapshot = None;
-        }
-    }
-
     fn render_editor_and_panel_zones(
         &mut self,
         ui: &mut Ui<'_>,
@@ -6129,7 +5655,6 @@ impl WorkbenchApp {
         let active_find_match = self.find_widget.active_match;
 
         self.sync_settings_editor_for_render();
-        let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         self.preview.refresh_source_ratios(
             &self.editor_groups.root,
             &self.path_to_buffer,
@@ -6138,89 +5663,145 @@ impl WorkbenchApp {
         );
         let mut settings_editor = std::mem::take(&mut self.settings_editor);
         let mut preview = std::mem::take(&mut self.preview);
+        let when_ctx = self.when_context();
+        let metrics = self.shell_metrics;
+        let is_modern = metrics.is_modern();
+        let editor_bg = to_cpui_color(self.colors.editor_bg);
+        let panel_bg = to_cpui_color(self.colors.panel_bg);
+        let card_border = to_cpui_color(self.colors.card_border);
 
-        let ctx = group_view::GroupRenderCtx {
-            active_group_id,
-            leaf_count,
-            theme: &self.active_theme,
-            icons: if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            },
-            icon_bitmaps: &self.icon_bitmaps,
-            font_kinds: self.font_kinds,
-            buffers: &self.buffers,
-            path_to_buffer: &self.path_to_buffer,
-            tab_views: &self.tab_views,
-            diff_tabs: &self.diff_tabs,
-            empty_folds: &self.empty_folds,
-            diagnostics_revision: self.diagnostics.revision(),
-            inlay_hints_revision: self.inlay_hints.revision(),
-            debug_gutter_revision: self.debug.gutter_revision,
-            settings_revision: self.settings_revision,
-            workspace_root,
-            find_matches: find_matches.as_ref(),
-            active_find_match,
-            focus_editor_pending: self.focus_editor_pending,
-            editor_focused: self.editor_focused,
-            focus_diff_pending: self.focus_diff_pending,
-            diff_focused: self.diff_focused,
-            blink_visible: self.cursor_blink.editor_cursor_visible(),
-            group_more_menu_open: self.group_more_menu_open,
-            win_size: ui.window_size(),
-            keymap: &self.keymap,
-            when_ctx: self.when_context(),
-            extensions: Some(&self.extensions),
-        };
+        macro_rules! render_groups_now {
+            ($ui:expr) => {{
+                let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+                let ctx = group_view::GroupRenderCtx {
+                    active_group_id,
+                    leaf_count,
+                    theme: &self.active_theme,
+                    icons: if self.is_dark_theme {
+                        &self.icon_theme_dark
+                    } else {
+                        &self.icon_theme_light
+                    },
+                    icon_bitmaps: &self.icon_bitmaps,
+                    font_kinds: self.font_kinds,
+                    buffers: &self.buffers,
+                    path_to_buffer: &self.path_to_buffer,
+                    tab_views: &self.tab_views,
+                    diff_tabs: &self.diff_tabs,
+                    empty_folds: &self.empty_folds,
+                    diagnostics_revision: self.diagnostics.revision(),
+                    inlay_hints_revision: self.inlay_hints.revision(),
+                    debug_gutter_revision: self.debug.gutter_revision,
+                    settings_revision: self.settings_revision,
+                    workspace_root,
+                    find_matches: find_matches.as_ref(),
+                    active_find_match,
+                    focus_editor_pending: self.focus_editor_pending,
+                    editor_focused: self.editor_focused,
+                    focus_diff_pending: self.focus_diff_pending,
+                    diff_focused: self.diff_focused,
+                    blink_visible: self.cursor_blink.editor_cursor_visible(),
+                    group_more_menu_open: self.group_more_menu_open,
+                    win_size: $ui.window_size(),
+                    keymap: &self.keymap,
+                    when_ctx,
+                    extensions: Some(&self.extensions),
+                    shell_metrics: self.shell_metrics,
+                    hovered_tab: self.hovered_tab,
+                };
+                group_view::render_group_node(
+                    $ui,
+                    &mut self.editor_groups.root,
+                    &ctx,
+                    &mut preview,
+                    &mut settings_editor,
+                    editor_w,
+                    group_area_h,
+                    &mut events,
+                    &mut canvas_responses,
+                    &mut diff_canvas_responses,
+                    &mut diff_header_actions,
+                    &mut conflict_banner_actions,
+                    &mut group_close_rects,
+                    &mut group_more_rects,
+                );
+            }};
+        }
 
         if self.panel_visible && !self.zen_mode {
-            let mut height = self.panel_height;
-            ui.resizable(&mut height)
-                .vertical()
-                .size_second()
-                .min(100)
-                .max(480)
-                .first(|ui| {
-                    group_view::render_group_node(
+            if is_modern {
+                let gap = metrics.spacing;
+                let panel_h = self.panel_height.clamp(100.0, 480.0);
+                let mut next_panel_h = self.panel_height;
+                let mut next_drag = self.sash_drag;
+                let sash_style = SashStyle {
+                    spacing: gap,
+                    grip_color: to_cpui_color(self.colors.sash_grip_fg),
+                    accent_color: to_cpui_color(self.colors.focus_border),
+                    border_color: to_cpui_color(self.colors.panel_border),
+                };
+                ui.container(Style::stack().fill()).children(|ui| {
+                    ui.container(Style::column().fill()).children(|ui| {
+                        ui.container(metrics.apply_card_style(
+                            Style::column().w_fill().h(group_area_h),
+                            editor_bg,
+                            card_border,
+                        ))
+                        .children(|ui| {
+                            render_groups_now!(ui);
+                        });
+                        if gap > 0.0 {
+                            ui.container(Style::row().w_fill().h(gap)).children(|_| {});
+                        }
+                        ui.container(metrics.apply_card_style(
+                            Style::column().w_fill().h(panel_h),
+                            panel_bg,
+                            card_border,
+                        ))
+                        .children(|ui| {
+                            self.render_panel(ui);
+                        });
+                    });
+                    sash::render_sash_overlay(
                         ui,
-                        &mut self.editor_groups.root,
-                        &ctx,
-                        &mut preview,
-                        &mut settings_editor,
-                        editor_w,
+                        SashId::Panel,
+                        SashAxis::Horizontal,
                         group_area_h,
-                        &mut events,
-                        &mut canvas_responses,
-                        &mut diff_canvas_responses,
-                        &mut diff_header_actions,
-                        &mut conflict_banner_actions,
-                        &mut group_close_rects,
-                        &mut group_more_rects,
+                        &mut next_panel_h,
+                        DEFAULT_PANEL_HEIGHT,
+                        100.0,
+                        480.0,
+                        true,
+                        &mut next_drag,
+                        sash_style,
                     );
-                })
-                .second(|ui| {
-                    self.render_panel(ui);
                 });
-            self.panel_height = height;
+                self.panel_height = next_panel_h;
+                self.sash_drag = next_drag;
+            } else {
+                let mut height = self.panel_height;
+                ui.resizable(&mut height)
+                    .vertical()
+                    .size_second()
+                    .min(100)
+                    .max(480)
+                    .first(|ui| {
+                        render_groups_now!(ui);
+                    })
+                    .second(|ui| {
+                        self.render_panel(ui);
+                    });
+                self.panel_height = height;
+            }
+        } else if metrics.is_floating_cards() && !self.zen_mode {
+            ui.container(metrics.apply_card_style(Style::column().fill(), editor_bg, card_border))
+                .children(|ui| {
+                    render_groups_now!(ui);
+                });
         } else {
-            group_view::render_group_node(
-                ui,
-                &mut self.editor_groups.root,
-                &ctx,
-                &mut preview,
-                &mut settings_editor,
-                editor_w,
-                group_area_h,
-                &mut events,
-                &mut canvas_responses,
-                &mut diff_canvas_responses,
-                &mut diff_header_actions,
-                &mut conflict_banner_actions,
-                &mut group_close_rects,
-                &mut group_more_rects,
-            );
+            render_groups_now!(ui);
         }
+        self.hovered_tab = events.hovered_tab;
         self.preview = preview;
         self.settings_editor = settings_editor;
         if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
@@ -6640,25 +6221,63 @@ impl App for WorkbenchApp {
             self.poll_shortcuts_while_quick_input_open(ui);
         }
 
-        let editor_bg = to_cpui_color(self.colors.editor_bg);
+        let metrics = self.shell_metrics;
+        let is_modern = metrics.is_modern();
+        let root_bg = if metrics.is_floating_cards() {
+            to_cpui_color(self.colors.shell_bg)
+        } else {
+            to_cpui_color(self.colors.editor_bg)
+        };
         let top_h = if self.zen_mode { 0.0 } else { 32.0 };
-        let bot_h = if self.zen_mode { 0.0 } else { 22.0 };
+        let bot_h = if self.zen_mode || !self.status_bar_visible {
+            0.0
+        } else {
+            22.0
+        };
         let mid_h = (win_h - top_h - bot_h).max(160.0);
-        let activity_w = if self.zen_mode { 0.0 } else { 48.0 };
+        let activity_w = if self.zen_mode {
+            0.0
+        } else {
+            metrics.activity_bar_width()
+        };
+        let gap = if is_modern && !self.zen_mode {
+            metrics.spacing
+        } else {
+            0.0
+        };
+        let outer_pad = if metrics.is_floating_cards() && !self.zen_mode {
+            gap
+        } else {
+            0.0
+        };
         let sidebar_w = if self.side_bar_visible && !self.zen_mode {
             self.side_bar_width.clamp(170.0, 520.0)
         } else {
             0.0
         };
-        let editor_w = (win_w - activity_w - sidebar_w).max(200.0);
+        let editor_w = (win_w
+            - activity_w
+            - outer_pad * 2.0
+            - if self.side_bar_visible && !self.zen_mode {
+                sidebar_w + gap
+            } else {
+                0.0
+            })
+        .max(200.0);
         let panel_h = if self.panel_visible && !self.zen_mode {
             self.panel_height.clamp(100.0, 480.0)
         } else {
             0.0
         };
-        let group_area_h = (mid_h - panel_h).max(120.0);
+        let group_area_h = (mid_h
+            - if self.panel_visible && !self.zen_mode {
+                panel_h + gap
+            } else {
+                0.0
+            })
+        .max(120.0);
 
-        ui.container(Style::column().fill().bg(editor_bg))
+        ui.container(Style::column().fill().bg(root_bg))
             .children(|ui| {
                 // Zone 1: Title Bar (32px, hidden in Zen Mode)
                 if !self.zen_mode {
@@ -6666,25 +6285,66 @@ impl App for WorkbenchApp {
                 }
 
                 // Middle row: Zone 2 + Zone 3 + Zone 4/5
-                ui.container(Style::row().fill()).children(|ui| {
-                    // Zone 2: Activity Bar (48px fixed, hidden in Zen Mode)
+                ui.container(Style::row().fill().pr(outer_pad)).children(|ui| {
+                    // Zone 2: Activity Bar (48px or compact 36px, hidden in Zen Mode)
                     if !self.zen_mode {
                         self.render_activity_bar(ui);
                     }
 
                     // Zone 3: Primary Side Bar + Zone 4/5 Editor/Panel column
                     if self.side_bar_visible && !self.zen_mode {
-                        let mut width = self.side_bar_width;
-                        ui.resizable(&mut width)
-                            .min(170)
-                            .max(520)
-                            .first(|ui| {
-                                self.render_side_bar(ui);
-                            })
-                            .second(|ui| {
-                                self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
+                        if is_modern {
+                            let side_bar_bg = to_cpui_color(self.colors.side_bar_bg);
+                            let card_border = to_cpui_color(self.colors.card_border);
+                            let sash_style = SashStyle {
+                                spacing: gap,
+                                grip_color: to_cpui_color(self.colors.sash_grip_fg),
+                                accent_color: to_cpui_color(self.colors.focus_border),
+                                border_color: to_cpui_color(self.colors.side_bar_border),
+                            };
+                            ui.container(Style::stack().fill()).children(|ui| {
+                                ui.container(Style::row().fill()).children(|ui| {
+                                    ui.container(metrics.apply_card_style(
+                                        Style::column().w(sidebar_w).h_fill(),
+                                        side_bar_bg,
+                                        card_border,
+                                    ))
+                                    .children(|ui| {
+                                        self.render_side_bar(ui);
+                                    });
+                                    if gap > 0.0 {
+                                        ui.container(Style::column().w(gap).h_fill())
+                                            .children(|_| {});
+                                    }
+                                    self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
+                                });
+                                sash::render_sash_overlay(
+                                    ui,
+                                    SashId::SideBar,
+                                    SashAxis::Vertical,
+                                    sidebar_w,
+                                    &mut self.side_bar_width,
+                                    DEFAULT_SIDE_BAR_WIDTH,
+                                    170.0,
+                                    520.0,
+                                    false,
+                                    &mut self.sash_drag,
+                                    sash_style,
+                                );
                             });
-                        self.side_bar_width = width;
+                        } else {
+                            let mut width = self.side_bar_width;
+                            ui.resizable(&mut width)
+                                .min(170)
+                                .max(520)
+                                .first(|ui| {
+                                    self.render_side_bar(ui);
+                                })
+                                .second(|ui| {
+                                    self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
+                                });
+                            self.side_bar_width = width;
+                        }
                     } else {
                         self.render_editor_and_panel_zones(ui, editor_w, group_area_h);
                     }

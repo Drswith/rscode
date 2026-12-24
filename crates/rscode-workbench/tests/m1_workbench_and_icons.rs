@@ -163,6 +163,14 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     assert!(!harness.app.zen_mode);
 
     // 10. Cmd/Ctrl+K Cmd/Ctrl+T live-previews alternate theme, Escape reverts, Enter commits & persists.
+    // Explicitly opt into Classic Dark Modern to verify legacy M1 Theme Picker flow.
+    harness
+        .app
+        .apply_settings_jsonc(
+            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+            None,
+        )
+        .unwrap();
     assert_eq!(harness.app.committed_theme_id, "dark-modern");
     harness.shortcut(Shortcut::command('k'));
     harness.shortcut(Shortcut::command('t'));
@@ -205,6 +213,12 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     let (setup_dark, kinds_dark) = make_setup();
     let mut dark_app = WorkbenchApp::new(Vec::new());
     dark_app.set_font_kinds(kinds_dark);
+    dark_app
+        .apply_settings_jsonc(
+            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+            None,
+        )
+        .unwrap();
     dark_app.panel_visible = true;
     let mut dark_harness = Harness::with(setup_dark, dark_app);
     assert!(!dark_harness.frame().repaint);
@@ -234,7 +248,12 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     let (setup_light, kinds_light) = make_setup();
     let mut light_app = WorkbenchApp::new(Vec::new());
     light_app.set_font_kinds(kinds_light);
-    light_app.commit_theme("light-modern");
+    light_app
+        .apply_settings_jsonc(
+            Some(r#"{ "workbench.colorTheme": "Light Modern", "workbench.experimental.modernUI": false }"#),
+            None,
+        )
+        .unwrap();
     light_app.panel_visible = true;
     light_app.execute_command(CommandId::SPLIT_EDITOR);
     light_app.execute_command(CommandId::SHOW_COMMANDS);

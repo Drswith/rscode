@@ -1,0 +1,294 @@
+//! 3-state Modern UI shell geometry (`Modern default`, `Modern compact`, `Classic`).
+//!
+//! Resolved strictly when settings change so settled frames perform zero heap allocations.
+
+use cpui::{Color, Style};
+use rscode_workspace::ResolvedSettings;
+use serde_json::{Map, Value};
+
+/// High-level workbench chrome mode (`ADR-0004` Decision C).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShellMode {
+    /// `workbench.experimental.modernUI = false`: legacy `1px` hard borders, flush panes, uppercase headers.
+    Classic,
+    /// `workbench.experimental.modernUI = true`, `window.density.layout = "compact"`: zero gap/radius, 2026 tokens.
+    ModernCompact,
+    /// `workbench.experimental.modernUI = true`, `window.density.layout = "default"`: floating rounded cards.
+    #[default]
+    ModernDefault,
+}
+
+/// Editor tab bar rendering style inside Modern UI modes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EditorTabStyle {
+    /// Active tab merges seamlessly into `editor.background`; inactive tabs sit in connected trough.
+    #[default]
+    Connected,
+    /// Active tab rendered as a rounded capsule pill.
+    Pill,
+}
+
+/// Default rounded corner radius (logical px) for floating Modern UI cards.
+pub const DEFAULT_CARD_RADIUS: f32 = 6.0;
+/// Default spacing gap (logical px) between floating Modern UI cards.
+pub const DEFAULT_CARD_SPACING: f32 = 4.0;
+/// Standard Activity Bar width in logical pixels.
+pub const ACTIVITY_BAR_WIDTH: f32 = 48.0;
+/// Compact Activity Bar width in logical pixels (`workbench.activityBar.compact = true`).
+pub const COMPACT_ACTIVITY_BAR_WIDTH: f32 = 36.0;
+
+/// Copyable shell geometry and chrome configuration snapshot consumed on every frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShellMetrics {
+    /// Active chrome mode (`ModernDefault`, `ModernCompact`, or `Classic`).
+    pub mode: ShellMode,
+    /// Floating card corner radius (`0.0..=8.0`).
+    pub corner_radius: f32,
+    /// Gap between floating cards (`0.0..=16.0`).
+    pub spacing: f32,
+    /// Active tab style (`connected` or `pill`).
+    pub tab_style: EditorTabStyle,
+    /// Whether inactive tabs reserve trailing space for close `×`.
+    pub tab_action_reserve_space: bool,
+    /// Whether sidebar/panel view headers render in uppercase.
+    pub uppercase_view_headers: bool,
+    /// Whether the Activity Bar uses compact width and icon sizing.
+    pub activity_bar_compact: bool,
+}
+
+impl Default for ShellMetrics {
+    fn default() -> Self {
+        Self::modern_default()
+    }
+}
+
+impl ShellMetrics {
+    /// Default VS Code 1.151.1 `Modern default` card shell metrics.
+    #[must_use]
+    pub const fn modern_default() -> Self {
+        Self {
+            mode: ShellMode::ModernDefault,
+            corner_radius: DEFAULT_CARD_RADIUS,
+            spacing: DEFAULT_CARD_SPACING,
+            tab_style: EditorTabStyle::Connected,
+            tab_action_reserve_space: false,
+            uppercase_view_headers: false,
+            activity_bar_compact: false,
+        }
+    }
+
+    /// Seamless flush `Modern compact` shell preserving 2026 palette, modern tabs, and sentence-case headers.
+    #[must_use]
+    pub const fn modern_compact() -> Self {
+        Self {
+            mode: ShellMode::ModernCompact,
+            corner_radius: 0.0,
+            spacing: 0.0,
+            tab_style: EditorTabStyle::Connected,
+            tab_action_reserve_space: false,
+            uppercase_view_headers: false,
+            activity_bar_compact: false,
+        }
+    }
+
+    /// Legacy 2023 `Classic` shell (`1px` hard borders, flush edges, uppercase headers, always-reserved tab close slot).
+    #[must_use]
+    pub const fn classic() -> Self {
+        Self {
+            mode: ShellMode::Classic,
+            corner_radius: 0.0,
+            spacing: 0.0,
+            tab_style: EditorTabStyle::Connected,
+            tab_action_reserve_space: true,
+            uppercase_view_headers: true,
+            activity_bar_compact: false,
+        }
+    }
+
+    /// Resolves [`ShellMetrics`] from an immutable [`ResolvedSettings`] snapshot.
+    #[must_use]
+    pub fn from_resolved(resolved: &ResolvedSettings) -> Self {
+        if !resolved.workbench_modern_ui() {
+            return Self::classic();
+        }
+        let density = resolved.window_density_layout();
+        let is_compact = density.trim().eq_ignore_ascii_case("compact");
+        let sizes = resolved.workbench_size_customizations();
+        let (mode, corner_radius, spacing) = if is_compact {
+            (ShellMode::ModernCompact, 0.0, 0.0)
+        } else {
+            let radius = read_size_customization(&sizes, "panels", "cornerRadius")
+                .unwrap_or(DEFAULT_CARD_RADIUS)
+                .clamp(0.0, 8.0);
+            let gap = read_size_customization(&sizes, "panels", "spacing")
+                .unwrap_or(DEFAULT_CARD_SPACING)
+                .clamp(0.0, 16.0);
+            (ShellMode::ModernDefault, radius, gap)
+        };
+        let tab_style = if resolved
+            .workbench_modern_ui_tab_style()
+            .trim()
+            .eq_ignore_ascii_case("pill")
+        {
+            EditorTabStyle::Pill
+        } else {
+            EditorTabStyle::Connected
+        };
+        Self {
+            mode,
+            corner_radius,
+            spacing,
+            tab_style,
+            tab_action_reserve_space: resolved.workbench_tab_action_reserve_space(),
+            uppercase_view_headers: resolved.workbench_modern_ui_uppercase_view_headers(),
+            activity_bar_compact: resolved.workbench_activity_bar_compact(),
+        }
+    }
+
+    /// Returns `true` when either `Modern default` or `Modern compact` is active.
+    #[must_use]
+    pub const fn is_modern(&self) -> bool {
+        !matches!(self.mode, ShellMode::Classic)
+    }
+
+    /// Returns `true` when floating rounded cards and inter-card gaps are active.
+    #[must_use]
+    pub const fn is_floating_cards(&self) -> bool {
+        matches!(self.mode, ShellMode::ModernDefault)
+    }
+
+    /// Returns `true` when legacy `1px` hard chrome borders should be drawn.
+    #[must_use]
+    pub const fn has_hard_chrome_borders(&self) -> bool {
+        matches!(self.mode, ShellMode::Classic)
+    }
+
+    /// Returns the effective Activity Bar width in logical pixels.
+    #[must_use]
+    pub const fn activity_bar_width(&self) -> f32 {
+        if self.is_modern() && self.activity_bar_compact {
+            COMPACT_ACTIVITY_BAR_WIDTH
+        } else {
+            ACTIVITY_BAR_WIDTH
+        }
+    }
+
+    /// Selects between uppercase (`Classic` or explicit opt-in) and sentence-case view headers.
+    #[must_use]
+    pub const fn header_label<'a>(
+        &self,
+        upper: &'a str,
+        sentence: &'a str,
+    ) -> &'a str {
+        if self.uppercase_view_headers {
+            upper
+        } else {
+            sentence
+        }
+    }
+
+    /// Applies floating card styling (`rounded(radius).border(1, border)`) in `Modern default`,
+    /// or plain background fill in `Modern compact` / `Classic`.
+    #[must_use]
+    pub fn apply_card_style(&self, base: Style, bg: Color, border: Color) -> Style {
+        let styled = base.bg(bg).overflow_hidden();
+        if self.is_floating_cards() {
+            if self.corner_radius > 0.0 {
+                styled.rounded(self.corner_radius).border(1, border)
+            } else {
+                styled.border(1, border)
+            }
+        } else {
+            styled
+        }
+    }
+}
+
+/// Reads a numeric override from `workbench.sizeCustomizations`, accepting both nested
+/// (`{ "panels": { "spacing": 8 } }`) and dotted (`{ "panels.spacing": 8 }`) forms.
+fn read_size_customization(map: &Map<String, Value>, section: &str, field: &str) -> Option<f32> {
+    let dotted = format!("{section}.{field}");
+    if let Some(v) = map.get(&dotted).and_then(Value::as_f64) {
+        return Some(v as f32);
+    }
+    map.get(section)
+        .and_then(Value::as_object)
+        .and_then(|sub| sub.get(field))
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_all_three_shell_modes_and_clamps_size_customizations() {
+        let default_res = ResolvedSettings::from_jsonc_layers(None, None).unwrap();
+        let m_def = ShellMetrics::from_resolved(&default_res);
+        assert_eq!(m_def.mode, ShellMode::ModernDefault);
+        assert_eq!(m_def.corner_radius, 6.0);
+        assert_eq!(m_def.spacing, 4.0);
+        assert_eq!(m_def.tab_style, EditorTabStyle::Connected);
+        assert!(!m_def.uppercase_view_headers);
+        assert!(!m_def.tab_action_reserve_space);
+        assert!(!m_def.activity_bar_compact);
+        assert_eq!(m_def.activity_bar_width(), 48.0);
+        assert_eq!(m_def.header_label("EXPLORER", "Explorer"), "Explorer");
+
+        let custom = ResolvedSettings::from_jsonc_layers(
+            Some(
+                r#"{
+                    "workbench.sizeCustomizations": {
+                        "panels": { "cornerRadius": 12, "spacing": 24 }
+                    },
+                    "workbench.experimental.modernUIEditorTabStyle": "pill",
+                    "workbench.editor.tabActionReserveSpace": true,
+                    "workbench.experimental.modernUIUppercaseViewHeaders": true,
+                    "workbench.activityBar.compact": true
+                }"#,
+            ),
+            None,
+        )
+        .unwrap();
+        let m_cust = ShellMetrics::from_resolved(&custom);
+        assert_eq!(m_cust.corner_radius, 8.0);
+        assert_eq!(m_cust.spacing, 16.0);
+        assert_eq!(m_cust.tab_style, EditorTabStyle::Pill);
+        assert!(m_cust.tab_action_reserve_space);
+        assert!(m_cust.uppercase_view_headers);
+        assert!(m_cust.activity_bar_compact);
+        assert_eq!(m_cust.activity_bar_width(), 36.0);
+        assert_eq!(m_cust.header_label("EXPLORER", "Explorer"), "EXPLORER");
+
+        let compact = ResolvedSettings::from_jsonc_layers(
+            Some(
+                r#"{
+                    "window.density.layout": "compact",
+                    "workbench.sizeCustomizations": { "panels.cornerRadius": 6, "panels.spacing": 8 }
+                }"#,
+            ),
+            None,
+        )
+        .unwrap();
+        let m_cmp = ShellMetrics::from_resolved(&compact);
+        assert_eq!(m_cmp.mode, ShellMode::ModernCompact);
+        assert_eq!(m_cmp.corner_radius, 0.0);
+        assert_eq!(m_cmp.spacing, 0.0);
+        assert!(m_cmp.is_modern());
+        assert!(!m_cmp.is_floating_cards());
+
+        let classic = ResolvedSettings::from_jsonc_layers(
+            Some(r#"{ "workbench.experimental.modernUI": false }"#),
+            None,
+        )
+        .unwrap();
+        let m_cls = ShellMetrics::from_resolved(&classic);
+        assert_eq!(m_cls.mode, ShellMode::Classic);
+        assert_eq!(m_cls.corner_radius, 0.0);
+        assert_eq!(m_cls.spacing, 0.0);
+        assert!(m_cls.has_hard_chrome_borders());
+        assert!(m_cls.uppercase_view_headers);
+        assert_eq!(m_cls.header_label("PROBLEMS", "Problems"), "PROBLEMS");
+    }
+}

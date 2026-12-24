@@ -140,7 +140,7 @@ fn default_window_size() -> (u32, u32) {
 }
 
 fn default_color_theme() -> String {
-    "dark-modern".to_owned()
+    "Dark 2026".to_owned()
 }
 
 fn default_side_bar_visible() -> bool {

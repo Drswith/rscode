@@ -21,6 +21,7 @@ use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
 use crate::preview::PreviewState;
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, render as settings_render};
+use crate::shell_metrics::{EditorTabStyle, ShellMetrics};
 use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
 use crate::{
     BufferEntry, ConflictBannerAction, DIFF_CANVAS_TAG_BASE, TabViewState, WorkbenchFontKinds,
@@ -40,6 +41,7 @@ pub(crate) struct GroupEvents {
     pub(crate) more_menu_command: Option<(u64, CommandId)>,
     pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
     pub(crate) settings_editor_action: SettingsEditorAction,
+    pub(crate) hovered_tab: Option<u64>,
 }
 
 impl GroupEvents {
@@ -55,6 +57,7 @@ impl GroupEvents {
             more_menu_command: None,
             tab_context_action: None,
             settings_editor_action: SettingsEditorAction::None,
+            hovered_tab: None,
         }
     }
 }
@@ -89,6 +92,8 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) keymap: &'a KeychordMachine,
     pub(crate) when_ctx: WhenContext,
     pub(crate) extensions: Option<&'a ExtensionsState>,
+    pub(crate) shell_metrics: ShellMetrics,
+    pub(crate) hovered_tab: Option<u64>,
 }
 
 /// Recursively renders the binary split tree of editor groups using pure-CPU `cpui` widgets.
@@ -178,15 +183,33 @@ fn render_leaf_group(
 ) {
     let colors = &ctx.theme.colors;
     let is_group_active = group.id == ctx.active_group_id;
-    let tab_bar_bg = to_cpui_color(colors.tab_bar_bg);
-    let tab_active_bg = to_cpui_color(colors.tab_active_bg);
+    let metrics = ctx.shell_metrics;
+    let is_modern = metrics.is_modern();
+    let is_pill = is_modern && metrics.tab_style == EditorTabStyle::Pill;
+    let tab_bar_bg = to_cpui_color(if is_modern {
+        colors.connected_tabs_bg
+    } else {
+        colors.tab_bar_bg
+    });
+    let tab_active_bg = to_cpui_color(if is_modern {
+        colors.editor_bg
+    } else {
+        colors.tab_active_bg
+    });
     let tab_active_fg = to_cpui_color(colors.tab_active_fg);
-    let tab_inactive_bg = to_cpui_color(colors.tab_inactive_bg);
+    let tab_inactive_bg = to_cpui_color(if is_modern {
+        colors.connected_tabs_bg
+    } else {
+        colors.tab_inactive_bg
+    });
     let tab_inactive_fg = to_cpui_color(colors.tab_inactive_fg);
     let border_top = to_cpui_color(colors.tab_active_border_top);
     let border = to_cpui_color(colors.tab_border);
+    let tab_divider = to_cpui_color(colors.tab_divider);
+    let card_border = to_cpui_color(colors.card_border);
     let editor_bg = to_cpui_color(colors.editor_bg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
+    let active_idx = group.active_tab;
 
     ui.key(group.id, |ui| {
         let (_, group_resp) = ui
@@ -195,31 +218,68 @@ fn render_leaf_group(
                 // 35px Tab Bar
                 ui.container(Style::column().w_fill().h(35).bg(tab_bar_bg).overflow_hidden())
                     .children(|ui| {
-                        ui.container(
-                            Style::row().w_fill().h(34).items_center().justify_between().overflow_hidden(),
-                        )
-                        .children(|ui| {
-                            ui.container(Style::row().w_fill().h(34).items_center().overflow_hidden())
-                                .children(|ui| {
-                                    for (idx, tab) in group.tabs.iter().enumerate() {
-                                        let is_active = idx == group.active_tab;
-                                        let (_, tab_resp) = ui.key(tab.id, |ui| {
-                                            ui.container(Style::column().h(34).bg(if is_active {
-                                                tab_active_bg
-                                            } else {
-                                                tab_inactive_bg
-                                            }))
-                                            .children_with_response(|ui| {
-                                                ui.container(Style::row().w_fill().h(2).bg(
-                                                    if is_active && is_group_active {
+                    let row_h = if is_modern { 35 } else { 34 };
+                    ui.container(
+                        Style::row()
+                            .w_fill()
+                            .h(row_h)
+                            .items_center()
+                            .justify_between()
+                            .overflow_hidden(),
+                    )
+                    .children(|ui| {
+                        let strip_style = if is_modern {
+                            Style::row()
+                                .w_fill()
+                                .h(row_h)
+                                .pl(if is_pill { 6 } else { 0 })
+                                .items_center()
+                                .overflow_hidden()
+                        } else {
+                            Style::row().w_fill().h(34).items_center().overflow_hidden()
+                        };
+                        ui.container(strip_style).children(|ui| {
+                            for (idx, tab) in group.tabs.iter().enumerate() {
+                                let is_active = idx == active_idx;
+                                let is_hovered = ctx.hovered_tab == Some(tab.id);
+                                let show_close_glyph =
+                                    tab.is_dirty || is_active || is_hovered;
+                                let reserve_close_slot =
+                                    !is_modern || metrics.tab_action_reserve_space || show_close_glyph;
+                                let next_is_active = idx + 1 == active_idx;
+                                let (_, tab_resp) = ui.key(tab.id, |ui| {
+                                    if is_modern && is_pill {
+                                        let pill_style = if is_active {
+                                            Style::row()
+                                                .h(26)
+                                                .px(10)
+                                                .gap(6)
+                                                .items_center()
+                                                .bg(tab_active_bg)
+                                                .rounded(13)
+                                                .border(
+                                                    1,
+                                                    if is_group_active {
                                                         border_top
                                                     } else {
-                                                        transparent()
+                                                        card_border
                                                     },
-                                                ))
-                                                .children(|_| {});
-
-                                                ui.container(Style::row().h(32).px(10).gap(6).items_center())
+                                                )
+                                        } else {
+                                            Style::row()
+                                                .h(26)
+                                                .px(10)
+                                                .gap(6)
+                                                .items_center()
+                                                .bg(transparent())
+                                                .rounded(13)
+                                        };
+                                        ui.container(Style::row().h(35).px(2).items_center())
+                                            .children_with_response(|ui| {
+                                                ui.container(pill_style)
+                                                    .hover(|s| {
+                                                        if is_active { s } else { s.bg(hover_bg) }
+                                                    })
                                                     .children(|ui| {
                                                         let icon = file_icon_for_path(
                                                             ctx.icons, &tab.rel_path, tab.language,
@@ -240,71 +300,223 @@ fn render_leaf_group(
                                                         } else {
                                                             let _ = title_el.not_italic();
                                                         }
-                                                        let (_, close_r) = ui
-                                                            .container(Style::row().size(18, 18).rounded(4).center())
-                                                            .hover(|s| s.bg(hover_bg))
-                                                            .children_with_response(|ui| {
-                                                                if tab.is_dirty {
-                                                                    render_codicon(
-                                                                        ui, ctx.icons, ctx.font_kinds,
-                                                                        "circle-filled", "●", 10.0,
-                                                                        if is_active { tab_active_fg } else { tab_inactive_fg },
-                                                                    );
-                                                                } else {
-                                                                    render_codicon(
-                                                                        ui, ctx.icons, ctx.font_kinds,
-                                                                        "close", "×", 13.0, tab_inactive_fg,
-                                                                    );
-                                                                }
-                                                            });
-                                                        if close_r.clicked() {
-                                                            events.close_tab = Some((group.id, idx));
+                                                        if reserve_close_slot {
+                                                            let (_, close_r) = ui
+                                                                .container(Style::row().size(18, 18).rounded(4).center())
+                                                                .hover(|s| s.bg(hover_bg))
+                                                                .children_with_response(|ui| {
+                                                                    if tab.is_dirty {
+                                                                        render_codicon(
+                                                                            ui, ctx.icons, ctx.font_kinds,
+                                                                            "circle-filled", "●", 10.0,
+                                                                            if is_active { tab_active_fg } else { tab_inactive_fg },
+                                                                        );
+                                                                    } else if show_close_glyph {
+                                                                        render_codicon(
+                                                                            ui, ctx.icons, ctx.font_kinds,
+                                                                            "close", "×", 13.0, tab_inactive_fg,
+                                                                        );
+                                                                    }
+                                                                });
+                                                            if close_r.clicked() {
+                                                                events.close_tab = Some((group.id, idx));
+                                                            }
+                                                            workbench_tooltip(
+                                                                ui, &close_r, "Close",
+                                                                Some(CommandId::CLOSE_ACTIVE_EDITOR),
+                                                                Side::Bottom, ctx.keymap, ctx.when_ctx,
+                                                            );
                                                         }
-                                                        workbench_tooltip(
-                                                            ui,
-                                                            &close_r,
-                                                            "Close",
-                                                            Some(CommandId::CLOSE_ACTIVE_EDITOR),
-                                                            Side::Bottom,
-                                                            ctx.keymap,
-                                                            ctx.when_ctx,
-                                                        );
                                                     });
                                             })
-                                        });
-                                        if tab_resp.hovered() {
-                                            ui.set_cursor(CursorIcon::Pointer);
-                                        }
-                                        workbench_tooltip_owned(
-                                            ui,
-                                            &tab_resp,
-                                            tab.rel_path.display(),
-                                            None,
-                                            Side::Bottom,
-                                            ctx.keymap,
-                                            ctx.when_ctx,
-                                        );
-                                        let tab_ctx_act = render_tab_context_menu(
-                                            ui,
-                                            &tab_resp,
-                                            tab.is_preview,
-                                            ctx.leaf_count,
-                                            ctx.keymap,
-                                            ctx.when_ctx,
-                                            ctx.extensions,
-                                        );
-                                        if tab_ctx_act != TabContextAction::None {
-                                            events.tab_context_action =
-                                                Some((group.id, idx, tab_ctx_act));
-                                        }
-                                        if tab_resp.double_clicked() {
-                                            events.pin_tab = Some((group.id, idx));
-                                        } else if tab_resp.clicked() {
-                                            events.select_tab = Some((group.id, idx));
-                                        }
-                                        ui.container(Style::row().w(1).h(34).bg(border)).children(|_| {});
+                                    } else if is_modern {
+                                        // Connected tabs: active tab merges seamlessly with editor.background.
+                                        let tab_shell = if is_active {
+                                            Style::column()
+                                                .h(35)
+                                                .bg(tab_active_bg)
+                                                .rounded_t(6)
+                                                .overflow_hidden()
+                                        } else {
+                                            Style::column()
+                                                .h(35)
+                                                .bg(tab_inactive_bg)
+                                        };
+                                        ui.container(tab_shell)
+                                            .hover(|s| {
+                                                if is_active { s } else { s.bg(hover_bg) }
+                                            })
+                                            .children_with_response(|ui| {
+                                                ui.container(Style::row().w_fill().h(2).bg(
+                                                    if is_active && is_group_active {
+                                                        border_top
+                                                    } else {
+                                                        transparent()
+                                                    },
+                                                ))
+                                                .children(|_| {});
+                                                ui.container(Style::row().h(33).px(12).gap(6).items_center())
+                                                    .children(|ui| {
+                                                        let icon = file_icon_for_path(
+                                                            ctx.icons, &tab.rel_path, tab.language,
+                                                        );
+                                                        render_resolved_icon(
+                                                            ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 15.0,
+                                                        );
+                                                        let title_el = ui
+                                                            .text(&tab.title)
+                                                            .text_sm()
+                                                            .text_color(if is_active {
+                                                                tab_active_fg
+                                                            } else {
+                                                                tab_inactive_fg
+                                                            });
+                                                        if tab.is_preview {
+                                                            let _ = title_el.italic();
+                                                        } else {
+                                                            let _ = title_el.not_italic();
+                                                        }
+                                                        if reserve_close_slot {
+                                                            let (_, close_r) = ui
+                                                                .container(Style::row().size(18, 18).rounded(4).center())
+                                                                .hover(|s| s.bg(hover_bg))
+                                                                .children_with_response(|ui| {
+                                                                    if tab.is_dirty {
+                                                                        render_codicon(
+                                                                            ui, ctx.icons, ctx.font_kinds,
+                                                                            "circle-filled", "●", 10.0,
+                                                                            if is_active { tab_active_fg } else { tab_inactive_fg },
+                                                                        );
+                                                                    } else if show_close_glyph {
+                                                                        render_codicon(
+                                                                            ui, ctx.icons, ctx.font_kinds,
+                                                                            "close", "×", 13.0, tab_inactive_fg,
+                                                                        );
+                                                                    }
+                                                                });
+                                                            if close_r.clicked() {
+                                                                events.close_tab = Some((group.id, idx));
+                                                            }
+                                                            workbench_tooltip(
+                                                                ui, &close_r, "Close",
+                                                                Some(CommandId::CLOSE_ACTIVE_EDITOR),
+                                                                Side::Bottom, ctx.keymap, ctx.when_ctx,
+                                                            );
+                                                        }
+                                                    });
+                                            })
+                                    } else {
+                                        // Classic 2023 tabs (100% unchanged for legacy M1–M5 baselines).
+                                        ui.container(Style::column().h(34).bg(if is_active {
+                                            tab_active_bg
+                                        } else {
+                                            tab_inactive_bg
+                                        }))
+                                        .children_with_response(|ui| {
+                                            ui.container(Style::row().w_fill().h(2).bg(
+                                                if is_active && is_group_active {
+                                                    border_top
+                                                } else {
+                                                    transparent()
+                                                },
+                                            ))
+                                            .children(|_| {});
+
+                                            ui.container(Style::row().h(32).px(10).gap(6).items_center())
+                                                .children(|ui| {
+                                                    let icon = file_icon_for_path(
+                                                        ctx.icons, &tab.rel_path, tab.language,
+                                                    );
+                                                    render_resolved_icon(
+                                                        ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 15.0,
+                                                    );
+                                                    let title_el = ui
+                                                        .text(&tab.title)
+                                                        .text_sm()
+                                                        .text_color(if is_active {
+                                                            tab_active_fg
+                                                        } else {
+                                                            tab_inactive_fg
+                                                        });
+                                                    if tab.is_preview {
+                                                        let _ = title_el.italic();
+                                                    } else {
+                                                        let _ = title_el.not_italic();
+                                                    }
+                                                    let (_, close_r) = ui
+                                                        .container(Style::row().size(18, 18).rounded(4).center())
+                                                        .hover(|s| s.bg(hover_bg))
+                                                        .children_with_response(|ui| {
+                                                            if tab.is_dirty {
+                                                                render_codicon(
+                                                                    ui, ctx.icons, ctx.font_kinds,
+                                                                    "circle-filled", "●", 10.0,
+                                                                    if is_active { tab_active_fg } else { tab_inactive_fg },
+                                                                );
+                                                            } else {
+                                                                render_codicon(
+                                                                    ui, ctx.icons, ctx.font_kinds,
+                                                                    "close", "×", 13.0, tab_inactive_fg,
+                                                                );
+                                                            }
+                                                        });
+                                                    if close_r.clicked() {
+                                                        events.close_tab = Some((group.id, idx));
+                                                    }
+                                                    workbench_tooltip(
+                                                        ui,
+                                                        &close_r,
+                                                        "Close",
+                                                        Some(CommandId::CLOSE_ACTIVE_EDITOR),
+                                                        Side::Bottom,
+                                                        ctx.keymap,
+                                                        ctx.when_ctx,
+                                                    );
+                                                });
+                                        })
                                     }
                                 });
+                                if tab_resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                    events.hovered_tab = Some(tab.id);
+                                }
+                                workbench_tooltip_owned(
+                                    ui,
+                                    &tab_resp,
+                                    tab.rel_path.display(),
+                                    None,
+                                    Side::Bottom,
+                                    ctx.keymap,
+                                    ctx.when_ctx,
+                                );
+                                let tab_ctx_act = render_tab_context_menu(
+                                    ui,
+                                    &tab_resp,
+                                    tab.is_preview,
+                                    ctx.leaf_count,
+                                    ctx.keymap,
+                                    ctx.when_ctx,
+                                    ctx.extensions,
+                                );
+                                if tab_ctx_act != TabContextAction::None {
+                                    events.tab_context_action =
+                                        Some((group.id, idx, tab_ctx_act));
+                                }
+                                if tab_resp.double_clicked() {
+                                    events.pin_tab = Some((group.id, idx));
+                                } else if tab_resp.clicked() {
+                                    events.select_tab = Some((group.id, idx));
+                                }
+                                if is_modern {
+                                    if !is_active && !next_is_active && idx + 1 < group.tabs.len() {
+                                        ui.container(Style::row().w(1).h(16).bg(tab_divider))
+                                            .children(|_| {});
+                                    }
+                                } else {
+                                    ui.container(Style::row().w(1).h(34).bg(border)).children(|_| {});
+                                }
+                            }
+                        });
 
                             ui.row().pr(6).gap(2).items_center().children(|ui| {
                                 let (_, split_r) = ui
@@ -388,13 +600,15 @@ fn render_leaf_group(
                                 }
                             });
                         });
-                        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+                        if !is_modern {
+                            ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+                        }
                     });
 
                 // 22px Breadcrumbs Bar
                 ui.container(Style::column().w_fill().h(22).bg(editor_bg).overflow_hidden())
                     .children(|ui| {
-                        ui.container(Style::row().w_fill().h(21).px(12).items_center().overflow_hidden())
+                        ui.container(Style::row().w_fill().h(if is_modern { 22 } else { 21 }).px(12).items_center().overflow_hidden())
                             .children(|ui| {
                                 if let Some(tab) = group.active_tab_ref() {
                                     let len = tab.breadcrumbs.len();
@@ -411,7 +625,9 @@ fn render_leaf_group(
                                     ui.text("No open editor").text_size(11).truncate().w_fill().text_color(tab_inactive_fg);
                                 }
                             });
-                        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+                        if !is_modern {
+                            ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+                        }
                     });
 
                 // Pure-CPU Settings Editor, Preview, Diff Viewport, OR Frame::cell_* Editor Viewport

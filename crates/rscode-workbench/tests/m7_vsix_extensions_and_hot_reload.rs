@@ -356,7 +356,7 @@ fn m7_openvsx_sidebar_search_install_toggle_uninstall_and_js_ignored_badge() {
     harness.shortcut(Shortcut::command('x').shift());
     assert_eq!(harness.app.activity_view, ActivityView::Extensions);
     assert!(harness.app.side_bar_visible);
-    assert!(harness.find(Role::Label, "EXTENSIONS").is_some());
+    assert!(harness.find(Role::Label, "Extensions").is_some());
 
     // 2. Search Open VSX asynchronously on background worker.
     harness.app.trigger_extensions_search("prisma");
@@ -385,7 +385,7 @@ fn m7_openvsx_sidebar_search_install_toggle_uninstall_and_js_ignored_badge() {
     let id = ExtensionId::new("acme", "prisma-studio-pack");
     harness.app.set_extension_disabled(&id, true).expect("disable");
     harness.frame();
-    assert_eq!(harness.app.colors.editor_bg.to_rgb_u32(), 0x1F1F1F);
+    assert_eq!(harness.app.colors.editor_bg.to_rgb_u32(), 0x121314);
     assert_eq!(harness.app.extensions.hot_reload.summary().mounted_extensions, 0);
 
     // 5. Re-enable -> hot-reloads everything back immediately.
@@ -398,7 +398,7 @@ fn m7_openvsx_sidebar_search_install_toggle_uninstall_and_js_ignored_badge() {
     harness.app.uninstall_extension(&id).expect("uninstall");
     harness.frame();
     assert!(harness.app.extensions.installed.is_empty());
-    assert_eq!(harness.app.colors.editor_bg.to_rgb_u32(), 0x1F1F1F);
+    assert_eq!(harness.app.colors.editor_bg.to_rgb_u32(), 0x121314);
 
     let _ = fs::remove_dir_all(&ext_dir);
 }

@@ -415,6 +415,11 @@ fn m5_snapshot_scm_and_dual_pane_diff() {
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::new(Vec::new());
     app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+        None,
+    )
+    .unwrap();
     app.side_bar_visible = true;
     app.panel_visible = false;
     app.activity_view = ActivityView::SourceControl;

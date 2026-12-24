@@ -14,7 +14,7 @@ use rscode_theme::strip_jsonc;
 use serde::{Deserialize, Serialize};
 
 fn default_color_theme() -> String {
-    "dark-modern".to_owned()
+    "Dark 2026".to_owned()
 }
 
 /// Optional per-language LSP server launch override in `settings.json` (`lsp.servers`).
