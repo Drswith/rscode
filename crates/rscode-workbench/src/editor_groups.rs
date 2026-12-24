@@ -108,6 +108,8 @@ pub enum TabKind {
     SvgPreview,
     /// Table-driven zero-zombie-switch Settings Editor backed by `WorkbenchApp::settings_editor`.
     SettingsEditor,
+    /// Virtualized Keyboard Shortcuts Editor backed by `WorkbenchApp::keybindings_editor`.
+    KeybindingsEditor,
 }
 
 /// One open tab inside an `EditorGroup`.

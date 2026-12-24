@@ -442,7 +442,8 @@ impl WorkbenchApp {
         }
     }
 
-    pub(crate) fn apply_manage_gear_action(&mut self, action: ManageGearAction) {
+    /// Applies an action emitted by the Manage Gear menu.
+    pub fn apply_manage_gear_action(&mut self, action: ManageGearAction) {
         match action {
             ManageGearAction::None => {}
             ManageGearAction::CommandPalette => self.execute_command(CommandId::SHOW_COMMANDS),
@@ -450,8 +451,7 @@ impl WorkbenchApp {
                 self.execute_command(CommandId::OPEN_SETTINGS);
             }
             ManageGearAction::KeyboardShortcuts => {
-                self.open_quick_input(QuickInputMode::Commands, ">Keybindings".into());
-                self.last_command = Some(CommandId::OPEN_GLOBAL_KEYBINDINGS);
+                self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
             }
             ManageGearAction::Extensions => self.execute_command(CommandId::VIEW_EXTENSIONS),
             ManageGearAction::ColorTheme => self.execute_command(CommandId::SELECT_THEME),

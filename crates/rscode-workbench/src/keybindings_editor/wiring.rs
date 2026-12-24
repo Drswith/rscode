@@ -1,0 +1,510 @@
+//! `WorkbenchApp` hot-reload wiring, action dispatch, tab management, and live `WhenContext`
+//! evaluation for the Keyboard Shortcuts Editor (`DRS-321`).
+
+use std::fs;
+use std::path::PathBuf;
+
+use rscode_core::LineEnding;
+use rscode_syntax::LanguageId;
+use rscode_workspace::{
+    CommandId, ExtensionKeybindingSpec, KeyChord, KeybindingMutation, KeybindingSource,
+    KeybindingsWatchEvent, KeychordMachine, WhenContext, mutate_keybindings_jsonc,
+};
+
+use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
+use crate::{ActivityView, DiffSource, WorkbenchApp, to_cpui_shortcut};
+
+use super::io::{
+    KeybindingsIoEvent, KeybindingsIoRequest, KeybindingsIoWorker, handle_import_vscode,
+    write_atomic,
+};
+use super::record::RecordKeysState;
+use super::{
+    EditWhenState, KEYBINDINGS_EDITOR_VIRTUAL_PATH, KeybindingsEditorAction,
+};
+
+impl WorkbenchApp {
+    /// Returns the active User `keybindings.json` path (if configured).
+    #[must_use]
+    pub fn keybindings_file_path(&self) -> Option<PathBuf> {
+        self.keybindings_path.clone()
+    }
+
+    /// Rebuilds `self.keymap` and `self.candidates` atomically using the 3-layer stack:
+    /// `System defaults -> .vsix contributes.keybindings -> User keybindings.json`.
+    pub fn rebuild_keymap(&mut self) {
+        let ext_specs = self.collect_extension_keybindings();
+        let platform = self.keymap.platform();
+        let (machine, warn) = KeychordMachine::rebuild_layered(
+            platform,
+            &ext_specs,
+            self.user_keybindings_jsonc.as_deref(),
+            &self.commands,
+        );
+        self.candidates = machine
+            .candidate_strokes()
+            .into_iter()
+            .map(|s| (s, to_cpui_shortcut(s)))
+            .collect();
+        self.keymap = machine;
+        self.keymap_revision = self.keymap_revision.wrapping_add(1).max(1);
+        self.keybindings_editor.mark_dirty();
+        if let Some(msg) = warn {
+            self.keybindings_editor.status_banner = Some((true, msg));
+        }
+    }
+
+    /// Updates the in-memory user `keybindings.json` document and hot-rebuilds the keymap.
+    pub fn apply_user_keybindings_jsonc(&mut self, raw_jsonc: Option<String>) {
+        self.user_keybindings_jsonc = raw_jsonc;
+        self.rebuild_keymap();
+    }
+
+    /// Returns the monotonic keymap revision (bumped on every `rebuild_keymap()` call).
+    #[must_use]
+    pub fn keymap_revision(&self) -> u64 {
+        self.keymap_revision
+    }
+
+    /// Collects enabled `.vsix` `contributes.keybindings` entries for layer 2 evaluation.
+    fn collect_extension_keybindings(&self) -> Vec<ExtensionKeybindingSpec> {
+        let mut out = Vec::new();
+        for rec in &self.extensions.installed {
+            if rec.disabled {
+                continue;
+            }
+            let ext_id = rec.pkg.id.to_string();
+            for kb in &rec.pkg.contributes.keybindings {
+                if kb.command.trim().is_empty() || kb.key.trim().is_empty() {
+                    continue;
+                }
+                out.push(ExtensionKeybindingSpec {
+                    extension_id: ext_id.clone(),
+                    command: kb.command.clone(),
+                    key: kb.key.clone(),
+                    mac: kb.mac.clone(),
+                    linux: kb.linux.clone(),
+                    win: kb.win.clone(),
+                    when: kb.when.clone(),
+                });
+            }
+        }
+        out
+    }
+
+    /// Opens or focuses the `Keyboard Shortcuts` editor tab (`Cmd/Ctrl+K Cmd/Ctrl+S`).
+    pub fn open_keybindings_editor(&mut self) {
+        if let Some((gid, idx)) = find_keybindings_tab(&self.editor_groups.root) {
+            self.editor_groups.focus_group(gid);
+            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
+                group.active_tab = idx;
+            }
+            self.terminal_focused = false;
+            self.focus_editor_pending = false;
+            self.keybindings_editor.focus_search_pending = true;
+            self.keybindings_editor.mark_dirty();
+            self.sync_active_metadata();
+            return;
+        }
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title: "Keyboard Shortcuts".to_owned(),
+            rel_path: PathBuf::from(KEYBINDINGS_EDITOR_VIRTUAL_PATH),
+            language: LanguageId::Json,
+            kind: TabKind::KeybindingsEditor,
+            is_preview: false,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec!["Preferences".to_owned(), "Keyboard Shortcuts".to_owned()],
+        };
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, false);
+        }
+        self.terminal_focused = false;
+        self.focus_editor_pending = false;
+        self.keybindings_editor.focus_search_pending = true;
+        self.keybindings_editor.mark_dirty();
+        self.sync_active_metadata();
+    }
+
+    fn ensure_kb_io_worker(&mut self) -> &KeybindingsIoWorker {
+        if self.keybindings_io_worker.is_none() {
+            self.keybindings_io_worker = Some(KeybindingsIoWorker::spawn(self.make_wake_cb()));
+        }
+        self.keybindings_io_worker.as_ref().expect("just created")
+    }
+
+    /// Dispatches a mutation against `keybindings.json` off the UI thread.
+    pub fn apply_keybindings_editor_action(&mut self, action: KeybindingsEditorAction) {
+        match action {
+            KeybindingsEditorAction::None => {}
+            KeybindingsEditorAction::StartRecord(cmd, prev_chord) => {
+                let label = self
+                    .commands
+                    .get(cmd)
+                    .map_or_else(|| cmd.0.to_owned(), |d| d.palette_label());
+                let raw_when = self
+                    .keymap
+                    .rules()
+                    .iter()
+                    .rev()
+                    .find(|r| r.command == cmd && prev_chord.is_none_or(|c| r.chord == c))
+                    .map(|r| r.raw_when.clone())
+                    .unwrap_or_default();
+                self.keybindings_editor.editing_when = None;
+                self.keybindings_editor.focus_search_pending = false;
+                self.keybindings_editor.recording = Some(RecordKeysState::start(
+                    cmd,
+                    label,
+                    prev_chord,
+                    raw_when,
+                ));
+            }
+            KeybindingsEditorAction::CommitBinding {
+                command,
+                previous_chord,
+                new_chord,
+                when,
+            } => {
+                let mutation = KeybindingMutation::Update {
+                    match_key: previous_chord.map(KeyChord::to_jsonc_spec),
+                    match_command: command.0.to_owned(),
+                    new_key: new_chord.to_jsonc_spec(),
+                    new_when: when.clone(),
+                    clear_when: false,
+                };
+                self.commit_kb_mutation(mutation, previous_chord, command, when);
+            }
+            KeybindingsEditorAction::RemoveBinding {
+                command,
+                chord,
+                source,
+            } => {
+                let mutation = KeybindingMutation::Unbind {
+                    key: chord.to_jsonc_spec(),
+                    command: command.0.to_owned(),
+                    when: None,
+                    unbind_lower_layer: source != KeybindingSource::User,
+                };
+                self.dispatch_kb_mutation(mutation);
+            }
+            KeybindingsEditorAction::ResetBinding { command } => {
+                self.dispatch_kb_mutation(KeybindingMutation::ResetCommand {
+                    command: command.0.to_owned(),
+                });
+            }
+            KeybindingsEditorAction::StartEditWhen {
+                command,
+                chord,
+                current_when,
+            } => {
+                self.keybindings_editor.recording = None;
+                self.keybindings_editor.editing_when = Some(EditWhenState {
+                    command,
+                    key_chord: chord,
+                    draft: current_when,
+                });
+            }
+            KeybindingsEditorAction::CommitWhen {
+                command,
+                key_chord,
+                new_when,
+            } => {
+                let trimmed = new_when.trim();
+                let when_opt = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+                self.dispatch_kb_mutation(KeybindingMutation::UpdateWhen {
+                    match_key: key_chord.to_jsonc_spec(),
+                    match_command: command.0.to_owned(),
+                    new_when: when_opt,
+                });
+            }
+            KeybindingsEditorAction::CopyCommandId(cmd) => {
+                self.clipboard_mirror = Some(cmd.0.to_owned());
+                self.keybindings_editor.status_banner =
+                    Some((false, format!("Copied `{}`", cmd.0)));
+            }
+            KeybindingsEditorAction::OpenKeybindingsJson => self.open_keybindings_json_command(),
+        }
+    }
+
+    fn commit_kb_mutation(
+        &mut self,
+        mutation: KeybindingMutation,
+        previous_chord: Option<KeyChord>,
+        command: CommandId,
+        when: Option<String>,
+    ) {
+        if let Some(prev) = previous_chord
+            && self
+                .keymap
+                .rules()
+                .iter()
+                .any(|r| r.command == command && r.chord == prev && r.source != KeybindingSource::User)
+        {
+            self.dispatch_kb_mutation(KeybindingMutation::Unbind {
+                key: prev.to_jsonc_spec(),
+                command: command.0.to_owned(),
+                when: when.clone(),
+                unbind_lower_layer: true,
+            });
+        }
+        self.dispatch_kb_mutation(mutation);
+    }
+
+    fn dispatch_kb_mutation(&mut self, mutation: KeybindingMutation) {
+        if self.in_ui_frame {
+            let path = self.keybindings_path.clone();
+            let fallback_jsonc = self
+                .user_keybindings_jsonc
+                .clone()
+                .unwrap_or_else(|| "[\n]\n".to_owned());
+            self.ensure_kb_io_worker().send(KeybindingsIoRequest::Mutate {
+                path,
+                fallback_jsonc,
+                mutation,
+            });
+        } else {
+            let src = self
+                .keybindings_path
+                .as_deref()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .or_else(|| self.user_keybindings_jsonc.clone())
+                .unwrap_or_else(|| "[\n]\n".to_owned());
+            match mutate_keybindings_jsonc(&src, &mutation) {
+                Ok(updated) => {
+                    if let Some(p) = self.keybindings_path.as_deref()
+                        && let Err(err) = write_atomic(p, &updated)
+                    {
+                        self.keybindings_editor.status_banner = Some((true, err.to_string()));
+                        return;
+                    }
+                    self.keybindings_editor.status_banner = None;
+                    self.apply_user_keybindings_jsonc(Some(updated));
+                }
+                Err(err) => {
+                    self.keybindings_editor.status_banner = Some((true, err.to_string()));
+                }
+            }
+        }
+    }
+
+    /// Opens User `keybindings.json` in an editable text tab (off-thread when inside `ui()`).
+    pub(crate) fn open_keybindings_json_command(&mut self) {
+        let Some(path) = self.keybindings_path.clone() else {
+            self.keybindings_editor.status_banner = Some((
+                true,
+                "No user keybindings.json path configured".to_owned(),
+            ));
+            return;
+        };
+        let fallback_jsonc = self
+            .user_keybindings_jsonc
+            .clone()
+            .unwrap_or_else(|| "[\n]\n".to_owned());
+        if self.in_ui_frame {
+            self.ensure_kb_io_worker().send(KeybindingsIoRequest::OpenJson {
+                path,
+                fallback_jsonc,
+            });
+        } else {
+            if !path.is_file()
+                && let Err(err) = write_atomic(&path, &fallback_jsonc)
+            {
+                self.keybindings_editor.status_banner = Some((true, err.to_string()));
+                return;
+            }
+            let _ = self.open_external_settings_buffer(&path);
+        }
+    }
+
+    /// Imports host VS Code `keybindings.json` strictly read-only (off-thread when inside `ui()`).
+    pub(crate) fn import_vscode_keybindings_command(&mut self) {
+        let path = self.keybindings_path.clone();
+        let fallback_jsonc = self
+            .user_keybindings_jsonc
+            .clone()
+            .unwrap_or_else(|| "[\n]\n".to_owned());
+        if self.in_ui_frame {
+            self.ensure_kb_io_worker().send(KeybindingsIoRequest::ImportVsCode {
+                path,
+                fallback_jsonc,
+            });
+        } else {
+            match handle_import_vscode(path.as_deref(), &fallback_jsonc) {
+                KeybindingsIoEvent::Updated { raw_jsonc, status } => {
+                    self.keybindings_editor.status_banner = status;
+                    self.apply_user_keybindings_jsonc(Some(raw_jsonc));
+                }
+                KeybindingsIoEvent::Error(msg) => {
+                    self.keybindings_editor.status_banner = Some((true, msg));
+                }
+                KeybindingsIoEvent::JsonReady(_) => {}
+            }
+        }
+    }
+
+    /// Drains completed events from `keybindings_watcher` and `keybindings_io_worker`.
+    pub(crate) fn poll_keybindings_updates(&mut self) {
+        if let Some(watcher) = &self.keybindings_watcher
+            && let Some(evt) = watcher.poll()
+        {
+            match evt {
+                KeybindingsWatchEvent::Reloaded(raw_jsonc) => {
+                    self.apply_user_keybindings_jsonc(raw_jsonc);
+                }
+                KeybindingsWatchEvent::Error(err) => {
+                    self.keybindings_editor.status_banner = Some((true, err));
+                }
+            }
+        }
+        loop {
+            let evt = match &self.keybindings_io_worker {
+                Some(w) => w.poll(),
+                None => return,
+            };
+            let Some(evt) = evt else { return };
+            match evt {
+                KeybindingsIoEvent::Updated { raw_jsonc, status } => {
+                    self.keybindings_editor.status_banner = status;
+                    self.apply_user_keybindings_jsonc(Some(raw_jsonc));
+                }
+                KeybindingsIoEvent::JsonReady(path) => {
+                    let _ = self.open_external_settings_buffer(&path);
+                }
+                KeybindingsIoEvent::Error(msg) => {
+                    self.keybindings_editor.status_banner = Some((true, msg));
+                }
+            }
+        }
+    }
+
+    /// Syncs `keybindings_editor` cached rows when the active tab is `KeybindingsEditor`.
+    pub(crate) fn sync_keybindings_editor_for_render(&mut self) {
+        self.keybindings_editor.ensure_synced(
+            &self.keymap,
+            &self.commands,
+            self.keymap_revision,
+        );
+    }
+
+    /// Returns `true` when `keybindings_editor` owns keyboard input (search, when edit, or record).
+    pub(crate) fn keybindings_editor_owns_focus(&self) -> bool {
+        let on_tab = self
+            .editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+            .is_some_and(|t| t.kind == TabKind::KeybindingsEditor);
+        on_tab
+            && (self.keybindings_editor.search_focused
+                || self.keybindings_editor.recording.is_some()
+                || self.keybindings_editor.editing_when.is_some())
+    }
+
+    /// Computes live [`WhenContext`] flags across all workbench zones (`DRS-321`).
+    pub(crate) fn compute_live_when_context(&self) -> WhenContext {
+        let mut ctx = WhenContext::empty();
+        let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
+        if self.quick_input_open {
+            ctx |= WhenContext::QUICK_INPUT_OPEN;
+        } else if self.find_widget.open && self.find_widget.input_focused {
+            ctx |= WhenContext::FIND_WIDGET_OPEN;
+        } else if explorer_editing {
+            ctx |= WhenContext::EXPLORER_FOCUS;
+        } else if self.terminal_focused && self.panel_visible {
+            ctx |= WhenContext::TERMINAL_FOCUS;
+        } else if let Some(diff) = self.active_diff_tab()
+            && !self.scm_view.commit_input_focused
+            && !self.search_view.input_focused
+        {
+            ctx |= WhenContext::DIFF_EDITOR_FOCUS;
+            if diff.source == DiffSource::WorkingTree {
+                ctx |= WhenContext::EDITOR_FOCUS;
+            }
+        } else {
+            ctx |= WhenContext::EDITOR_FOCUS;
+        }
+        if self.find_widget.open {
+            ctx |= WhenContext::FIND_WIDGET_OPEN;
+        }
+        if self.completion_popup.open {
+            ctx |= WhenContext::COMPLETION_OPEN;
+        }
+        if self.code_action_menu.open {
+            ctx |= WhenContext::CODE_ACTION_OPEN;
+        }
+        if self.side_bar_visible && !self.zen_mode {
+            ctx |= WhenContext::SIDEBAR_VISIBLE;
+            if self.activity_view == ActivityView::Search {
+                ctx |= WhenContext::SEARCH_VIEWLET_VISIBLE;
+            }
+        }
+        if self.panel_visible && !self.zen_mode {
+            ctx |= WhenContext::PANEL_VISIBLE;
+        }
+        if self.auxiliary_bar_visible && !self.zen_mode {
+            ctx |= WhenContext::AUXILIARY_BAR_VISIBLE;
+        }
+        if self.live_pty_enabled || !self.terminals.is_empty() {
+            ctx |= WhenContext::TERMINAL_PROCESS_SUPPORTED;
+        }
+        if self
+            .active_buffer_entry()
+            .is_some_and(|e| e.buffer.selections().is_multi())
+        {
+            ctx |= WhenContext::HAS_MULTI_CURSOR;
+        }
+        if self.debug.is_session_active() {
+            ctx |= WhenContext::DEBUG_IN_PROGRESS;
+        }
+        if self
+            .active_buffer_entry()
+            .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
+        {
+            ctx |= WhenContext::EDITOR_HAS_SELECTION;
+        }
+        if let Some(tab) = self
+            .editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+        {
+            match tab.kind {
+                TabKind::SettingsEditor => {
+                    ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;
+                }
+                TabKind::KeybindingsEditor => {
+                    ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
+                }
+                TabKind::MarkdownPreview | TabKind::SvgPreview => {
+                    ctx |= WhenContext::EDITOR_READONLY;
+                }
+                TabKind::Diff { diff_id } => {
+                    if self
+                        .diff_tabs
+                        .get(&diff_id)
+                        .is_some_and(|d| d.source != DiffSource::WorkingTree)
+                    {
+                        ctx |= WhenContext::EDITOR_READONLY;
+                    }
+                }
+                TabKind::Text => {}
+            }
+        }
+        ctx
+    }
+}
+
+fn find_keybindings_tab(node: &EditorGroupNode) -> Option<(u64, usize)> {
+    match node {
+        EditorGroupNode::Leaf(g) => g
+            .tabs
+            .iter()
+            .position(|t| t.kind == TabKind::KeybindingsEditor)
+            .map(|idx| (g.id, idx)),
+        EditorGroupNode::Split { first, second, .. } => {
+            find_keybindings_tab(first).or_else(|| find_keybindings_tab(second))
+        }
+    }
+}

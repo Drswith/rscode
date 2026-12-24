@@ -1,0 +1,337 @@
+//! Keyboard Shortcuts Editor (`TabKind::KeybindingsEditor`), `@source:` / key-lookup filter,
+//! and cached virtualized row model (`DRS-321`, `ADR-0004` Decision F).
+
+mod io;
+pub mod record;
+pub mod render;
+mod wiring;
+
+pub(crate) use io::KeybindingsIoWorker;
+
+use std::collections::HashSet;
+
+use rscode_workspace::{CommandId, CommandRegistry, KeyChord, KeybindingSource, KeychordMachine};
+
+use crate::tooltip::DisplayChord;
+use record::RecordKeysState;
+
+/// Canonical virtual identifier stored on `TabKind::KeybindingsEditor` tabs.
+pub const KEYBINDINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://keybindings";
+
+/// Parsed search filter supporting `@source:user|system|extension`, quoted key-lookup (`"cmd+k"`),
+/// and case-insensitive free-text tokens.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ParsedKeybindingFilter {
+    /// Optional source layer filter (`@source:user`, `@source:system`, `@source:extension`).
+    pub source: Option<KeybindingSource>,
+    /// Optional quoted key chord lookup (e.g. `"cmd+k"` or `"ctrl+b"`).
+    pub key_lookup: Option<String>,
+    /// Free-text lowercase tokens matched against title, category, command ID, key, and `when`.
+    pub terms: Vec<String>,
+}
+
+impl ParsedKeybindingFilter {
+    /// Parses a Keyboard Shortcuts search query.
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        let mut out = Self::default();
+        let mut chars = raw.chars().peekable();
+        while let Some(&ch) = chars.peek() {
+            if ch.is_whitespace() {
+                chars.next();
+                continue;
+            }
+            if ch == '"' {
+                chars.next();
+                let mut quoted = String::new();
+                for qch in chars.by_ref() {
+                    if qch == '"' {
+                        break;
+                    }
+                    quoted.push(qch);
+                }
+                let q = quoted.trim().to_ascii_lowercase();
+                if !q.is_empty() {
+                    out.key_lookup = Some(q);
+                }
+                continue;
+            }
+            let mut tok = String::new();
+            while let Some(&tch) = chars.peek() {
+                if tch.is_whitespace() {
+                    break;
+                }
+                tok.push(tch);
+                chars.next();
+            }
+            let lower = tok.to_ascii_lowercase();
+            if let Some(rest) = lower.strip_prefix("@source:") {
+                out.source = match rest {
+                    "user" => Some(KeybindingSource::User),
+                    "system" | "default" => Some(KeybindingSource::System),
+                    "extension" | "ext" => Some(KeybindingSource::Extension),
+                    _ => out.source,
+                };
+            } else if !lower.is_empty() {
+                out.terms.push(lower);
+            }
+        }
+        out
+    }
+}
+
+/// Cached display row rendered in the virtualized Keyboard Shortcuts table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeybindingRow {
+    /// Dispatched command ID.
+    pub command: CommandId,
+    /// Human-readable `"Category: Title"` label.
+    pub title: String,
+    /// Bound chord (`None` for unbound registered commands).
+    pub chord: Option<KeyChord>,
+    /// Pre-formatted platform symbol string for `ui.kbd`.
+    pub key_display: String,
+    /// Pre-formatted lowercase JSONC spec for key-lookup filtering (e.g. `"cmd+k cmd+s"`).
+    pub key_spec: String,
+    /// Lowercase ASCII display string (e.g. `"cmd+k cmd+s"` / `"ctrl+b"`) for key-lookup matching.
+    pub key_vscode_lower: String,
+    /// Raw `when` context clause.
+    pub raw_when: String,
+    /// Layer provenance (`System`, `Extension`, or `User`).
+    pub source: KeybindingSource,
+}
+
+/// Inline `Change When Expression` draft state.
+#[derive(Clone, Debug)]
+pub struct EditWhenState {
+    /// Target command ID.
+    pub command: CommandId,
+    /// Target bound chord.
+    pub key_chord: KeyChord,
+    /// Editable `when` clause draft.
+    pub draft: String,
+}
+
+/// Actions emitted by [`render::render_keybindings_editor`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeybindingsEditorAction {
+    /// No user action this frame.
+    None,
+    /// Begin Record Keys mode for `(command, existing_chord)`.
+    StartRecord(CommandId, Option<KeyChord>),
+    /// Persist a recorded key chord via lossless CST writeback.
+    CommitBinding {
+        /// Command being rebound.
+        command: CommandId,
+        /// Optional prior chord being replaced.
+        previous_chord: Option<KeyChord>,
+        /// Newly captured chord.
+        new_chord: KeyChord,
+        /// Optional `when` expression preserved.
+        when: Option<String>,
+    },
+    /// Remove a binding (`"-command"` CST tombstone when suppressing System/Extension layers).
+    RemoveBinding {
+        /// Command to unbind.
+        command: CommandId,
+        /// Bound chord to remove.
+        chord: KeyChord,
+        /// Active provenance layer.
+        source: KeybindingSource,
+    },
+    /// Remove all user overrides and tombstones for `command`.
+    ResetBinding {
+        /// Command to reset.
+        command: CommandId,
+    },
+    /// Open inline `Change When Expression` editor for `(command, chord)`.
+    StartEditWhen {
+        /// Target command ID.
+        command: CommandId,
+        /// Bound chord.
+        chord: KeyChord,
+        /// Current `when` text.
+        current_when: String,
+    },
+    /// Commit updated `when` expression via lossless CST writeback.
+    CommitWhen {
+        /// Target command ID.
+        command: CommandId,
+        /// Bound chord.
+        key_chord: KeyChord,
+        /// Updated `when` text (empty clears `"when"`).
+        new_when: String,
+    },
+    /// Copy raw command ID to clipboard mirror.
+    CopyCommandId(CommandId),
+    /// Open `keybindings.json` in a text editor tab.
+    OpenKeybindingsJson,
+}
+
+/// Persistent UI & cache state for `TabKind::KeybindingsEditor`.
+pub struct KeybindingsEditorState {
+    /// Search bar query string.
+    pub query: String,
+    /// Whether the search bar owns keyboard focus.
+    pub search_focused: bool,
+    /// One-shot autofocus request for the search bar.
+    pub focus_search_pending: bool,
+    /// Currently highlighted row index.
+    pub selected_row: usize,
+    /// Virtualized vertical scroll offset in logical pixels.
+    pub scroll_y: f32,
+    /// Last measured viewport height for virtualization math.
+    pub last_viewport_h: f32,
+    /// Active Record Keys state (`Some` when capturing a chord).
+    pub recording: Option<RecordKeysState>,
+    /// Active inline `Change When Expression` editor (`Some` when editing).
+    pub editing_when: Option<EditWhenState>,
+    /// Transient status or error banner `(is_error, message)`.
+    pub status_banner: Option<(bool, String)>,
+    /// Cached filtered rows (rebuilt only on dirty/query/keymap revision change).
+    pub rows: Vec<KeybindingRow>,
+    /// Parsed filter matching `synced_query`.
+    pub parsed_filter: ParsedKeybindingFilter,
+    /// Local dirty flag forcing rebuild on next frame.
+    pub dirty: bool,
+    synced_query: String,
+    synced_keymap_revision: u64,
+}
+
+impl Default for KeybindingsEditorState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl KeybindingsEditorState {
+    /// Creates an empty, un-synced `KeybindingsEditorState`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            query: String::new(),
+            search_focused: false,
+            focus_search_pending: false,
+            selected_row: 0,
+            scroll_y: 0.0,
+            last_viewport_h: 400.0,
+            recording: None,
+            editing_when: None,
+            status_banner: None,
+            rows: Vec::new(),
+            parsed_filter: ParsedKeybindingFilter::default(),
+            dirty: true,
+            synced_query: String::new(),
+            synced_keymap_revision: 0,
+        }
+    }
+
+    /// Marks the cached table stale so the next sync rebuilds it.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Rebuilds `self.rows` only when dirty, query changed, or keymap revision bumped (zero alloc when idle).
+    pub fn ensure_synced(
+        &mut self,
+        keymap: &KeychordMachine,
+        registry: &CommandRegistry,
+        keymap_revision: u64,
+    ) {
+        if !self.dirty
+            && self.synced_keymap_revision == keymap_revision
+            && self.synced_query == self.query
+        {
+            return;
+        }
+        self.parsed_filter = ParsedKeybindingFilter::parse(&self.query);
+        self.rows = build_filtered_rows(keymap, registry, &self.parsed_filter);
+        if self.selected_row >= self.rows.len() {
+            self.selected_row = self.rows.len().saturating_sub(1);
+        }
+        self.dirty = false;
+        self.synced_keymap_revision = keymap_revision;
+        self.synced_query.clone_from(&self.query);
+    }
+}
+
+fn build_filtered_rows(
+    keymap: &KeychordMachine,
+    registry: &CommandRegistry,
+    filter: &ParsedKeybindingFilter,
+) -> Vec<KeybindingRow> {
+    let platform = keymap.platform();
+    let mut rows = Vec::new();
+    let mut seen_cmds: HashSet<CommandId> = HashSet::new();
+
+    for rule in keymap.rules().iter().rev() {
+        seen_cmds.insert(rule.command);
+        let title = registry
+            .get(rule.command)
+            .map_or_else(|| rule.command.0.to_owned(), |d| d.palette_label());
+        let row = KeybindingRow {
+            command: rule.command,
+            title,
+            chord: Some(rule.chord),
+            key_display: DisplayChord::new(rule.chord, platform).to_string(),
+            key_spec: rule.chord.to_jsonc_spec(),
+            key_vscode_lower: rule.chord.display_for_platform(platform).to_ascii_lowercase(),
+            raw_when: rule.raw_when.clone(),
+            source: rule.source,
+        };
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+
+    for desc in registry.all() {
+        if seen_cmds.contains(&desc.id) {
+            continue;
+        }
+        let row = KeybindingRow {
+            command: desc.id,
+            title: desc.palette_label(),
+            chord: None,
+            key_display: String::new(),
+            key_spec: String::new(),
+            key_vscode_lower: String::new(),
+            raw_when: String::new(),
+            source: KeybindingSource::System,
+        };
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+
+    rows
+}
+
+fn row_matches_filter(row: &KeybindingRow, filter: &ParsedKeybindingFilter) -> bool {
+    if let Some(src) = filter.source
+        && row.source != src
+    {
+        return false;
+    }
+    if let Some(ref key_q) = filter.key_lookup {
+        let disp_lower = row.key_display.to_ascii_lowercase();
+        let matched = !row.key_spec.is_empty()
+            && (row.key_spec.contains(key_q.as_str())
+                || row.key_vscode_lower.contains(key_q.as_str())
+                || disp_lower.contains(key_q.as_str()));
+        if !matched {
+            return false;
+        }
+    }
+    for term in &filter.terms {
+        let hit = row.title.to_ascii_lowercase().contains(term.as_str())
+            || row.command.0.to_ascii_lowercase().contains(term.as_str())
+            || row.raw_when.to_ascii_lowercase().contains(term.as_str())
+            || row.key_spec.contains(term.as_str())
+            || row.key_vscode_lower.contains(term.as_str())
+            || row.source.label().to_ascii_lowercase().contains(term.as_str());
+        if !hit {
+            return false;
+        }
+    }
+    true
+}

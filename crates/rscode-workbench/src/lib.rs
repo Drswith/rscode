@@ -18,6 +18,7 @@ pub mod find_widget;
 pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
+pub mod keybindings_editor;
 pub mod layout;
 pub mod layout_popover;
 pub mod menus;
@@ -932,6 +933,18 @@ pub struct WorkbenchApp {
     pub pending_explorer_delete: Option<PathBuf>,
     /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
     pub settings_editor: settings_editor::SettingsEditorState,
+    /// Virtualized `Keyboard Shortcuts` editor state (`DRS-321`).
+    pub keybindings_editor: keybindings_editor::KeybindingsEditorState,
+    /// Injectable `keybindings.json` path (sibling of `settings_path` when configured).
+    keybindings_path: Option<PathBuf>,
+    /// Last loaded raw `keybindings.json` JSONC document for 3-layer rebuilds.
+    user_keybindings_jsonc: Option<String>,
+    /// Monotonic revision bumped on every `rebuild_keymap()` call.
+    keymap_revision: u64,
+    /// Off-thread `keybindings.json` watcher (drop-before-join `Drop`).
+    keybindings_watcher: Option<rscode_workspace::KeybindingsWatcher>,
+    /// Off-thread worker for UI-initiated `keybindings.json` CST writes & imports.
+    keybindings_io_worker: Option<keybindings_editor::KeybindingsIoWorker>,
     /// Unified cross-pane view container registry (`DRS-319`).
     pub view_containers: ViewContainerRegistry,
     /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
@@ -1081,6 +1094,9 @@ impl WorkbenchApp {
             .get(&initial_theme_id)
             .cloned()
             .unwrap_or_else(ThemePackage::dark_2026);
+        let keybindings_path = settings_path
+            .as_ref()
+            .and_then(|p| p.parent().map(|d| d.join("keybindings.json")));
         let icon_theme_dark = VsCodeIconTheme::builtin_for_appearance(true);
         let icon_theme_light = VsCodeIconTheme::builtin_for_appearance(false);
 
@@ -1435,12 +1451,23 @@ impl WorkbenchApp {
             prev_window_focused: true,
             pending_explorer_delete: None,
             settings_editor: settings_editor::SettingsEditorState::new(),
+            keybindings_editor: keybindings_editor::KeybindingsEditorState::new(),
+            keybindings_path,
+            user_keybindings_jsonc: None,
+            keymap_revision: 1,
+            keybindings_watcher: None,
+            keybindings_io_worker: None,
             view_containers,
             view_drag: ViewDragState::default(),
             layout_popover: LayoutPopoverState::default(),
         };
 
-        // Load persisted User + Workspace JSONC settings cascade on startup.
+        // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
+        if let Some(kb_path) = app.keybindings_path.clone()
+            && let Ok(raw) = fs::read_to_string(kb_path)
+        {
+            app.apply_user_keybindings_jsonc(Some(raw));
+        }
         if app.settings_path.is_some() || app.workspace_index.is_some() {
             let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
             if let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(
@@ -2009,6 +2036,14 @@ impl WorkbenchApp {
             self.settings_watcher = Some(rscode_workspace::SettingsWatcher::spawn(
                 self.settings_path.clone(),
                 ws_root,
+                self.make_wake_cb(),
+            ));
+        }
+        if self.keybindings_watcher.is_none()
+            && let Some(kb_path) = self.keybindings_path.clone()
+        {
+            self.keybindings_watcher = Some(rscode_workspace::KeybindingsWatcher::spawn(
+                kb_path,
                 self.make_wake_cb(),
             ));
         }
@@ -2825,6 +2860,7 @@ impl WorkbenchApp {
     pub fn poll_background_updates(&mut self) {
         let _ = self.cursor_blink.poll();
         self.poll_settings_io_events();
+        self.poll_keybindings_updates();
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {
@@ -3221,58 +3257,7 @@ impl WorkbenchApp {
     /// Computes the current `WhenContext` bitflags from live workbench state.
     #[must_use]
     pub fn when_context(&self) -> WhenContext {
-        let mut ctx = WhenContext::empty();
-        let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
-        if self.quick_input_open {
-            ctx |= WhenContext::QUICK_INPUT_OPEN;
-        } else if self.find_widget.open && self.find_widget.input_focused {
-            ctx |= WhenContext::FIND_WIDGET_OPEN;
-        } else if explorer_editing {
-            ctx |= WhenContext::EXPLORER_FOCUS;
-        } else if self.terminal_focused && self.panel_visible {
-            ctx |= WhenContext::TERMINAL_FOCUS;
-        } else if let Some(diff) = self.active_diff_tab()
-            && !self.scm_view.commit_input_focused
-            && !self.search_view.input_focused
-        {
-            ctx |= WhenContext::DIFF_EDITOR_FOCUS;
-            if diff.source == DiffSource::WorkingTree {
-                ctx |= WhenContext::EDITOR_FOCUS;
-            }
-        } else {
-            ctx |= WhenContext::EDITOR_FOCUS;
-        }
-        if self.find_widget.open {
-            ctx |= WhenContext::FIND_WIDGET_OPEN;
-        }
-        if self.completion_popup.open {
-            ctx |= WhenContext::COMPLETION_OPEN;
-        }
-        if self.code_action_menu.open {
-            ctx |= WhenContext::CODE_ACTION_OPEN;
-        }
-        if self.side_bar_visible && !self.zen_mode {
-            ctx |= WhenContext::SIDEBAR_VISIBLE;
-        }
-        if self.panel_visible && !self.zen_mode {
-            ctx |= WhenContext::PANEL_VISIBLE;
-        }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().is_multi())
-        {
-            ctx |= WhenContext::HAS_MULTI_CURSOR;
-        }
-        if self.debug.is_session_active() {
-            ctx |= WhenContext::DEBUG_IN_PROGRESS;
-        }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
-        {
-            ctx |= WhenContext::EDITOR_HAS_SELECTION;
-        }
-        ctx
+        self.compute_live_when_context()
     }
 
     /// Returns the loaded `ThemeRegistry`.
@@ -3631,7 +3616,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3800,7 +3785,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
+                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor => false,
                         };
                         if !writable {
                             continue;
@@ -4496,6 +4481,9 @@ impl WorkbenchApp {
                 self.sync_active_metadata();
             }
             CommandId::OPEN_SETTINGS => self.open_settings_editor(),
+            CommandId::OPEN_GLOBAL_KEYBINDINGS => self.open_keybindings_editor(),
+            CommandId::OPEN_KEYBINDINGS_JSON => self.open_keybindings_json_command(),
+            CommandId::IMPORT_VSCODE_KEYBINDINGS => self.import_vscode_keybindings_command(),
             CommandId::OPEN_SETTINGS_JSON => {
                 if self.in_ui_frame {
                     self.open_settings_json_async(settings_editor::SettingsScopeTab::User);
@@ -5099,9 +5087,19 @@ impl WorkbenchApp {
                     .active_group()
                     .and_then(EditorGroup::active_tab_ref)
                     .is_some_and(|t| t.kind == TabKind::SettingsEditor))
+            || self.keybindings_editor_owns_focus()
     }
 
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
+        if self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .is_some_and(|t| t.kind == TabKind::KeybindingsEditor)
+            && self.keybindings_editor.recording.is_some()
+        {
+            return;
+        }
         let ctx = self.when_context();
 
         if ui.key_pressed(Key::Escape) {

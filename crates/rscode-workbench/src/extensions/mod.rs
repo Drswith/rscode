@@ -420,6 +420,7 @@ impl WorkbenchApp {
         self.extensions.status_message = None;
         self.extensions.error_message = None;
         self.extensions.refresh_headers();
+        self.rebuild_keymap();
     }
 
     fn unmount_extension_assets(&mut self, ext_key: &str, async_textmate: bool) {
@@ -490,6 +491,7 @@ impl WorkbenchApp {
         }
         self.extensions.installed = next;
         self.extensions.refresh_headers();
+        self.rebuild_keymap();
         self.schedule_open_buffers_textmate_rehighlight();
     }
 
