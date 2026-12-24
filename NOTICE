@@ -88,3 +88,9 @@ Third-Party Attributions & Clean-Room Reference Baselines
    - `syntect` (https://github.com/trishume/syntect, `default-fancy` pure-Rust feature; zero C Oniguruma) — MIT License.
    - `fancy-regex` (https://github.com/fancy-regex/fancy-regex) — MIT License.
    - `plist` (https://github.com/ebarnard/rust-plist) — MIT License.
+
+11. Milestone M9 Extension Host & Release Signing Dependencies (Permissive)
+   - `wasmi` (https://github.com/wasmi-labs/wasmi, pure-Rust interpreter; zero Cranelift JIT) — MIT OR Apache-2.0 License.
+   - `toml` (https://github.com/toml-rs/toml) — MIT OR Apache-2.0 License.
+   - `ed25519-dalek` (https://github.com/dalek-cryptography/curve25519-dalek) — BSD-3-Clause License.
+   - `base64` (https://github.com/marshallpierce/rust-base64) — MIT OR Apache-2.0 License.

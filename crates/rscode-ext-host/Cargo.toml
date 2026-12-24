@@ -1,0 +1,27 @@
+[package]
+name = "rscode-ext-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless Tier 2 extension.toml toolchain bridge and Tier 3 pure-Rust wasmi capability sandbox for rscode."
+
+[features]
+default = []
+# Optional pure-safe-Rust adapter stub for future ~/.config/rscode/init.js macro support (ADR-0002 Decision C.2).
+local-script = []
+
+[dependencies]
+rscode-core.workspace = true
+rscode-dap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+wasmi.workspace = true
+
+[lints]
+workspace = true

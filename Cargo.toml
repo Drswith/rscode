@@ -9,6 +9,7 @@ members = [
     "crates/rscode-terminal",
     "crates/rscode-lsp",
     "crates/rscode-dap",
+    "crates/rscode-ext-host",
     "crates/rscode-workbench",
     "crates/rscode",
     "crates/xtask",
@@ -40,6 +41,7 @@ rscode-workspace = { version = "0.1.0", path = "crates/rscode-workspace" }
 rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
 rscode-lsp = { version = "0.1.0", path = "crates/rscode-lsp" }
 rscode-dap = { version = "0.1.0", path = "crates/rscode-dap" }
+rscode-ext-host = { version = "0.1.0", path = "crates/rscode-ext-host" }
 rscode-workbench = { version = "0.1.0", path = "crates/rscode-workbench" }
 
 # Permissive foundational crates
@@ -94,6 +96,12 @@ tree-sitter-typescript = "0.23"
 
 # Pure-Rust TextMate grammar engine (M7 ADR-0002: zero C Oniguruma FFI)
 syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
+
+# Pure-Rust M9 extension host, manifest parser & release signing dependencies (ADR-0002 / ADR-0003)
+wasmi = { version = "2.0", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+toml = "1.2"
+ed25519-dalek = "3.0"
+base64 = "0.23"
 
 [workspace.lints.rust]
 missing_docs = "warn"
