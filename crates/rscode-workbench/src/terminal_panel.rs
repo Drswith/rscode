@@ -59,6 +59,8 @@ pub struct TerminalPaintSnapshot {
     pub palette: TerminalPalette,
     /// Whether the terminal canvas currently owns keyboard focus.
     pub focused: bool,
+    /// Whether the 2 Hz cursor blink state machine currently shows the cursor.
+    pub blink_visible: bool,
     /// Active normalized selection range, if any.
     pub selection: Option<((i32, u16), (i32, u16))>,
     /// Selection highlight fill color.
@@ -299,6 +301,7 @@ pub fn paint_terminal_viewport(
     session: &TerminalSession,
     palette: TerminalPalette,
     focused: bool,
+    blink_visible: bool,
     selection: Option<((i32, u16), (i32, u16))>,
     selection_bg: Color,
     ascii_run_buf: &mut String,
@@ -502,7 +505,12 @@ pub fn paint_terminal_viewport(
 
         // Pass 3: Cursor rendering (Block / Beam / Underline) when viewport is at live bottom.
         let cursor = session.cursor_state();
-        if display_offset == 0 && cursor.visible && cursor.row < rows && cursor.col < cols {
+        if display_offset == 0
+            && cursor.visible
+            && blink_visible
+            && cursor.row < rows
+            && cursor.col < cols
+        {
             let cx = x0 + f32::from(cursor.col) * cell_w;
             let cy = y0 + f32::from(cursor.row) * TERMINAL_LINE_HEIGHT;
             match cursor.shape {
@@ -562,6 +570,7 @@ pub fn paint_terminal_viewport(
 pub(crate) fn hash_terminal_revision(
     session: &TerminalSession,
     focused: bool,
+    blink_visible: bool,
     selection: Option<((i32, u16), (i32, u16))>,
     theme_id: &str,
     rect_w: f32,
@@ -576,6 +585,7 @@ pub(crate) fn hash_terminal_revision(
     session.cols.hash(&mut hasher);
     session.rows.hash(&mut hasher);
     focused.hash(&mut hasher);
+    blink_visible.hash(&mut hasher);
     selection.hash(&mut hasher);
     theme_id.hash(&mut hasher);
     rect_w.to_bits().hash(&mut hasher);

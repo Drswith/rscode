@@ -145,6 +145,22 @@ impl CommandId {
     pub const PREVIEW_MARKDOWN_SIDE: Self = Self("markdown.showPreviewToSide");
     /// `markdown.showPreview` (`Cmd/Ctrl+Shift+V`, V1.5 M8)
     pub const PREVIEW_MARKDOWN: Self = Self("markdown.showPreview");
+    /// `workbench.action.closeEditorsInGroup` (`Cmd/Ctrl+K W`, V2.1 M10)
+    pub const CLOSE_EDITOR_GROUP: Self = Self("workbench.action.closeEditorsInGroup");
+    /// `workbench.action.closeOtherEditors` (V2.1 M10)
+    pub const CLOSE_OTHER_EDITORS: Self = Self("workbench.action.closeOtherEditors");
+    /// `workbench.action.closeUnmodifiedEditors` (`Cmd/Ctrl+K U`, V2.1 M10)
+    pub const CLOSE_SAVED_EDITORS: Self = Self("workbench.action.closeUnmodifiedEditors");
+    /// `workbench.action.closeEditorsToTheRight` (V2.1 M10)
+    pub const CLOSE_EDITORS_TO_THE_RIGHT: Self = Self("workbench.action.closeEditorsToTheRight");
+    /// `workbench.action.joinAllGroups` (V2.1 M10)
+    pub const JOIN_ALL_GROUPS: Self = Self("workbench.action.joinAllGroups");
+    /// `workbench.action.moveEditorToLeftGroup` (V2.1 M10)
+    pub const MOVE_EDITOR_LEFT_GROUP: Self = Self("workbench.action.moveEditorToLeftGroup");
+    /// `workbench.action.moveEditorToRightGroup` (V2.1 M10)
+    pub const MOVE_EDITOR_RIGHT_GROUP: Self = Self("workbench.action.moveEditorToRightGroup");
+    /// `workbench.action.splitEditorDown` (V2.1 M10)
+    pub const SPLIT_EDITOR_DOWN: Self = Self("workbench.action.splitEditorDown");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -538,6 +554,46 @@ impl CommandRegistry {
                 id: CommandId::PREVIEW_MARKDOWN,
                 category: "Markdown",
                 title: "Open Preview",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_EDITOR_GROUP,
+                category: "View",
+                title: "Close Editor Group",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_OTHER_EDITORS,
+                category: "View",
+                title: "Close Other Editors",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_SAVED_EDITORS,
+                category: "View",
+                title: "Close Saved Editors in Group",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_EDITORS_TO_THE_RIGHT,
+                category: "View",
+                title: "Close Editors to the Right in Group",
+            },
+            CommandDescriptor {
+                id: CommandId::JOIN_ALL_GROUPS,
+                category: "View",
+                title: "Join All Editor Groups",
+            },
+            CommandDescriptor {
+                id: CommandId::MOVE_EDITOR_LEFT_GROUP,
+                category: "View",
+                title: "Move Editor into Left Group",
+            },
+            CommandDescriptor {
+                id: CommandId::MOVE_EDITOR_RIGHT_GROUP,
+                category: "View",
+                title: "Move Editor into Right Group",
+            },
+            CommandDescriptor {
+                id: CommandId::SPLIT_EDITOR_DOWN,
+                category: "View",
+                title: "Split Editor Down",
             },
         ] {
             reg.register(desc);

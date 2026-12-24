@@ -516,6 +516,8 @@ impl KeychordMachine {
             ("mod+k mod+t", CommandId::SELECT_THEME, ""),
             ("mod+k z", CommandId::TOGGLE_ZEN_MODE, ""),
             ("mod+k v", CommandId::PREVIEW_MARKDOWN_SIDE, ""),
+            ("mod+k w", CommandId::CLOSE_EDITOR_GROUP, ""),
+            ("mod+k u", CommandId::CLOSE_SAVED_EDITORS, ""),
             (
                 "mod+k mod+i",
                 CommandId::SHOW_HOVER,
@@ -1154,6 +1156,40 @@ mod tests {
                 km.dispatch(v_second, WhenContext::empty()),
                 ChordOutcome::Matched(CommandId::PREVIEW_MARKDOWN_SIDE)
             );
+
+            // Two-key chords: Cmd/Ctrl+K W -> CLOSE_EDITOR_GROUP, Cmd/Ctrl+K U -> CLOSE_SAVED_EDITORS
+            for (second_key, expected_cmd) in [
+                ("w", CommandId::CLOSE_EDITOR_GROUP),
+                ("u", CommandId::CLOSE_SAVED_EDITORS),
+            ] {
+                let second = KeyStroke::parse_for_platform(second_key, platform).unwrap();
+                assert!(matches!(
+                    km.dispatch(k_prefix, WhenContext::empty()),
+                    ChordOutcome::PendingSecondKey { .. }
+                ));
+                assert_eq!(
+                    km.dispatch(second, WhenContext::empty()),
+                    ChordOutcome::Matched(expected_cmd),
+                    "{platform:?} {primary}+k {second_key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resolves_m10_group_management_commands() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for (raw, expected) in [
+            ("workbench.action.closeEditorsInGroup", CommandId::CLOSE_EDITOR_GROUP),
+            ("workbench.action.closeOtherEditors", CommandId::CLOSE_OTHER_EDITORS),
+            ("workbench.action.closeUnmodifiedEditors", CommandId::CLOSE_SAVED_EDITORS),
+            ("workbench.action.closeEditorsToTheRight", CommandId::CLOSE_EDITORS_TO_THE_RIGHT),
+            ("workbench.action.joinAllGroups", CommandId::JOIN_ALL_GROUPS),
+            ("workbench.action.moveEditorToLeftGroup", CommandId::MOVE_EDITOR_LEFT_GROUP),
+            ("workbench.action.moveEditorToRightGroup", CommandId::MOVE_EDITOR_RIGHT_GROUP),
+            ("workbench.action.splitEditorDown", CommandId::SPLIT_EDITOR_DOWN),
+        ] {
+            assert_eq!(reg.resolve_id(raw), Some(expected), "missing command {raw}");
         }
     }
 }

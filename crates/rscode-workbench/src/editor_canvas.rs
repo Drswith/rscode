@@ -92,6 +92,8 @@ pub struct EditorPaintSnapshot {
     pub is_group_active: bool,
     /// Whether this editor canvas owns keyboard focus.
     pub is_editor_focused: bool,
+    /// Whether the 2 Hz cursor blink state machine currently shows the caret bar.
+    pub blink_visible: bool,
     /// Horizontal scroll offset in logical pixels.
     pub scroll_x: f32,
     /// Vertical scroll offset in logical pixels.
@@ -1153,14 +1155,9 @@ pub fn paint_editor_viewport_with_buf(
                     cx += string_cell_width(before, c_col, EDITOR_TAB_WIDTH) as f32 * cell_w;
                 }
 
-                // Static deterministic 2px caret bar (zero blink timer so idle repaint == false).
-                if cx >= code_clip.x - 1.0 && cx <= code_clip.x + code_clip.w {
-                    frame.rect_clipped(
-                        Rect::new(cx, cy + 1.0, 2.0, layout.line_h - 2.0),
-                        0.0,
-                        cursor_fg,
-                        code_clip,
-                    );
+                // 2px caret bar gated by the 2 Hz cursor blink state machine.
+                if snap.blink_visible && cx >= code_clip.x - 1.0 && cx <= code_clip.x + code_clip.w {
+                    frame.rect_clipped(Rect::new(cx, cy + 1.0, 2.0, layout.line_h - 2.0), 0.0, cursor_fg, code_clip);
                 }
             }
         }

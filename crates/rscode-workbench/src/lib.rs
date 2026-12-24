@@ -5,6 +5,7 @@
 
 pub mod chrome;
 pub mod completion_popup;
+pub mod cursor_blink;
 pub mod debug;
 pub mod diff_editor;
 pub mod editor_canvas;
@@ -13,6 +14,8 @@ pub mod explorer;
 pub mod ext_ui;
 pub mod extensions;
 pub mod find_widget;
+pub mod group_modal;
+pub mod group_view;
 pub mod hover_card;
 pub mod preview;
 pub mod problems_panel;
@@ -42,6 +45,7 @@ use cpui::{
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
 pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
+pub use cursor_blink::{CURSOR_BLINK_INTERVAL, CURSOR_SOLID_HOLD, CursorBlinkState};
 pub use diff_editor::{
     DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffSource, DiffTabState,
     InlineDiffRow, InlineRowKind,
@@ -69,6 +73,7 @@ pub use extensions::{
 };
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
+pub use group_modal::{DirtyGroupCloseAction, PendingGroupClose};
 pub use debug::{
     DebugConsoleAction, DebugOutputKind, DebugOutputLine, DebugSessionStatus, DebugSidebarAction,
     DebugState,
@@ -138,7 +143,7 @@ pub const DIFF_CANVAS_TAG_BASE: u32 = 0x4000_0000;
 
 /// Actions emitted by the non-blocking external disk conflict banner inside an editor pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ConflictBannerAction {
+pub(crate) enum ConflictBannerAction {
     CompareDiff,
     OverwriteSave,
     ReloadFromDisk,
@@ -505,10 +510,11 @@ fn ts_edit_to_input_edit(delta: &rscode_core::TreeSitterEditDelta) -> rscode_syn
 }
 
 #[allow(clippy::too_many_arguments)]
-fn hash_editor_revision(
+pub(crate) fn hash_editor_revision(
     entry: &BufferEntry,
     is_group_active: bool,
     is_editor_focused: bool,
+    blink_visible: bool,
     scroll_x: f32,
     scroll_y: f32,
     preedit: &str,
@@ -540,6 +546,7 @@ fn hash_editor_revision(
     scroll_y.to_bits().hash(&mut hasher);
     is_group_active.hash(&mut hasher);
     is_editor_focused.hash(&mut hasher);
+    blink_visible.hash(&mut hasher);
     preedit.hash(&mut hasher);
     preedit_cursor.hash(&mut hasher);
     if let Some(len) = find_matches_len {
@@ -801,6 +808,18 @@ pub struct WorkbenchApp {
     ext_ui: ExtensionUiState,
     /// Background remote SSH session state (`M9-AC4`).
     remote: RemoteSessionState,
+    /// Automatically collapse emptied split editor groups (default `true`).
+    pub close_empty_groups: bool,
+    /// Pending confirmation modal state when closing a group with dirty tabs.
+    pub pending_close_group: Option<PendingGroupClose>,
+    /// Group ID whose header `More Actions` (`...`) menu is currently open.
+    pub group_more_menu_open: Option<u64>,
+    /// Cached per-group header `Close Group` button rects (zero steady-frame alloc).
+    group_close_rects: Vec<(u64, Rect)>,
+    /// Cached per-group header `More Actions` button rects (zero steady-frame alloc).
+    group_more_rects: Vec<(u64, Rect)>,
+    /// 2 Hz zero-idle-spin cursor blink state machine for editor and terminal viewports.
+    cursor_blink: CursorBlinkState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1235,6 +1254,12 @@ impl WorkbenchApp {
             debug: DebugState::new(),
             ext_ui: ExtensionUiState::new(),
             remote: RemoteSessionState::default(),
+            close_empty_groups: true,
+            pending_close_group: None,
+            group_more_menu_open: None,
+            group_close_rects: Vec::with_capacity(8),
+            group_more_rects: Vec::with_capacity(8),
+            cursor_blink: CursorBlinkState::new(live_pty_enabled),
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1258,6 +1283,149 @@ impl WorkbenchApp {
             self.terminals.clear();
             self.active_terminal_idx = 0;
         }
+    }
+
+    /// Configures editor cursor blinking (`editor.cursorBlinking`). Default is `true`.
+    pub fn set_editor_cursor_blinking(&mut self, enabled: bool) {
+        self.cursor_blink.set_editor_blinking(enabled);
+    }
+
+    /// Configures terminal cursor blinking (`terminal.integrated.cursorBlinking`). Default is `false`.
+    pub fn set_terminal_cursor_blinking(&mut self, enabled: bool) {
+        self.cursor_blink.set_terminal_blinking(enabled);
+    }
+
+    /// Returns whether editor cursor blinking is enabled.
+    #[must_use]
+    pub fn editor_cursor_blinking(&self) -> bool {
+        self.cursor_blink.editor_blink_enabled()
+    }
+
+    /// Returns whether terminal cursor blinking is enabled.
+    #[must_use]
+    pub fn terminal_cursor_blinking(&self) -> bool {
+        self.cursor_blink.terminal_blink_enabled()
+    }
+
+    /// Returns the effective editor cursor blink visibility for the current frame.
+    #[must_use]
+    pub fn editor_cursor_blink_visible(&self) -> bool {
+        self.cursor_blink.editor_cursor_visible()
+    }
+
+    /// Returns the effective terminal cursor blink visibility for the current frame.
+    #[must_use]
+    pub fn terminal_cursor_blink_visible(&self) -> bool {
+        self.cursor_blink.terminal_cursor_visible()
+    }
+
+    /// Switches cursor blink into deterministic virtual-clock mode (no background thread).
+    pub fn enable_virtual_cursor_blink_for_test(&mut self) {
+        self.cursor_blink.enable_virtual_clock_for_test();
+    }
+
+    /// Advances the virtual cursor blink clock by `dt`, returning `true` if visibility changed.
+    pub fn advance_cursor_blink(&mut self, dt: std::time::Duration) -> bool {
+        self.cursor_blink.sync_focus(self.editor_focused, self.terminal_focused);
+        self.cursor_blink.advance_virtual(dt)
+    }
+
+    /// Overrides host window active state for deterministic blur/focus cursor blink tests.
+    pub fn set_window_active_for_test(&mut self, active: bool) {
+        self.cursor_blink.set_window_active_for_test(active);
+    }
+
+    /// Returns the last laid-out rect of the header `Close Group` button for `group_id`.
+    #[must_use]
+    pub fn group_close_button_rect_for_test(&self, group_id: u64) -> Option<Rect> {
+        self.group_close_rects
+            .iter()
+            .find(|(gid, _)| *gid == group_id)
+            .map(|(_, r)| *r)
+    }
+
+    /// Returns the last laid-out rect of the header `More Actions` button for `group_id`.
+    #[must_use]
+    pub fn group_more_button_rect_for_test(&self, group_id: u64) -> Option<Rect> {
+        self.group_more_rects
+            .iter()
+            .find(|(gid, _)| *gid == group_id)
+            .map(|(_, r)| *r)
+    }
+
+    /// Releases buffers and diff tabs no longer referenced by any open tab after closing tabs.
+    pub(crate) fn release_closed_tabs(&mut self, removed: Vec<EditorTab>) {
+        self.prune_unreferenced_diff_tabs();
+        for tab in removed {
+            self.close_buffer_if_unreferenced(&tab.rel_path);
+        }
+        self.sync_active_metadata();
+    }
+
+    /// Attempts to close `group_id`, opening a confirmation modal if any tab is dirty.
+    pub fn request_close_editor_group(&mut self, group_id: u64) {
+        self.group_more_menu_open = None;
+        let mut dirty_titles = Vec::new();
+        let mut dirty_paths = Vec::new();
+        let mut seen = HashSet::new();
+        if let Some(group) = self.editor_groups.root.find_group(group_id) {
+            for tab in &group.tabs {
+                if tab.is_dirty && seen.insert(tab.rel_path.clone()) {
+                    dirty_titles.push(tab.title.clone());
+                    dirty_paths.push(tab.rel_path.clone());
+                }
+            }
+        }
+        if dirty_paths.is_empty() {
+            self.force_close_editor_group(group_id);
+        } else {
+            self.pending_close_group = Some(PendingGroupClose {
+                group_id,
+                dirty_titles,
+                dirty_paths,
+            });
+        }
+    }
+
+    /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
+    pub fn resolve_pending_group_close(&mut self, action: DirtyGroupCloseAction) {
+        let Some(pending) = self.pending_close_group.take() else {
+            return;
+        };
+        match action {
+            DirtyGroupCloseAction::None => {
+                self.pending_close_group = Some(pending);
+            }
+            DirtyGroupCloseAction::Cancel => {
+                self.focus_editor_pending = true;
+            }
+            DirtyGroupCloseAction::DontSave => {
+                self.force_close_editor_group(pending.group_id);
+            }
+            DirtyGroupCloseAction::SaveAllAndClose => {
+                let mut all_saved = true;
+                for rel in &pending.dirty_paths {
+                    if let Some(&buf_id) = self.path_to_buffer.get(rel)
+                        && !self.save_buffer_by_id(buf_id)
+                    {
+                        all_saved = false;
+                    }
+                }
+                if all_saved {
+                    self.force_close_editor_group(pending.group_id);
+                } else {
+                    self.pending_close_group = Some(pending);
+                }
+            }
+        }
+    }
+
+    /// Closes `group_id` immediately without prompting for dirty tabs.
+    pub fn force_close_editor_group(&mut self, group_id: u64) {
+        let removed = self.editor_groups.close_group(group_id);
+        self.group_more_menu_open = None;
+        self.release_closed_tabs(removed);
+        self.focus_editor_pending = true;
     }
 
     /// Attaches a `SingleInstance` handle drained inside `App::update()`.
@@ -1825,6 +1993,9 @@ impl WorkbenchApp {
         }
         if self.git_scm_worker.is_none() {
             self.maybe_start_git_scm_worker();
+        }
+        if self.cursor_blink.needs_worker() {
+            self.cursor_blink.ensure_worker(self.make_wake_cb());
         }
     }
 
@@ -2582,6 +2753,7 @@ impl WorkbenchApp {
     /// Non-blocking drain of background `SyntaxWorker` snapshots, `WorkspaceIndex` events,
     /// active `SearchJobHandle` matches, live PTY terminal output, and `LspEvent`s.
     pub fn poll_background_updates(&mut self) {
+        let _ = self.cursor_blink.poll();
         self.poll_extensions_updates();
         self.poll_ext_ui_updates();
         self.poll_remote_updates();
@@ -3395,6 +3567,7 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn finish_editor_edit(&mut self, buf_id: BufferId, delta: &EditDelta) {
+        self.cursor_blink.notify_activity();
         self.last_edit_was_rename_batch = false;
         if let Some(sup) = &self.lsp_supervisor
             && let Some(entry) = self.buffers.get(&buf_id)
@@ -3874,7 +4047,8 @@ impl WorkbenchApp {
         }
     }
 
-    fn close_tabs_for_path(&mut self, rel_path: &Path) {
+    /// Closes all tabs matching `rel_path` across every group and prunes any emptied splits.
+    pub fn close_tabs_for_path(&mut self, rel_path: &Path) {
         if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
             if let Some(sup) = &self.lsp_supervisor {
                 sup.notify_did_close(buf_id);
@@ -3887,6 +4061,7 @@ impl WorkbenchApp {
             }
         }
         Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
+        self.editor_groups.prune_empty_groups(self.close_empty_groups);
         self.prune_unreferenced_diff_tabs();
         self.sync_active_metadata();
     }
@@ -4141,13 +4316,72 @@ impl WorkbenchApp {
                 self.focus_editor_pending = true;
                 self.sync_active_metadata();
             }
+            CommandId::SPLIT_EDITOR_DOWN => {
+                self.editor_groups.split_active(SplitAxis::Vertical);
+                if let Some(tab) = self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                {
+                    self.tab_views.entry(tab.id).or_default();
+                }
+                self.focus_editor_pending = true;
+                self.sync_active_metadata();
+            }
+            CommandId::CLOSE_EDITOR_GROUP => {
+                let target = self.editor_groups.active_group_id;
+                self.request_close_editor_group(target);
+            }
+            CommandId::CLOSE_OTHER_EDITORS => {
+                let removed = self
+                    .editor_groups
+                    .close_other_tabs(self.editor_groups.active_group_id);
+                self.release_closed_tabs(removed);
+            }
+            CommandId::CLOSE_SAVED_EDITORS => {
+                let removed = self
+                    .editor_groups
+                    .close_saved_tabs(self.editor_groups.active_group_id, self.close_empty_groups);
+                self.release_closed_tabs(removed);
+            }
+            CommandId::CLOSE_EDITORS_TO_THE_RIGHT => {
+                let removed = self
+                    .editor_groups
+                    .close_tabs_to_right(self.editor_groups.active_group_id);
+                self.release_closed_tabs(removed);
+            }
+            CommandId::JOIN_ALL_GROUPS => {
+                self.editor_groups.join_all_groups();
+                self.group_more_menu_open = None;
+                self.focus_editor_pending = true;
+                self.sync_active_metadata();
+            }
+            CommandId::MOVE_EDITOR_LEFT_GROUP => {
+                if self
+                    .editor_groups
+                    .move_active_tab_to_adjacent_group(-1, self.close_empty_groups)
+                {
+                    self.focus_editor_pending = true;
+                    self.sync_active_metadata();
+                }
+            }
+            CommandId::MOVE_EDITOR_RIGHT_GROUP => {
+                if self
+                    .editor_groups
+                    .move_active_tab_to_adjacent_group(1, self.close_empty_groups)
+                {
+                    self.focus_editor_pending = true;
+                    self.sync_active_metadata();
+                }
+            }
             CommandId::CLOSE_ACTIVE_EDITOR => {
                 let closing_path = self
                     .editor_groups
                     .active_group()
                     .and_then(EditorGroup::active_tab_ref)
                     .map(|t| t.rel_path.clone());
-                self.editor_groups.close_active_tab_or_group();
+                self.editor_groups
+                    .close_active_tab_or_group_with_policy(self.close_empty_groups);
                 self.prune_unreferenced_diff_tabs();
                 if let Some(rel) = closing_path {
                     self.close_buffer_if_unreferenced(&rel);
@@ -4818,6 +5052,14 @@ impl WorkbenchApp {
             }
             if self.quick_input_open {
                 self.close_quick_input(true);
+                return;
+            }
+            if self.pending_close_group.is_some() {
+                self.resolve_pending_group_close(DirtyGroupCloseAction::Cancel);
+                return;
+            }
+            if self.group_more_menu_open.is_some() {
+                self.group_more_menu_open = None;
                 return;
             }
             if self.rename_popup.open {
@@ -5495,6 +5737,7 @@ impl WorkbenchApp {
             }
 
             if let Some(m) = motion {
+                self.cursor_blink.notify_activity();
                 if let Some(entry) = self.active_buffer_entry_mut() {
                     entry.buffer.move_cursors(m, shift_held, EDITOR_TAB_WIDTH);
                 }
@@ -5812,6 +6055,7 @@ impl WorkbenchApp {
             self.clipboard_mirror = Some(text);
         }
         if !ctrl_bytes.is_empty() {
+            self.cursor_blink.notify_activity();
             let _ = self.terminals[idx].write_input(&ctrl_bytes);
             self.terminals[idx].scroll_to_bottom();
         }
@@ -5820,6 +6064,7 @@ impl WorkbenchApp {
         if let Some(ime) = ui.ime_on(resp) {
             let committed = ime.text();
             if !self.chord_consumed_text_this_frame && !committed.is_empty() {
+                self.cursor_blink.notify_activity();
                 let _ = self.terminals[idx].write_input(committed.as_bytes());
                 self.terminals[idx].scroll_to_bottom();
             } else if ime.pasted() {
@@ -5832,6 +6077,7 @@ impl WorkbenchApp {
                 .or_else(|| self.clipboard_mirror.clone())
             && !clip.is_empty()
         {
+            self.cursor_blink.notify_activity();
             if bracketed {
                 let _ = self.terminals[idx].write_input(b"\x1b[200~");
                 let _ = self.terminals[idx].write_input(clip.as_bytes());
@@ -5878,6 +6124,7 @@ impl WorkbenchApp {
             if ui.key_pressed_on(resp, key)
                 && let Some(bytes) = terminal_panel::encode_cpui_terminal_key(key, mods, app_cursor)
             {
+                self.cursor_blink.notify_activity();
                 let _ = self.terminals[idx].write_input(&bytes);
                 self.terminals[idx].scroll_to_bottom();
             }
@@ -6184,9 +6431,11 @@ impl WorkbenchApp {
                         let last_rect = self
                             .terminal_paint_snapshot
                             .map_or(Rect::default(), |s| s.last_rect);
+                        let term_blink = self.cursor_blink.terminal_cursor_visible();
                         let rev = hash_terminal_revision(
                             sess,
                             self.terminal_focused,
+                            term_blink,
                             sel_norm,
                             &self.active_theme_id,
                             last_rect.w,
@@ -6288,6 +6537,7 @@ impl WorkbenchApp {
                     session_index: idx,
                     palette: TerminalPalette::from_workbench_colors(&self.colors),
                     focused: self.terminal_focused && resp.focused(),
+                    blink_visible: self.cursor_blink.terminal_cursor_visible(),
                     selection: sel_norm,
                     selection_bg: to_cpui_color(self.colors.editor_selection_bg),
                     last_rect: resp.rect(),
@@ -6308,7 +6558,7 @@ impl WorkbenchApp {
     ) {
         self.paint_snapshots.clear();
         self.diff_paint_snapshots.clear();
-        let mut events = GroupEvents::new();
+        let mut events = group_view::GroupEvents::new();
         let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
         canvas_responses.clear();
         let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
@@ -6317,7 +6567,12 @@ impl WorkbenchApp {
         diff_header_actions.clear();
         let mut conflict_banner_actions = std::mem::take(&mut self.conflict_banner_actions);
         conflict_banner_actions.clear();
+        let mut group_close_rects = std::mem::take(&mut self.group_close_rects);
+        group_close_rects.clear();
+        let mut group_more_rects = std::mem::take(&mut self.group_more_rects);
+        group_more_rects.clear();
         let active_group_id = self.editor_groups.active_group_id;
+        let leaf_count = self.editor_groups.leaf_count();
 
         if self.find_widget.open
             && let Some(buf_id) = self.active_buffer_id()
@@ -6340,8 +6595,9 @@ impl WorkbenchApp {
         );
         let mut preview = std::mem::take(&mut self.preview);
 
-        let ctx = GroupRenderCtx {
+        let ctx = group_view::GroupRenderCtx {
             active_group_id,
+            leaf_count,
             theme: &self.active_theme,
             icons: if self.is_dark_theme {
                 &self.icon_theme_dark
@@ -6365,6 +6621,9 @@ impl WorkbenchApp {
             editor_focused: self.editor_focused,
             focus_diff_pending: self.focus_diff_pending,
             diff_focused: self.diff_focused,
+            blink_visible: self.cursor_blink.editor_cursor_visible(),
+            group_more_menu_open: self.group_more_menu_open,
+            win_size: ui.window_size(),
         };
 
         if self.panel_visible && !self.zen_mode {
@@ -6375,7 +6634,7 @@ impl WorkbenchApp {
                 .min(100)
                 .max(480)
                 .first(|ui| {
-                    render_group_node(
+                    group_view::render_group_node(
                         ui,
                         &mut self.editor_groups.root,
                         &ctx,
@@ -6387,6 +6646,8 @@ impl WorkbenchApp {
                         &mut diff_canvas_responses,
                         &mut diff_header_actions,
                         &mut conflict_banner_actions,
+                        &mut group_close_rects,
+                        &mut group_more_rects,
                     );
                 })
                 .second(|ui| {
@@ -6394,7 +6655,7 @@ impl WorkbenchApp {
                 });
             self.panel_height = height;
         } else {
-            render_group_node(
+            group_view::render_group_node(
                 ui,
                 &mut self.editor_groups.root,
                 &ctx,
@@ -6406,9 +6667,13 @@ impl WorkbenchApp {
                 &mut diff_canvas_responses,
                 &mut diff_header_actions,
                 &mut conflict_banner_actions,
+                &mut group_close_rects,
+                &mut group_more_rects,
             );
         }
         self.preview = preview;
+        self.group_close_rects = group_close_rects;
+        self.group_more_rects = group_more_rects;
 
         // Handle group/tab events.
         if let Some(id) = events.focus_group {
@@ -6444,7 +6709,8 @@ impl WorkbenchApp {
                 .find_group(group_id)
                 .and_then(|g| g.tabs.get(idx))
                 .map(|t| t.rel_path.clone());
-            self.editor_groups.close_tab_in_group(group_id, idx);
+            self.editor_groups
+                .close_tab_in_group_with_policy(group_id, idx, self.close_empty_groups);
             self.prune_unreferenced_diff_tabs();
             if let Some(rel) = closing_path {
                 self.close_buffer_if_unreferenced(&rel);
@@ -6454,6 +6720,21 @@ impl WorkbenchApp {
         if let Some(group_id) = events.split_group {
             self.editor_groups.focus_group(group_id);
             self.execute_command(CommandId::SPLIT_EDITOR);
+        }
+        if let Some(group_id) = events.close_group {
+            self.request_close_editor_group(group_id);
+        }
+        if let Some(group_id) = events.toggle_more_menu {
+            self.group_more_menu_open = if self.group_more_menu_open == Some(group_id) {
+                None
+            } else {
+                Some(group_id)
+            };
+        }
+        if let Some((group_id, cmd)) = events.more_menu_command {
+            self.group_more_menu_open = None;
+            self.editor_groups.focus_group(group_id);
+            self.execute_command(cmd);
         }
 
         // Restoring focus if panel visibility changed moved the editor canvas widget ID.
@@ -6516,6 +6797,11 @@ impl WorkbenchApp {
                     group_id,
                     is_group_active: group_id == self.editor_groups.active_group_id,
                     is_editor_focused: resp.focused(),
+                    blink_visible: if group_id == self.editor_groups.active_group_id {
+                        self.cursor_blink.editor_cursor_visible()
+                    } else {
+                        true
+                    },
                     scroll_x,
                     scroll_y,
                     preedit,
@@ -6715,534 +7001,6 @@ impl WorkbenchApp {
     }
 }
 
-struct GroupEvents {
-    focus_group: Option<u64>,
-    select_tab: Option<(u64, usize)>,
-    pin_tab: Option<(u64, usize)>,
-    close_tab: Option<(u64, usize)>,
-    split_group: Option<u64>,
-}
-
-impl GroupEvents {
-    fn new() -> Self {
-        Self {
-            focus_group: None,
-            select_tab: None,
-            pin_tab: None,
-            close_tab: None,
-            split_group: None,
-        }
-    }
-}
-
-struct GroupRenderCtx<'a> {
-    active_group_id: u64,
-    theme: &'a ThemePackage,
-    icons: &'a VsCodeIconTheme,
-    icon_bitmaps: &'a HashMap<u32, Bitmap>,
-    font_kinds: WorkbenchFontKinds,
-    buffers: &'a HashMap<BufferId, BufferEntry>,
-    path_to_buffer: &'a HashMap<PathBuf, BufferId>,
-    tab_views: &'a HashMap<u64, TabViewState>,
-    diff_tabs: &'a HashMap<u64, DiffTabState>,
-    empty_folds: &'a BTreeSet<u32>,
-    diagnostics_revision: u64,
-    inlay_hints_revision: u64,
-    debug_gutter_revision: u64,
-    workspace_root: Option<&'a Path>,
-    find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
-    active_find_match: usize,
-    focus_editor_pending: bool,
-    editor_focused: bool,
-    focus_diff_pending: bool,
-    diff_focused: bool,
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_group_node(
-    ui: &mut Ui<'_>,
-    node: &mut EditorGroupNode,
-    ctx: &GroupRenderCtx<'_>,
-    preview: &mut PreviewState,
-    avail_w: f32,
-    avail_h: f32,
-    events: &mut GroupEvents,
-    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
-    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
-    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
-    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
-) {
-    match node {
-        EditorGroupNode::Leaf(group) => {
-            render_leaf_group(
-                ui,
-                group,
-                ctx,
-                preview,
-                events,
-                canvas_responses,
-                diff_canvas_responses,
-                diff_header_actions,
-                conflict_banner_actions,
-            );
-        }
-        EditorGroupNode::Split {
-            axis,
-            ratio,
-            first,
-            second,
-        } => {
-            let total = match axis {
-                SplitAxis::Horizontal => avail_w.max(200.0),
-                SplitAxis::Vertical => avail_h.max(160.0),
-            };
-            let first_leaves = first.leaf_count().max(1) as f32;
-            let second_leaves = second.leaf_count().max(1) as f32;
-            let min_per_leaf = match axis {
-                SplitAxis::Horizontal => 80.0_f32,
-                SplitAxis::Vertical => 60.0_f32,
-            };
-            let unit_min = min_per_leaf.min(total / (first_leaves + second_leaves));
-            let min_px = first_leaves * unit_min;
-            let max_px = (total - second_leaves * unit_min).max(min_px);
-            let mut first_px = (*ratio * total).clamp(min_px, max_px);
-            let second_px = (total - first_px).max(second_leaves * unit_min);
-
-            let (first_w, first_h, second_w, second_h) = match axis {
-                SplitAxis::Horizontal => (first_px, avail_h, second_px, avail_h),
-                SplitAxis::Vertical => (avail_w, first_px, avail_w, second_px),
-            };
-
-            let mut split = ui.resizable(&mut first_px).min(min_px).max(max_px);
-            if *axis == SplitAxis::Vertical {
-                split = split.vertical();
-            }
-            split
-                .first(|ui| {
-                    render_group_node(
-                        ui,
-                        first,
-                        ctx,
-                        preview,
-                        first_w,
-                        first_h,
-                        events,
-                        canvas_responses,
-                        diff_canvas_responses,
-                        diff_header_actions,
-                        conflict_banner_actions,
-                    );
-                })
-                .second(|ui| {
-                    render_group_node(
-                        ui,
-                        second,
-                        ctx,
-                        preview,
-                        second_w,
-                        second_h,
-                        events,
-                        canvas_responses,
-                        diff_canvas_responses,
-                        diff_header_actions,
-                        conflict_banner_actions,
-                    );
-                });
-
-            let lo = (min_px / total).clamp(0.05, 0.95);
-            let hi = (max_px / total).clamp(lo, 0.95);
-            *ratio = (first_px / total).clamp(lo, hi);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_leaf_group(
-    ui: &mut Ui<'_>,
-    group: &EditorGroup,
-    ctx: &GroupRenderCtx<'_>,
-    preview: &mut PreviewState,
-    events: &mut GroupEvents,
-    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
-    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
-    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
-    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
-) {
-    let colors = &ctx.theme.colors;
-    let is_group_active = group.id == ctx.active_group_id;
-    let tab_bar_bg = to_cpui_color(colors.tab_bar_bg);
-    let tab_active_bg = to_cpui_color(colors.tab_active_bg);
-    let tab_active_fg = to_cpui_color(colors.tab_active_fg);
-    let tab_inactive_bg = to_cpui_color(colors.tab_inactive_bg);
-    let tab_inactive_fg = to_cpui_color(colors.tab_inactive_fg);
-    let border_top = to_cpui_color(colors.tab_active_border_top);
-    let border = to_cpui_color(colors.tab_border);
-    let editor_bg = to_cpui_color(colors.editor_bg);
-    let hover_bg = to_cpui_color(colors.list_hover_bg);
-
-    ui.key(group.id, |ui| {
-        let (_, group_resp) = ui
-            .container(Style::column().fill().bg(editor_bg).overflow_hidden())
-            .children_with_response(|ui| {
-                // 35px Tab Bar
-                ui.container(Style::column().w_fill().h(35).bg(tab_bar_bg).overflow_hidden())
-                    .children(|ui| {
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(34)
-                                .items_center()
-                                .justify_between()
-                                .overflow_hidden(),
-                        )
-                        .children(|ui| {
-                            ui.container(
-                                Style::row()
-                                    .w_fill()
-                                    .h(34)
-                                    .items_center()
-                                    .overflow_hidden(),
-                            )
-                            .children(|ui| {
-                                for (idx, tab) in group.tabs.iter().enumerate() {
-                                    let is_active = idx == group.active_tab;
-                                    let (_, tab_resp) = ui.key(tab.id, |ui| {
-                                        ui.container(Style::column().h(34).bg(if is_active {
-                                            tab_active_bg
-                                        } else {
-                                            tab_inactive_bg
-                                        }))
-                                        .children_with_response(|ui| {
-                                            ui.container(Style::row().w_fill().h(2).bg(
-                                                if is_active && is_group_active {
-                                                    border_top
-                                                } else {
-                                                    transparent()
-                                                },
-                                            ))
-                                            .children(|_| {});
-
-                                            ui.container(
-                                                Style::row()
-                                                    .h(32)
-                                                    .px(10)
-                                                    .gap(6)
-                                                    .items_center(),
-                                            )
-                                            .children(|ui| {
-                                                let icon = file_icon_for_path(
-                                                    ctx.icons,
-                                                    &tab.rel_path,
-                                                    tab.language,
-                                                );
-                                                render_resolved_icon(
-                                                    ui,
-                                                    icon,
-                                                    ctx.font_kinds,
-                                                    ctx.icon_bitmaps,
-                                                    15.0,
-                                                );
-                                                let title_el = ui
-                                                    .text(&tab.title)
-                                                    .text_sm()
-                                                    .text_color(if is_active {
-                                                        tab_active_fg
-                                                    } else {
-                                                        tab_inactive_fg
-                                                    });
-                                                if tab.is_preview {
-                                                    let _ = title_el.italic();
-                                                } else {
-                                                    let _ = title_el.not_italic();
-                                                }
-                                                let (_, close_r) = ui
-                                                    .container(
-                                                        Style::row()
-                                                            .size(18, 18)
-                                                            .rounded(4)
-                                                            .center(),
-                                                    )
-                                                    .hover(|s| s.bg(hover_bg))
-                                                    .children_with_response(|ui| {
-                                                        if tab.is_dirty {
-                                                            render_codicon(
-                                                                ui,
-                                                                ctx.icons,
-                                                                ctx.font_kinds,
-                                                                "circle-filled",
-                                                                "●",
-                                                                10.0,
-                                                                if is_active {
-                                                                    tab_active_fg
-                                                                } else {
-                                                                    tab_inactive_fg
-                                                                },
-                                                            );
-                                                        } else {
-                                                            render_codicon(
-                                                                ui,
-                                                                ctx.icons,
-                                                                ctx.font_kinds,
-                                                                "close",
-                                                                "×",
-                                                                13.0,
-                                                                tab_inactive_fg,
-                                                            );
-                                                        }
-                                                    });
-                                                if close_r.clicked() {
-                                                    events.close_tab = Some((group.id, idx));
-                                                }
-                                            });
-                                        })
-                                    });
-                                    if tab_resp.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if tab_resp.double_clicked() {
-                                        events.pin_tab = Some((group.id, idx));
-                                    } else if tab_resp.clicked() {
-                                        events.select_tab = Some((group.id, idx));
-                                    }
-                                    ui.container(Style::row().w(1).h(34).bg(border))
-                                        .children(|_| {});
-                                }
-                            });
-
-                            ui.row().pr(6).items_center().children(|ui| {
-                                let (_, split_r) = ui
-                                    .container(Style::row().size(24, 22).rounded(4).center())
-                                    .hover(|s| s.bg(hover_bg))
-                                    .children_with_response(|ui| {
-                                        render_codicon(
-                                            ui,
-                                            ctx.icons,
-                                            ctx.font_kinds,
-                                            "split-horizontal",
-                                            "◫",
-                                            15.0,
-                                            tab_inactive_fg,
-                                        );
-                                    });
-                                if split_r.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                if split_r.clicked() {
-                                    events.split_group = Some(group.id);
-                                }
-                            });
-                        });
-
-                        ui.container(Style::row().w_fill().h(1).bg(border))
-                            .children(|_| {});
-                    });
-
-                // 22px Breadcrumbs Bar
-                ui.container(Style::column().w_fill().h(22).bg(editor_bg).overflow_hidden())
-                    .children(|ui| {
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(21)
-                                .px(12)
-                                .items_center()
-                                .overflow_hidden(),
-                        )
-                            .children(|ui| {
-                                if let Some(tab) = group.active_tab_ref() {
-                                    let len = tab.breadcrumbs.len();
-                                    ui.breadcrumb().children(|path| {
-                                        for (i, seg) in tab.breadcrumbs.iter().enumerate() {
-                                            if i + 1 == len {
-                                                path.current(seg);
-                                            } else {
-                                                path.item(seg);
-                                            }
-                                        }
-                                    });
-                                } else {
-                                    ui.text("No open editor")
-                                        .text_size(11)
-                                        .truncate()
-                                        .w_fill()
-                                        .text_color(tab_inactive_fg);
-                                }
-                            });
-                        ui.container(Style::row().w_fill().h(1).bg(border))
-                            .children(|_| {});
-                    });
-
-                // Pure-CPU Preview, Diff Viewport, OR Frame::cell_* Editor Viewport
-                if let Some(tab) = group.active_tab_ref()
-                    && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)
-                {
-                    preview.render_tab(
-                        ui,
-                        &tab.rel_path,
-                        tab.kind,
-                        ctx.workspace_root,
-                        ctx.theme,
-                    );
-                } else if let Some(tab) = group.active_tab_ref()
-                    && let TabKind::Diff { diff_id } = tab.kind
-                    && let Some(diff_state) = ctx.diff_tabs.get(&diff_id)
-                {
-                    let h_act = diff_editor::render_diff_header(
-                        ui,
-                        diff_state,
-                        ctx.theme,
-                        ctx.icons,
-                        ctx.font_kinds,
-                    );
-                    if h_act != DiffHeaderAction::None {
-                        diff_header_actions.push((diff_id, h_act));
-                    }
-                    let (right_ver, right_caret_head) = ctx
-                        .path_to_buffer
-                        .get(&diff_state.rel_path)
-                        .and_then(|id| ctx.buffers.get(id))
-                        .map_or((0, 0), |e| {
-                            (e.buffer.version(), e.buffer.selections().primary().head)
-                        });
-                    let mut h = DefaultHasher::new();
-                    diff_state.id.hash(&mut h);
-                    diff_state.left_version.hash(&mut h);
-                    diff_state.right_override_version.hash(&mut h);
-                    right_ver.hash(&mut h);
-                    right_caret_head.hash(&mut h);
-                    diff_state.inline_mode.hash(&mut h);
-                    diff_state.active_hunk.hash(&mut h);
-                    diff_state.aligned.rows.len().hash(&mut h);
-                    diff_state.scroll_x.to_bits().hash(&mut h);
-                    diff_state.scroll_y.to_bits().hash(&mut h);
-                    (ctx.diff_focused || ctx.focus_diff_pending).hash(&mut h);
-                    ctx.theme.id.hash(&mut h);
-                    diff_state.last_rect.w.to_bits().hash(&mut h);
-                    diff_state.last_rect.h.to_bits().hash(&mut h);
-                    let rev = h.finish();
-                    let resp = ui
-                        .custom_area(
-                            DIFF_CANVAS_TAG_BASE + group.id as u32,
-                            Sizing::FILL,
-                            Sizing::FILL,
-                        )
-                        .opaque()
-                        .revision(rev)
-                        .track_pointer()
-                        .response();
-                    diff_canvas_responses.push((group.id, tab.id, diff_id, resp));
-                } else if let Some(tab) = group.active_tab_ref()
-                    && let Some(&buf_id) = ctx.path_to_buffer.get(&tab.rel_path)
-                    && let Some(entry) = ctx.buffers.get(&buf_id)
-                {
-                    // Non-blocking external disk conflict banner (M5-AC4)
-                    if entry.external_conflict.is_some() {
-                        let warn_fg = to_cpui_color(ctx.theme.colors.editor_warning_fg);
-                        let fg = to_cpui_color(ctx.theme.colors.editor_fg);
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(30)
-                                .px(12)
-                                .gap(8)
-                                .items_center()
-                                .justify_between()
-                                .bg(warn_fg.alpha(0.16))
-                                .border(1, warn_fg.alpha(0.45)),
-                        )
-                        .children(|ui| {
-                            ui.row().gap(6).items_center().children(|ui| {
-                                render_codicon(
-                                    ui,
-                                    ctx.icons,
-                                    ctx.font_kinds,
-                                    "warning",
-                                    "⚠",
-                                    13.0,
-                                    warn_fg,
-                                );
-                                ui.text("File changed on disk.")
-                                    .text_size(11)
-                                    .font_semibold()
-                                    .text_color(fg);
-                            });
-                            ui.row().gap(6).items_center().children(|ui| {
-                                if ui.button("Compare Diff").ghost().small().clicked() {
-                                    conflict_banner_actions
-                                        .push((buf_id, ConflictBannerAction::CompareDiff));
-                                }
-                                if ui.button("Overwrite (Save)").ghost().small().clicked() {
-                                    conflict_banner_actions
-                                        .push((buf_id, ConflictBannerAction::OverwriteSave));
-                                }
-                                if ui.button("Reload from Disk").ghost().small().clicked() {
-                                    conflict_banner_actions
-                                        .push((buf_id, ConflictBannerAction::ReloadFromDisk));
-                                }
-                            });
-                        });
-                    }
-
-                    let view = ctx.tab_views.get(&tab.id);
-                    let (scroll_x, scroll_y, last_rect) = view.map_or(
-                        (0.0, 0.0, Rect::default()),
-                        |v| (v.scroll_x, v.scroll_y, v.last_rect),
-                    );
-                    let folded = view.map_or(ctx.empty_folds, |v| &v.folded_lines);
-                    let input_preedit = ui.input().preedit.as_str();
-                    let input_preedit_cursor = ui.input().preedit_cursor.filter(|&(s, e)| {
-                        s <= e
-                            && input_preedit.is_char_boundary(s)
-                            && input_preedit.is_char_boundary(e)
-                    });
-                    let rev = hash_editor_revision(
-                        entry,
-                        is_group_active,
-                        ctx.editor_focused || ctx.focus_editor_pending,
-                        scroll_x,
-                        scroll_y,
-                        input_preedit,
-                        input_preedit_cursor,
-                        ctx.find_matches.map(|m| m.len()),
-                        ctx.active_find_match,
-                        folded,
-                        ctx.diagnostics_revision,
-                        ctx.inlay_hints_revision,
-                        ctx.debug_gutter_revision,
-                        &ctx.theme.id,
-                        last_rect.w,
-                        last_rect.h,
-                    );
-                    let resp = ui
-                        .custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
-                        .opaque()
-                        .revision(rev)
-                        .ime()
-                        .track_pointer()
-                        .response();
-                    canvas_responses.push((group.id, tab.id, resp));
-                } else {
-                    ui.container(Style::column().fill().center().overflow_hidden())
-                        .children(|ui| {
-                            ui.text("rscode")
-                                .text_size(24)
-                                .font_semibold()
-                                .truncate()
-                                .text_color(tab_inactive_fg);
-                            ui.text("Press Cmd+P to open a file")
-                                .text_sm()
-                                .truncate()
-                                .text_color(tab_inactive_fg);
-                        });
-                }
-            });
-
-        if group_resp.clicked() {
-            events.focus_group = Some(group.id);
-        }
-    });
-}
-
 impl App for WorkbenchApp {
     fn update(&mut self, app: &mut AppControl<'_>) {
         if app.windows().is_empty() {
@@ -7267,6 +7025,7 @@ impl App for WorkbenchApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.ensure_workers(ui.waker());
         self.poll_background_updates();
+        self.cursor_blink.set_window_active(ui.window_focused());
 
         let (win_w, win_h) = ui.window_size();
         if win_w >= 100.0 && win_h >= 100.0 {
@@ -7360,6 +7119,30 @@ impl App for WorkbenchApp {
                 &self.active_theme,
             );
         }
+
+        // Dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
+        if let Some(pending) = &self.pending_close_group {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            let act = group_modal::render_dirty_group_close_modal(
+                ui,
+                pending,
+                (win_w, win_h),
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            );
+            if act != DirtyGroupCloseAction::None {
+                self.resolve_pending_group_close(act);
+            }
+        }
+
+        // Sync cursor blink focus state after input handling (zero-lock fast path when unchanged).
+        self.cursor_blink
+            .sync_focus(self.editor_focused, self.terminal_focused);
     }
 
     fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
@@ -7373,6 +7156,7 @@ impl App for WorkbenchApp {
                     sess,
                     snap.palette,
                     snap.focused,
+                    snap.blink_visible,
                     snap.selection,
                     snap.selection_bg,
                     &mut self.terminal_ascii_buf,
@@ -7441,18 +7225,28 @@ impl App for WorkbenchApp {
             &mut self.editor_squiggle_path,
         );
         self.last_cell_width = cell_w;
-        let bp_rel = entry
+        let bp_rel: Option<std::borrow::Cow<'_, Path>> = entry
             .buffer
             .path()
-            .map(|p| relativize_path(p, root))
+            .map(|p| {
+                if let Some(r) = root {
+                    if let Ok(rel) = p.strip_prefix(r) {
+                        std::borrow::Cow::Borrowed(rel)
+                    } else {
+                        std::borrow::Cow::Owned(relativize_path(p, root))
+                    }
+                } else {
+                    std::borrow::Cow::Borrowed(p)
+                }
+            })
             .or_else(|| {
                 self.editor_groups
                     .root
                     .find_group(snap.group_id)
                     .and_then(|g| g.tabs.iter().find(|t| t.id == snap.tab_id))
-                    .map(|t| t.rel_path.clone())
+                    .map(|t| std::borrow::Cow::Borrowed(t.rel_path.as_path()))
             });
-        if let Some(rel_path) = bp_rel {
+        if let Some(rel_path) = bp_rel.as_deref() {
             debug::paint_gutter_debug_markers(
                 frame,
                 rect,
@@ -7460,8 +7254,8 @@ impl App for WorkbenchApp {
                 &self.editor_visible_lines_buf,
                 snap.scroll_y,
                 cell_w,
-                self.debug.breakpoints_for_path(&rel_path),
-                self.debug.stopped_line_for_path(&rel_path),
+                self.debug.breakpoints_for_path(rel_path),
+                self.debug.stopped_line_for_path(rel_path),
             );
         }
         let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);
