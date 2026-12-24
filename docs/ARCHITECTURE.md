@@ -1,6 +1,6 @@
 # `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.0）
 
-> **状态**：已冻结并完成 V1.0–V2.0 全里程碑交付（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`；`M0–M9` 及跨平台桌面打包签名发行体系已全部完成）
+> **状态**：`V1.0–V2.0`（`M0–M9`）及跨平台桌面打包签名发行体系已全部完成（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`）；`V2.1–V2.5`（`M10–M14`，`DRS-311–DRS-322`）为已采纳路线图里程碑，由 `docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md` 治理
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -93,3 +93,9 @@
 - **V1.4 声明式 `.vsix` 生态直读（`M7`：`DRS-303`、`DRS-304`，已完成）**：`rscode-vsix` 零 JS 解包引擎、`open-vsx.org` 扩展商店面板、`tree-sitter` + 纯 Rust `syntect (default-fancy)` 双轨语法高亮，原生直装社区主题、图标、Snippets 与长尾语言包。
 - **V1.5 纯 CPU 预览与原生调试（`M8`：`DRS-305`，已完成）**：零 WebView 纯 CPU Markdown / SVG 实时分屏预览 + 无头 `rscode-dap` 原生 `stdio` 调试面板（断点、调用栈、变量树、单步执行）。
 - **V2.0 三层漏斗插件系统、远程开发与正式签名发行（`M9`：`DRS-306`、`DRS-307`、`DRS-309`，已完成）**：无头 `rscode-ext-host`（`extension.toml` 工具桥接 + 纯 Rust `wasmi` 字节码能力沙箱 + 纯 CPU 语义 UI API）、静态单文件 `musl` `rscode-server` SSH 远程开发模式（`--remote ssh://...`），以及 macOS Developer ID 公证、Windows Authenticode 签名、包管理器分发与 Ed25519 原子更新校验。
+- **V2.1–V2.5 `Code - OSS 1.151.1` 桌面体验全面对齐（`M10` – `M14`，已采纳，详见 `docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md`）**：
+  - `M10 [V2.1]`（`DRS-311`、`DRS-312`）：分栏关闭闭环、2Hz 零空转光标闪烁与脏组确认流；全局动态键位暖态 Tooltip 与 8 大 `WhenExpr` 右键菜单。
+  - `M11 [V2.2]`（`DRS-313`–`DRS-315`）：`jsonc-parser` 无损 CST 四层级联首选项与三级诚实分级门禁、全管线运行期热重连（含 `editor.wordWrap`）与零假开关 `Cmd/Ctrl+,` `Settings Editor`。
+  - `M12 [V2.3]`（`DRS-316`、`DRS-317`）：默认 `Dark/Light 2026` 主题与第三方 `.vsix` 回退推导；`ShellMetrics` 双密度圆角卡片壳层与自定义 `WorkbenchSash`。
+  - `M13 [V2.4]`（`DRS-318`、`DRS-319`）：动态 `Rect` 去硬编码与 `layout.rs` 六轴四序矩形切分；对侧副侧边栏、视图容器跨栏迁徙与快捷布局浮层。
+  - `M14 [V2.5]`（`DRS-320`–`DRS-322`）：顶栏 Command Center 导航胶囊与全前缀 Quick Access；磁盘 `keybindings.json` 热加载与 `Cmd+K Cmd+S` 录制面板；纯净隔离态 Vanilla VS Code 黄金对标流水线与终端/搜索/扩展精修。
