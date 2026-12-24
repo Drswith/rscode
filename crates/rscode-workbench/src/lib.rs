@@ -28,6 +28,7 @@ pub mod scm_view;
 pub mod search_view;
 pub mod session;
 pub mod settings;
+pub mod settings_editor;
 pub use settings::runtime as settings_runtime;
 pub mod terminal_panel;
 pub mod tooltip;
@@ -866,6 +867,8 @@ pub struct WorkbenchApp {
     prev_window_focused: bool,
     /// Optional pending Explorer delete target awaiting confirmation when `explorer.confirmDelete = true`.
     pub pending_explorer_delete: Option<PathBuf>,
+    /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
+    pub settings_editor: settings_editor::SettingsEditorState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1326,7 +1329,19 @@ impl WorkbenchApp {
             empty_diagnostics_map: HashMap::new(),
             prev_window_focused: true,
             pending_explorer_delete: None,
+            settings_editor: settings_editor::SettingsEditorState::new(),
         };
+
+        // Load persisted User + Workspace JSONC settings cascade on startup.
+        if app.settings_path.is_some() || app.workspace_index.is_some() {
+            let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
+            if let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(
+                app.settings_path.as_deref(),
+                ws_root,
+            ) {
+                app.apply_resolved_settings(resolved);
+            }
+        }
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
         if let Some(sess) = loaded_session {
@@ -3307,47 +3322,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Live-previews a theme by ID across all 6 workbench zones without writing to disk.
-    pub fn preview_theme(&mut self, theme_id: &str) -> bool {
-        let Some(pkg) = self.theme_registry.get(theme_id).cloned() else {
-            return false;
-        };
-        if self.active_theme_id != pkg.id || self.is_dark_theme != pkg.is_dark {
-            self.active_theme_id = pkg.id.clone();
-            self.colors = pkg.colors.clone();
-            self.is_dark_theme = pkg.is_dark;
-            self.active_theme = pkg;
-            self.theme_dirty = true;
-            let term_palette = TerminalPalette::from_workbench_colors(&self.colors);
-            for sess in &mut self.terminals {
-                sess.set_palette(term_palette);
-            }
-        }
-        true
-    }
-
-    /// Commits a theme by ID and persists `settings.json` when a settings path is configured.
-    pub fn commit_theme(&mut self, theme_id: &str) -> bool {
-        if !self.preview_theme(theme_id) {
-            return false;
-        }
-        self.committed_theme_id = theme_id.to_owned();
-        if let Some(path) = self.settings_path.as_deref() {
-            self.settings.color_theme = self.committed_theme_id.clone();
-            match settings::save_settings(path, &self.settings) {
-                Ok(()) => self.last_settings_error = None,
-                Err(err) => self.last_settings_error = Some(err.to_string()),
-            }
-        }
-        true
-    }
-
-    /// Reverts the active preview back to `committed_theme_id`.
-    pub fn revert_theme_preview(&mut self) {
-        let committed = self.committed_theme_id.clone();
-        self.preview_theme(&committed);
-    }
-
     /// Opens an in-memory buffer at `rel_path` (used for virtual buffers and benchmarks).
     pub fn open_memory_buffer(&mut self, rel_path: PathBuf, text: &str, preview: bool) -> BufferId {
         let lang = LanguageId::from_path(&rel_path);
@@ -3665,7 +3639,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview => false,
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3798,6 +3772,7 @@ impl WorkbenchApp {
                     self.set_dirty_for_path(&rel, false);
                 }
                 self.last_settings_error = None;
+                self.sync_settings_on_buffer_save(buf_id);
                 self.refresh_git_scm();
                 self.sync_active_metadata();
                 true
@@ -3833,7 +3808,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview => false,
+                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
                         };
                         if !writable {
                             continue;
@@ -4542,6 +4517,16 @@ impl WorkbenchApp {
                 }
                 self.sync_active_metadata();
             }
+            CommandId::OPEN_SETTINGS => self.open_settings_editor(),
+            CommandId::OPEN_SETTINGS_JSON => {
+                let _ = self.open_settings_json(settings_editor::SettingsScopeTab::User);
+            }
+            CommandId::OPEN_WORKSPACE_SETTINGS_JSON => {
+                let _ = self.open_settings_json(settings_editor::SettingsScopeTab::Workspace);
+            }
+            CommandId::IMPORT_VSCODE_SETTINGS => {
+                let _ = self.import_vscode_settings();
+            }
             CommandId::TOGGLE_ZEN_MODE => {
                 self.zen_mode = !self.zen_mode;
             }
@@ -5192,6 +5177,12 @@ impl WorkbenchApp {
                 self.panel_tab,
             )
             || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
+            || (self.settings_editor.input_focused
+                && self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                    .is_some_and(|t| t.kind == TabKind::SettingsEditor))
     }
 
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
@@ -6145,6 +6136,7 @@ impl WorkbenchApp {
             .then(|| self.find_widget.matches_arc());
         let active_find_match = self.find_widget.active_match;
 
+        self.sync_settings_editor_for_render();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         self.preview.refresh_source_ratios(
             &self.editor_groups.root,
@@ -6152,6 +6144,7 @@ impl WorkbenchApp {
             &self.buffers,
             &self.tab_views,
         );
+        let mut settings_editor = std::mem::take(&mut self.settings_editor);
         let mut preview = std::mem::take(&mut self.preview);
 
         let ctx = group_view::GroupRenderCtx {
@@ -6202,6 +6195,7 @@ impl WorkbenchApp {
                         &mut self.editor_groups.root,
                         &ctx,
                         &mut preview,
+                        &mut settings_editor,
                         editor_w,
                         group_area_h,
                         &mut events,
@@ -6223,6 +6217,7 @@ impl WorkbenchApp {
                 &mut self.editor_groups.root,
                 &ctx,
                 &mut preview,
+                &mut settings_editor,
                 editor_w,
                 group_area_h,
                 &mut events,
@@ -6235,6 +6230,10 @@ impl WorkbenchApp {
             );
         }
         self.preview = preview;
+        self.settings_editor = settings_editor;
+        if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
+            self.apply_settings_editor_action(events.settings_editor_action);
+        }
         self.group_close_rects = group_close_rects;
         self.group_more_rects = group_more_rects;
 

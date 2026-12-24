@@ -1,0 +1,526 @@
+//! Bidirectional lossless JSONC CST synchronization, VS Code import, and `WorkbenchApp`
+//! tab wiring for the `Settings Editor` (`DRS-315`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use rscode_core::{BufferId, EditCommand, LineEnding, TextBuffer};
+use rscode_syntax::{LanguageId, SyntaxRequest};
+use rscode_workspace::settings::{mutate_jsonc_setting, parse_jsonc_object};
+use rscode_workspace::{
+    ResolvedSettings, WorkspaceIndex, is_application_scoped, read_vscode_user_settings,
+};
+use serde_json::{Map, Value};
+
+use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
+use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, SettingsScopeTab};
+use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
+
+/// Canonical virtual identifier stored on `TabKind::SettingsEditor` tabs.
+pub const SETTINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://settings";
+
+impl WorkbenchApp {
+    /// Opens or focuses the `Settings Editor` tab (reusing an existing tab if open).
+    pub fn open_settings_editor(&mut self) {
+        self.sync_settings_editor_raw_layers();
+        if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
+            self.editor_groups.focus_group(gid);
+            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
+                group.active_tab = idx;
+            }
+            self.terminal_focused = false;
+            self.focus_editor_pending = false;
+            self.settings_editor.focus_search_pending = true;
+            self.settings_editor.mark_dirty();
+            self.sync_active_metadata();
+            return;
+        }
+
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title: "Settings".to_owned(),
+            rel_path: PathBuf::from(SETTINGS_EDITOR_VIRTUAL_PATH),
+            language: LanguageId::Json,
+            kind: TabKind::SettingsEditor,
+            is_preview: false,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec!["Preferences".to_owned(), "Settings".to_owned()],
+        };
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, false);
+        }
+        self.terminal_focused = false;
+        self.focus_editor_pending = false;
+        self.settings_editor.focus_search_pending = true;
+        self.settings_editor.mark_dirty();
+        self.sync_active_metadata();
+    }
+
+    /// Returns the filesystem path for `scope` (`User` or `Workspace`) when configured.
+    #[must_use]
+    pub fn settings_file_path(&self, scope: SettingsScopeTab) -> Option<PathBuf> {
+        match scope {
+            SettingsScopeTab::User => self.settings_path.clone(),
+            SettingsScopeTab::Workspace => self
+                .workspace_index
+                .as_ref()
+                .map(|idx| idx.root().join(".vscode").join("settings.json")),
+        }
+    }
+
+    /// Opens the target `settings.json` for `scope` in a regular editable text tab.
+    ///
+    /// Creates an empty `{}` file if missing so users can immediately edit JSONC.
+    pub fn open_settings_json(&mut self, scope: SettingsScopeTab) -> bool {
+        let Some(abs_path) = self.settings_file_path(scope) else {
+            self.settings_editor.status_banner = Some((
+                true,
+                match scope {
+                    SettingsScopeTab::User => "No user settings.json path configured".to_owned(),
+                    SettingsScopeTab::Workspace => "No workspace folder open".to_owned(),
+                },
+            ));
+            return false;
+        };
+
+        if !abs_path.is_file() {
+            if let Some(parent) = abs_path.parent()
+                && let Err(err) = fs::create_dir_all(parent)
+            {
+                self.last_settings_error = Some(err.to_string());
+                self.settings_editor.status_banner = Some((true, err.to_string()));
+                return false;
+            }
+            let initial = match scope {
+                SettingsScopeTab::User => non_empty_or_default(&self.settings_editor.memory_user_jsonc),
+                SettingsScopeTab::Workspace => {
+                    non_empty_or_default(&self.settings_editor.memory_workspace_jsonc)
+                }
+            };
+            if let Err(err) = fs::write(&abs_path, initial) {
+                self.last_settings_error = Some(err.to_string());
+                self.settings_editor.status_banner = Some((true, err.to_string()));
+                return false;
+            }
+        }
+
+        // Prefer workspace-relative path when opening `.vscode/settings.json`.
+        let tab_path = if scope == SettingsScopeTab::Workspace
+            && let Some(root) = self.workspace_index.as_ref().map(WorkspaceIndex::root)
+            && let Ok(rel) = abs_path.strip_prefix(root)
+        {
+            rel.to_path_buf()
+        } else {
+            abs_path.clone()
+        };
+
+        let opened = if self.workspace_index.is_some() {
+            self.open_file(&tab_path, false)
+        } else {
+            self.open_external_settings_buffer(&abs_path)
+        };
+        if opened {
+            self.settings_editor.status_banner = None;
+        }
+        opened
+    }
+
+    /// Mutates (or removes when `value == None`) a single setting key via lossless JSONC CST,
+    /// refreshes `ResolvedSettings`, and updates any open `settings.json` buffer.
+    pub fn mutate_setting_in_scope(
+        &mut self,
+        scope: SettingsScopeTab,
+        lang_override: Option<&str>,
+        key: &str,
+        value: Option<Value>,
+    ) -> Result<(), String> {
+        if scope == SettingsScopeTab::Workspace && is_application_scoped(key) {
+            let msg = format!("`{key}` has Application scope and cannot be set in Workspace settings");
+            self.settings_editor.status_banner = Some((true, msg.clone()));
+            return Err(msg);
+        }
+
+        let target_path = self.settings_file_path(scope);
+        let source = self.read_layer_jsonc_source(scope, target_path.as_deref());
+        let section_owned = lang_override.map(|l| format!("[{l}]"));
+        let updated = match section_owned.as_deref() {
+            Some(section) => mutate_jsonc_setting(&source, &[section, key], value.as_ref()),
+            None => mutate_jsonc_setting(&source, &[key], value.as_ref()),
+        }
+        .map_err(|err| {
+            let msg = err.to_string();
+            self.settings_editor.status_banner = Some((true, msg.clone()));
+            self.last_settings_error = Some(msg.clone());
+            msg
+        })?;
+
+        if let Some(path) = target_path.as_deref() {
+            write_atomic_text(path, &updated).map_err(|err| {
+                let msg = err.to_string();
+                self.settings_editor.status_banner = Some((true, msg.clone()));
+                self.last_settings_error = Some(msg.clone());
+                msg
+            })?;
+            self.refresh_open_settings_buffer(path, &updated);
+        } else {
+            match scope {
+                SettingsScopeTab::User => self.settings_editor.memory_user_jsonc = updated.clone(),
+                SettingsScopeTab::Workspace => {
+                    self.settings_editor.memory_workspace_jsonc = updated.clone();
+                }
+            }
+        }
+
+        let (user_src, ws_src) = self.load_both_layer_sources();
+        self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        self.last_settings_error = None;
+        self.settings_editor.status_banner = None;
+        Ok(())
+    }
+
+    /// Imports host VS Code user settings strictly read-only into `rscode` User settings
+    /// using lossless CST node updates so existing comments and keys stay intact.
+    pub fn import_vscode_settings(&mut self) -> Result<usize, String> {
+        let imported = read_vscode_user_settings().map_err(|err| {
+            let msg = err.to_string();
+            self.settings_editor.status_banner = Some((true, msg.clone()));
+            msg
+        })?;
+        let Some(entries) = imported else {
+            let msg = "No host VS Code settings.json found".to_owned();
+            self.settings_editor.status_banner = Some((false, msg));
+            return Ok(0);
+        };
+        let count = self.merge_map_into_user_settings(&entries)?;
+        self.settings_editor.status_banner = Some((
+            false,
+            format!("Imported {count} setting(s) from VS Code"),
+        ));
+        Ok(count)
+    }
+
+    /// Merges a parsed JSON object into User `settings.json` via lossless CST updates.
+    pub fn merge_map_into_user_settings(&mut self, entries: &Map<String, Value>) -> Result<usize, String> {
+        let target_path = self.settings_file_path(SettingsScopeTab::User);
+        let mut text = self.read_layer_jsonc_source(SettingsScopeTab::User, target_path.as_deref());
+        let mut count = 0_usize;
+        for (key, value) in entries {
+            text = mutate_jsonc_setting(&text, &[key.as_str()], Some(value))
+                .map_err(|err| err.to_string())?;
+            count += 1;
+        }
+        if let Some(path) = target_path.as_deref() {
+            write_atomic_text(path, &text).map_err(|err| err.to_string())?;
+            self.refresh_open_settings_buffer(path, &text);
+        } else {
+            self.settings_editor.memory_user_jsonc = text;
+        }
+        let (user_src, ws_src) = self.load_both_layer_sources();
+        self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        Ok(count)
+    }
+
+    /// Refreshes `ResolvedSettings` and `Settings Editor` widgets after saving a `settings.json` buffer.
+    pub(crate) fn sync_settings_on_buffer_save(&mut self, buf_id: BufferId) {
+        let Some(saved_abs) = self.buffer_abs_path(buf_id) else {
+            return;
+        };
+        let user_match = self
+            .settings_file_path(SettingsScopeTab::User)
+            .is_some_and(|p| paths_match(&p, &saved_abs));
+        let ws_match = self
+            .settings_file_path(SettingsScopeTab::Workspace)
+            .is_some_and(|p| paths_match(&p, &saved_abs));
+        if !user_match && !ws_match {
+            return;
+        }
+        let (user_src, ws_src) = self.load_both_layer_sources();
+        if let Err(err) = self.apply_layers_and_sync_editor(&user_src, &ws_src) {
+            self.settings_editor.status_banner = Some((true, err));
+        } else {
+            self.settings_editor.status_banner = None;
+        }
+    }
+
+    /// Refreshes cached raw `user_raw` / `workspace_raw` maps without writing to disk.
+    pub(crate) fn sync_settings_editor_raw_layers(&mut self) {
+        let (user_src, ws_src) = self.load_both_layer_sources();
+        if let Ok(map) = parse_jsonc_object(&user_src) {
+            self.settings_editor.user_raw = map;
+        }
+        if let Ok(map) = parse_jsonc_object(&ws_src) {
+            self.settings_editor.workspace_raw = map;
+        }
+        self.settings_editor.mark_dirty();
+    }
+
+    /// Applies an emitted [`SettingsEditorAction`] against workbench state.
+    pub(crate) fn apply_settings_editor_action(&mut self, action: SettingsEditorAction) {
+        match action {
+            SettingsEditorAction::None => {}
+            SettingsEditorAction::SelectScope(scope) => {
+                self.settings_editor.scope_tab = scope;
+                self.settings_editor.highlighted_key = None;
+                self.settings_editor.mark_dirty();
+            }
+            SettingsEditorAction::SelectCategory(cat) => {
+                self.settings_editor.selected_category = cat;
+                self.settings_editor.mark_dirty();
+            }
+            SettingsEditorAction::SetValue {
+                scope,
+                lang,
+                key,
+                value,
+            } => {
+                let _ = self.mutate_setting_in_scope(scope, lang.as_deref(), &key, Some(value));
+            }
+            SettingsEditorAction::ResetSetting { scope, lang, key } => {
+                let _ = self.mutate_setting_in_scope(scope, lang.as_deref(), &key, None);
+            }
+            SettingsEditorAction::OpenInUserSettings(key) => {
+                self.settings_editor.scope_tab = SettingsScopeTab::User;
+                self.settings_editor.selected_category = None;
+                self.settings_editor.highlighted_key = Some(key.clone());
+                self.settings_editor.query = key;
+                self.settings_editor.mark_dirty();
+            }
+            SettingsEditorAction::OpenSettingsJson(scope) => {
+                let _ = self.open_settings_json(scope);
+            }
+            SettingsEditorAction::ImportVsCodeSettings => {
+                let _ = self.import_vscode_settings();
+            }
+        }
+    }
+
+    /// Forces a synchronous rebuild of `settings_editor.rows` in integration tests.
+    pub fn sync_settings_editor_for_test(&mut self) {
+        let (ext_schemas, ext_hash) =
+            SettingsEditorState::collect_extension_schemas(&self.extensions);
+        let ext_count = self.extensions.installed.len();
+        self.settings_editor.ensure_synced(
+            &self.resolved_settings,
+            self.settings_revision,
+            &ext_schemas,
+            ext_count,
+            ext_hash,
+        );
+    }
+
+    /// Renders a `Settings Editor` tab leaf inside `group_view.rs`.
+    pub(crate) fn sync_settings_editor_for_render(&mut self) {
+        if find_settings_editor_tab(&self.editor_groups.root).is_none() {
+            return;
+        }
+        self.sync_settings_editor_for_test();
+    }
+
+    fn apply_layers_and_sync_editor(&mut self, user_src: &str, ws_src: &str) -> Result<(), String> {
+        let user_map = parse_jsonc_object(user_src).map_err(|e| e.to_string())?;
+        let ws_map = parse_jsonc_object(ws_src).map_err(|e| e.to_string())?;
+        let resolved = ResolvedSettings::from_maps(user_map.clone(), ws_map.clone());
+        self.settings_editor.user_raw = user_map;
+        self.settings_editor.workspace_raw = ws_map;
+        self.settings_editor.mark_dirty();
+        self.apply_resolved_settings(resolved);
+        Ok(())
+    }
+
+    fn load_both_layer_sources(&self) -> (String, String) {
+        let user_path = self.settings_file_path(SettingsScopeTab::User);
+        let ws_path = self.settings_file_path(SettingsScopeTab::Workspace);
+        (
+            self.read_layer_jsonc_source(SettingsScopeTab::User, user_path.as_deref()),
+            self.read_layer_jsonc_source(SettingsScopeTab::Workspace, ws_path.as_deref()),
+        )
+    }
+
+    fn read_layer_jsonc_source(&self, scope: SettingsScopeTab, target_path: Option<&Path>) -> String {
+        if let Some(path) = target_path {
+            if let Some(buf_text) = self.open_buffer_text_for_path(path) {
+                return buf_text;
+            }
+            if path.is_file()
+                && let Ok(raw) = fs::read_to_string(path)
+            {
+                return raw;
+            }
+            return "{\n}\n".to_owned();
+        }
+        match scope {
+            SettingsScopeTab::User => {
+                non_empty_or_default(&self.settings_editor.memory_user_jsonc).to_owned()
+            }
+            SettingsScopeTab::Workspace => {
+                non_empty_or_default(&self.settings_editor.memory_workspace_jsonc).to_owned()
+            }
+        }
+    }
+
+    fn open_buffer_text_for_path(&self, target: &Path) -> Option<String> {
+        for (&id, entry) in &self.buffers {
+            if let Some(abs) = self.buffer_abs_path(id)
+                && paths_match(&abs, target)
+            {
+                return Some(entry.buffer.rope().to_string());
+            }
+        }
+        None
+    }
+
+    fn refresh_open_settings_buffer(&mut self, target: &Path, new_text: &str) {
+        let matching: Vec<BufferId> = self
+            .buffers
+            .keys()
+            .copied()
+            .filter(|&id| {
+                self.buffer_abs_path(id)
+                    .is_some_and(|abs| paths_match(&abs, target))
+            })
+            .collect();
+        for buf_id in matching {
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                continue;
+            };
+            let current = entry.buffer.rope().to_string();
+            if current != new_text {
+                let end = entry.buffer.rope().len_chars();
+                entry.buffer.apply_edit(EditCommand::ReplaceRanges {
+                    edits: vec![(0..end, new_text.to_owned())],
+                });
+                entry.buffer.mark_saved();
+                if let Some(worker) = &self.syntax_worker {
+                    worker.send(SyntaxRequest::ParseFull {
+                        buffer_id: buf_id,
+                        version: entry.buffer.version(),
+                        language: entry.language,
+                        rope: entry.buffer.rope().clone(),
+                    });
+                }
+            }
+            let rel = self
+                .path_to_buffer
+                .iter()
+                .find(|(_, id)| **id == buf_id)
+                .map(|(p, _)| p.clone());
+            if let Some(rel) = rel {
+                self.set_dirty_for_path(&rel, false);
+            }
+        }
+    }
+
+    fn buffer_abs_path(&self, buf_id: BufferId) -> Option<PathBuf> {
+        let entry = self.buffers.get(&buf_id)?;
+        if let Some(p) = entry.buffer.path() {
+            if p.is_absolute() {
+                return Some(p.to_path_buf());
+            }
+            if let Some(root) = self.workspace_index.as_ref().map(WorkspaceIndex::root) {
+                return Some(root.join(p));
+            }
+            return Some(p.to_path_buf());
+        }
+        None
+    }
+
+    fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
+        let Ok(bytes) = fs::read(abs_path) else {
+            return false;
+        };
+        let buf_id = if let Some(&existing) = self.path_to_buffer.get(abs_path) {
+            existing
+        } else {
+            let id = BufferId(self.next_buffer_id);
+            self.next_buffer_id += 1;
+            let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs_path.to_path_buf()), &bytes);
+            let ver = buf.version();
+            let snap = Arc::new(empty_syntax_snapshot(id, ver, LanguageId::Json));
+            self.path_to_buffer.insert(abs_path.to_path_buf(), id);
+            self.buffers.insert(id, BufferEntry::new(buf, LanguageId::Json, snap));
+            id
+        };
+        let title = abs_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("settings.json")
+            .to_owned();
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let line_ending = self
+            .buffers
+            .get(&buf_id)
+            .map_or(LineEnding::Lf, |e| e.buffer.line_ending());
+        let tab = EditorTab {
+            id: tab_id,
+            title,
+            rel_path: abs_path.to_path_buf(),
+            language: LanguageId::Json,
+            kind: TabKind::Text,
+            is_preview: false,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending,
+            breadcrumbs: vec!["Preferences".to_owned(), "settings.json".to_owned()],
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, false);
+        }
+        self.terminal_focused = false;
+        self.focus_editor_pending = true;
+        self.sync_active_metadata();
+        true
+    }
+}
+
+fn find_settings_editor_tab(node: &EditorGroupNode) -> Option<(u64, usize)> {
+    match node {
+        EditorGroupNode::Leaf(group) => group
+            .tabs
+            .iter()
+            .position(|t| t.kind == TabKind::SettingsEditor)
+            .map(|idx| (group.id, idx)),
+        EditorGroupNode::Split { first, second, .. } => {
+            find_settings_editor_tab(first).or_else(|| find_settings_editor_tab(second))
+        }
+    }
+}
+
+fn non_empty_or_default(src: &str) -> &str {
+    if src.trim().is_empty() { "{\n}\n" } else { src }
+}
+
+fn write_atomic_text(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("settings.json");
+    let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
+    fs::write(&tmp_path, text)?;
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
+}
+
+fn paths_match(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
+    }
+}

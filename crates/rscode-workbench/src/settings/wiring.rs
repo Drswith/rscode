@@ -286,4 +286,45 @@ impl WorkbenchApp {
         let mode = self.active_editor_settings().render.word_wrap;
         editor_canvas::effective_wrap_columns(mode, viewport_code_w, self.last_cell_width)
     }
+
+    /// Live-previews a theme by ID across all 6 workbench zones without writing to disk.
+    pub fn preview_theme(&mut self, theme_id: &str) -> bool {
+        let Some(pkg) = self.theme_registry.get(theme_id).cloned() else {
+            return false;
+        };
+        if self.active_theme_id != pkg.id || self.is_dark_theme != pkg.is_dark {
+            self.active_theme_id = pkg.id.clone();
+            self.colors = pkg.colors.clone();
+            self.is_dark_theme = pkg.is_dark;
+            self.active_theme = pkg;
+            self.theme_dirty = true;
+            let term_palette = rscode_terminal::TerminalPalette::from_workbench_colors(&self.colors);
+            for sess in &mut self.terminals {
+                sess.set_palette(term_palette);
+            }
+        }
+        true
+    }
+
+    /// Commits a theme by ID and persists `settings.json` when a settings path is configured.
+    pub fn commit_theme(&mut self, theme_id: &str) -> bool {
+        if !self.preview_theme(theme_id) {
+            return false;
+        }
+        self.committed_theme_id = theme_id.to_owned();
+        if let Some(path) = self.settings_path.as_deref() {
+            self.settings.color_theme = self.committed_theme_id.clone();
+            match super::save_settings(path, &self.settings) {
+                Ok(()) => self.last_settings_error = None,
+                Err(err) => self.last_settings_error = Some(err.to_string()),
+            }
+        }
+        true
+    }
+
+    /// Reverts the active preview back to `committed_theme_id`.
+    pub fn revert_theme_preview(&mut self) {
+        let committed = self.committed_theme_id.clone();
+        self.preview_theme(&committed);
+    }
 }

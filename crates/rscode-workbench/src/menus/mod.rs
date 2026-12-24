@@ -441,8 +441,7 @@ impl WorkbenchApp {
             ManageGearAction::None => {}
             ManageGearAction::CommandPalette => self.execute_command(CommandId::SHOW_COMMANDS),
             ManageGearAction::Settings => {
-                self.open_quick_input(QuickInputMode::Commands, ">Settings".into());
-                self.last_command = Some(CommandId::OPEN_SETTINGS);
+                self.execute_command(CommandId::OPEN_SETTINGS);
             }
             ManageGearAction::KeyboardShortcuts => {
                 self.open_quick_input(QuickInputMode::Commands, ">Keybindings".into());

@@ -39,6 +39,13 @@ impl CommandId {
     pub const GOTO_LINE: Self = Self("workbench.action.gotoLine");
     /// `workbench.action.openSettings` (`Cmd/Ctrl+,`)
     pub const OPEN_SETTINGS: Self = Self("workbench.action.openSettings");
+    /// `workbench.action.openSettingsJson` (`M11`)
+    pub const OPEN_SETTINGS_JSON: Self = Self("workbench.action.openSettingsJson");
+    /// `workbench.action.openWorkspaceSettingsJson` (`M11`)
+    pub const OPEN_WORKSPACE_SETTINGS_JSON: Self =
+        Self("workbench.action.openWorkspaceSettingsJson");
+    /// `workbench.action.importVsCodeSettings` (`M11`)
+    pub const IMPORT_VSCODE_SETTINGS: Self = Self("workbench.action.importVsCodeSettings");
     /// `workbench.action.files.save` (`Cmd/Ctrl+S`)
     pub const SAVE: Self = Self("workbench.action.files.save");
     /// `actions.find` (`Cmd/Ctrl+F`)
@@ -289,6 +296,21 @@ impl CommandRegistry {
                 id: CommandId::OPEN_SETTINGS,
                 category: "Preferences",
                 title: "Open Settings",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_SETTINGS_JSON,
+                category: "Preferences",
+                title: "Open User Settings (JSON)",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_WORKSPACE_SETTINGS_JSON,
+                category: "Preferences",
+                title: "Open Workspace Settings (JSON)",
+            },
+            CommandDescriptor {
+                id: CommandId::IMPORT_VSCODE_SETTINGS,
+                category: "Preferences",
+                title: "Import Settings from VS Code",
             },
             CommandDescriptor {
                 id: CommandId::SAVE,

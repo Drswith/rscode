@@ -106,6 +106,8 @@ pub enum TabKind {
     MarkdownPreview,
     /// Zero-WebView pure-CPU SVG image preview backed by `WorkbenchApp::preview`.
     SvgPreview,
+    /// Table-driven zero-zombie-switch Settings Editor backed by `WorkbenchApp::settings_editor`.
+    SettingsEditor,
 }
 
 /// One open tab inside an `EditorGroup`.
