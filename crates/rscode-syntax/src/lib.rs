@@ -101,26 +101,46 @@ impl LanguageId {
         }
     }
 
-    /// Resolves a `LanguageId` from a file path or filename.
+    /// Resolves a `LanguageId` from a file path or filename without heap allocation.
     #[must_use]
     pub fn from_path(path: &Path) -> Self {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase);
-        match ext.as_deref() {
-            Some("rs") => Self::Rust,
-            Some("ts" | "mts" | "cts") => Self::TypeScript,
-            Some("tsx") => Self::Tsx,
-            Some("js" | "mjs" | "cjs" | "jsx") => Self::JavaScript,
-            Some("json" | "jsonc") => Self::Json,
-            Some("toml") => Self::Toml,
-            Some("md" | "markdown") => Self::Markdown,
-            Some("py" | "pyi") => Self::Python,
-            Some("sh" | "bash" | "zsh") => Self::Bash,
-            Some("css") => Self::Css,
-            Some("html" | "htm") => Self::Html,
-            _ => Self::PlainText,
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            return Self::PlainText;
+        };
+        if ext.eq_ignore_ascii_case("rs") {
+            Self::Rust
+        } else if ext.eq_ignore_ascii_case("ts")
+            || ext.eq_ignore_ascii_case("mts")
+            || ext.eq_ignore_ascii_case("cts")
+        {
+            Self::TypeScript
+        } else if ext.eq_ignore_ascii_case("tsx") {
+            Self::Tsx
+        } else if ext.eq_ignore_ascii_case("js")
+            || ext.eq_ignore_ascii_case("mjs")
+            || ext.eq_ignore_ascii_case("cjs")
+            || ext.eq_ignore_ascii_case("jsx")
+        {
+            Self::JavaScript
+        } else if ext.eq_ignore_ascii_case("json") || ext.eq_ignore_ascii_case("jsonc") {
+            Self::Json
+        } else if ext.eq_ignore_ascii_case("toml") {
+            Self::Toml
+        } else if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") {
+            Self::Markdown
+        } else if ext.eq_ignore_ascii_case("py") || ext.eq_ignore_ascii_case("pyi") {
+            Self::Python
+        } else if ext.eq_ignore_ascii_case("sh")
+            || ext.eq_ignore_ascii_case("bash")
+            || ext.eq_ignore_ascii_case("zsh")
+        {
+            Self::Bash
+        } else if ext.eq_ignore_ascii_case("css") {
+            Self::Css
+        } else if ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm") {
+            Self::Html
+        } else {
+            Self::PlainText
         }
     }
 }

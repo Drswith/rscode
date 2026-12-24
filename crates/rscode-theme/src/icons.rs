@@ -318,6 +318,22 @@ impl VsCodeIconTheme {
     }
 }
 
+fn with_ascii_lowercase<R>(s: &str, f: impl FnOnce(&str) -> R) -> R {
+    if !s.bytes().any(|b| b.is_ascii_uppercase()) {
+        return f(s);
+    }
+    if s.len() <= 128 {
+        let mut buf = [0_u8; 128];
+        buf[..s.len()].copy_from_slice(s.as_bytes());
+        buf[..s.len()].make_ascii_lowercase();
+        let lowered = std::str::from_utf8(&buf[..s.len()]).expect("ASCII lower preserves UTF-8");
+        f(lowered)
+    } else {
+        let owned = s.to_ascii_lowercase();
+        f(&owned)
+    }
+}
+
 impl IconThemeProvider for VsCodeIconTheme {
     fn codicon_char(&self, name: &str) -> Option<char> {
         self.codicons.get(name).copied()
@@ -329,93 +345,97 @@ impl IconThemeProvider for VsCodeIconTheme {
         ext: Option<&str>,
         lang: LanguageId,
     ) -> ResolvedFileIcon {
-        let lower_name = file_name.to_ascii_lowercase();
-
-        // 1. Exact file name (case-insensitive).
-        if let Some(def_id) = self.file_names.get(&lower_name)
-            && let Some(icon) = self.lookup_def(def_id)
-        {
-            return icon;
-        }
-
-        // 2. Longest compound or single file extension from `file_name`.
-        let mut search_from = 0usize;
-        while let Some(dot_rel) = lower_name[search_from..].find('.') {
-            let dot_idx = search_from + dot_rel;
-            let candidate = &lower_name[dot_idx + 1..];
-            if !candidate.is_empty()
-                && let Some(def_id) = self.file_extensions.get(candidate)
+        with_ascii_lowercase(file_name, |lower_name| {
+            // 1. Exact file name (case-insensitive).
+            if let Some(def_id) = self.file_names.get(lower_name)
                 && let Some(icon) = self.lookup_def(def_id)
             {
                 return icon;
             }
-            search_from = dot_idx + 1;
-        }
 
-        // Explicit `ext` fallback if caller passed it separately from `file_name`.
-        if let Some(ext_str) = ext {
-            let normalized = ext_str.trim_start_matches('.').to_ascii_lowercase();
-            if let Some(def_id) = self.file_extensions.get(&normalized)
+            // 2. Longest compound or single file extension from `file_name`.
+            let mut search_from = 0usize;
+            while let Some(dot_rel) = lower_name[search_from..].find('.') {
+                let dot_idx = search_from + dot_rel;
+                let candidate = &lower_name[dot_idx + 1..];
+                if !candidate.is_empty()
+                    && let Some(def_id) = self.file_extensions.get(candidate)
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                search_from = dot_idx + 1;
+            }
+
+            // Explicit `ext` fallback if caller passed it separately from `file_name`.
+            if let Some(ext_str) = ext {
+                let trimmed = ext_str.trim_start_matches('.');
+                let found = with_ascii_lowercase(trimmed, |normalized| {
+                    self.file_extensions
+                        .get(normalized)
+                        .and_then(|def_id| self.lookup_def(def_id))
+                });
+                if let Some(icon) = found {
+                    return icon;
+                }
+            }
+
+            // 3. VS Code languageId mapping.
+            if let Some(def_id) = self.language_ids.get(lang.vscode_id())
                 && let Some(icon) = self.lookup_def(def_id)
             {
                 return icon;
             }
-        }
 
-        // 3. VS Code languageId mapping.
-        if let Some(def_id) = self.language_ids.get(lang.vscode_id())
-            && let Some(icon) = self.lookup_def(def_id)
-        {
-            return icon;
-        }
+            // 4. Default file definition or Codicon fallback.
+            if let Some(def_id) = &self.default_file
+                && let Some(icon) = self.lookup_def(def_id)
+            {
+                return icon;
+            }
 
-        // 4. Default file definition or Codicon fallback.
-        if let Some(def_id) = &self.default_file
-            && let Some(icon) = self.lookup_def(def_id)
-        {
-            return icon;
-        }
-
-        self.fallback_codicon("file")
+            self.fallback_codicon("file")
+        })
     }
 
     fn resolve_folder_icon(&self, folder_name: &str, expanded: bool) -> ResolvedFileIcon {
-        let lower = folder_name.to_ascii_lowercase();
-        if expanded {
-            if let Some(def_id) = self.folder_names_expanded.get(&lower)
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
+        with_ascii_lowercase(folder_name, |lower| {
+            if expanded {
+                if let Some(def_id) = self.folder_names_expanded.get(lower)
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                if let Some(def_id) = &self.default_folder_expanded
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                if let Some(def_id) = self.folder_names.get(lower)
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                if let Some(def_id) = &self.default_folder
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                self.fallback_codicon("folder-opened")
+            } else {
+                if let Some(def_id) = self.folder_names.get(lower)
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                if let Some(def_id) = &self.default_folder
+                    && let Some(icon) = self.lookup_def(def_id)
+                {
+                    return icon;
+                }
+                self.fallback_codicon("folder")
             }
-            if let Some(def_id) = &self.default_folder_expanded
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
-            }
-            if let Some(def_id) = self.folder_names.get(&lower)
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
-            }
-            if let Some(def_id) = &self.default_folder
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
-            }
-            self.fallback_codicon("folder-opened")
-        } else {
-            if let Some(def_id) = self.folder_names.get(&lower)
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
-            }
-            if let Some(def_id) = &self.default_folder
-                && let Some(icon) = self.lookup_def(def_id)
-            {
-                return icon;
-            }
-            self.fallback_codicon("folder")
-        }
+        })
     }
 }
 

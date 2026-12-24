@@ -75,6 +75,14 @@ impl CommandId {
     pub const MOVE_FILE_TO_TRASH: Self = Self("moveFileToTrash");
     /// `copyRelativeFilePath`
     pub const COPY_RELATIVE_FILE_PATH: Self = Self("copyRelativeFilePath");
+    /// `workbench.action.replaceInFiles` (`Cmd/Ctrl+Shift+H`)
+    pub const REPLACE_IN_FILES: Self = Self("workbench.action.replaceInFiles");
+    /// `workbench.action.terminal.new` (`` Ctrl+Shift+` ``)
+    pub const TERMINAL_NEW: Self = Self("workbench.action.terminal.new");
+    /// `workbench.action.terminal.kill`
+    pub const TERMINAL_KILL: Self = Self("workbench.action.terminal.kill");
+    /// `workbench.action.terminal.clear`
+    pub const TERMINAL_CLEAR: Self = Self("workbench.action.terminal.clear");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -293,6 +301,26 @@ impl CommandRegistry {
                 id: CommandId::COPY_RELATIVE_FILE_PATH,
                 category: "File",
                 title: "Copy Relative Path",
+            },
+            CommandDescriptor {
+                id: CommandId::REPLACE_IN_FILES,
+                category: "Search",
+                title: "Replace in Files",
+            },
+            CommandDescriptor {
+                id: CommandId::TERMINAL_NEW,
+                category: "Terminal",
+                title: "Create New Terminal",
+            },
+            CommandDescriptor {
+                id: CommandId::TERMINAL_KILL,
+                category: "Terminal",
+                title: "Kill the Active Terminal Instance",
+            },
+            CommandDescriptor {
+                id: CommandId::TERMINAL_CLEAR,
+                category: "Terminal",
+                title: "Clear",
             },
         ] {
             reg.register(desc);

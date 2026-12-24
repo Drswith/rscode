@@ -323,14 +323,25 @@ impl FindWidgetState {
 
                     ui.container(Style::row().w(62).justify_end().overflow_hidden())
                         .children(|ui| {
-                            ui.text(self.status_label())
+                            let color = if self.error.is_some() {
+                                to_cpui_color(colors.editor_error_fg)
+                            } else {
+                                muted
+                            };
+                            if let Some(err) = &self.error {
+                                ui.text(err.as_str()).text_size(10).truncate().text_color(color);
+                            } else if self.query.is_empty() || self.matches.is_empty() {
+                                ui.text("No results").text_size(10).truncate().text_color(color);
+                            } else {
+                                ui.text(format_args!(
+                                    "{} of {}",
+                                    self.active_match + 1,
+                                    self.matches.len()
+                                ))
                                 .text_size(10)
                                 .truncate()
-                                .text_color(if self.error.is_some() {
-                                    to_cpui_color(colors.editor_error_fg)
-                                } else {
-                                    muted
-                                });
+                                .text_color(color);
+                            }
                         });
 
                     for (icon, fallback, evt) in [

@@ -334,8 +334,8 @@ pub struct EditorGroups {
     pub root: EditorGroupNode,
     /// Currently focused leaf group ID.
     pub active_group_id: u64,
-    next_group_id: u64,
-    next_tab_id: u64,
+    pub(crate) next_group_id: u64,
+    pub(crate) next_tab_id: u64,
 }
 
 impl EditorGroups {

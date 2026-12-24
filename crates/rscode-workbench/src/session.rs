@@ -1,0 +1,314 @@
+//! CLI `<dir>`/`<file:line:col>` target parsing and JSONC `WorkspaceSession` persistence.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use rscode_theme::strip_jsonc;
+use serde::{Deserialize, Serialize};
+
+/// Parsed positional CLI target supporting `<dir>`, `<file>`, `<file>:<line>`, and `<file>:<line>:<col>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CliTarget {
+    /// Resolved target path (joined against `cwd` when relative).
+    pub path: PathBuf,
+    /// Optional 1-based line number stripped from a trailing `:line` suffix.
+    pub line: Option<u32>,
+    /// Optional 1-based column number stripped from a trailing `:line:col` suffix.
+    pub col: Option<u32>,
+}
+
+/// Parses a CLI positional argument into a [`CliTarget`].
+///
+/// If the literal path (preserving colons) already exists on disk, it is returned verbatim.
+/// Otherwise, trailing `:line` or `:line:col` suffixes are parsed and stripped.
+#[must_use]
+pub fn parse_cli_target(raw: &Path, cwd: Option<&Path>) -> CliTarget {
+    let resolved = match cwd {
+        Some(base) if !raw.is_absolute() => base.join(raw),
+        _ => raw.to_path_buf(),
+    };
+    if resolved.exists() {
+        return CliTarget {
+            path: resolved,
+            line: None,
+            col: None,
+        };
+    }
+
+    let Some(s) = resolved.to_str() else {
+        return CliTarget {
+            path: resolved,
+            line: None,
+            col: None,
+        };
+    };
+
+    // Preserve Windows drive prefixes such as `C:\...` or `C:/...`.
+    let min_colon = if s.len() >= 2 && s.as_bytes()[0].is_ascii_alphabetic() && s.as_bytes()[1] == b':' {
+        2
+    } else {
+        0
+    };
+
+    if let Some(last_colon) = s.rfind(':')
+        && last_colon > min_colon
+    {
+        let tail = &s[last_colon + 1..];
+        if let Ok(first_num) = tail.parse::<u32>()
+            && first_num > 0
+        {
+            let before_last = &s[..last_colon];
+            if let Some(prev_colon) = before_last.rfind(':')
+                && prev_colon > min_colon
+            {
+                let mid = &before_last[prev_colon + 1..];
+                if let Ok(line_num) = mid.parse::<u32>()
+                    && line_num > 0
+                {
+                    return CliTarget {
+                        path: PathBuf::from(&before_last[..prev_colon]),
+                        line: Some(line_num),
+                        col: Some(first_num),
+                    };
+                }
+            }
+            return CliTarget {
+                path: PathBuf::from(before_last),
+                line: Some(first_num),
+                col: None,
+            };
+        }
+    }
+
+    CliTarget {
+        path: resolved,
+        line: None,
+        col: None,
+    }
+}
+
+/// Serializable split orientation for [`SessionGroupNode::Split`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionSplitAxis {
+    /// Side-by-side left/right split.
+    Horizontal,
+    /// Stacked top/bottom split.
+    Vertical,
+}
+
+/// Serializable editor tab entry inside a [`SessionGroupNode::Leaf`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionTab {
+    /// Workspace-relative or absolute file path.
+    pub rel_path: PathBuf,
+    /// Whether the tab is an italic preview tab.
+    pub is_preview: bool,
+    /// Saved 1-based cursor line.
+    pub cursor_line: u32,
+    /// Saved 1-based cursor column.
+    pub cursor_col: u32,
+}
+
+/// Recursive editor group tree persisted inside [`WorkspaceSession`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum SessionGroupNode {
+    /// Leaf editor group holding open tabs.
+    Leaf {
+        /// Open tabs in display order.
+        tabs: Vec<SessionTab>,
+        /// Active tab index inside `tabs`.
+        active_tab: usize,
+    },
+    /// Split node dividing space between `first` and `second`.
+    Split {
+        /// Split orientation.
+        axis: SessionSplitAxis,
+        /// Space fraction occupied by `first` (`0.15..=0.85`).
+        ratio: f32,
+        /// First child subtree.
+        first: Box<SessionGroupNode>,
+        /// Second child subtree.
+        second: Box<SessionGroupNode>,
+    },
+}
+
+fn default_window_size() -> (u32, u32) {
+    (1280, 800)
+}
+
+fn default_color_theme() -> String {
+    "dark-modern".to_owned()
+}
+
+fn default_side_bar_visible() -> bool {
+    true
+}
+
+fn default_side_bar_width() -> f32 {
+    260.0
+}
+
+fn default_panel_height() -> f32 {
+    240.0
+}
+
+fn default_activity_view() -> String {
+    "explorer".to_owned()
+}
+
+fn default_panel_tab() -> String {
+    "terminal".to_owned()
+}
+
+fn default_editor_groups() -> SessionGroupNode {
+    SessionGroupNode::Leaf {
+        tabs: Vec::new(),
+        active_tab: 0,
+    }
+}
+
+/// Full JSONC workspace session state persisted across restarts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorkspaceSession {
+    /// Saved window logical dimensions `(width, height)`.
+    #[serde(default = "default_window_size")]
+    pub window_size: (u32, u32),
+    /// Active color theme ID.
+    #[serde(default = "default_color_theme")]
+    pub color_theme: String,
+    /// Primary side bar visibility.
+    #[serde(default = "default_side_bar_visible")]
+    pub side_bar_visible: bool,
+    /// Primary side bar width in logical pixels.
+    #[serde(default = "default_side_bar_width")]
+    pub side_bar_width: f32,
+    /// Active Activity Bar viewlet (`"explorer"`, `"search"`, `"scm"`).
+    #[serde(default = "default_activity_view")]
+    pub activity_view: String,
+    /// Bottom panel visibility.
+    #[serde(default)]
+    pub panel_visible: bool,
+    /// Bottom panel height in logical pixels.
+    #[serde(default = "default_panel_height")]
+    pub panel_height: f32,
+    /// Active bottom panel tab (`"problems"`, `"output"`, `"terminal"`).
+    #[serde(default = "default_panel_tab")]
+    pub panel_tab: String,
+    /// Zen mode active flag.
+    #[serde(default)]
+    pub zen_mode: bool,
+    /// Open workspace paths.
+    #[serde(default)]
+    pub workspace_paths: Vec<PathBuf>,
+    /// Recursive editor split tree with open tabs and cursor positions.
+    #[serde(default = "default_editor_groups")]
+    pub editor_groups: SessionGroupNode,
+    /// Zero-based leaf index of the focused editor group.
+    #[serde(default)]
+    pub active_group_index: usize,
+}
+
+impl Default for WorkspaceSession {
+    fn default() -> Self {
+        Self {
+            window_size: default_window_size(),
+            color_theme: default_color_theme(),
+            side_bar_visible: default_side_bar_visible(),
+            side_bar_width: default_side_bar_width(),
+            activity_view: default_activity_view(),
+            panel_visible: false,
+            panel_height: default_panel_height(),
+            panel_tab: default_panel_tab(),
+            zen_mode: false,
+            workspace_paths: Vec::new(),
+            editor_groups: default_editor_groups(),
+            active_group_index: 0,
+        }
+    }
+}
+
+/// Resolves the default user session path:
+/// `$XDG_CONFIG_HOME/rscode/session.jsonc` or `$HOME/.config/rscode/session.jsonc`.
+#[must_use]
+pub fn default_session_path() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("rscode").join("session.jsonc"));
+    }
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(|home| {
+            PathBuf::from(home)
+                .join(".config")
+                .join("rscode")
+                .join("session.jsonc")
+        })
+}
+
+/// Reads and parses JSONC session text from `path`.
+#[must_use]
+pub fn load_session(path: &Path) -> Option<WorkspaceSession> {
+    let raw = fs::read_to_string(path).ok()?;
+    parse_session_jsonc(&raw).ok()
+}
+
+/// Parses JSONC session text into [`WorkspaceSession`].
+pub fn parse_session_jsonc(raw: &str) -> Result<WorkspaceSession, serde_json::Error> {
+    let stripped = strip_jsonc(raw);
+    serde_json::from_str(&stripped)
+}
+
+/// Atomically persists `session` as JSONC to `path` via sibling temp file + rename.
+pub fn save_session(path: &Path, session: &WorkspaceSession) -> io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    let json = serde_json::to_string_pretty(session)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    let payload = format!("// rscode workspace session (auto-saved on exit)\n{json}\n");
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("session.jsonc");
+    let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
+
+    fs::write(&tmp_path, payload)?;
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_cli_targets_with_line_and_col() {
+        let t = parse_cli_target(Path::new("/tmp/nonexistent_rscode_alpha.rs:12:5"), None);
+        assert_eq!(t.path, PathBuf::from("/tmp/nonexistent_rscode_alpha.rs"));
+        assert_eq!((t.line, t.col), (Some(12), Some(5)));
+
+        let t2 = parse_cli_target(Path::new("src/main.rs:42"), Some(Path::new("/repo")));
+        assert_eq!(t2.path, PathBuf::from("/repo/src/main.rs"));
+        assert_eq!((t2.line, t2.col), (Some(42), None));
+
+        // Literal path containing `:` that exists on disk is preserved verbatim.
+        let dir = std::env::temp_dir().join(format!("rscode-cli-colon-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let literal = dir.join("note:12:3");
+        fs::write(&literal, "ok").unwrap();
+        let t3 = parse_cli_target(&literal, None);
+        assert_eq!(t3.path, literal);
+        assert_eq!((t3.line, t3.col), (None, None));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

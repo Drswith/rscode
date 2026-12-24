@@ -53,12 +53,14 @@ fn main() -> Result<(), cpui::Error> {
             Ok(())
         }
         CliAction::Launch { paths } => {
-            let _held_instance = match SingleInstance::acquire(APP_INSTANCE_ID) {
+            let held_instance = match SingleInstance::acquire(APP_INSTANCE_ID) {
                 Ok(Acquired::Held(instance)) => Some(instance),
                 Ok(Acquired::Forwarded) => return Ok(()),
                 Err(_) => None,
             };
-            cpui::run(WorkbenchApp::window_options(), WorkbenchApp::new(paths))
+            let app = WorkbenchApp::new_desktop(paths, held_instance);
+            let options = WorkbenchApp::window_options_for_size(app.window_size.0, app.window_size.1);
+            cpui::run(options, app)
         }
     }
 }

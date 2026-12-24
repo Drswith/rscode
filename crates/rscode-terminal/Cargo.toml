@@ -10,8 +10,18 @@ publish.workspace = true
 description = "Headless VT terminal cell grid and PTY/ConPTY session contracts for rscode."
 
 [dependencies]
+anyhow.workspace = true
 bitflags.workspace = true
 rscode-theme.workspace = true
+thiserror.workspace = true
+unicode-width.workspace = true
+vte.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 [lints]
 workspace = true
