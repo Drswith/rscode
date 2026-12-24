@@ -3,10 +3,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod completion_popup;
 pub mod editor_canvas;
 pub mod editor_groups;
 pub mod explorer;
 pub mod find_widget;
+pub mod hover_card;
+pub mod problems_panel;
 pub mod quick_input;
 pub mod search_view;
 pub mod session;
@@ -28,7 +31,8 @@ use cpui::{
     KeyCode, Mods, Options, Place, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
-use cpui_render::{Color as RenderColor, Frame};
+use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
+pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
 pub use editor_canvas::{
     EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout,
     EditorPaintSnapshot,
@@ -39,12 +43,20 @@ pub use editor_groups::{
 };
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
+pub use hover_card::{
+    HoverCardState, ReferencesPopupAction, ReferencesPopupState, RenamePopupAction,
+    RenamePopupState, ResolvedReferenceItem,
+};
+pub use problems_panel::{
+    DiagnosticSeverityCounts, DiagnosticsStore, ProblemJumpTarget, ProblemRow,
+};
 pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
 pub use search_view::{SearchViewAction, SearchViewState};
 pub use session::{
     CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession,
     default_session_path, load_session, parse_cli_target, save_session,
 };
+pub use settings::{LspServerOverride, WorkbenchSettings};
 pub use terminal_panel::{
     TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
     TerminalPanelAction, TerminalSelection,
@@ -52,6 +64,10 @@ pub use terminal_panel::{
 use rscode_core::{
     BufferId, CursorMotion, EditCommand, EditDelta, LineDiffMark, LineEnding, Selection,
     SelectionSet, TextBuffer,
+};
+use rscode_lsp::{
+    LspEvent, LspRequestId, LspSupervisor, PositionEncoding, apply_lsp_text_edits,
+    char_idx_to_lsp_position, lsp_position_to_char_idx, uri_to_path,
 };
 use rscode_syntax::{
     LanguageId, SyntaxEngine, SyntaxRequest, SyntaxSnapshot, SyntaxWorker, input_edit_from_points,
@@ -66,7 +82,6 @@ use rscode_workspace::{
     ChordOutcome, CommandId, CommandRegistry, KeyMods, KeyStroke, KeyToken, KeychordMachine,
     Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
 };
-pub use settings::WorkbenchSettings;
 
 /// Custom `FontKind` slots registered for embedded Codicon and Seti icon fonts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -439,6 +454,7 @@ fn hash_editor_revision(
     find_matches_len: Option<usize>,
     active_find_match: usize,
     folded: &BTreeSet<u32>,
+    diagnostics_revision: u64,
     theme_id: &str,
     rect_w: f32,
     rect_h: f32,
@@ -448,6 +464,7 @@ fn hash_editor_revision(
     entry.buffer.version().hash(&mut hasher);
     entry.syntax.version.hash(&mut hasher);
     entry.syntax.line_highlights.len().hash(&mut hasher);
+    diagnostics_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
@@ -747,6 +764,48 @@ pub struct WorkbenchApp {
     clipboard_mirror: Option<String>,
     /// True when the keychord engine consumed this frame's keystroke (suppresses stray IME text).
     chord_consumed_text_this_frame: bool,
+    /// Loaded persistent settings (`colorTheme`, `editor.formatOnSave`, `lsp.servers`).
+    settings: WorkbenchSettings,
+    /// Optional headless stdio LSP supervisor (lazily attached for disk workspaces or injected in tests).
+    lsp_supervisor: Option<LspSupervisor>,
+    /// Latest LSP status message surfaced in the Status Bar when non-empty.
+    lsp_status_message: Option<String>,
+    /// Workspace-wide LSP diagnostics store with cached counts and Explorer tinting.
+    diagnostics: DiagnosticsStore,
+    /// Cursor-following pure-CPU completion popup state (`M4-AC2`).
+    completion_popup: CompletionPopupState,
+    /// Pure-CPU Hover Card overlay state (`M4-AC4`).
+    hover_card: HoverCardState,
+    /// `Shift+F12` Find References popup state (`M4-AC4`).
+    references_popup: ReferencesPopupState,
+    /// Inline `F2` Rename Symbol input state (`M4-AC4`).
+    rename_popup: RenamePopupState,
+    /// Pending `textDocument/definition` request ID.
+    pending_def_req_id: Option<LspRequestId>,
+    /// Formatting request IDs issued by `editor.formatOnSave` (auto-saved when applied).
+    pending_format_on_save_reqs: HashSet<LspRequestId>,
+    /// Navigation back stack for `F12` / `Cmd+Click` / `Ctrl+-`.
+    nav_back_stack: Vec<NavLocation>,
+    /// Navigation forward stack for `Ctrl+Shift+-`.
+    nav_forward_stack: Vec<NavLocation>,
+    /// Last warm completion round-trip latency in milliseconds.
+    last_completion_latency_ms: Option<f64>,
+    /// Reusable scratch `cpui_render::Path` for wavy diagnostic squiggles (zero steady alloc).
+    editor_squiggle_path: RenderPath,
+    /// Cached `format_on_save` re-entry guard preventing save -> format -> save loops.
+    saving_after_format: bool,
+    /// Active editor window-space rect from the most recent frame (for overlay clamping).
+    last_editor_win_size: (f32, f32),
+    /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
+    prev_panel_visible: bool,
+}
+
+/// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NavLocation {
+    path: PathBuf,
+    line_1: u32,
+    col_1: u32,
 }
 
 impl Default for WorkbenchApp {
@@ -875,10 +934,13 @@ impl WorkbenchApp {
             .collect();
 
         let theme_registry = ThemeRegistry::with_builtins();
-        let initial_theme_id = settings_path
+        let loaded_settings = settings_path
             .as_deref()
             .map(settings::load_settings)
-            .map(|s| s.color_theme)
+            .unwrap_or_default();
+        let initial_theme_id = settings_path
+            .as_deref()
+            .map(|_| loaded_settings.color_theme.clone())
             .or_else(|| loaded_session.as_ref().map(|s| s.color_theme.clone()))
             .filter(|id| theme_registry.get(id).is_some())
             .unwrap_or_else(|| "dark-modern".to_owned());
@@ -1122,6 +1184,23 @@ impl WorkbenchApp {
             theme_dirty: true,
             clipboard_mirror: None,
             chord_consumed_text_this_frame: false,
+            settings: loaded_settings,
+            lsp_supervisor: None,
+            lsp_status_message: None,
+            diagnostics: DiagnosticsStore::new(),
+            completion_popup: CompletionPopupState::default(),
+            hover_card: HoverCardState::default(),
+            references_popup: ReferencesPopupState::default(),
+            rename_popup: RenamePopupState::default(),
+            pending_def_req_id: None,
+            pending_format_on_save_reqs: HashSet::new(),
+            nav_back_stack: Vec::new(),
+            nav_forward_stack: Vec::new(),
+            last_completion_latency_ms: None,
+            editor_squiggle_path: RenderPath::new(),
+            saving_after_format: false,
+            last_editor_win_size: (1280.0, 800.0),
+            prev_panel_visible: panel_visible,
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1681,10 +1760,135 @@ impl WorkbenchApp {
                 }
             }
         }
+        if self.lsp_supervisor.is_none()
+            && let Some(index) = &self.workspace_index
+        {
+            let root = index.root().to_path_buf();
+            let specs = self.settings.build_lsp_specs();
+            let sup = LspSupervisor::with_specs(root, specs, self.make_wake_cb());
+            for entry in self.buffers.values() {
+                if entry.buffer.path().is_some_and(Path::is_absolute) {
+                    sup.notify_did_open(&entry.buffer, entry.language);
+                }
+            }
+            self.lsp_supervisor = Some(sup);
+        }
+    }
+
+    /// Attaches a custom [`LspSupervisor`] (e.g., backed by a mock server in integration tests),
+    /// replacing any previous instance and sending `didOpen` for currently open buffers.
+    pub fn attach_lsp_supervisor(&mut self, supervisor: LspSupervisor) {
+        for entry in self.buffers.values() {
+            if entry.buffer.path().is_some_and(Path::is_absolute) {
+                supervisor.notify_did_open(&entry.buffer, entry.language);
+            }
+        }
+        self.lsp_supervisor = Some(supervisor);
+    }
+
+    /// Returns a reference to the attached [`LspSupervisor`], if any.
+    #[must_use]
+    pub fn lsp_supervisor(&self) -> Option<&LspSupervisor> {
+        self.lsp_supervisor.as_ref()
+    }
+
+    /// Returns a reference to the workspace [`DiagnosticsStore`].
+    #[must_use]
+    pub fn diagnostics(&self) -> &DiagnosticsStore {
+        &self.diagnostics
+    }
+
+    /// Returns loaded [`WorkbenchSettings`].
+    #[must_use]
+    pub fn settings(&self) -> &WorkbenchSettings {
+        &self.settings
+    }
+
+    /// Enables or disables `editor.formatOnSave` at runtime.
+    pub fn set_format_on_save(&mut self, enabled: bool) {
+        self.settings.format_on_save = enabled;
+    }
+
+    /// Returns the last warm completion request round-trip latency in milliseconds.
+    #[must_use]
+    pub fn last_completion_latency_ms(&self) -> Option<f64> {
+        self.last_completion_latency_ms
+    }
+
+    /// Returns the current [`CompletionPopupState`].
+    #[must_use]
+    pub fn completion_popup(&self) -> &CompletionPopupState {
+        &self.completion_popup
+    }
+
+    /// Returns the current [`HoverCardState`].
+    #[must_use]
+    pub fn hover_card(&self) -> &HoverCardState {
+        &self.hover_card
+    }
+
+    /// Returns the current [`ReferencesPopupState`].
+    #[must_use]
+    pub fn references_popup(&self) -> &ReferencesPopupState {
+        &self.references_popup
+    }
+
+    /// Returns the current [`RenamePopupState`].
+    #[must_use]
+    pub fn rename_popup(&self) -> &RenamePopupState {
+        &self.rename_popup
+    }
+
+    /// Returns the depth of the navigation back stack (`F12` / `Ctrl+-`).
+    #[must_use]
+    pub fn nav_back_len(&self) -> usize {
+        self.nav_back_stack.len()
+    }
+
+    /// Returns the depth of the navigation forward stack (`Ctrl+Shift+-`).
+    #[must_use]
+    pub fn nav_forward_len(&self) -> usize {
+        self.nav_forward_stack.len()
+    }
+
+    /// Returns a mutable reference to [`DiagnosticsStore`] (for deterministic snapshot/UI tests).
+    #[doc(hidden)]
+    pub fn diagnostics_mut_for_test(&mut self) -> &mut DiagnosticsStore {
+        &mut self.diagnostics
+    }
+
+    /// Returns a mutable reference to [`CompletionPopupState`] (for deterministic snapshot tests).
+    #[doc(hidden)]
+    pub fn completion_popup_mut_for_test(&mut self) -> &mut CompletionPopupState {
+        &mut self.completion_popup
+    }
+
+    /// Returns a mutable reference to [`HoverCardState`] (for deterministic snapshot tests).
+    #[doc(hidden)]
+    pub fn hover_card_mut_for_test(&mut self) -> &mut HoverCardState {
+        &mut self.hover_card
+    }
+
+    /// Updates the completion popup fuzzy filter directly (for headless integration tests).
+    #[doc(hidden)]
+    pub fn type_filter_for_test(&mut self, filter: &str) {
+        self.completion_popup.update_filter(filter.to_owned());
+    }
+
+    /// Sets the inline rename popup input text directly (for headless integration tests).
+    #[doc(hidden)]
+    pub fn set_rename_input_for_test(&mut self, text: &str) {
+        self.rename_popup.input = text.to_owned();
+    }
+
+    /// Returns the current LSP status bar message, if any.
+    #[must_use]
+    pub fn lsp_status_message(&self) -> Option<&str> {
+        self.lsp_status_message.as_deref()
     }
 
     /// Non-blocking drain of background `SyntaxWorker` snapshots, `WorkspaceIndex` events,
-    /// active `SearchJobHandle` matches, and live PTY terminal output.
+    /// active `SearchJobHandle` matches, live PTY terminal output, and `LspEvent`s.
     pub fn poll_background_updates(&mut self) {
         if let Some(worker) = &self.syntax_worker {
             for snap in worker.drain_snapshots() {
@@ -1702,7 +1906,123 @@ impl WorkbenchApp {
         for sess in &mut self.terminals {
             let _ = sess.drain_pty_output();
         }
+        self.drain_lsp_events();
         self.sync_active_metadata();
+    }
+
+    fn drain_lsp_events(&mut self) {
+        let events = match &self.lsp_supervisor {
+            Some(sup) => sup.drain_events(),
+            None => return,
+        };
+        if events.is_empty() {
+            return;
+        }
+        for event in events {
+            self.handle_lsp_event(event);
+        }
+    }
+
+    fn handle_lsp_event(&mut self, event: LspEvent) {
+        match event {
+            LspEvent::ServerStateChanged {
+                language,
+                ready,
+                message,
+                ..
+            } => {
+                if ready {
+                    self.lsp_status_message = Some(format!("LSP: {} ready", language.display_name()));
+                } else if let Some(msg) = message {
+                    self.lsp_status_message = Some(format!("LSP {}: {msg}", language.display_name()));
+                } else {
+                    self.lsp_status_message = None;
+                }
+            }
+            LspEvent::DiagnosticsPublished { path, items, .. } => {
+                let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+                self.diagnostics.set_diagnostics(path, root, items);
+            }
+            LspEvent::CompletionResolved { req_id, items } => {
+                let filter = self.completion_filter_from_active_buffer();
+                if let Some(latency_ms) =
+                    self.completion_popup
+                        .set_items(req_id, items, filter, self.is_dark_theme)
+                {
+                    self.last_completion_latency_ms = Some(latency_ms);
+                }
+            }
+            LspEvent::HoverResolved { req_id, blocks } => {
+                self.hover_card.set_blocks(req_id, blocks);
+            }
+            LspEvent::LocationResolved { req_id, locations } => {
+                if self.pending_def_req_id == Some(req_id) {
+                    self.pending_def_req_id = None;
+                    if let Some(loc) = locations.into_iter().next()
+                        && let Some(path) = uri_to_path(&loc.uri)
+                    {
+                        self.jump_to_location(
+                            &path,
+                            loc.range.start.line,
+                            loc.range.start.character,
+                            true,
+                        );
+                    }
+                } else if self.references_popup.pending_req_id == Some(req_id) {
+                    self.references_popup.pending_req_id = None;
+                    let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+                    let mut items = Vec::with_capacity(locations.len());
+                    for loc in locations {
+                        let Some(path) = uri_to_path(&loc.uri) else {
+                            continue;
+                        };
+                        let display_path = relativize_display_path(&path, root);
+                        let preview = self.read_line_preview(&path, loc.range.start.line);
+                        items.push(ResolvedReferenceItem {
+                            path,
+                            display_path,
+                            line_0: loc.range.start.line,
+                            col_utf16: loc.range.start.character,
+                            line_1: loc.range.start.line.saturating_add(1),
+                            col_1: loc.range.start.character.saturating_add(1),
+                            preview,
+                        });
+                    }
+                    self.references_popup.items = items;
+                    self.references_popup.selected = 0;
+                    self.references_popup.open = true;
+                }
+            }
+            LspEvent::FormattingEdits {
+                req_id,
+                buffer_id,
+                version,
+                edits,
+            } => {
+                let is_format_on_save = self.pending_format_on_save_reqs.remove(&req_id);
+                let version_matches = self
+                    .buffers
+                    .get(&buffer_id)
+                    .is_some_and(|e| e.buffer.version() == version);
+                if !version_matches {
+                    return;
+                }
+                if !edits.is_empty() {
+                    let _ = self.apply_lsp_edits_to_buffer(buffer_id, &edits);
+                }
+                if is_format_on_save && !edits.is_empty() {
+                    self.saving_after_format = true;
+                    let _ = self.save_buffer_by_id(buffer_id);
+                    self.saving_after_format = false;
+                }
+            }
+            LspEvent::WorkspaceEditApplied { req_id, edit, .. } => {
+                if req_id.is_some() && self.rename_popup.pending_req_id == req_id {
+                    self.rename_popup.pending_req_id = None;
+                }
+                self.apply_workspace_edit(&edit);
+            }
+        }
     }
 
     fn submit_syntax_delta(&mut self, buffer_id: BufferId, delta: &EditDelta) {
@@ -1858,6 +2178,9 @@ impl WorkbenchApp {
         if self.find_widget.open {
             ctx |= WhenContext::FIND_WIDGET_OPEN;
         }
+        if self.completion_popup.open {
+            ctx |= WhenContext::COMPLETION_OPEN;
+        }
         if self.side_bar_visible && !self.zen_mode {
             ctx |= WhenContext::SIDEBAR_VISIBLE;
         }
@@ -1921,10 +2244,8 @@ impl WorkbenchApp {
         }
         self.committed_theme_id = theme_id.to_owned();
         if let Some(path) = self.settings_path.as_deref() {
-            let payload = WorkbenchSettings {
-                color_theme: self.committed_theme_id.clone(),
-            };
-            match settings::save_settings(path, &payload) {
+            self.settings.color_theme = self.committed_theme_id.clone();
+            match settings::save_settings(path, &self.settings) {
                 Ok(()) => self.last_settings_error = None,
                 Err(err) => self.last_settings_error = Some(err.to_string()),
             }
@@ -2024,6 +2345,9 @@ impl WorkbenchApp {
                     rope: buf.rope().clone(),
                 });
                 self.worker_seeded_buffers.insert(id);
+            }
+            if let Some(sup) = &self.lsp_supervisor {
+                sup.notify_did_open(&buf, lang);
             }
             self.path_to_buffer.insert(rel_path.to_path_buf(), id);
             self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
@@ -2239,6 +2563,11 @@ impl WorkbenchApp {
             entry.buffer.apply_edit(cmd)
         };
         if delta.changed {
+            if let Some(sup) = &self.lsp_supervisor
+                && let Some(entry) = self.buffers.get(&buf_id)
+            {
+                sup.notify_did_change(&entry.buffer, &delta);
+            }
             self.submit_syntax_delta(buf_id, &delta);
             self.find_widget.mark_dirty();
             self.pin_and_mark_active_tab_dirty();
@@ -2258,11 +2587,29 @@ impl WorkbenchApp {
         }
     }
 
-    /// Saves the active buffer atomically to disk and clears dirty `●`.
+    /// Saves the active buffer atomically to disk, emits `didSave`, and triggers formatting when
+    /// `editor.formatOnSave` is enabled.
     pub fn save_active_buffer(&mut self) -> bool {
         let Some(buf_id) = self.active_buffer_id() else {
             return false;
         };
+        let saved = self.save_buffer_by_id(buf_id);
+        if saved
+            && let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_save(&entry.buffer);
+            if self.settings.format_on_save
+                && !self.saving_after_format
+                && let Some(req_id) = sup.request_formatting(buf_id, EDITOR_TAB_WIDTH, true)
+            {
+                self.pending_format_on_save_reqs.insert(req_id);
+            }
+        }
+        saved
+    }
+
+    fn save_buffer_by_id(&mut self, buf_id: BufferId) -> bool {
         let save_res = {
             let Some(entry) = self.buffers.get_mut(&buf_id) else {
                 return false;
@@ -2284,12 +2631,13 @@ impl WorkbenchApp {
                 if let Some(entry) = self.buffers.get_mut(&buf_id) {
                     entry.refresh_gutter_diff();
                 }
-                if let Some(tab) = self
-                    .editor_groups
-                    .active_group_mut()
-                    .and_then(EditorGroup::active_tab_mut)
-                {
-                    tab.is_dirty = false;
+                let saved_rel = self
+                    .path_to_buffer
+                    .iter()
+                    .find(|(_, id)| **id == buf_id)
+                    .map(|(p, _)| p.clone());
+                if let Some(rel) = saved_rel {
+                    Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, false);
                 }
                 self.last_settings_error = None;
                 self.sync_active_metadata();
@@ -2302,6 +2650,26 @@ impl WorkbenchApp {
         }
     }
 
+    fn set_dirty_for_path_in_node(node: &mut EditorGroupNode, rel_path: &Path, is_dirty: bool) {
+        match node {
+            EditorGroupNode::Leaf(group) => {
+                for tab in &mut group.tabs {
+                    if tab.rel_path == rel_path {
+                        if is_dirty {
+                            tab.mark_dirty();
+                        } else {
+                            tab.is_dirty = false;
+                        }
+                    }
+                }
+            }
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::set_dirty_for_path_in_node(first, rel_path, is_dirty);
+                Self::set_dirty_for_path_in_node(second, rel_path, is_dirty);
+            }
+        }
+    }
+
     fn undo_active_buffer(&mut self) {
         let Some(buf_id) = self.active_buffer_id() else {
             return;
@@ -2309,6 +2677,11 @@ impl WorkbenchApp {
         let Some(delta) = self.buffers.get_mut(&buf_id).and_then(|e| e.buffer.undo()) else {
             return;
         };
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_change(&entry.buffer, &delta);
+        }
         self.submit_syntax_delta(buf_id, &delta);
         self.find_widget.mark_dirty();
         let still_dirty = self
@@ -2333,6 +2706,11 @@ impl WorkbenchApp {
         let Some(delta) = self.buffers.get_mut(&buf_id).and_then(|e| e.buffer.redo()) else {
             return;
         };
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_change(&entry.buffer, &delta);
+        }
         self.submit_syntax_delta(buf_id, &delta);
         self.find_widget.mark_dirty();
         let still_dirty = self
@@ -2630,6 +3008,9 @@ impl WorkbenchApp {
 
     fn close_tabs_for_path(&mut self, rel_path: &Path) {
         if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
+            if let Some(sup) = &self.lsp_supervisor {
+                sup.notify_did_close(buf_id);
+            }
             self.buffers.remove(&buf_id);
             self.worker_seeded_buffers.remove(&buf_id);
             if let Some(worker) = &self.syntax_worker {
@@ -2638,6 +3019,35 @@ impl WorkbenchApp {
         }
         Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
         self.sync_active_metadata();
+    }
+
+    fn path_is_open_in_node(node: &EditorGroupNode, rel_path: &Path) -> bool {
+        match node {
+            EditorGroupNode::Leaf(group) => group.tabs.iter().any(|t| t.rel_path == rel_path),
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::path_is_open_in_node(first, rel_path)
+                    || Self::path_is_open_in_node(second, rel_path)
+            }
+        }
+    }
+
+    fn close_buffer_if_unreferenced(&mut self, rel_path: &Path) {
+        if Self::path_is_open_in_node(&self.editor_groups.root, rel_path) {
+            return;
+        }
+        if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
+            if let Some(sup) = &self.lsp_supervisor {
+                sup.notify_did_close(buf_id);
+            }
+            self.buffers.remove(&buf_id);
+            self.worker_seeded_buffers.remove(&buf_id);
+            if let Some(worker) = &self.syntax_worker {
+                worker.send(SyntaxRequest::CloseBuffer { buffer_id: buf_id });
+            }
+            if self.completion_popup.buffer_id == Some(buf_id) {
+                self.completion_popup.close();
+            }
+        }
     }
 
     fn close_matching_tabs_in_node(node: &mut EditorGroupNode, rel_path: &Path) {
@@ -2804,7 +3214,15 @@ impl WorkbenchApp {
                 self.sync_active_metadata();
             }
             CommandId::CLOSE_ACTIVE_EDITOR => {
+                let closing_path = self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                    .map(|t| t.rel_path.clone());
                 self.editor_groups.close_active_tab_or_group();
+                if let Some(rel) = closing_path {
+                    self.close_buffer_if_unreferenced(&rel);
+                }
                 self.sync_active_metadata();
             }
             CommandId::TOGGLE_ZEN_MODE => {
@@ -2911,8 +3329,474 @@ impl WorkbenchApp {
                     self.last_copied_rel_path = Some(rel);
                 }
             }
+            CommandId::TRIGGER_SUGGEST => {
+                self.trigger_completion();
+            }
+            CommandId::SHOW_HOVER => {
+                self.trigger_hover();
+            }
+            CommandId::REVEAL_DEFINITION => {
+                self.trigger_definition();
+            }
+            CommandId::FIND_REFERENCES => {
+                self.trigger_references();
+            }
+            CommandId::RENAME_SYMBOL => {
+                self.trigger_rename();
+            }
+            CommandId::FORMAT_DOCUMENT => {
+                self.trigger_format_document();
+            }
+            CommandId::VIEW_PROBLEMS => {
+                self.panel_visible = true;
+                self.panel_tab = PanelTab::Problems;
+                self.terminal_focused = false;
+            }
+            CommandId::NAVIGATE_BACK => {
+                self.navigate_back();
+            }
+            CommandId::NAVIGATE_FORWARD => {
+                self.navigate_forward();
+            }
             _ => {}
         }
+    }
+
+    /// Triggers an LSP completion request at the active editor caret (`Ctrl+Space` or `.` / `::`).
+    pub fn trigger_completion(&mut self) {
+        let Some((buf_id, pos, char_idx, lang)) = self.active_lsp_cursor() else {
+            return;
+        };
+        let (win_x, win_y, line_h) = self.caret_window_pos_for_active();
+        let req_id = match &self.lsp_supervisor {
+            Some(sup) => {
+                let _ = lang;
+                sup.request_completion(buf_id, pos)
+            }
+            None => return,
+        };
+        if let Some(req_id) = req_id {
+            self.completion_popup
+                .begin_request(req_id, buf_id, char_idx, (win_x, win_y), line_h);
+        }
+    }
+
+    /// Accepts the completion candidate at `original_index` and applies its edits (including `additional_text_edits`).
+    pub fn accept_completion_item(&mut self, original_index: usize) -> bool {
+        let Some(buf_id) = self.completion_popup.buffer_id else {
+            self.completion_popup.close();
+            return false;
+        };
+        let Some(entry) = self.completion_popup.items.get(original_index) else {
+            self.completion_popup.close();
+            return false;
+        };
+        let item = entry.item.clone();
+        let trigger_char_idx = self.completion_popup.trigger_char_idx;
+        self.completion_popup.close();
+
+        let (encoding, caret_char_idx) = {
+            let Some(buf_entry) = self.buffers.get(&buf_id) else {
+                return false;
+            };
+            let enc = self
+                .lsp_supervisor
+                .as_ref()
+                .map_or(PositionEncoding::Utf16, |s| s.position_encoding(buf_entry.language));
+            (enc, buf_entry.buffer.selections().primary().head)
+        };
+
+        let mut edits: Vec<lsp_types::TextEdit> = Vec::new();
+        if let Some(additional) = item.additional_text_edits {
+            edits.extend(additional);
+        }
+        if let Some(text_edit) = item.text_edit {
+            match text_edit {
+                lsp_types::CompletionTextEdit::Edit(e) => edits.push(e),
+                lsp_types::CompletionTextEdit::InsertAndReplace(ir) => {
+                    edits.push(lsp_types::TextEdit {
+                        range: ir.insert,
+                        new_text: ir.new_text,
+                    });
+                }
+            }
+        } else {
+            let new_text = item.insert_text.unwrap_or(item.label);
+            let Some(buf_entry) = self.buffers.get(&buf_id) else {
+                return false;
+            };
+            let replace_start = trigger_char_idx.min(caret_char_idx);
+            let start_pos = char_idx_to_lsp_position(buf_entry.buffer.rope(), replace_start, encoding);
+            let end_pos = char_idx_to_lsp_position(buf_entry.buffer.rope(), caret_char_idx, encoding);
+            edits.push(lsp_types::TextEdit {
+                range: lsp_types::Range::new(start_pos, end_pos),
+                new_text,
+            });
+        }
+
+        self.apply_lsp_edits_to_buffer(buf_id, &edits)
+    }
+
+    /// Triggers a pure-CPU LSP hover request at the active editor caret (`Cmd/Ctrl+K Cmd/Ctrl+I`).
+    pub fn trigger_hover(&mut self) {
+        let Some((buf_id, pos, char_idx, _)) = self.active_lsp_cursor() else {
+            return;
+        };
+        let (win_x, win_y, line_h) = self.caret_window_pos_for_active();
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(req_id) = sup.request_hover(buf_id, pos)
+        {
+            self.hover_card
+                .begin_request(req_id, char_idx, (win_x, win_y), line_h);
+        }
+    }
+
+    /// Triggers LSP go-to-definition at the active editor caret (`F12` or `Cmd/Ctrl+Click`).
+    pub fn trigger_definition(&mut self) {
+        let Some((buf_id, pos, _, _)) = self.active_lsp_cursor() else {
+            return;
+        };
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(req_id) = sup.request_definition(buf_id, pos)
+        {
+            self.pending_def_req_id = Some(req_id);
+        }
+    }
+
+    /// Triggers LSP find-references at the active editor caret (`Shift+F12`).
+    pub fn trigger_references(&mut self) {
+        let Some((buf_id, pos, char_idx, _)) = self.active_lsp_cursor() else {
+            return;
+        };
+        let symbol = self
+            .buffers
+            .get(&buf_id)
+            .map(|e| {
+                let wr = e.buffer.word_range_at(char_idx);
+                e.buffer.rope().slice(wr.start..wr.end).to_string()
+            })
+            .unwrap_or_default();
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(req_id) = sup.request_references(buf_id, pos, true)
+        {
+            self.references_popup.pending_req_id = Some(req_id);
+            self.references_popup.title = symbol;
+        }
+    }
+
+    /// Opens the inline `F2` rename popup seeded with the identifier under the active caret.
+    pub fn trigger_rename(&mut self) {
+        let Some((buf_id, pos, char_idx, _)) = self.active_lsp_cursor() else {
+            return;
+        };
+        let current_name = self
+            .buffers
+            .get(&buf_id)
+            .map(|e| {
+                let wr = e.buffer.word_range_at(char_idx);
+                e.buffer.rope().slice(wr.start..wr.end).to_string()
+            })
+            .unwrap_or_default();
+        let (win_x, win_y, line_h) = self.caret_window_pos_for_active();
+        self.rename_popup
+            .open_at(buf_id, pos, current_name, (win_x, win_y), line_h);
+    }
+
+    /// Submits the active inline rename input as a `textDocument/rename` request.
+    pub fn submit_rename(&mut self) {
+        let new_name = self.rename_popup.input.trim().to_owned();
+        let (Some(buf_id), Some(pos)) = (self.rename_popup.buffer_id, self.rename_popup.position)
+        else {
+            self.rename_popup.close();
+            return;
+        };
+        self.rename_popup.close();
+        if new_name.is_empty() {
+            return;
+        }
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(req_id) = sup.request_rename(buf_id, pos, new_name)
+        {
+            self.rename_popup.pending_req_id = Some(req_id);
+        }
+        self.focus_editor_pending = true;
+    }
+
+    /// Triggers LSP whole-document formatting for the active buffer (`Shift+Alt+F`).
+    pub fn trigger_format_document(&mut self) {
+        let Some(buf_id) = self.active_buffer_id() else {
+            return;
+        };
+        if let Some(sup) = &self.lsp_supervisor {
+            let _ = sup.request_formatting(buf_id, EDITOR_TAB_WIDTH, true);
+        }
+    }
+
+    /// Navigates backward along the `F12` / `Cmd+Click` jump stack (`Ctrl+-` / `Alt+Left`).
+    pub fn navigate_back(&mut self) {
+        let Some(target) = self.nav_back_stack.pop() else {
+            return;
+        };
+        if let Some(cur) = self.current_nav_location() {
+            self.nav_forward_stack.push(cur);
+        }
+        if self.open_file(&target.path, false) {
+            self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
+        }
+    }
+
+    /// Navigates forward along the jump stack (`Ctrl+Shift+-` / `Alt+Right`).
+    pub fn navigate_forward(&mut self) {
+        let Some(target) = self.nav_forward_stack.pop() else {
+            return;
+        };
+        if let Some(cur) = self.current_nav_location() {
+            self.nav_back_stack.push(cur);
+        }
+        if self.open_file(&target.path, false) {
+            self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
+        }
+    }
+
+    fn current_nav_location(&self) -> Option<NavLocation> {
+        let tab = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)?;
+        Some(NavLocation {
+            path: tab.rel_path.clone(),
+            line_1: tab.cursor_line,
+            col_1: tab.cursor_col,
+        })
+    }
+
+    fn active_lsp_cursor(&self) -> Option<(BufferId, lsp_types::Position, usize, LanguageId)> {
+        let buf_id = self.active_buffer_id()?;
+        let entry = self.buffers.get(&buf_id)?;
+        let char_idx = entry.buffer.selections().primary().head;
+        let enc = self
+            .lsp_supervisor
+            .as_ref()
+            .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+        let pos = char_idx_to_lsp_position(entry.buffer.rope(), char_idx, enc);
+        Some((buf_id, pos, char_idx, entry.language))
+    }
+
+    fn caret_window_pos_for_active(&self) -> (f32, f32, f32) {
+        let Some(tab) = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+        else {
+            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+        };
+        let Some(&buf_id) = self.path_to_buffer.get(&tab.rel_path) else {
+            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+        };
+        let Some(entry) = self.buffers.get(&buf_id) else {
+            return (360.0, 120.0, EDITOR_LINE_HEIGHT);
+        };
+        let view = self.tab_views.get(&tab.id);
+        let (scroll_x, scroll_y, rect) =
+            view.map_or((0.0, 0.0, Rect::default()), |v| (v.scroll_x, v.scroll_y, v.last_rect));
+        let layout = EditorLayout::compute(entry.buffer.line_count(), self.last_cell_width);
+        let hidden = view
+            .map(|v| editor_canvas::hidden_ranges_from_folds(&entry.syntax.folds, &v.folded_lines))
+            .unwrap_or_default();
+        let local = editor_canvas::compute_ime_caret_local_rect(
+            &entry.buffer,
+            &layout,
+            &hidden,
+            scroll_x,
+            scroll_y,
+            "",
+            None,
+        );
+        (rect.x + local.x, rect.y + local.y, local.h)
+    }
+
+    fn completion_filter_from_active_buffer(&self) -> String {
+        let Some(buf_id) = self.completion_popup.buffer_id else {
+            return String::new();
+        };
+        let Some(entry) = self.buffers.get(&buf_id) else {
+            return String::new();
+        };
+        let head = entry.buffer.selections().primary().head;
+        let start = self.completion_popup.trigger_char_idx.min(head);
+        let slice = entry.buffer.rope().slice(start..head);
+        slice.to_string()
+    }
+
+    fn apply_lsp_edits_to_buffer(
+        &mut self,
+        buf_id: BufferId,
+        edits: &[lsp_types::TextEdit],
+    ) -> bool {
+        let Some(delta) = ({
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                return false;
+            };
+            let enc = self
+                .lsp_supervisor
+                .as_ref()
+                .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+            apply_lsp_text_edits(&mut entry.buffer, edits, enc)
+        }) else {
+            return false;
+        };
+        if delta.changed {
+            if let Some(sup) = &self.lsp_supervisor
+                && let Some(entry) = self.buffers.get(&buf_id)
+            {
+                sup.notify_did_change(&entry.buffer, &delta);
+            }
+            self.submit_syntax_delta(buf_id, &delta);
+            self.find_widget.mark_dirty();
+            let rel_opt = self
+                .path_to_buffer
+                .iter()
+                .find(|(_, id)| **id == buf_id)
+                .map(|(p, _)| p.clone());
+            if let Some(rel) = rel_opt {
+                Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, true);
+            }
+            self.scroll_primary_caret_into_view();
+            self.sync_active_metadata();
+        }
+        delta.changed
+    }
+
+    fn apply_workspace_edit(&mut self, edit: &lsp_types::WorkspaceEdit) {
+        let mut grouped: Vec<(lsp_types::Uri, Vec<lsp_types::TextEdit>)> = Vec::new();
+        if let Some(changes) = &edit.changes {
+            for (uri, edits) in changes {
+                grouped.push((uri.clone(), edits.clone()));
+            }
+        }
+        if let Some(doc_changes) = &edit.document_changes {
+            match doc_changes {
+                lsp_types::DocumentChanges::Edits(list) => {
+                    for doc_edit in list {
+                        let edits = doc_edit
+                            .edits
+                            .iter()
+                            .map(|e| match e {
+                                lsp_types::OneOf::Left(te) => te.clone(),
+                                lsp_types::OneOf::Right(ate) => ate.text_edit.clone(),
+                            })
+                            .collect();
+                        grouped.push((doc_edit.text_document.uri.clone(), edits));
+                    }
+                }
+                lsp_types::DocumentChanges::Operations(ops) => {
+                    for op in ops {
+                        if let lsp_types::DocumentChangeOperation::Edit(doc_edit) = op {
+                            let edits = doc_edit
+                                .edits
+                                .iter()
+                                .map(|e| match e {
+                                    lsp_types::OneOf::Left(te) => te.clone(),
+                                    lsp_types::OneOf::Right(ate) => ate.text_edit.clone(),
+                                })
+                                .collect();
+                            grouped.push((doc_edit.text_document.uri.clone(), edits));
+                        }
+                    }
+                }
+            }
+        }
+
+        let root = self
+            .workspace_index
+            .as_ref()
+            .map(|i| i.root().to_path_buf());
+        for (uri, edits) in grouped {
+            if edits.is_empty() {
+                continue;
+            }
+            let Some(abs_path) = uri_to_path(&uri) else {
+                continue;
+            };
+            let rel_path = relativize_path(&abs_path, root.as_deref());
+            if let Some(&buf_id) = self.path_to_buffer.get(&rel_path) {
+                let _ = self.apply_lsp_edits_to_buffer(buf_id, &edits);
+            } else if let Ok(bytes) = fs::read(&abs_path) {
+                let lang = LanguageId::from_path(&abs_path);
+                let enc = self
+                    .lsp_supervisor
+                    .as_ref()
+                    .map_or(PositionEncoding::Utf16, |s| s.position_encoding(lang));
+                let mut temp = TextBuffer::from_bytes_auto_detect(
+                    BufferId(u64::MAX),
+                    Some(abs_path.clone()),
+                    &bytes,
+                );
+                if let Some(delta) = apply_lsp_text_edits(&mut temp, &edits, enc)
+                    && delta.changed
+                {
+                    let _ = temp.save_atomic(Some(&abs_path));
+                }
+            }
+        }
+    }
+
+    fn jump_to_location(
+        &mut self,
+        path: &Path,
+        line_0: u32,
+        col_utf16: u32,
+        push_history: bool,
+    ) {
+        if push_history
+            && let Some(cur) = self.current_nav_location()
+        {
+            self.nav_back_stack.push(cur);
+            self.nav_forward_stack.clear();
+        }
+        let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+        let rel = relativize_path(path, root);
+        if !self.open_file(&rel, false) {
+            return;
+        }
+        let col_1 = if let Some(entry) = self.active_buffer_entry() {
+            let enc = self
+                .lsp_supervisor
+                .as_ref()
+                .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+            let pos = lsp_types::Position::new(line_0, col_utf16);
+            let char_idx = lsp_position_to_char_idx(entry.buffer.rope(), pos, enc);
+            let (_, vis_col) = editor_canvas::visual_cell_col_of_char(
+                &entry.buffer,
+                char_idx,
+                EDITOR_TAB_WIDTH,
+            );
+            vis_col + 1
+        } else {
+            col_utf16 + 1
+        };
+        self.goto_line_in_active_tab(line_0 + 1, Some(col_1));
+    }
+
+    fn read_line_preview(&self, path: &Path, line_0: u32) -> String {
+        let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+        let rel = relativize_path(path, root);
+        if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            if (line_0 as usize) < entry.buffer.line_count() as usize {
+                return entry
+                    .buffer
+                    .line_cow_without_newline(line_0)
+                    .trim()
+                    .to_owned();
+            }
+            return String::new();
+        }
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|s| s.lines().nth(line_0 as usize).map(|l| l.trim().to_owned()))
+            .unwrap_or_default()
     }
 
     /// Computes candidate items matching the current Quick Input mode and query.
@@ -3130,6 +4014,7 @@ impl WorkbenchApp {
 
     fn text_input_owns_focus(&self) -> bool {
         self.quick_input_open
+            || (self.rename_popup.open && self.rename_popup.focused)
             || (self.find_widget.open && self.find_widget.input_focused)
             || (self.side_bar_visible
                 && self.activity_view == ActivityView::Search
@@ -3149,6 +4034,23 @@ impl WorkbenchApp {
             }
             if self.quick_input_open {
                 self.close_quick_input(true);
+                return;
+            }
+            if self.rename_popup.open {
+                self.rename_popup.close();
+                self.focus_editor_pending = true;
+                return;
+            }
+            if self.completion_popup.open {
+                self.completion_popup.close();
+                return;
+            }
+            if self.references_popup.open {
+                self.references_popup.close();
+                return;
+            }
+            if self.hover_card.open {
+                self.hover_card.close();
                 return;
             }
             if self.explorer_inline.is_some() {
@@ -3350,6 +4252,13 @@ impl WorkbenchApp {
                                 .shortcuts
                                 .iter()
                                 .any(|s| s.mods.alt);
+                            let mod_held = ui.input().shortcuts.iter().any(|s| {
+                                if cfg!(target_os = "macos") {
+                                    s.mods.cmd
+                                } else {
+                                    s.mods.ctrl
+                                }
+                            });
                             let shift_held = ui.input().shift;
                             if let Some(entry) = self.buffers.get_mut(&buf_id) {
                                 if alt_held {
@@ -3371,6 +4280,9 @@ impl WorkbenchApp {
                             }
                             self.tab_views.entry(tab_id).or_default().drag_anchor = Some(char_idx);
                             self.sync_active_metadata();
+                            if mod_held && !alt_held && !shift_held && self.lsp_supervisor.is_some() {
+                                self.trigger_definition();
+                            }
                         }
                     }
                 } else if resp.clicked() {
@@ -3434,7 +4346,27 @@ impl WorkbenchApp {
 
             if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
                 if !committed.is_empty() {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(committed));
+                    let is_dot = committed == ".";
+                    let is_colon = committed == ":";
+                    let _ = self.apply_editor_command(EditCommand::InsertText(committed.clone()));
+                    if self.lsp_supervisor.is_some() {
+                        let is_double_colon = is_colon
+                            && self.active_buffer_entry().is_some_and(|e| {
+                                let head = e.buffer.selections().primary().head;
+                                if head < 2 {
+                                    return false;
+                                }
+                                let prev = e.buffer.rope().slice(head - 2..head);
+                                prev.chars().collect::<String>() == "::"
+                            });
+                        if is_dot || is_double_colon {
+                            self.trigger_completion();
+                        } else if self.completion_popup.open {
+                            let filter = self.completion_filter_from_active_buffer();
+                            self.completion_popup.update_filter(filter);
+                        }
+                    }
+                    self.hover_card.close();
                 } else if pasted
                     && let Some(clip) = ui
                         .clipboard_text()
@@ -3510,11 +4442,66 @@ impl WorkbenchApp {
                 }
             });
 
+            if self.completion_popup.open {
+                if ui.key_pressed_on(resp, Key::Down) {
+                    self.completion_popup.select_next();
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Up) {
+                    self.completion_popup.select_prev();
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Enter) || ui.key_pressed_on(resp, Key::Tab) {
+                    if let Some(orig_idx) = self.completion_popup.selected_item_index() {
+                        let _ = self.accept_completion_item(orig_idx);
+                    } else {
+                        self.completion_popup.close();
+                    }
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Escape) {
+                    self.completion_popup.close();
+                    return (preedit, preedit_cursor);
+                }
+            } else if self.references_popup.open {
+                if ui.key_pressed_on(resp, Key::Down) {
+                    self.references_popup.select_next();
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Up) {
+                    self.references_popup.select_prev();
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Enter) {
+                    let idx = self.references_popup.selected;
+                    if let Some(item) = self.references_popup.items.get(idx).cloned() {
+                        self.references_popup.close();
+                        self.jump_to_location(&item.path, item.line_0, item.col_utf16, true);
+                    }
+                    return (preedit, preedit_cursor);
+                }
+                if ui.key_pressed_on(resp, Key::Escape) {
+                    self.references_popup.close();
+                    return (preedit, preedit_cursor);
+                }
+            }
+
             if ui.key_pressed_on(resp, Key::Enter) {
                 let _ = self.apply_editor_command(EditCommand::InsertNewline);
             }
             if ui.key_pressed_on(resp, Key::Backspace) {
                 let _ = self.apply_editor_command(EditCommand::Backspace);
+                if self.completion_popup.open {
+                    let head = self
+                        .active_buffer_entry()
+                        .map_or(0, |e| e.buffer.selections().primary().head);
+                    if head < self.completion_popup.trigger_char_idx {
+                        self.completion_popup.close();
+                    } else {
+                        let filter = self.completion_filter_from_active_buffer();
+                        self.completion_popup.update_filter(filter);
+                    }
+                }
             }
             if ui.key_pressed_on(resp, Key::Delete) {
                 let _ = self.apply_editor_command(EditCommand::DeleteForward);
@@ -3589,7 +4576,9 @@ impl WorkbenchApp {
             }
 
             if ui.key_pressed_on(resp, Key::Escape) {
-                if self
+                if self.hover_card.open {
+                    self.hover_card.close();
+                } else if self
                     .active_buffer_entry()
                     .is_some_and(|e| e.buffer.selections().is_multi())
                 {
@@ -4100,6 +5089,7 @@ impl WorkbenchApp {
                                 rows,
                                 &self.explorer_nodes,
                                 active_path,
+                                self.diagnostics.explorer_severities(),
                                 &mut self.explorer_inline,
                                 &self.active_theme,
                                 icons,
@@ -4190,6 +5180,7 @@ impl WorkbenchApp {
 
         let mut term_action = TerminalPanelAction::None;
         let mut term_canvas_resp: Option<cpui::Response> = None;
+        let mut problem_jump: Option<ProblemJumpTarget> = None;
 
         ui.container(Style::column().fill().bg(bg)).children(|ui| {
             ui.container(Style::row().w_fill().h(1).bg(border))
@@ -4314,12 +5305,18 @@ impl WorkbenchApp {
                     }
                 }
                 PanelTab::Problems => {
-                    ui.container(Style::column().fill().px(14).py(8).gap(4))
-                        .children(|ui| {
-                            ui.text("No problems have been detected in the workspace.")
-                                .text_sm()
-                                .text_color(inactive_fg);
-                        });
+                    let icons = if self.is_dark_theme {
+                        &self.icon_theme_dark
+                    } else {
+                        &self.icon_theme_light
+                    };
+                    problem_jump = problems_panel::render_problems_panel(
+                        ui,
+                        &self.diagnostics,
+                        &self.active_theme,
+                        icons,
+                        self.font_kinds,
+                    );
                 }
                 PanelTab::Output => {
                     ui.container(Style::column().fill().px(14).py(8).gap(4))
@@ -4336,6 +5333,10 @@ impl WorkbenchApp {
                 }
             }
         });
+
+        if let Some(target) = problem_jump {
+            self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
+        }
 
         match term_action {
             TerminalPanelAction::None => {}
@@ -4436,38 +5437,53 @@ impl WorkbenchApp {
                                 ui.text(branch).text_size(11).text_color(fg);
                             });
                         }
-                        ui.row().gap(4).items_center().children(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "error",
-                                "⊗",
-                                12.0,
-                                fg,
-                            );
-                            ui.text("0").text_size(11).text_color(fg);
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "warning",
-                                "△",
-                                12.0,
-                                fg,
-                            );
-                            ui.text("0").text_size(11).text_color(fg);
-                        });
+                        let (_, diag_resp) = ui
+                            .container(Style::row().gap(4).items_center())
+                            .hover(|s| s.bg(to_cpui_color(self.colors.list_hover_bg)))
+                            .children_with_response(|ui| {
+                                render_codicon(
+                                    ui,
+                                    if self.is_dark_theme {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    },
+                                    self.font_kinds,
+                                    "error",
+                                    "⊗",
+                                    12.0,
+                                    fg,
+                                );
+                                ui.text(self.diagnostics.error_count_str())
+                                    .text_size(11)
+                                    .text_color(fg);
+                                render_codicon(
+                                    ui,
+                                    if self.is_dark_theme {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    },
+                                    self.font_kinds,
+                                    "warning",
+                                    "△",
+                                    12.0,
+                                    fg,
+                                );
+                                ui.text(self.diagnostics.warning_count_str())
+                                    .text_size(11)
+                                    .text_color(fg);
+                            });
+                        if diag_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if diag_resp.clicked() {
+                            self.execute_command(CommandId::VIEW_PROBLEMS);
+                        }
                         if let Some(banner) = &self.pending_chord_banner {
                             ui.text(banner.as_str()).text_size(11).text_color(fg);
+                        } else if let Some(status) = &self.lsp_status_message {
+                            ui.text(status.as_str()).text_size(11).text_color(fg);
                         } else if let Some(cmd) = self.last_command {
                             ui.text(format_args!("Ready · Last: {}", cmd.0))
                                 .text_size(11)
@@ -4668,6 +5684,7 @@ impl WorkbenchApp {
             path_to_buffer: &self.path_to_buffer,
             tab_views: &self.tab_views,
             empty_folds: &self.empty_folds,
+            diagnostics_revision: self.diagnostics.revision(),
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
@@ -4736,12 +5753,29 @@ impl WorkbenchApp {
             }
         }
         if let Some((group_id, idx)) = events.close_tab {
+            let closing_path = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(|g| g.tabs.get(idx))
+                .map(|t| t.rel_path.clone());
             self.editor_groups.close_tab_in_group(group_id, idx);
+            if let Some(rel) = closing_path {
+                self.close_buffer_if_unreferenced(&rel);
+            }
             self.sync_active_metadata();
         }
         if let Some(group_id) = events.split_group {
             self.editor_groups.focus_group(group_id);
             self.execute_command(CommandId::SPLIT_EDITOR);
+        }
+
+        // Restoring focus if panel visibility changed moved the editor canvas widget ID.
+        if self.panel_visible != self.prev_panel_visible {
+            self.prev_panel_visible = self.panel_visible;
+            if !self.terminal_focused && !self.text_input_owns_focus() {
+                self.focus_editor_pending = true;
+            }
         }
 
         // Focus active editor canvas when requested (and no modal text_input or terminal wants focus).
@@ -4814,20 +5848,91 @@ impl WorkbenchApp {
         self.canvas_responses = canvas_responses;
 
         // Render floating Find & Replace widget over top-right of active editor pane.
-        let icons = if self.is_dark_theme {
-            &self.icon_theme_dark
-        } else {
-            &self.icon_theme_light
+        let find_action = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            self.find_widget.render_overlay(
+                ui,
+                active_anchor_rect,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
         };
-        let find_action = self.find_widget.render_overlay(
-            ui,
-            active_anchor_rect,
-            &self.active_theme,
-            icons,
-            self.font_kinds,
-        );
         if find_action != FindWidgetAction::None {
             self.apply_find_action(find_action);
+        }
+
+        // Render pure-CPU LSP overlays (completion popup, hover card, references, rename).
+        let win_size = ui.window_size();
+        self.last_editor_win_size = win_size;
+        let comp_action = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            completion_popup::render_completion_popup(
+                ui,
+                &mut self.completion_popup,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match comp_action {
+            CompletionPopupAction::None => {}
+            CompletionPopupAction::Accept(orig_idx) => {
+                let _ = self.accept_completion_item(orig_idx);
+            }
+            CompletionPopupAction::Close => self.completion_popup.close(),
+        }
+
+        hover_card::render_hover_card(ui, &self.hover_card, win_size, &self.active_theme);
+
+        let refs_action = {
+            let icons = if self.is_dark_theme {
+                &self.icon_theme_dark
+            } else {
+                &self.icon_theme_light
+            };
+            hover_card::render_references_popup(
+                ui,
+                &mut self.references_popup,
+                win_size,
+                &self.active_theme,
+                icons,
+                self.font_kinds,
+            )
+        };
+        match refs_action {
+            ReferencesPopupAction::None => {}
+            ReferencesPopupAction::Jump(idx) => {
+                if let Some(item) = self.references_popup.items.get(idx).cloned() {
+                    self.references_popup.close();
+                    self.jump_to_location(&item.path, item.line_0, item.col_utf16, true);
+                }
+            }
+            ReferencesPopupAction::Close => self.references_popup.close(),
+        }
+
+        let rename_action = hover_card::render_rename_popup(
+            ui,
+            &mut self.rename_popup,
+            win_size,
+            &self.active_theme,
+        );
+        match rename_action {
+            RenamePopupAction::None => {}
+            RenamePopupAction::Submit => self.submit_rename(),
+            RenamePopupAction::Cancel => {
+                self.rename_popup.close();
+                self.focus_editor_pending = true;
+            }
         }
     }
 }
@@ -4889,6 +5994,7 @@ struct GroupRenderCtx<'a> {
     path_to_buffer: &'a HashMap<PathBuf, BufferId>,
     tab_views: &'a HashMap<u64, TabViewState>,
     empty_folds: &'a BTreeSet<u32>,
+    diagnostics_revision: u64,
     find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     active_find_match: usize,
     focus_editor_pending: bool,
@@ -5201,6 +6307,7 @@ fn render_leaf_group(
                         ctx.find_matches.map(|m| m.len()),
                         ctx.active_find_match,
                         folded,
+                        ctx.diagnostics_revision,
                         &ctx.theme.id,
                         last_rect.w,
                         last_rect.h,
@@ -5366,20 +6473,58 @@ impl App for WorkbenchApp {
             .get(&snap.tab_id)
             .map_or(&self.empty_folds, |v| &v.folded_lines);
 
+        let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+        let diagnostics = entry
+            .buffer
+            .path()
+            .map_or(&[][..], |p| self.diagnostics.diagnostics_for_path(p, root));
+        let diag_encoding = self
+            .lsp_supervisor
+            .as_ref()
+            .map_or(PositionEncoding::Utf16, |s| s.position_encoding(entry.language));
+
         let cell_w = editor_canvas::paint_editor_viewport_with_buf(
             frame,
             rect,
             &entry.buffer,
             &entry.syntax,
             &entry.gutter_diff,
+            diagnostics,
+            diag_encoding,
             folded,
             &self.active_theme,
             snap,
             &mut self.editor_visible_lines_buf,
             &mut self.editor_hidden_ranges_buf,
+            &mut self.editor_squiggle_path,
         );
         self.last_cell_width = cell_w;
     }
+}
+
+fn relativize_path(abs_path: &Path, workspace_root: Option<&Path>) -> PathBuf {
+    if let Some(root) = workspace_root {
+        if let Ok(rel) = abs_path.strip_prefix(root) {
+            return rel.to_path_buf();
+        }
+        if let Ok(canon_root) = root.canonicalize() {
+            if let Ok(canon_abs) = abs_path.canonicalize()
+                && let Ok(rel) = canon_abs.strip_prefix(&canon_root)
+            {
+                return rel.to_path_buf();
+            }
+            if let Ok(rel) = abs_path.strip_prefix(&canon_root) {
+                return rel.to_path_buf();
+            }
+        }
+    }
+    abs_path.to_path_buf()
+}
+
+fn relativize_display_path(abs_path: &Path, workspace_root: Option<&Path>) -> String {
+    relativize_path(abs_path, workspace_root)
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Reads the current Git branch name or detached HEAD short SHA once when a workspace opens.

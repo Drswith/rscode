@@ -1,8 +1,10 @@
 //! Explorer virtual tree rendering, Git status decorations, context menu, and inline rename/create.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use cpui::{Color, CursorIcon, Key, Style, Ui};
+use lsp_types::DiagnosticSeverity;
 use rscode_syntax::LanguageId;
 use rscode_theme::{IconThemeProvider, Rgba8, ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{FlatTreeRow, GitFileStatus};
@@ -162,6 +164,7 @@ pub fn render_explorer_tree(
     rows: Option<&[FlatTreeRow]>,
     seeded_nodes: &[ExplorerNode],
     active_path: Option<&Path>,
+    file_diagnostics: &HashMap<PathBuf, DiagnosticSeverity>,
     inline_edit: &mut Option<ExplorerInlineEdit>,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
@@ -173,6 +176,8 @@ pub fn render_explorer_tree(
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
     let selected_bg = to_cpui_color(colors.list_active_selection_bg);
+    let error_fg = to_cpui_color(colors.editor_error_fg);
+    let warning_fg = to_cpui_color(colors.editor_warning_fg);
     let mut action = ExplorerAction::None;
 
     ui.scroll().fill().children(|ui| {
@@ -209,11 +214,14 @@ pub fn render_explorer_tree(
                         &row.name,
                         &row.rel_path,
                         row.git_status,
+                        file_diagnostics.get(&row.rel_path).copied(),
                         active_path,
                         fg,
                         muted,
                         hover_bg,
                         selected_bg,
+                        error_fg,
+                        warning_fg,
                         theme.is_dark,
                         icons,
                         icon_bitmaps,
@@ -264,11 +272,14 @@ pub fn render_explorer_tree(
                         &node.name,
                         &node.rel_path,
                         GitFileStatus::Clean,
+                        file_diagnostics.get(&node.rel_path).copied(),
                         active_path,
                         fg,
                         muted,
                         hover_bg,
                         selected_bg,
+                        error_fg,
+                        warning_fg,
                         theme.is_dark,
                         icons,
                         icon_bitmaps,
@@ -331,11 +342,14 @@ fn render_single_row(
     name: &str,
     rel_path: &Path,
     git_status: GitFileStatus,
+    diag_severity: Option<DiagnosticSeverity>,
     active_path: Option<&Path>,
     fg: Color,
     muted: Color,
     hover_bg: Color,
     selected_bg: Color,
+    error_fg: Color,
+    warning_fg: Color,
     is_dark: bool,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
@@ -344,7 +358,11 @@ fn render_single_row(
     let is_selected = !is_dir && active_path == Some(rel_path);
     let indent = 10.0 + f32::from(depth) * 14.0;
     let badge = git_status_badge(git_status, is_dark);
-    let label_fg = badge.map_or(fg, |(_, c)| c);
+    let label_fg = match diag_severity {
+        Some(DiagnosticSeverity::ERROR) => error_fg,
+        Some(DiagnosticSeverity::WARNING) => warning_fg,
+        _ => badge.map_or(fg, |(_, c)| c),
+    };
 
     let (_, row_resp) = ui.key(node_id, |ui| {
         ui.container(
