@@ -900,8 +900,12 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     harness.app.execute_command(CommandId::RENAME_SYMBOL);
     harness.app.set_rename_input_for_test("traversal_check");
     harness.app.submit_rename();
-    std::thread::sleep(Duration::from_millis(120));
-    harness.app.poll_background_updates();
+    // Wait deterministically for the async rename response and WorkspaceEdit application.
+    harness.app.open_file(Path::new("src/helper.rs"), false);
+    wait_until(&mut harness, Duration::from_secs(3), |a| {
+        a.active_buffer_entry()
+            .is_some_and(|e| e.buffer.text().contains("pub fn safe_renamed("))
+    });
 
     // Verify outside file was NOT modified.
     let outside_after = fs::read_to_string(&outside_file).unwrap();
@@ -912,7 +916,6 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     let _ = fs::remove_file(&outside_file);
 
     // Verify open dirty helper.rs received `safe_renamed` (not `DOUBLE_APPLIED`) while preserving unsaved edit!
-    harness.app.open_file(Path::new("src/helper.rs"), false);
     let helper_mem = harness.app.active_buffer_entry().unwrap().buffer.text();
     assert!(
         helper_mem.contains("// UNSAVED_DIRTY "),
