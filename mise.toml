@@ -1,2 +1,26 @@
 [tools]
 rust = "1.100.1"
+
+[tasks."gate:guardrails"]
+description = "Run fast zero-Cargo structural, crate-DAG, and hygiene guardrails"
+run = "./scripts/guardrails.sh"
+
+[tasks."gate:deny"]
+description = "Verify permissive license allowlist and zero GPU/WebView crate bans"
+run = "cargo deny check licenses bans"
+
+[tasks."gate:check"]
+description = "Type-check all workspace crates and targets"
+run = "cargo check --workspace --all-targets"
+
+[tasks."gate:test"]
+description = "Run all workspace unit, integration, zero-alloc, and headless cpui-test suites"
+run = "cargo test --workspace --no-fail-fast"
+
+[tasks."gate:clippy"]
+description = "Run Clippy across all workspace crates and targets with -D warnings"
+run = "cargo clippy --workspace --all-targets -- -D warnings"
+
+[tasks.gate]
+description = "Run the complete rscode local quality and compliance gate suite"
+depends = ["gate:guardrails", "gate:deny", "gate:check", "gate:test", "gate:clippy"]

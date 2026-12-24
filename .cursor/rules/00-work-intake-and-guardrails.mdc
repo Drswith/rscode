@@ -1,0 +1,10 @@
+---
+description: Core Work Intake Gate, single-source-of-truth docs, and verification gates for rscode
+alwaysApply: true
+---
+
+Follow `@AGENTS.md` as the canonical repository specification:
+
+1. Check the **Work Intake Gate** (`@AGENTS.md` §1) before adding dependencies, changing crate DAG edges, or altering VS Code command/keybinding contracts.
+2. Never create repo-local `todo.md` or `notes.md` progress files; architecture belongs in `docs/` and task state belongs in Linear `P-DRS-15`.
+3. Run `./scripts/guardrails.sh` and `mise run gate` before completing implementation work.

@@ -82,6 +82,10 @@ impl WorkspaceIndex {
             let Ok(event) = res else {
                 return;
             };
+            // Linux inotify emits `Access` events when reading files (e.g. during `git status`).
+            if matches!(event.kind, notify::EventKind::Access(_)) {
+                return;
+            }
             let mut rels = Vec::new();
             let mut git_meta_changed = false;
             for abs_path in event.paths {
@@ -227,7 +231,7 @@ impl WorkspaceIndex {
         self.poll_updates_inner(Some(changed_paths))
     }
 
-    /// Replaces cached Explorer git status badges from an external [`GitScmSnapshot`].
+    /// Replaces cached Explorer git status badges from an external [`crate::GitScmSnapshot`].
     ///
     /// Returns `true` if any badge changed and visible tree rows were rebuilt.
     pub fn set_git_statuses(&mut self, statuses: HashMap<PathBuf, GitFileStatus>) -> bool {

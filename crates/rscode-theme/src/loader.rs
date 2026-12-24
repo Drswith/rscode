@@ -487,7 +487,7 @@ impl ThemePackage {
         ThemeLoader::load_from_path(path)
     }
 
-    /// Returns the pre-resolved [`HighlightStyle`] for `id` in `O(1)` time.
+    /// Returns the pre-resolved [`crate::HighlightStyle`] for `id` in `O(1)` time.
     #[must_use]
     pub fn style_for(&self, id: rscode_syntax::CaptureStyleId) -> crate::HighlightStyle {
         self.syntax_table

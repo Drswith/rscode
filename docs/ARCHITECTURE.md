@@ -1,23 +1,24 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与锁定参考基线
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.0）
 
-> **状态**：已冻结（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb` 与 `DRS-290`）
+> **状态**：已冻结并持续演进（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`；`M0–M5` 已完成，`M6–M9` 及跨平台桌面打包发行体系已纳入远期 Backlog）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
 
-`Drswith/rscode` 基于 `DEEIX-AI/cpui`（`v0.4.3`，`Apache-2.0`）构建一款**毫秒级冷启动、100% 纯 CPU 软件渲染、原生对齐 VS Code 核心交互与视觉体系**的轻量级代码编辑器：
+`Drswith/rscode` 基于 `DEEIX-AI/cpui`（`v0.4.3`，`Apache-2.0`）构建一款**毫秒级冷启动、100% 纯 CPU 软件渲染、原生对齐 Code - OSS（VS Code 开源底座）核心交互与视觉生态**的轻量级代码编辑器：
 
 1. **100% 纯 CPU 软件渲染（零 GPU 混入）**：全链路基于 `cpui 0.4.3` 的纯 CPU 光栅化（`harfrust` + `skrifa` + `zeno`）与操作系统共享内存 / GDI 送显（macOS `IOSurface`、Windows GDI `softbuffer`、Linux `wl_shm` & `x11rb`），严禁引入任何 GPU API（`wgpu` / Metal / DirectX / Vulkan / OpenGL）或会在后台拉起浏览器 GPU 合成进程的系统 WebView（`WKWebView` / `WebKitGTK` / `WebView2`）。
 2. **GPL-3.0 洁净隔离**：对 `DEEIX-AI/Winc` 的源码级参考严格封顶于最后一个 `Apache-2.0` 标签 `v0.1.970`（`b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf`），严禁检出、查阅或移植 PR #634（`v0.2.0`）及之后的任何 `GPL-3.0-or-later` 代码（包括 Winc 在 `v0.2.441` 新增的 GPL LSP 模块）。
-3. **100% VS Code 工作台与肌肉记忆优先**：彻底废除 Winc 默认的 JetBrains 习惯（`Preset::Idea`、`Cmd+D` 复制行、`Ctrl+W` 扩展选区、双击 `Shift` 等），像素级复刻 VS Code 六区工作台、双键和弦快捷键、官方 `Dark Modern` / `Light Modern` JSONC 主题与 `@vscode/codicons` / Seti 图标体系。
-4. **轻量化纯 Cargo 单一工具链构建**：不引入 `rokartur/rscode` 的 Bun/Node JavaScript 扩展宿主、系统 WebView、Zig `libghostty-vt` 与双 Wasmtime 运行时，V1.0 Release strip 后单二进制体积控制在 `15–25 MB`，冷启动控制在 `80 ms` 以内。
+3. **100% VS Code 工作台与肌肉记忆优先**：彻底废除 Winc 默认的 JetBrains 习惯（`Preset::Idea`、`Cmd+D` 复制行、`Ctrl+W` 扩展选区、双击 `Shift` 等），像素级复刻六区工作台、双键和弦快捷键、官方 `Dark Modern` / `Light Modern` JSONC 主题与 `@vscode/codicons` / Seti 图标体系。
+4. **商标脱敏与 Open VSX 中立市场红线**：`B4` 基线严格指向 `Code - OSS`（`github.com/microsoft/vscode`，`MIT`），使用独立原创应用图标，不冒用微软受保护商标；任何在线扩展/主题包检索与 `.vsix` 下载**仅允许对接 Eclipse 基金会中立运营的 `open-vsx.org` 或本地文件导入**，严禁连接微软官方 `marketplace.visualstudio.com`。
+5. **轻量化纯 Cargo 单一工具链构建与原生发行**：不引入 `rokartur/rscode` 的 Bun/Node JavaScript 扩展宿主、系统 WebView、Zig `libghostty-vt` 与重型 JIT 运行时，V1.0 Release strip 后单二进制体积控制在 `15–25 MB`，冷启动控制在 `80 ms` 以内，并通过工作区内建 `cargo xtask dist` 产出三端原生安装包。
 
 ## 二、纯 CPU 双层绘制架构
 
 本工程在同一纯 CPU 软件帧缓冲区之上划分两层职责：
 
-- **高层外壳层（`cpui = "=0.4.3"` 即时模式标准控件）**：承载 Title Bar（macOS `integrated_title_bar`）、Activity Bar（`48px`）、`resizable` 侧边栏与底栏分割器、可关闭滚动 `tabs`、`breadcrumb`、侧边栏虚拟化多选 `tree`（Explorer / Search / V1.2 Git SCM）、`floating_panel`（Quick Open / Command Palette / 文件内查找框 / V1.1 补全与纯 CPU Hover 卡片）、`context_menu`、`tooltip` 与 `toast`。
-- **底层等宽网格画布层（`ui.custom_area` + `cpui-render::Frame::cell_*`）**：代码编辑器视口、V1.2 双栏同步滚动 Diff 视口与底部集成终端视口通过 `ui.custom_area` 获取裁剪矩形与输入焦点，直接调用 `Frame::cell_char`、`cell_ascii_run`、`cell_text`、`cell_ligatures` 完成高速等宽网格直绘，单帧 CPU 绘制耗时控制在 `2 ms` 以内。
+- **高层外壳层（`cpui = "=0.4.3"` 即时模式标准控件）**：承载 Title Bar（macOS `integrated_title_bar`）、Activity Bar（`48px`）、`resizable` 侧边栏与底栏分割器、可关闭滚动 `tabs`、`breadcrumb`、侧边栏虚拟化多选 `tree`（Explorer / Search / Git SCM / Open VSX 商店 / DAP 变量树）、`floating_panel`（Quick Open / Command Palette / 文件内查找框 / LSP 补全与纯 CPU Hover 卡片）、`context_menu`、`tooltip` 与 `toast`。
+- **底层等宽网格与矢量画布层（`ui.custom_area` + `cpui-render::Frame::cell_*` + `zeno`）**：代码编辑器视口、双栏同步滚动 Diff 视口与底部集成终端视口通过 `ui.custom_area` 获取裁剪矩形与输入焦点，直接调用 `Frame::cell_char`、`cell_ascii_run`、`cell_text`、`cell_ligatures` 与 `zeno` 抗锯齿矢量路径（诊断波浪线、Diff 贝塞尔连接带、SVG 预览）完成纯 CPU 直绘，单帧 CPU 绘制耗时控制在 `2 ms` 以内。
 
 > **Windows 平台锁定 `=0.4.3` 的原因**：`cpui` 曾在 `0.4.1`/`0.4.2` 短暂试验过 D3D11/DXGI 交换链送显，并在 `0.4.3`（上游提交 `9b81701b`）中因 Win11 MPO/FXAA 悬停抖动与驱动显存开销将其彻底移除，回归纯 CPU 的 GDI `softbuffer`。
 
@@ -26,33 +27,69 @@
 | 编号 | 基线名称与上游仓库 | 锁定版本 / Commit SHA | 开源协议 | 取用范围与红线约束 |
 | :--- | :--- | :--- | :--- | :--- |
 | **B1** | `github.com/DEEIX-AI/cpui` | `v0.4.3` (`1ae45c625a4f63c00e7c4814a406711393dda7bc`) | `Apache-2.0` (`cpui-test` 含 `OFL-1.1`) | 直接 Cargo 依赖：`cpui`、`cpui-render`、`cpui-desktop` 与测试期 `cpui-test`；跳过 `cpui-icons`，禁止回退至 `0.4.1`/`0.4.2`。 |
-| **B2** | `github.com/DEEIX-AI/Winc` | `v0.1.970` (`b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf`) | `Apache-2.0` | 仅限无头层（`winc-core`、`winc-pty`、`winc-search`、`winc-watch` 及 `winc-editor` 无头模块）；上限不超 `d92e169e`，严禁触碰 `0.2.0+` GPL 代码，弃用 `winc-app`/`winc-render`/`winc-syntax`。 |
+| **B2** | `github.com/DEEIX-AI/Winc` | `v0.1.970` (`b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf`) | `Apache-2.0` | 仅限无头层（`winc-core`、`winc-pty`、`winc-search`、`winc-watch`、`winc-editor` 无头模块与 `xtask` 跨平台打包思路）；上限不超 `d92e169e`，严禁触碰 `0.2.0+` GPL 代码，弃用 `winc-app`/`winc-render`/`winc-syntax`。 |
 | **B3** | `github.com/rokartur/rscode` | `v1.151.0.5` (`2026-12-21`) | `Apache-2.0` | 仅架构理念对标（零代码复制）：借鉴无头 Crate 解耦、中央 `CommandId` 总线与主线程非阻塞契约；剔除 `gpui-fast`、WebView、Bun/Node、Zig 与 Wasmtime。 |
-| **B4** | `github.com/microsoft/vscode` | `1.151.1` (`5333c1d`, `2026-12-19`) | `MIT` | 提取 `extensions/theme-defaults/themes/`（`Dark Modern` / `Light Modern` 继承链）、`extensions/theme-seti` 默认文件图标（转 TTF）及官方六区布局/默认快捷键规范。 |
+| **B4** | `Code - OSS` (`github.com/microsoft/vscode`) | `1.151.1` (`5333c1d`, `2026-12-19`) | `MIT` | 提取 `extensions/theme-defaults/themes/`（`Dark/Light Modern` 继承链）、`extensions/theme-seti` 默认文件图标及六区布局/默认快捷键规范；严禁使用微软官方品牌 Logo 与官方 Marketplace API。 |
 | **B5** | `github.com/microsoft/vscode-codicons` | `v0.0.46-61` (`05cd078`, `2026-12-14`) | 字体 `CC-BY-4.0` + 代码 `MIT` | 内嵌 `dist/codicon.ttf`（含 `#546` 轮廓绕向修正）与 `mapping.json`，在 `NOTICE` 中保留 `CC-BY-4.0` 署名。 |
 | **B6** | `github.com/catppuccin/vscode-icons` 等 | Catppuccin `v1.26.0` / Material `v5.41.0` | `MIT` | 标准 `*-icon-theme.json` 兼容验证集，SVG 路径经 `zeno` 纯 CPU 光栅化后缓存于内存位图池。 |
 
 ## 四、Crate 拓扑与主线程零阻塞契约
 
 ### 1. Workspace 依赖图与安全门禁
-- `crates/rscode-core`（`#![forbid(unsafe_code)]`）：`Rope` 文本缓冲、多光标 `SelectionSet`、Undo/Redo、行/字符对齐 Diff。
-- `crates/rscode-syntax`（`#![forbid(unsafe_code)]`）：原生 `tree-sitter` 后台增量语法解析、折叠区间与面包屑符号提取。
-- `crates/rscode-theme`（`#![forbid(unsafe_code)]`）：JSONC 去注释解析、VS Code 主题继承合并、Tree-sitter `O(1)` 语法着色表、Codicons/Seti/SVG 纯 CPU 图标解析。
-- `crates/rscode-workspace`（`#![forbid(unsafe_code)]`）：中央 `CommandId` 注册表、`WhenContext`/`WhenExpr` 求值、双键和弦状态机 `KeychordMachine`、虚拟文件树、`Cmd+P` 模糊检索、全局正则搜索与 V1.2 Git SCM 子进程引擎。
+- `crates/rscode-core`（`#![forbid(unsafe_code)]`）：`Rope` 文本缓冲（`cr_lines`）、多光标 `SelectionSet`、Undo/Redo、行/字符对齐 Diff 与 Snippet 占位符展开。
+- `crates/rscode-syntax`（`#![forbid(unsafe_code)]`）：核心语言原生 `tree-sitter` 后台增量解析 + V1.4 `M7` 纯 Rust `syntect`（`default-fancy`，零 C 语言 Oniguruma FFI）TextMate `.tmLanguage.json` 双轨高亮兜底。
+- `crates/rscode-theme`（`#![forbid(unsafe_code)]`）：JSONC 去注释解析、主题继承合并、统一 Scope 语法着色表、Codicons/Seti/SVG 纯 CPU 图标解析。
+- `crates/rscode-workspace`（`#![forbid(unsafe_code)]`）：中央 `CommandId` 注册表、`WhenContext`/`WhenExpr` 求值、双键和弦状态机 `KeychordMachine`、虚拟文件树、`Cmd+P` 模糊检索、全局正则搜索、Git SCM 子进程引擎与 V1.3 任务运行器。
 - `crates/rscode-terminal`（唯一允许受控 OS PTY FFI `unsafe`）：Unix `libc` PTY / Windows ConPTY 守护与 `vte` 屏幕网格。
-- `crates/rscode-workbench`（`#![forbid(unsafe_code)]`，唯一依赖 `cpui`/`cpui-render` 的 UI Crate）：VS Code 六区布局、递归分屏标签树、悬浮 Quick Input 以及编辑器/终端纯 CPU 网格画布。
-- `crates/rscode`（`#![forbid(unsafe_code)]`）：CLI 参数解析与 `cpui-desktop::SingleInstance` 单实例唤醒入口。
-- *(V1.1 M4 预留扩展)* `crates/rscode-lsp`（`#![forbid(unsafe_code)]`）：100% 基于 MIT `lsp-types` 原创实现的 `stdio` JSON-RPC LSP 客户端。
+- `crates/rscode-lsp`（`#![forbid(unsafe_code)]`，V1.1 `M4` 已落地）：100% 基于 MIT `lsp-types` 原创实现的 `stdio` JSON-RPC LSP 客户端与 UTF-16 桥接。
+- `crates/rscode-workbench`（`#![forbid(unsafe_code)]`，唯一依赖 `cpui`/`cpui-render` 的 UI Crate）：六区布局、递归分屏标签树、悬浮 Quick Input、纯 CPU Markdown/SVG 分屏预览与编辑器/Diff/终端纯 CPU 网格画布。
+- `crates/rscode`（`#![forbid(unsafe_code)]`）：CLI 参数解析、Windows `embed-resource` `PerMonitorV2` 清单注入与 `cpui-desktop::SingleInstance` 单实例唤醒入口。
+- *(V1.3–V2.0 远期演进预留无头/工具 Crate，均强制 `#![forbid(unsafe_code)]`)*：
+  - `xtask`（`M6` `DRS-308`）：跨平台桌面打包编排器（`cargo xtask dist`，封装 macOS `.app`/`.dmg`、Windows `portable.zip`/WiX `.msi`/NSIS `.exe` 与双模 `bin/` CLI 垫片、Linux `glibc 2.28` `.deb`/`.rpm`/`.AppImage`/`.tar.gz`）。
+  - `crates/rscode-vsix`（`M7`）：`open-vsx.org` REST 检索下载与零 JS 声明式 `.vsix` ZIP 解包加载器。
+  - `crates/rscode-dap`（`M8`）：原生 `stdio` JSON-RPC Debug Adapter Protocol 调试客户端。
+  - `crates/rscode-ext-host` & `crates/rscode-server`（`M9`）：三层漏斗插件能力沙箱（纯 Rust `wasmi` Wasm 解释器）与静态单文件 `musl` SSH 远程无头服务端。
 
 ### 2. 即时模式主线程零阻塞原则
-`cpui` 在输入与动画帧同步执行 `App::ui()`。任何磁盘读写、目录遍历、全局搜索、Tree-sitter 增量解析、PTY 读取、LSP `stdio` 通信与 `git` 子进程调用**一律禁止**在 `ui()` 内同步执行，必须由后台工作线程通过通道投递只读快照并调用 `cpui::Waker::wake` 触发重绘。
+`cpui` 在输入与动画帧同步执行 `App::ui()`。任何磁盘读写、目录遍历、全局搜索、Tree-sitter / `syntect` 解析、PTY 读取、LSP / DAP `stdio` 通信、`git` 子进程、`.vsix` 下载解包与 Wasm 插件执行**一律禁止**在 `ui()` 内同步运行，必须由后台工作线程投递只读快照并调用 `cpui::Waker::wake` 触发重绘。
 
-## 五、里程碑分阶段路线（V1.0 主线 + V1.1/V1.2 Backlog）
+## 五、V1.4–V2.0 插件生态兼容战略：声明式 `.vsix` 直读与三层漏斗插件架构
 
-- **V1.0 初版可用闭环（`M0` – `M3`）**：
-  - `M0`（`DRS-290`、`DRS-291`）：架构/ADR 冻结、7-Crate Workspace、`NOTICE`、`deny.toml` 零 GPU/GPL 门禁与中央命令和弦总线。
-  - `M1`（`DRS-292`、`DRS-293`）：`rscode-theme`（`Dark/Light Modern` JSONC + Codicons/Seti）与 `rscode-workbench` 六区工作台及悬浮 Quick Input / 实时换肤。
-  - `M2`（`DRS-294`、`DRS-295`）：`ropey` 多光标缓冲、后台 `tree-sitter` 着色、`Frame::cell_*` 高性能代码视口、虚拟资源管理器与 `Cmd+P` / `Cmd+F`。
-  - `M3`（`DRS-296`、`DRS-297`）：`rscode-terminal` 彩色交互终端、`Cmd+Shift+F` 全局正则搜索替换、单实例会话恢复与 V1.0 纯 CPU 终验。
-- **V1.1 Backlog（`M4`：`DRS-298`、`DRS-299`）**：原生 `stdio` LSP 代码智能（补全浮层、`zeno` 纯 CPU 波浪线联动 `PROBLEMS`、`F12` 跳定义、零 WebView 纯 CPU Hover 卡片与保存自动格式化）。
-- **V1.2 Backlog（`M5`：`DRS-300`、`DRS-301`）**：基于 `git` porcelain v2 子进程的 Source Control 面板、`Frame::cell_*` + `zeno` 贝塞尔连接带纯 CPU 双栏同步滚动 Diff 视图与外部文件修改冲突守护。
+为在不引入 90 MB Node/Bun 运行时与系统 WebView 的前提下最大化复用现有 VS Code 社区生态，`rscode` 采用**“三层漏斗插件架构”**（详见 `docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md`）：
+
+1. **第一层（覆盖 80% 生态，零代码执行，`M7` 落地）—— 零 JS 声明式 `.vsix` 资产直读层**：
+   - 标准 `.vsix` 本质是内含 `extension/package.json` 的 ZIP 归档。`rscode-vsix` 直接从 `open-vsx.org` 或本地 `.vsix` 解包解析 `contributes.{themes, iconThemes, productIconThemes, languages, grammars, snippets, keybindings}`。
+   - **双轨语法高亮**：高频主流语言走内置 `tree-sitter`（增量 AST + 语法折叠 + 面包屑），数百种长尾/专有语言走纯 Rust `syntect`（开启 `default-fancy` 纯 Rust 正则引擎，MIT 协议，零 C Oniguruma 依赖）直接加载 `.tmLanguage.json`，共用统一 TextMate Scope 调色板；`language-configuration.json` 自动接管 `Cmd+/` 注释与括号自动配对。
+2. **第二层（覆盖 15% 语言工具链，零图灵完备脚本，`M7–M8` 落地）—— `extension.toml` 进程桥接清单层**：
+   - 将传统语言插件中 95% 用于“查找/下载 Language Server 或 Debug Adapter 二进制并拼装 `stdio` 参数”的胶水代码收敛为声明式 `extension.toml`（语言匹配规则、二进制探测路径、GitHub Release 下载模板、`stdio` 启动参数与默认 `initializationOptions`），直接复用 `rscode-lsp` 与 `rscode-dap`。
+3. **第三层（覆盖最后 5% 动态扩展，`M9` 落地）—— 后台沙箱微内核（`wasmi` + 可选 `rquickjs`）与纯 CPU 语义 UI 护栏**：
+   - **统一底座采用纯 Rust `wasmi`（WebAssembly 解释器，`MIT/Apache-2.0`，体积增量约 `400 KB`）**：100% 满足 `#![forbid(unsafe_code)]`，无需 `wasmtime` Cranelift JIT 的 10 MB 体积开销；通过显式能力授权（Capability-based Host API）与 Fuel 指令计量防止恶意越权或死循环卡死。第三方扩展可用 Rust / Go / TS（编译为 `.wasm`）编写。
+   - **可选用户本地脚本层（Feature-gated `rquickjs`，`MIT`，体积约 `1 MB`）**：供高级用户在 `~/.config/rscode/init.js` 免编译编写本地快捷键宏与文本处理钩子（独立 feature 门控，保持主工程纯安全 Rust 默认构建）。
+   - **纯 CPU 语义 UI 铁律**：严禁向任何插件开放 HTML / CSS / DOM WebView 接口；插件只能通过声明式语义协议向 `rscode-workbench` 申请原生纯 CPU 控件（注册 `CommandId`、弹出 QuickPick 候选框、提供侧栏虚拟 `TreeView` 数据节点、更新 StatusBar 徽章、输出行内虚拟文本注解）。
+
+## 六、跨平台桌面打包、双模 CLI 垫片与签名发行架构（关联 `ADR-0003`）
+
+由于 `cpui v0.4.3`（`cpui-desktop`）仅提供运行期单实例、全局热键与托盘接口，不含任何打包封装器，`rscode` 通过工作区内建 **`cargo xtask dist`** 与 GitHub Actions 发布流水线实现三端原生交付（详见 `docs/ADR-0003-cross-platform-desktop-packaging-and-release-pipeline.md`）：
+
+1. **Windows（`x86_64` / `aarch64` MSVC）双模 CLI 垫片与 `PerMonitorV2`**：
+   - `rscode.exe` 启用 `windows_subsystem = "windows"` 消除双击启动黑框，且不直接暴露于 `PATH`；在 `bin/` 目录放置控制台子系统启动垫片（`bin\rscode.com` 或 `bin\rscode.cmd` + WSL 用 LF `bin/rscode`）并将 `bin/` 加入 `PATH`，确保终端执行 `rscode .` / `--help` / `--version` 同步输出且不乱序。
+   - `build.rs` 使用 `embed-resource`（`CARGO_CFG_TARGET_OS == "windows"`）注入图标与 `PerMonitorV2` 高分屏清单；产出 `portable.zip`、NSIS 用户安装器与锁定固定 `UpgradeCode` 的 WiX `.msi`。
+2. **Linux（`x86_64` / `aarch64`）桌面 `glibc 2.28` 基线 vs 远端静态 `musl`**：
+   - 桌面版因需运行期 `dlopen` 加载系统 Wayland/X11/Fontconfig 动态库，严禁静态 `musl`，统一在 `manylinux_2_28` 容器（`GLIBC_FLOOR=2.28`）构建，配合 `rscode.desktop`（`StartupWMClass=rscode`、`MimeType=text/plain;inode/directory;`）、`cargo-deb`（`.deb`）、`cargo-generate-rpm`（`.rpm`）、`.tar.gz` 与免 `libfuse2` `.AppImage` 分发；`M9` 无头 `rscode-server` 则采用纯静态 `musl` 构建。
+3. **macOS（`13+`，`arm64` / `x64`）`.app`/`.dmg`、终端软链与签名公证**：
+   - 组装 `RSCode.app`（`Info.plist` 开启 `NSHighResolutionCapable` 与文件/目录 `CFBundleDocumentTypes`）并打包 `.dmg`；内置命令面板一键挂载 `/usr/local/bin/rscode` 软链及应用级 `ApplePressAndHoldEnabled = false` 连发设置；签名显式指定 `--pagesize=4096` 并遵守同分区 `mv -f` 原子替换规则。
+4. **分阶段上线节奏**：`M6`（`DRS-308`）率先交付三端可安装包与 Nightly 产物以支撑桌面狗粮实测；`M9`（`DRS-309`）补齐 Apple Developer ID + `notarytool` 公证、Windows Authenticode 签名、`SHA256SUMS` + GitHub Attestations、Ed25519 更新校验及 Homebrew Cask / WinGet 分发闭环。
+
+## 七、里程碑全周期路线图（V1.0 主线 → V2.0 远期 Backlog）
+
+- **V1.0 初版可用闭环（`M0` – `M3`，已完成）**：
+  - `M0`（`DRS-290`、`DRS-291`，Done）：架构/ADR 冻结、Workspace 地基、`NOTICE`、`deny.toml` 零 GPU/GPL 门禁与中央命令和弦总线。
+  - `M1`（`DRS-292`、`DRS-293`，Done）：`rscode-theme`（`Dark/Light Modern` JSONC + Codicons/Seti）与 `rscode-workbench` 六区工作台及悬浮 Quick Input / 实时换肤。
+  - `M2`（`DRS-294`、`DRS-295`，Done）：`ropey` 多光标缓冲、后台 `tree-sitter` 着色、`Frame::cell_*` 高性能代码视口、虚拟资源管理器与 `Cmd+P` / `Cmd+F`。
+  - `M3`（`DRS-296`、`DRS-297`，Done）：`rscode-terminal` 彩色交互终端、`Cmd+Shift+F` 全局正则搜索替换、单实例会话恢复与 V1.0 纯 CPU 终验。
+- **V1.1 代码智能跃迁（`M4`：`DRS-298`、`DRS-299`，已完成）**：原生 `stdio` LSP 客户端（`rscode-lsp`）、补全浮层、`zeno` 纯 CPU 波浪线联动 `PROBLEMS`、`F12` 跳定义、零 WebView 纯 CPU Hover 卡片与保存自动格式化。
+- **V1.2 版本控制闭环（`M5`：`DRS-300`、`DRS-301`，已完成）**：基于 `git` porcelain v2 子进程的 Source Control 面板、`Frame::cell_*` + `zeno` 贝塞尔连接带纯 CPU 双栏同步滚动 Diff 视图与外部文件修改冲突守护。
+- **V1.3 进阶重构、任务与桌面可安装包底座（`M6` Backlog：`DRS-302`、`DRS-308`）**：LSP 跨文件重命名预览（`F2`）、Quick Fix 代码动作（`Cmd+.`）、全局符号搜索（`Cmd+T`）、`.vscode/tasks.json` 任务运行器，以及 `cargo xtask dist` 三端安装包、Windows 双模 CLI 垫片与 Linux `glibc 2.28` 构建底座。
+- **V1.4 声明式 `.vsix` 生态直读（`M7` Backlog：`DRS-303`、`DRS-304`）**：`rscode-vsix` 零 JS 解包引擎、`open-vsx.org` 扩展商店面板、`tree-sitter` + 纯 Rust `syntect (default-fancy)` 双轨语法高亮，原生直装社区主题、图标、Snippets 与长尾语言包。
+- **V1.5 纯 CPU 预览与原生调试（`M8` Backlog：`DRS-305`）**：零 WebView 纯 CPU Markdown / SVG 实时分屏预览 + 无头 `rscode-dap` 原生 `stdio` 调试面板（断点、调用栈、变量树、单步执行）。
+- **V2.0 三层漏斗插件系统、远程开发与正式签名发行（`M9` Backlog：`DRS-306`、`DRS-307`、`DRS-309`）**：无头 `rscode-ext-host`（`extension.toml` 工具桥接 + 纯 Rust `wasmi` 字节码能力沙箱 + 纯 CPU 语义 UI API）、静态单文件 `musl` `rscode-server` SSH 远程开发模式，以及 macOS Developer ID 公证、Windows Authenticode 签名、包管理器分发与 Ed25519 更新校验。

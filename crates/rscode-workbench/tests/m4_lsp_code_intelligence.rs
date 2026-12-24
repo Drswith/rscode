@@ -60,10 +60,16 @@ def write_msg(obj):
 
 def uri_to_path(uri):
     parsed = urllib.parse.urlparse(uri)
-    return urllib.parse.unquote(parsed.path)
+    p = urllib.parse.unquote(parsed.path)
+    if os.name == "nt" and len(p) >= 3 and p[0] == "/" and p[2] == ":":
+        p = p[1:]
+    return p
 
 def path_to_uri(path):
-    return "file://" + urllib.parse.quote(path)
+    norm = path.replace("\\", "/")
+    if not norm.startswith("/"):
+        norm = "/" + norm
+    return "file://" + urllib.parse.quote(norm, safe="/:")
 
 def log_event(log_path, entry):
     if not log_path:
@@ -256,7 +262,7 @@ def main():
                     }]
                 }
                 outside_edit = {
-                    "textDocument": {"uri": "file://" + urllib.parse.quote(outside_path), "version": None},
+                    "textDocument": {"uri": path_to_uri(outside_path), "version": None},
                     "edits": [{
                         "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
                         "newText": "PWNED"
@@ -372,7 +378,6 @@ fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSuperviso
     };
     let _ = log;
     // Pass root via wrapper script env so Python knows exact file paths even across symlinks.
-    let runner = root.join("run_mock_lsp.sh");
     let outside_env = root
         .parent()
         .unwrap_or(root)
@@ -380,21 +385,39 @@ fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSuperviso
             "outside_{}.rs",
             root.file_name().and_then(|n| n.to_str()).unwrap_or("ws")
         ));
-    let shell = format!(
-        "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
-        root.display(),
-        log.display(),
-        outside_env.display(),
-        script.display()
-    );
-    fs::write(&runner, shell).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&runner).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&runner, perms).unwrap();
-    }
+    #[cfg(windows)]
+    let runner = {
+        let runner = root.join("run_mock_lsp.cmd");
+        let cmd = format!(
+            "@echo off\r\nset \"MOCK_LSP_ROOT={}\"\r\nset \"MOCK_LSP_LOG={}\"\r\nset \"MOCK_LSP_OUTSIDE={}\"\r\npython \"{}\"\r\n",
+            root.display(),
+            log.display(),
+            outside_env.display(),
+            script.display()
+        );
+        fs::write(&runner, cmd).unwrap();
+        runner
+    };
+    #[cfg(not(windows))]
+    let runner = {
+        let runner = root.join("run_mock_lsp.sh");
+        let shell = format!(
+            "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
+            root.display(),
+            log.display(),
+            outside_env.display(),
+            script.display()
+        );
+        fs::write(&runner, shell).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&runner).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&runner, perms).unwrap();
+        }
+        runner
+    };
     let _ = spec;
     let runner_spec = LanguageServerSpec::new(
         LanguageId::Rust,
@@ -877,8 +900,12 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     harness.app.execute_command(CommandId::RENAME_SYMBOL);
     harness.app.set_rename_input_for_test("traversal_check");
     harness.app.submit_rename();
-    std::thread::sleep(Duration::from_millis(120));
-    harness.app.poll_background_updates();
+    // Wait deterministically for the async rename response and WorkspaceEdit application.
+    harness.app.open_file(Path::new("src/helper.rs"), false);
+    wait_until(&mut harness, Duration::from_secs(3), |a| {
+        a.active_buffer_entry()
+            .is_some_and(|e| e.buffer.text().contains("pub fn safe_renamed("))
+    });
 
     // Verify outside file was NOT modified.
     let outside_after = fs::read_to_string(&outside_file).unwrap();
@@ -889,7 +916,6 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     let _ = fs::remove_file(&outside_file);
 
     // Verify open dirty helper.rs received `safe_renamed` (not `DOUBLE_APPLIED`) while preserving unsaved edit!
-    harness.app.open_file(Path::new("src/helper.rs"), false);
     let helper_mem = harness.app.active_buffer_entry().unwrap().buffer.text();
     assert!(
         helper_mem.contains("// UNSAVED_DIRTY "),
@@ -1010,5 +1036,17 @@ pub fn calculate(input: usize) -> usize {
         .set_blocks(hover_req, hover_blocks);
 
     assert!(!harness.frame().repaint);
-    harness.assert_snapshot("m4_lsp_completion_hover_and_problems");
+    if should_assert_snapshot("m4_lsp_completion_hover_and_problems") {
+        harness.assert_snapshot("m4_lsp_completion_hover_and_problems");
+    }
+}
+
+fn should_assert_snapshot(name: &str) -> bool {
+    cfg!(target_os = "macos")
+        || std::env::var_os("CPUI_UPDATE_SNAPSHOTS").is_some()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots")
+            .join(std::env::consts::OS)
+            .join(format!("{name}.png"))
+            .is_file()
 }

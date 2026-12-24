@@ -302,13 +302,17 @@ mod tests {
         assert_eq!((t2.line, t2.col), (Some(42), None));
 
         // Literal path containing `:` that exists on disk is preserved verbatim.
-        let dir = std::env::temp_dir().join(format!("rscode-cli-colon-{}", std::process::id()));
-        let _ = fs::create_dir_all(&dir);
-        let literal = dir.join("note:12:3");
-        fs::write(&literal, "ok").unwrap();
-        let t3 = parse_cli_target(&literal, None);
-        assert_eq!(t3.path, literal);
-        assert_eq!((t3.line, t3.col), (None, None));
-        let _ = fs::remove_dir_all(&dir);
+        // NTFS forbids `:` inside filenames, so only run this filesystem check off Windows.
+        #[cfg(not(windows))]
+        {
+            let dir = std::env::temp_dir().join(format!("rscode-cli-colon-{}", std::process::id()));
+            let _ = fs::create_dir_all(&dir);
+            let literal = dir.join("note:12:3");
+            fs::write(&literal, "ok").unwrap();
+            let t3 = parse_cli_target(&literal, None);
+            assert_eq!(t3.path, literal);
+            assert_eq!((t3.line, t3.col), (None, None));
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }

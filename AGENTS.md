@@ -1,0 +1,73 @@
+# AGENTS.md — Drswith/rscode
+
+`rscode` (`Apache-2.0`) is a lightweight, **100% pure-CPU software-rendered** code editor built on `DEEIX-AI/cpui` (`=0.4.3`), referencing clean-room headless `Apache-2.0` primitives from `DEEIX-AI/Winc` strictly capped at `v0.1.970` (`b16b8282`), with 100% `Code - OSS` (VS Code) six-zone UX, keychords, JSONC themes, and Codicons/Seti/SVG icons.
+
+## 1. Work Intake Gate (Coordinator vs. Worker Contract)
+
+Before writing code, classify the request:
+
+- **Direct Worker Execution (proceed immediately)**:
+  - Implementing scoped milestone features/fixes within frozen crate boundaries (`docs/ARCHITECTURE.md`).
+  - Decomposing oversized `.rs` files (ratcheting down `scripts/file-size-exceptions.txt`).
+  - Adding unit tests, `cpui-test` headless frame assertions, or steady-frame zero-allocation checks.
+- **Gate-Blocked Changes (STOP — update `docs/ADR-*.md` & Linear `P-DRS-15` spec first)**:
+  - Adding, upgrading, or unpinning external crates in `Cargo.toml` or weakening `deny.toml`.
+  - Changing crate DAG direction, `#![forbid(unsafe_code)]`, or `cpui*` dependency isolation.
+  - Altering default VS Code Command IDs, two-key chord semantics, or theme/extension schemas.
+  - Touching extension marketplace domains or plugin sandbox capabilities (`ADR-0002`).
+
+**Single Source of Progress**: Architectural truth lives in `docs/ARCHITECTURE.md` and `docs/ADR-*.md`. Task status lives in **Linear `P-DRS-15`** and Git history. **Never** commit repo-local `todo.md`, `notes.md`, or scratch progress files.
+
+## 2. Crate Topology & Isolation Boundaries
+
+| Crate | `#![forbid(unsafe_code)]` | `cpui*` Allowed | Role |
+| :--- | :---: | :---: | :--- |
+| `rscode-core` | Yes | No | Rope buffer (`cr_lines`), multi-cursor transactions, undo/redo, aligned line/char diff |
+| `rscode-syntax` | Yes | No | Background `tree-sitter` incremental parsing, folds, breadcrumbs (+ M7 `syntect` `default-fancy`) |
+| `rscode-theme` | Yes | No | VS Code JSONC `"include"` loader, syntax palette, Codicons/Seti/SVG `zeno` raster cache |
+| `rscode-workspace` | Yes | No | Virtual file tree, fuzzy `Cmd+P`, streaming regex search, JSONC settings, Git porcelain v2 SCM |
+| `rscode-terminal` | `pty/` only | No | `vte` screen grid + controlled OS Unix PTY / Windows ConPTY FFI (isolated in `src/pty/`) |
+| `rscode-lsp` | Yes | No | Original `stdio` JSON-RPC 2.0 LSP supervisor, UTF-16 bridge, pure-CPU Markdown hover blocks |
+| `rscode-workbench` | Yes | **Yes** | Six-zone VS Code shell, `Frame::cell_*` editor/diff/terminal canvases, `cpui-test` harness |
+| `rscode` | Yes | **Yes** | CLI launcher & `cpui-desktop::SingleInstance` (`io.github.drswith.rscode`) |
+
+## 3. Five Non-Negotiable Redlines (Never-Do List)
+
+1. **Zero Main-Thread Blocking & Zero Settled-Frame Allocations**:
+   - `cpui` is immediate-mode (`ui()` has no Tokio runtime). **Never** run disk I/O, directory walks, JSONC parsing, regex search, `tree-sitter`/`syntect` parsing, SVG XML parsing, PTY reads, LSP/DAP `stdio`, `git` subprocesses, `.vsix` unpacking, or `wasmi` execution inside `ui()`.
+   - Run heavy work on dedicated `std::thread` workers, publish immutable snapshots over bounded channels, and trigger `Waker::wake`. Settled frames must perform **`0` heap allocations** (`crates/rscode-workbench/tests/m3_steady_zero_alloc.rs`).
+2. **100% Pure-CPU & Zero System WebView**:
+   - Lock `cpui = "=0.4.3"` and `cpui-render = "=0.4.3"` (never downgrade to `0.4.1`/`0.4.2` DXGI builds).
+   - Never introduce GPU crates (`wgpu`, `metal`, `d3d12`, `vulkano`, `glow`, `vello`, `skia-safe`) or system WebViews (`wry`, `tao`, `webkit2gtk`, `webview2-com`, `objc2-web-kit`), enforced by `deny.toml`.
+3. **Clean-Room GPL-3.0 & Marketplace Redline**:
+   - **Never** inspect, diff, or port any `DEEIX-AI/Winc` code from `PR #634` (`v0.2.0`) onward (`GPL-3.0-or-later`). Headless reference is strictly frozen at `v0.1.970` (`b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf`).
+   - **Never** connect to `marketplace.visualstudio.com`; online `.vsix` discovery/downloads (M7) must strictly target `open-vsx.org` or offline `.vsix` files. Keep `NOTICE` updated for all permissive attributions.
+4. **Pure-Rust Minimalist Stack & Cross-Platform Path Hygiene**:
+   - Git uses `git` porcelain v2 subprocesses (no `libgit2`); M7 TextMate grammars use `syntect` (`default-features = false, features = ["default-fancy"]`, zero C `Oniguruma`); M9 extensions use `wasmi` interpreter (zero `wasmtime` Cranelift JIT).
+   - Keep `ropey` on `cr_lines` (never `unicode_lines`) so line numbers match `rustc`/`git`/`rg`. Strip Windows `\\?\` prefixes before passing paths to external child processes (`git`, LSP, DAP, tasks).
+5. **100% VS Code Keymap & File/Folder Shape Ratchet**:
+   - Never map JetBrains defaults (`Cmd/Ctrl+D` = add next match selection, **never** duplicate line; `Cmd/Ctrl+W` = close active tab, **never** expand selection).
+   - Keep non-test `.rs` files `<= 600` lines (soft warn) and `<= 1,200` lines (hard error). Grandfathered files in `scripts/file-size-exceptions.txt` are on a strict downward-only ratchet (decompose `crates/rscode-workbench/src/lib.rs` into focused submodules whenever touching it). Never use `use crate::*;`, and move `>= 3` `foo_*.rs` sibling files into `foo/`.
+
+## 4. Deterministic Verification Gates
+
+Run `./scripts/guardrails.sh` (instant zero-Cargo check) and `mise run gate` before finishing any task:
+
+```sh
+./scripts/guardrails.sh
+mise exec -- cargo deny check licenses bans
+mise exec -- cargo check --workspace --all-targets
+mise exec -- cargo test --workspace --no-fail-fast
+mise exec -- cargo clippy --workspace --all-targets -- -D warnings
+```
+
+## 5. On-Demand Reference & Skill Map
+
+- Architecture & V1.0–V2.0 (`M0–M9`) blueprint: `docs/ARCHITECTURE.md`
+- Pure-CPU pipeline & clean-room baselines (`B1–B6`): `docs/ADR-0001-pure-cpu-and-clean-room-baselines.md`
+- Zero-JS `.vsix` + `syntect` dual-track & 3-tier `wasmi` plugin funnel: `docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md`
+- Cross-platform `cargo xtask dist` desktop packaging, dual-mode CLI shims & signing pipeline: `docs/ADR-0003-cross-platform-desktop-packaging-and-release-pipeline.md`
+- Specialized workflows (loaded on demand):
+  - `.agents/skills/cpui-pure-cpu-ui/SKILL.md` — `cpui 0.4.3` widgets, `Frame::cell_*` grid canvases, zero-alloc & `cpui-test`
+  - `.agents/skills/clean-room-gatekeeper/SKILL.md` — `deny.toml`, `NOTICE`, `Winc v0.1.970` ceiling & `open-vsx.org` checks
+  - `.agents/skills/milestone-verification-sop/SKILL.md` — full gate execution, ratchet updates & Linear `P-DRS-15` closeout

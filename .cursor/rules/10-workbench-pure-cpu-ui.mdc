@@ -1,0 +1,11 @@
+---
+description: Pure-CPU immediate-mode UI, Frame::cell_* grid rendering, zero steady-frame allocation, and monolith decomposition rules for rscode-workbench
+globs: ["crates/rscode-workbench/**/*.rs", "crates/rscode/**/*.rs"]
+alwaysApply: false
+---
+
+When editing `rscode-workbench` or `rscode`, follow `@AGENTS.md` §3 and `@.agents/skills/cpui-pure-cpu-ui/SKILL.md`:
+
+- Never perform file I/O, JSONC parsing, regex search, syntax parsing, PTY reads, LSP `stdio`, or `git` calls on the immediate-mode `ui()` thread.
+- Keep settled workbench frames at **`0` heap allocations** and `repaint == false` (verify via `cargo test -p rscode-workbench --test m3_steady_zero_alloc`).
+- Do not grow `crates/rscode-workbench/src/lib.rs`; extract new UI panels, overlays, or state machines into dedicated submodules and ratchet down `scripts/file-size-exceptions.txt`.

@@ -1,0 +1,11 @@
+---
+description: Dependency allowlist, zero GPU/WebView bans, Winc v0.1.970 clean-room ceiling, and open-vsx.org compliance gates
+globs: ["Cargo.toml", "crates/*/Cargo.toml", "deny.toml", "NOTICE", ".github/workflows/**"]
+alwaysApply: false
+---
+
+When modifying Cargo manifests, `deny.toml`, `NOTICE`, or CI workflows, follow `@AGENTS.md` §1–3 and `@.agents/skills/clean-room-gatekeeper/SKILL.md`:
+
+- Keep `cpui = "=0.4.3"` and `cpui-render = "=0.4.3"` strictly pinned; `cpui*` is forbidden in all headless crates (`crates/rscode-workspace/tests/architecture_dag_gate.rs`).
+- Ensure zero Copyleft licenses and zero banned GPU/WebView crates (`cargo deny check licenses bans`).
+- Update `NOTICE` whenever introducing new permissive third-party assets or crates requiring attribution.
