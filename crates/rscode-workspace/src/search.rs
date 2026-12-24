@@ -330,11 +330,48 @@ pub struct BatchReplaceReport {
 /// every match span still aligns with the current contents on disk, edited in reverse offset
 /// order, and persisted via [`TextBuffer::save_atomic`] so original encoding, BOM, and `LF`/`CRLF`
 /// line endings are preserved.
+/// Applies VS Code `AB` preserve-case heuristics to `replacement` matching `matched`'s casing.
+#[must_use]
+pub fn apply_preserve_case(matched: &str, replacement: &str) -> String {
+    if matched.is_empty() || replacement.is_empty() {
+        return replacement.to_owned();
+    }
+    let alpha: Vec<char> = matched.chars().filter(|c| c.is_alphabetic()).collect();
+    if alpha.is_empty() {
+        return replacement.to_owned();
+    }
+    if alpha.iter().all(|c| c.is_uppercase()) {
+        replacement.to_uppercase()
+    } else if alpha.iter().all(|c| c.is_lowercase()) {
+        replacement.to_lowercase()
+    } else if alpha[0].is_uppercase() {
+        let mut chars = replacement.chars();
+        match chars.next() {
+            Some(first) => first.to_uppercase().chain(chars).collect(),
+            None => String::new(),
+        }
+    } else {
+        replacement.to_owned()
+    }
+}
+
+/// Atomically replaces all undismissed matches in `groups` across disk files.
 pub fn apply_project_batch_replace(
     root: &Path,
     groups: &[FileSearchGroup],
     query: &ProjectSearchQuery,
     replacement: &str,
+) -> anyhow::Result<BatchReplaceReport> {
+    apply_project_batch_replace_with_options(root, groups, query, replacement, false)
+}
+
+/// Applies atomic batch replacement over `groups`, optionally preserving matched case (`AB`).
+pub fn apply_project_batch_replace_with_options(
+    root: &Path,
+    groups: &[FileSearchGroup],
+    query: &ProjectSearchQuery,
+    replacement: &str,
+    preserve_case: bool,
 ) -> anyhow::Result<BatchReplaceReport> {
     let compiled_regex = if query.is_regex {
         Some(compile_search_regex(query)?)
@@ -389,7 +426,11 @@ pub fn apply_project_batch_replace(
                 };
                 let mut out = String::new();
                 caps.expand(replacement, &mut out);
-                out
+                if preserve_case {
+                    apply_preserve_case(actual, &out)
+                } else {
+                    out
+                }
             } else {
                 if !literal_span_matches(actual, &query.pattern, query.case_sensitive) {
                     continue;
@@ -397,7 +438,11 @@ pub fn apply_project_batch_replace(
                 if query.whole_word && !has_word_boundaries(line_str, m.byte_col, end_byte) {
                     continue;
                 }
-                replacement.to_owned()
+                if preserve_case {
+                    apply_preserve_case(actual, replacement)
+                } else {
+                    replacement.to_owned()
+                }
             };
 
             let line_start_char = buf.rope().line_to_char(line_idx);

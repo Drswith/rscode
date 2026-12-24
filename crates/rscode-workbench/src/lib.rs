@@ -173,7 +173,7 @@ use rscode_theme::{
 };
 use rscode_workspace::{
     ChordOutcome, CommandId, CommandRegistry, GitScmWorker, KeyMods, KeyStroke, KeyToken,
-    KeychordMachine, Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
+    KeychordMachine, Platform, WhenContext, WorkspaceIndex,
     read_head_blob, read_index_blob, resolve_git_dir,
 };
 
@@ -1860,13 +1860,15 @@ impl WorkbenchApp {
         let mut query = self.search_view.build_query();
         self.apply_search_settings_to_query(&mut query);
         let replacement = self.search_view.replace_text.clone();
+        let preserve_case = self.search_view.preserve_case;
         if let Some(index) = &self.workspace_index {
             let root = index.root().to_path_buf();
-            match apply_project_batch_replace(
+            match rscode_workspace::search::apply_project_batch_replace_with_options(
                 &root,
                 self.search_view.results.groups(),
                 &query,
                 &replacement,
+                preserve_case,
             ) {
                 Ok(report) => {
                     // Reload any open clean buffers modified on disk and trigger ParseFull + diff refresh.
@@ -1917,32 +1919,21 @@ impl WorkbenchApp {
                 }
             }
         } else {
-            // In-memory batch replace fallback.
-            let opts = rscode_core::BufferFindOptions {
-                case_sensitive: self.search_view.case_sensitive,
-                whole_word: self.search_view.whole_word,
-                is_regex: self.search_view.is_regex,
-            };
+            // In-memory batch replace strictly over undismissed matches, honoring `preserve_case`.
             let mut total = 0_usize;
             let mut files = 0_usize;
-            let rel_paths: Vec<PathBuf> = self
+            let groups: Vec<(PathBuf, Vec<rscode_workspace::SearchMatch>)> = self
                 .search_view
                 .results
                 .groups()
                 .iter()
-                .map(|g| g.rel_path.clone())
+                .map(|g| (g.rel_path.clone(), g.matches.clone()))
                 .collect();
-            for rel in rel_paths {
-                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
-                    && let Some(Ok((count, delta))) = self
-                        .buffers
-                        .get_mut(&buf_id)
-                        .map(|e| e.buffer.replace_all(&query.pattern, &replacement, opts))
-                    && count > 0
-                {
+            for (rel, matches) in groups {
+                let count = self.replace_in_memory_matches(&rel, &matches, &query, &replacement, preserve_case);
+                if count > 0 {
                     total += count;
                     files += 1;
-                    self.submit_syntax_delta(buf_id, &delta);
                 }
             }
             self.search_view.results.clear();

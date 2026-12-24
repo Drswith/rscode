@@ -185,111 +185,163 @@ impl SearchViewState {
     }
 }
 
-/// Applies VS Code `AB` preserve-case heuristics to `replacement` matching `matched`'s casing.
-#[must_use]
-pub fn apply_preserve_case(matched: &str, replacement: &str) -> String {
-    if matched.is_empty() || replacement.is_empty() {
-        return replacement.to_owned();
-    }
-    let alpha: Vec<char> = matched.chars().filter(|c| c.is_alphabetic()).collect();
-    if alpha.is_empty() {
-        return replacement.to_owned();
-    }
-    if alpha.iter().all(|c| c.is_uppercase()) {
-        replacement.to_uppercase()
-    } else if alpha.iter().all(|c| c.is_lowercase()) {
-        replacement.to_lowercase()
-    } else if alpha[0].is_uppercase() {
-        let mut chars = replacement.chars();
-        match chars.next() {
-            Some(first) => first.to_uppercase().chain(chars).collect(),
-            None => String::new(),
-        }
-    } else {
-        replacement.to_owned()
-    }
-}
+pub use rscode_workspace::search::apply_preserve_case;
 
 impl WorkbenchApp {
-    /// Replaces all matches inside a single file result group (`Replace` hover icon in Search).
+    /// Applies replacement strictly to the provided undismissed `matches` in an open buffer.
+    pub(crate) fn replace_in_memory_matches(
+        &mut self,
+        rel_path: &Path,
+        matches: &[SearchMatch],
+        query: &ProjectSearchQuery,
+        replacement: &str,
+        preserve_case: bool,
+    ) -> usize {
+        if matches.is_empty() {
+            return 0;
+        }
+        let Some(&buf_id) = self.path_to_buffer.get(rel_path) else {
+            return 0;
+        };
+        let compiled = if query.is_regex {
+            regex::RegexBuilder::new(&query.pattern)
+                .case_insensitive(!query.case_sensitive)
+                .build()
+                .ok()
+        } else {
+            None
+        };
+        let (count, delta_opt) = {
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                return 0;
+            };
+            let total_lines = entry.buffer.rope().len_lines();
+            let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::with_capacity(matches.len());
+            for m in matches {
+                let line_idx = m.line as usize;
+                if line_idx >= total_lines {
+                    continue;
+                }
+                let line_cow = entry.buffer.line_cow_without_newline(m.line);
+                let line_str: &str = line_cow.as_ref();
+                let Some(end_byte) = m.byte_col.checked_add(m.match_len) else {
+                    continue;
+                };
+                if end_byte > line_str.len()
+                    || !line_str.is_char_boundary(m.byte_col)
+                    || !line_str.is_char_boundary(end_byte)
+                {
+                    continue;
+                }
+                let actual = &line_str[m.byte_col..end_byte];
+                let expanded = if let Some(ref re) = compiled {
+                    let Some(caps) = re
+                        .captures_iter(line_str)
+                        .find(|c| c.get(0).is_some_and(|g| g.start() == m.byte_col && g.end() == end_byte))
+                    else {
+                        continue;
+                    };
+                    let mut out = String::new();
+                    caps.expand(replacement, &mut out);
+                    if preserve_case { apply_preserve_case(actual, &out) } else { out }
+                } else if preserve_case {
+                    apply_preserve_case(actual, replacement)
+                } else {
+                    replacement.to_owned()
+                };
+                let line_start_char = entry.buffer.rope().line_to_char(line_idx);
+                let line_slice = entry.buffer.rope().line(line_idx);
+                let start_char = line_start_char + line_slice.byte_to_char(m.byte_col);
+                let end_char = line_start_char + line_slice.byte_to_char(end_byte);
+                edits.push((start_char..end_char, expanded));
+            }
+            if edits.is_empty() {
+                return 0;
+            }
+            edits.sort_by_key(|(r, _)| std::cmp::Reverse((r.start, r.end)));
+            edits.dedup_by_key(|(r, _)| (r.start, r.end));
+            let n = edits.len();
+            let delta = entry
+                .buffer
+                .apply_edit(rscode_core::EditCommand::ReplaceRanges { edits });
+            entry.refresh_gutter_diff();
+            (n, Some(delta))
+        };
+        if let Some(delta) = delta_opt {
+            self.submit_syntax_delta(buf_id, &delta);
+        }
+        count
+    }
+
+    /// Replaces only undismissed matches inside a single file result group (`Replace` icon).
     pub(crate) fn execute_project_replace_file(&mut self, rel_path: &Path) -> Result<usize, String> {
-        let query = self.search_view.build_query();
-        if query.pattern.is_empty() {
+        let Some(group) = self
+            .search_view
+            .results
+            .groups()
+            .iter()
+            .find(|g| g.rel_path == rel_path)
+            .cloned()
+        else {
+            return Ok(0);
+        };
+        if group.matches.is_empty() {
             return Ok(0);
         }
-        let pat = if query.is_regex {
-            if query.whole_word {
-                format!(r"\b(?:{})\b", query.pattern)
-            } else {
-                query.pattern.clone()
-            }
-        } else if query.whole_word {
-            format!(r"\b(?:{})\b", regex::escape(&query.pattern))
-        } else {
-            regex::escape(&query.pattern)
-        };
-        let re = regex::RegexBuilder::new(&pat)
-            .case_insensitive(!query.case_sensitive)
-            .build()
-            .map_err(|err| err.to_string())?;
-        let preserve = self.search_view.preserve_case;
+        let mut query = self.search_view.build_query();
+        self.apply_search_settings_to_query(&mut query);
         let replacement = self.search_view.replace_text.clone();
-        let do_replace = |src: &str| -> (String, usize) {
-            let mut count = 0_usize;
-            let out = re.replace_all(src, |caps: &regex::Captures<'_>| {
-                count += 1;
-                if preserve {
-                    apply_preserve_case(&caps[0], &replacement)
-                } else {
-                    replacement.clone()
-                }
-            });
-            (out.into_owned(), count)
-        };
+        let preserve_case = self.search_view.preserve_case;
 
-        let mut total = 0_usize;
-        if let Some(buf_id) = self.path_to_buffer.get(rel_path).copied()
-            && let Some(entry) = self.buffers.get_mut(&buf_id)
-        {
-            let text = entry.buffer.rope().to_string();
-            let (next, count) = do_replace(&text);
-            if count > 0 {
-                let len = entry.buffer.rope().len_chars();
-                entry.buffer.apply_edit(rscode_core::EditCommand::ReplaceRanges {
-                    edits: vec![(0..len, next)],
-                });
-                entry.refresh_gutter_diff();
-                total = count;
-            }
-        } else if let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) {
-            let abs = root.join(rel_path);
-            if let Ok(text) = std::fs::read_to_string(&abs) {
-                let (next, count) = do_replace(&text);
-                if count > 0 {
-                    std::fs::write(&abs, next).map_err(|e| e.to_string())?;
-                    total = count;
-                }
-            }
-        } else if let Some(file) = self
-            .workspace_files
-            .iter_mut()
-            .find(|f| f.rel_path == rel_path)
-        {
-            for span_line in &mut file.lines {
-                for span in span_line {
-                    let (next, count) = do_replace(&span.text);
-                    if count > 0 {
-                        span.text = next;
-                        total += count;
+        let total = if let Some(index) = &self.workspace_index {
+            let root = index.root().to_path_buf();
+            let report = rscode_workspace::search::apply_project_batch_replace_with_options(
+                &root,
+                std::slice::from_ref(&group),
+                &query,
+                &replacement,
+                preserve_case,
+            )
+            .map_err(|e| e.to_string())?;
+            for mod_rel in &report.modified_paths {
+                if let Some(&buf_id) = self.path_to_buffer.get(mod_rel) {
+                    let abs = root.join(mod_rel);
+                    let is_clean = self.buffers.get(&buf_id).is_some_and(|e| !e.buffer.is_dirty());
+                    if is_clean && let Ok(bytes) = std::fs::read(&abs) {
+                        let new_buf =
+                            rscode_core::TextBuffer::from_bytes_auto_detect(buf_id, Some(abs), &bytes);
+                        let new_ver = new_buf.version();
+                        let new_rope = new_buf.rope().clone();
+                        let lang = self.buffers[&buf_id].language;
+                        if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                            entry.buffer = new_buf;
+                            entry.syntax = std::sync::Arc::new(crate::empty_syntax_snapshot(
+                                buf_id, new_ver, lang,
+                            ));
+                            entry.refresh_gutter_diff();
+                        }
+                        if let Some(worker) = &self.syntax_worker {
+                            worker.send(rscode_syntax::SyntaxRequest::ParseFull {
+                                buffer_id: buf_id,
+                                version: new_ver,
+                                language: lang,
+                                rope: new_rope,
+                            });
+                        }
                     }
                 }
             }
-        }
+            report.replacements_applied
+        } else {
+            self.replace_in_memory_matches(rel_path, &group.matches, &query, &replacement, preserve_case)
+        };
         self.search_view.results.dismiss_file(rel_path);
         self.search_view.status_message = Some(format!(
             "Replaced {total} occurrence(s) in {}",
             rel_path.display()
         ));
+        self.find_widget.mark_dirty();
+        self.sync_active_metadata();
         Ok(total)
     }
 }

@@ -642,9 +642,11 @@ impl WorkspaceIndex {
         query: ProjectSearchQuery,
         wake: Box<dyn Fn() + Send + Sync>,
     ) -> anyhow::Result<SearchJobHandle> {
-        let files = if !query.use_ignore_files && self.use_ignore_files && self.event_rx.is_some() {
-            let (_, all_files) =
-                walk_workspace_filtered(&self.root, self.exclude_set.as_ref(), false);
+        let files = if !query.use_ignore_files
+            && (self.use_ignore_files || !self.exclude_patterns.is_empty())
+            && self.event_rx.is_some()
+        {
+            let (_, all_files) = walk_workspace_filtered(&self.root, None, false);
             all_files
         } else {
             self.fuzzy.rel_paths_snapshot()

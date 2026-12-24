@@ -217,6 +217,70 @@ fn m14_search_inline_toggles_details_drawer_and_dismiss() {
     let first_path = harness.app.search_view.results.groups()[0].rel_path.clone();
     harness.app.search_view.results.dismiss_file(&first_path);
     assert_eq!(harness.app.search_view.results.total_files(), before - 1);
+
+    // Defect 1: `use_exclude_settings = false` disables `files.exclude` / `search.exclude` / ignore files.
+    let dir = temp_dir("search-defects");
+    fs::write(dir.join(".ignore"), "ignored.rs\n").unwrap();
+    fs::write(dir.join("ignored.rs"), "fn needle_hit() {}\n").unwrap();
+    fs::write(dir.join("trace.log"), "needle_hit\n").unwrap();
+    fs::write(dir.join("main.rs"), "fn main() { ALPHA alpha Alpha }\n").unwrap();
+    let mut ws_app = WorkbenchApp::with_platform(vec![dir.clone()], Platform::host());
+    ws_app.apply_settings_jsonc(
+        Some(r#"{ "search.useIgnoreFiles": true, "files.exclude": { "*.log": true } }"#),
+        None,
+    ).unwrap();
+    ws_app.search_view.query = "needle_hit".to_owned();
+    ws_app.search_view.use_exclude_settings = true;
+    ws_app.start_project_search();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while ws_app.search_view.is_searching() && Instant::now() < deadline {
+        ws_app.poll_background_updates();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ws_app.poll_background_updates();
+    assert_eq!(
+        ws_app.search_view.results.total_matches(),
+        0,
+        "with use_exclude_settings=true, gitignored & excluded files must be skipped"
+    );
+    ws_app.search_view.use_exclude_settings = false;
+    ws_app.start_project_search();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while ws_app.search_view.is_searching() && Instant::now() < deadline {
+        ws_app.poll_background_updates();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ws_app.poll_background_updates();
+    assert!(
+        ws_app.search_view.results.total_matches() >= 2,
+        "with use_exclude_settings=false, gitignored & excluded files must be included"
+    );
+
+    // Defect 2: `AB` preserve_case works in Replace All AND respects dismissed matches!
+    ws_app.search_view.use_exclude_settings = true;
+    ws_app.search_view.query = "alpha".to_owned();
+    ws_app.search_view.case_sensitive = false;
+    ws_app.search_view.preserve_case = true;
+    ws_app.search_view.replace_text = "beta".to_owned();
+    ws_app.start_project_search();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while ws_app.search_view.is_searching() && Instant::now() < deadline {
+        ws_app.poll_background_updates();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ws_app.poll_background_updates();
+    let matches = ws_app.search_view.results.groups()[0].matches.clone();
+    assert_eq!(matches.len(), 3);
+    // Dismiss middle lowercase match (`alpha`) so only `ALPHA` and `Alpha` are replaced.
+    ws_app
+        .search_view
+        .results
+        .dismiss_match(&matches[1].rel_path, matches[1].match_id);
+    assert_eq!(ws_app.execute_project_replace_all(), 2);
+    let after = fs::read_to_string(dir.join("main.rs")).unwrap();
+    assert_eq!(after, "fn main() { BETA alpha Beta }\n");
+
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -315,11 +379,11 @@ fn dump_parity_report_scenarios() {
         }
     };
 
-    // 01: Default Dark 2026 Modern UI (Explorer + Editor + Terminal)
+    // 01: Default Dark 2026 Modern UI (Explorer + Editor + 1 full-width Terminal)
     let mut app = WorkbenchApp::new(Vec::new());
     app.panel_visible = true;
     app.panel_tab = PanelTab::Terminal;
-    app.new_terminal();
+    assert_eq!(app.terminals().len(), 1);
     with_rendered_snapshot(app, |snap| save_if_requested("01_dark_2026_modern_ui", snap));
 
     // 02: Light 2026 Modern UI
@@ -360,15 +424,15 @@ fn dump_parity_report_scenarios() {
     app.activity_view = ActivityView::SourceControl;
     with_rendered_snapshot(app, |snap| save_if_requested("07_scm_and_dual_pane_diff", snap));
 
-    // 08: Multi-Terminal right-side vertical instance tree
+    // 08: Multi-Terminal right-side vertical instance tree (exact 2-session split pair)
     let mut app = WorkbenchApp::new(Vec::new());
     app.panel_visible = true;
     app.panel_tab = PanelTab::Terminal;
-    app.new_terminal();
     app.split_terminal(None);
+    assert_eq!(app.terminals().len(), 2);
     with_rendered_snapshot(app, |snap| save_if_requested("08_multi_terminal_right_tree", snap));
 
-    // 09: Extensions sidebar + Extension Detail main-editor tab
+    // 09: Extensions sidebar + Extension Detail main-editor tab (wait deterministically for README)
     let mut app = WorkbenchApp::new(Vec::new());
     app.activity_view = ActivityView::Extensions;
     app.extensions.marketplace_rows.push(MarketplaceRow {
@@ -380,12 +444,24 @@ fn dump_parity_report_scenarios() {
         dir_key: "catppuccin.catppuccin-vsc".to_owned(),
         description: "Soothing pastel theme for code editors.".to_owned(),
     });
-    app.open_extension_detail_tab(
+    let detail_id = app.open_extension_detail_tab(
         rscode_vsix::ExtensionId::new("catppuccin", "catppuccin-vsc"),
         "Catppuccin Theme".to_owned(),
         "3.16.0".to_owned(),
         "Soothing pastel theme for code editors.".to_owned(),
     );
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !app
+        .extensions
+        .detail_tabs
+        .get(&detail_id)
+        .is_some_and(|d| d.readme_doc.is_some() && d.changelog_doc.is_some())
+        && Instant::now() < deadline
+    {
+        app.poll_background_updates();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(app.extensions.detail_tabs[&detail_id].readme_doc.is_some());
     with_rendered_snapshot(app, |snap| save_if_requested("09_extensions_and_detail_tab", snap));
 
     // 10: Command Center / Quick Access & Settings Editor

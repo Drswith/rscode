@@ -451,19 +451,23 @@ impl WorkbenchApp {
         &self,
         query: &mut rscode_workspace::ProjectSearchQuery,
     ) {
-        let files_excl = self.resolved_settings.files_exclude();
-        let search_excl = self.resolved_settings.search_exclude();
-        query.exclude_globs =
-            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &files_excl);
-        query.exclude_globs =
-            rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &search_excl);
-        query.use_ignore_files = match self
-            .resolved_settings
-            .get_typed_value("search.useIgnoreFiles", None)
-        {
-            Some(TypedSettingValue::Bool(b)) => b,
-            _ => true,
-        };
+        if self.search_view.use_exclude_settings {
+            let files_excl = self.resolved_settings.files_exclude();
+            let search_excl = self.resolved_settings.search_exclude();
+            query.exclude_globs =
+                rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &files_excl);
+            query.exclude_globs =
+                rscode_workspace::search::merge_exclude_patterns(&query.exclude_globs, &search_excl);
+            query.use_ignore_files = match self
+                .resolved_settings
+                .get_typed_value("search.useIgnoreFiles", None)
+            {
+                Some(TypedSettingValue::Bool(b)) => b,
+                _ => true,
+            };
+        } else {
+            query.use_ignore_files = false;
+        }
         let smart_case = match self
             .resolved_settings
             .get_typed_value("search.smartCase", None)
