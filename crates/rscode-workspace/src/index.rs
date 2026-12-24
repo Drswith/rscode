@@ -72,7 +72,9 @@ impl WorkspaceIndex {
         let wake_arc: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
 
         // Start recursive file system watcher.
+        let (git_refresh_tx, git_refresh_rx) = mpsc::channel::<()>();
         let watcher_tx = event_tx.clone();
+        let watcher_git_tx = git_refresh_tx.clone();
         let watcher_wake = Arc::clone(&wake_arc);
         let root_for_watcher = root.clone();
         let canon_for_watcher = canonical_root.clone();
@@ -81,14 +83,23 @@ impl WorkspaceIndex {
                 return;
             };
             let mut rels = Vec::new();
+            let mut git_meta_changed = false;
             for abs_path in event.paths {
                 let rel = strip_root_prefix(&abs_path, &root_for_watcher, canon_for_watcher.as_deref());
                 if let Some(r) = rel
                     && !r.as_os_str().is_empty()
-                    && !is_git_internal(&r)
                 {
-                    rels.push(r);
+                    if is_git_internal(&r) {
+                        if is_git_index_or_head(&r) {
+                            git_meta_changed = true;
+                        }
+                    } else {
+                        rels.push(r);
+                    }
                 }
+            }
+            if git_meta_changed {
+                let _ = watcher_git_tx.send(());
             }
             if !rels.is_empty() {
                 let _ = watcher_tx.send(IndexEvent::FsChanged(rels));
@@ -102,7 +113,6 @@ impl WorkspaceIndex {
             .with_context(|| format!("failed to watch workspace root: {}", root.display()))?;
 
         // Start lightweight background git status refresher (gracefully no-ops outside git repos).
-        let (git_refresh_tx, git_refresh_rx) = mpsc::channel::<()>();
         let git_tx = event_tx;
         let git_wake = wake_arc;
         let git_root = root.clone();
@@ -877,6 +887,16 @@ fn is_git_internal(rel: &Path) -> bool {
     rel.components()
         .next()
         .is_some_and(|c| c.as_os_str() == ".git")
+}
+
+fn is_git_index_or_head(rel: &Path) -> bool {
+    let mut comps = rel.components();
+    matches!(comps.next().map(|c| c.as_os_str().to_str()), Some(Some(".git")))
+        && matches!(
+            comps.next().map(|c| c.as_os_str().to_str()),
+            Some(Some("index" | "HEAD"))
+        )
+        && comps.next().is_none()
 }
 
 fn git_dir_exists(root: &Path) -> bool {
