@@ -4,10 +4,8 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
@@ -16,119 +14,10 @@ use anyhow::{bail, Context};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::WalkBuilder;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use regex::RegexBuilder;
 
 use crate::fuzzy::{FuzzyIndex, QuickOpenCandidate};
+pub use crate::search::{ProjectSearchQuery, SearchJobHandle, SearchMatch};
 use crate::{FlatTreeRow, GitFileStatus};
-
-const MAX_SEARCH_FILE_BYTES: u64 = 16 * 1024 * 1024;
-const BINARY_SNIFF_BYTES: usize = 8 * 1024;
-
-/// Query specification for background project-wide search (`Cmd/Ctrl+Shift+F`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProjectSearchQuery {
-    /// Raw search string or regular expression.
-    pub pattern: String,
-    /// When `true`, interpret `pattern` as a regular expression.
-    pub is_regex: bool,
-    /// When `true`, match case sensitively.
-    pub case_sensitive: bool,
-    /// Maximum number of matches to emit before stopping early.
-    pub max_matches: usize,
-}
-
-impl ProjectSearchQuery {
-    /// Constructs a plain-text, case-insensitive query with a sensible match cap.
-    #[must_use]
-    pub fn literal(pattern: impl Into<String>) -> Self {
-        Self {
-            pattern: pattern.into(),
-            is_regex: false,
-            case_sensitive: false,
-            max_matches: 5_000,
-        }
-    }
-
-    /// Constructs a regex query with a sensible match cap.
-    #[must_use]
-    pub fn regex(pattern: impl Into<String>) -> Self {
-        Self {
-            pattern: pattern.into(),
-            is_regex: true,
-            case_sensitive: false,
-            max_matches: 5_000,
-        }
-    }
-}
-
-/// One matching line returned from background project search.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchMatch {
-    /// Workspace-relative path to the matching file.
-    pub rel_path: PathBuf,
-    /// Zero-based line number within the file.
-    pub line: u32,
-    /// UTF-8 byte column offset of the match start within `line_text`.
-    pub byte_col: usize,
-    /// Match length in UTF-8 bytes.
-    pub match_len: usize,
-    /// Trimmed-newline line contents where the match occurred.
-    pub line_text: String,
-}
-
-/// Handle controlling a running background project search job.
-///
-/// Dropping this handle automatically signals cooperative cancellation to the worker thread.
-pub struct SearchJobHandle {
-    cancelled: Arc<AtomicBool>,
-    done: Arc<AtomicBool>,
-    rx: mpsc::Receiver<SearchMatch>,
-}
-
-impl SearchJobHandle {
-    /// Signals the background search worker to stop as soon as possible.
-    pub fn cancel(&self) {
-        self.cancelled.store(true, AtomicOrdering::Relaxed);
-    }
-
-    /// Returns `true` if cancellation has been requested.
-    #[must_use]
-    pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(AtomicOrdering::Relaxed)
-    }
-
-    /// Returns `true` once the worker thread has finished scanning.
-    #[must_use]
-    pub fn is_finished(&self) -> bool {
-        self.done.load(AtomicOrdering::Acquire)
-    }
-
-    /// Non-blockingly drains all currently available matches.
-    #[must_use]
-    pub fn drain(&self) -> Vec<SearchMatch> {
-        let mut out = Vec::new();
-        while let Ok(m) = self.rx.try_recv() {
-            out.push(m);
-        }
-        out
-    }
-
-    /// Blocks until the worker finishes and returns all remaining matches.
-    #[must_use]
-    pub fn recv_all(self) -> Vec<SearchMatch> {
-        let mut out = Vec::new();
-        while let Ok(m) = self.rx.recv() {
-            out.push(m);
-        }
-        out
-    }
-}
-
-impl Drop for SearchJobHandle {
-    fn drop(&mut self) {
-        self.cancelled.store(true, AtomicOrdering::Relaxed);
-    }
-}
 
 enum IndexEvent {
     FsChanged(Vec<PathBuf>),
@@ -582,103 +471,20 @@ impl WorkspaceIndex {
         self.fuzzy.search(query, limit)
     }
 
-    /// Spawns a cancellable background regex/literal project search over all indexed files.
-    /// Results stream over the returned [`SearchJobHandle`], and `wake` is called as batches
-    /// arrive and when the search finishes.
+    /// Spawns a parallel, cancellable, `memchr`-accelerated streaming regex/literal project search
+    /// over all indexed files. Results stream over the returned [`SearchJobHandle`], and `wake` is
+    /// called immediately on the first match, periodically in batches, and when all workers finish.
     pub fn spawn_project_search(
         &self,
         query: ProjectSearchQuery,
         wake: Box<dyn Fn() + Send + Sync>,
     ) -> anyhow::Result<SearchJobHandle> {
-        let pattern = if query.is_regex {
-            query.pattern.clone()
-        } else {
-            regex::escape(&query.pattern)
-        };
-        let compiled = RegexBuilder::new(&pattern)
-            .case_insensitive(!query.case_sensitive)
-            .build()
-            .with_context(|| format!("invalid search pattern: {}", query.pattern))?;
-
-        let root = self.root.clone();
-        let files = self.fuzzy.rel_paths_snapshot();
-        let max_matches = query.max_matches;
-
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let done = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = mpsc::channel::<SearchMatch>();
-
-        let worker_cancelled = Arc::clone(&cancelled);
-        let worker_done = Arc::clone(&done);
-        let wake_arc: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
-
-        thread::Builder::new()
-            .name("rscode-project-search".to_owned())
-            .spawn(move || {
-                let mut total = 0usize;
-                let mut since_wake = 0usize;
-
-                'files: for rel_path in files {
-                    if worker_cancelled.load(AtomicOrdering::Relaxed) || total >= max_matches {
-                        break;
-                    }
-                    let abs = root.join(&rel_path);
-                    let Ok(meta) = fs::metadata(&abs) else {
-                        continue;
-                    };
-                    if !meta.is_file() || meta.len() > MAX_SEARCH_FILE_BYTES {
-                        continue;
-                    }
-                    let Ok(mut file) = fs::File::open(&abs) else {
-                        continue;
-                    };
-                    let mut buf = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
-                    if file.read_to_end(&mut buf).is_err() {
-                        continue;
-                    }
-                    let sniff_end = buf.len().min(BINARY_SNIFF_BYTES);
-                    if buf[..sniff_end].contains(&0) {
-                        continue;
-                    }
-                    let Ok(text) = std::str::from_utf8(&buf) else {
-                        continue;
-                    };
-
-                    for (line_idx, line) in text.lines().enumerate() {
-                        if worker_cancelled.load(AtomicOrdering::Relaxed) || total >= max_matches {
-                            break 'files;
-                        }
-                        if let Some(m) = compiled.find(line) {
-                            let item = SearchMatch {
-                                rel_path: rel_path.clone(),
-                                line: u32::try_from(line_idx).unwrap_or(u32::MAX),
-                                byte_col: m.start(),
-                                match_len: m.len(),
-                                line_text: line.to_owned(),
-                            };
-                            if tx.send(item).is_err() {
-                                break 'files;
-                            }
-                            total += 1;
-                            since_wake += 1;
-                            if since_wake >= 32 {
-                                since_wake = 0;
-                                (wake_arc)();
-                            }
-                        }
-                    }
-                }
-
-                worker_done.store(true, AtomicOrdering::Release);
-                (wake_arc)();
-            })
-            .context("failed to spawn background project search thread")?;
-
-        Ok(SearchJobHandle {
-            cancelled,
-            done,
-            rx,
-        })
+        crate::search::spawn_project_search(
+            self.root.clone(),
+            self.fuzzy.rel_paths_snapshot(),
+            query,
+            wake,
+        )
     }
 
     fn resolve_safe_path(&self, rel_path: &Path) -> anyhow::Result<PathBuf> {
@@ -1161,7 +967,7 @@ fn remove_path_direct(abs: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     struct TempDir {
