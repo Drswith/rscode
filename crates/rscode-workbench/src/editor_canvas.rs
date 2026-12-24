@@ -5,8 +5,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use cpui::{Color, Rect};
-use cpui_render::{Font, Frame};
+use cpui_render::{Font, Frame, LineCap, LineJoin, Path, StrokeStyle};
+use lsp_types::{Diagnostic, DiagnosticSeverity};
 use rscode_core::{BufferId, LineDiffMark, Selection, TextBuffer};
+use rscode_lsp::{PositionEncoding, lsp_position_to_char_idx};
 use rscode_syntax::{FoldRange, HighlightSpan, SyntaxSnapshot};
 use rscode_theme::{Rgba8, ThemePackage};
 
@@ -723,17 +725,21 @@ pub fn paint_editor_viewport(
 ) -> f32 {
     let mut visible_lines_buf = Vec::new();
     let mut hidden_ranges_buf = Vec::new();
+    let mut squiggle_path = Path::new();
     paint_editor_viewport_with_buf(
         frame,
         rect,
         buf,
         syntax,
         gutter_diff,
+        &[],
+        PositionEncoding::Utf16,
         folded_starts,
         theme,
         snap,
         &mut visible_lines_buf,
         &mut hidden_ranges_buf,
+        &mut squiggle_path,
     )
 }
 
@@ -745,11 +751,14 @@ pub fn paint_editor_viewport_with_buf(
     buf: &TextBuffer,
     syntax: &SyntaxSnapshot,
     gutter_diff: &[(u32, LineDiffMark)],
+    diagnostics: &[Diagnostic],
+    diag_encoding: PositionEncoding,
     folded_starts: &BTreeSet<u32>,
     theme: &ThemePackage,
     snap: &EditorPaintSnapshot,
     visible_lines: &mut Vec<(u32, u32)>,
     hidden_ranges: &mut Vec<(u32, u32)>,
+    squiggle_path: &mut Path,
 ) -> f32 {
     let colors = &theme.colors;
     let editor_bg = to_cpui_color(colors.editor_bg);
@@ -1053,6 +1062,25 @@ pub fn paint_editor_viewport_with_buf(
                 code_clip,
             );
 
+            // Pure-CPU anti-aliased wavy diagnostic squiggles (`M4-AC3`).
+            if !diagnostics.is_empty() {
+                draw_line_diagnostic_squiggles(
+                    frame,
+                    squiggle_path,
+                    buf,
+                    line,
+                    line_str,
+                    diagnostics,
+                    diag_encoding,
+                    code_origin_x,
+                    row_y,
+                    layout.line_h,
+                    cell_w,
+                    theme,
+                    code_clip,
+                );
+            }
+
             // Collapsed fold ellipsis pill `...`.
             if folded_starts.contains(&line) {
                 let end_col = string_cell_width(line_str, 0, EDITOR_TAB_WIDTH);
@@ -1139,4 +1167,103 @@ pub fn paint_editor_viewport_with_buf(
     });
 
     cell_w
+}
+
+/// Appends a smooth quadratic-Bezier sine-wave underline between `x0` and `x1` at `base_y`.
+fn append_wavy_segment(path: &mut Path, x0: f32, x1: f32, base_y: f32) {
+    let half_wave = 3.0_f32;
+    let amp = 1.4_f32;
+    let end = x1.max(x0 + 6.0);
+    path.move_to(x0, base_y);
+    let mut x = x0;
+    let mut up = true;
+    while x < end {
+        let next_x = (x + half_wave).min(end);
+        let mid_x = (x + next_x) * 0.5;
+        let ctrl_y = if up { base_y - amp } else { base_y + amp };
+        path.quad_to(mid_x, ctrl_y, next_x, base_y);
+        x = next_x;
+        up = !up;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_line_diagnostic_squiggles(
+    frame: &mut Frame<'_>,
+    squiggle_path: &mut Path,
+    buf: &TextBuffer,
+    line: u32,
+    line_str: &str,
+    diagnostics: &[Diagnostic],
+    encoding: PositionEncoding,
+    code_origin_x: f32,
+    row_y: f32,
+    line_h: f32,
+    cell_w: f32,
+    theme: &ThemePackage,
+    clip: Rect,
+) {
+    let base_y = row_y + line_h - 3.0;
+    let style = StrokeStyle::new(1.2)
+        .cap(LineCap::Round)
+        .join(LineJoin::Round);
+    let line_start_char = buf.rope().line_to_char(line as usize);
+    let line_len_chars = line_str.chars().count();
+    let line_end_char = line_start_char + line_len_chars;
+
+    for diag in diagnostics {
+        if diag.range.end.line < line || diag.range.start.line > line {
+            continue;
+        }
+        let start_c = if diag.range.start.line < line {
+            line_start_char
+        } else {
+            lsp_position_to_char_idx(buf.rope(), diag.range.start, encoding)
+        };
+        let end_c = if diag.range.end.line > line {
+            line_end_char
+        } else {
+            lsp_position_to_char_idx(buf.rope(), diag.range.end, encoding)
+        };
+        let (x0, x1) = if end_c > start_c {
+            match char_range_x_on_line(buf, line, line_str, start_c, end_c, cell_w) {
+                Some(pair) => pair,
+                None => continue,
+            }
+        } else {
+            let rel = start_c.saturating_sub(line_start_char).min(line_len_chars);
+            let mut col = 0_u32;
+            for c in line_str.chars().take(rel) {
+                col += char_cell_width(c, col, EDITOR_TAB_WIDTH);
+            }
+            let x = col as f32 * cell_w;
+            (x, x + cell_w.max(6.0))
+        };
+
+        let draw_x0 = code_origin_x + x0;
+        let draw_x1 = code_origin_x + x1;
+        if draw_x1 < clip.x || draw_x0 > clip.x + clip.w {
+            continue;
+        }
+
+        let sev = diag.severity.unwrap_or(DiagnosticSeverity::ERROR);
+        let color = match sev {
+            DiagnosticSeverity::ERROR => to_cpui_color(theme.colors.editor_error_fg),
+            DiagnosticSeverity::WARNING => to_cpui_color(theme.colors.editor_warning_fg),
+            DiagnosticSeverity::INFORMATION => to_cpui_color(if theme.is_dark {
+                Rgba8::rgb(0x3794FF)
+            } else {
+                Rgba8::rgb(0x1A85FF)
+            }),
+            _ => to_cpui_color(if theme.is_dark {
+                Rgba8::rgba(0x9E9E9ECC)
+            } else {
+                Rgba8::rgba(0x6E6E6ECC)
+            }),
+        };
+
+        squiggle_path.clear();
+        append_wavy_segment(squiggle_path, draw_x0, draw_x1, base_y);
+        frame.stroke_path(squiggle_path, style, color, clip);
+    }
 }

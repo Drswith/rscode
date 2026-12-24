@@ -1,14 +1,35 @@
 //! Persistent workbench settings (`settings.json`) with JSONC reading and atomic writes.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rscode_lsp::LanguageServerSpec;
+use rscode_syntax::LanguageId;
 use rscode_theme::strip_jsonc;
 use serde::{Deserialize, Serialize};
 
 fn default_color_theme() -> String {
     "dark-modern".to_owned()
+}
+
+/// Optional per-language LSP server launch override in `settings.json` (`lsp.servers`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LspServerOverride {
+    /// Executable name (resolved via `PATH`) or absolute path.
+    pub command: String,
+    /// Optional command-line arguments passed to the language server.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Optional JSON payload forwarded as `InitializeParams.initialization_options`.
+    #[serde(
+        rename = "initializationOptions",
+        alias = "initialization_options",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub initialization_options: Option<serde_json::Value>,
 }
 
 /// Persistent user settings loaded at startup and written only on explicit confirmation.
@@ -22,13 +43,79 @@ pub struct WorkbenchSettings {
         default = "default_color_theme"
     )]
     pub color_theme: String,
+    /// Whether saving a document automatically runs LSP formatting before completing save.
+    #[serde(
+        rename = "editor.formatOnSave",
+        alias = "formatOnSave",
+        alias = "format_on_save",
+        default
+    )]
+    pub format_on_save: bool,
+    /// Optional per-language LSP server command overrides keyed by VS Code language ID
+    /// (`"rust"`, `"typescript"`, `"python"`, `"toml"`, etc.).
+    #[serde(
+        rename = "lsp.servers",
+        alias = "lspServers",
+        alias = "lsp_servers",
+        default,
+        skip_serializing_if = "HashMap::is_empty"
+    )]
+    pub lsp_servers: HashMap<String, LspServerOverride>,
 }
 
 impl Default for WorkbenchSettings {
     fn default() -> Self {
         Self {
             color_theme: default_color_theme(),
+            format_on_save: false,
+            lsp_servers: HashMap::new(),
         }
+    }
+}
+
+impl WorkbenchSettings {
+    /// Resolves effective [`LanguageServerSpec`] entries by applying `lsp.servers` overrides
+    /// on top of [`LanguageServerSpec::default_specs()`].
+    #[must_use]
+    pub fn build_lsp_specs(&self) -> Vec<LanguageServerSpec> {
+        let mut specs = LanguageServerSpec::default_specs();
+        for (lang_key, ov) in &self.lsp_servers {
+            if ov.command.trim().is_empty() {
+                continue;
+            }
+            let Some(lang) = language_id_from_setting_key(lang_key) else {
+                continue;
+            };
+            let spec = LanguageServerSpec {
+                language: lang,
+                program: ov.command.clone(),
+                args: ov.args.clone(),
+                initialization_options: ov.initialization_options.clone(),
+            };
+            if let Some(existing) = specs.iter_mut().find(|s| s.language == lang) {
+                *existing = spec;
+            } else {
+                specs.push(spec);
+            }
+        }
+        specs
+    }
+}
+
+fn language_id_from_setting_key(key: &str) -> Option<LanguageId> {
+    match key.trim().to_ascii_lowercase().as_str() {
+        "rust" | "rs" => Some(LanguageId::Rust),
+        "typescript" | "ts" => Some(LanguageId::TypeScript),
+        "tsx" | "typescriptreact" => Some(LanguageId::Tsx),
+        "javascript" | "js" | "javascriptreact" => Some(LanguageId::JavaScript),
+        "python" | "py" => Some(LanguageId::Python),
+        "toml" => Some(LanguageId::Toml),
+        "json" | "jsonc" => Some(LanguageId::Json),
+        "markdown" | "md" => Some(LanguageId::Markdown),
+        "bash" | "sh" | "shellscript" => Some(LanguageId::Bash),
+        "css" => Some(LanguageId::Css),
+        "html" => Some(LanguageId::Html),
+        _ => None,
     }
 }
 
@@ -102,6 +189,8 @@ mod tests {
         }"#;
         let parsed = parse_settings_jsonc(jsonc).unwrap();
         assert_eq!(parsed.color_theme, "light-modern");
+        assert!(!parsed.format_on_save);
+        assert!(parsed.lsp_servers.is_empty());
 
         let dir = std::env::temp_dir().join(format!("rscode-settings-test-{}", std::process::id()));
         let path = dir.join("settings.json");
@@ -111,5 +200,30 @@ mod tests {
         assert_eq!(reloaded, parsed);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_format_on_save_and_lsp_server_overrides() {
+        let jsonc = r#"{
+            "workbench.colorTheme": "dark-modern",
+            "editor.formatOnSave": true,
+            "lsp.servers": {
+                "rust": {
+                    "command": "/usr/local/bin/mock-rust-lsp",
+                    "args": ["--stdio"],
+                    "initializationOptions": { "checkOnSave": false }
+                }
+            }
+        }"#;
+        let parsed = parse_settings_jsonc(jsonc).unwrap();
+        assert!(parsed.format_on_save);
+        let specs = parsed.build_lsp_specs();
+        let rust_spec = specs
+            .iter()
+            .find(|s| s.language == LanguageId::Rust)
+            .expect("rust spec present");
+        assert_eq!(rust_spec.program, "/usr/local/bin/mock-rust-lsp");
+        assert_eq!(rust_spec.args, vec!["--stdio"]);
+        assert!(rust_spec.initialization_options.is_some());
     }
 }

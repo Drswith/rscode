@@ -16,7 +16,7 @@ fn workspace_root() -> PathBuf {
 }
 
 #[test]
-fn enforces_seven_crate_dag_and_forbid_unsafe_boundaries() {
+fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
     let root = workspace_root();
     let expected_crates = [
         ("rscode-core", true, false),
@@ -24,6 +24,7 @@ fn enforces_seven_crate_dag_and_forbid_unsafe_boundaries() {
         ("rscode-theme", true, false),
         ("rscode-workspace", true, false),
         ("rscode-terminal", false, false), // sole crate permitted controlled OS PTY unsafe in M3
+        ("rscode-lsp", true, false),       // headless stdio JSON-RPC LSP client in M4
         ("rscode-workbench", true, true),  // sole UI library crate permitted cpui* dependencies
         ("rscode", true, true),            // binary entrypoint permitted cpui/cpui-desktop
     ];

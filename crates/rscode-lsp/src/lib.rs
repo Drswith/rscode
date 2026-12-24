@@ -1,0 +1,180 @@
+//! Headless pure-CPU stdio JSON-RPC 2.0 LSP supervisor, UTF-16 position bridge,
+//! and Markdown hover parser for `rscode`.
+
+#![forbid(unsafe_code)]
+
+mod hover;
+mod position;
+mod supervisor;
+mod transport;
+mod uri;
+
+use std::path::{Path, PathBuf};
+
+use rscode_core::BufferId;
+use rscode_syntax::LanguageId;
+
+pub use hover::{
+    PureCpuHoverBlock, StyledTextRun, hover_contents_to_blocks, parse_hover_markdown,
+};
+pub use position::{
+    PositionEncoding, apply_lsp_text_edits, char_idx_to_lsp_position, lsp_position_to_char_idx,
+    text_point_to_lsp_position,
+};
+pub use supervisor::LspSupervisor;
+pub use uri::{path_to_uri, uri_to_path};
+
+/// Opaque identifier assigned to a managed language server instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LspServerId(pub u32);
+
+/// Opaque identifier assigned to an outgoing LSP request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LspRequestId(pub u64);
+
+/// Launch configuration for a stdio language server bound to a [`LanguageId`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanguageServerSpec {
+    /// Primary language served by this process.
+    pub language: LanguageId,
+    /// Executable name (resolved via `PATH`) or absolute path.
+    pub program: String,
+    /// Command-line arguments passed to the language server.
+    pub args: Vec<String>,
+    /// Optional JSON payload forwarded as `InitializeParams.initialization_options`.
+    pub initialization_options: Option<serde_json::Value>,
+}
+
+impl LanguageServerSpec {
+    /// Creates a new language server launch specification without initialization options.
+    #[must_use]
+    pub fn new(language: LanguageId, program: impl Into<String>, args: Vec<String>) -> Self {
+        Self {
+            language,
+            program: program.into(),
+            args,
+            initialization_options: None,
+        }
+    }
+
+    /// Returns the built-in default language server specs for Rust, TypeScript/JS, Python, and TOML.
+    ///
+    /// For TypeScript/TSX/JavaScript, prefers `vtsls --stdio` when present on `PATH`,
+    /// falling back to `typescript-language-server --stdio`.
+    #[must_use]
+    pub fn default_specs() -> Vec<Self> {
+        let ts_program = if executable_in_path("vtsls") {
+            "vtsls"
+        } else {
+            "typescript-language-server"
+        };
+        vec![
+            Self::new(LanguageId::Rust, "rust-analyzer", Vec::new()),
+            Self::new(LanguageId::TypeScript, ts_program, vec!["--stdio".into()]),
+            Self::new(LanguageId::Tsx, ts_program, vec!["--stdio".into()]),
+            Self::new(LanguageId::JavaScript, ts_program, vec!["--stdio".into()]),
+            Self::new(
+                LanguageId::Python,
+                "pyright-langserver",
+                vec!["--stdio".into()],
+            ),
+            Self::new(
+                LanguageId::Toml,
+                "taplo",
+                vec!["lsp".into(), "stdio".into()],
+            ),
+        ]
+    }
+}
+
+/// Asynchronous event emitted by [`LspSupervisor`] for consumption by the workbench.
+#[derive(Clone, Debug)]
+pub enum LspEvent {
+    /// A language server changed readiness state (ready, exited, restarting, or failed).
+    ServerStateChanged {
+        /// Identifier of the server instance.
+        server_id: LspServerId,
+        /// Language managed by this server.
+        language: LanguageId,
+        /// `true` once the `initialize` / `initialized` handshake completes.
+        ready: bool,
+        /// Optional diagnostic status message.
+        message: Option<String>,
+    },
+    /// Server pushed updated diagnostics via `textDocument/publishDiagnostics`.
+    DiagnosticsPublished {
+        /// Local filesystem path decoded from the document URI.
+        path: PathBuf,
+        /// Optional document version reported by the server.
+        version: Option<i32>,
+        /// Diagnostic entries for the document.
+        items: Vec<lsp_types::Diagnostic>,
+    },
+    /// Response to `textDocument/completion`.
+    CompletionResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Returned completion items.
+        items: Vec<lsp_types::CompletionItem>,
+    },
+    /// Response to `textDocument/hover`, pre-parsed into pure-CPU blocks.
+    HoverResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Parsed hover paragraphs, highlighted code fences, and horizontal rules.
+        blocks: Vec<PureCpuHoverBlock>,
+    },
+    /// Response to `textDocument/definition` or `textDocument/references`.
+    LocationResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Resolved target locations.
+        locations: Vec<lsp_types::Location>,
+    },
+    /// Response to `textDocument/formatting`.
+    FormattingEdits {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Buffer identifier targeted by the formatting request.
+        buffer_id: BufferId,
+        /// Buffer version when the formatting request was issued.
+        version: u64,
+        /// Text edits to apply if the buffer version still matches.
+        edits: Vec<lsp_types::TextEdit>,
+    },
+    /// Workspace edit returned by `textDocument/rename` or requested via `workspace/applyEdit`.
+    WorkspaceEditApplied {
+        /// Matching request identifier for rename requests, or `None` for server-initiated edits.
+        req_id: Option<LspRequestId>,
+        /// Human-readable description of the edit.
+        label: String,
+        /// Full LSP workspace edit payload.
+        edit: lsp_types::WorkspaceEdit,
+    },
+}
+
+fn executable_in_path(name: &str) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd", "bat"] {
+                let with_ext = dir.join(format!("{name}.{ext}"));
+                if is_executable_file(&with_ext) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
+}

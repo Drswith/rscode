@@ -479,11 +479,20 @@ impl KeychordMachine {
             ("alt+down", CommandId::MOVE_LINES_DOWN, "editorTextFocus"),
             ("mod+/", CommandId::COMMENT_LINE, "editorTextFocus"),
             ("f12", CommandId::REVEAL_DEFINITION, "editorTextFocus"),
+            ("shift+f12", CommandId::FIND_REFERENCES, "editorTextFocus"),
             ("f2", CommandId::RENAME_SYMBOL, "editorTextFocus"),
+            ("ctrl+space", CommandId::TRIGGER_SUGGEST, "editorTextFocus"),
+            ("shift+alt+f", CommandId::FORMAT_DOCUMENT, "editorTextFocus"),
+            ("mod+shift+m", CommandId::VIEW_PROBLEMS, ""),
             // Two-step chords (`Cmd/Ctrl+K ...`)
             ("mod+k mod+s", CommandId::OPEN_GLOBAL_KEYBINDINGS, ""),
             ("mod+k mod+t", CommandId::SELECT_THEME, ""),
             ("mod+k z", CommandId::TOGGLE_ZEN_MODE, ""),
+            (
+                "mod+k mod+i",
+                CommandId::SHOW_HOVER,
+                "editorTextFocus",
+            ),
         ];
 
         for &(chord_str, command, when_str) in defaults {
@@ -511,10 +520,27 @@ impl KeychordMachine {
                     CommandId::FIND_PREV,
                     "editorTextFocus || findWidgetVisible",
                 ),
+                ("ctrl+-", CommandId::NAVIGATE_BACK, ""),
+                ("ctrl+shift+-", CommandId::NAVIGATE_FORWARD, ""),
             ];
             for &(chord_str, command, when_str) in macos_extras {
                 let chord = KeyChord::parse_for_platform(chord_str, platform)
                     .expect("built-in macOS VS Code chord must parse");
+                let when = WhenExpr::parse(when_str).expect("built-in when clause must parse");
+                machine.rules.push(KeybindingRule {
+                    chord,
+                    command,
+                    when,
+                });
+            }
+        } else {
+            let winlinux_extras: &[(&str, CommandId, &str)] = &[
+                ("alt+left", CommandId::NAVIGATE_BACK, ""),
+                ("alt+right", CommandId::NAVIGATE_FORWARD, ""),
+            ];
+            for &(chord_str, command, when_str) in winlinux_extras {
+                let chord = KeyChord::parse_for_platform(chord_str, platform)
+                    .expect("built-in Windows/Linux VS Code chord must parse");
                 let when = WhenExpr::parse(when_str).expect("built-in when clause must parse");
                 machine.rules.push(KeybindingRule {
                     chord,
@@ -917,5 +943,104 @@ mod tests {
                 "{platform:?} terminal.new"
             );
         }
+    }
+
+    #[test]
+    fn verifies_m4_lsp_commands_and_keybindings() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for raw in [
+            "editor.action.triggerSuggest",
+            "editor.action.goToReferences",
+            "editor.action.showHover",
+            "editor.action.formatDocument",
+            "workbench.action.navigateBack",
+            "workbench.action.navigateForward",
+            "workbench.actions.view.problems",
+            "editor.action.revealDefinition",
+            "editor.action.rename",
+        ] {
+            assert!(reg.resolve_id(raw).is_some(), "missing M4 command: {raw}");
+        }
+
+        let editor = WhenContext::EDITOR_FOCUS;
+
+        for (platform, primary) in [
+            (Platform::MacOs, "cmd"),
+            (Platform::WindowsLinux, "ctrl"),
+        ] {
+            let mut km = KeychordMachine::vscode_defaults(platform);
+            for (chord, expected, ctx) in [
+                ("ctrl+space", CommandId::TRIGGER_SUGGEST, editor),
+                ("f12", CommandId::REVEAL_DEFINITION, editor),
+                ("shift+f12", CommandId::FIND_REFERENCES, editor),
+                ("f2", CommandId::RENAME_SYMBOL, editor),
+                ("shift+alt+f", CommandId::FORMAT_DOCUMENT, editor),
+                (
+                    &format!("{primary}+shift+m"),
+                    CommandId::VIEW_PROBLEMS,
+                    WhenContext::empty(),
+                ),
+            ] {
+                let stroke = KeyStroke::parse_for_platform(chord, platform).unwrap();
+                assert_eq!(
+                    km.dispatch(stroke, ctx),
+                    ChordOutcome::Matched(expected),
+                    "{platform:?} {chord}"
+                );
+            }
+
+            // Two-key chord: Cmd/Ctrl+K Cmd/Ctrl+I -> SHOW_HOVER
+            let k_prefix =
+                KeyStroke::parse_for_platform(&format!("{primary}+k"), platform).unwrap();
+            let i_second =
+                KeyStroke::parse_for_platform(&format!("{primary}+i"), platform).unwrap();
+            assert!(matches!(
+                km.dispatch(k_prefix, editor),
+                ChordOutcome::PendingSecondKey { .. }
+            ));
+            assert_eq!(
+                km.dispatch(i_second, editor),
+                ChordOutcome::Matched(CommandId::SHOW_HOVER)
+            );
+
+            // Without editor focus, editor-scoped LSP shortcuts do not fire.
+            let f12 = KeyStroke::parse_for_platform("f12", platform).unwrap();
+            assert_eq!(
+                km.dispatch(f12, WhenContext::TERMINAL_FOCUS),
+                ChordOutcome::Unmatched
+            );
+        }
+
+        let mut mac = KeychordMachine::vscode_defaults(Platform::MacOs);
+        assert_eq!(
+            mac.dispatch(
+                KeyStroke::parse_for_platform("ctrl+-", Platform::MacOs).unwrap(),
+                WhenContext::empty()
+            ),
+            ChordOutcome::Matched(CommandId::NAVIGATE_BACK)
+        );
+        assert_eq!(
+            mac.dispatch(
+                KeyStroke::parse_for_platform("ctrl+shift+-", Platform::MacOs).unwrap(),
+                WhenContext::empty()
+            ),
+            ChordOutcome::Matched(CommandId::NAVIGATE_FORWARD)
+        );
+
+        let mut win = KeychordMachine::vscode_defaults(Platform::WindowsLinux);
+        assert_eq!(
+            win.dispatch(
+                KeyStroke::parse_for_platform("alt+left", Platform::WindowsLinux).unwrap(),
+                WhenContext::empty()
+            ),
+            ChordOutcome::Matched(CommandId::NAVIGATE_BACK)
+        );
+        assert_eq!(
+            win.dispatch(
+                KeyStroke::parse_for_platform("alt+right", Platform::WindowsLinux).unwrap(),
+                WhenContext::empty()
+            ),
+            ChordOutcome::Matched(CommandId::NAVIGATE_FORWARD)
+        );
     }
 }
