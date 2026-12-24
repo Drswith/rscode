@@ -387,8 +387,21 @@ fn m12_hover_reveals_and_closes_inactive_clean_tab_without_flicker() {
         3
     );
 
-    // Locate inactive clean tab `workbench.ts` (x ~ 600, y ~ 49).
-    let tab_pos = (610.0_f32, 49.0_f32);
+    // Locate inactive clean tab `workbench.ts` via accessibility rect so coordinates are
+    // 100% independent of OS font metrics (macOS / Linux / Windows).
+    let tab_label_rect = harness
+        .all(cpui_test::Role::Label)
+        .into_iter()
+        .find(|el| el.name() == Some("workbench.ts") && el.rect().y < 80.0)
+        .expect("must find workbench.ts tab label in editor tab bar")
+        .rect();
+    let tab_cy = tab_label_rect.y + tab_label_rect.h * 0.5;
+    let tab_pos = (tab_label_rect.x + tab_label_rect.w * 0.5, tab_cy);
+    let close_x0 = (tab_label_rect.x + tab_label_rect.w + 6.0).floor() as u32;
+    let close_x1 = (tab_label_rect.x + tab_label_rect.w + 24.0).ceil() as u32;
+    let close_center = (tab_label_rect.x + tab_label_rect.w + 15.0, tab_cy);
+    let close_y0 = (tab_cy - 9.0).floor() as u32;
+    let close_y1 = (tab_cy + 9.0).ceil() as u32;
     let before = harness.snapshot().pixels.clone();
 
     // Hovering inactive clean tab must request repaint on transition to reveal `×`, then settle.
@@ -405,35 +418,35 @@ fn m12_hover_reveals_and_closes_inactive_clean_tab_without_flicker() {
         "hovering inactive clean tab must visually reveal the close button"
     );
 
-    // Find the actual revealed `×` glyph center (isolated right of `workbench.ts` text at x=676..710).
-    let mut glyph_xs = Vec::new();
-    for x in 676..710_u32 {
-        let mut bright_px = 0_usize;
-        for y in 42..57_u32 {
+    // Verify revealed `×` glyph pixels actually appeared inside the 18x18 `close_r` slot.
+    let before_snap = cpui::Snapshot {
+        width: revealed.width,
+        height: revealed.height,
+        pixels: before,
+    };
+    let mut revealed_glyph_px = 0_usize;
+    for y in close_y0..=close_y1 {
+        for x in close_x0..=close_x1 {
             let rgb = rgb_at(revealed, x, y);
-            let before_rgb = rgb_at(&cpui::Snapshot { width: revealed.width, height: revealed.height, pixels: before.clone() }, x, y);
-            if rgb != before_rgb && ((rgb >> 16) & 0xFF) >= 0x55 {
-                bright_px += 1;
+            let old = rgb_at(&before_snap, x, y);
+            if rgb != old && ((rgb >> 16) & 0xFF) >= 0x55 {
+                revealed_glyph_px += 1;
             }
-        }
-        if bright_px >= 1 {
-            glyph_xs.push(x);
         }
     }
     assert!(
-        !glyph_xs.is_empty(),
-        "must detect revealed close × glyph pixels to the right of workbench.ts"
+        revealed_glyph_px >= 2,
+        "must detect revealed close × glyph inside close slot x={close_x0}..={close_x1} (got {revealed_glyph_px}px)"
     );
-    let close_x = (glyph_xs[0] + *glyph_xs.last().unwrap()) as f32 * 0.5;
 
     // Moving onto the inner `×` must keep it visible (no vanish/flicker) and still settle.
-    let _ = harness.move_to((close_x, 49.0));
+    let _ = harness.move_to(close_center);
     let settled_on_close = harness.frame();
     assert!(!settled_on_close.repaint);
     let on_close_snap = harness.snapshot();
     let mut glyph_still_present = false;
-    for y in 42..57_u32 {
-        for x in (close_x as u32 - 6)..=(close_x as u32 + 6) {
+    for y in close_y0..=close_y1 {
+        for x in close_x0..=close_x1 {
             let rgb = rgb_at(on_close_snap, x, y);
             if ((rgb >> 16) & 0xFF) >= 0x55 {
                 glyph_still_present = true;
@@ -442,13 +455,17 @@ fn m12_hover_reveals_and_closes_inactive_clean_tab_without_flicker() {
     }
     assert!(
         glyph_still_present,
-        "close × at x={close_x} must stay visible when pointer moves directly onto it"
+        "close × at {close_center:?} must stay visible when pointer moves directly onto it"
     );
 
     // Clicking `×` closes `workbench.ts` (3 -> 2 tabs) while keeping `lib.rs` active.
-    harness.click_at((close_x, 49.0));
+    harness.click_at(close_center);
     harness.frame();
     let group = harness.app.editor_groups.active_group().unwrap();
-    assert_eq!(group.tabs.len(), 2, "clicking revealed × at x={close_x} must close workbench.ts");
+    assert_eq!(
+        group.tabs.len(),
+        2,
+        "clicking revealed × at {close_center:?} (tab_label={tab_label_rect:?}) must close workbench.ts"
+    );
     assert_eq!(group.active_tab_ref().unwrap().title, "lib.rs");
 }
