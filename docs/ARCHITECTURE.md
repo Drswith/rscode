@@ -1,6 +1,6 @@
 # `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.0）
 
-> **状态**：已冻结并持续演进（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`；`M0–M5` 已完成，`M6–M9` 及跨平台桌面打包发行体系已纳入远期 Backlog）
+> **状态**：已冻结并完成 V1.0–V2.0 全里程碑交付（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`；`M0–M9` 及跨平台桌面打包签名发行体系已全部完成）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -44,11 +44,11 @@
 - `crates/rscode-lsp`（`#![forbid(unsafe_code)]`，V1.1 `M4` 已落地）：100% 基于 MIT `lsp-types` 原创实现的 `stdio` JSON-RPC LSP 客户端与 UTF-16 桥接。
 - `crates/rscode-workbench`（`#![forbid(unsafe_code)]`，唯一依赖 `cpui`/`cpui-render` 的 UI Crate）：六区布局、递归分屏标签树、悬浮 Quick Input、纯 CPU Markdown/SVG 分屏预览与编辑器/Diff/终端纯 CPU 网格画布。
 - `crates/rscode`（`#![forbid(unsafe_code)]`）：CLI 参数解析、Windows `embed-resource` `PerMonitorV2` 清单注入与 `cpui-desktop::SingleInstance` 单实例唤醒入口。
-- *(V1.3–V2.0 远期演进预留无头/工具 Crate，均强制 `#![forbid(unsafe_code)]`)*：
-  - `xtask`（`M6` `DRS-308`）：跨平台桌面打包编排器（`cargo xtask dist`，封装 macOS `.app`/`.dmg`、Windows `portable.zip`/WiX `.msi`/NSIS `.exe` 与双模 `bin/` CLI 垫片、Linux `glibc 2.28` `.deb`/`.rpm`/`.AppImage`/`.tar.gz`）。
-  - `crates/rscode-vsix`（`M7`）：`open-vsx.org` REST 检索下载与零 JS 声明式 `.vsix` ZIP 解包加载器。
-  - `crates/rscode-dap`（`M8`）：原生 `stdio` JSON-RPC Debug Adapter Protocol 调试客户端。
-  - `crates/rscode-ext-host` & `crates/rscode-server`（`M9`）：三层漏斗插件能力沙箱（纯 Rust `wasmi` Wasm 解释器）与静态单文件 `musl` SSH 远程无头服务端。
+- *(V1.3–V2.0 扩展无头/工具 Crate，均已交付并强制 `#![forbid(unsafe_code)]`)*：
+  - `xtask`（`M6` `DRS-308` / `M9` `DRS-309`，已完成）：跨平台桌面打包、Ed25519 签名、原子更新与静态 ELF 验证编排器（`cargo xtask dist`，封装 macOS `.app`/`.dmg`、Windows `portable.zip`/WiX `.msi`/NSIS `.exe` 与双模 `bin/` CLI 垫片、Linux `glibc 2.28` `.deb`/`.rpm`/`.AppImage`/`.tar.gz`、Homebrew/Scoop/WinGet 清单）。
+  - `crates/rscode-vsix`（`M7`，已完成）：`open-vsx.org` REST 检索下载与零 JS 声明式 `.vsix` ZIP 解包加载器。
+  - `crates/rscode-dap`（`M8`，已完成）：原生 `stdio` JSON-RPC Debug Adapter Protocol 调试客户端。
+  - `crates/rscode-ext-host` & `crates/rscode-server`（`M9`，已完成）：三层漏斗插件能力沙箱（Tier 2 `extension.toml` + Tier 3 纯 Rust `wasmi` Wasm 解释器）与静态单文件 `musl` SSH 远程无头服务端。
 
 ### 2. 即时模式主线程零阻塞原则
 `cpui` 在输入与动画帧同步执行 `App::ui()`。任何磁盘读写、目录遍历、全局搜索、Tree-sitter / `syntect` 解析、PTY 读取、LSP / DAP `stdio` 通信、`git` 子进程、`.vsix` 下载解包与 Wasm 插件执行**一律禁止**在 `ui()` 内同步运行，必须由后台工作线程投递只读快照并调用 `cpui::Waker::wake` 触发重绘。
@@ -80,7 +80,7 @@
    - 组装 `RSCode.app`（`Info.plist` 开启 `NSHighResolutionCapable` 与文件/目录 `CFBundleDocumentTypes`）并打包 `.dmg`；内置命令面板一键挂载 `/usr/local/bin/rscode` 软链及应用级 `ApplePressAndHoldEnabled = false` 连发设置；签名显式指定 `--pagesize=4096` 并遵守同分区 `mv -f` 原子替换规则。
 4. **分阶段上线节奏**：`M6`（`DRS-308`）率先交付三端可安装包与 Nightly 产物以支撑桌面狗粮实测；`M9`（`DRS-309`）补齐 Apple Developer ID + `notarytool` 公证、Windows Authenticode 签名、`SHA256SUMS` + GitHub Attestations、Ed25519 更新校验及 Homebrew Cask / WinGet 分发闭环。
 
-## 七、里程碑全周期路线图（V1.0 主线 → V2.0 远期 Backlog）
+## 七、里程碑全周期路线图（V1.0 – V2.0，全部已完成）
 
 - **V1.0 初版可用闭环（`M0` – `M3`，已完成）**：
   - `M0`（`DRS-290`、`DRS-291`，Done）：架构/ADR 冻结、Workspace 地基、`NOTICE`、`deny.toml` 零 GPU/GPL 门禁与中央命令和弦总线。
@@ -89,7 +89,7 @@
   - `M3`（`DRS-296`、`DRS-297`，Done）：`rscode-terminal` 彩色交互终端、`Cmd+Shift+F` 全局正则搜索替换、单实例会话恢复与 V1.0 纯 CPU 终验。
 - **V1.1 代码智能跃迁（`M4`：`DRS-298`、`DRS-299`，已完成）**：原生 `stdio` LSP 客户端（`rscode-lsp`）、补全浮层、`zeno` 纯 CPU 波浪线联动 `PROBLEMS`、`F12` 跳定义、零 WebView 纯 CPU Hover 卡片与保存自动格式化。
 - **V1.2 版本控制闭环（`M5`：`DRS-300`、`DRS-301`，已完成）**：基于 `git` porcelain v2 子进程的 Source Control 面板、`Frame::cell_*` + `zeno` 贝塞尔连接带纯 CPU 双栏同步滚动 Diff 视图与外部文件修改冲突守护。
-- **V1.3 进阶重构、任务与桌面可安装包底座（`M6` Backlog：`DRS-302`、`DRS-308`）**：LSP 跨文件重命名预览（`F2`）、Quick Fix 代码动作（`Cmd+.`）、全局符号搜索（`Cmd+T`）、`.vscode/tasks.json` 任务运行器，以及 `cargo xtask dist` 三端安装包、Windows 双模 CLI 垫片与 Linux `glibc 2.28` 构建底座。
-- **V1.4 声明式 `.vsix` 生态直读（`M7` Backlog：`DRS-303`、`DRS-304`）**：`rscode-vsix` 零 JS 解包引擎、`open-vsx.org` 扩展商店面板、`tree-sitter` + 纯 Rust `syntect (default-fancy)` 双轨语法高亮，原生直装社区主题、图标、Snippets 与长尾语言包。
-- **V1.5 纯 CPU 预览与原生调试（`M8` Backlog：`DRS-305`）**：零 WebView 纯 CPU Markdown / SVG 实时分屏预览 + 无头 `rscode-dap` 原生 `stdio` 调试面板（断点、调用栈、变量树、单步执行）。
-- **V2.0 三层漏斗插件系统、远程开发与正式签名发行（`M9` Backlog：`DRS-306`、`DRS-307`、`DRS-309`）**：无头 `rscode-ext-host`（`extension.toml` 工具桥接 + 纯 Rust `wasmi` 字节码能力沙箱 + 纯 CPU 语义 UI API）、静态单文件 `musl` `rscode-server` SSH 远程开发模式，以及 macOS Developer ID 公证、Windows Authenticode 签名、包管理器分发与 Ed25519 更新校验。
+- **V1.3 进阶重构、任务与桌面可安装包底座（`M6`：`DRS-302`、`DRS-308`，已完成）**：LSP 跨文件重命名预览（`F2`）、Quick Fix 代码动作（`Cmd+.`）、全局符号搜索（`Cmd+T`）、`.vscode/tasks.json` 任务运行器，以及 `cargo xtask dist` 三端安装包、Windows 双模 CLI 垫片与 Linux `glibc 2.28` 构建底座。
+- **V1.4 声明式 `.vsix` 生态直读（`M7`：`DRS-303`、`DRS-304`，已完成）**：`rscode-vsix` 零 JS 解包引擎、`open-vsx.org` 扩展商店面板、`tree-sitter` + 纯 Rust `syntect (default-fancy)` 双轨语法高亮，原生直装社区主题、图标、Snippets 与长尾语言包。
+- **V1.5 纯 CPU 预览与原生调试（`M8`：`DRS-305`，已完成）**：零 WebView 纯 CPU Markdown / SVG 实时分屏预览 + 无头 `rscode-dap` 原生 `stdio` 调试面板（断点、调用栈、变量树、单步执行）。
+- **V2.0 三层漏斗插件系统、远程开发与正式签名发行（`M9`：`DRS-306`、`DRS-307`、`DRS-309`，已完成）**：无头 `rscode-ext-host`（`extension.toml` 工具桥接 + 纯 Rust `wasmi` 字节码能力沙箱 + 纯 CPU 语义 UI API）、静态单文件 `musl` `rscode-server` SSH 远程开发模式（`--remote ssh://...`），以及 macOS Developer ID 公证、Windows Authenticode 签名、包管理器分发与 Ed25519 原子更新校验。

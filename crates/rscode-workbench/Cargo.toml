@@ -19,6 +19,7 @@ regex.workspace = true
 ropey.workspace = true
 rscode-core.workspace = true
 rscode-dap.workspace = true
+rscode-ext-host.workspace = true
 rscode-lsp.workspace = true
 rscode-syntax.workspace = true
 rscode-terminal.workspace = true

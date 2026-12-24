@@ -1,0 +1,28 @@
+[package]
+name = "rscode-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless single-binary stdio JSON-RPC remote server for rscode SSH sessions."
+
+[lib]
+name = "rscode_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rscode-server"
+path = "src/main.rs"
+
+[dependencies]
+ignore.workspace = true
+regex.workspace = true
+rscode-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
