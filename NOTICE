@@ -77,3 +77,7 @@ Third-Party Attributions & Clean-Room Reference Baselines
    - `windows-sys` (https://github.com/microsoft/windows-rs) — MIT OR Apache-2.0 License.
    - `memchr` (https://github.com/BurntSushi/memchr) — Unlicense OR MIT License.
    - `globset` (https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) — Unlicense OR MIT License.
+
+9. Milestone M6 Cross-Platform Packaging & Checksum Dependencies (Permissive)
+   - `sha2` (https://github.com/RustCrypto/hashes) — MIT OR Apache-2.0 License.
+   - `embed-resource` (https://github.com/nabijaczleweli/rust-embed-resource, Windows build-dependency only) — MIT License.
