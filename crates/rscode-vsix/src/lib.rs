@@ -8,18 +8,25 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+mod lang_config;
 mod openvsx;
 mod registry;
+mod snippets_loader;
 
 pub use archive::{
     ArchiveLimits, extract_vsix_file, extract_vsix_reader, parse_extension_manifest_jsonc,
     validate_entry_path,
+};
+pub use lang_config::{
+    AutoClosingPair, CommentRule, LanguageConfiguration, load_language_configuration_jsonc,
+    load_language_configuration_path,
 };
 pub use openvsx::{
     CurlTransport, HttpTransport, OPEN_VSX_API_BASE, OpenVsxClient, OpenVsxExtensionDetail,
     OpenVsxExtensionSummary, OpenVsxSearchResponse, validate_open_vsx_url,
 };
 pub use registry::ExtensionRegistry;
+pub use snippets_loader::{SnippetDefinition, load_snippets_jsonc, load_snippets_path};
 
 use std::fmt;
 use std::path::PathBuf;

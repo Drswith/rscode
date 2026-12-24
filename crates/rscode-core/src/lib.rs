@@ -5,6 +5,7 @@
 mod buffer;
 mod diff;
 mod find;
+pub mod snippets;
 mod undo;
 
 pub use buffer::{CursorMotion, ExternalChangeAction, TextBuffer};

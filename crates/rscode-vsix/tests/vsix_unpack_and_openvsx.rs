@@ -233,7 +233,7 @@ fn unpacks_theme_with_include_material_svg_icons_and_ignores_js_entrypoint() {
         } => {
             assert_eq!((width, height), (32, 32));
             let bitmap = svg_cache.get(cache_key).expect("bitmap cached");
-            let opaque_px = bitmap.rgba.chunks_exact(4).filter(|px| px[3] > 0).count();
+            let opaque_px = bitmap.rgba.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count();
             assert!(opaque_px > 50, "expected rasterized circle SVG pixels, got {opaque_px}");
         }
         other => panic!("expected CpuBitmap for rust.svg, got {other:?}"),

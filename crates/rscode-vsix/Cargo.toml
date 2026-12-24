@@ -17,6 +17,8 @@ thiserror.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+ropey.workspace = true
+rscode-core.workspace = true
 rscode-syntax.workspace = true
 
 [lints]
