@@ -1,13 +1,15 @@
 //! Pure-CPU `Frame::cell_*` integrated terminal panel, multi-session header, and input bridge.
 
-use cpui::{Color, CursorIcon, Key, KeyCode, Rect, Style, Ui};
+use cpui::{Color, CursorIcon, Key, KeyCode, Rect, Side, Style, Ui};
 use cpui_render::{Font, Frame};
 use rscode_terminal::{
     TermCellFlags, TermCursorShape, TermKeyMods, TerminalKey, TerminalPalette, TerminalSession,
     encode_terminal_key,
 };
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
+use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 /// Unique `custom_area` paint tag reserved for the integrated terminal canvas.
@@ -59,6 +61,8 @@ pub struct TerminalPaintSnapshot {
     pub palette: TerminalPalette,
     /// Whether the terminal canvas currently owns keyboard focus.
     pub focused: bool,
+    /// Whether the 2 Hz cursor blink state machine currently shows the cursor.
+    pub blink_visible: bool,
     /// Active normalized selection range, if any.
     pub selection: Option<((i32, u16), (i32, u16))>,
     /// Selection highlight fill color.
@@ -166,6 +170,7 @@ pub fn encode_ctrl_shortcut(key_code: KeyCode, shift: bool, alt: bool, app_curso
 /// Renders the Terminal panel sub-header containing the M1-compatible geometry label
 /// (`"Integrated Terminal Panel ({cols}x{rows})"`), live session switcher pills, `+`, Clear,
 /// and Kill Active buttons.
+#[allow(clippy::too_many_arguments)]
 pub fn render_terminal_header(
     ui: &mut Ui<'_>,
     sessions: &[TerminalSession],
@@ -173,6 +178,8 @@ pub fn render_terminal_header(
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
 ) -> TerminalPanelAction {
     let colors = &theme.colors;
     let fg = to_cpui_color(colors.editor_fg);
@@ -243,10 +250,10 @@ pub fn render_terminal_header(
             });
 
             ui.row().gap(4).items_center().children(|ui| {
-                for (icon, fallback, evt) in [
-                    ("add", "+", TerminalPanelAction::NewTerminal),
-                    ("clear-all", "⌫", TerminalPanelAction::ClearTerminal),
-                    ("trash", "🗑", TerminalPanelAction::KillActive),
+                for (icon, fallback, tip, cmd, evt) in [
+                    ("add", "+", "New Terminal", CommandId::TERMINAL_NEW, TerminalPanelAction::NewTerminal),
+                    ("clear-all", "⌫", "Clear Terminal", CommandId::TERMINAL_CLEAR, TerminalPanelAction::ClearTerminal),
+                    ("trash", "🗑", "Kill Terminal", CommandId::TERMINAL_KILL, TerminalPanelAction::KillActive),
                 ] {
                     let (_, r) = ui
                         .container(Style::row().size(22, 20).rounded(3).center())
@@ -254,6 +261,7 @@ pub fn render_terminal_header(
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
                         });
+                    workbench_tooltip(ui, &r, tip, Some(cmd), Side::Top, keymap, when_ctx);
                     if r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
@@ -299,6 +307,7 @@ pub fn paint_terminal_viewport(
     session: &TerminalSession,
     palette: TerminalPalette,
     focused: bool,
+    blink_visible: bool,
     selection: Option<((i32, u16), (i32, u16))>,
     selection_bg: Color,
     ascii_run_buf: &mut String,
@@ -502,7 +511,12 @@ pub fn paint_terminal_viewport(
 
         // Pass 3: Cursor rendering (Block / Beam / Underline) when viewport is at live bottom.
         let cursor = session.cursor_state();
-        if display_offset == 0 && cursor.visible && cursor.row < rows && cursor.col < cols {
+        if display_offset == 0
+            && cursor.visible
+            && blink_visible
+            && cursor.row < rows
+            && cursor.col < cols
+        {
             let cx = x0 + f32::from(cursor.col) * cell_w;
             let cy = y0 + f32::from(cursor.row) * TERMINAL_LINE_HEIGHT;
             match cursor.shape {
@@ -562,6 +576,7 @@ pub fn paint_terminal_viewport(
 pub(crate) fn hash_terminal_revision(
     session: &TerminalSession,
     focused: bool,
+    blink_visible: bool,
     selection: Option<((i32, u16), (i32, u16))>,
     theme_id: &str,
     rect_w: f32,
@@ -576,6 +591,7 @@ pub(crate) fn hash_terminal_revision(
     session.cols.hash(&mut hasher);
     session.rows.hash(&mut hasher);
     focused.hash(&mut hasher);
+    blink_visible.hash(&mut hasher);
     selection.hash(&mut hasher);
     theme_id.hash(&mut hasher);
     rect_w.to_bits().hash(&mut hasher);

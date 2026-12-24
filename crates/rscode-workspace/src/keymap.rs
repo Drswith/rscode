@@ -57,6 +57,8 @@ bitflags! {
         const CODE_ACTION_OPEN  = 1 << 10;
         /// `inDebugMode` (V1.5 M8)
         const DEBUG_IN_PROGRESS = 1 << 11;
+        /// `editorHasSelection` (V2.1 M10)
+        const EDITOR_HAS_SELECTION = 1 << 12;
     }
 }
 
@@ -79,6 +81,7 @@ impl WhenContext {
             "inDiffEditor" => Self::DIFF_EDITOR_FOCUS,
             "codeActionMenuVisible" => Self::CODE_ACTION_OPEN,
             "inDebugMode" => Self::DEBUG_IN_PROGRESS,
+            "editorHasSelection" => Self::EDITOR_HAS_SELECTION,
             _ => return None,
         };
         Some(self.contains(flag))
@@ -150,6 +153,7 @@ impl WhenExpr {
             "inDiffEditor" => WhenContext::DIFF_EDITOR_FOCUS,
             "codeActionMenuVisible" => WhenContext::CODE_ACTION_OPEN,
             "inDebugMode" => WhenContext::DEBUG_IN_PROGRESS,
+            "editorHasSelection" => WhenContext::EDITOR_HAS_SELECTION,
             other => return Err(KeymapError::UnknownWhenVariable(other.to_owned())),
         };
         Ok(Self::Var(flag))
@@ -376,6 +380,23 @@ impl KeyChord {
             Self::TwoStep(a, b) => format!("{} {}", a.display_vscode(), b.display_vscode()),
         }
     }
+
+    /// Formats the full chord using the display convention for `platform`.
+    #[must_use]
+    pub fn display_for_platform(self, platform: Platform) -> String {
+        let map_stroke = |s: KeyStroke| {
+            let mut mods = s.mods;
+            if platform == Platform::WindowsLinux && mods.contains(KeyMods::CMD) {
+                mods.remove(KeyMods::CMD);
+                mods.insert(KeyMods::CTRL);
+            }
+            KeyStroke::new(mods, s.key).display_vscode()
+        };
+        match self {
+            Self::Single(s) => map_stroke(s),
+            Self::TwoStep(a, b) => format!("{} {}", map_stroke(a), map_stroke(b)),
+        }
+    }
 }
 
 /// One resolved binding rule inside the active keymap.
@@ -516,6 +537,8 @@ impl KeychordMachine {
             ("mod+k mod+t", CommandId::SELECT_THEME, ""),
             ("mod+k z", CommandId::TOGGLE_ZEN_MODE, ""),
             ("mod+k v", CommandId::PREVIEW_MARKDOWN_SIDE, ""),
+            ("mod+k w", CommandId::CLOSE_EDITOR_GROUP, ""),
+            ("mod+k u", CommandId::CLOSE_SAVED_EDITORS, ""),
             (
                 "mod+k mod+i",
                 CommandId::SHOW_HOVER,
@@ -611,6 +634,36 @@ impl KeychordMachine {
             .rev()
             .find(|r| r.command == command)
             .map(|r| r.chord.display_vscode())
+    }
+
+    /// Returns the highest-precedence [`KeyChord`] bound to `command` whose `when` clause matches
+    /// `when_ctx`.
+    #[must_use]
+    pub fn chord_for(&self, command: CommandId, when_ctx: WhenContext) -> Option<KeyChord> {
+        self.rules
+            .iter()
+            .rev()
+            .find(|r| r.command == command && r.when.matches(when_ctx))
+            .map(|r| r.chord)
+    }
+
+    /// Returns the highest-precedence shortcut display label bound to `command` under `when_ctx`
+    /// (falling back to the latest global rule when no context-specific rule matches).
+    #[must_use]
+    pub fn shortcut_label_for(
+        &self,
+        command: CommandId,
+        when_ctx: WhenContext,
+        platform: Platform,
+    ) -> Option<String> {
+        let chord = self.chord_for(command, when_ctx).or_else(|| {
+            self.rules
+                .iter()
+                .rev()
+                .find(|r| r.command == command)
+                .map(|r| r.chord)
+        })?;
+        Some(chord.display_for_platform(platform))
     }
 
     /// Returns every distinct `KeyStroke` that can start or complete a rule in this keymap.
@@ -1154,6 +1207,40 @@ mod tests {
                 km.dispatch(v_second, WhenContext::empty()),
                 ChordOutcome::Matched(CommandId::PREVIEW_MARKDOWN_SIDE)
             );
+
+            // Two-key chords: Cmd/Ctrl+K W -> CLOSE_EDITOR_GROUP, Cmd/Ctrl+K U -> CLOSE_SAVED_EDITORS
+            for (second_key, expected_cmd) in [
+                ("w", CommandId::CLOSE_EDITOR_GROUP),
+                ("u", CommandId::CLOSE_SAVED_EDITORS),
+            ] {
+                let second = KeyStroke::parse_for_platform(second_key, platform).unwrap();
+                assert!(matches!(
+                    km.dispatch(k_prefix, WhenContext::empty()),
+                    ChordOutcome::PendingSecondKey { .. }
+                ));
+                assert_eq!(
+                    km.dispatch(second, WhenContext::empty()),
+                    ChordOutcome::Matched(expected_cmd),
+                    "{platform:?} {primary}+k {second_key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resolves_m10_group_management_commands() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for (raw, expected) in [
+            ("workbench.action.closeEditorsInGroup", CommandId::CLOSE_EDITOR_GROUP),
+            ("workbench.action.closeOtherEditors", CommandId::CLOSE_OTHER_EDITORS),
+            ("workbench.action.closeUnmodifiedEditors", CommandId::CLOSE_SAVED_EDITORS),
+            ("workbench.action.closeEditorsToTheRight", CommandId::CLOSE_EDITORS_TO_THE_RIGHT),
+            ("workbench.action.joinAllGroups", CommandId::JOIN_ALL_GROUPS),
+            ("workbench.action.moveEditorToLeftGroup", CommandId::MOVE_EDITOR_LEFT_GROUP),
+            ("workbench.action.moveEditorToRightGroup", CommandId::MOVE_EDITOR_RIGHT_GROUP),
+            ("workbench.action.splitEditorDown", CommandId::SPLIT_EDITOR_DOWN),
+        ] {
+            assert_eq!(reg.resolve_id(raw), Some(expected), "missing command {raw}");
         }
     }
 }

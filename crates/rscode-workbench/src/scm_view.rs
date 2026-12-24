@@ -4,11 +4,15 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use cpui::{Color, CursorIcon, Key, Style, Ui};
+use cpui::{Color, CursorIcon, Key, Side, Style, Ui};
 use rscode_syntax::LanguageId;
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
-use rscode_workspace::{GitFileStatus, GitScmSnapshot, ScmFileEntry};
+use rscode_workspace::{CommandId, GitFileStatus, GitScmSnapshot, KeychordMachine, ScmFileEntry, WhenContext};
 
+use crate::extensions::ExtensionsState;
+use crate::menus::ScmRowContextAction;
+use crate::menus::builders::render_scm_row_menu;
+use crate::tooltip::workbench_tooltip;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
     transparent,
@@ -44,6 +48,10 @@ pub enum ScmAction {
         /// `true` for `HEAD` vs Index; `false` for `HEAD` vs Working Tree.
         staged: bool,
     },
+    /// Open the underlying working-tree file directly in the editor.
+    OpenFile(PathBuf),
+    /// Invoke an extension command mounted via `contributes.menus` (`scm/resourceState/context`).
+    ExtensionCommand(String),
 }
 
 /// Persistent UI state for the `ActivityView::SourceControl` sidebar.
@@ -241,6 +249,9 @@ impl ScmViewState {
         icons: &VsCodeIconTheme,
         icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
         font_kinds: WorkbenchFontKinds,
+        keymap: &KeychordMachine,
+        when_ctx: WhenContext,
+        extensions: Option<&ExtensionsState>,
     ) -> ScmAction {
         let colors = &theme.colors;
         let fg = to_cpui_color(colors.side_bar_fg);
@@ -271,6 +282,7 @@ impl ScmViewState {
                 if refresh_r.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
+                workbench_tooltip(ui, &refresh_r, "Refresh", Some(CommandId::GIT_REFRESH), Side::Bottom, keymap, when_ctx);
                 if refresh_r.clicked() {
                     action = ScmAction::Refresh;
                 }
@@ -438,6 +450,7 @@ impl ScmViewState {
                                 if unstage_all_r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
+                                workbench_tooltip(ui, &unstage_all_r, "Unstage All Changes", Some(CommandId::GIT_UNSTAGE_ALL), Side::Bottom, keymap, when_ctx);
                                 if unstage_all_r.clicked() {
                                     action = ScmAction::UnstageAll;
                                 }
@@ -463,6 +476,9 @@ impl ScmViewState {
                                     icons,
                                     icon_bitmaps,
                                     font_kinds,
+                                    keymap,
+                                    when_ctx,
+                                    extensions,
                                 );
                                 if row_act != ScmAction::None {
                                     action = row_act;
@@ -515,6 +531,7 @@ impl ScmViewState {
                                 if stage_all_r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
+                                workbench_tooltip(ui, &stage_all_r, "Stage All Changes", Some(CommandId::GIT_STAGE_ALL), Side::Bottom, keymap, when_ctx);
                                 if stage_all_r.clicked() {
                                     action = ScmAction::StageAll;
                                 }
@@ -541,6 +558,9 @@ impl ScmViewState {
                                 icons,
                                 icon_bitmaps,
                                 font_kinds,
+                                keymap,
+                                when_ctx,
+                                extensions,
                             );
                             if row_act != ScmAction::None {
                                 action = row_act;
@@ -569,6 +589,9 @@ fn render_scm_file_row(
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    extensions: Option<&ExtensionsState>,
 ) -> ScmAction {
     let mut act = ScmAction::None;
     let file_name = entry
@@ -664,6 +687,17 @@ fn render_scm_file_row(
             rel_path: entry.rel_path.clone(),
             staged,
         };
+    }
+    match render_scm_row_menu(ui, &row_resp, staged, keymap, when_ctx, extensions) {
+        ScmRowContextAction::None => {}
+        ScmRowContextAction::OpenChanges => {
+            act = ScmAction::OpenDiff { rel_path: entry.rel_path.clone(), staged };
+        }
+        ScmRowContextAction::OpenFile => act = ScmAction::OpenFile(entry.rel_path.clone()),
+        ScmRowContextAction::Stage => act = ScmAction::StageFile(entry.rel_path.clone()),
+        ScmRowContextAction::Unstage => act = ScmAction::UnstageFile(entry.rel_path.clone()),
+        ScmRowContextAction::Discard => act = ScmAction::RequestDiscard(entry.rel_path.clone()),
+        ScmRowContextAction::ExtensionCommand(cmd) => act = ScmAction::ExtensionCommand(cmd),
     }
 
     act

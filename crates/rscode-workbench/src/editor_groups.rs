@@ -256,6 +256,29 @@ impl EditorGroupNode {
         }
     }
 
+    /// Appends all leaf group IDs in depth-first left-to-right order.
+    pub fn collect_leaf_ids(&self, out: &mut Vec<u64>) {
+        match self {
+            Self::Leaf(group) => out.push(group.id),
+            Self::Split { first, second, .. } => {
+                first.collect_leaf_ids(out);
+                second.collect_leaf_ids(out);
+            }
+        }
+    }
+
+    /// Finds the first empty leaf group ID in depth-first order, if any.
+    #[must_use]
+    pub fn find_empty_leaf_id(&self) -> Option<u64> {
+        match self {
+            Self::Leaf(group) if group.tabs.is_empty() => Some(group.id),
+            Self::Leaf(_) => None,
+            Self::Split { first, second, .. } => {
+                first.find_empty_leaf_id().or_else(|| second.find_empty_leaf_id())
+            }
+        }
+    }
+
     /// Looks up a group by `id`.
     #[must_use]
     pub fn find_group(&self, id: u64) -> Option<&EditorGroup> {
@@ -442,43 +465,274 @@ impl EditorGroups {
 
     /// Closes the active tab in the active group, or collapses the group when empty and split.
     pub fn close_active_tab_or_group(&mut self) {
+        self.close_active_tab_or_group_with_policy(true);
+    }
+
+    /// Closes the active tab in the active group, applying `close_empty_groups` pruning policy.
+    pub fn close_active_tab_or_group_with_policy(&mut self, close_empty_groups: bool) {
         let group_id = self.active_group_id;
         let is_split = self.leaf_count() > 1;
-        let mut should_collapse = false;
+        let mut was_empty = false;
         if let Some(group) = self.root.find_group_mut(group_id) {
-            if group.tabs.len() > 1 {
+            if !group.tabs.is_empty() {
                 let active = group.active_tab;
                 group.close_tab(active);
-                return;
-            }
-            if !group.tabs.is_empty() && is_split {
-                should_collapse = true;
-            } else if !group.tabs.is_empty() {
-                group.tabs.clear();
-                group.active_tab = 0;
-                return;
+            } else {
+                was_empty = true;
             }
         }
-        if should_collapse || is_split {
+        if was_empty && is_split {
             self.root.remove_leaf(group_id);
-            self.active_group_id = self.root.first_leaf_id();
+            if self.root.find_group(self.active_group_id).is_none() {
+                self.active_group_id = self.root.first_leaf_id();
+            }
+        } else {
+            self.prune_empty_groups(close_empty_groups);
         }
     }
 
     /// Closes a specific tab in a specific group, collapsing the group if it becomes empty in a split.
     pub fn close_tab_in_group(&mut self, group_id: u64, tab_idx: usize) {
-        let is_split = self.leaf_count() > 1;
-        let mut became_empty = false;
+        self.close_tab_in_group_with_policy(group_id, tab_idx, true);
+    }
+
+    /// Closes a specific tab in a specific group, applying `close_empty_groups` pruning policy.
+    pub fn close_tab_in_group_with_policy(
+        &mut self,
+        group_id: u64,
+        tab_idx: usize,
+        close_empty_groups: bool,
+    ) {
         if let Some(group) = self.root.find_group_mut(group_id) {
             group.close_tab(tab_idx);
-            became_empty = group.tabs.is_empty();
         }
-        if became_empty && is_split {
-            self.root.remove_leaf(group_id);
-            if self.root.find_group(self.active_group_id).is_none() {
-                self.active_group_id = self.root.first_leaf_id();
+        self.prune_empty_groups(close_empty_groups);
+    }
+
+    /// Returns all leaf group IDs in depth-first left-to-right order.
+    #[must_use]
+    pub fn leaf_ids(&self) -> Vec<u64> {
+        let mut out = Vec::new();
+        self.root.collect_leaf_ids(&mut out);
+        out
+    }
+
+    /// Collapses any emptied leaf groups while `leaf_count() > 1` when `close_empty_groups` is `true`,
+    /// migrating `active_group_id` to a surviving leaf if needed. Returns `true` if any group collapsed.
+    pub fn prune_empty_groups(&mut self, close_empty_groups: bool) -> bool {
+        if !close_empty_groups {
+            return false;
+        }
+        let mut pruned = false;
+        while self.leaf_count() > 1 {
+            let Some(empty_id) = self.root.find_empty_leaf_id() else {
+                break;
+            };
+            if !self.root.remove_leaf(empty_id) {
+                break;
+            }
+            pruned = true;
+        }
+        if self.root.find_group(self.active_group_id).is_none() {
+            self.active_group_id = self.root.first_leaf_id();
+        }
+        pruned
+    }
+
+    /// Closes `target_id` (removing the leaf if split, or clearing its tabs if it is the last group)
+    /// and returns the removed tabs so the caller can release unreferenced buffers.
+    pub fn close_group(&mut self, target_id: u64) -> Vec<EditorTab> {
+        let removed = self
+            .root
+            .find_group_mut(target_id)
+            .map(|g| {
+                g.active_tab = 0;
+                std::mem::take(&mut g.tabs)
+            })
+            .unwrap_or_default();
+        if self.leaf_count() > 1 {
+            self.root.remove_leaf(target_id);
+        }
+        if self.root.find_group(self.active_group_id).is_none() {
+            self.active_group_id = self.root.first_leaf_id();
+        }
+        removed
+    }
+
+    /// Closes all tabs in `group_id` except its currently active tab.
+    pub fn close_other_tabs(&mut self, group_id: u64) -> Vec<EditorTab> {
+        let Some(group) = self.root.find_group_mut(group_id) else {
+            return Vec::new();
+        };
+        if group.tabs.len() <= 1 {
+            return Vec::new();
+        }
+        let active_idx = group.active_tab.min(group.tabs.len() - 1);
+        let mut removed = Vec::with_capacity(group.tabs.len() - 1);
+        let mut keep = None;
+        for (idx, tab) in group.tabs.drain(..).enumerate() {
+            if idx == active_idx {
+                keep = Some(tab);
+            } else {
+                removed.push(tab);
             }
         }
+        if let Some(tab) = keep {
+            group.tabs.push(tab);
+        }
+        group.active_tab = 0;
+        removed
+    }
+
+    /// Closes all clean (`!is_dirty`) tabs in `group_id` and returns them.
+    pub fn close_saved_tabs(
+        &mut self,
+        group_id: u64,
+        close_empty_groups: bool,
+    ) -> Vec<EditorTab> {
+        let mut removed = Vec::new();
+        if let Some(group) = self.root.find_group_mut(group_id) {
+            let active_id = group.active_tab_ref().map(|t| t.id);
+            let mut kept = Vec::with_capacity(group.tabs.len());
+            for tab in group.tabs.drain(..) {
+                if tab.is_dirty {
+                    kept.push(tab);
+                } else {
+                    removed.push(tab);
+                }
+            }
+            group.tabs = kept;
+            group.active_tab = active_id
+                .and_then(|id| group.tabs.iter().position(|t| t.id == id))
+                .unwrap_or_else(|| group.tabs.len().saturating_sub(1));
+        }
+        self.prune_empty_groups(close_empty_groups);
+        removed
+    }
+
+    /// Closes all tabs strictly to the right of the active tab in `group_id`.
+    pub fn close_tabs_to_right(&mut self, group_id: u64) -> Vec<EditorTab> {
+        let Some(group) = self.root.find_group_mut(group_id) else {
+            return Vec::new();
+        };
+        if group.tabs.is_empty() || group.active_tab + 1 >= group.tabs.len() {
+            return Vec::new();
+        }
+        let split_at = group.active_tab + 1;
+        group.tabs.split_off(split_at)
+    }
+
+    /// Joins all editor groups into a single leaf, deduplicating matching `(rel_path, kind)` tabs.
+    pub fn join_all_groups(&mut self) {
+        let ids = self.leaf_ids();
+        let active_tab_id = self
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map(|t| t.id);
+        let surviving_id = ids.first().copied().unwrap_or(1);
+        let mut merged: Vec<EditorTab> = Vec::new();
+        for id in ids {
+            let Some(group) = self.root.find_group_mut(id) else {
+                continue;
+            };
+            for tab in group.tabs.drain(..) {
+                if let Some(existing) = merged.iter_mut().find(|t| {
+                    t.rel_path == tab.rel_path
+                        && std::mem::discriminant(&t.kind) == std::mem::discriminant(&tab.kind)
+                }) {
+                    if tab.is_dirty {
+                        existing.mark_dirty();
+                    }
+                    if !tab.is_preview {
+                        existing.pin();
+                    }
+                } else {
+                    merged.push(tab);
+                }
+            }
+        }
+        let active_tab = active_tab_id
+            .and_then(|aid| merged.iter().position(|t| t.id == aid))
+            .unwrap_or_else(|| merged.len().saturating_sub(1));
+        self.root = EditorGroupNode::Leaf(EditorGroup {
+            id: surviving_id,
+            tabs: merged,
+            active_tab,
+        });
+        self.active_group_id = surviving_id;
+    }
+
+    /// Moves the active tab into the adjacent left (`dir < 0`) or right (`dir > 0`) group.
+    /// If moving right from the rightmost group with `> 1` tabs, creates a new split on the right.
+    pub fn move_active_tab_to_adjacent_group(
+        &mut self,
+        dir: isize,
+        close_empty_groups: bool,
+    ) -> bool {
+        let ids = self.leaf_ids();
+        let Some(cur_idx) = ids.iter().position(|&id| id == self.active_group_id) else {
+            return false;
+        };
+        let target_isize = cur_idx as isize + dir;
+        if target_isize < 0 {
+            return false;
+        }
+        let target_idx = target_isize as usize;
+        if target_idx >= ids.len() {
+            if dir > 0
+                && self
+                    .active_group()
+                    .is_some_and(|g| g.tabs.len() > 1)
+            {
+                let Some(moving) = self
+                    .active_group_mut()
+                    .and_then(|g| g.close_tab(g.active_tab))
+                else {
+                    return false;
+                };
+                let new_group_id = self.next_group_id;
+                self.next_group_id += 1;
+                let source_id = self.active_group_id;
+                if self.root.split_group(
+                    source_id,
+                    SplitAxis::Horizontal,
+                    new_group_id,
+                    Some(moving),
+                ) {
+                    self.active_group_id = new_group_id;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        let target_id = ids[target_idx];
+        let Some(moving) = self
+            .active_group_mut()
+            .and_then(|g| g.close_tab(g.active_tab))
+        else {
+            return false;
+        };
+        if let Some(dest) = self.root.find_group_mut(target_id) {
+            if let Some(existing) = dest.tabs.iter().position(|t| {
+                t.rel_path == moving.rel_path
+                    && std::mem::discriminant(&t.kind) == std::mem::discriminant(&moving.kind)
+            }) {
+                if moving.is_dirty {
+                    dest.tabs[existing].mark_dirty();
+                }
+                if !moving.is_preview {
+                    dest.tabs[existing].pin();
+                }
+                dest.active_tab = existing;
+            } else {
+                dest.tabs.push(moving);
+                dest.active_tab = dest.tabs.len() - 1;
+            }
+        }
+        self.active_group_id = target_id;
+        self.prune_empty_groups(close_empty_groups);
+        true
     }
 }
 

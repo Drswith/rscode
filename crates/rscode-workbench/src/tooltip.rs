@@ -1,0 +1,241 @@
+//! Dynamic-keymap warm Hover Tooltips backed by `cpui 0.4.3` native tooltips (`M10`).
+//!
+//! Preserves `cpui`'s built-in `100 ms` initial hover delay and `500 ms` warm neighbor instant
+//! handoff — never sets a custom `.delay(...)`. All shortcut badges are resolved dynamically from
+//! [`KeychordMachine`] with zero hardcoded shortcut strings and zero steady-frame heap allocations.
+
+use std::fmt::{self, Display, Write as _};
+
+use cpui::{Key, KeyCode, Mods, Response, Shortcut, Side, Ui};
+use rscode_workspace::{CommandId, KeyChord, KeyMods, KeyStroke, KeyToken, KeychordMachine, Platform, WhenContext};
+
+/// Converts an `rscode_workspace::KeyStroke` to a `cpui::Shortcut` for native menu items and `ui.kbd`.
+#[must_use]
+pub fn key_stroke_to_cpui_shortcut(stroke: KeyStroke) -> Option<Shortcut> {
+    let key = match stroke.key {
+        KeyToken::Char(ch) => KeyCode::Char(ch),
+        KeyToken::Enter => KeyCode::Named(Key::Enter),
+        KeyToken::Escape => KeyCode::Named(Key::Escape),
+        KeyToken::Tab => KeyCode::Named(Key::Tab),
+        KeyToken::Space => KeyCode::Named(Key::Space),
+        KeyToken::Backspace => KeyCode::Named(Key::Backspace),
+        KeyToken::Delete => KeyCode::Named(Key::Delete),
+        KeyToken::Up => KeyCode::Named(Key::Up),
+        KeyToken::Down => KeyCode::Named(Key::Down),
+        KeyToken::Left => KeyCode::Named(Key::Left),
+        KeyToken::Right => KeyCode::Named(Key::Right),
+        KeyToken::Home => KeyCode::Named(Key::Home),
+        KeyToken::End => KeyCode::Named(Key::End),
+        KeyToken::PageUp => KeyCode::Named(Key::PageUp),
+        KeyToken::PageDown => KeyCode::Named(Key::PageDown),
+        KeyToken::F(1) => KeyCode::Named(Key::F1),
+        KeyToken::F(2) => KeyCode::Named(Key::F2),
+        KeyToken::F(3) => KeyCode::Named(Key::F3),
+        KeyToken::F(4) => KeyCode::Named(Key::F4),
+        KeyToken::F(5) => KeyCode::Named(Key::F5),
+        KeyToken::F(6) => KeyCode::Named(Key::F6),
+        KeyToken::F(7) => KeyCode::Named(Key::F7),
+        KeyToken::F(8) => KeyCode::Named(Key::F8),
+        KeyToken::F(9) => KeyCode::Named(Key::F9),
+        KeyToken::F(10) => KeyCode::Named(Key::F10),
+        KeyToken::F(11) => KeyCode::Named(Key::F11),
+        KeyToken::F(12) => KeyCode::Named(Key::F12),
+        KeyToken::F(_) => return None,
+    };
+    Some(Shortcut {
+        mods: Mods {
+            cmd: stroke.mods.contains(KeyMods::CMD),
+            ctrl: stroke.mods.contains(KeyMods::CTRL),
+            alt: stroke.mods.contains(KeyMods::ALT),
+            shift: stroke.mods.contains(KeyMods::SHIFT),
+        },
+        key,
+    })
+}
+
+/// Resolves the highest-precedence [`KeyChord`] bound to `command` under `when_ctx`, falling back
+/// to the latest global rule when no context-specific rule matches (e.g. while hovering toolbar
+/// buttons outside editor focus).
+#[must_use]
+pub fn resolve_command_chord(
+    keymap: &KeychordMachine,
+    command: CommandId,
+    when_ctx: WhenContext,
+) -> Option<KeyChord> {
+    keymap.chord_for(command, when_ctx).or_else(|| {
+        keymap
+            .rules()
+            .iter()
+            .rev()
+            .find(|r| r.command == command)
+            .map(|r| r.chord)
+    })
+}
+
+/// Zero-allocation `Display` wrapper formatting any [`KeyChord`] using native platform symbols
+/// (`⌘K ⌘S` on macOS, `Ctrl+K Ctrl+S` on Windows/Linux).
+#[derive(Clone, Copy, Debug)]
+pub struct DisplayChord {
+    chord: KeyChord,
+    platform: Platform,
+}
+
+impl DisplayChord {
+    /// Creates a display wrapper for `chord` under `platform`.
+    #[must_use]
+    pub const fn new(chord: KeyChord, platform: Platform) -> Self {
+        Self { chord, platform }
+    }
+}
+
+impl Display for DisplayChord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.chord {
+            KeyChord::Single(s) => fmt_stroke(f, s, self.platform),
+            KeyChord::TwoStep(a, b) => {
+                fmt_stroke(f, a, self.platform)?;
+                f.write_char(' ')?;
+                fmt_stroke(f, b, self.platform)
+            }
+        }
+    }
+}
+
+fn fmt_stroke(f: &mut fmt::Formatter<'_>, stroke: KeyStroke, platform: Platform) -> fmt::Result {
+    if platform == Platform::MacOs {
+        if stroke.mods.contains(KeyMods::CTRL) {
+            f.write_str("⌃")?;
+        }
+        if stroke.mods.contains(KeyMods::ALT) {
+            f.write_str("⌥")?;
+        }
+        if stroke.mods.contains(KeyMods::SHIFT) {
+            f.write_str("⇧")?;
+        }
+        if stroke.mods.contains(KeyMods::CMD) {
+            f.write_str("⌘")?;
+        }
+    } else {
+        if stroke.mods.contains(KeyMods::CMD) {
+            f.write_str("Cmd+")?;
+        }
+        if stroke.mods.contains(KeyMods::CTRL) {
+            f.write_str("Ctrl+")?;
+        }
+        if stroke.mods.contains(KeyMods::ALT) {
+            f.write_str("Alt+")?;
+        }
+        if stroke.mods.contains(KeyMods::SHIFT) {
+            f.write_str("Shift+")?;
+        }
+    }
+    match stroke.key {
+        KeyToken::Char(c) => f.write_char(c.to_ascii_uppercase()),
+        KeyToken::F(n) => write!(f, "F{n}"),
+        KeyToken::Enter => f.write_str(if platform == Platform::MacOs { "↩" } else { "Enter" }),
+        KeyToken::Escape => f.write_str(if platform == Platform::MacOs { "⎋" } else { "Esc" }),
+        KeyToken::Tab => f.write_str(if platform == Platform::MacOs { "⇥" } else { "Tab" }),
+        KeyToken::Space => f.write_str("Space"),
+        KeyToken::Backspace => f.write_str(if platform == Platform::MacOs { "⌫" } else { "Backspace" }),
+        KeyToken::Delete => f.write_str(if platform == Platform::MacOs { "⌦" } else { "Delete" }),
+        KeyToken::Up => f.write_str(if platform == Platform::MacOs { "↑" } else { "Up" }),
+        KeyToken::Down => f.write_str(if platform == Platform::MacOs { "↓" } else { "Down" }),
+        KeyToken::Left => f.write_str(if platform == Platform::MacOs { "←" } else { "Left" }),
+        KeyToken::Right => f.write_str(if platform == Platform::MacOs { "→" } else { "Right" }),
+        KeyToken::Home => f.write_str(if platform == Platform::MacOs { "↖" } else { "Home" }),
+        KeyToken::End => f.write_str(if platform == Platform::MacOs { "↘" } else { "End" }),
+        KeyToken::PageUp => f.write_str(if platform == Platform::MacOs { "⇞" } else { "PageUp" }),
+        KeyToken::PageDown => f.write_str(if platform == Platform::MacOs { "⇟" } else { "PageDown" }),
+    }
+}
+
+/// Attaches a warm native hover tooltip with an optional dynamically resolved keybinding badge.
+///
+/// Zero heap allocations occur while unhovered: `cpui`'s `.children(...)` closure only runs when
+/// the tooltip is visible. Never overrides `cpui`'s default `100 ms` delay / `500 ms` warm window.
+pub fn workbench_tooltip(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    label: &'static str,
+    cmd: Option<CommandId>,
+    side: Side,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) {
+    workbench_tooltip_owned(ui, resp, label, cmd, side, keymap, when_ctx);
+}
+
+/// Attaches a warm native hover tooltip for dynamic/borrowed text (such as a tab's full relative
+/// path, a truncated Explorer filename, or an extension status bar tooltip).
+///
+/// Zero heap allocations occur while unhovered. Never overrides `cpui`'s default `100 ms` delay
+/// / `500 ms` warm window.
+pub fn workbench_tooltip_owned(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    label: impl Display,
+    cmd: Option<CommandId>,
+    side: Side,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) {
+    let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
+    let platform = keymap.platform();
+    ui.tooltip_with(resp, &label).side(side).children(|ui| {
+        let fg = ui.theme().tooltip_foreground;
+        ui.row().gap(8).items_center().children(|ui| {
+            ui.text(&label).text_color(fg);
+            if let Some(ch) = chord {
+                ui.kbd(DisplayChord::new(ch, platform));
+            }
+        });
+    });
+}
+
+/// Formats a command's active binding into a `String` using the platform convention.
+#[must_use]
+pub fn format_command_shortcut(
+    keymap: &KeychordMachine,
+    command: CommandId,
+    when_ctx: WhenContext,
+) -> Option<String> {
+    let chord = resolve_command_chord(keymap, command, when_ctx)?;
+    let mut out = String::new();
+    let _ = write!(&mut out, "{}", DisplayChord::new(chord, keymap.platform()));
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_single_and_two_step_chords_without_hardcoding() {
+        let km_mac = KeychordMachine::vscode_defaults(Platform::MacOs);
+        let ctx = WhenContext::EDITOR_FOCUS;
+        let b = resolve_command_chord(&km_mac, CommandId::TOGGLE_SIDEBAR, ctx).unwrap();
+        assert_eq!(DisplayChord::new(b, Platform::MacOs).to_string(), "⌘B");
+        assert!(
+            key_stroke_to_cpui_shortcut(match b {
+                KeyChord::Single(s) => s,
+                KeyChord::TwoStep(..) => panic!("expected single stroke"),
+            })
+            .unwrap()
+            .mods
+            .cmd
+        );
+
+        let theme = resolve_command_chord(&km_mac, CommandId::SELECT_THEME, ctx).unwrap();
+        assert_eq!(
+            DisplayChord::new(theme, Platform::MacOs).to_string(),
+            "⌘K ⌘T"
+        );
+
+        let km_win = KeychordMachine::vscode_defaults(Platform::WindowsLinux);
+        let b_win = resolve_command_chord(&km_win, CommandId::TOGGLE_SIDEBAR, ctx).unwrap();
+        assert_eq!(
+            DisplayChord::new(b_win, Platform::WindowsLinux).to_string(),
+            "Ctrl+B"
+        );
+    }
+}

@@ -1,12 +1,14 @@
 //! Title Bar and Status Bar chrome extracted from `lib.rs` to keep the monolith shrinking.
 
-use cpui::{CursorIcon, Style, Ui};
+use cpui::{Color, CursorIcon, Side, Style, Ui};
 use rscode_core::LineEnding;
 use rscode_workspace::CommandId;
 
 use crate::editor_groups::EditorGroup;
 use crate::ext_ui::render::render_extension_status_bar_items;
-use crate::{WorkbenchApp, render_codicon, to_cpui_color};
+use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
+use crate::tooltip::workbench_tooltip;
+use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
@@ -19,6 +21,8 @@ impl WorkbenchApp {
         let insets = ui.title_bar_insets();
         let left_pad = insets.left.max(12.0);
         let right_pad = insets.right.max(10.0);
+
+        let when_ctx = self.when_context();
 
         ui.container(Style::column().w_fill().h(32).bg(bg))
             .children(|ui| {
@@ -85,6 +89,15 @@ impl WorkbenchApp {
                     if capsule_resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
+                    workbench_tooltip(
+                        ui,
+                        &capsule_resp,
+                        "Search Files",
+                        Some(CommandId::QUICK_OPEN),
+                        Side::Bottom,
+                        &self.keymap,
+                        when_ctx,
+                    );
                     if capsule_resp.clicked() {
                         self.execute_command(CommandId::QUICK_OPEN);
                     }
@@ -123,8 +136,16 @@ impl WorkbenchApp {
                                         15.0,
                                         fg,
                                     );
-                                    let _ = tip;
                                 });
+                            workbench_tooltip(
+                                ui,
+                                &r,
+                                tip,
+                                Some(cmd),
+                                Side::Bottom,
+                                &self.keymap,
+                                when_ctx,
+                            );
                             if r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -167,9 +188,11 @@ impl WorkbenchApp {
             .active_buffer_entry()
             .map_or("UTF-8", |e| e.buffer.encoding().name());
         let mut ext_cmd_clicked: Option<String> = None;
+        let when_ctx = self.when_context();
 
-        ui.container(Style::column().w_fill().h(22).bg(bg))
-            .children(|ui| {
+        let (_, status_resp) = ui
+            .container(Style::column().w_fill().h(22).bg(bg))
+            .children_with_response(|ui| {
                 ui.container(Style::row().w_fill().h(1).bg(border))
                     .children(|_| {});
                 ui.container(
@@ -270,6 +293,15 @@ impl WorkbenchApp {
                         if diag_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
+                        workbench_tooltip(
+                            ui,
+                            &diag_resp,
+                            "Show Problems",
+                            Some(CommandId::VIEW_PROBLEMS),
+                            Side::Top,
+                            &self.keymap,
+                            when_ctx,
+                        );
                         if diag_resp.clicked() {
                             self.execute_command(CommandId::VIEW_PROBLEMS);
                         }
@@ -286,35 +318,191 @@ impl WorkbenchApp {
                         }
 
                         // Extension-contributed Status Bar items (hidden when empty).
-                        if let Some(cmd) =
-                            render_extension_status_bar_items(&self.ext_ui, ui, fg, hover_bg)
-                        {
+                        if let Some(cmd) = render_extension_status_bar_items(
+                            &self.ext_ui,
+                            ui,
+                            fg,
+                            hover_bg,
+                            &self.keymap,
+                            when_ctx,
+                        ) {
                             ext_cmd_clicked = Some(cmd);
                         }
                     });
 
                     ui.row().gap(12).items_center().children(|ui| {
-                        if sel_count > 1 {
-                            ui.text(format_args!(
-                                "Ln {cursor_line}, Col {cursor_col} ({sel_count} selected)"
-                            ))
-                            .text_size(11)
-                            .text_color(fg);
-                        } else {
-                            ui.text(format_args!("Ln {cursor_line}, Col {cursor_col}"))
-                                .text_size(11)
-                                .text_color(fg);
+                        let (_, cursor_resp) = ui
+                            .container(Style::row().h(21).items_center())
+                            .children_with_response(|ui| {
+                                if sel_count > 1 {
+                                    ui.text(format_args!(
+                                        "Ln {cursor_line}, Col {cursor_col} ({sel_count} selected)"
+                                    ))
+                                    .text_size(11)
+                                    .text_color(fg);
+                                } else {
+                                    ui.text(format_args!("Ln {cursor_line}, Col {cursor_col}"))
+                                        .text_size(11)
+                                        .text_color(fg);
+                                }
+                            });
+                        workbench_tooltip(
+                            ui,
+                            &cursor_resp,
+                            "Go to Line/Column",
+                            Some(CommandId::GOTO_LINE),
+                            Side::Top,
+                            &self.keymap,
+                            when_ctx,
+                        );
+                        for (label, tip) in [
+                            ("Spaces: 4", "Select Indentation"),
+                            (encoding_name, "Select Encoding"),
+                            (ending_str, "Select End of Line Sequence"),
+                            (lang.display_name(), "Select Language Mode"),
+                        ] {
+                            let (_, r) = ui
+                                .container(Style::row().h(21).items_center())
+                                .children_with_response(|ui| {
+                                    ui.text(label).text_size(11).text_color(fg);
+                                });
+                            workbench_tooltip(ui, &r, tip, None, Side::Top, &self.keymap, when_ctx);
                         }
-                        ui.text("Spaces: 4").text_size(11).text_color(fg);
-                        ui.text(encoding_name).text_size(11).text_color(fg);
-                        ui.text(ending_str).text_size(11).text_color(fg);
-                        ui.text(lang.display_name()).text_size(11).text_color(fg);
                     });
                 });
             });
 
+        let chrome_action = render_chrome_visibility_menu(
+            ui,
+            &status_resp,
+            self.side_bar_visible,
+            self.panel_visible,
+            self.status_bar_visible,
+            self.panel_tab,
+        );
+        self.apply_chrome_context_action(chrome_action);
+
         if let Some(cmd) = ext_cmd_clicked {
             self.invoke_extension_command(&cmd);
         }
+    }
+
+    pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
+        let bg = to_cpui_color(self.colors.activity_bar_bg);
+        let active_fg = to_cpui_color(self.colors.activity_bar_fg);
+        let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
+        let active_border = to_cpui_color(self.colors.activity_bar_active_border);
+        let border = to_cpui_color(self.colors.side_bar_border);
+        let when_ctx = self.when_context();
+        let mut gear_action = crate::menus::ManageGearAction::None;
+
+        let (_, ab_resp) = ui
+            .container(Style::row().w(48).h_fill().bg(bg))
+            .children_with_response(|ui| {
+                ui.container(
+                    Style::column()
+                        .w(47)
+                        .h_fill()
+                        .py(4)
+                        .justify_between()
+                        .items_center(),
+                )
+                .children(|ui| {
+                    ui.column().w_fill().gap(2).items_center().children(|ui| {
+                        for (view, codicon_name, fallback, tip, cmd) in [
+                            (ActivityView::Explorer, "files", "E", "Explorer", CommandId::VIEW_EXPLORER),
+                            (ActivityView::Search, "search", "S", "Search", CommandId::VIEW_SEARCH),
+                            (ActivityView::SourceControl, "source-control", "G", "Source Control", CommandId::VIEW_SCM),
+                            (ActivityView::Debug, "debug-alt", "D", "Run and Debug", CommandId::VIEW_DEBUG),
+                            (ActivityView::Extensions, "extensions", "X", "Extensions", CommandId::VIEW_EXTENSIONS),
+                        ] {
+                            let is_active = self.side_bar_visible && self.activity_view == view;
+                            let (_, resp) = ui
+                                .container(Style::row().w(47).h(48).items_center())
+                                .children_with_response(|ui| {
+                                    ui.container(Style::row().w(2).h(48).bg(if is_active {
+                                        active_border
+                                    } else {
+                                        transparent()
+                                    }))
+                                    .children(|_| {});
+                                    ui.container(Style::row().w(45).h(48).center()).children(|ui| {
+                                        let icons = if self.is_dark_theme {
+                                            &self.icon_theme_dark
+                                        } else {
+                                            &self.icon_theme_light
+                                        };
+                                        let icon_color = if is_active { active_fg } else { inactive_fg };
+                                        if view == ActivityView::SourceControl
+                                            && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                        {
+                                            ui.stack().size(32, 32).children(|ui| {
+                                                ui.container(Style::row().size(32, 32).center()).children(|ui| {
+                                                    render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                                });
+                                                ui.container(Style::row().size(32, 32).items_end().justify_end()).children(|ui| {
+                                                    ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(active_border).center()).children(|ui| {
+                                                        ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                                    });
+                                                });
+                                            });
+                                        } else {
+                                            render_codicon(ui, icons, self.font_kinds, codicon_name, fallback, 24.0, icon_color);
+                                        }
+                                    });
+                                });
+                            workbench_tooltip(ui, &resp, tip, Some(cmd), Side::Right, &self.keymap, when_ctx);
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
+                                if self.activity_view == view {
+                                    self.side_bar_visible = !self.side_bar_visible;
+                                } else {
+                                    self.activity_view = view;
+                                    self.side_bar_visible = true;
+                                }
+                                if self.side_bar_visible && self.activity_view == ActivityView::Search {
+                                    self.search_view.focus_query_pending = true;
+                                    self.terminal_focused = false;
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Extensions {
+                                    self.focus_extensions_view();
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Debug && !self.debug.configs_loaded() {
+                                    self.load_debug_launch_configs();
+                                }
+                            }
+                        }
+                    });
+
+                    let (_, gear_resp) = ui
+                        .container(Style::row().w(47).h(44).center())
+                        .children_with_response(|ui| {
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", 22.0, inactive_fg);
+                        });
+                    if gear_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    workbench_tooltip(ui, &gear_resp, "Manage", None, Side::Right, &self.keymap, when_ctx);
+                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
+                });
+
+                ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+            });
+
+        let chrome_action = render_chrome_visibility_menu(
+            ui,
+            &ab_resp,
+            self.side_bar_visible,
+            self.panel_visible,
+            self.status_bar_visible,
+            self.panel_tab,
+        );
+        self.apply_manage_gear_action(gear_action);
+        self.apply_chrome_context_action(chrome_action);
     }
 }

@@ -9,6 +9,7 @@
 
 mod archive;
 mod lang_config;
+mod menu_contrib;
 mod openvsx;
 mod registry;
 mod snippets_loader;
@@ -20,6 +21,10 @@ pub use archive::{
 pub use lang_config::{
     AutoClosingPair, CommentRule, LanguageConfiguration, load_language_configuration_jsonc,
     load_language_configuration_path,
+};
+pub use menu_contrib::{
+    CommandContribution, MenuContributions, MenuItemContribution, MenuLocation, parse_menu_group,
+    resolve_command_title,
 };
 pub use openvsx::{
     CurlTransport, HttpTransport, OPEN_VSX_API_BASE, OpenVsxClient, OpenVsxExtensionDetail,
@@ -270,6 +275,12 @@ pub struct VsixContributes {
     /// Contributed declarative keybindings.
     #[serde(default)]
     pub keybindings: Vec<KeybindingContribution>,
+    /// Contributed commands (used to resolve menu item display titles).
+    #[serde(default)]
+    pub commands: Vec<CommandContribution>,
+    /// Contributed context menu items (`editor/context`, `explorer/context`, etc.).
+    #[serde(default)]
+    pub menus: MenuContributions,
 }
 
 /// Installed declarative `.vsix` package metadata tracked by [`ExtensionRegistry`].
