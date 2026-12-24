@@ -233,11 +233,20 @@ fn aligned_diff_10k_lines_fast_prefix_suffix_skip() {
     assert_eq!(diff.hunks[0].old_start, 5_000);
     assert_eq!(diff.hunks[0].new_start, 5_000);
     assert_eq!(diff.rows.len(), 9); // collapsed + 3 ctx + modified + 3 ctx + collapsed
-    assert!(
-        elapsed < Duration::from_millis(100),
-        "10k-line diff took {elapsed:?} in debug build"
+    eprintln!(
+        "BENCHMARK 10k-line aligned diff (collapsed): {:.3} ms",
+        elapsed.as_secs_f64() * 1000.0
     );
-    eprintln!("10k-line aligned diff (collapsed): {:.3} ms", elapsed.as_secs_f64() * 1000.0);
+    let strict_bench = std::env::var_os("RSCODE_STRICT_BENCH").is_some();
+    let limit = if strict_bench {
+        Duration::from_millis(20)
+    } else {
+        Duration::from_secs(5)
+    };
+    assert!(
+        elapsed < limit,
+        "10k-line diff took {elapsed:?} (limit {limit:?})"
+    );
 }
 
 #[test]

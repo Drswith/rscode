@@ -24,3 +24,7 @@ run = "cargo clippy --workspace --all-targets -- -D warnings"
 [tasks.gate]
 description = "Run the complete rscode local quality and compliance gate suite"
 depends = ["gate:guardrails", "gate:deny", "gate:check", "gate:test", "gate:clippy"]
+
+[tasks.bench]
+description = "Run release-mode bare-metal performance benchmarks with strict SLA assertions"
+run = "RSCODE_STRICT_BENCH=1 cargo test --workspace --release -- --nocapture worker_send_is_non_blocking_coalesces_and_wakes_caller benchmark_20k_files_fuzzy_search_under_10ms benchmark_20k_files_streaming_search_first_batch_under_200ms_and_cancel aligned_diff_10k_lines_fast_prefix_suffix_skip m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch m2_benchmark_100k_line_rust_and_json_render_under_2ms m3_20k_files_streaming_search_cancel_glob_dismiss_jump_and_atomic_replace m3_cold_start_to_first_frame_under_80ms m4_e2e_completion_fuzzy_auto_import_and_warm_latency m5_10k_line_dual_pane_diff_scroll_under_2_5ms m6_ac2_code_action_quick_fix_menu_and_latency m6_ac3_fifty_thousand_symbols_search_and_inlay_hints_render_fast"

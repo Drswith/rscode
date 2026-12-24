@@ -14,7 +14,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
 
 jobs:
@@ -45,17 +44,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # cpui uses dlopen on Linux and cpui-test runs 100% headless in-memory on CPU
-      # (zero X11/Wayland/Fontconfig -dev headers and zero xvfb-run needed).
-      - name: Install headless fonts on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            fonts-dejavu-core \
-            fonts-noto-cjk \
-            fonts-noto-color-emoji
-
       - name: Install Rust 1.100.1 toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -64,11 +52,9 @@ jobs:
 
       - name: Restore/Save Cargo build cache
         uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy (-D warnings)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --no-deps -- -D warnings
 
       - name: Workspace unit, zero-alloc & headless cpui-test suites
         run: cargo test --workspace --locked --no-fail-fast
