@@ -53,6 +53,28 @@ impl CommandId {
     pub const REVEAL_DEFINITION: Self = Self("editor.action.revealDefinition");
     /// `editor.action.rename` (`F2`, V1.1 M4)
     pub const RENAME_SYMBOL: Self = Self("editor.action.rename");
+    /// `undo` (`Cmd/Ctrl+Z`)
+    pub const UNDO: Self = Self("undo");
+    /// `redo` (`Cmd/Ctrl+Shift+Z` / `Ctrl+Y`)
+    pub const REDO: Self = Self("redo");
+    /// `editor.action.startFindReplaceAction` (`Cmd/Ctrl+H`, macOS `Cmd+Option+F`)
+    pub const REPLACE_IN_FILE: Self = Self("editor.action.startFindReplaceAction");
+    /// `editor.action.nextMatchFindAction` (`F3`, macOS `Cmd+G`)
+    pub const FIND_NEXT: Self = Self("editor.action.nextMatchFindAction");
+    /// `editor.action.previousMatchFindAction` (`Shift+F3`, macOS `Cmd+Shift+G`)
+    pub const FIND_PREV: Self = Self("editor.action.previousMatchFindAction");
+    /// `editor.action.selectAll` (`Cmd/Ctrl+A`)
+    pub const SELECT_ALL: Self = Self("editor.action.selectAll");
+    /// `explorer.newFile`
+    pub const EXPLORER_NEW_FILE: Self = Self("explorer.newFile");
+    /// `explorer.newFolder`
+    pub const EXPLORER_NEW_FOLDER: Self = Self("explorer.newFolder");
+    /// `renameFile`
+    pub const RENAME_FILE: Self = Self("renameFile");
+    /// `moveFileToTrash`
+    pub const MOVE_FILE_TO_TRASH: Self = Self("moveFileToTrash");
+    /// `copyRelativeFilePath`
+    pub const COPY_RELATIVE_FILE_PATH: Self = Self("copyRelativeFilePath");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -216,6 +238,61 @@ impl CommandRegistry {
                 id: CommandId::RENAME_SYMBOL,
                 category: "Editor",
                 title: "Rename Symbol",
+            },
+            CommandDescriptor {
+                id: CommandId::UNDO,
+                category: "Edit",
+                title: "Undo",
+            },
+            CommandDescriptor {
+                id: CommandId::REDO,
+                category: "Edit",
+                title: "Redo",
+            },
+            CommandDescriptor {
+                id: CommandId::REPLACE_IN_FILE,
+                category: "Edit",
+                title: "Replace",
+            },
+            CommandDescriptor {
+                id: CommandId::FIND_NEXT,
+                category: "Editor",
+                title: "Find Next",
+            },
+            CommandDescriptor {
+                id: CommandId::FIND_PREV,
+                category: "Editor",
+                title: "Find Previous",
+            },
+            CommandDescriptor {
+                id: CommandId::SELECT_ALL,
+                category: "Selection",
+                title: "Select All",
+            },
+            CommandDescriptor {
+                id: CommandId::EXPLORER_NEW_FILE,
+                category: "File",
+                title: "New File...",
+            },
+            CommandDescriptor {
+                id: CommandId::EXPLORER_NEW_FOLDER,
+                category: "File",
+                title: "New Folder...",
+            },
+            CommandDescriptor {
+                id: CommandId::RENAME_FILE,
+                category: "File",
+                title: "Rename",
+            },
+            CommandDescriptor {
+                id: CommandId::MOVE_FILE_TO_TRASH,
+                category: "File",
+                title: "Move to Trash",
+            },
+            CommandDescriptor {
+                id: CommandId::COPY_RELATIVE_FILE_PATH,
+                category: "File",
+                title: "Copy Relative Path",
             },
         ] {
             reg.register(desc);
