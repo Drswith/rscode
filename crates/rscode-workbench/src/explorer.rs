@@ -352,10 +352,11 @@ fn render_single_row(
                 .w_fill()
                 .h(22)
                 .pl(indent)
-                .pr(8)
+                .pr(12)
                 .gap(6)
                 .items_center()
                 .justify_between()
+                .overflow_hidden()
                 .bg(if is_selected {
                     selected_bg
                 } else {
@@ -388,7 +389,11 @@ fn render_single_row(
                         let file_icon = file_icon_for_path(icons, rel_path, lang);
                         render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 15.0);
                     }
-                    ui.text(name).text_sm().truncate().text_color(label_fg);
+                    ui.text(name)
+                        .text_sm()
+                        .truncate()
+                        .w_fill()
+                        .text_color(label_fg);
                 });
             if let Some((letter, color)) = badge {
                 ui.text(letter)
