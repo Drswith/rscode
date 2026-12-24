@@ -1,6 +1,16 @@
-//! Headless text primitives, multi-cursor selection sets, and line-ending metadata.
+//! Headless text primitives, multi-cursor selection sets, undo/redo, diff, and find/replace.
 
 #![forbid(unsafe_code)]
+
+mod buffer;
+mod diff;
+mod find;
+mod undo;
+
+pub use buffer::{CursorMotion, TextBuffer};
+pub use diff::LineDiffMark;
+pub use find::BufferFindOptions;
+pub use undo::EditCommand;
 
 /// Unique identifier for an open text buffer inside a workspace session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -34,6 +44,36 @@ pub struct TextPoint {
     pub line: u32,
     /// Zero-based UTF-8 byte column within the line.
     pub col_utf8: u32,
+}
+
+/// Incremental byte/point edit descriptor matching tree-sitter `InputEdit` semantics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeSitterEditDelta {
+    /// Byte offset where the edit begins.
+    pub start_byte: usize,
+    /// Byte offset where the replaced range previously ended.
+    pub old_end_byte: usize,
+    /// Byte offset where the inserted replacement ends.
+    pub new_end_byte: usize,
+    /// Line/UTF-8 column where the edit begins.
+    pub start_point: TextPoint,
+    /// Line/UTF-8 column where the replaced range previously ended.
+    pub old_end_point: TextPoint,
+    /// Line/UTF-8 column where the inserted replacement ends.
+    pub new_end_point: TextPoint,
+}
+
+/// Result returned after applying an edit, undo, or redo transaction to a [`TextBuffer`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditDelta {
+    /// Identifier of the mutated buffer.
+    pub buffer_id: BufferId,
+    /// Buffer version after the operation completed.
+    pub version: u64,
+    /// `true` when document text actually changed.
+    pub changed: bool,
+    /// Sequential tree-sitter edit descriptors in execution order.
+    pub ts_edits: Vec<TreeSitterEditDelta>,
 }
 
 /// A single cursor/selection range represented by `anchor` and active `head` char indices.
@@ -199,6 +239,10 @@ impl SelectionSet {
     #[must_use]
     pub fn is_multi(&self) -> bool {
         self.ranges.len() > 1
+    }
+
+    pub(crate) fn primary_index(&self) -> usize {
+        self.primary_idx
     }
 }
 

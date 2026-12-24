@@ -9,5 +9,11 @@ authors.workspace = true
 publish.workspace = true
 description = "Headless text buffer, multi-cursor selection invariants, and diff primitives for rscode."
 
+[dependencies]
+chardetng.workspace = true
+encoding_rs.workspace = true
+regex.workspace = true
+ropey.workspace = true
+
 [lints]
 workspace = true
