@@ -18,9 +18,11 @@ pub mod find_widget;
 pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
+pub mod keybindings_editor;
 pub mod layout;
 pub mod layout_popover;
 pub mod menus;
+pub mod nav_history;
 pub mod outline_view;
 mod panels_shell;
 pub mod preview;
@@ -51,7 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{
-    App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
+    App, AppControl, Bitmap, Color, FontKind, FontSet, FontSpec, FontStack, Key,
     KeyCode, Mods, Options, Rect, Shortcut, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
@@ -104,7 +106,7 @@ use session::{
     activity_view_from_str, is_editor_override_shortcut, is_terminal_passthrough_shortcut,
     is_text_editing_shortcut, panel_tab_from_str,
 };
-use terminal_panel::seed_headless_terminal;
+use terminal_panel::{DEFAULT_TERMINAL_TABS_WIDTH, seed_headless_terminal};
 pub use hover_card::{
     HoverCardState, ReferencesPopupAction, ReferencesPopupState, RenamePopupAction,
     RenamePopupState, ResolvedReferenceItem,
@@ -112,7 +114,10 @@ pub use hover_card::{
 pub use problems_panel::{
     DiagnosticSeverityCounts, DiagnosticsStore, ProblemJumpTarget, ProblemRow,
 };
-pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
+pub use nav_history::{NavHistory, NavLocation};
+pub use quick_input::{
+    ParsedFileQuery, QuickInputAction, QuickInputItem, QuickInputMode, SymbolPeekState,
+};
 pub use refactor::{
     CachedInlayHint, CodeActionEntry, CodeActionMenuAction, CodeActionMenuState, InlayHintStore,
     PathInstallResult, RenameFilePreview, RenameLineDiff, RenamePreviewAction, RenamePreviewState,
@@ -160,7 +165,7 @@ use rscode_lsp::{
 use rscode_syntax::{
     LanguageId, SyntaxEngine, SyntaxRequest, SyntaxSnapshot, SyntaxWorker, input_edit_from_points,
 };
-use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession, TerminalSize};
+use rscode_terminal::{TerminalPalette, TerminalSession, TerminalSize};
 use rscode_theme::{
     CODICON_FONT_FAMILY, CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
     SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, ThemePackage, ThemeRegistry, VsCodeIconTheme,
@@ -168,7 +173,7 @@ use rscode_theme::{
 };
 use rscode_workspace::{
     ChordOutcome, CommandId, CommandRegistry, GitScmWorker, KeyMods, KeyStroke, KeyToken,
-    KeychordMachine, Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
+    KeychordMachine, Platform, WhenContext, WorkspaceIndex,
     read_head_blob, read_index_blob, resolve_git_dir,
 };
 
@@ -688,6 +693,10 @@ pub struct WorkbenchApp {
     pub quick_input_query: String,
     /// Highlighted candidate index inside the Quick Input list.
     pub quick_input_selected: usize,
+    /// Whether Quick Input was opened from the Title Bar Command Center capsule.
+    pub quick_input_from_command_center: bool,
+    /// Saved viewport scroll state while peeking symbols in `@:` mode.
+    pub quick_input_peek: Option<SymbolPeekState>,
     /// Floating top-right Find & Replace widget state (`Cmd/Ctrl+F` / `Cmd/Ctrl+H`).
     pub find_widget: FindWidgetState,
     /// Recursive split editor group tree.
@@ -754,6 +763,12 @@ pub struct WorkbenchApp {
     terminal_ascii_buf: String,
     /// One-shot flag requesting keyboard focus on the terminal canvas next frame.
     focus_terminal_pending: bool,
+    /// Whether the Bottom Panel is maximized to fill the editor height.
+    terminal_panel_maximized: bool,
+    /// Current width of the vertical multi-terminal instance tree list.
+    terminal_tabs_width: f32,
+    /// Split parent-child relationships `(parent_session_id, child_session_id)`.
+    terminal_split_pairs: Vec<(u64, u64)>,
     /// Cached reusable editor canvas responses vec (zero steady-frame alloc).
     canvas_responses: Vec<(u64, u64, cpui::Response)>,
     /// Reusable visible-line scratch buffer for `paint_editor_viewport_with_buf`.
@@ -822,10 +837,8 @@ pub struct WorkbenchApp {
     pending_def_req_id: Option<LspRequestId>,
     /// Formatting request IDs issued by `editor.formatOnSave` (auto-saved when applied).
     pending_format_on_save_reqs: HashSet<LspRequestId>,
-    /// Navigation back stack for `F12` / `Cmd+Click` / `Ctrl+-`.
-    nav_back_stack: Vec<NavLocation>,
-    /// Navigation forward stack for `Ctrl+Shift+-`.
-    nav_forward_stack: Vec<NavLocation>,
+    /// Bounded navigation back/forward history stack and MRU file tracker (`DRS-320`).
+    pub nav_history: NavHistory,
     /// Last warm completion round-trip latency in milliseconds.
     last_completion_latency_ms: Option<f64>,
     /// Reusable scratch `cpui_render::Path` for wavy diagnostic squiggles (zero steady alloc).
@@ -926,20 +939,24 @@ pub struct WorkbenchApp {
     pub pending_explorer_delete: Option<PathBuf>,
     /// Table-driven zero-zombie-switch `Settings Editor` tab state (`DRS-315`).
     pub settings_editor: settings_editor::SettingsEditorState,
+    /// Virtualized `Keyboard Shortcuts` editor state (`DRS-321`).
+    pub keybindings_editor: keybindings_editor::KeybindingsEditorState,
+    /// Injectable `keybindings.json` path (sibling of `settings_path` when configured).
+    keybindings_path: Option<PathBuf>,
+    /// Last loaded raw `keybindings.json` JSONC document for 3-layer rebuilds.
+    user_keybindings_jsonc: Option<String>,
+    /// Monotonic revision bumped on every `rebuild_keymap()` call.
+    keymap_revision: u64,
+    /// Off-thread `keybindings.json` watcher (drop-before-join `Drop`).
+    keybindings_watcher: Option<rscode_workspace::KeybindingsWatcher>,
+    /// Off-thread worker for UI-initiated `keybindings.json` CST writes & imports.
+    keybindings_io_worker: Option<keybindings_editor::KeybindingsIoWorker>,
     /// Unified cross-pane view container registry (`DRS-319`).
     pub view_containers: ViewContainerRegistry,
     /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
     pub view_drag: ViewDragState,
     /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
     pub layout_popover: LayoutPopoverState,
-}
-
-/// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct NavLocation {
-    path: PathBuf,
-    line_1: u32,
-    col_1: u32,
 }
 
 impl Default for WorkbenchApp {
@@ -1083,6 +1100,9 @@ impl WorkbenchApp {
             .get(&initial_theme_id)
             .cloned()
             .unwrap_or_else(ThemePackage::dark_2026);
+        let keybindings_path = settings_path
+            .as_ref()
+            .and_then(|p| p.parent().map(|d| d.join("keybindings.json")));
         let icon_theme_dark = VsCodeIconTheme::builtin_for_appearance(true);
         let icon_theme_light = VsCodeIconTheme::builtin_for_appearance(false);
 
@@ -1314,6 +1334,8 @@ impl WorkbenchApp {
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
             quick_input_selected: 0,
+            quick_input_from_command_center: false,
+            quick_input_peek: None,
             find_widget: FindWidgetState::default(),
             editor_groups,
             editor_group_count,
@@ -1347,6 +1369,9 @@ impl WorkbenchApp {
             terminal_cell_width: 7.8,
             terminal_ascii_buf: String::with_capacity(256),
             focus_terminal_pending: false,
+            terminal_panel_maximized: false,
+            terminal_tabs_width: DEFAULT_TERMINAL_TABS_WIDTH,
+            terminal_split_pairs: Vec::new(),
             canvas_responses: Vec::with_capacity(8),
             editor_visible_lines_buf: Vec::with_capacity(64),
             editor_hidden_ranges_buf: Vec::with_capacity(16),
@@ -1381,8 +1406,7 @@ impl WorkbenchApp {
             last_path_install_result: None,
             pending_def_req_id: None,
             pending_format_on_save_reqs: HashSet::new(),
-            nav_back_stack: Vec::new(),
-            nav_forward_stack: Vec::new(),
+            nav_history: NavHistory::default(),
             last_completion_latency_ms: None,
             editor_squiggle_path: RenderPath::new(),
             saving_after_format: false,
@@ -1436,12 +1460,23 @@ impl WorkbenchApp {
             prev_window_focused: true,
             pending_explorer_delete: None,
             settings_editor: settings_editor::SettingsEditorState::new(),
+            keybindings_editor: keybindings_editor::KeybindingsEditorState::new(),
+            keybindings_path,
+            user_keybindings_jsonc: None,
+            keymap_revision: 1,
+            keybindings_watcher: None,
+            keybindings_io_worker: None,
             view_containers,
             view_drag: ViewDragState::default(),
             layout_popover: LayoutPopoverState::default(),
         };
 
-        // Load persisted User + Workspace JSONC settings cascade on startup.
+        // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
+        if let Some(kb_path) = app.keybindings_path.clone()
+            && let Ok(raw) = fs::read_to_string(kb_path)
+        {
+            app.apply_user_keybindings_jsonc(Some(raw));
+        }
         if app.settings_path.is_some() || app.workspace_index.is_some() {
             let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
             if let Ok(resolved) = rscode_workspace::ResolvedSettings::load_from_paths(
@@ -1591,7 +1626,7 @@ impl WorkbenchApp {
     }
 
     /// Creates a new wake callback connected to `shared_waker`.
-    fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
+    pub(crate) fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
         let wake_slot = Arc::clone(&self.shared_waker);
         Box::new(move || {
             if let Ok(guard) = wake_slot.lock()
@@ -1600,79 +1635,6 @@ impl WorkbenchApp {
                 w.wake();
             }
         })
-    }
-
-    /// Spawns a new terminal session (live OS PTY when `live_pty_enabled`, headless otherwise).
-    pub fn new_terminal(&mut self) {
-        let id = self.next_terminal_id;
-        self.next_terminal_id += 1;
-        let palette = TerminalPalette::from_workbench_colors(&self.colors);
-        let sess = if self.live_pty_enabled {
-            let cwd = self
-                .workspace_index
-                .as_ref()
-                .map(|i| i.root().to_path_buf())
-                .or_else(|| self.workspace_paths.iter().find(|p| p.is_dir()).cloned())
-                .or_else(|| std::env::current_dir().ok())
-                .unwrap_or_else(|| PathBuf::from("."));
-            let opts = rscode_terminal::TerminalSpawnOptions {
-                id,
-                title: None,
-                shell: self.terminal_settings.shell_override.clone(),
-                args: Vec::new(),
-                cols: self.terminal_size.cols,
-                rows: self.terminal_size.rows,
-                palette,
-                scrollback_limit: self.terminal_settings.scrollback,
-                wake: self.make_wake_cb(),
-            };
-            match TerminalSession::spawn_with_options(&cwd, opts) {
-                Ok(s) => s,
-                Err(err) => {
-                    self.last_settings_error = Some(format!("failed to spawn PTY: {err}"));
-                    seed_headless_terminal(id, palette)
-                }
-            }
-        } else {
-            seed_headless_terminal(id, palette)
-        };
-        self.terminals.push(sess);
-        self.active_terminal_idx = self.terminals.len() - 1;
-        self.terminal_selection = None;
-        self.panel_visible = true;
-        self.panel_tab = PanelTab::Terminal;
-        self.terminal_focused = true;
-        self.focus_terminal_pending = true;
-    }
-
-    /// Kills and removes the currently active terminal session.
-    pub fn kill_active_terminal(&mut self) {
-        if self.terminals.is_empty() {
-            return;
-        }
-        let mut removed = self.terminals.remove(self.active_terminal_idx);
-        removed.shutdown();
-        self.terminal_selection = None;
-        if self.terminals.is_empty() {
-            self.active_terminal_idx = 0;
-            self.terminal_focused = false;
-        } else if self.active_terminal_idx >= self.terminals.len() {
-            self.active_terminal_idx = self.terminals.len() - 1;
-        }
-    }
-
-    /// Clears the screen and scrollback history of the active terminal session.
-    pub fn clear_active_terminal(&mut self) {
-        if let Some(sess) = self.terminals.get_mut(self.active_terminal_idx) {
-            sess.clear();
-        }
-        self.terminal_selection = None;
-    }
-
-    fn ensure_terminal_for_panel(&mut self) {
-        if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
-            self.new_terminal();
-        }
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -1898,13 +1860,15 @@ impl WorkbenchApp {
         let mut query = self.search_view.build_query();
         self.apply_search_settings_to_query(&mut query);
         let replacement = self.search_view.replace_text.clone();
+        let preserve_case = self.search_view.preserve_case;
         if let Some(index) = &self.workspace_index {
             let root = index.root().to_path_buf();
-            match apply_project_batch_replace(
+            match rscode_workspace::search::apply_project_batch_replace_with_options(
                 &root,
                 self.search_view.results.groups(),
                 &query,
                 &replacement,
+                preserve_case,
             ) {
                 Ok(report) => {
                     // Reload any open clean buffers modified on disk and trigger ParseFull + diff refresh.
@@ -1955,32 +1919,21 @@ impl WorkbenchApp {
                 }
             }
         } else {
-            // In-memory batch replace fallback.
-            let opts = rscode_core::BufferFindOptions {
-                case_sensitive: self.search_view.case_sensitive,
-                whole_word: self.search_view.whole_word,
-                is_regex: self.search_view.is_regex,
-            };
+            // In-memory batch replace strictly over undismissed matches, honoring `preserve_case`.
             let mut total = 0_usize;
             let mut files = 0_usize;
-            let rel_paths: Vec<PathBuf> = self
+            let groups: Vec<(PathBuf, Vec<rscode_workspace::SearchMatch>)> = self
                 .search_view
                 .results
                 .groups()
                 .iter()
-                .map(|g| g.rel_path.clone())
+                .map(|g| (g.rel_path.clone(), g.matches.clone()))
                 .collect();
-            for rel in rel_paths {
-                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
-                    && let Some(Ok((count, delta))) = self
-                        .buffers
-                        .get_mut(&buf_id)
-                        .map(|e| e.buffer.replace_all(&query.pattern, &replacement, opts))
-                    && count > 0
-                {
+            for (rel, matches) in groups {
+                let count = self.replace_in_memory_matches(&rel, &matches, &query, &replacement, preserve_case);
+                if count > 0 {
                     total += count;
                     files += 1;
-                    self.submit_syntax_delta(buf_id, &delta);
                 }
             }
             self.search_view.results.clear();
@@ -2010,6 +1963,14 @@ impl WorkbenchApp {
             self.settings_watcher = Some(rscode_workspace::SettingsWatcher::spawn(
                 self.settings_path.clone(),
                 ws_root,
+                self.make_wake_cb(),
+            ));
+        }
+        if self.keybindings_watcher.is_none()
+            && let Some(kb_path) = self.keybindings_path.clone()
+        {
+            self.keybindings_watcher = Some(rscode_workspace::KeybindingsWatcher::spawn(
+                kb_path,
                 self.make_wake_cb(),
             ));
         }
@@ -2776,13 +2737,13 @@ impl WorkbenchApp {
     /// Returns the depth of the navigation back stack (`F12` / `Ctrl+-`).
     #[must_use]
     pub fn nav_back_len(&self) -> usize {
-        self.nav_back_stack.len()
+        self.nav_history.back_len()
     }
 
     /// Returns the depth of the navigation forward stack (`Ctrl+Shift+-`).
     #[must_use]
     pub fn nav_forward_len(&self) -> usize {
-        self.nav_forward_stack.len()
+        self.nav_history.forward_len()
     }
 
     /// Returns a mutable reference to [`DiagnosticsStore`] (for deterministic snapshot/UI tests).
@@ -2826,6 +2787,7 @@ impl WorkbenchApp {
     pub fn poll_background_updates(&mut self) {
         let _ = self.cursor_blink.poll();
         self.poll_settings_io_events();
+        self.poll_keybindings_updates();
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {
@@ -3222,58 +3184,7 @@ impl WorkbenchApp {
     /// Computes the current `WhenContext` bitflags from live workbench state.
     #[must_use]
     pub fn when_context(&self) -> WhenContext {
-        let mut ctx = WhenContext::empty();
-        let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
-        if self.quick_input_open {
-            ctx |= WhenContext::QUICK_INPUT_OPEN;
-        } else if self.find_widget.open && self.find_widget.input_focused {
-            ctx |= WhenContext::FIND_WIDGET_OPEN;
-        } else if explorer_editing {
-            ctx |= WhenContext::EXPLORER_FOCUS;
-        } else if self.terminal_focused && self.panel_visible {
-            ctx |= WhenContext::TERMINAL_FOCUS;
-        } else if let Some(diff) = self.active_diff_tab()
-            && !self.scm_view.commit_input_focused
-            && !self.search_view.input_focused
-        {
-            ctx |= WhenContext::DIFF_EDITOR_FOCUS;
-            if diff.source == DiffSource::WorkingTree {
-                ctx |= WhenContext::EDITOR_FOCUS;
-            }
-        } else {
-            ctx |= WhenContext::EDITOR_FOCUS;
-        }
-        if self.find_widget.open {
-            ctx |= WhenContext::FIND_WIDGET_OPEN;
-        }
-        if self.completion_popup.open {
-            ctx |= WhenContext::COMPLETION_OPEN;
-        }
-        if self.code_action_menu.open {
-            ctx |= WhenContext::CODE_ACTION_OPEN;
-        }
-        if self.side_bar_visible && !self.zen_mode {
-            ctx |= WhenContext::SIDEBAR_VISIBLE;
-        }
-        if self.panel_visible && !self.zen_mode {
-            ctx |= WhenContext::PANEL_VISIBLE;
-        }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().is_multi())
-        {
-            ctx |= WhenContext::HAS_MULTI_CURSOR;
-        }
-        if self.debug.is_session_active() {
-            ctx |= WhenContext::DEBUG_IN_PROGRESS;
-        }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
-        {
-            ctx |= WhenContext::EDITOR_HAS_SELECTION;
-        }
-        ctx
+        self.compute_live_when_context()
     }
 
     /// Returns the loaded `ThemeRegistry`.
@@ -3422,7 +3333,17 @@ impl WorkbenchApp {
 
     /// Opens a workspace file in the active editor group (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        self.open_file_with_history(rel_path, preview, true)
+    }
+
+    pub(crate) fn open_file_with_history(
+        &mut self,
+        rel_path: &Path,
+        preview: bool,
+        record_nav: bool,
+    ) -> bool {
         let preview = preview && self.workbench_enable_preview;
+        let prev_loc = self.current_nav_location();
         if self.auto_save.mode() == AutoSaveMode::OnFocusChange
             && let Some(prev_buf_id) = self.active_buffer_id()
             && self.buffers.get(&prev_buf_id).is_some_and(|e| e.buffer.is_dirty())
@@ -3432,6 +3353,12 @@ impl WorkbenchApp {
         let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
             return false;
         };
+        if record_nav
+            && let Some(prev) = prev_loc
+            && prev.path != rel_path
+        {
+            self.nav_history.record_jump(prev);
+        }
         let Some(entry) = self.buffers.get(&buf_id) else {
             return false;
         };
@@ -3465,6 +3392,7 @@ impl WorkbenchApp {
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, preview);
         }
+        self.nav_history.record_opened_file(rel_path);
         self.find_widget.mark_dirty();
         self.terminal_focused = false;
         self.focus_editor_pending = true;
@@ -3615,7 +3543,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3784,7 +3712,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor => false,
+                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
                         };
                         if !writable {
                             continue;
@@ -4256,26 +4184,6 @@ impl WorkbenchApp {
         }
     }
 
-    /// Opens Quick Input in the specified mode with initial query text.
-    pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
-        self.quick_input_open = true;
-        self.quick_input_mode = mode;
-        self.quick_input_query = query;
-        self.quick_input_selected = 0;
-    }
-
-    /// Closes Quick Input, reverting any uncommitted Theme Picker live preview.
-    pub fn close_quick_input(&mut self, revert_theme: bool) {
-        if revert_theme && self.quick_input_mode == QuickInputMode::ThemePicker {
-            self.revert_theme_preview();
-        }
-        self.quick_input_open = false;
-        self.quick_input_query.clear();
-        self.quick_input_selected = 0;
-        self.quick_input_mode = QuickInputMode::Files;
-        self.focus_editor_pending = true;
-    }
-
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
         self.last_command = Some(id);
@@ -4500,6 +4408,9 @@ impl WorkbenchApp {
                 self.sync_active_metadata();
             }
             CommandId::OPEN_SETTINGS => self.open_settings_editor(),
+            CommandId::OPEN_GLOBAL_KEYBINDINGS => self.open_keybindings_editor(),
+            CommandId::OPEN_KEYBINDINGS_JSON => self.open_keybindings_json_command(),
+            CommandId::IMPORT_VSCODE_KEYBINDINGS => self.import_vscode_keybindings_command(),
             CommandId::OPEN_SETTINGS_JSON => {
                 if self.in_ui_frame {
                     self.open_settings_json_async(settings_editor::SettingsScopeTab::User);
@@ -4886,40 +4797,36 @@ impl WorkbenchApp {
 
     /// Navigates backward along the `F12` / `Cmd+Click` jump stack (`Ctrl+-` / `Alt+Left`).
     pub fn navigate_back(&mut self) {
-        let Some(target) = self.nav_back_stack.pop() else {
+        let current = self.current_nav_location();
+        let Some(target) = self.nav_history.go_back(current) else {
             return;
         };
-        if let Some(cur) = self.current_nav_location() {
-            self.nav_forward_stack.push(cur);
-        }
-        if self.open_file(&target.path, false) {
+        if self.open_file_with_history(&target.path, false, false) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
 
     /// Navigates forward along the jump stack (`Ctrl+Shift+-` / `Alt+Right`).
     pub fn navigate_forward(&mut self) {
-        let Some(target) = self.nav_forward_stack.pop() else {
+        let current = self.current_nav_location();
+        let Some(target) = self.nav_history.go_forward(current) else {
             return;
         };
-        if let Some(cur) = self.current_nav_location() {
-            self.nav_back_stack.push(cur);
-        }
-        if self.open_file(&target.path, false) {
+        if self.open_file_with_history(&target.path, false, false) {
             self.goto_line_in_active_tab(target.line_1, Some(target.col_1));
         }
     }
 
-    fn current_nav_location(&self) -> Option<NavLocation> {
+    pub(crate) fn current_nav_location(&self) -> Option<NavLocation> {
         let tab = self
             .editor_groups
             .active_group()
             .and_then(EditorGroup::active_tab_ref)?;
-        Some(NavLocation {
-            path: tab.rel_path.clone(),
-            line_1: tab.cursor_line,
-            col_1: tab.cursor_col,
-        })
+        Some(NavLocation::new(
+            tab.rel_path.clone(),
+            tab.cursor_line,
+            tab.cursor_col,
+        ))
     }
 
     fn active_lsp_cursor(&self) -> Option<(BufferId, lsp_types::Position, usize, LanguageId)> {
@@ -5027,7 +4934,7 @@ impl WorkbenchApp {
         refactor::rename_preview::apply_workspace_edit_direct(self, edit);
     }
 
-    fn jump_to_location(
+    pub(crate) fn jump_to_location(
         &mut self,
         path: &Path,
         line_0: u32,
@@ -5037,12 +4944,11 @@ impl WorkbenchApp {
         if push_history
             && let Some(cur) = self.current_nav_location()
         {
-            self.nav_back_stack.push(cur);
-            self.nav_forward_stack.clear();
+            self.nav_history.record_jump(cur);
         }
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let rel = relativize_path(path, root);
-        if !self.open_file(&rel, false) {
+        if !self.open_file_with_history(&rel, false, false) {
             return;
         }
         let col_1 = if let Some(entry) = self.active_buffer_entry() {
@@ -5085,93 +4991,6 @@ impl WorkbenchApp {
             .unwrap_or_default()
     }
 
-    fn apply_quick_input_action(&mut self, action: QuickInputAction) {
-        match action {
-            QuickInputAction::OpenFile(path) => {
-                self.close_quick_input(false);
-                self.open_file(&path, true);
-            }
-            QuickInputAction::OpenLocation {
-                path,
-                line_0,
-                col_utf16,
-            } => {
-                self.close_quick_input(false);
-                self.jump_to_location(&path, line_0, col_utf16, true);
-            }
-            QuickInputAction::RunTask(idx) => {
-                self.close_quick_input(false);
-                if let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
-                    && let Some(root) = self
-                        .workspace_index
-                        .as_ref()
-                        .map(|i| i.root().to_path_buf())
-                        .or_else(|| self.workspace_paths.first().cloned())
-                {
-                    self.run_task_definition(&task, &root);
-                }
-            }
-            QuickInputAction::RunCommand(cmd) => {
-                self.close_quick_input(false);
-                self.execute_command(cmd);
-            }
-            QuickInputAction::GotoLine { line, col } => {
-                self.close_quick_input(false);
-                self.goto_line_in_active_tab(line, col);
-            }
-            QuickInputAction::SelectTheme(theme_id) => {
-                self.commit_theme(&theme_id);
-                self.close_quick_input(false);
-            }
-            QuickInputAction::InstallVsix(path) => {
-                self.close_quick_input(false);
-                if !path.as_os_str().is_empty() {
-                    self.queue_install_vsix_from_path(path);
-                }
-            }
-        }
-    }
-
-    fn poll_quick_input_keys(&mut self, ui: &mut Ui<'_>) {
-        if !self.quick_input_open {
-            return;
-        }
-        if ui.take_key(Key::Escape) {
-            self.close_quick_input(true);
-            return;
-        }
-        let items = self.quick_input_items();
-        if ui.take_key(Key::Down) && !items.is_empty() {
-            self.quick_input_selected = (self.quick_input_selected + 1) % items.len();
-            if self.quick_input_mode == QuickInputMode::ThemePicker
-                && let QuickInputAction::SelectTheme(ref id) =
-                    items[self.quick_input_selected].action
-            {
-                let target = id.clone();
-                self.preview_theme(&target);
-            }
-        }
-        if ui.take_key(Key::Up) && !items.is_empty() {
-            self.quick_input_selected = if self.quick_input_selected == 0 {
-                items.len() - 1
-            } else {
-                self.quick_input_selected - 1
-            };
-            if self.quick_input_mode == QuickInputMode::ThemePicker
-                && let QuickInputAction::SelectTheme(ref id) =
-                    items[self.quick_input_selected].action
-            {
-                let target = id.clone();
-                self.preview_theme(&target);
-            }
-        }
-        if ui.take_key(Key::Enter)
-            && let Some(item) = items.get(self.quick_input_selected).cloned()
-        {
-            self.apply_quick_input_action(item.action);
-        }
-    }
-
     fn text_input_owns_focus(&self) -> bool {
         self.quick_input_open
             || (self.rename_popup.open && self.rename_popup.focused)
@@ -5195,9 +5014,19 @@ impl WorkbenchApp {
                     .active_group()
                     .and_then(EditorGroup::active_tab_ref)
                     .is_some_and(|t| t.kind == TabKind::SettingsEditor))
+            || self.keybindings_editor_owns_focus()
     }
 
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
+        if self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .is_some_and(|t| t.kind == TabKind::KeybindingsEditor)
+            && self.keybindings_editor.recording.is_some()
+        {
+            return;
+        }
         let ctx = self.when_context();
 
         if ui.key_pressed(Key::Escape) {
@@ -5408,217 +5237,6 @@ impl WorkbenchApp {
                 self.set_dirty_for_path(&rel, true);
             }
             self.refresh_open_diff_tabs();
-        }
-    }
-
-    fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response) {
-        let rect = resp.rect();
-        if self.terminals.is_empty() {
-            return;
-        }
-        let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
-
-        // Dynamic resize when live PTY is attached and canvas rect changed.
-        if rect.w >= 16.0 && rect.h >= 16.0 && self.terminals[idx].child_pid().is_some() {
-            let (cols, rows) = terminal_panel::compute_terminal_grid_size_with_line_height(
-                rect,
-                self.terminal_cell_width,
-                self.terminal_settings.line_height,
-            );
-            if cols != self.terminals[idx].cols || rows != self.terminals[idx].rows {
-                let _ = self.terminals[idx].resize(cols, rows);
-                self.terminal_size = TerminalSize { cols, rows };
-            }
-        }
-
-        // Mouse wheel scrolls display history.
-        if resp.hovered() && ui.input().scroll != 0.0 {
-            let lines = (ui.input().scroll / TERMINAL_LINE_HEIGHT).round() as i32;
-            let delta = if lines == 0 {
-                if ui.input().scroll > 0.0 { -1 } else { 1 }
-            } else {
-                -lines
-            };
-            self.terminals[idx].scroll_display(delta);
-        }
-
-        // Mouse click/drag cell selection.
-        if let Some((px, py)) = ui.pointer()
-            && rect.contains(px, py)
-        {
-            if resp.hovered() {
-                ui.set_cursor(CursorIcon::Text);
-            }
-            let cell = terminal_panel::hit_test_terminal_cell(
-                &self.terminals[idx],
-                px - rect.x,
-                py - rect.y,
-                self.terminal_cell_width,
-            );
-            if ui.input().pressed && resp.hovered() {
-                self.terminal_focused = true;
-                self.terminal_selection = Some(TerminalSelection {
-                    start: cell,
-                    end: cell,
-                    dragging: true,
-                });
-            } else if ui.input().down
-                && let Some(sel) = self.terminal_selection.as_mut()
-                && sel.dragging
-            {
-                sel.end = cell;
-            }
-        }
-        if ui.input().released
-            && let Some(sel) = self.terminal_selection.as_mut()
-        {
-            sel.dragging = false;
-            if !sel.is_non_empty() {
-                self.terminal_selection = None;
-            }
-        }
-
-        if self.focus_terminal_pending && !self.text_input_owns_focus() {
-            ui.focus(resp);
-            self.focus_terminal_pending = false;
-        }
-
-        if !(resp.focused() || self.terminal_focused)
-            || self.text_input_owns_focus()
-            || self.chord_consumed_text_this_frame
-        {
-            return;
-        }
-
-        let app_cursor = self.terminals[idx].application_cursor_keys();
-        let bracketed = self.terminals[idx].bracketed_paste();
-
-        // Handle Ctrl/Cmd+C (copy non-empty selection or SIGINT `\x03`) and paste.
-        let mut copy_text: Option<String> = None;
-        let mut paste_requested = false;
-        let mut ctrl_bytes: Vec<u8> = Vec::new();
-        for s in &ui.input().shortcuts {
-            let is_cmd_or_ctrl = if cfg!(target_os = "macos") {
-                s.mods.cmd
-            } else {
-                s.mods.ctrl
-            };
-            if is_cmd_or_ctrl && !s.mods.alt && !s.mods.shift {
-                if s.key == KeyCode::Char('c') {
-                    if let Some(sel) = self.terminal_selection
-                        && sel.is_non_empty()
-                    {
-                        let (st, en) = sel.normalized();
-                        copy_text = Some(self.terminals[idx].selection_text(st, en));
-                        continue;
-                    }
-                    if !cfg!(target_os = "macos") {
-                        ctrl_bytes.push(0x03);
-                        continue;
-                    }
-                } else if s.key == KeyCode::Char('v') {
-                    paste_requested = true;
-                    continue;
-                }
-            }
-            if s.mods.ctrl && !s.mods.cmd && !s.mods.alt {
-                if let KeyCode::Char('c') = s.key
-                    && !s.mods.shift
-                {
-                    if let Some(sel) = self.terminal_selection
-                        && sel.is_non_empty()
-                        && !cfg!(target_os = "macos")
-                    {
-                        let (st, en) = sel.normalized();
-                        copy_text = Some(self.terminals[idx].selection_text(st, en));
-                    } else {
-                        ctrl_bytes.push(0x03);
-                    }
-                } else if let Some(bytes) =
-                    terminal_panel::encode_ctrl_shortcut(s.key, s.mods.shift, s.mods.alt, app_cursor)
-                {
-                    ctrl_bytes.extend_from_slice(&bytes);
-                }
-            }
-        }
-        if let Some(text) = copy_text {
-            ui.copy_text(&text);
-            self.clipboard_mirror = Some(text);
-        }
-        if !ctrl_bytes.is_empty() {
-            self.cursor_blink.notify_activity();
-            let _ = self.terminals[idx].write_input(&ctrl_bytes);
-            self.terminals[idx].scroll_to_bottom();
-        }
-
-        // Committed IME/typed text & paste.
-        if let Some(ime) = ui.ime_on(resp) {
-            let committed = ime.text();
-            if !self.chord_consumed_text_this_frame && !committed.is_empty() {
-                self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(committed.as_bytes());
-                self.terminals[idx].scroll_to_bottom();
-            } else if ime.pasted() {
-                paste_requested = true;
-            }
-        }
-        if paste_requested
-            && let Some(clip) = ui
-                .clipboard_text()
-                .or_else(|| self.clipboard_mirror.clone())
-            && !clip.is_empty()
-        {
-            self.cursor_blink.notify_activity();
-            if bracketed {
-                let _ = self.terminals[idx].write_input(b"\x1b[200~");
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
-                let _ = self.terminals[idx].write_input(b"\x1b[201~");
-            } else {
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
-            }
-            self.terminals[idx].scroll_to_bottom();
-        }
-
-        // Navigation, editing, and function keys via `encode_terminal_key`.
-        let mods = TermKeyMods {
-            shift: ui.input().shift,
-            alt: ui.input().shortcuts.iter().any(|s| s.mods.alt),
-            ctrl: ui.input().shortcuts.iter().any(|s| s.mods.ctrl),
-        };
-        for key in [
-            Key::Up,
-            Key::Down,
-            Key::Left,
-            Key::Right,
-            Key::Home,
-            Key::End,
-            Key::PageUp,
-            Key::PageDown,
-            Key::Backspace,
-            Key::Delete,
-            Key::Enter,
-            Key::Tab,
-            Key::Escape,
-            Key::F1,
-            Key::F2,
-            Key::F3,
-            Key::F4,
-            Key::F5,
-            Key::F6,
-            Key::F7,
-            Key::F8,
-            Key::F9,
-            Key::F10,
-            Key::F11,
-            Key::F12,
-        ] {
-            if ui.key_pressed_on(resp, key)
-                && let Some(bytes) = terminal_panel::encode_cpui_terminal_key(key, mods, app_cursor)
-            {
-                self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(&bytes);
-                self.terminals[idx].scroll_to_bottom();
-            }
         }
     }
 }

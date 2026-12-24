@@ -22,8 +22,11 @@ pub use git::{
 };
 pub use index::WorkspaceIndex;
 pub use keymap::{
-    ChordOutcome, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingRule, KeychordMachine,
-    KeymapError, Platform, WhenContext, WhenExpr,
+    ChordOutcome, ExtensionKeybindingSpec, KeyChord, KeyMods, KeyStroke, KeyToken,
+    KeybindingMutation, KeybindingOverride, KeybindingRule, KeybindingSource,
+    KeybindingsWatchEvent, KeybindingsWatcher, KeychordMachine, KeymapError, Platform,
+    WhenContext, WhenExpr, default_user_keybindings_path, mutate_keybindings_jsonc,
+    parse_keybindings_jsonc, read_vscode_user_keybindings, vscode_user_keybindings_path,
 };
 pub use search::{
     BatchReplaceReport, FileSearchGroup, ProjectSearchQuery, ProjectSearchResults, SearchJobHandle,

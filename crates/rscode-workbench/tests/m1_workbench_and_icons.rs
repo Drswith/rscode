@@ -74,11 +74,8 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     harness.shortcut(Shortcut::new('`').ctrl());
     assert!(harness.app.panel_visible);
     assert!(harness.app.terminal_focused);
-    assert!(
-        harness
-            .find(Role::Label, "Integrated Terminal Panel (80x24)")
-            .is_some()
-    );
+    assert_eq!(harness.app.panel_tab, rscode_workbench::PanelTab::Terminal);
+    assert!(!harness.app.terminals().is_empty());
     // Toggle terminal off so editor focus returns (`!terminalFocus`) for Cmd+W.
     harness.shortcut(Shortcut::new('`').ctrl());
     assert!(!harness.app.panel_visible);

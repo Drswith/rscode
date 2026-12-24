@@ -426,7 +426,7 @@ impl WorkbenchApp {
         None
     }
 
-    pub(super) fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
+    pub(crate) fn open_external_settings_buffer(&mut self, abs_path: &Path) -> bool {
         let Ok(bytes) = fs::read(abs_path) else {
             return false;
         };

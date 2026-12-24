@@ -258,9 +258,9 @@ pub fn render_debug_sidebar(
                                         .container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(20)
+                                                .h(22)
                                                 .px(6)
-                                                .gap(4)
+                                                .gap(5)
                                                 .items_center()
                                                 .rounded(2),
                                         )
@@ -332,9 +332,9 @@ pub fn render_debug_sidebar(
                                     ui.container(
                                         Style::row()
                                             .w_fill()
-                                            .h(20)
+                                            .h(22)
                                             .px(6)
-                                            .gap(4)
+                                            .gap(5)
                                             .items_center()
                                             .justify_between()
                                             .overflow_hidden(),
@@ -446,9 +446,9 @@ pub fn render_debug_sidebar(
                                         ui.container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(20)
+                                                .h(22)
                                                 .px(6)
-                                                .gap(6)
+                                                .gap(5)
                                                 .items_center()
                                                 .justify_between()
                                                 .overflow_hidden(),

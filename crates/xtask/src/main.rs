@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use xtask::{
     DistOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest, check_size_ceiling, decode_key_32,
-    default_host_target, run_dist, sign_manifest_file, verify_linux_static_musl_elf,
+    default_host_target,
+    parity::{ParityReportOptions, run_parity_report},
+    run_dist, sign_manifest_file, verify_linux_static_musl_elf,
     verify_manifest_file, workspace_root_from_env, write_pkg_manifests,
 };
 
@@ -22,6 +24,7 @@ USAGE:
   cargo xtask verify-manifest --manifest <PATH> [--public-key <KEY> | --public-key-env <VAR>]
   cargo xtask verify-static-elf --binary <PATH> [--max-bytes <N>]
   cargo xtask generate-pkg-manifests --manifest <PATH> --out-dir <DIR>
+  cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -46,6 +49,7 @@ fn main() -> Result<()> {
         "verify-manifest" => cmd_verify_manifest(&args[1..]),
         "verify-static-elf" => cmd_verify_static_elf(&args[1..]),
         "generate-pkg-manifests" => cmd_generate_pkg_manifests(&args[1..]),
+        "parity-report" => cmd_parity_report(&args[1..]),
         other => bail!("unknown xtask subcommand `{other}`\n\n{USAGE}"),
     }
 }
@@ -200,6 +204,43 @@ fn cmd_generate_pkg_manifests(args: &[String]) -> Result<()> {
         "xtask generate-pkg-manifests OK: v{} -> {} (Homebrew Cask, Scoop, WinGet)",
         manifest.version,
         out_dir.display()
+    );
+    Ok(())
+}
+
+fn cmd_parity_report(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let mut out_dir = workspace_root.join("target").join("parity-report");
+    let mut rscode_dir = None;
+    let mut vscode_dir = None;
+    let mut with_vscode = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--rscode-only" => with_vscode = false,
+            "--with-vscode" => with_vscode = true,
+            "--out-dir" => out_dir = PathBuf::from(next_val(args, &mut i, "--out-dir")?),
+            "--rscode-dir" => rscode_dir = Some(PathBuf::from(next_val(args, &mut i, "--rscode-dir")?)),
+            "--vscode-dir" => vscode_dir = Some(PathBuf::from(next_val(args, &mut i, "--vscode-dir")?)),
+            other => bail!("unknown flag `{other}` for parity-report\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+
+    let outcome = run_parity_report(&ParityReportOptions {
+        workspace_root,
+        out_dir,
+        rscode_dir,
+        vscode_dir,
+        with_vscode,
+        vscode_profile_root: None,
+    })?;
+    println!(
+        "xtask parity-report OK: {} (rscode: {}/10, vscode: {}/10)",
+        outcome.html_path.display(),
+        outcome.rscode_found,
+        outcome.vscode_found
     );
     Ok(())
 }

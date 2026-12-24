@@ -325,6 +325,9 @@ impl WorkbenchApp {
             SearchViewAction::None => {}
             SearchViewAction::QueryChanged => self.start_project_search(),
             SearchViewAction::ReplaceAll => { let _ = self.execute_project_replace_all(); }
+            SearchViewAction::ReplaceFile { rel_path } => {
+                let _ = self.execute_project_replace_file(&rel_path);
+            }
             SearchViewAction::ToggleFile { rel_path } => self.search_view.results.toggle_file_collapsed(&rel_path),
             SearchViewAction::DismissFile { rel_path } => self.search_view.results.dismiss_file(&rel_path),
             SearchViewAction::DismissMatch { rel_path, match_id } => self.search_view.results.dismiss_match(&rel_path, match_id),
@@ -364,23 +367,8 @@ impl WorkbenchApp {
         }
     }
 
-    fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
-        let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
-        let when_ctx = self.when_context();
-        let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-        let term_action = terminal_panel::render_terminal_header(ui, &self.terminals, self.active_terminal_idx, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx);
-        let mut term_canvas_resp: Option<Response> = None;
-        if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
-            let sel_norm = self.terminal_selection.filter(|s| s.is_non_empty()).map(TerminalSelection::normalized);
-            let last_rect = self.terminal_paint_snapshot.map_or(Rect::default(), |s| s.last_rect);
-            let rev = hash_terminal_revision(sess, self.terminal_focused, self.cursor_blink.terminal_cursor_visible(), sel_norm, &self.active_theme_id, self.settings_revision, last_rect.w, last_rect.h);
-            term_canvas_resp = Some(ui.custom_area(TERMINAL_CANVAS_TAG, Sizing::FILL, Sizing::FILL).opaque().revision(rev).ime().track_pointer().response());
-        } else {
-            ui.container(Style::column().fill().center()).children(|ui| {
-                ui.text("No active terminal. Click + to open a shell.").text_sm().text_color(inactive_fg);
-            });
-        }
-        match term_action {
+    pub(crate) fn apply_terminal_panel_action(&mut self, action: TerminalPanelAction) {
+        match action {
             TerminalPanelAction::None => {}
             TerminalPanelAction::SelectSession(idx) => {
                 if idx < self.terminals.len() {
@@ -391,17 +379,132 @@ impl WorkbenchApp {
                 }
             }
             TerminalPanelAction::NewTerminal => self.new_terminal(),
+            TerminalPanelAction::SelectProfile => {
+                self.open_quick_input(crate::QuickInputMode::Terminals, String::new());
+            }
+            TerminalPanelAction::SplitTerminal(parent) => self.split_terminal(parent),
             TerminalPanelAction::ClearTerminal => self.clear_active_terminal(),
             TerminalPanelAction::KillActive => self.kill_active_terminal(),
+            TerminalPanelAction::KillSession(idx) => self.kill_terminal_at(idx),
+            TerminalPanelAction::ToggleMaximize => self.toggle_panel_maximized(),
         }
+    }
+
+    fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
+        let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
+        let when_ctx = self.when_context();
+        let show_tabs_tree = self.terminals.len() >= 2;
+        let tabs_on_left = self.terminal_settings.tabs_location
+            == crate::settings::runtime::TerminalTabsLocation::Left;
+        let tabs_width = self
+            .terminal_tabs_width
+            .clamp(
+                terminal_panel::MIN_TERMINAL_TABS_WIDTH,
+                terminal_panel::MAX_TERMINAL_TABS_WIDTH,
+            );
+        let mut tree_action = TerminalPanelAction::None;
+        let mut term_canvas_resp: Option<Response> = None;
+
+        ui.container(Style::row().fill().overflow_hidden()).children(|ui| {
+            if show_tabs_tree && tabs_on_left {
+                let icons = if self.is_dark_theme {
+                    &self.icon_theme_dark
+                } else {
+                    &self.icon_theme_light
+                };
+                tree_action = terminal_panel::render_terminal_tabs_list(
+                    ui,
+                    &self.terminals,
+                    self.active_terminal_idx,
+                    &self.terminal_split_pairs,
+                    tabs_width,
+                    false,
+                    &self.active_theme,
+                    icons,
+                    self.font_kinds,
+                    &self.keymap,
+                    when_ctx,
+                );
+            }
+
+            if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
+                let sel_norm = self
+                    .terminal_selection
+                    .filter(|s| s.is_non_empty())
+                    .map(TerminalSelection::normalized);
+                let last_rect = self
+                    .terminal_paint_snapshot
+                    .map_or(Rect::default(), |s| s.last_rect);
+                let rev = hash_terminal_revision(
+                    sess,
+                    self.terminal_focused,
+                    self.cursor_blink.terminal_cursor_visible(),
+                    sel_norm,
+                    &self.active_theme_id,
+                    self.settings_revision,
+                    last_rect.w,
+                    last_rect.h,
+                );
+                term_canvas_resp = Some(
+                    ui.custom_area(TERMINAL_CANVAS_TAG, Sizing::FILL, Sizing::FILL)
+                        .opaque()
+                        .revision(rev)
+                        .ime()
+                        .track_pointer()
+                        .response(),
+                );
+            } else {
+                ui.container(Style::column().fill().center()).children(|ui| {
+                    ui.text("No active terminal. Click + to open a shell.")
+                        .text_sm()
+                        .text_color(inactive_fg);
+                });
+            }
+
+            if show_tabs_tree && !tabs_on_left {
+                let icons = if self.is_dark_theme {
+                    &self.icon_theme_dark
+                } else {
+                    &self.icon_theme_light
+                };
+                let act = terminal_panel::render_terminal_tabs_list(
+                    ui,
+                    &self.terminals,
+                    self.active_terminal_idx,
+                    &self.terminal_split_pairs,
+                    tabs_width,
+                    true,
+                    &self.active_theme,
+                    icons,
+                    self.font_kinds,
+                    &self.keymap,
+                    when_ctx,
+                );
+                if act != TerminalPanelAction::None {
+                    tree_action = act;
+                }
+            }
+        });
+
+        self.apply_terminal_panel_action(tree_action);
+
         if let Some(resp) = term_canvas_resp {
             self.handle_terminal_input(ui, &resp);
             let has_term_sel = self.terminal_selection.is_some_and(|s| s.is_non_empty());
-            let act = menus::builders::render_terminal_context_menu(ui, &resp, has_term_sel, &self.keymap, when_ctx);
+            let act = menus::builders::render_terminal_context_menu(
+                ui,
+                &resp,
+                has_term_sel,
+                &self.keymap,
+                when_ctx,
+            );
             self.apply_terminal_context_action(ui, act);
             if !self.terminals.is_empty() {
                 let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
-                let sel_norm = self.terminal_selection.filter(|s| s.is_non_empty()).map(TerminalSelection::normalized);
+                let sel_norm = self
+                    .terminal_selection
+                    .filter(|s| s.is_non_empty())
+                    .map(TerminalSelection::normalized);
                 self.terminal_paint_snapshot = Some(TerminalPaintSnapshot {
                     session_index: idx,
                     palette: TerminalPalette::from_workbench_colors(&self.colors),

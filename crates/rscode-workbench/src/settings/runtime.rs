@@ -232,6 +232,28 @@ impl EffectiveEditorSettings {
     }
 }
 
+/// Placement of the multi-terminal vertical instance tree (`terminal.integrated.tabs.location`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TerminalTabsLocation {
+    /// Right side of the terminal canvas (VS Code default).
+    #[default]
+    Right,
+    /// Left side of the terminal canvas.
+    Left,
+}
+
+impl TerminalTabsLocation {
+    /// Parses `"left"` or `"right"` (defaults to `Right`).
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        if raw.trim().eq_ignore_ascii_case("left") {
+            Self::Left
+        } else {
+            Self::Right
+        }
+    }
+}
+
 /// Fully resolved integrated terminal settings derived from `ResolvedSettings`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EffectiveTerminalSettings {
@@ -245,6 +267,8 @@ pub struct EffectiveTerminalSettings {
     pub cursor_blinking: bool,
     /// Terminal cursor shape (`terminal.integrated.cursorStyle`).
     pub cursor_style: TermCursorShape,
+    /// Multi-terminal vertical instance tree placement (`terminal.integrated.tabs.location`).
+    pub tabs_location: TerminalTabsLocation,
     /// Application-scoped platform shell override (`terminal.integrated.shell.*`).
     pub shell_override: Option<String>,
 }
@@ -257,6 +281,7 @@ impl Default for EffectiveTerminalSettings {
             scrollback: 10_000,
             cursor_blinking: false,
             cursor_style: TermCursorShape::Block,
+            tabs_location: TerminalTabsLocation::Right,
             shell_override: None,
         }
     }
@@ -305,6 +330,7 @@ impl EffectiveTerminalSettings {
             scrollback,
             cursor_blinking: settings.terminal_cursor_blinking(),
             cursor_style,
+            tabs_location: TerminalTabsLocation::parse(&settings.terminal_tabs_location()),
             shell_override,
         }
     }

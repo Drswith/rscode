@@ -1,6 +1,7 @@
 //! Extensions subsystem: Open VSX background worker, offline `.vsix` install,
 //! sidebar UI, and `< 2 ms` zero-restart declarative hot reload (`DRS-304`, `ADR-0002`).
 
+pub mod detail;
 pub mod hot_reload;
 pub mod view;
 mod worker;
@@ -21,6 +22,7 @@ use rscode_vsix::{
 };
 
 use crate::{ActivityView, EDITOR_TAB_WIDTH, QuickInputMode, WorkbenchApp, empty_syntax_snapshot};
+pub use detail::{ExtensionDetailState, ExtensionDetailSubTab, ExtensionDocLoaded};
 pub use hot_reload::{HotReloadState, HotReloadSummary, MountedPackageAssets};
 use worker::{OpenVsxWorker, PreloadedRecord, WorkerEvent, WorkerRequest};
 
@@ -128,6 +130,17 @@ pub enum ExtensionsAction {
     PromptInstallVsix,
     /// Hot-switch to an extension-contributed color theme.
     ApplyTheme(String),
+    /// Open or focus the pure-CPU `Extension: <DisplayName>` main-editor detail tab.
+    OpenDetail {
+        /// Extension identifier.
+        id: ExtensionId,
+        /// Display title.
+        display_name: String,
+        /// Semantic version string.
+        version: String,
+        /// Short summary description.
+        description: String,
+    },
     /// Refresh the installed list from disk.
     Refresh,
 }
@@ -156,6 +169,19 @@ pub struct ExtensionsState {
     pub error_message: Option<String>,
     /// Hot-reload asset registry (themes, icons, `syntect` grammars, lang config, snippets).
     pub hot_reload: HotReloadState,
+    /// Whether the `INSTALLED` accordion is expanded in the sidebar.
+    pub installed_expanded: bool,
+    /// Whether the `POPULAR` accordion is expanded in the sidebar.
+    pub popular_expanded: bool,
+    /// Whether the `Filter Extensions` preset menu dropdown is visible.
+    pub filter_menu_open: bool,
+    /// Open main-editor `TabKind::ExtensionDetail` tab states keyed by `detail_id`.
+    pub detail_tabs: HashMap<u64, ExtensionDetailState>,
+    /// Empty image map passed to `render_markdown_preview` for extension READMEs.
+    pub(crate) empty_images: HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
+    next_detail_id: u64,
+    doc_tx: Option<std::sync::mpsc::Sender<ExtensionDocLoaded>>,
+    doc_rx: Option<std::sync::mpsc::Receiver<ExtensionDocLoaded>>,
     registry_dir: Option<PathBuf>,
     transport: Arc<dyn HttpTransport>,
     worker: Option<OpenVsxWorker>,
@@ -184,6 +210,14 @@ impl ExtensionsState {
             status_message: None,
             error_message: None,
             hot_reload: HotReloadState::new(),
+            installed_expanded: true,
+            popular_expanded: true,
+            filter_menu_open: false,
+            detail_tabs: HashMap::new(),
+            empty_images: HashMap::new(),
+            next_detail_id: 1,
+            doc_tx: None,
+            doc_rx: None,
             registry_dir: None,
             transport: Arc::new(CurlTransport),
             worker: None,
@@ -345,6 +379,15 @@ impl WorkbenchApp {
                 }
             }
         }
+        if let Some(rx) = &self.extensions.doc_rx {
+            while let Ok(loaded) = rx.try_recv() {
+                if let Some(tab) = self.extensions.detail_tabs.get_mut(&loaded.detail_id) {
+                    tab.readme_doc = Some(loaded.readme);
+                    tab.changelog_doc = Some(loaded.changelog);
+                    tab.loading_docs = false;
+                }
+            }
+        }
     }
 
     /// Mounts a package's assets (pre-parsed synchronously when invoked outside `ui()`).
@@ -420,6 +463,7 @@ impl WorkbenchApp {
         self.extensions.status_message = None;
         self.extensions.error_message = None;
         self.extensions.refresh_headers();
+        self.rebuild_keymap();
     }
 
     fn unmount_extension_assets(&mut self, ext_key: &str, async_textmate: bool) {
@@ -490,6 +534,7 @@ impl WorkbenchApp {
         }
         self.extensions.installed = next;
         self.extensions.refresh_headers();
+        self.rebuild_keymap();
         self.schedule_open_buffers_textmate_rehighlight();
     }
 
@@ -805,10 +850,135 @@ impl WorkbenchApp {
             ExtensionsAction::ApplyTheme(theme_id) => {
                 self.commit_theme(&theme_id);
             }
+            ExtensionsAction::OpenDetail {
+                id,
+                display_name,
+                version,
+                description,
+            } => {
+                self.open_extension_detail_tab(id, display_name, version, description);
+            }
             ExtensionsAction::Refresh => {
                 self.refresh_installed_extensions();
             }
         }
+    }
+
+    /// Opens (or focuses if already open) an `Extension: <DisplayName>` main-editor tab.
+    pub fn open_extension_detail_tab(
+        &mut self,
+        id: ExtensionId,
+        display_name: String,
+        version: String,
+        description: String,
+    ) -> u64 {
+        let dir_key = id.dir_key();
+        let virtual_path = PathBuf::from(format!("rscode-extension://{dir_key}"));
+
+        // Reuse existing detail tab for this extension if already open.
+        if let Some((&existing_id, _)) = self
+            .extensions
+            .detail_tabs
+            .iter()
+            .find(|(_, d)| d.id.dir_key() == dir_key)
+            && let Some(group) = self.editor_groups.active_group_mut()
+            && let Some(pos) = group.tabs.iter().position(|t| {
+                t.kind
+                    == crate::editor_groups::TabKind::ExtensionDetail {
+                        detail_id: existing_id,
+                    }
+            })
+        {
+            group.active_tab = pos;
+            return existing_id;
+        }
+
+        let detail_id = self.extensions.next_detail_id;
+        self.extensions.next_detail_id += 1;
+
+        let installed_rec = self
+            .extensions
+            .installed
+            .iter()
+            .find(|r| r.pkg.id.dir_key() == dir_key)
+            .cloned();
+        let (installed, disabled, has_ignored_js, theme_ids, contributes, install_dir) =
+            if let Some(rec) = installed_rec {
+                (
+                    true,
+                    rec.disabled,
+                    rec.pkg.has_ignored_js_entrypoint,
+                    rec.theme_ids,
+                    rec.pkg.contributes,
+                    Some(rec.pkg.install_dir),
+                )
+            } else {
+                (
+                    false,
+                    false,
+                    false,
+                    Vec::new(),
+                    rscode_vsix::VsixContributes::default(),
+                    None,
+                )
+            };
+
+        if self.extensions.doc_tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.extensions.doc_tx = Some(tx);
+            self.extensions.doc_rx = Some(rx);
+        }
+        let tx = self.extensions.doc_tx.as_ref().expect("doc_tx initialized").clone();
+
+        let state = ExtensionDetailState {
+            detail_id,
+            id: id.clone(),
+            display_name: display_name.clone(),
+            version: version.clone(),
+            description: description.clone(),
+            installed,
+            disabled,
+            has_ignored_js_entrypoint: has_ignored_js,
+            sub_tab: ExtensionDetailSubTab::Details,
+            theme_ids,
+            contributes,
+            readme_doc: None,
+            changelog_doc: None,
+            loading_docs: true,
+        };
+        self.extensions.detail_tabs.insert(detail_id, state);
+
+        detail::spawn_extension_doc_loader(
+            detail_id,
+            display_name.clone(),
+            id,
+            version,
+            description,
+            install_dir,
+            tx,
+            Arc::clone(&self.shared_waker),
+        );
+
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = crate::editor_groups::EditorTab {
+            id: tab_id,
+            title: format!("Extension: {display_name}"),
+            rel_path: virtual_path,
+            language: rscode_syntax::LanguageId::Markdown,
+            kind: crate::editor_groups::TabKind::ExtensionDetail { detail_id },
+            is_preview: false,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: rscode_core::LineEnding::Lf,
+            breadcrumbs: vec!["Extensions".to_owned(), display_name],
+        };
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, false);
+        }
+        self.terminal_focused = false;
+        self.editor_focused = true;
+        detail_id
     }
 
     pub(crate) fn focus_extensions_view(&mut self) {

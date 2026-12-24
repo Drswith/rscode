@@ -1,0 +1,477 @@
+//! Floating Unified Quick Access overlay routing, prefix parsing, peek scroll, and actions (`DRS-320`).
+
+mod parse;
+pub mod providers;
+mod render;
+
+pub use parse::{
+    ParsedFileQuery, mode_for_query, parse_file_location_query, parse_goto_line,
+    strip_mode_prefix, symbol_category,
+};
+pub(crate) use parse::SYMBOL_CATEGORY_ORDER;
+
+use std::path::{Path, PathBuf};
+
+use cpui::{Key, KeyCode, Ui};
+
+use crate::editor_groups::{EditorGroup, SplitAxis};
+use crate::view_containers::ViewContainerId;
+use crate::{ActivityView, WorkbenchApp};
+use rscode_workspace::CommandId;
+
+/// Active Quick Input mode selected by shortcut, Command Center guide, or typed prefix.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QuickInputMode {
+    /// File Quick Open (no prefix, `Cmd/Ctrl+P`), with MRU & compound `path:line:col` support.
+    #[default]
+    Files,
+    /// Command Palette (`>` prefix, `Cmd/Ctrl+Shift+P` / `F1`).
+    Commands,
+    /// Document Symbol Outline (`@` prefix).
+    Symbols,
+    /// Categorized Document Symbol Outline with live Peek Scroll (`@:` prefix).
+    CategorizedSymbols,
+    /// Go to Line/Column (`:` prefix, `Ctrl+G`).
+    GotoLine,
+    /// Workspace Symbol Search (`#` prefix, `Cmd/Ctrl+T`, V1.3 M6).
+    WorkspaceSymbols,
+    /// Quick Open Help listing all prefixes (`?` prefix).
+    Help,
+    /// Focus/open any docked view container (`view ` prefix).
+    Views,
+    /// Switch to or create an integrated terminal session (`term ` prefix).
+    Terminals,
+    /// Run a workspace or detected task (`task ` prefix).
+    Tasks,
+    /// Filter or jump to installed extensions (`ext ` prefix).
+    Extensions,
+    /// Workspace Task Picker (`workbench.action.tasks.runTask`, V1.3 M6).
+    TaskPicker,
+    /// Offline `.vsix` file path prompt (`workbench.extensions.action.installVSIX`, V1.4 M7).
+    InstallVsixPath,
+    /// Color Theme live-preview picker (`Cmd/Ctrl+K Cmd/Ctrl+T`).
+    ThemePicker,
+}
+
+/// Action yielded when selecting a candidate row inside Quick Input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QuickInputAction {
+    /// Open or focus a workspace file by relative path (preview by default).
+    OpenFile(PathBuf),
+    /// Open a workspace file into an adjacent split editor group.
+    OpenFileSide(PathBuf),
+    /// Open a file and jump to a 0-based `(line_0, col_utf16)` location.
+    OpenLocation {
+        /// Workspace-relative or absolute path to open.
+        path: PathBuf,
+        /// 0-based line number.
+        line_0: u32,
+        /// 0-based UTF-16 column.
+        col_utf16: u32,
+    },
+    /// Open a file into an adjacent split editor group and jump to a 0-based location.
+    OpenLocationSide {
+        /// Workspace-relative or absolute path to open.
+        path: PathBuf,
+        /// 0-based line number.
+        line_0: u32,
+        /// 0-based UTF-16 column.
+        col_utf16: u32,
+    },
+    /// Replace the Quick Input query with a prefix (or clear Command Center guide) without closing.
+    SetQuery(String),
+    /// Dispatch a registered workbench command ID.
+    RunCommand(CommandId),
+    /// Run the detected task at `index` inside `TasksUiState::tasks`.
+    RunTask(usize),
+    /// Jump to a 1-based line (and optional 1-based column) in the active tab.
+    GotoLine {
+        /// Target 1-based line number.
+        line: u32,
+        /// Optional target 1-based column number.
+        col: Option<u32>,
+    },
+    /// Focus or reveal a workbench view container across Primary/Secondary Side Bar or Panel.
+    FocusView(ViewContainerId),
+    /// Switch to an existing integrated terminal session by index.
+    SelectTerminal(usize),
+    /// Spawn and focus a new integrated terminal session.
+    NewTerminal,
+    /// Focus the Extensions sidebar filtered to the selected extension.
+    FocusExtension(String),
+    /// Commit the chosen theme ID and persist `settings.json`.
+    SelectTheme(String),
+    /// Install an offline `.vsix` package from the given local path.
+    InstallVsix(PathBuf),
+}
+
+impl QuickInputAction {
+    /// Converts a file/location action into its `Open to the Side` split variant.
+    #[must_use]
+    pub fn into_open_to_side(self) -> Self {
+        match self {
+            Self::OpenFile(path) => Self::OpenFileSide(path),
+            Self::OpenLocation {
+                path,
+                line_0,
+                col_utf16,
+            } => Self::OpenLocationSide {
+                path,
+                line_0,
+                col_utf16,
+            },
+            other => other,
+        }
+    }
+}
+
+/// One rendered row in the floating Quick Input dropdown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuickInputItem {
+    /// Primary display label.
+    pub label: String,
+    /// Secondary path/category/description text.
+    pub detail: String,
+    /// Right-aligned hint (such as formatted keybinding or line number).
+    pub hint: String,
+    /// Optional section header shown above the first consecutive row in a group.
+    pub group: Option<&'static str>,
+    /// When `true`, renders the per-row `Open to the Side` (`split-horizontal`) action icon.
+    pub supports_open_to_side: bool,
+    /// Associated execution payload.
+    pub action: QuickInputAction,
+}
+
+impl QuickInputItem {
+    /// Creates a standard ungrouped Quick Input item without the side-split button.
+    #[must_use]
+    pub fn new(
+        label: impl Into<String>,
+        detail: impl Into<String>,
+        hint: impl Into<String>,
+        action: QuickInputAction,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            detail: detail.into(),
+            hint: hint.into(),
+            group: None,
+            supports_open_to_side: false,
+            action,
+        }
+    }
+
+    /// Attaches a section group header label to this row.
+    #[must_use]
+    pub fn with_group(mut self, group: &'static str) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    /// Marks this row as supporting `Open to the Side` (`Cmd/Ctrl+Enter` + split icon).
+    #[must_use]
+    pub fn allow_open_to_side(mut self) -> Self {
+        self.supports_open_to_side = true;
+        self
+    }
+}
+
+/// Saved editor scroll/cursor position restored when cancelling `@:` Peek Scroll with `Escape`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SymbolPeekState {
+    /// Tab ID whose viewport was peek-scrolled.
+    pub tab_id: u64,
+    /// Original vertical scroll offset in logical pixels.
+    pub scroll_y: f32,
+    /// Original 1-based cursor line.
+    pub cursor_line: u32,
+    /// Original 1-based cursor column.
+    pub cursor_col: u32,
+}
+
+impl WorkbenchApp {
+    /// Opens Quick Input in the specified mode with initial query text.
+    pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
+        self.quick_input_open = true;
+        self.quick_input_mode = mode;
+        self.quick_input_query = query;
+        self.quick_input_selected = 0;
+        self.quick_input_from_command_center = false;
+        self.quick_input_peek = None;
+        if mode == QuickInputMode::CategorizedSymbols {
+            self.peek_selected_symbol();
+        }
+    }
+
+    /// Opens Quick Input from the Title Bar Command Center capsule, showing top mode guides.
+    pub fn open_quick_input_from_command_center(&mut self) {
+        self.open_quick_input(QuickInputMode::Files, String::new());
+        self.quick_input_from_command_center = true;
+    }
+
+    /// Closes Quick Input, reverting uncommitted Theme Picker previews or `@:` Peek Scroll.
+    pub fn close_quick_input(&mut self, revert_preview: bool) {
+        if revert_preview {
+            if self.quick_input_mode == QuickInputMode::ThemePicker {
+                self.revert_theme_preview();
+            }
+            self.revert_symbol_peek();
+        } else {
+            self.quick_input_peek = None;
+        }
+        self.quick_input_open = false;
+        self.quick_input_query.clear();
+        self.quick_input_selected = 0;
+        self.quick_input_mode = QuickInputMode::Files;
+        self.quick_input_from_command_center = false;
+        self.focus_editor_pending = true;
+    }
+
+    /// Opens a location into an adjacent horizontal split editor group and jumps to `(line_0, col_utf16)`.
+    pub fn open_location_to_side(&mut self, path: &Path, line_0: u32, col_utf16: u32) {
+        if let Some(cur) = self.current_nav_location() {
+            self.nav_history.record_jump(cur);
+        }
+        let split_id = self.editor_groups.split_active(SplitAxis::Horizontal);
+        self.editor_groups.focus_group(split_id);
+        self.editor_group_count = self.editor_groups.leaf_count();
+        self.jump_to_location(path, line_0, col_utf16, false);
+    }
+
+    pub(crate) fn peek_scroll_to_line(&mut self, line_1: u32) {
+        let Some((tab_id, buf_id, cursor_line, cursor_col)) = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .and_then(|t| {
+                self.path_to_buffer
+                    .get(&t.rel_path)
+                    .map(|&b| (t.id, b, t.cursor_line, t.cursor_col))
+            })
+        else {
+            return;
+        };
+        let Some(entry) = self.buffers.get(&buf_id) else {
+            return;
+        };
+        let line_h = self
+            .lang_editor_settings
+            .get(&entry.language)
+            .unwrap_or(&self.default_editor_settings)
+            .render
+            .line_height
+            .max(1.0);
+        let max_line = entry.buffer.line_count().saturating_sub(1);
+        let target_0 = line_1.saturating_sub(1).min(max_line);
+        let view = self.tab_views.entry(tab_id).or_default();
+        if self.quick_input_peek.is_none() {
+            self.quick_input_peek = Some(SymbolPeekState {
+                tab_id,
+                scroll_y: view.scroll_y,
+                cursor_line,
+                cursor_col,
+            });
+        }
+        let target_y = (target_0 as f32 * line_h - line_h * 2.0).max(0.0);
+        let viewport_h = view.last_rect.h.max(line_h * 4.0);
+        let max_scroll = ((entry.buffer.line_count() as f32 * line_h) - viewport_h * 0.5).max(0.0);
+        view.scroll_y = target_y.min(max_scroll);
+    }
+
+    pub(crate) fn revert_symbol_peek(&mut self) {
+        let Some(peek) = self.quick_input_peek.take() else {
+            return;
+        };
+        if let Some(view) = self.tab_views.get_mut(&peek.tab_id) {
+            view.scroll_y = peek.scroll_y;
+        }
+    }
+
+    pub(crate) fn peek_selected_symbol(&mut self) {
+        let items = self.quick_input_items();
+        if let Some(item) = items.get(self.quick_input_selected)
+            && let QuickInputAction::GotoLine { line, .. } = item.action
+        {
+            self.peek_scroll_to_line(line);
+        }
+    }
+
+    pub(crate) fn apply_quick_input_action(&mut self, action: QuickInputAction) {
+        match action {
+            QuickInputAction::OpenFile(path) => {
+                self.close_quick_input(false);
+                self.open_file(&path, true);
+            }
+            QuickInputAction::OpenFileSide(path) => {
+                self.close_quick_input(false);
+                self.open_file_to_side(&path);
+                if let Some(tab) = self
+                    .editor_groups
+                    .active_group()
+                    .and_then(EditorGroup::active_tab_ref)
+                {
+                    self.tab_views.entry(tab.id).or_default();
+                }
+            }
+            QuickInputAction::OpenLocation {
+                path,
+                line_0,
+                col_utf16,
+            } => {
+                self.close_quick_input(false);
+                self.jump_to_location(&path, line_0, col_utf16, true);
+            }
+            QuickInputAction::OpenLocationSide {
+                path,
+                line_0,
+                col_utf16,
+            } => {
+                self.close_quick_input(false);
+                self.open_location_to_side(&path, line_0, col_utf16);
+            }
+            QuickInputAction::SetQuery(next_query) => {
+                self.revert_symbol_peek();
+                self.quick_input_from_command_center = false;
+                self.quick_input_query = next_query;
+                self.quick_input_mode =
+                    mode_for_query(QuickInputMode::Files, &self.quick_input_query);
+                self.quick_input_selected = 0;
+                if self.quick_input_mode == QuickInputMode::CategorizedSymbols {
+                    self.peek_selected_symbol();
+                } else if self.quick_input_mode == QuickInputMode::WorkspaceSymbols {
+                    let needle = strip_mode_prefix(&self.quick_input_query).to_owned();
+                    self.request_workspace_symbols_live(&needle);
+                }
+            }
+            QuickInputAction::RunTask(idx) => {
+                self.close_quick_input(false);
+                if let Some(task) = self.tasks_ui.tasks.get(idx).cloned()
+                    && let Some(root) = self
+                        .workspace_index
+                        .as_ref()
+                        .map(|i| i.root().to_path_buf())
+                        .or_else(|| self.workspace_paths.first().cloned())
+                {
+                    self.run_task_definition(&task, &root);
+                }
+            }
+            QuickInputAction::RunCommand(cmd) => {
+                self.close_quick_input(false);
+                self.execute_command(cmd);
+            }
+            QuickInputAction::GotoLine { line, col } => {
+                let origin = self.current_nav_location();
+                let should_push = origin.as_ref().is_some_and(|o| o.line_1 != line);
+                self.close_quick_input(false);
+                if should_push && let Some(cur) = origin {
+                    self.nav_history.record_jump(cur);
+                }
+                self.goto_line_in_active_tab(line, col);
+            }
+            QuickInputAction::FocusView(id) => {
+                self.close_quick_input(false);
+                self.reveal_view_slot(&id);
+                if let Some(av) = id.to_activity_view()
+                    && self.view_containers.slot_of(&id)
+                        == crate::view_containers::ViewSlot::PrimarySideBar
+                {
+                    self.activity_view = av;
+                }
+                if let Some(pt) = id.to_panel_tab()
+                    && self.view_containers.slot_of(&id) == crate::view_containers::ViewSlot::Panel
+                {
+                    self.panel_tab = pt;
+                    self.terminal_focused = pt == crate::PanelTab::Terminal;
+                    if pt == crate::PanelTab::Terminal {
+                        self.ensure_terminal_for_panel();
+                        self.focus_terminal_pending = true;
+                    }
+                }
+            }
+            QuickInputAction::SelectTerminal(idx) => {
+                self.close_quick_input(false);
+                if idx < self.terminals.len() {
+                    self.active_terminal_idx = idx;
+                    self.panel_tab = crate::PanelTab::Terminal;
+                    self.reveal_view_slot(&ViewContainerId::Terminal);
+                    self.terminal_focused = true;
+                    self.focus_terminal_pending = true;
+                }
+            }
+            QuickInputAction::NewTerminal => {
+                self.close_quick_input(false);
+                self.execute_command(CommandId::TERMINAL_NEW);
+            }
+            QuickInputAction::FocusExtension(query) => {
+                self.close_quick_input(false);
+                self.activity_view = ActivityView::Extensions;
+                self.extensions.search_query = query;
+                self.reveal_view_slot(&ViewContainerId::Extensions);
+                self.extensions.focus_search_pending = true;
+            }
+            QuickInputAction::SelectTheme(theme_id) => {
+                self.commit_theme(&theme_id);
+                self.close_quick_input(false);
+            }
+            QuickInputAction::InstallVsix(path) => {
+                self.close_quick_input(false);
+                if !path.as_os_str().is_empty() {
+                    self.queue_install_vsix_from_path(path);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn poll_quick_input_keys(&mut self, ui: &mut Ui<'_>) {
+        if !self.quick_input_open {
+            return;
+        }
+        if ui.take_key(Key::Escape) {
+            self.close_quick_input(true);
+            return;
+        }
+        let items = self.quick_input_items();
+        if ui.take_key(Key::Down) && !items.is_empty() {
+            self.quick_input_selected = (self.quick_input_selected + 1) % items.len();
+            self.handle_quick_input_selection_preview(&items);
+        }
+        if ui.take_key(Key::Up) && !items.is_empty() {
+            self.quick_input_selected = if self.quick_input_selected == 0 {
+                items.len() - 1
+            } else {
+                self.quick_input_selected - 1
+            };
+            self.handle_quick_input_selection_preview(&items);
+        }
+        let mod_enter = ui.input().command
+            || ui.input().shortcuts.iter().any(|s| {
+                s.key == KeyCode::Named(Key::Enter) && (s.mods.cmd || s.mods.ctrl)
+            });
+        if ui.take_key(Key::Enter)
+            && let Some(item) = items.get(self.quick_input_selected).cloned()
+        {
+            let action = if mod_enter && item.supports_open_to_side {
+                item.action.into_open_to_side()
+            } else {
+                item.action
+            };
+            self.apply_quick_input_action(action);
+        }
+    }
+
+    fn handle_quick_input_selection_preview(&mut self, items: &[QuickInputItem]) {
+        let Some(item) = items.get(self.quick_input_selected) else {
+            return;
+        };
+        if self.quick_input_mode == QuickInputMode::ThemePicker
+            && let QuickInputAction::SelectTheme(ref id) = item.action
+        {
+            let target = id.clone();
+            self.preview_theme(&target);
+        } else if self.quick_input_mode == QuickInputMode::CategorizedSymbols
+            && let QuickInputAction::GotoLine { line, .. } = item.action
+        {
+            self.peek_scroll_to_line(line);
+        }
+    }
+}

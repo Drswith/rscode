@@ -520,19 +520,21 @@ impl WorkbenchApp {
                     .workspace_symbols
                     .search(needle, 100)
                     .into_iter()
-                    .map(|hit| QuickInputItem {
-                        label: hit.name,
-                        detail: if hit.container.is_empty() {
-                            hit.display_path
-                        } else {
-                            format!("{} — {}", hit.container, hit.display_path)
-                        },
-                        hint: format!("Ln {}", hit.line_0 + 1),
-                        action: QuickInputAction::OpenLocation {
-                            path: hit.path,
-                            line_0: hit.line_0,
-                            col_utf16: hit.col_utf16,
-                        },
+                    .map(|hit| {
+                        QuickInputItem::new(
+                            hit.name,
+                            if hit.container.is_empty() {
+                                hit.display_path
+                            } else {
+                                format!("{} — {}", hit.container, hit.display_path)
+                            },
+                            format!("Ln {}", hit.line_0 + 1),
+                            QuickInputAction::OpenLocation {
+                                path: hit.path,
+                                line_0: hit.line_0,
+                                col_utf16: hit.col_utf16,
+                            },
+                        )
                     })
                     .collect();
                 if items.is_empty() {
@@ -542,16 +544,16 @@ impl WorkbenchApp {
                             if needle_lower.is_empty()
                                 || sym.name.to_ascii_lowercase().contains(&needle_lower)
                             {
-                                items.push(QuickInputItem {
-                                    label: sym.name.clone(),
-                                    detail: file.rel_path.to_string_lossy().into_owned(),
-                                    hint: format!("Ln {}", sym.line),
-                                    action: QuickInputAction::OpenLocation {
+                                items.push(QuickInputItem::new(
+                                    sym.name.clone(),
+                                    file.rel_path.to_string_lossy().into_owned(),
+                                    format!("Ln {}", sym.line),
+                                    QuickInputAction::OpenLocation {
                                         path: file.rel_path.clone(),
                                         line_0: sym.line.saturating_sub(1),
                                         col_utf16: 0,
                                     },
-                                });
+                                ));
                             }
                         }
                     }
@@ -569,15 +571,17 @@ impl WorkbenchApp {
                             || t.label.to_ascii_lowercase().contains(&needle_lower)
                             || t.command.to_ascii_lowercase().contains(&needle_lower)
                     })
-                    .map(|(idx, t)| QuickInputItem {
-                        label: t.label.clone(),
-                        detail: if t.args.is_empty() {
-                            t.command.clone()
-                        } else {
-                            format!("{} {}", t.command, t.args.join(" "))
-                        },
-                        hint: format!("{:?}", t.source),
-                        action: QuickInputAction::RunTask(idx),
+                    .map(|(idx, t)| {
+                        QuickInputItem::new(
+                            t.label.clone(),
+                            if t.args.is_empty() {
+                                t.command.clone()
+                            } else {
+                                format!("{} {}", t.command, t.args.join(" "))
+                            },
+                            format!("{:?}", t.source),
+                            QuickInputAction::RunTask(idx),
+                        )
                     })
                     .collect()
             }

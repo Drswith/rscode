@@ -185,7 +185,7 @@ const INDENT_GUIDES_OPTS: &[&str] = &["always", "onHover", "none"];
 const TELEMETRY_OPTS: &[&str] = &["all", "error", "crash", "off"];
 const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 
-/// Static catalog of 120 honest VS Code setting descriptors (56 Tier A, 52 Tier B, 12 Tier C).
+/// Static catalog of 120 honest VS Code setting descriptors (57 Tier A, 51 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
     setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
@@ -262,7 +262,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.scrollback", "Terminal", "Terminal Scrollback", "Maximum scrollback lines retained per terminal.", SettingValueType::Int { min: Some(0), max: Some(100_000) }, "10000", ["terminal", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.cursorStyle", "Terminal", "Terminal Cursor Style", "Controls integrated terminal cursor shape.", SettingValueType::Enum { options: TERM_CURSOR_OPTS }, "\"block\"", ["terminal", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.cursorBlinking", "Terminal", "Terminal Cursor Blinking", "Enables 2Hz blinking for the terminal cursor.", SettingValueType::Bool, "false", ["terminal", "m11"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "terminal.integrated.tabs.location", "Terminal", "Terminal Tabs Location", "Places multi-terminal instance list on left or right.", SettingValueType::Enum { options: TERM_TABS_LOC_OPTS }, "\"right\"", ["terminal", "m14", "planned"]),
+    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.tabs.location", "Terminal", "Terminal Tabs Location", "Places multi-terminal instance list on left or right.", SettingValueType::Enum { options: TERM_TABS_LOC_OPTS }, "\"right\"", ["terminal", "m14"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.osx", "Terminal", "macOS Shell Path", "Custom shell executable path on macOS (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.linux", "Terminal", "Linux Shell Path", "Custom shell executable path on Linux (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.windows", "Terminal", "Windows Shell Path", "Custom shell executable path on Windows (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),

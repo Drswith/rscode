@@ -1,0 +1,498 @@
+//! Candidate list builders for all Unified Quick Access modes (`DRS-320`).
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::WorkbenchApp;
+use crate::editor_groups::EditorGroup;
+use crate::quick_input::{
+    QuickInputAction, QuickInputItem, QuickInputMode, SYMBOL_CATEGORY_ORDER,
+    parse_file_location_query, parse_goto_line, strip_mode_prefix, symbol_category,
+};
+use crate::view_containers::ViewSlot;
+
+struct RawSymbol {
+    name: String,
+    kind_codicon: &'static str,
+    detail: String,
+    line_1: u32,
+}
+
+impl WorkbenchApp {
+    /// Computes candidate items matching the current Quick Input mode and query.
+    #[must_use]
+    pub fn quick_input_items(&self) -> Vec<QuickInputItem> {
+        let needle = strip_mode_prefix(&self.quick_input_query);
+        let needle_lower = needle.to_ascii_lowercase();
+        match self.quick_input_mode {
+            QuickInputMode::Files => self.quick_input_file_items(),
+            QuickInputMode::Commands => self
+                .commands
+                .search(&needle_lower)
+                .into_iter()
+                .map(|desc| {
+                    QuickInputItem::new(
+                        desc.palette_label(),
+                        desc.id.0,
+                        self.keymap.display_binding_for(desc.id).unwrap_or_default(),
+                        QuickInputAction::RunCommand(desc.id),
+                    )
+                })
+                .collect(),
+            QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
+            QuickInputMode::CategorizedSymbols => {
+                self.quick_input_symbol_items(&needle_lower, true)
+            }
+            QuickInputMode::GotoLine => {
+                if let Some((line, col)) = parse_goto_line(&self.quick_input_query) {
+                    let hint = col.map_or_else(
+                        || format!("Line {line}"),
+                        |c| format!("Line {line}, Column {c}"),
+                    );
+                    vec![QuickInputItem::new(
+                        format!("Go to {hint}"),
+                        "Move cursor in active editor",
+                        "Enter",
+                        QuickInputAction::GotoLine { line, col },
+                    )]
+                } else {
+                    vec![QuickInputItem::new(
+                        "Type a line number (e.g. 15 or 15:8)",
+                        "Go to Line/Column",
+                        ":",
+                        QuickInputAction::GotoLine { line: 1, col: None },
+                    )]
+                }
+            }
+            QuickInputMode::Help => quick_input_help_items(&needle_lower),
+            QuickInputMode::Views => self.quick_input_view_items(&needle_lower),
+            QuickInputMode::Terminals => self.quick_input_terminal_items(&needle_lower),
+            QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
+                self.m6_quick_input_items(QuickInputMode::TaskPicker, needle)
+            }
+            QuickInputMode::Extensions => self.quick_input_extension_items(&needle_lower),
+            QuickInputMode::WorkspaceSymbols => {
+                self.m6_quick_input_items(QuickInputMode::WorkspaceSymbols, needle)
+            }
+            QuickInputMode::InstallVsixPath => {
+                let path = self.quick_input_query.trim();
+                if path.is_empty() {
+                    vec![QuickInputItem::new(
+                        "Enter path to a local .vsix package...",
+                        "Extensions: Install from VSIX (zero JS, pure declarative)",
+                        "Enter",
+                        QuickInputAction::InstallVsix(PathBuf::new()),
+                    )]
+                } else {
+                    vec![QuickInputItem::new(
+                        format!("Install from VSIX: {path}"),
+                        "Unpack declaratively & hot-reload without restarting",
+                        "Enter",
+                        QuickInputAction::InstallVsix(PathBuf::from(path)),
+                    )]
+                }
+            }
+            QuickInputMode::ThemePicker => self
+                .theme_registry
+                .all()
+                .iter()
+                .filter(|t| {
+                    needle_lower.is_empty()
+                        || t.label.to_ascii_lowercase().contains(&needle_lower)
+                        || t.id.to_ascii_lowercase().contains(&needle_lower)
+                })
+                .map(|t| {
+                    let hint = if t.id == self.committed_theme_id {
+                        "Current"
+                    } else if t.is_dark {
+                        "Dark"
+                    } else {
+                        "Light"
+                    };
+                    QuickInputItem::new(
+                        t.label.clone(),
+                        t.id.clone(),
+                        hint,
+                        QuickInputAction::SelectTheme(t.id.clone()),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn quick_input_file_items(&self) -> Vec<QuickInputItem> {
+        let parsed = parse_file_location_query(&self.quick_input_query);
+        let path_lower = parsed.path_query.to_ascii_lowercase();
+        let mut items = Vec::new();
+
+        // Command Center top mode guide rows when opened by clicking the Title Bar capsule.
+        if self.quick_input_from_command_center && self.quick_input_query.trim().is_empty() {
+            items.push(
+                QuickInputItem::new(
+                    "Go to File",
+                    "Search files by name (MRU pinned below)",
+                    "",
+                    QuickInputAction::SetQuery(String::new()),
+                )
+                .with_group("Command Center"),
+            );
+            items.push(
+                QuickInputItem::new(
+                    "Show and Run Commands",
+                    "Open Command Palette",
+                    ">",
+                    QuickInputAction::SetQuery(">".to_owned()),
+                )
+                .with_group("Command Center"),
+            );
+            items.push(
+                QuickInputItem::new(
+                    "Go to Symbol in Editor",
+                    "Search symbols in active file",
+                    "@",
+                    QuickInputAction::SetQuery("@".to_owned()),
+                )
+                .with_group("Command Center"),
+            );
+        }
+
+        // Pin Recently Opened (MRU) files at the top for empty file queries.
+        let mut seen_mru: HashSet<PathBuf> = HashSet::new();
+        if path_lower.is_empty() {
+            for rel in self.nav_history.recent_files() {
+                if let Some((label, lang_name)) = self.describe_known_file(rel) {
+                    seen_mru.insert(rel.clone());
+                    items.push(
+                        QuickInputItem::new(
+                            label,
+                            rel.to_string_lossy().into_owned(),
+                            lang_name,
+                            QuickInputAction::OpenFile(rel.clone()),
+                        )
+                        .with_group("Recently Opened")
+                        .allow_open_to_side(),
+                    );
+                }
+            }
+        }
+
+        let location_hint = parsed.line_1.map(|line| {
+            parsed.col_1.map_or_else(
+                || format!("Ln {line}"),
+                |col| format!("Ln {line}, Col {col}"),
+            )
+        });
+        let file_group = (!seen_mru.is_empty()).then_some("Workspace Files");
+
+        if let Some(index) = &self.workspace_index {
+            for cand in index.fuzzy_match_files(parsed.path_query, 100) {
+                if seen_mru.contains(&cand.rel_path) {
+                    continue;
+                }
+                let hint = location_hint
+                    .clone()
+                    .unwrap_or_else(|| cand.language.display_name().to_owned());
+                let action = make_file_action(cand.rel_path.clone(), parsed.line_1, parsed.col_1);
+                let mut item = QuickInputItem::new(
+                    cand.name,
+                    cand.rel_path.to_string_lossy().into_owned(),
+                    hint,
+                    action,
+                )
+                .allow_open_to_side();
+                if let Some(g) = file_group {
+                    item = item.with_group(g);
+                }
+                items.push(item);
+            }
+        } else {
+            for f in &self.workspace_files {
+                let rel_str = f.rel_path.to_string_lossy();
+                if seen_mru.contains(&f.rel_path) {
+                    continue;
+                }
+                if !path_lower.is_empty()
+                    && !f.name.to_ascii_lowercase().contains(&path_lower)
+                    && !rel_str.to_ascii_lowercase().contains(&path_lower)
+                {
+                    continue;
+                }
+                let hint = location_hint
+                    .clone()
+                    .unwrap_or_else(|| f.language.display_name().to_owned());
+                let action = make_file_action(f.rel_path.clone(), parsed.line_1, parsed.col_1);
+                let mut item = QuickInputItem::new(f.name.clone(), rel_str.into_owned(), hint, action)
+                    .allow_open_to_side();
+                if let Some(g) = file_group {
+                    item = item.with_group(g);
+                }
+                items.push(item);
+            }
+        }
+        items
+    }
+
+    fn describe_known_file(&self, rel: &Path) -> Option<(String, String)> {
+        if let Some(f) = self.workspace_files.iter().find(|f| f.rel_path == rel) {
+            return Some((f.name.clone(), f.language.display_name().to_owned()));
+        }
+        if let Some(&buf_id) = self.path_to_buffer.get(rel)
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            let name = rel
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("file")
+                .to_owned();
+            return Some((name, entry.language.display_name().to_owned()));
+        }
+        if let Some(index) = &self.workspace_index {
+            let abs = index.root().join(rel);
+            if abs.exists() {
+                let name = rel
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+                    .to_owned();
+                return Some((name, "File".to_owned()));
+            }
+        }
+        None
+    }
+
+    fn quick_input_symbol_items(
+        &self,
+        needle_lower: &str,
+        categorized: bool,
+    ) -> Vec<QuickInputItem> {
+        let mut raw = self.collect_active_symbols(needle_lower);
+        if !categorized {
+            return raw
+                .into_iter()
+                .map(|s| {
+                    QuickInputItem::new(
+                        s.name,
+                        s.detail,
+                        format!("Ln {}", s.line_1),
+                        QuickInputAction::GotoLine {
+                            line: s.line_1,
+                            col: Some(1),
+                        },
+                    )
+                })
+                .collect();
+        }
+        raw.sort_by_key(|s| {
+            let cat = symbol_category(s.kind_codicon);
+            let rank = SYMBOL_CATEGORY_ORDER
+                .iter()
+                .position(|&c| c == cat)
+                .unwrap_or(SYMBOL_CATEGORY_ORDER.len());
+            (rank, s.line_1)
+        });
+        raw.into_iter()
+            .map(|s| {
+                let cat = symbol_category(s.kind_codicon);
+                QuickInputItem::new(
+                    s.name,
+                    s.detail,
+                    format!("Ln {}", s.line_1),
+                    QuickInputAction::GotoLine {
+                        line: s.line_1,
+                        col: Some(1),
+                    },
+                )
+                .with_group(cat)
+            })
+            .collect()
+    }
+
+    fn collect_active_symbols(&self, needle_lower: &str) -> Vec<RawSymbol> {
+        let active_tab = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref);
+        if let Some(entry) = self.active_buffer_entry()
+            && !entry.syntax.symbols.is_empty()
+        {
+            let file_name = active_tab
+                .map(|t| t.title.clone())
+                .unwrap_or_else(|| "buffer".to_owned());
+            return entry
+                .syntax
+                .symbols
+                .iter()
+                .filter(|s| {
+                    needle_lower.is_empty() || s.name.to_ascii_lowercase().contains(needle_lower)
+                })
+                .map(|s| RawSymbol {
+                    name: s.name.clone(),
+                    kind_codicon: s.kind_codicon,
+                    detail: file_name.clone(),
+                    line_1: s.line_range.start() + 1,
+                })
+                .collect();
+        }
+        let active_path = active_tab.map(|t| t.rel_path.as_path());
+        let file = active_path
+            .and_then(|p| self.workspace_files.iter().find(|f| f.rel_path == p))
+            .or_else(|| self.workspace_files.first());
+        file.map(|f| {
+            f.symbols
+                .iter()
+                .filter(|s| {
+                    needle_lower.is_empty() || s.name.to_ascii_lowercase().contains(needle_lower)
+                })
+                .map(|s| RawSymbol {
+                    name: s.name.clone(),
+                    kind_codicon: s.kind_codicon,
+                    detail: f.name.clone(),
+                    line_1: s.line,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+
+    fn quick_input_view_items(&self, needle_lower: &str) -> Vec<QuickInputItem> {
+        let mut items = Vec::new();
+        for (slot, list) in [
+            (ViewSlot::PrimarySideBar, &self.view_containers.primary),
+            (ViewSlot::SecondarySideBar, &self.view_containers.secondary),
+            (ViewSlot::Panel, &self.view_containers.panel),
+        ] {
+            for id in list {
+                let title = id.title();
+                if !needle_lower.is_empty()
+                    && !title.to_ascii_lowercase().contains(needle_lower)
+                    && !slot.label().to_ascii_lowercase().contains(needle_lower)
+                {
+                    continue;
+                }
+                let hint = id
+                    .focus_command()
+                    .and_then(|cmd| self.keymap.display_binding_for(cmd))
+                    .unwrap_or_else(|| "Focus".to_owned());
+                items.push(QuickInputItem::new(
+                    title,
+                    slot.label(),
+                    hint,
+                    QuickInputAction::FocusView(id.clone()),
+                ));
+            }
+        }
+        items
+    }
+
+    fn quick_input_terminal_items(&self, needle_lower: &str) -> Vec<QuickInputItem> {
+        let mut items = Vec::new();
+        for (idx, sess) in self.terminals.iter().enumerate() {
+            if !needle_lower.is_empty() && !sess.title.to_ascii_lowercase().contains(needle_lower) {
+                continue;
+            }
+            let hint = if idx == self.active_terminal_idx {
+                "Active"
+            } else {
+                "Switch"
+            };
+            items.push(
+                QuickInputItem::new(
+                    sess.title.clone(),
+                    format!("{}x{}", sess.cols, sess.rows),
+                    hint,
+                    QuickInputAction::SelectTerminal(idx),
+                )
+                .with_group("Terminals"),
+            );
+        }
+        if needle_lower.is_empty() || "create new terminal".contains(needle_lower) {
+            items.push(
+                QuickInputItem::new(
+                    "Create New Terminal",
+                    "Spawn a new integrated terminal session",
+                    "New",
+                    QuickInputAction::NewTerminal,
+                )
+                .with_group("Actions"),
+            );
+        }
+        items
+    }
+
+    fn quick_input_extension_items(&self, needle_lower: &str) -> Vec<QuickInputItem> {
+        self.extensions
+            .installed
+            .iter()
+            .filter(|rec| {
+                let id_str = rec.pkg.id.to_string().to_ascii_lowercase();
+                let name = if rec.pkg.display_name.trim().is_empty() {
+                    rec.pkg.id.name.to_ascii_lowercase()
+                } else {
+                    rec.pkg.display_name.to_ascii_lowercase()
+                };
+                needle_lower.is_empty()
+                    || id_str.contains(needle_lower)
+                    || name.contains(needle_lower)
+                    || rec.meta_line.to_ascii_lowercase().contains(needle_lower)
+            })
+            .map(|rec| {
+                let label = if rec.pkg.display_name.trim().is_empty() {
+                    rec.pkg.id.name.clone()
+                } else {
+                    rec.pkg.display_name.clone()
+                };
+                let hint = if rec.disabled { "Disabled" } else { "Installed" };
+                let filter_key = rec.pkg.id.to_string();
+                QuickInputItem::new(
+                    label,
+                    rec.meta_line.clone(),
+                    hint,
+                    QuickInputAction::FocusExtension(filter_key),
+                )
+            })
+            .collect()
+    }
+}
+
+fn make_file_action(path: PathBuf, line_1: Option<u32>, col_1: Option<u32>) -> QuickInputAction {
+    if let Some(line) = line_1 {
+        QuickInputAction::OpenLocation {
+            path,
+            line_0: line.saturating_sub(1),
+            col_utf16: col_1.unwrap_or(1).saturating_sub(1),
+        }
+    } else {
+        QuickInputAction::OpenFile(path)
+    }
+}
+
+fn quick_input_help_items(needle_lower: &str) -> Vec<QuickInputItem> {
+    const ENTRIES: &[(&str, &str)] = &[
+        (">", "Show and Run Commands"),
+        ("@", "Go to Symbol in Editor"),
+        ("@:", "Go to Symbol by Category (live Peek Scroll)"),
+        ("#", "Go to Symbol in Workspace"),
+        (":", "Go to Line/Column"),
+        ("view ", "Open View"),
+        ("term ", "Switch to or Create Terminal"),
+        ("task ", "Run Task"),
+        ("ext ", "Manage Installed Extensions"),
+    ];
+    ENTRIES
+        .iter()
+        .filter(|(prefix, desc)| {
+            needle_lower.is_empty()
+                || prefix.to_ascii_lowercase().contains(needle_lower)
+                || desc.to_ascii_lowercase().contains(needle_lower)
+        })
+        .map(|&(prefix, desc)| {
+            QuickInputItem::new(
+                prefix.trim_end(),
+                desc,
+                "Switch",
+                QuickInputAction::SetQuery(prefix.to_owned()),
+            )
+            .with_group("Available Prefixes")
+        })
+        .collect()
+}

@@ -296,12 +296,13 @@ impl ResolvedSettings {
             "window.commandCenter" => TypedSettingValue::Bool(self.window_command_center()),
             "window.density.layout" => TypedSettingValue::String(self.window_density_layout()),
 
-            // Terminal (8)
+            // Terminal (9)
             "terminal.integrated.fontSize" => TypedSettingValue::Int(self.terminal_font_size()),
             "terminal.integrated.lineHeight" => TypedSettingValue::Float(self.float_or(key, None, 1.2)),
             "terminal.integrated.scrollback" => TypedSettingValue::Int(self.int_or(key, None, 10_000)),
             "terminal.integrated.cursorStyle" => TypedSettingValue::String(self.string_or(key, None, "block")),
             "terminal.integrated.cursorBlinking" => TypedSettingValue::Bool(self.terminal_cursor_blinking()),
+            "terminal.integrated.tabs.location" => TypedSettingValue::String(self.terminal_tabs_location()),
             "terminal.integrated.shell.osx" => TypedSettingValue::String(self.string_or(key, None, "")),
             "terminal.integrated.shell.linux" => TypedSettingValue::String(self.string_or(key, None, "")),
             "terminal.integrated.shell.windows" => TypedSettingValue::String(self.string_or(key, None, "")),
@@ -395,6 +396,8 @@ impl ResolvedSettings {
     #[must_use] pub fn terminal_font_size(&self) -> i64 { self.int_or("terminal.integrated.fontSize", None, 13) }
     /// Effective `terminal.integrated.cursorBlinking`.
     #[must_use] pub fn terminal_cursor_blinking(&self) -> bool { self.bool_or("terminal.integrated.cursorBlinking", None, false) }
+    /// Effective `terminal.integrated.tabs.location` (`"left"` | `"right"`).
+    #[must_use] pub fn terminal_tabs_location(&self) -> String { self.string_or("terminal.integrated.tabs.location", None, "right") }
     /// Effective `git.path` (`Application` scope — User layer only).
     #[must_use] pub fn git_path(&self) -> String { self.string_or("git.path", None, "") }
     /// Effective `lsp.servers` (`Application` scope — User layer only).

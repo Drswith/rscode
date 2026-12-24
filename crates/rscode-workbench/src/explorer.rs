@@ -424,9 +424,9 @@ fn render_single_row(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(indent)
+                .pl(if depth == 0 { indent } else { 10.0 })
                 .pr(12)
-                .gap(6)
+                .gap(5)
                 .items_center()
                 .justify_between()
                 .overflow_hidden()
@@ -438,8 +438,15 @@ fn render_single_row(
         )
         .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
         .children_with_response(|ui| {
-            ui.container(Style::row().w_fill().gap(6).items_center().overflow_hidden())
+            ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
                 .children(|ui| {
+                    for _ in 0..depth {
+                        ui.container(Style::row().w(9).h(22).items_center())
+                            .children(|ui| {
+                                ui.container(Style::row().w(1).h(22).bg(muted.alpha(0.18)))
+                                    .children(|_| {});
+                            });
+                    }
                     if is_dir {
                         let chevron = if is_expanded {
                             "chevron-down"

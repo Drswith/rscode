@@ -108,6 +108,13 @@ pub enum TabKind {
     SvgPreview,
     /// Table-driven zero-zombie-switch Settings Editor backed by `WorkbenchApp::settings_editor`.
     SettingsEditor,
+    /// Virtualized Keyboard Shortcuts Editor backed by `WorkbenchApp::keybindings_editor`.
+    KeybindingsEditor,
+    /// Pure-CPU main-editor Extension Detail tab (`Extension: <DisplayName>`).
+    ExtensionDetail {
+        /// Identifier inside `ExtensionsState::detail_tabs`.
+        detail_id: u64,
+    },
 }
 
 /// One open tab inside an `EditorGroup`.

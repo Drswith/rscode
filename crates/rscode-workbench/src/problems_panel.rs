@@ -365,7 +365,7 @@ pub fn render_problems_panel(
                     )
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        ui.container(Style::row().w_fill().gap(8).items_center().overflow_hidden())
+                        ui.container(Style::row().w_fill().gap(6).items_center().overflow_hidden())
                             .children(|ui| {
                                 render_codicon(
                                     ui,

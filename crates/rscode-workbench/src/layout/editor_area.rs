@@ -58,6 +58,7 @@ impl WorkbenchApp {
         let active_find_match = self.find_widget.active_match;
 
         self.sync_settings_editor_for_render();
+        self.sync_keybindings_editor_for_render();
         self.preview.refresh_source_ratios(
             &self.editor_groups.root,
             &self.path_to_buffer,
@@ -65,7 +66,10 @@ impl WorkbenchApp {
             &self.tab_views,
         );
         let mut settings_editor = std::mem::take(&mut self.settings_editor);
+        let mut keybindings_editor = std::mem::take(&mut self.keybindings_editor);
         let mut preview = std::mem::take(&mut self.preview);
+        let mut ext_detail_tabs = std::mem::take(&mut self.extensions.detail_tabs);
+        let ext_empty_images = std::mem::take(&mut self.extensions.empty_images);
         let when_ctx = self.when_context();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let ctx = group_view::GroupRenderCtx {
@@ -101,6 +105,7 @@ impl WorkbenchApp {
             keymap: &self.keymap,
             when_ctx,
             extensions: Some(&self.extensions),
+            commands: &self.commands,
             shell_metrics: self.shell_metrics,
             hovered_tab: self.hovered_tab,
         };
@@ -110,6 +115,9 @@ impl WorkbenchApp {
             &ctx,
             &mut preview,
             &mut settings_editor,
+            &mut keybindings_editor,
+            &mut ext_detail_tabs,
+            &ext_empty_images,
             editor_w,
             group_area_h,
             &mut events,
@@ -127,12 +135,31 @@ impl WorkbenchApp {
         }
         self.preview = preview;
         self.settings_editor = settings_editor;
+        self.keybindings_editor = keybindings_editor;
+        self.extensions.detail_tabs = ext_detail_tabs;
+        self.extensions.empty_images = ext_empty_images;
+        if events.extension_detail_action != crate::extensions::ExtensionsAction::None {
+            let act = std::mem::replace(
+                &mut events.extension_detail_action,
+                crate::extensions::ExtensionsAction::None,
+            );
+            self.apply_extensions_action(act);
+        }
         if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
             let act = std::mem::replace(
                 &mut events.settings_editor_action,
                 settings_editor::SettingsEditorAction::None,
             );
             self.apply_settings_editor_action(act);
+        }
+        if events.keybindings_editor_action
+            != crate::keybindings_editor::KeybindingsEditorAction::None
+        {
+            let act = std::mem::replace(
+                &mut events.keybindings_editor_action,
+                crate::keybindings_editor::KeybindingsEditorAction::None,
+            );
+            self.apply_keybindings_editor_action(act);
         }
         self.group_close_rects = group_close_rects;
         self.group_more_rects = group_more_rects;
