@@ -424,20 +424,6 @@ pub(crate) fn file_icon_for_path(
     icons.resolve_file_icon(name, ext, lang)
 }
 
-fn comment_prefix_for_language(lang: LanguageId) -> &'static str {
-    match lang {
-        LanguageId::Python | LanguageId::Toml | LanguageId::Bash => "# ",
-        LanguageId::Css => "/* ",
-        LanguageId::Html | LanguageId::Markdown => "<!-- ",
-        LanguageId::PlainText => "",
-        LanguageId::Rust
-        | LanguageId::TypeScript
-        | LanguageId::Tsx
-        | LanguageId::JavaScript
-        | LanguageId::Json => "// ",
-    }
-}
-
 fn empty_syntax_snapshot(buffer_id: BufferId, version: u64, language: LanguageId) -> SyntaxSnapshot {
     SyntaxSnapshot {
         buffer_id,
@@ -3471,20 +3457,24 @@ impl WorkbenchApp {
             entry.buffer.apply_edit(cmd)
         };
         if delta.changed {
-            self.last_edit_was_rename_batch = false;
-            if let Some(sup) = &self.lsp_supervisor
-                && let Some(entry) = self.buffers.get(&buf_id)
-            {
-                sup.notify_did_change(&entry.buffer, &delta);
-                self.request_inlay_hints_for_buffer(buf_id);
-            }
-            self.submit_syntax_delta(buf_id, &delta);
-            self.find_widget.mark_dirty();
-            self.pin_and_mark_active_tab_dirty();
-            self.scroll_primary_caret_into_view();
-            self.sync_active_metadata();
+            self.finish_editor_edit(buf_id, &delta);
         }
         delta.changed
+    }
+
+    pub(crate) fn finish_editor_edit(&mut self, buf_id: BufferId, delta: &EditDelta) {
+        self.last_edit_was_rename_batch = false;
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_change(&entry.buffer, delta);
+            self.request_inlay_hints_for_buffer(buf_id);
+        }
+        self.submit_syntax_delta(buf_id, delta);
+        self.find_widget.mark_dirty();
+        self.pin_and_mark_active_tab_dirty();
+        self.scroll_primary_caret_into_view();
+        self.sync_active_metadata();
     }
 
     fn pin_and_mark_active_tab_dirty(&mut self) {

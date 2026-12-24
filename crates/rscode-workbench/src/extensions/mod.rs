@@ -20,10 +20,7 @@ use rscode_vsix::{
     OpenVsxExtensionSummary, VsixError,
 };
 
-use crate::{
-    ActivityView, EDITOR_TAB_WIDTH, QuickInputMode, WorkbenchApp, comment_prefix_for_language,
-    empty_syntax_snapshot,
-};
+use crate::{ActivityView, EDITOR_TAB_WIDTH, QuickInputMode, WorkbenchApp, empty_syntax_snapshot};
 pub use hot_reload::{HotReloadState, HotReloadSummary, MountedPackageAssets};
 use worker::{OpenVsxWorker, PreloadedRecord, WorkerEvent, WorkerRequest};
 
@@ -280,7 +277,7 @@ impl WorkbenchApp {
         let registry = ExtensionRegistry::new(self.extensions.effective_registry_dir());
         registry.uninstall(id)?;
         let ext_key = id.dir_key();
-        self.unmount_extension_assets(&ext_key);
+        self.unmount_extension_assets(&ext_key, false);
         self.extensions.installed.retain(|r| r.pkg.id.dir_key() != ext_key);
         self.extensions.refresh_headers();
         Ok(())
@@ -296,7 +293,7 @@ impl WorkbenchApp {
         registry.set_disabled(id, disabled)?;
         let ext_key = id.dir_key();
         if disabled {
-            self.unmount_extension_assets(&ext_key);
+            self.unmount_extension_assets(&ext_key, false);
             if let Some(rec) = self
                 .extensions
                 .installed
@@ -425,7 +422,7 @@ impl WorkbenchApp {
         self.extensions.refresh_headers();
     }
 
-    fn unmount_extension_assets(&mut self, ext_key: &str) {
+    fn unmount_extension_assets(&mut self, ext_key: &str, async_textmate: bool) {
         let Some(removed) = self.extensions.hot_reload.unmount(ext_key) else {
             return;
         };
@@ -448,7 +445,11 @@ impl WorkbenchApp {
             self.icon_theme_dark = rscode_theme::VsCodeIconTheme::builtin_for_appearance(true);
             self.icon_theme_light = rscode_theme::VsCodeIconTheme::builtin_for_appearance(false);
         }
-        self.rehighlight_open_buffers_with_textmate();
+        if async_textmate {
+            self.schedule_open_buffers_textmate_rehighlight();
+        } else {
+            self.rehighlight_open_buffers_with_textmate();
+        }
     }
 
     fn sync_installed_records(&mut self, records: Vec<PreloadedRecord>) {
@@ -461,13 +462,13 @@ impl WorkbenchApp {
             .filter(|k| !live_keys.contains(k))
             .collect();
         for key in stale {
-            self.unmount_extension_assets(&key);
+            self.unmount_extension_assets(&key, true);
         }
         let mut next = Vec::with_capacity(records.len());
         for rec in records {
             let key = rec.pkg.id.dir_key();
             if rec.disabled {
-                self.unmount_extension_assets(&key);
+                self.unmount_extension_assets(&key, true);
                 next.push(ExtensionRecord::from_pkg(rec.pkg, true, None));
             } else {
                 if self.extensions.hot_reload.get_mounted(&key).is_none()
@@ -728,6 +729,7 @@ impl WorkbenchApp {
         }
         let changed = res.delta.changed;
         if changed {
+            self.finish_editor_edit(buf_id, &res.delta);
             self.focus_editor_pending = true;
         }
         changed
@@ -766,6 +768,7 @@ impl WorkbenchApp {
         }
         let changed = res.delta.changed;
         if changed {
+            self.finish_editor_edit(buf_id, &res.delta);
             self.focus_editor_pending = true;
         }
         changed
@@ -814,6 +817,22 @@ impl WorkbenchApp {
         self.extensions.focus_search_pending = true;
         self.terminal_focused = false;
         self.refresh_installed_extensions();
+    }
+}
+
+fn comment_prefix_for_language(lang: rscode_syntax::LanguageId) -> &'static str {
+    match lang {
+        rscode_syntax::LanguageId::Python
+        | rscode_syntax::LanguageId::Toml
+        | rscode_syntax::LanguageId::Bash => "# ",
+        rscode_syntax::LanguageId::Css => "/* ",
+        rscode_syntax::LanguageId::Html | rscode_syntax::LanguageId::Markdown => "<!-- ",
+        rscode_syntax::LanguageId::PlainText => "",
+        rscode_syntax::LanguageId::Rust
+        | rscode_syntax::LanguageId::TypeScript
+        | rscode_syntax::LanguageId::Tsx
+        | rscode_syntax::LanguageId::JavaScript
+        | rscode_syntax::LanguageId::Json => "// ",
     }
 }
 

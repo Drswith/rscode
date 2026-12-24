@@ -555,6 +555,26 @@ fn m7_offline_vsix_hot_reload_theme_svg_syntect_lang_config_and_snippets() {
         entry.buffer.rope().slice(sel.start()..sel.end()).to_string()
     };
     assert_eq!(selected_placeholder, "User", "primary selection must land on `${{1:User}}`");
+    // Verify snippet expansion ran the shared post-edit pipeline (dirty tab + async SyntaxWorker update).
+    assert!(
+        harness
+            .app
+            .editor_groups
+            .active_group()
+            .and_then(|g| g.active_tab_ref())
+            .is_some_and(|t| t.is_dirty),
+        "snippet expansion via Tab must mark active tab dirty"
+    );
+    let snippet_buf_ver = harness
+        .app
+        .active_buffer_entry()
+        .expect("active buffer")
+        .buffer
+        .version();
+    pump_until(&mut harness, Duration::from_secs(3), |app| {
+        app.active_buffer_entry()
+            .is_some_and(|e| e.syntax.version >= snippet_buf_ver)
+    });
 
     // 6. Auto-closing pair wraps non-empty selection instead of clobbering it,
     //    and multi-char close (`/>`) steps left by `close.chars().count()`.
