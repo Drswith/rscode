@@ -243,6 +243,8 @@ impl PtyHandle {
 
         // SAFETY: `master` and `slave` are valid stack out-pointers; `ws` is initialized; name
         // and termios pointers may be null per POSIX/BSD `openpty`.
+        // macOS/BSD declare `winp` as `*mut winsize` while Linux glibc declares `*const winsize`.
+        #[allow(clippy::unnecessary_mut_passed)]
         let rc = unsafe {
             libc::openpty(
                 &mut master,

@@ -279,6 +279,9 @@ impl PtyHandle {
         let reader_thread = thread::Builder::new()
             .name(format!("rscode-conpty-{}", pi.dwProcessId))
             .spawn(move || {
+                // Force Rust 2021 closure capture of the `SendHandle` wrappers rather than their raw `.0` pointers.
+                let out_handle = out_handle;
+                let proc_handle = proc_handle;
                 let mut buf = [0u8; READ_CHUNK_SIZE];
                 loop {
                     let mut read_bytes: u32 = 0;
