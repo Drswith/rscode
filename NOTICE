@@ -69,3 +69,11 @@ Third-Party Attributions & Clean-Room Reference Baselines
    - `trash` (https://github.com/Byron/trash-rs) — MIT License.
    - `regex` (https://github.com/rust-lang/regex) — MIT OR Apache-2.0 License.
    - `anyhow` (https://github.com/dtolnay/anyhow) — MIT OR Apache-2.0 License.
+
+8. Milestone M3 Terminal PTY/VT & Global Search Dependencies (Permissive)
+   - `vte` (https://github.com/alacritty/vte) — Apache-2.0 OR MIT License.
+   - `unicode-width` (https://github.com/unicode-rs/unicode-width) — MIT OR Apache-2.0 License.
+   - `libc` (https://github.com/rust-lang/libc) — MIT OR Apache-2.0 License.
+   - `windows-sys` (https://github.com/microsoft/windows-rs) — MIT OR Apache-2.0 License.
+   - `memchr` (https://github.com/BurntSushi/memchr) — Unlicense OR MIT License.
+   - `globset` (https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) — Unlicense OR MIT License.

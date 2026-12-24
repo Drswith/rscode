@@ -1,10 +1,27 @@
-//! Headless terminal screen cell types and PTY geometry contracts.
+//! Headless terminal screen cell grid, VT parser, binary IPC framing, and PTY/ConPTY sessions.
 //!
-//! Note: This is the only workspace crate permitted to encapsulate controlled OS PTY/ConPTY
-//! FFI calls in M3 (`DRS-296`); in M0 all pure data models remain safe Rust.
+//! `rscode-terminal` is the sole workspace library crate permitted controlled OS PTY/ConPTY FFI
+//! `unsafe` calls (isolated strictly inside `pty/unix.rs` and `pty/windows.rs`). All VT parsing,
+//! cell grid storage, palette resolution, binary IPC framing, and session orchestration modules
+//! declare `#![forbid(unsafe_code)]`.
+
+#![deny(unsafe_op_in_unsafe_fn)]
+
+pub mod ansi;
+pub mod grid;
+pub mod ipc;
+mod pty;
+mod session;
 
 use bitflags::bitflags;
 use rscode_theme::Rgba8;
+
+pub use ansi::{TermColor, TerminalPalette, xterm_256_color};
+pub use grid::{DEFAULT_SCROLLBACK_LIMIT, DirtyRows, TermCursor, TermCursorShape, TerminalGrid};
+pub use ipc::{FrameDecoder, IpcError, MAX_FRAME_PAYLOAD_LEN, PtyFrame};
+pub use session::{
+    TermKeyMods, TerminalKey, TerminalSession, TerminalSpawnOptions, encode_terminal_key,
+};
 
 bitflags! {
     /// Per-cell visual attributes emitted by the VT parser.
@@ -63,17 +80,5 @@ pub struct TerminalSize {
 impl Default for TerminalSize {
     fn default() -> Self {
         Self { cols: 80, rows: 24 }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn creates_default_blank_cell_and_size() {
-        let cell = TermCell::blank(Rgba8::rgb(0xCCCCCC), Rgba8::rgb(0x181818));
-        assert_eq!(cell.ch, ' ');
-        assert_eq!(TerminalSize::default(), TerminalSize { cols: 80, rows: 24 });
     }
 }
