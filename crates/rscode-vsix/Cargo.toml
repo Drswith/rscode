@@ -1,0 +1,23 @@
+[package]
+name = "rscode-vsix"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Headless zero-JS declarative .vsix unpacker, Open VSX client, language config, and snippet loader for rscode."
+
+[dependencies]
+rscode-theme.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+rscode-syntax.workspace = true
+
+[lints]
+workspace = true

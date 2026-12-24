@@ -81,3 +81,10 @@ Third-Party Attributions & Clean-Room Reference Baselines
 9. Milestone M6 Cross-Platform Packaging & Checksum Dependencies (Permissive)
    - `sha2` (https://github.com/RustCrypto/hashes) — MIT OR Apache-2.0 License.
    - `embed-resource` (https://github.com/nabijaczleweli/rust-embed-resource, Windows build-dependency only) — MIT License.
+
+10. Milestone M7 Declarative `.vsix` & Pure-Rust TextMate Dependencies (Permissive)
+   - `zip` (https://github.com/zip-rs/zip2, `deflate-flate2` pure-Rust backend) — MIT License.
+   - `flate2` (https://github.com/rust-lang/flate2) — MIT OR Apache-2.0 License.
+   - `syntect` (https://github.com/trishume/syntect, `default-fancy` pure-Rust feature; zero C Oniguruma) — MIT License.
+   - `fancy-regex` (https://github.com/fancy-regex/fancy-regex) — MIT License.
+   - `plist` (https://github.com/ebarnard/rust-plist) — MIT License.
