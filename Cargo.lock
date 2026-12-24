@@ -2473,6 +2473,7 @@ dependencies = [
  "rscode-syntax",
  "rscode-terminal",
  "rscode-theme",
+ "rscode-vsix",
  "rscode-workspace",
  "serde",
  "serde_json",

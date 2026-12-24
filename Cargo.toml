@@ -34,6 +34,7 @@ cpui-test = "=0.4.3"
 rscode-core = { version = "0.1.0", path = "crates/rscode-core" }
 rscode-syntax = { version = "0.1.0", path = "crates/rscode-syntax" }
 rscode-theme = { version = "0.1.0", path = "crates/rscode-theme" }
+rscode-vsix = { version = "0.1.0", path = "crates/rscode-vsix" }
 rscode-workspace = { version = "0.1.0", path = "crates/rscode-workspace" }
 rscode-terminal = { version = "0.1.0", path = "crates/rscode-terminal" }
 rscode-lsp = { version = "0.1.0", path = "crates/rscode-lsp" }

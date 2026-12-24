@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
+use cpui::{CursorIcon, Place, Style, Ui};
 use rscode_workspace::CommandId;
+
+use crate::{to_cpui_color, transparent};
 
 /// Active Quick Input mode selected by shortcut or typed prefix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +23,8 @@ pub enum QuickInputMode {
     WorkspaceSymbols,
     /// Workspace Task Picker (`workbench.action.tasks.runTask`, V1.3 M6).
     TaskPicker,
+    /// Offline `.vsix` file path prompt (`workbench.extensions.action.installVSIX`, V1.4 M7).
+    InstallVsixPath,
     /// Color Theme live-preview picker (`Cmd/Ctrl+K Cmd/Ctrl+T`).
     ThemePicker,
 }
@@ -51,6 +56,8 @@ pub enum QuickInputAction {
     },
     /// Commit the chosen theme ID and persist `settings.json`.
     SelectTheme(String),
+    /// Install an offline `.vsix` package from the given local path.
+    InstallVsix(PathBuf),
 }
 
 /// One rendered row in the floating Quick Input dropdown.
@@ -79,7 +86,10 @@ pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
             _ => {}
         }
     }
-    if current == QuickInputMode::ThemePicker || current == QuickInputMode::TaskPicker {
+    if current == QuickInputMode::ThemePicker
+        || current == QuickInputMode::TaskPicker
+        || current == QuickInputMode::InstallVsixPath
+    {
         current
     } else {
         QuickInputMode::Files
@@ -246,6 +256,24 @@ impl crate::WorkbenchApp {
             QuickInputMode::WorkspaceSymbols | QuickInputMode::TaskPicker => {
                 self.m6_quick_input_items(self.quick_input_mode, needle)
             }
+            QuickInputMode::InstallVsixPath => {
+                let path = self.quick_input_query.trim();
+                if path.is_empty() {
+                    vec![QuickInputItem {
+                        label: "Enter path to a local .vsix package...".to_owned(),
+                        detail: "Extensions: Install from VSIX (zero JS, pure declarative)".to_owned(),
+                        hint: "Enter".to_owned(),
+                        action: QuickInputAction::InstallVsix(PathBuf::new()),
+                    }]
+                } else {
+                    vec![QuickInputItem {
+                        label: format!("Install from VSIX: {path}"),
+                        detail: "Unpack declaratively & hot-reload without restarting".to_owned(),
+                        hint: "Enter".to_owned(),
+                        action: QuickInputAction::InstallVsix(PathBuf::from(path)),
+                    }]
+                }
+            }
             QuickInputMode::ThemePicker => self
                 .theme_registry
                 .all()
@@ -271,6 +299,149 @@ impl crate::WorkbenchApp {
                     }
                 })
                 .collect(),
+        }
+    }
+
+    pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
+        if !self.quick_input_open {
+            return;
+        }
+        let bg = to_cpui_color(self.colors.quick_input_bg);
+        let fg = to_cpui_color(self.colors.quick_input_fg);
+        let muted = to_cpui_color(self.colors.tab_inactive_fg);
+        let border = to_cpui_color(self.colors.side_bar_border);
+        let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
+        let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
+        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+
+        let (win_w, _) = ui.window_size();
+        let modal_w = 600.0_f32.min((win_w - 40.0).max(320.0));
+        let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
+
+        let items = self.quick_input_items();
+        if self.quick_input_selected >= items.len() {
+            self.quick_input_selected = 0;
+        }
+
+        let placeholder = match self.quick_input_mode {
+            QuickInputMode::Files => "Search files by name (type > commands, @ symbols, : line)",
+            QuickInputMode::Commands => "Type a command...",
+            QuickInputMode::Symbols => "Search symbols in active file...",
+            QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
+            QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
+            QuickInputMode::TaskPicker => "Select a workspace task to run...",
+            QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
+            QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
+        };
+
+        let mut clicked_action: Option<QuickInputAction> = None;
+        let mut ws_symbol_query: Option<String> = None;
+
+        let list_h = (items.len() as f32 * 28.0).clamp(28.0, 280.0);
+        let modal_h = list_h + 56.0;
+        ui.overlay(Place::At(modal_x, 36.0))
+            .size(modal_w, modal_h)
+            .bg(bg)
+            .border(1, border)
+            .rounded(6)
+            .shadow_lg()
+            .p(8)
+            .gap(6)
+            .children(|ui| {
+                self.poll_quick_input_keys(ui);
+                if !self.quick_input_open {
+                    return;
+                }
+                let input_resp = ui
+                    .text_input(&mut self.quick_input_query)
+                    .placeholder(placeholder)
+                    .w_fill()
+                    .autofocus()
+                    .response();
+                if input_resp.changed() {
+                    let next_mode =
+                        mode_for_query(self.quick_input_mode, &self.quick_input_query);
+                    self.quick_input_mode = next_mode;
+                    self.quick_input_selected = 0;
+                    if next_mode == QuickInputMode::WorkspaceSymbols {
+                        ws_symbol_query =
+                            Some(strip_mode_prefix(&self.quick_input_query).to_owned());
+                    }
+                }
+
+                ui.scroll()
+                    .w_fill()
+                    .h(list_h)
+                    .overflow_hidden()
+                    .children(|ui| {
+                        ui.column().w_fill().gap(2).children(|ui| {
+                            for (idx, item) in items.iter().enumerate() {
+                                let is_selected = idx == self.quick_input_selected;
+                                let row_fg = if is_selected { focus_fg } else { fg };
+                                let row_muted = if is_selected { focus_fg } else { muted };
+                                let (_, resp) = ui.key(idx, |ui| {
+                                    ui.container(
+                                        Style::row()
+                                            .w_fill()
+                                            .h(26)
+                                            .px(8)
+                                            .gap(12)
+                                            .rounded(4)
+                                            .items_center()
+                                            .justify_between()
+                                            .overflow_hidden()
+                                            .bg(if is_selected {
+                                                focus_bg
+                                            } else {
+                                                transparent()
+                                            }),
+                                    )
+                                    .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
+                                    .children_with_response(|ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .w_fill()
+                                                .gap(8)
+                                                .items_center()
+                                                .overflow_hidden(),
+                                        )
+                                        .children(|ui| {
+                                            ui.text(&item.label)
+                                                .text_sm()
+                                                .truncate()
+                                                .text_color(row_fg);
+                                            if !item.detail.is_empty() {
+                                                ui.text(&item.detail)
+                                                    .text_size(11)
+                                                    .truncate()
+                                                    .w_fill()
+                                                    .text_color(row_muted);
+                                            }
+                                        });
+                                        if !item.hint.is_empty() {
+                                            ui.text(&item.hint)
+                                                .text_size(11)
+                                                .truncate()
+                                                .text_color(row_muted);
+                                        }
+                                    })
+                                });
+                                if resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if resp.clicked() {
+                                    clicked_action = Some(item.action.clone());
+                                }
+                            }
+                        });
+                    });
+            });
+
+        if let Some(q) = ws_symbol_query {
+            self.request_workspace_symbols_live(&q);
+        }
+        if let Some(action) = clicked_action {
+            self.apply_quick_input_action(action);
         }
     }
 }

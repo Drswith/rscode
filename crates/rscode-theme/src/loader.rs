@@ -556,6 +556,21 @@ impl ThemeRegistry {
         loaded
     }
 
+    /// Inserts or replaces `theme` in the registry by its `id`.
+    pub fn register(&mut self, theme: ThemePackage) {
+        if let Some(existing) = self.themes.iter_mut().find(|t| t.id == theme.id) {
+            *existing = theme;
+        } else {
+            self.themes.push(theme);
+        }
+    }
+
+    /// Removes the theme matching `id` from the registry, returning it if present.
+    pub fn remove(&mut self, id: &str) -> Option<ThemePackage> {
+        let pos = self.themes.iter().position(|t| t.id == id)?;
+        Some(self.themes.remove(pos))
+    }
+
     /// Looks up a registered theme by its identifier.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&ThemePackage> {

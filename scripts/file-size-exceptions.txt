@@ -6,4 +6,4 @@ crates/rscode-lsp/src/supervisor.rs 1327
 crates/rscode-terminal/src/grid.rs 2017
 crates/rscode-workbench/src/diff_editor.rs 1224
 crates/rscode-workbench/src/editor_canvas.rs 1269
-crates/rscode-workbench/src/lib.rs 7802
+crates/rscode-workbench/src/lib.rs 7759
