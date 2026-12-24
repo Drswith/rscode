@@ -182,36 +182,47 @@ pub fn visual_cell_col_of_char(buf: &TextBuffer, char_idx: usize, tab_width: u32
     (pt.line, col)
 }
 
+/// Builds sorted, merged hidden 0-based line ranges into `out` without reallocating.
+pub fn hidden_ranges_into(
+    folds: &[FoldRange],
+    folded_starts: &BTreeSet<u32>,
+    out: &mut Vec<(u32, u32)>,
+) {
+    out.clear();
+    if folded_starts.is_empty() || folds.is_empty() {
+        return;
+    }
+    for fold in folds {
+        if folded_starts.contains(&fold.start_line) && fold.end_line > fold.start_line {
+            out.push((fold.start_line + 1, fold.end_line));
+        }
+    }
+    if out.len() <= 1 {
+        return;
+    }
+    out.sort_unstable();
+    let mut write_idx = 0_usize;
+    for read_idx in 1..out.len() {
+        let (s, e) = out[read_idx];
+        if s <= out[write_idx].1.saturating_add(1) {
+            out[write_idx].1 = out[write_idx].1.max(e);
+        } else {
+            write_idx += 1;
+            out[write_idx] = (s, e);
+        }
+    }
+    out.truncate(write_idx + 1);
+}
+
 /// Builds sorted, merged hidden 0-based line ranges `(first_hidden, last_hidden)` from collapsed folds.
 #[must_use]
 pub fn hidden_ranges_from_folds(
     folds: &[FoldRange],
     folded_starts: &BTreeSet<u32>,
 ) -> Vec<(u32, u32)> {
-    if folded_starts.is_empty() || folds.is_empty() {
-        return Vec::new();
-    }
-    let mut ranges: Vec<(u32, u32)> = Vec::new();
-    for fold in folds {
-        if folded_starts.contains(&fold.start_line) && fold.end_line > fold.start_line {
-            ranges.push((fold.start_line + 1, fold.end_line));
-        }
-    }
-    if ranges.is_empty() {
-        return ranges;
-    }
-    ranges.sort_unstable();
-    let mut merged: Vec<(u32, u32)> = Vec::with_capacity(ranges.len());
-    for (s, e) in ranges {
-        if let Some(last) = merged.last_mut()
-            && s <= last.1.saturating_add(1)
-        {
-            last.1 = last.1.max(e);
-            continue;
-        }
-        merged.push((s, e));
-    }
-    merged
+    let mut out = Vec::new();
+    hidden_ranges_into(folds, folded_starts, &mut out);
+    out
 }
 
 /// Maps a 0-based visual display row (after collapsing folds) to a 0-based buffer line.
@@ -277,18 +288,18 @@ pub fn total_display_rows(line_count: u32, hidden_ranges: &[(u32, u32)]) -> u32 
     line_count.saturating_sub(hidden).max(1)
 }
 
-/// Collects up to `max_rows` visible 0-based buffer lines starting at `first_display_row`.
-#[must_use]
-pub fn collect_visible_lines(
+/// Collects up to `max_rows` visible 0-based buffer lines into `out` without reallocating.
+pub fn collect_visible_lines_into(
     first_display_row: u32,
     max_rows: usize,
     line_count: u32,
     hidden_ranges: &[(u32, u32)],
-) -> Vec<(u32, u32)> {
-    let mut out = Vec::with_capacity(max_rows);
+    out: &mut Vec<(u32, u32)>,
+) {
+    out.clear();
     let Some(mut line) = display_row_to_buffer_line(first_display_row, line_count, hidden_ranges)
     else {
-        return out;
+        return;
     };
     let mut range_idx = hidden_ranges.partition_point(|&(_, e)| e < line);
     for row_offset in 0..max_rows {
@@ -304,6 +315,18 @@ pub fn collect_visible_lines(
         out.push((first_display_row + row_offset as u32, line));
         line = line.saturating_add(1);
     }
+}
+
+/// Collects up to `max_rows` visible 0-based buffer lines starting at `first_display_row`.
+#[must_use]
+pub fn collect_visible_lines(
+    first_display_row: u32,
+    max_rows: usize,
+    line_count: u32,
+    hidden_ranges: &[(u32, u32)],
+) -> Vec<(u32, u32)> {
+    let mut out = Vec::with_capacity(max_rows);
+    collect_visible_lines_into(first_display_row, max_rows, line_count, hidden_ranges, &mut out);
     out
 }
 
@@ -698,6 +721,36 @@ pub fn paint_editor_viewport(
     theme: &ThemePackage,
     snap: &EditorPaintSnapshot,
 ) -> f32 {
+    let mut visible_lines_buf = Vec::new();
+    let mut hidden_ranges_buf = Vec::new();
+    paint_editor_viewport_with_buf(
+        frame,
+        rect,
+        buf,
+        syntax,
+        gutter_diff,
+        folded_starts,
+        theme,
+        snap,
+        &mut visible_lines_buf,
+        &mut hidden_ranges_buf,
+    )
+}
+
+/// Zero-allocation variant of [`paint_editor_viewport`] reusing caller-owned scratch buffers.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_editor_viewport_with_buf(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    buf: &TextBuffer,
+    syntax: &SyntaxSnapshot,
+    gutter_diff: &[(u32, LineDiffMark)],
+    folded_starts: &BTreeSet<u32>,
+    theme: &ThemePackage,
+    snap: &EditorPaintSnapshot,
+    visible_lines: &mut Vec<(u32, u32)>,
+    hidden_ranges: &mut Vec<(u32, u32)>,
+) -> f32 {
     let colors = &theme.colors;
     let editor_bg = to_cpui_color(colors.editor_bg);
     let editor_fg = to_cpui_color(colors.editor_fg);
@@ -741,11 +794,16 @@ pub fn paint_editor_viewport(
     let layout = EditorLayout::compute(line_count, cell_w);
     let baseline_offset = ((layout.line_h + metrics.ascent - metrics.descent) * 0.5).round();
 
-    let hidden_ranges = hidden_ranges_from_folds(&syntax.folds, folded_starts);
+    hidden_ranges_into(&syntax.folds, folded_starts, hidden_ranges);
     let first_display_row = ((snap.scroll_y - layout.pad_top).max(0.0) / layout.line_h).floor() as u32;
     let visible_row_cap = ((rect.h / layout.line_h).ceil() as usize).saturating_add(2);
-    let visible_lines =
-        collect_visible_lines(first_display_row, visible_row_cap, line_count, &hidden_ranges);
+    collect_visible_lines_into(
+        first_display_row,
+        visible_row_cap,
+        line_count,
+        hidden_ranges,
+        visible_lines,
+    );
 
     let gutter_clip = Rect::new(rect.x, rect.y, layout.gutter_w.min(rect.w), rect.h);
     let code_x = rect.x + layout.gutter_w;
@@ -795,7 +853,7 @@ pub fn paint_editor_viewport(
         );
 
         let mut num_buf = [0_u8; 16];
-        for &(display_row, line) in &visible_lines {
+        for &(display_row, line) in visible_lines.iter() {
             let row_y = rect.y + layout.pad_top + display_row as f32 * layout.line_h - snap.scroll_y;
             if row_y + layout.line_h < rect.y || row_y > rect.y + rect.h {
                 continue;
@@ -1020,7 +1078,7 @@ pub fn paint_editor_viewport(
         if snap.is_group_active {
             for sel in selections {
                 let (c_line, c_col) = visual_cell_col_of_char(buf, sel.head, EDITOR_TAB_WIDTH);
-                let Some(display_row) = buffer_line_to_display_row(c_line, &hidden_ranges) else {
+                let Some(display_row) = buffer_line_to_display_row(c_line, hidden_ranges) else {
                     continue;
                 };
                 let cy = rect.y + layout.pad_top + display_row as f32 * layout.line_h - snap.scroll_y;

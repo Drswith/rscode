@@ -1,11 +1,12 @@
-//! Unix PTY backend built directly on POSIX `libc::openpty`, `fork`, `execvp`, and `ioctl`.
+//! Unix PTY backend built directly on POSIX `libc::openpty`, `fork`, `execve`, and `ioctl`.
 //!
 //! Every `unsafe` block carries an explicit `// SAFETY:` justification. Between `fork()` and
-//! `execvp()`/`_exit(127)`, the child executes **only** async-signal-safe syscalls with zero heap
-//! allocations so spawning is safe inside multi-threaded processes and test runners.
+//! `execve()`/`_exit(127)`, the child executes **only** async-signal-safe syscalls with zero heap
+//! allocations and zero `environ` mutation so spawning is safe inside multi-threaded processes.
 
 use std::ffi::{CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -24,24 +25,24 @@ const SHUTDOWN_GRACE: Duration = Duration::from_millis(150);
 const REAP_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const EXIT_SENTINEL: u32 = u32::MAX;
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-unsafe fn environ_ptr() -> *mut *mut *mut libc::c_char {
-    // SAFETY: `_NSGetEnviron` is provided by Darwin libSystem and always returns a valid
-    // non-null pointer to the process's `environ` global.
-    unsafe extern "C" {
-        fn _NSGetEnviron() -> *mut *mut *mut libc::c_char;
+/// Resolves a bare executable name against `PATH` in the parent process before `fork()`,
+/// so the child can invoke strictly async-signal-safe `libc::execve`.
+fn resolve_program_for_execve(program: &str) -> Result<CString> {
+    if program.contains('/') {
+        return CString::new(program).context("shell program contains interior NUL byte");
     }
-    // SAFETY: Calling `_NSGetEnviron()` has no preconditions.
-    unsafe { _NSGetEnviron() }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
-unsafe fn environ_ptr() -> *mut *mut *mut libc::c_char {
-    unsafe extern "C" {
-        static mut environ: *mut *mut libc::c_char;
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(program);
+            if let Ok(meta) = std::fs::metadata(&candidate)
+                && meta.is_file()
+                && (meta.permissions().mode() & 0o111) != 0
+            {
+                return cstring_from_os_str(candidate.as_os_str());
+            }
+        }
     }
-    // SAFETY: Taking the address of the POSIX `environ` global yields a valid mutable pointer.
-    unsafe { ptr::addr_of_mut!(environ) }
+    CString::new(program).context("shell program contains interior NUL byte")
 }
 
 pub(crate) struct PtyHandle {
@@ -75,11 +76,11 @@ fn decode_wait_status(status: libc::c_int) -> i32 {
     }
 }
 
-fn create_wakeup_pipe() -> (i32, i32) {
+fn create_wakeup_pipe() -> Result<(i32, i32)> {
     let mut fds = [-1i32; 2];
     // SAFETY: `fds` is a valid 2-element array for `pipe(2)`.
     if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-        return (-1, -1);
+        bail!("pipe failed: {}", std::io::Error::last_os_error());
     }
     // SAFETY: Both pipe fds were just returned by `pipe(2)` and are valid open fds.
     unsafe {
@@ -94,7 +95,7 @@ fn create_wakeup_pipe() -> (i32, i32) {
             }
         }
     }
-    (fds[0], fds[1])
+    Ok((fds[0], fds[1]))
 }
 
 fn last_errno() -> i32 {
@@ -256,17 +257,33 @@ impl PtyHandle {
             bail!("openpty failed: {err}");
         }
 
-        // Prevent the master fd from leaking into child processes.
-        // SAFETY: `master` is a valid open file descriptor returned by `openpty`.
+        // Prevent master and slave fds from leaking into concurrent fork()/execve() children.
+        // (`dup2` to 0/1/2 in our forked child clears FD_CLOEXEC on those standard descriptors.)
+        // SAFETY: `master` and `slave` are valid open file descriptors returned by `openpty`.
         unsafe {
-            let flags = libc::fcntl(master, libc::F_GETFD);
-            if flags >= 0 {
-                libc::fcntl(master, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            for fd in [master, slave] {
+                let flags = libc::fcntl(fd, libc::F_GETFD);
+                if flags >= 0 {
+                    libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+                }
             }
         }
 
-        // Pre-allocate ALL CStrings and argv/envp pointer arrays BEFORE `fork()` so the child
-        // performs zero heap allocations between `fork()` and `execvp()`/`_exit(127)`.
+        // Pre-allocate ALL CStrings, resolved executable path, and argv/envp pointer arrays
+        // BEFORE `fork()` so the child performs zero heap allocations between `fork()` and
+        // `execve()`/`_exit(127)`.
+        let resolved_prog_c = match resolve_program_for_execve(program) {
+            Ok(c) => c,
+            Err(e) => {
+                // SAFETY: `master` and `slave` are valid open fds owned exclusively by this fn.
+                unsafe {
+                    libc::close(master);
+                    libc::close(slave);
+                }
+                return Err(e);
+            }
+        };
+
         let prog_c = match CString::new(program) {
             Ok(c) => c,
             Err(e) => {
@@ -338,22 +355,37 @@ impl PtyHandle {
         }
         envp_ptrs.push(ptr::null());
 
+        // Create wakeup self-pipe before `fork()` so pipe failure never leaves an orphan child.
+        let (shutdown_read_fd, shutdown_write_fd) = match create_wakeup_pipe() {
+            Ok(pair) => pair,
+            Err(err) => {
+                // SAFETY: `master` and `slave` are valid open fds owned exclusively by this fn.
+                unsafe {
+                    libc::close(master);
+                    libc::close(slave);
+                }
+                return Err(err);
+            }
+        };
+
         // SAFETY: All CStrings and pointer arrays are initialized above. The child branch calls
         // only async-signal-safe POSIX functions and never allocates or touches Rust locks.
         let pid = unsafe { libc::fork() };
         if pid < 0 {
             let err = std::io::Error::last_os_error();
-            // SAFETY: `master` and `slave` are valid open fds owned exclusively by this fn.
+            // SAFETY: All four fds are valid open fds owned exclusively by this fn.
             unsafe {
                 libc::close(master);
                 libc::close(slave);
+                libc::close(shutdown_read_fd);
+                libc::close(shutdown_write_fd);
             }
             bail!("fork failed: {err}");
         }
 
         if pid == 0 {
             // Child process — async-signal-safe syscalls ONLY.
-            // SAFETY: Freshly forked child; pre-allocated buffers remain valid until `execvp`
+            // SAFETY: Freshly forked child; pre-allocated buffers remain valid until `execve`
             // replaces the address space or `_exit(127)` terminates the process.
             unsafe {
                 for sig in [
@@ -367,6 +399,8 @@ impl PtyHandle {
                 }
 
                 libc::close(master);
+                libc::close(shutdown_read_fd);
+                libc::close(shutdown_write_fd);
 
                 if libc::setsid() < 0 {
                     libc::_exit(127);
@@ -392,9 +426,11 @@ impl PtyHandle {
                     libc::_exit(127);
                 }
 
-                *environ_ptr() = envp_ptrs.as_ptr().cast::<*mut libc::c_char>().cast_mut();
-
-                libc::execvp(prog_c.as_ptr(), argv_ptrs.as_ptr());
+                libc::execve(
+                    resolved_prog_c.as_ptr(),
+                    argv_ptrs.as_ptr(),
+                    envp_ptrs.as_ptr(),
+                );
                 libc::_exit(127);
             }
         }
@@ -411,6 +447,7 @@ impl PtyHandle {
         drop(arg_cstrings);
         drop(cwd_c);
         drop(prog_c);
+        drop(resolved_prog_c);
 
         // Set master non-blocking for coalesced reads in the reader thread while writes loop on
         // EAGAIN/EINTR as needed.
@@ -428,9 +465,8 @@ impl PtyHandle {
         let exit_code_reader = Arc::clone(&exit_code);
         let reaped_reader = Arc::clone(&reaped);
         let wake = Arc::new(wake);
-        let (shutdown_read_fd, shutdown_write_fd) = create_wakeup_pipe();
 
-        let reader_thread = thread::Builder::new()
+        let reader_thread = match thread::Builder::new()
             .name(format!("rscode-pty-{pid}"))
             .spawn(move || {
                 reader_loop(
@@ -442,14 +478,26 @@ impl PtyHandle {
                     reaped_reader,
                     wake,
                 );
-                if shutdown_read_fd >= 0 {
-                    // SAFETY: `shutdown_read_fd` is owned exclusively by this reader thread.
-                    unsafe {
-                        libc::close(shutdown_read_fd);
-                    }
+                // SAFETY: `shutdown_read_fd` is owned exclusively by this reader thread.
+                unsafe {
+                    libc::close(shutdown_read_fd);
                 }
-            })
-            .ok();
+            }) {
+            Ok(handle) => Some(handle),
+            Err(err) => {
+                // SAFETY: Thread spawn failed; close all owned fds and terminate/reap the child.
+                unsafe {
+                    libc::close(master);
+                    libc::close(shutdown_read_fd);
+                    libc::close(shutdown_write_fd);
+                    libc::kill(-pid, libc::SIGHUP);
+                    libc::kill(-pid, libc::SIGKILL);
+                    let mut status: libc::c_int = 0;
+                    libc::waitpid(pid, &mut status, 0);
+                }
+                return Err(err).context("failed to spawn PTY reader thread");
+            }
+        };
 
         Ok(Self {
             master_fd: Mutex::new(master),

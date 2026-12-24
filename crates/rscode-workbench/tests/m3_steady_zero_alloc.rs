@@ -1,0 +1,116 @@
+//! M3-AC4: A settled workbench frame (Side Bar + Split Editor + Bottom Terminal + Status Bar)
+//! must request zero continuous repaints and perform ZERO heap allocations.
+
+#![allow(unsafe_code)] // The counting global allocator.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+use cpui::{Context, Offscreen, Theme};
+use rscode_workbench::WorkbenchApp;
+use rscode_workspace::CommandId;
+
+thread_local! {
+    static COUNTING: Cell<bool> = const { Cell::new(false) };
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+struct Counting;
+
+// SAFETY: forwards to the system allocator, only counting on this thread.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count();
+        // SAFETY: caller upholds `GlobalAlloc::alloc` contract.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` came from `System` with `layout`.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        count();
+        // SAFETY: caller upholds `GlobalAlloc::realloc` contract.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+fn count() {
+    let _ = COUNTING.try_with(|on| {
+        if on.get() {
+            ALLOCATIONS.with(|n| n.set(n.get() + 1));
+            on.set(false);
+            if std::env::var_os("CPUI_ALLOC_TRACE").is_some() {
+                let bt = std::backtrace::Backtrace::force_capture().to_string();
+                let ours: Vec<&str> = bt
+                    .lines()
+                    .filter(|l| {
+                        l.contains("rscode") || l.contains("cpui") || l.contains("zero_alloc")
+                    })
+                    .take(10)
+                    .collect();
+                eprintln!("ALLOC\n{}\n---", ours.join("\n"));
+            }
+            on.set(true);
+        }
+    });
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+#[test]
+fn settled_full_workbench_steady_frames_allocate_zero() {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
+
+    let mut ctx = Context::new(Theme::dark());
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    // Show ALL major zones simultaneously: Side Bar + Split Frame::cell_* Editor +
+    // Bottom Frame::cell_* Terminal Panel + Status Bar.
+    app.side_bar_visible = true;
+    app.panel_visible = true;
+    app.execute_command(CommandId::SPLIT_EDITOR);
+
+    // Warm up caches and settle layout/fonts/syntax worker.
+    let mut last_out = ctx.frame(&mut renderer, &mut app);
+    for _ in 0..5 {
+        last_out = ctx.frame(&mut renderer, &mut app);
+    }
+    // Give background syntax worker a tiny window to settle initial ParseFull, then render twice.
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    for _ in 0..3 {
+        last_out = ctx.frame(&mut renderer, &mut app);
+    }
+    assert!(
+        !last_out.repaint,
+        "settled workbench must request zero continuous repaints (0% idle CPU)"
+    );
+
+    // Verify allocator hook is active.
+    COUNTING.with(|on| on.set(true));
+    std::hint::black_box(Box::new(42_u64));
+    COUNTING.with(|on| on.set(false));
+    assert_eq!(ALLOCATIONS.with(Cell::get), 1);
+    ALLOCATIONS.with(|n| n.set(0));
+
+    // Measure 16 steady frames with Side Bar + Split Editor + Terminal Panel + Status Bar visible.
+    let mut outputs = Vec::with_capacity(16);
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        outputs.push(ctx.frame(&mut renderer, &mut app));
+    }
+    COUNTING.with(|on| on.set(false));
+
+    let allocations = ALLOCATIONS.with(Cell::get);
+    eprintln!("BENCHMARK steady_frames=16 allocations={allocations}");
+    assert!(outputs.iter().all(|o| !o.repaint));
+    assert_eq!(
+        allocations, 0,
+        "expected 0 heap allocations across 16 steady frames, got {allocations}"
+    );
+}

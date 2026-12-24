@@ -44,9 +44,9 @@ unsafe impl Send for SendHandle {}
 
 pub(crate) struct PtyHandle {
     hpc: Mutex<HPCON>,
-    input_write: Mutex<HANDLE>,
-    process: Mutex<HANDLE>,
-    job: Mutex<HANDLE>,
+    input_write: Mutex<SendHandle>,
+    process: Mutex<SendHandle>,
+    job: Mutex<SendHandle>,
     child_pid: u32,
     exit_code: Arc<AtomicU32>,
     rx: Receiver<PtyEvent>,
@@ -321,9 +321,9 @@ impl PtyHandle {
 
         Ok(Self {
             hpc: Mutex::new(hpc),
-            input_write: Mutex::new(pty_in_write),
-            process: Mutex::new(pi.hProcess),
-            job: Mutex::new(job),
+            input_write: Mutex::new(SendHandle(pty_in_write)),
+            process: Mutex::new(SendHandle(pi.hProcess)),
+            job: Mutex::new(SendHandle(job)),
             child_pid: pi.dwProcessId,
             exit_code,
             rx,
@@ -339,7 +339,7 @@ impl PtyHandle {
             .input_write
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let handle = *guard;
+        let handle = guard.0;
         if handle.is_null() || handle == INVALID_HANDLE_VALUE {
             bail!("ConPTY input pipe is closed");
         }
@@ -403,13 +403,13 @@ impl PtyHandle {
 
     pub(crate) fn shutdown(&mut self) {
         if let Ok(mut guard) = self.input_write.lock() {
-            let h = *guard;
+            let h = guard.0;
             if !h.is_null() && h != INVALID_HANDLE_VALUE {
                 // SAFETY: Valid handle owned by this struct.
                 unsafe {
                     CloseHandle(h);
                 }
-                *guard = ptr::null_mut();
+                guard.0 = ptr::null_mut();
             }
         }
 
@@ -426,13 +426,13 @@ impl PtyHandle {
 
         // Closing the job object terminates the entire child process tree.
         if let Ok(mut guard) = self.job.lock() {
-            let job = *guard;
+            let job = guard.0;
             if !job.is_null() && job != INVALID_HANDLE_VALUE {
                 // SAFETY: Valid job handle configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
                 unsafe {
                     CloseHandle(job);
                 }
-                *guard = ptr::null_mut();
+                guard.0 = ptr::null_mut();
             }
         }
 
@@ -441,7 +441,7 @@ impl PtyHandle {
         }
 
         if let Ok(mut guard) = self.process.lock() {
-            let proc_h = *guard;
+            let proc_h = guard.0;
             if !proc_h.is_null() && proc_h != INVALID_HANDLE_VALUE {
                 // SAFETY: Valid process handle; ensure process has exited and close handle.
                 unsafe {
@@ -449,7 +449,7 @@ impl PtyHandle {
                     WaitForSingleObject(proc_h, 250);
                     CloseHandle(proc_h);
                 }
-                *guard = ptr::null_mut();
+                guard.0 = ptr::null_mut();
             }
         }
     }

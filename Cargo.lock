@@ -2197,8 +2197,10 @@ name = "rscode-workbench"
 version = "0.1.0"
 dependencies = [
  "cpui",
+ "cpui-desktop",
  "cpui-render",
  "cpui-test",
+ "regex",
  "ropey",
  "rscode-core",
  "rscode-syntax",

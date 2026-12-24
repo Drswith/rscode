@@ -8,20 +8,26 @@ pub mod editor_groups;
 pub mod explorer;
 pub mod find_widget;
 pub mod quick_input;
+pub mod search_view;
+pub mod session;
 pub mod settings;
+pub mod terminal_panel;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{
     App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Place, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker,
+    KeyCode, Mods, Options, Place, Rect, Shortcut, Sizing, Style, Theme, Ui, Waker, Window,
 };
+use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame};
 pub use editor_canvas::{
     EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout,
@@ -34,6 +40,15 @@ pub use editor_groups::{
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
 pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
+pub use search_view::{SearchViewAction, SearchViewState};
+pub use session::{
+    CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession,
+    default_session_path, load_session, parse_cli_target, save_session,
+};
+pub use terminal_panel::{
+    TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
+    TerminalPanelAction, TerminalSelection,
+};
 use rscode_core::{
     BufferId, CursorMotion, EditCommand, EditDelta, LineDiffMark, LineEnding, Selection,
     SelectionSet, TextBuffer,
@@ -41,7 +56,7 @@ use rscode_core::{
 use rscode_syntax::{
     LanguageId, SyntaxEngine, SyntaxRequest, SyntaxSnapshot, SyntaxWorker, input_edit_from_points,
 };
-use rscode_terminal::TerminalSize;
+use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession, TerminalSize};
 use rscode_theme::{
     CODICON_FONT_FAMILY, CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
     SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, ThemePackage, ThemeRegistry, VsCodeIconTheme,
@@ -49,7 +64,7 @@ use rscode_theme::{
 };
 use rscode_workspace::{
     ChordOutcome, CommandId, CommandRegistry, KeyMods, KeyStroke, KeyToken, KeychordMachine,
-    Platform, WhenContext, WorkspaceIndex,
+    Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
 };
 pub use settings::WorkbenchSettings;
 
@@ -412,9 +427,17 @@ fn ts_edit_to_input_edit(delta: &rscode_core::TreeSitterEditDelta) -> rscode_syn
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn hash_editor_revision(
     entry: &BufferEntry,
-    snap: &EditorPaintSnapshot,
+    is_group_active: bool,
+    is_editor_focused: bool,
+    scroll_x: f32,
+    scroll_y: f32,
+    preedit: &str,
+    preedit_cursor: Option<(usize, usize)>,
+    find_matches_len: Option<usize>,
+    active_find_match: usize,
     folded: &BTreeSet<u32>,
     theme_id: &str,
     rect_w: f32,
@@ -430,15 +453,15 @@ fn hash_editor_revision(
         sel.anchor.hash(&mut hasher);
         sel.head.hash(&mut hasher);
     }
-    snap.scroll_x.to_bits().hash(&mut hasher);
-    snap.scroll_y.to_bits().hash(&mut hasher);
-    snap.is_group_active.hash(&mut hasher);
-    snap.is_editor_focused.hash(&mut hasher);
-    snap.preedit.hash(&mut hasher);
-    snap.preedit_cursor.hash(&mut hasher);
-    if let Some(m) = &snap.find_matches {
-        m.len().hash(&mut hasher);
-        snap.active_find_match.hash(&mut hasher);
+    scroll_x.to_bits().hash(&mut hasher);
+    scroll_y.to_bits().hash(&mut hasher);
+    is_group_active.hash(&mut hasher);
+    is_editor_focused.hash(&mut hasher);
+    preedit.hash(&mut hasher);
+    preedit_cursor.hash(&mut hasher);
+    if let Some(len) = find_matches_len {
+        len.hash(&mut hasher);
+        active_find_match.hash(&mut hasher);
     }
     for f in folded {
         f.hash(&mut hasher);
@@ -447,6 +470,125 @@ fn hash_editor_revision(
     rect_w.to_bits().hash(&mut hasher);
     rect_h.to_bits().hash(&mut hasher);
     hasher.finish()
+}
+
+fn hash_terminal_revision(
+    session: &TerminalSession,
+    focused: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    theme_id: &str,
+    rect_w: f32,
+    rect_h: f32,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    session.id.hash(&mut hasher);
+    session.revision().hash(&mut hasher);
+    session.display_offset().hash(&mut hasher);
+    session.cols.hash(&mut hasher);
+    session.rows.hash(&mut hasher);
+    focused.hash(&mut hasher);
+    selection.hash(&mut hasher);
+    theme_id.hash(&mut hasher);
+    rect_w.to_bits().hash(&mut hasher);
+    rect_h.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn activity_view_to_str(v: ActivityView) -> &'static str {
+    match v {
+        ActivityView::Explorer => "explorer",
+        ActivityView::Search => "search",
+        ActivityView::SourceControl => "scm",
+    }
+}
+
+fn activity_view_from_str(s: &str) -> ActivityView {
+    match s {
+        "search" => ActivityView::Search,
+        "scm" => ActivityView::SourceControl,
+        _ => ActivityView::Explorer,
+    }
+}
+
+fn panel_tab_to_str(t: PanelTab) -> &'static str {
+    match t {
+        PanelTab::Problems => "problems",
+        PanelTab::Output => "output",
+        PanelTab::Terminal => "terminal",
+    }
+}
+
+fn panel_tab_from_str(s: &str) -> PanelTab {
+    match s {
+        "problems" => PanelTab::Problems,
+        "output" => PanelTab::Output,
+        _ => PanelTab::Terminal,
+    }
+}
+
+fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
+    let mut sess = TerminalSession::headless(id, "shell", 80, 24, palette);
+    sess.feed_output(b"rscode pure-CPU shell ready \xe2\x80\x94 zero GPU context.\r\n$ ");
+    sess
+}
+
+fn snapshot_group_node(
+    node: &EditorGroupNode,
+    active_group_id: u64,
+    leaf_counter: &mut usize,
+    active_leaf_index: &mut usize,
+) -> SessionGroupNode {
+    match node {
+        EditorGroupNode::Leaf(group) => {
+            if group.id == active_group_id {
+                *active_leaf_index = *leaf_counter;
+            }
+            *leaf_counter += 1;
+            let tabs = group
+                .tabs
+                .iter()
+                .map(|t| SessionTab {
+                    rel_path: t.rel_path.clone(),
+                    is_preview: t.is_preview,
+                    cursor_line: t.cursor_line,
+                    cursor_col: t.cursor_col,
+                })
+                .collect();
+            SessionGroupNode::Leaf {
+                tabs,
+                active_tab: group.active_tab,
+            }
+        }
+        EditorGroupNode::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        } => {
+            let s_axis = match axis {
+                SplitAxis::Horizontal => SessionSplitAxis::Horizontal,
+                SplitAxis::Vertical => SessionSplitAxis::Vertical,
+            };
+            let first = Box::new(snapshot_group_node(
+                first,
+                active_group_id,
+                leaf_counter,
+                active_leaf_index,
+            ));
+            let second = Box::new(snapshot_group_node(
+                second,
+                active_group_id,
+                leaf_counter,
+                active_leaf_index,
+            ));
+            SessionGroupNode::Split {
+                axis: s_axis,
+                ratio: *ratio,
+                first,
+                second,
+            }
+        }
+    }
 }
 
 /// Top-level pure-CPU VS Code Workbench application state.
@@ -473,6 +615,14 @@ pub struct WorkbenchApp {
     font_kinds: WorkbenchFontKinds,
     /// Injectable `settings.json` path (`None` disables filesystem writes in headless tests).
     settings_path: Option<PathBuf>,
+    /// Injectable `session.jsonc` path (`None` disables session persistence in unit tests).
+    session_path: Option<PathBuf>,
+    /// Latest known logical window dimensions persisted in `WorkspaceSession`.
+    pub window_size: (u32, u32),
+    /// Optional single-instance IPC handle forwarded by secondary CLI invocations.
+    single_instance: Option<SingleInstance>,
+    /// Whether `shared_waker` has been populated (avoids locking every steady frame).
+    waker_installed: bool,
     /// Committed theme ID (restored if Theme Picker is canceled with `Escape`).
     pub committed_theme_id: String,
     /// Currently previewed/active theme ID.
@@ -543,10 +693,40 @@ pub struct WorkbenchApp {
     editor_focused: bool,
     /// One-shot flag requesting focus on the active editor canvas on the next frame.
     focus_editor_pending: bool,
-    /// Search viewlet filter input text.
+    /// Search viewlet filter input text (kept for backward compatibility; synced with `search_view.query`).
     pub search_query: String,
+    /// Global streaming project search & replace sidebar state (`Cmd/Ctrl+Shift+F`).
+    pub search_view: SearchViewState,
     /// Default terminal grid geometry for the integrated terminal panel.
     pub terminal_size: TerminalSize,
+    /// Whether live OS PTY shells should spawn on demand (false in deterministic M1/M2 tests).
+    live_pty_enabled: bool,
+    /// Open integrated terminal sessions (headless or live PTY).
+    terminals: Vec<TerminalSession>,
+    /// Index of the active session inside `terminals`.
+    active_terminal_idx: usize,
+    /// Monotonic terminal session ID counter.
+    next_terminal_id: u64,
+    /// Active mouse cell selection inside the terminal grid.
+    terminal_selection: Option<TerminalSelection>,
+    /// Cached paint snapshot for `TERMINAL_CANVAS_TAG`.
+    terminal_paint_snapshot: Option<TerminalPaintSnapshot>,
+    /// Cached monospace cell width from the latest terminal paint pass.
+    terminal_cell_width: f32,
+    /// Reusable scratch buffer for batched ASCII terminal runs (zero steady-frame alloc).
+    terminal_ascii_buf: String,
+    /// One-shot flag requesting keyboard focus on the terminal canvas next frame.
+    focus_terminal_pending: bool,
+    /// Cached reusable editor canvas responses vec (zero steady-frame alloc).
+    canvas_responses: Vec<(u64, u64, cpui::Response)>,
+    /// Reusable visible-line scratch buffer for `paint_editor_viewport_with_buf`.
+    editor_visible_lines_buf: Vec<(u32, u32)>,
+    /// Reusable hidden-fold-ranges scratch buffer for `paint_editor_viewport_with_buf`.
+    editor_hidden_ranges_buf: Vec<(u32, u32)>,
+    /// Shared empty fold set avoiding stack construction each frame.
+    empty_folds: BTreeSet<u32>,
+    /// Cached `(tab_id, syntax_version, cursor_line_0)` key skipping redundant breadcrumb clones.
+    last_synced_breadcrumbs_key: Option<(u64, u64, u32)>,
     /// Active buffer line-ending mode displayed in the Status Bar.
     pub active_line_ending: LineEnding,
     /// Active buffer language identifier displayed in the Status Bar.
@@ -593,22 +773,47 @@ impl WorkbenchApp {
         fonts
     }
 
-    /// Creates a new pure-CPU `WorkbenchApp` with host-platform VS Code defaults.
+    /// Creates a new pure-CPU `WorkbenchApp` with host-platform VS Code defaults (deterministic headless terminal).
     #[must_use]
     pub fn new(workspace_paths: Vec<PathBuf>) -> Self {
-        Self::with_platform_and_settings(workspace_paths, Platform::host(), None)
+        Self::with_options(workspace_paths, Platform::host(), None, None, false)
+    }
+
+    /// Creates a desktop `WorkbenchApp` with live PTY spawning, optional session restore, and single-instance handle.
+    #[must_use]
+    pub fn new_desktop(
+        workspace_paths: Vec<PathBuf>,
+        single_instance: Option<SingleInstance>,
+    ) -> Self {
+        let settings_path = settings::default_settings_path();
+        let session_path = session::default_session_path();
+        let mut app = Self::with_options(
+            workspace_paths,
+            Platform::host(),
+            settings_path,
+            session_path,
+            true,
+        );
+        app.single_instance = single_instance;
+        app
+    }
+
+    /// Creates a `WorkbenchApp` restoring and saving JSONC session state at `session_path`.
+    #[must_use]
+    pub fn with_session_path(workspace_paths: Vec<PathBuf>, session_path: PathBuf) -> Self {
+        Self::with_options(workspace_paths, Platform::host(), None, Some(session_path), false)
     }
 
     /// Creates a `WorkbenchApp` loading and persisting settings to `settings_path`.
     #[must_use]
     pub fn with_settings_path(workspace_paths: Vec<PathBuf>, settings_path: PathBuf) -> Self {
-        Self::with_platform_and_settings(workspace_paths, Platform::host(), Some(settings_path))
+        Self::with_options(workspace_paths, Platform::host(), Some(settings_path), None, false)
     }
 
     /// Creates a `WorkbenchApp` targeting a specific `Platform` keymap convention.
     #[must_use]
     pub fn with_platform(workspace_paths: Vec<PathBuf>, platform: Platform) -> Self {
-        Self::with_platform_and_settings(workspace_paths, platform, None)
+        Self::with_options(workspace_paths, platform, None, None, false)
     }
 
     /// Creates a `WorkbenchApp` with explicit `Platform` and optional injectable `settings_path`.
@@ -618,6 +823,42 @@ impl WorkbenchApp {
         platform: Platform,
         settings_path: Option<PathBuf>,
     ) -> Self {
+        Self::with_options(workspace_paths, platform, settings_path, None, false)
+    }
+
+    /// Creates a `WorkbenchApp` with full control over settings, session path, and live PTY mode.
+    #[must_use]
+    pub fn with_options(
+        workspace_paths: Vec<PathBuf>,
+        platform: Platform,
+        settings_path: Option<PathBuf>,
+        session_path: Option<PathBuf>,
+        live_pty_enabled: bool,
+    ) -> Self {
+        let loaded_session = session_path.as_deref().and_then(session::load_session);
+
+        // Parse CLI targets into workspace directories and file[:line[:col]] opens.
+        let mut cli_dirs: Vec<PathBuf> = Vec::new();
+        let mut cli_files: Vec<CliTarget> = Vec::new();
+        for raw in &workspace_paths {
+            let target = parse_cli_target(raw, None);
+            if target.path.is_dir() {
+                cli_dirs.push(target.path);
+            } else {
+                cli_files.push(target);
+            }
+        }
+        let effective_paths = if !cli_dirs.is_empty() {
+            cli_dirs
+        } else if let Some(sess) = &loaded_session
+            && !sess.workspace_paths.is_empty()
+            && sess.workspace_paths.iter().any(|p| p.is_dir())
+        {
+            sess.workspace_paths.clone()
+        } else {
+            workspace_paths.clone()
+        };
+
         let commands = CommandRegistry::with_vscode_defaults();
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
@@ -631,6 +872,7 @@ impl WorkbenchApp {
             .as_deref()
             .map(settings::load_settings)
             .map(|s| s.color_theme)
+            .or_else(|| loaded_session.as_ref().map(|s| s.color_theme.clone()))
             .filter(|id| theme_registry.get(id).is_some())
             .unwrap_or_else(|| "dark-modern".to_owned());
 
@@ -642,7 +884,7 @@ impl WorkbenchApp {
         let icon_theme_light = VsCodeIconTheme::builtin_for_appearance(false);
 
         let shared_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
-        let workspace_index = workspace_paths
+        let workspace_index = effective_paths
             .iter()
             .find(|p| p.is_dir())
             .cloned()
@@ -742,8 +984,48 @@ impl WorkbenchApp {
         let editor_groups = EditorGroups::new(initial_tabs);
         let editor_group_count = editor_groups.leaf_count();
 
-        Self {
-            workspace_paths,
+        let term_palette = TerminalPalette::from_workbench_colors(&active_theme.colors);
+        let (terminals, next_terminal_id) = if live_pty_enabled {
+            (Vec::new(), 1_u64)
+        } else {
+            (vec![seed_headless_terminal(1, term_palette)], 2_u64)
+        };
+
+        let (
+            window_size,
+            side_bar_visible,
+            side_bar_width,
+            activity_view,
+            panel_visible,
+            panel_height,
+            panel_tab,
+            zen_mode,
+        ) = if let Some(sess) = &loaded_session {
+            (
+                (sess.window_size.0.max(640), sess.window_size.1.max(420)),
+                sess.side_bar_visible,
+                sess.side_bar_width.clamp(170.0, 520.0),
+                activity_view_from_str(&sess.activity_view),
+                sess.panel_visible,
+                sess.panel_height.clamp(100.0, 480.0),
+                panel_tab_from_str(&sess.panel_tab),
+                sess.zen_mode,
+            )
+        } else {
+            (
+                (1280, 800),
+                true,
+                260.0,
+                ActivityView::Explorer,
+                false,
+                240.0,
+                PanelTab::Terminal,
+                false,
+            )
+        };
+
+        let mut app = Self {
+            workspace_paths: effective_paths,
             commands,
             keymap,
             candidates,
@@ -758,13 +1040,17 @@ impl WorkbenchApp {
             icon_bitmaps: HashMap::new(),
             font_kinds: WorkbenchFontKinds::default(),
             settings_path,
-            activity_view: ActivityView::Explorer,
-            side_bar_visible: true,
-            side_bar_width: 260.0,
-            panel_visible: false,
-            panel_height: 240.0,
-            panel_tab: PanelTab::Terminal,
-            zen_mode: false,
+            session_path,
+            window_size,
+            single_instance: None,
+            waker_installed: false,
+            activity_view,
+            side_bar_visible,
+            side_bar_width,
+            panel_visible,
+            panel_height,
+            panel_tab,
+            zen_mode,
             quick_input_open: false,
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
@@ -790,7 +1076,22 @@ impl WorkbenchApp {
             editor_focused: false,
             focus_editor_pending: true,
             search_query: String::new(),
+            search_view: SearchViewState::default(),
             terminal_size: TerminalSize::default(),
+            live_pty_enabled,
+            terminals,
+            active_terminal_idx: 0,
+            next_terminal_id,
+            terminal_selection: None,
+            terminal_paint_snapshot: None,
+            terminal_cell_width: 7.8,
+            terminal_ascii_buf: String::with_capacity(256),
+            focus_terminal_pending: false,
+            canvas_responses: Vec::with_capacity(8),
+            editor_visible_lines_buf: Vec::with_capacity(64),
+            editor_hidden_ranges_buf: Vec::with_capacity(16),
+            empty_folds: BTreeSet::new(),
+            last_synced_breadcrumbs_key: None,
             active_line_ending: LineEnding::Lf,
             active_language: LanguageId::Rust,
             terminal_focused: false,
@@ -800,24 +1101,549 @@ impl WorkbenchApp {
             theme_dirty: true,
             clipboard_mirror: None,
             chord_consumed_text_this_frame: false,
+        };
+
+        // Restore session split tree / tabs / cursors if a saved session was loaded.
+        if let Some(sess) = loaded_session {
+            app.restore_session_groups(&sess.editor_groups, sess.active_group_index);
+        }
+
+        // Open any positional CLI files (`<file[:line[:col]]>`) passed on launch.
+        for target in cli_files {
+            app.open_cli_target(&target);
+        }
+
+        app
+    }
+
+    /// Enables live OS PTY shell spawning for this workbench instance (used in desktop & E2E tests).
+    pub fn enable_live_pty(&mut self) {
+        self.live_pty_enabled = true;
+        // Replace the deterministic seeded headless placeholder when switching to live mode.
+        if self.terminals.len() == 1 && self.terminals[0].child_pid().is_none() {
+            self.terminals.clear();
+            self.active_terminal_idx = 0;
+        }
+    }
+
+    /// Attaches a `SingleInstance` handle drained inside `App::update()`.
+    pub fn attach_single_instance(&mut self, instance: SingleInstance) {
+        self.single_instance = Some(instance);
+    }
+
+    /// Drains any pending `SingleInstance` CLI activations, opens their targets relative to
+    /// `activation.cwd()`, and returns the collected activation tokens for window focusing.
+    pub fn poll_single_instance(&mut self) -> Vec<Option<String>> {
+        let Some(instance) = self.single_instance.take() else {
+            return Vec::new();
+        };
+        let activations: Vec<_> = instance.activations().collect();
+        self.single_instance = Some(instance);
+        let mut tokens = Vec::with_capacity(activations.len());
+        for activation in activations {
+            self.open_cli_targets(activation.args(), Some(activation.cwd()));
+            tokens.push(activation.activation_token().map(ToOwned::to_owned));
+        }
+        tokens
+    }
+
+    /// Returns all currently open terminal sessions.
+    #[must_use]
+    pub fn terminals(&self) -> &[TerminalSession] {
+        &self.terminals
+    }
+
+    /// Returns the active terminal session, if any.
+    #[must_use]
+    pub fn active_terminal(&self) -> Option<&TerminalSession> {
+        self.terminals.get(self.active_terminal_idx)
+    }
+
+    /// Returns a mutable reference to the active terminal session, if any.
+    pub fn active_terminal_mut(&mut self) -> Option<&mut TerminalSession> {
+        self.terminals.get_mut(self.active_terminal_idx)
+    }
+
+    /// Creates a new wake callback connected to `shared_waker`.
+    fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
+        let wake_slot = Arc::clone(&self.shared_waker);
+        Box::new(move || {
+            if let Ok(guard) = wake_slot.lock()
+                && let Some(w) = guard.as_ref()
+            {
+                w.wake();
+            }
+        })
+    }
+
+    /// Spawns a new terminal session (live OS PTY when `live_pty_enabled`, headless otherwise).
+    pub fn new_terminal(&mut self) {
+        let id = self.next_terminal_id;
+        self.next_terminal_id += 1;
+        let palette = TerminalPalette::from_workbench_colors(&self.colors);
+        let sess = if self.live_pty_enabled {
+            let cwd = self
+                .workspace_index
+                .as_ref()
+                .map(|i| i.root().to_path_buf())
+                .or_else(|| self.workspace_paths.iter().find(|p| p.is_dir()).cloned())
+                .or_else(|| std::env::current_dir().ok())
+                .unwrap_or_else(|| PathBuf::from("."));
+            let opts = rscode_terminal::TerminalSpawnOptions {
+                id,
+                title: None,
+                shell: None,
+                args: Vec::new(),
+                cols: self.terminal_size.cols,
+                rows: self.terminal_size.rows,
+                palette,
+                scrollback_limit: rscode_terminal::DEFAULT_SCROLLBACK_LIMIT,
+                wake: self.make_wake_cb(),
+            };
+            match TerminalSession::spawn_with_options(&cwd, opts) {
+                Ok(s) => s,
+                Err(err) => {
+                    self.last_settings_error = Some(format!("failed to spawn PTY: {err}"));
+                    seed_headless_terminal(id, palette)
+                }
+            }
+        } else {
+            seed_headless_terminal(id, palette)
+        };
+        self.terminals.push(sess);
+        self.active_terminal_idx = self.terminals.len() - 1;
+        self.terminal_selection = None;
+        self.panel_visible = true;
+        self.panel_tab = PanelTab::Terminal;
+        self.terminal_focused = true;
+        self.focus_terminal_pending = true;
+    }
+
+    /// Kills and removes the currently active terminal session.
+    pub fn kill_active_terminal(&mut self) {
+        if self.terminals.is_empty() {
+            return;
+        }
+        let mut removed = self.terminals.remove(self.active_terminal_idx);
+        removed.shutdown();
+        self.terminal_selection = None;
+        if self.terminals.is_empty() {
+            self.active_terminal_idx = 0;
+            self.terminal_focused = false;
+        } else if self.active_terminal_idx >= self.terminals.len() {
+            self.active_terminal_idx = self.terminals.len() - 1;
+        }
+    }
+
+    /// Clears the screen and scrollback history of the active terminal session.
+    pub fn clear_active_terminal(&mut self) {
+        if let Some(sess) = self.terminals.get_mut(self.active_terminal_idx) {
+            sess.clear();
+        }
+        self.terminal_selection = None;
+    }
+
+    fn ensure_terminal_for_panel(&mut self) {
+        if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
+            self.new_terminal();
+        }
+    }
+
+    /// Captures a serializable [`WorkspaceSession`] snapshot of current layout, theme, tabs, and cursors.
+    #[must_use]
+    pub fn snapshot_session(&self) -> WorkspaceSession {
+        let mut leaf_counter = 0_usize;
+        let mut active_leaf_index = 0_usize;
+        let editor_groups = snapshot_group_node(
+            &self.editor_groups.root,
+            self.editor_groups.active_group_id,
+            &mut leaf_counter,
+            &mut active_leaf_index,
+        );
+        WorkspaceSession {
+            window_size: self.window_size,
+            color_theme: self.committed_theme_id.clone(),
+            side_bar_visible: self.side_bar_visible,
+            side_bar_width: self.side_bar_width,
+            activity_view: activity_view_to_str(self.activity_view).to_owned(),
+            panel_visible: self.panel_visible,
+            panel_height: self.panel_height,
+            panel_tab: panel_tab_to_str(self.panel_tab).to_owned(),
+            zen_mode: self.zen_mode,
+            workspace_paths: self.workspace_paths.clone(),
+            editor_groups,
+            active_group_index: active_leaf_index,
+        }
+    }
+
+    /// Atomically persists the current workbench session to `session_path` (if configured).
+    pub fn save_session_now(&self) -> io::Result<()> {
+        let Some(path) = self.session_path.as_deref() else {
+            return Ok(());
+        };
+        session::save_session(path, &self.snapshot_session())
+    }
+
+    fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
+        let mut next_group_id = 1_u64;
+        let mut leaves: Vec<(u64, Vec<SessionTab>, usize)> = Vec::new();
+        let mut next_tab_id = 1_u64;
+        let restored = self.build_group_node_from_session(
+            node,
+            &mut next_group_id,
+            &mut next_tab_id,
+            &mut leaves,
+        );
+        if leaves.is_empty() {
+            return;
+        }
+        let has_any_tab = leaves.iter().any(|(_, tabs, _)| !tabs.is_empty());
+        if !has_any_tab {
+            return;
+        }
+        let target_active = leaves
+            .get(active_group_index)
+            .or_else(|| leaves.first())
+            .map_or(1, |(gid, _, _)| *gid);
+        self.editor_groups = EditorGroups {
+            root: restored,
+            active_group_id: target_active,
+            next_group_id,
+            next_tab_id,
+        };
+        self.editor_group_count = self.editor_groups.leaf_count();
+
+        // Apply saved cursor line:col for each restored tab's open buffer.
+        for (_, tabs, _) in leaves {
+            for st in tabs {
+                let rel = self.normalize_to_workspace_rel(&st.rel_path);
+                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                    && let Some(entry) = self.buffers.get_mut(&buf_id)
+                {
+                    let line_0 = st.cursor_line.saturating_sub(1);
+                    let col_0 = st.cursor_col.saturating_sub(1);
+                    let max_line = entry.buffer.line_count().saturating_sub(1);
+                    let char_idx = entry.buffer.char_index_at_visual_col(
+                        line_0.min(max_line),
+                        col_0,
+                        EDITOR_TAB_WIDTH,
+                    );
+                    entry
+                        .buffer
+                        .set_selections(SelectionSet::single(Selection::caret(char_idx)));
+                }
+            }
+        }
+        self.sync_active_metadata();
+    }
+
+    fn normalize_to_workspace_rel(&self, path: &Path) -> PathBuf {
+        if let Some(index) = &self.workspace_index
+            && path.is_absolute()
+            && let Ok(rel) = path.strip_prefix(index.root())
+        {
+            return rel.to_path_buf();
+        }
+        path.to_path_buf()
+    }
+
+    fn build_group_node_from_session(
+        &mut self,
+        node: &SessionGroupNode,
+        next_group_id: &mut u64,
+        next_tab_id: &mut u64,
+        leaves: &mut Vec<(u64, Vec<SessionTab>, usize)>,
+    ) -> EditorGroupNode {
+        match node {
+            SessionGroupNode::Leaf { tabs, active_tab } => {
+                let gid = *next_group_id;
+                *next_group_id += 1;
+                let mut built_tabs = Vec::new();
+                for st in tabs {
+                    let rel = self.normalize_to_workspace_rel(&st.rel_path);
+                    let Some(buf_id) = self.load_buffer_if_needed(&rel) else {
+                        continue;
+                    };
+                    let Some(entry) = self.buffers.get(&buf_id) else {
+                        continue;
+                    };
+                    let title = rel
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("untitled")
+                        .to_owned();
+                    let tab_id = *next_tab_id;
+                    *next_tab_id += 1;
+                    let crumbs = build_breadcrumbs_for_path(
+                        &rel,
+                        &entry.syntax,
+                        st.cursor_line.saturating_sub(1),
+                    );
+                    built_tabs.push(EditorTab {
+                        id: tab_id,
+                        title,
+                        rel_path: rel,
+                        language: entry.language,
+                        is_preview: st.is_preview,
+                        is_dirty: entry.buffer.is_dirty(),
+                        cursor_line: st.cursor_line.max(1),
+                        cursor_col: st.cursor_col.max(1),
+                        line_ending: entry.buffer.line_ending(),
+                        breadcrumbs: crumbs,
+                    });
+                    self.tab_views.entry(tab_id).or_default();
+                }
+                let active_idx = if built_tabs.is_empty() {
+                    0
+                } else {
+                    (*active_tab).min(built_tabs.len() - 1)
+                };
+                leaves.push((gid, tabs.clone(), active_idx));
+                EditorGroupNode::Leaf(EditorGroup {
+                    id: gid,
+                    tabs: built_tabs,
+                    active_tab: active_idx,
+                })
+            }
+            SessionGroupNode::Split {
+                axis,
+                ratio,
+                first,
+                second,
+            } => {
+                let e_axis = match axis {
+                    SessionSplitAxis::Horizontal => SplitAxis::Horizontal,
+                    SessionSplitAxis::Vertical => SplitAxis::Vertical,
+                };
+                let first_node = Box::new(self.build_group_node_from_session(
+                    first,
+                    next_group_id,
+                    next_tab_id,
+                    leaves,
+                ));
+                let second_node = Box::new(self.build_group_node_from_session(
+                    second,
+                    next_group_id,
+                    next_tab_id,
+                    leaves,
+                ));
+                EditorGroupNode::Split {
+                    axis: e_axis,
+                    ratio: ratio.clamp(0.15, 0.85),
+                    first: first_node,
+                    second: second_node,
+                }
+            }
+        }
+    }
+
+    /// Opens a single parsed CLI target (directory switches/opens workspace; file opens and jumps to `:line:col`).
+    pub fn open_cli_target(&mut self, target: &CliTarget) {
+        if target.path.is_dir() {
+            let root = target.path.clone();
+            if let Ok(index) = WorkspaceIndex::open(root.clone(), self.make_wake_cb()) {
+                self.workspace_index = Some(index);
+                self.workspace_paths = vec![root];
+                self.search_view.cancel_job();
+                self.search_view.results.clear();
+            }
+            return;
+        }
+        let open_path = if let Some(index) = &self.workspace_index
+            && let Ok(rel) = target.path.strip_prefix(index.root())
+        {
+            rel.to_path_buf()
+        } else if target.path.is_absolute() && self.workspace_index.is_none() {
+            if let Some(parent) = target.path.parent()
+                && parent.is_dir()
+                && let Ok(index) = WorkspaceIndex::open(parent.to_path_buf(), self.make_wake_cb())
+            {
+                let rel = target
+                    .path
+                    .strip_prefix(parent)
+                    .unwrap_or(&target.path)
+                    .to_path_buf();
+                self.workspace_index = Some(index);
+                self.workspace_paths = vec![parent.to_path_buf()];
+                rel
+            } else {
+                target.path.clone()
+            }
+        } else {
+            target.path.clone()
+        };
+        if self.open_file(&open_path, false)
+            && let Some(line) = target.line
+        {
+            self.goto_line_in_active_tab(line, target.col);
+        }
+    }
+
+    /// Resolves and opens raw CLI argument strings relative to `cwd`.
+    pub fn open_cli_targets(&mut self, raw_args: &[OsString], cwd: Option<&Path>) {
+        for arg in raw_args {
+            let target = parse_cli_target(Path::new(arg), cwd);
+            self.open_cli_target(&target);
+        }
+    }
+
+    /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
+    pub fn start_project_search(&mut self) {
+        self.search_view.cancel_job();
+        self.search_view.results.clear();
+        self.search_view.error = None;
+        self.search_view.status_message = None;
+        self.search_query.clone_from(&self.search_view.query);
+
+        if self.search_view.query.is_empty() {
+            return;
+        }
+        let query = self.search_view.build_query();
+        if let Some(index) = &self.workspace_index {
+            match index.spawn_project_search(query, self.make_wake_cb()) {
+                Ok(handle) => self.search_view.set_active_job(handle),
+                Err(err) => self.search_view.error = Some(err.to_string()),
+            }
+        } else {
+            // In-memory fallback for seeded M1/M2 demo workspace.
+            let sources: Vec<(PathBuf, String)> = self
+                .workspace_files
+                .iter()
+                .map(|f| {
+                    let text = if let Some(&buf_id) = self.path_to_buffer.get(&f.rel_path)
+                        && let Some(entry) = self.buffers.get(&buf_id)
+                    {
+                        entry.buffer.rope().to_string()
+                    } else {
+                        editor_groups::seeded_file_text(f)
+                    };
+                    (f.rel_path.clone(), text)
+                })
+                .collect();
+            match search_view::search_in_memory_sources(&query, &sources) {
+                Ok(matches) => self.search_view.results.ingest(matches),
+                Err(err) => self.search_view.error = Some(err),
+            }
+        }
+    }
+
+    /// Executes atomic cross-file batch replace over current undismissed search results.
+    ///
+    /// Returns the total number of replacements applied.
+    pub fn execute_project_replace_all(&mut self) -> usize {
+        self.search_view.cancel_job();
+        if self.search_view.query.is_empty() || self.search_view.results.total_matches() == 0 {
+            return 0;
+        }
+        let query = self.search_view.build_query();
+        let replacement = self.search_view.replace_text.clone();
+        if let Some(index) = &self.workspace_index {
+            let root = index.root().to_path_buf();
+            match apply_project_batch_replace(
+                &root,
+                self.search_view.results.groups(),
+                &query,
+                &replacement,
+            ) {
+                Ok(report) => {
+                    // Reload any open clean buffers modified on disk and trigger ParseFull + diff refresh.
+                    for rel_path in &report.modified_paths {
+                        if let Some(&buf_id) = self.path_to_buffer.get(rel_path) {
+                            let abs = root.join(rel_path);
+                            let is_clean = self
+                                .buffers
+                                .get(&buf_id)
+                                .is_some_and(|e| !e.buffer.is_dirty());
+                            if is_clean && let Ok(bytes) = fs::read(&abs) {
+                                let new_buf =
+                                    TextBuffer::from_bytes_auto_detect(buf_id, Some(abs), &bytes);
+                                let new_ver = new_buf.version();
+                                let new_rope = new_buf.rope().clone();
+                                let lang = self.buffers[&buf_id].language;
+                                if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                                    entry.buffer = new_buf;
+                                    entry.syntax = Arc::new(empty_syntax_snapshot(
+                                        buf_id, new_ver, lang,
+                                    ));
+                                    entry.refresh_gutter_diff();
+                                }
+                                if let Some(worker) = &self.syntax_worker {
+                                    worker.send(SyntaxRequest::ParseFull {
+                                        buffer_id: buf_id,
+                                        version: new_ver,
+                                        language: lang,
+                                        rope: new_rope,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    self.search_view.results.clear();
+                    self.search_view.error = None;
+                    self.search_view.status_message = Some(format!(
+                        "Replaced {} occurrences across {} files",
+                        report.replacements_applied, report.files_modified
+                    ));
+                    self.find_widget.mark_dirty();
+                    self.sync_active_metadata();
+                    report.replacements_applied
+                }
+                Err(err) => {
+                    self.search_view.error = Some(err.to_string());
+                    0
+                }
+            }
+        } else {
+            // In-memory batch replace fallback.
+            let opts = rscode_core::BufferFindOptions {
+                case_sensitive: self.search_view.case_sensitive,
+                whole_word: self.search_view.whole_word,
+                is_regex: self.search_view.is_regex,
+            };
+            let mut total = 0_usize;
+            let mut files = 0_usize;
+            let rel_paths: Vec<PathBuf> = self
+                .search_view
+                .results
+                .groups()
+                .iter()
+                .map(|g| g.rel_path.clone())
+                .collect();
+            for rel in rel_paths {
+                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                    && let Some(Ok((count, delta))) = self
+                        .buffers
+                        .get_mut(&buf_id)
+                        .map(|e| e.buffer.replace_all(&query.pattern, &replacement, opts))
+                    && count > 0
+                {
+                    total += count;
+                    files += 1;
+                    self.submit_syntax_delta(buf_id, &delta);
+                }
+            }
+            self.search_view.results.clear();
+            self.search_view.status_message = Some(format!(
+                "Replaced {total} occurrences across {files} files"
+            ));
+            self.find_widget.mark_dirty();
+            self.sync_active_metadata();
+            total
         }
     }
 
     fn ensure_workers(&mut self, waker: Waker) {
-        if let Ok(mut guard) = self.shared_waker.lock()
-            && guard.is_none()
-        {
-            *guard = Some(waker);
+        if !self.waker_installed {
+            if let Ok(mut guard) = self.shared_waker.lock() {
+                *guard = Some(waker.clone());
+            }
+            self.waker_installed = true;
+            if let Some(instance) = &self.single_instance {
+                instance.wake_with(waker);
+            }
         }
         if self.syntax_worker.is_none() {
-            let wake_slot = Arc::clone(&self.shared_waker);
-            self.syntax_worker = Some(SyntaxWorker::spawn(Box::new(move || {
-                if let Ok(guard) = wake_slot.lock()
-                    && let Some(w) = guard.as_ref()
-                {
-                    w.wake();
-                }
-            })));
+            self.syntax_worker = Some(SyntaxWorker::spawn(self.make_wake_cb()));
             // Seed ParseFull into the worker for all currently open buffers so subsequent
             // incremental edits always hit a valid parse tree.
             for (&buf_id, entry) in &self.buffers {
@@ -834,7 +1660,8 @@ impl WorkbenchApp {
         }
     }
 
-    /// Non-blocking drain of background `SyntaxWorker` snapshots and `WorkspaceIndex` events.
+    /// Non-blocking drain of background `SyntaxWorker` snapshots, `WorkspaceIndex` events,
+    /// active `SearchJobHandle` matches, and live PTY terminal output.
     pub fn poll_background_updates(&mut self) {
         if let Some(worker) = &self.syntax_worker {
             for snap in worker.drain_snapshots() {
@@ -847,6 +1674,10 @@ impl WorkbenchApp {
         }
         if let Some(index) = &mut self.workspace_index {
             let _ = index.poll_updates();
+        }
+        let _ = self.search_view.poll_job();
+        for sess in &mut self.terminals {
+            let _ = sess.drain_pty_output();
         }
         self.sync_active_metadata();
     }
@@ -910,8 +1741,14 @@ impl WorkbenchApp {
     /// Builds default window `Options` configured for pure-CPU desktop presentation and icon fonts.
     #[must_use]
     pub fn window_options() -> Options {
+        Self::window_options_for_size(1280, 800)
+    }
+
+    /// Builds window `Options` sized from a saved session's `(width, height)`.
+    #[must_use]
+    pub fn window_options_for_size(width: u32, height: u32) -> Options {
         Options::new("rscode")
-            .size(1280, 800)
+            .size(width.max(640), height.max(420))
             .min_size(640, 420)
             .integrated_title_bar(cfg!(target_os = "macos"))
             .fonts(Self::desktop_fonts())
@@ -1046,6 +1883,10 @@ impl WorkbenchApp {
             self.is_dark_theme = pkg.is_dark;
             self.active_theme = pkg;
             self.theme_dirty = true;
+            let term_palette = TerminalPalette::from_workbench_colors(&self.colors);
+            for sess in &mut self.terminals {
+                sess.set_palette(term_palette);
+            }
         }
         true
     }
@@ -1302,16 +2143,13 @@ impl WorkbenchApp {
         let Some(active_group_id) = self.editor_groups.active_group().map(|g| g.id) else {
             return;
         };
-        let tab_info = self
+        let Some((tab_id, buf_id)) = self
             .editor_groups
             .root
             .find_group(active_group_id)
             .and_then(EditorGroup::active_tab_ref)
-            .map(|t| (t.rel_path.clone(), t.language, t.line_ending));
-        let Some((rel_path, _, _)) = tab_info else {
-            return;
-        };
-        let Some(&buf_id) = self.path_to_buffer.get(&rel_path) else {
+            .and_then(|t| self.path_to_buffer.get(&t.rel_path).map(|&id| (t.id, id)))
+        else {
             return;
         };
         let Some(entry) = self.buffers.get_mut(&buf_id) else {
@@ -1322,10 +2160,26 @@ impl WorkbenchApp {
         let is_dirty = entry.buffer.is_dirty();
         let ending = entry.buffer.line_ending();
         let lang = entry.language;
-        let crumbs = entry
-            .cached_breadcrumbs(&rel_path, line_1.saturating_sub(1))
-            .to_vec();
+        let line_0 = line_1.saturating_sub(1);
+        let crumbs_key = (tab_id, entry.syntax.version, line_0);
+        let need_crumbs = self.last_synced_breadcrumbs_key != Some(crumbs_key);
 
+        let updated_crumbs = if need_crumbs {
+            let rel_path = self
+                .editor_groups
+                .root
+                .find_group(active_group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .map(|t| t.rel_path.clone());
+            rel_path.map(|rp| {
+                let entry = self.buffers.get_mut(&buf_id).expect("buffer exists");
+                entry.cached_breadcrumbs(&rp, line_0).to_vec()
+            })
+        } else {
+            None
+        };
+
+        let entry_version = self.buffers.get(&buf_id).map_or(0, |e| e.buffer.version());
         self.active_language = lang;
         self.active_line_ending = ending;
 
@@ -1339,10 +2193,13 @@ impl WorkbenchApp {
             tab.cursor_col = col_1;
             tab.line_ending = ending;
             tab.language = lang;
-            tab.breadcrumbs = crumbs;
+            if let Some(crumbs) = updated_crumbs {
+                tab.breadcrumbs = crumbs;
+                self.last_synced_breadcrumbs_key = Some(crumbs_key);
+            }
             if is_dirty {
                 tab.mark_dirty();
-            } else if tab.is_dirty && entry.buffer.version() > 0 && self.workspace_index.is_some() {
+            } else if tab.is_dirty && entry_version > 0 && self.workspace_index.is_some() {
                 tab.is_dirty = false;
             }
         }
@@ -1861,14 +2718,27 @@ impl WorkbenchApp {
                 if !self.panel_visible {
                     self.panel_visible = true;
                     self.panel_tab = PanelTab::Terminal;
+                    self.ensure_terminal_for_panel();
                     self.terminal_focused = true;
+                    self.focus_terminal_pending = true;
                 } else if self.panel_tab != PanelTab::Terminal || !self.terminal_focused {
                     self.panel_tab = PanelTab::Terminal;
+                    self.ensure_terminal_for_panel();
                     self.terminal_focused = true;
+                    self.focus_terminal_pending = true;
                 } else {
                     self.panel_visible = false;
                     self.terminal_focused = false;
                 }
+            }
+            CommandId::TERMINAL_NEW => {
+                self.new_terminal();
+            }
+            CommandId::TERMINAL_KILL => {
+                self.kill_active_terminal();
+            }
+            CommandId::TERMINAL_CLEAR => {
+                self.clear_active_terminal();
             }
             CommandId::VIEW_EXPLORER => {
                 self.activity_view = ActivityView::Explorer;
@@ -1877,6 +2747,16 @@ impl WorkbenchApp {
             CommandId::VIEW_SEARCH => {
                 self.activity_view = ActivityView::Search;
                 self.side_bar_visible = true;
+                self.search_view.focus_query_pending = true;
+                self.terminal_focused = false;
+            }
+            CommandId::REPLACE_IN_FILES => {
+                self.activity_view = ActivityView::Search;
+                self.side_bar_visible = true;
+                self.search_view.replace_expanded = true;
+                self.search_view.focus_query_pending = self.search_view.query.is_empty();
+                self.search_view.focus_replace_pending = !self.search_view.query.is_empty();
+                self.terminal_focused = false;
             }
             CommandId::VIEW_SCM => {
                 self.activity_view = ActivityView::SourceControl;
@@ -2222,6 +3102,9 @@ impl WorkbenchApp {
     fn text_input_owns_focus(&self) -> bool {
         self.quick_input_open
             || (self.find_widget.open && self.find_widget.input_focused)
+            || (self.side_bar_visible
+                && self.activity_view == ActivityView::Search
+                && self.search_view.input_focused)
             || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
     }
 
@@ -2266,15 +3149,21 @@ impl WorkbenchApp {
         // Do not swallow Cmd/Ctrl+C/X/V/Z/A/Shift+Z/Y when a text_input owns focus.
         self.chord_consumed_text_this_frame = false;
         let input_focused = self.text_input_owns_focus();
+        let term_focused = self.terminal_focused && self.panel_visible;
         let chord_pending = self.keymap.pending_prefix().is_some();
         let mut pressed_stroke = None;
         for &(stroke, shortcut) in &self.candidates {
-            if input_focused && !chord_pending && is_text_editing_shortcut(stroke) {
+            if (input_focused || term_focused) && !chord_pending && is_text_editing_shortcut(stroke)
+            {
+                continue;
+            }
+            if term_focused && !chord_pending && is_terminal_passthrough_shortcut(stroke) {
                 continue;
             }
             let pressed = ui.shortcut_pressed(shortcut)
                 || (chord_pending && ui.input().shortcuts.contains(&shortcut))
                 || (!input_focused
+                    && !term_focused
                     && is_editor_override_shortcut(stroke)
                     && ui.input().shortcuts.contains(&shortcut));
             if pressed {
@@ -2286,9 +3175,7 @@ impl WorkbenchApp {
         if let Some(stroke) = pressed_stroke {
             match self.keymap.dispatch(stroke, ctx) {
                 ChordOutcome::Matched(cmd) => {
-                    if chord_pending {
-                        self.chord_consumed_text_this_frame = true;
-                    }
+                    self.chord_consumed_text_this_frame = true;
                     self.pending_chord_banner = None;
                     self.execute_command(cmd);
                 }
@@ -2928,6 +3815,210 @@ impl WorkbenchApp {
             });
     }
 
+    fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response) {
+        let rect = resp.rect();
+        if self.terminals.is_empty() {
+            return;
+        }
+        let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
+
+        // Dynamic resize when live PTY is attached and canvas rect changed.
+        if rect.w >= 16.0 && rect.h >= 16.0 && self.terminals[idx].child_pid().is_some() {
+            let (cols, rows) =
+                terminal_panel::compute_terminal_grid_size(rect, self.terminal_cell_width);
+            if cols != self.terminals[idx].cols || rows != self.terminals[idx].rows {
+                let _ = self.terminals[idx].resize(cols, rows);
+                self.terminal_size = TerminalSize { cols, rows };
+            }
+        }
+
+        // Mouse wheel scrolls display history.
+        if resp.hovered() && ui.input().scroll != 0.0 {
+            let lines = (ui.input().scroll / TERMINAL_LINE_HEIGHT).round() as i32;
+            let delta = if lines == 0 {
+                if ui.input().scroll > 0.0 { -1 } else { 1 }
+            } else {
+                -lines
+            };
+            self.terminals[idx].scroll_display(delta);
+        }
+
+        // Mouse click/drag cell selection.
+        if let Some((px, py)) = ui.pointer()
+            && rect.contains(px, py)
+        {
+            if resp.hovered() {
+                ui.set_cursor(CursorIcon::Text);
+            }
+            let cell = terminal_panel::hit_test_terminal_cell(
+                &self.terminals[idx],
+                px - rect.x,
+                py - rect.y,
+                self.terminal_cell_width,
+            );
+            if ui.input().pressed && resp.hovered() {
+                self.terminal_focused = true;
+                self.terminal_selection = Some(TerminalSelection {
+                    start: cell,
+                    end: cell,
+                    dragging: true,
+                });
+            } else if ui.input().down
+                && let Some(sel) = self.terminal_selection.as_mut()
+                && sel.dragging
+            {
+                sel.end = cell;
+            }
+        }
+        if ui.input().released
+            && let Some(sel) = self.terminal_selection.as_mut()
+        {
+            sel.dragging = false;
+            if !sel.is_non_empty() {
+                self.terminal_selection = None;
+            }
+        }
+
+        if self.focus_terminal_pending && !self.text_input_owns_focus() {
+            ui.focus(resp);
+            self.focus_terminal_pending = false;
+        }
+
+        if !(resp.focused() || self.terminal_focused)
+            || self.text_input_owns_focus()
+            || self.chord_consumed_text_this_frame
+        {
+            return;
+        }
+
+        let app_cursor = self.terminals[idx].application_cursor_keys();
+        let bracketed = self.terminals[idx].bracketed_paste();
+
+        // Handle Ctrl/Cmd+C (copy non-empty selection or SIGINT `\x03`) and paste.
+        let mut copy_text: Option<String> = None;
+        let mut paste_requested = false;
+        let mut ctrl_bytes: Vec<u8> = Vec::new();
+        for s in &ui.input().shortcuts {
+            let is_cmd_or_ctrl = if cfg!(target_os = "macos") {
+                s.mods.cmd
+            } else {
+                s.mods.ctrl
+            };
+            if is_cmd_or_ctrl && !s.mods.alt && !s.mods.shift {
+                if s.key == KeyCode::Char('c') {
+                    if let Some(sel) = self.terminal_selection
+                        && sel.is_non_empty()
+                    {
+                        let (st, en) = sel.normalized();
+                        copy_text = Some(self.terminals[idx].selection_text(st, en));
+                        continue;
+                    }
+                    if !cfg!(target_os = "macos") {
+                        ctrl_bytes.push(0x03);
+                        continue;
+                    }
+                } else if s.key == KeyCode::Char('v') {
+                    paste_requested = true;
+                    continue;
+                }
+            }
+            if s.mods.ctrl && !s.mods.cmd && !s.mods.alt {
+                if let KeyCode::Char('c') = s.key
+                    && !s.mods.shift
+                {
+                    if let Some(sel) = self.terminal_selection
+                        && sel.is_non_empty()
+                        && !cfg!(target_os = "macos")
+                    {
+                        let (st, en) = sel.normalized();
+                        copy_text = Some(self.terminals[idx].selection_text(st, en));
+                    } else {
+                        ctrl_bytes.push(0x03);
+                    }
+                } else if let Some(bytes) =
+                    terminal_panel::encode_ctrl_shortcut(s.key, s.mods.shift, s.mods.alt, app_cursor)
+                {
+                    ctrl_bytes.extend_from_slice(&bytes);
+                }
+            }
+        }
+        if let Some(text) = copy_text {
+            ui.copy_text(&text);
+            self.clipboard_mirror = Some(text);
+        }
+        if !ctrl_bytes.is_empty() {
+            let _ = self.terminals[idx].write_input(&ctrl_bytes);
+            self.terminals[idx].scroll_to_bottom();
+        }
+
+        // Committed IME/typed text & paste.
+        if let Some(ime) = ui.ime_on(resp) {
+            let committed = ime.text();
+            if !self.chord_consumed_text_this_frame && !committed.is_empty() {
+                let _ = self.terminals[idx].write_input(committed.as_bytes());
+                self.terminals[idx].scroll_to_bottom();
+            } else if ime.pasted() {
+                paste_requested = true;
+            }
+        }
+        if paste_requested
+            && let Some(clip) = ui
+                .clipboard_text()
+                .or_else(|| self.clipboard_mirror.clone())
+            && !clip.is_empty()
+        {
+            if bracketed {
+                let _ = self.terminals[idx].write_input(b"\x1b[200~");
+                let _ = self.terminals[idx].write_input(clip.as_bytes());
+                let _ = self.terminals[idx].write_input(b"\x1b[201~");
+            } else {
+                let _ = self.terminals[idx].write_input(clip.as_bytes());
+            }
+            self.terminals[idx].scroll_to_bottom();
+        }
+
+        // Navigation, editing, and function keys via `encode_terminal_key`.
+        let mods = TermKeyMods {
+            shift: ui.input().shift,
+            alt: ui.input().shortcuts.iter().any(|s| s.mods.alt),
+            ctrl: ui.input().shortcuts.iter().any(|s| s.mods.ctrl),
+        };
+        for key in [
+            Key::Up,
+            Key::Down,
+            Key::Left,
+            Key::Right,
+            Key::Home,
+            Key::End,
+            Key::PageUp,
+            Key::PageDown,
+            Key::Backspace,
+            Key::Delete,
+            Key::Enter,
+            Key::Tab,
+            Key::Escape,
+            Key::F1,
+            Key::F2,
+            Key::F3,
+            Key::F4,
+            Key::F5,
+            Key::F6,
+            Key::F7,
+            Key::F8,
+            Key::F9,
+            Key::F10,
+            Key::F11,
+            Key::F12,
+        ] {
+            if ui.key_pressed_on(resp, key)
+                && let Some(bytes) = terminal_panel::encode_cpui_terminal_key(key, mods, app_cursor)
+            {
+                let _ = self.terminals[idx].write_input(&bytes);
+                self.terminals[idx].scroll_to_bottom();
+            }
+        }
+    }
+
     fn render_side_bar(&mut self, ui: &mut Ui<'_>) {
         let bg = to_cpui_color(self.colors.side_bar_bg);
         let fg = to_cpui_color(self.colors.side_bar_fg);
@@ -2937,7 +4028,7 @@ impl WorkbenchApp {
             .editor_groups
             .active_group()
             .and_then(EditorGroup::active_tab_ref)
-            .map(|t| t.rel_path.clone());
+            .map(|t| t.rel_path.as_path());
 
         let header = match self.activity_view {
             ActivityView::Explorer => "EXPLORER",
@@ -2946,6 +4037,7 @@ impl WorkbenchApp {
         };
 
         let mut explorer_action = ExplorerAction::None;
+        let mut search_action = SearchViewAction::None;
 
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             ui.container(Style::column().fill().overflow_hidden())
@@ -2973,7 +4065,7 @@ impl WorkbenchApp {
                                 ui,
                                 rows,
                                 &self.explorer_nodes,
-                                active_path.as_deref(),
+                                active_path,
                                 &mut self.explorer_inline,
                                 &self.active_theme,
                                 icons,
@@ -2982,30 +4074,18 @@ impl WorkbenchApp {
                             );
                         }
                         ActivityView::Search => {
-                            ui.column().w_fill().px(10).gap(8).children(|ui| {
-                                ui.text_input(&mut self.search_query)
-                                    .placeholder("Search workspace...")
-                                    .w_fill()
-                                    .small();
-                                let needle = self.search_query.to_ascii_lowercase();
-                                let mut open_path = None;
-                                for f in &self.workspace_files {
-                                    if !needle.is_empty()
-                                        && !f.name.to_ascii_lowercase().contains(&needle)
-                                    {
-                                        continue;
-                                    }
-                                    if ui.button(&f.name).ghost().small().w_fill().clicked() {
-                                        open_path = Some(f.rel_path.clone());
-                                    }
-                                }
-                                if let Some(path) = open_path {
-                                    explorer_action = ExplorerAction::OpenFile {
-                                        rel_path: path,
-                                        preview: true,
-                                    };
-                                }
-                            });
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            search_action = self.search_view.render(
+                                ui,
+                                &self.active_theme,
+                                icons,
+                                &self.icon_bitmaps,
+                                self.font_kinds,
+                            );
                         }
                         ActivityView::SourceControl => {
                             ui.column().w_fill().px(12).gap(6).children(|ui| {
@@ -3028,15 +4108,54 @@ impl WorkbenchApp {
         if explorer_action != ExplorerAction::None {
             self.apply_explorer_action(explorer_action, ui);
         }
+        match search_action {
+            SearchViewAction::None => {}
+            SearchViewAction::QueryChanged => self.start_project_search(),
+            SearchViewAction::ReplaceAll => {
+                let _ = self.execute_project_replace_all();
+            }
+            SearchViewAction::ToggleFile { rel_path } => {
+                self.search_view.results.toggle_file_collapsed(&rel_path);
+            }
+            SearchViewAction::DismissFile { rel_path } => {
+                self.search_view.results.dismiss_file(&rel_path);
+            }
+            SearchViewAction::DismissMatch { rel_path, match_id } => {
+                self.search_view.results.dismiss_match(&rel_path, match_id);
+            }
+            SearchViewAction::OpenMatch {
+                rel_path,
+                line,
+                byte_col,
+                ..
+            } => {
+                if self.open_file(&rel_path, false) {
+                    let col_1 = self
+                        .active_buffer_entry()
+                        .map(|e| {
+                            let line_str = e.buffer.line_cow_without_newline(line);
+                            let safe = byte_col.min(line_str.len());
+                            let prefix = line_str
+                                .get(..safe)
+                                .unwrap_or_else(|| line_str.as_ref());
+                            prefix.chars().count() as u32 + 1
+                        })
+                        .unwrap_or(byte_col as u32 + 1);
+                    self.goto_line_in_active_tab(line + 1, Some(col_1));
+                }
+            }
+        }
     }
 
     fn render_panel(&mut self, ui: &mut Ui<'_>) {
         let bg = to_cpui_color(self.colors.panel_bg);
-        let fg = to_cpui_color(self.colors.editor_fg);
         let active_fg = to_cpui_color(self.colors.panel_title_active_fg);
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
         let border = to_cpui_color(self.colors.panel_border);
         let accent = to_cpui_color(self.colors.panel_title_active_border);
+
+        let mut term_action = TerminalPanelAction::None;
+        let mut term_canvas_resp: Option<cpui::Response> = None;
 
         ui.container(Style::column().fill().bg(bg)).children(|ui| {
             ui.container(Style::row().w_fill().h(1).bg(border))
@@ -3078,6 +4197,10 @@ impl WorkbenchApp {
                         if resp.clicked() {
                             self.panel_tab = tab;
                             self.terminal_focused = tab == PanelTab::Terminal;
+                            if tab == PanelTab::Terminal {
+                                self.ensure_terminal_for_panel();
+                                self.focus_terminal_pending = true;
+                            }
                         }
                     }
                 });
@@ -3109,38 +4232,114 @@ impl WorkbenchApp {
                 }
             });
 
-            ui.container(Style::column().fill().px(14).py(8).gap(4))
-                .children(|ui| match self.panel_tab {
-                    PanelTab::Terminal => {
-                        ui.text(format!(
-                            "Integrated Terminal Panel ({}x{})",
-                            self.terminal_size.cols, self.terminal_size.rows
-                        ))
-                        .mono()
-                        .text_sm()
-                        .text_color(fg);
-                        ui.text("rscode pure-CPU shell ready — zero GPU context.")
+            match self.panel_tab {
+                PanelTab::Terminal => {
+                    let icons = if self.is_dark_theme {
+                        &self.icon_theme_dark
+                    } else {
+                        &self.icon_theme_light
+                    };
+                    term_action = terminal_panel::render_terminal_header(
+                        ui,
+                        &self.terminals,
+                        self.active_terminal_idx,
+                        &self.active_theme,
+                        icons,
+                        self.font_kinds,
+                    );
+                    if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
+                        let sel_norm = self
+                            .terminal_selection
+                            .filter(|s| s.is_non_empty())
+                            .map(TerminalSelection::normalized);
+                        let last_rect = self
+                            .terminal_paint_snapshot
+                            .map_or(Rect::default(), |s| s.last_rect);
+                        let rev = hash_terminal_revision(
+                            sess,
+                            self.terminal_focused,
+                            sel_norm,
+                            &self.active_theme_id,
+                            last_rect.w,
+                            last_rect.h,
+                        );
+                        let resp = ui
+                            .custom_area(TERMINAL_CANVAS_TAG, Sizing::FILL, Sizing::FILL)
+                            .opaque()
+                            .revision(rev)
+                            .ime()
+                            .track_pointer()
+                            .response();
+                        term_canvas_resp = Some(resp);
+                    } else {
+                        ui.container(Style::column().fill().center()).children(|ui| {
+                            ui.text("No active terminal. Click + to open a shell.")
+                                .text_sm()
+                                .text_color(inactive_fg);
+                        });
+                    }
+                }
+                PanelTab::Problems => {
+                    ui.container(Style::column().fill().px(14).py(8).gap(4))
+                        .children(|ui| {
+                            ui.text("No problems have been detected in the workspace.")
+                                .text_sm()
+                                .text_color(inactive_fg);
+                        });
+                }
+                PanelTab::Output => {
+                    ui.container(Style::column().fill().px(14).py(8).gap(4))
+                        .children(|ui| {
+                            ui.text(format_args!(
+                                "[workbench] Theme active: {} ({} syntax slots).",
+                                self.active_theme.label,
+                                self.active_theme.syntax_table.len()
+                            ))
                             .mono()
                             .text_sm()
                             .text_color(inactive_fg);
-                    }
-                    PanelTab::Problems => {
-                        ui.text("No problems have been detected in the workspace.")
-                            .text_sm()
-                            .text_color(inactive_fg);
-                    }
-                    PanelTab::Output => {
-                        ui.text(format!(
-                            "[workbench] Theme active: {} ({} syntax slots).",
-                            self.active_theme.label,
-                            self.active_theme.syntax_table.len()
-                        ))
-                        .mono()
-                        .text_sm()
-                        .text_color(inactive_fg);
-                    }
-                });
+                        });
+                }
+            }
         });
+
+        match term_action {
+            TerminalPanelAction::None => {}
+            TerminalPanelAction::SelectSession(idx) => {
+                if idx < self.terminals.len() {
+                    self.active_terminal_idx = idx;
+                    self.terminal_selection = None;
+                    self.terminal_focused = true;
+                    self.focus_terminal_pending = true;
+                }
+            }
+            TerminalPanelAction::NewTerminal => self.new_terminal(),
+            TerminalPanelAction::ClearTerminal => self.clear_active_terminal(),
+            TerminalPanelAction::KillActive => self.kill_active_terminal(),
+        }
+
+        if let Some(resp) = term_canvas_resp {
+            self.handle_terminal_input(ui, &resp);
+            if !self.terminals.is_empty() {
+                let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
+                let sel_norm = self
+                    .terminal_selection
+                    .filter(|s| s.is_non_empty())
+                    .map(TerminalSelection::normalized);
+                self.terminal_paint_snapshot = Some(TerminalPaintSnapshot {
+                    session_index: idx,
+                    palette: TerminalPalette::from_workbench_colors(&self.colors),
+                    focused: self.terminal_focused && resp.focused(),
+                    selection: sel_norm,
+                    selection_bg: to_cpui_color(self.colors.editor_selection_bg),
+                    last_rect: resp.rect(),
+                });
+            } else {
+                self.terminal_paint_snapshot = None;
+            }
+        } else {
+            self.terminal_paint_snapshot = None;
+        }
     }
 
     fn render_status_bar(&mut self, ui: &mut Ui<'_>) {
@@ -3229,7 +4428,7 @@ impl WorkbenchApp {
                         if let Some(banner) = &self.pending_chord_banner {
                             ui.text(banner.as_str()).text_size(11).text_color(fg);
                         } else if let Some(cmd) = self.last_command {
-                            ui.text(format!("Ready · Last: {}", cmd.0))
+                            ui.text(format_args!("Ready · Last: {}", cmd.0))
                                 .text_size(11)
                                 .text_color(fg);
                         } else {
@@ -3239,13 +4438,13 @@ impl WorkbenchApp {
 
                     ui.row().gap(12).items_center().children(|ui| {
                         if sel_count > 1 {
-                            ui.text(format!(
+                            ui.text(format_args!(
                                 "Ln {cursor_line}, Col {cursor_col} ({sel_count} selected)"
                             ))
                             .text_size(11)
                             .text_color(fg);
                         } else {
-                            ui.text(format!("Ln {cursor_line}, Col {cursor_col}"))
+                            ui.text(format_args!("Ln {cursor_line}, Col {cursor_col}"))
                                 .text_size(11)
                                 .text_color(fg);
                         }
@@ -3389,7 +4588,8 @@ impl WorkbenchApp {
     ) {
         self.paint_snapshots.clear();
         let mut events = GroupEvents::new();
-        let mut canvas_responses: Vec<(u64, u64, cpui::Response)> = Vec::new();
+        let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
+        canvas_responses.clear();
         let active_group_id = self.editor_groups.active_group_id;
 
         if self.find_widget.open
@@ -3417,6 +4617,7 @@ impl WorkbenchApp {
             buffers: &self.buffers,
             path_to_buffer: &self.path_to_buffer,
             tab_views: &self.tab_views,
+            empty_folds: &self.empty_folds,
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
@@ -3493,9 +4694,10 @@ impl WorkbenchApp {
             self.execute_command(CommandId::SPLIT_EDITOR);
         }
 
-        // Focus active editor canvas when requested (and no modal text_input wants focus).
+        // Focus active editor canvas when requested (and no modal text_input or terminal wants focus).
         if self.focus_editor_pending
             && !self.text_input_owns_focus()
+            && !self.terminal_focused
             && let Some((_, _, resp)) = canvas_responses
                 .iter()
                 .find(|(gid, _, _)| *gid == self.editor_groups.active_group_id)
@@ -3521,21 +4723,19 @@ impl WorkbenchApp {
             group_area_h,
         );
 
-        for (group_id, tab_id, resp) in canvas_responses {
+        for (group_id, tab_id, resp) in canvas_responses.drain(..) {
             let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
             let rect = resp.rect();
             if group_id == self.editor_groups.active_group_id {
                 active_anchor_rect = rect;
             }
-            let rel_path = self
+            let buf_id_opt = self
                 .editor_groups
                 .root
                 .find_group(group_id)
                 .and_then(EditorGroup::active_tab_ref)
-                .map(|t| t.rel_path.clone());
-            if let Some(path) = rel_path
-                && let Some(&buf_id) = self.path_to_buffer.get(&path)
-            {
+                .and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
+            if let Some(buf_id) = buf_id_opt {
                 let (scroll_x, scroll_y) = self
                     .tab_views
                     .get(&tab_id)
@@ -3561,6 +4761,7 @@ impl WorkbenchApp {
                 self.paint_snapshots.insert(group_id as u32, snap);
             }
         }
+        self.canvas_responses = canvas_responses;
 
         // Render floating Find & Replace widget over top-right of active editor pane.
         let icons = if self.is_dark_theme {
@@ -3602,6 +4803,12 @@ fn is_editor_override_shortcut(stroke: KeyStroke) -> bool {
         || (stroke.mods.contains(KeyMods::ALT) && matches!(stroke.key, KeyToken::Up | KeyToken::Down))
 }
 
+fn is_terminal_passthrough_shortcut(stroke: KeyStroke) -> bool {
+    stroke.mods.contains(KeyMods::CTRL)
+        && !stroke.mods.contains(KeyMods::CMD)
+        && matches!(stroke.key, KeyToken::Char('d' | 'l' | 'z' | 'r' | 'u' | 'w'))
+}
+
 struct GroupEvents {
     focus_group: Option<u64>,
     select_tab: Option<(u64, usize)>,
@@ -3631,6 +4838,7 @@ struct GroupRenderCtx<'a> {
     buffers: &'a HashMap<BufferId, BufferEntry>,
     path_to_buffer: &'a HashMap<PathBuf, BufferId>,
     tab_views: &'a HashMap<u64, TabViewState>,
+    empty_folds: &'a BTreeSet<u32>,
     find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     active_find_match: usize,
     focus_editor_pending: bool,
@@ -3906,33 +5114,23 @@ fn render_leaf_group(
                         (0.0, 0.0, Rect::default()),
                         |v| (v.scroll_x, v.scroll_y, v.last_rect),
                     );
-                    let empty_folds = BTreeSet::new();
-                    let folded = view.map_or(&empty_folds, |v| &v.folded_lines);
-                    let preview_snap = EditorPaintSnapshot {
-                        buffer_id: buf_id,
-                        tab_id: tab.id,
-                        group_id: group.id,
-                        is_group_active,
-                        is_editor_focused: ctx.editor_focused || ctx.focus_editor_pending,
-                        scroll_x,
-                        scroll_y,
-                        preedit: ui.input().preedit.clone(),
-                        preedit_cursor: ui
-                            .input()
-                            .preedit_cursor
-                            .and_then(|(s, e)| {
-                                (s <= e
-                                    && ui.input().preedit.is_char_boundary(s)
-                                    && ui.input().preedit.is_char_boundary(e))
-                                .then_some(s..e)
-                            }),
-                        find_matches: ctx.find_matches.cloned(),
-                        active_find_match: ctx.active_find_match,
-                        last_rect,
-                    };
+                    let folded = view.map_or(ctx.empty_folds, |v| &v.folded_lines);
+                    let input_preedit = ui.input().preedit.as_str();
+                    let input_preedit_cursor = ui.input().preedit_cursor.filter(|&(s, e)| {
+                        s <= e
+                            && input_preedit.is_char_boundary(s)
+                            && input_preedit.is_char_boundary(e)
+                    });
                     let rev = hash_editor_revision(
                         entry,
-                        &preview_snap,
+                        is_group_active,
+                        ctx.editor_focused || ctx.focus_editor_pending,
+                        scroll_x,
+                        scroll_y,
+                        input_preedit,
+                        input_preedit_cursor,
+                        ctx.find_matches.map(|m| m.len()),
+                        ctx.active_find_match,
                         folded,
                         &ctx.theme.id,
                         last_rect.w,
@@ -3972,12 +5170,28 @@ impl App for WorkbenchApp {
             return;
         }
         self.ensure_workers(app.waker());
+        if let Some(instance) = &self.single_instance {
+            instance.wake_with(app.waker());
+        }
+        for token in self.poll_single_instance() {
+            app.focus_window_with_token(Window::MAIN, token.as_deref());
+        }
         self.poll_background_updates();
+    }
+
+    fn close_requested(&mut self, _window: Window) -> bool {
+        let _ = self.save_session_now();
+        true
     }
 
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.ensure_workers(ui.waker());
         self.poll_background_updates();
+
+        let (win_w, win_h) = ui.window_size();
+        if win_w >= 100.0 && win_h >= 100.0 {
+            self.window_size = (win_w.round() as u32, win_h.round() as u32);
+        }
 
         if self.theme_dirty {
             ui.set_theme(cpui_theme_from_workbench(&self.colors, self.is_dark_theme));
@@ -3991,7 +5205,6 @@ impl App for WorkbenchApp {
         }
 
         let editor_bg = to_cpui_color(self.colors.editor_bg);
-        let (win_w, win_h) = ui.window_size();
         let top_h = if self.zen_mode { 0.0 } else { 32.0 };
         let bot_h = if self.zen_mode { 0.0 } else { 22.0 };
         let mid_h = (win_h - top_h - bot_h).max(160.0);
@@ -4052,19 +5265,36 @@ impl App for WorkbenchApp {
     }
 
     fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+        if tag == TERMINAL_CANVAS_TAG {
+            if let Some(snap) = self.terminal_paint_snapshot
+                && let Some(sess) = self.terminals.get(snap.session_index)
+            {
+                let cell_w = terminal_panel::paint_terminal_viewport(
+                    frame,
+                    rect,
+                    sess,
+                    snap.palette,
+                    snap.focused,
+                    snap.selection,
+                    snap.selection_bg,
+                    &mut self.terminal_ascii_buf,
+                );
+                self.terminal_cell_width = cell_w;
+            }
+            return;
+        }
         let Some(snap) = self.paint_snapshots.get(&tag) else {
             return;
         };
         let Some(entry) = self.buffers.get(&snap.buffer_id) else {
             return;
         };
-        let empty_folds = BTreeSet::new();
         let folded = self
             .tab_views
             .get(&snap.tab_id)
-            .map_or(&empty_folds, |v| &v.folded_lines);
+            .map_or(&self.empty_folds, |v| &v.folded_lines);
 
-        let cell_w = editor_canvas::paint_editor_viewport(
+        let cell_w = editor_canvas::paint_editor_viewport_with_buf(
             frame,
             rect,
             &entry.buffer,
@@ -4073,6 +5303,8 @@ impl App for WorkbenchApp {
             folded,
             &self.active_theme,
             snap,
+            &mut self.editor_visible_lines_buf,
+            &mut self.editor_hidden_ranges_buf,
         );
         self.last_cell_width = cell_w;
     }

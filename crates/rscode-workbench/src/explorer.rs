@@ -420,16 +420,15 @@ fn render_single_row(
         }
     }
 
-    let parent_dir = parent_dir_for_row(rel_path, is_dir);
     ui.context_menu(&row_resp).children(|ui| {
         if ui.menu_item("New File...").clicked() {
             action = ExplorerAction::BeginCreateFile {
-                parent_dir: parent_dir.clone(),
+                parent_dir: parent_dir_for_row(rel_path, is_dir),
             };
         }
         if ui.menu_item("New Folder...").clicked() {
             action = ExplorerAction::BeginCreateFolder {
-                parent_dir: parent_dir.clone(),
+                parent_dir: parent_dir_for_row(rel_path, is_dir),
             };
         }
         ui.menu_separator();
