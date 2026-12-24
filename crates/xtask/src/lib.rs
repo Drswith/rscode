@@ -20,6 +20,7 @@ pub mod glibc;
 pub mod linux;
 pub mod macos;
 pub mod model;
+pub mod parity;
 pub mod pkg_managers;
 pub mod signing;
 pub mod updater;

@@ -477,7 +477,7 @@ impl WorkbenchApp {
                 TabKind::KeybindingsEditor => {
                     ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
                 }
-                TabKind::MarkdownPreview | TabKind::SvgPreview => {
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::ExtensionDetail { .. } => {
                     ctx |= WhenContext::EDITOR_READONLY;
                 }
                 TabKind::Diff { diff_id } => {

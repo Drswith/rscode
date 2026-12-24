@@ -1,0 +1,366 @@
+//! Pure-CPU `Frame::cell_*` viewport painting and revision hashing for integrated terminals.
+
+use cpui::{Color, Rect};
+use cpui_render::{Font, Frame};
+use rscode_terminal::{TermCellFlags, TermCursorShape, TerminalPalette, TerminalSession};
+
+use crate::to_cpui_color;
+
+use super::{TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_PAD_X, TERMINAL_PAD_Y};
+
+fn cell_is_selected(signed_row: i32, col: u16, selection: Option<((i32, u16), (i32, u16))>) -> bool {
+    let Some(((r0, c0), (r1, c1))) = selection else {
+        return false;
+    };
+    if signed_row < r0 || signed_row > r1 {
+        return false;
+    }
+    if r0 == r1 {
+        col >= c0 && col <= c1
+    } else if signed_row == r0 {
+        col >= c0
+    } else if signed_row == r1 {
+        col <= c1
+    } else {
+        true
+    }
+}
+
+/// Paints the terminal cell grid strictly in pure CPU using `Frame::rect`, `Frame::cell_ascii_run`,
+/// and `Frame::cell_char`. Reuses `ascii_run_buf` so steady frames allocate zero bytes.
+///
+/// Returns the measured monospace cell width in logical pixels.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_terminal_viewport(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    session: &TerminalSession,
+    palette: TerminalPalette,
+    focused: bool,
+    blink_visible: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    selection_bg: Color,
+    ascii_run_buf: &mut String,
+) -> f32 {
+    paint_terminal_viewport_with_metrics(
+        frame,
+        rect,
+        session,
+        palette,
+        focused,
+        blink_visible,
+        selection,
+        selection_bg,
+        TERMINAL_FONT_SIZE,
+        TERMINAL_LINE_HEIGHT,
+        session.cursor_state().shape,
+        ascii_run_buf,
+    )
+}
+
+/// Settings-aware terminal viewport renderer honoring
+/// `terminal.integrated.{fontSize,lineHeight,cursorStyle}`.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_terminal_viewport_with_metrics(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    session: &TerminalSession,
+    palette: TerminalPalette,
+    focused: bool,
+    blink_visible: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    selection_bg: Color,
+    font_size: f32,
+    line_height: f32,
+    cursor_shape: TermCursorShape,
+    ascii_run_buf: &mut String,
+) -> f32 {
+    let default_bg = to_cpui_color(palette.background);
+    let default_fg = to_cpui_color(palette.foreground);
+    let cursor_color = to_cpui_color(palette.cursor);
+
+    let base_font = Font::mono(font_size.clamp(6.0, 100.0));
+    let line_h = line_height.max(8.0);
+    let metrics = frame.metrics(base_font);
+    let cell_w = metrics.cell.max(4.0);
+    let baseline_offset = ((line_h + metrics.ascent - metrics.descent) * 0.5).round();
+    let x0 = rect.x + TERMINAL_PAD_X;
+    let y0 = rect.y + TERMINAL_PAD_Y;
+    let display_offset = session.display_offset() as i32;
+    let cols = session.cols;
+    let rows = session.rows;
+
+    frame.within(rect, |frame| {
+        frame.rect(rect, default_bg);
+
+        for vis_row in 0..rows {
+            let row_y = y0 + f32::from(vis_row) * line_h;
+            if row_y + line_h < rect.y || row_y > rect.y + rect.h {
+                continue;
+            }
+            let baseline = row_y + baseline_offset;
+            let cells = session.display_row(vis_row);
+            let signed_row = i32::from(vis_row) - display_offset;
+
+            // Pass 1: Coalesced background runs, selection fills, and underline bars.
+            let mut run_bg_color: Option<Color> = None;
+            let mut run_bg_start: u16 = 0;
+            let mut sel_start: Option<u16> = None;
+            for (c_idx, cell) in cells.iter().enumerate() {
+                let col = c_idx as u16;
+                let (fg_rgba, bg_rgba) = if cell.flags.contains(TermCellFlags::INVERSE) {
+                    (cell.bg, cell.fg)
+                } else {
+                    (cell.fg, cell.bg)
+                };
+                let bg = to_cpui_color(bg_rgba);
+                let needs_bg = bg_rgba != palette.background;
+                if needs_bg {
+                    if run_bg_color != Some(bg) {
+                        if let Some(prev_bg) = run_bg_color {
+                            let rx = x0 + f32::from(run_bg_start) * cell_w;
+                            frame.rect_clipped(
+                                Rect::new(rx, row_y, f32::from(col - run_bg_start) * cell_w, line_h),
+                                0.0,
+                                prev_bg,
+                                rect,
+                            );
+                        }
+                        run_bg_color = Some(bg);
+                        run_bg_start = col;
+                    }
+                } else if let Some(prev_bg) = run_bg_color.take() {
+                    let rx = x0 + f32::from(run_bg_start) * cell_w;
+                    frame.rect_clipped(
+                        Rect::new(rx, row_y, f32::from(col - run_bg_start) * cell_w, line_h),
+                        0.0,
+                        prev_bg,
+                        rect,
+                    );
+                }
+
+                let selected = cell_is_selected(signed_row, col, selection);
+                if selected && sel_start.is_none() {
+                    sel_start = Some(col);
+                } else if !selected && let Some(s) = sel_start.take() {
+                    frame.rect_clipped(
+                        Rect::new(x0 + f32::from(s) * cell_w, row_y, f32::from(col - s) * cell_w, line_h),
+                        0.0,
+                        selection_bg,
+                        rect,
+                    );
+                }
+
+                if cell.flags.contains(TermCellFlags::UNDERLINE) {
+                    let uw = if cell.flags.contains(TermCellFlags::WIDE_CHAR) {
+                        cell_w * 2.0
+                    } else {
+                        cell_w
+                    };
+                    frame.rect_clipped(
+                        Rect::new(x0 + f32::from(col) * cell_w, row_y + line_h - 2.0, uw, 1.0),
+                        0.0,
+                        to_cpui_color(fg_rgba),
+                        rect,
+                    );
+                }
+            }
+            if let Some(prev_bg) = run_bg_color {
+                frame.rect_clipped(
+                    Rect::new(
+                        x0 + f32::from(run_bg_start) * cell_w,
+                        row_y,
+                        f32::from(cells.len() as u16 - run_bg_start) * cell_w,
+                        line_h,
+                    ),
+                    0.0,
+                    prev_bg,
+                    rect,
+                );
+            }
+            if let Some(s) = sel_start {
+                frame.rect_clipped(
+                    Rect::new(
+                        x0 + f32::from(s) * cell_w,
+                        row_y,
+                        f32::from(cells.len() as u16 - s) * cell_w,
+                        line_h,
+                    ),
+                    0.0,
+                    selection_bg,
+                    rect,
+                );
+            }
+
+            // Pass 2: Batched ASCII runs by `(fg, bold, italic)` and `cell_char` for non-ASCII/wide.
+            ascii_run_buf.clear();
+            let mut run_start_col: u16 = 0;
+            let mut run_style: (Color, bool, bool) = (default_fg, false, false);
+
+            let flush_run = |frame: &mut Frame<'_>,
+                             buf: &mut String,
+                             start_col: u16,
+                             style: (Color, bool, bool)| {
+                if buf.is_empty() {
+                    return;
+                }
+                let mut font = base_font;
+                if style.1 {
+                    font = font.bold();
+                }
+                if style.2 {
+                    font = font.italic();
+                }
+                let draw_x = x0 + f32::from(start_col) * cell_w;
+                frame.cell_ascii_run(font, (draw_x, baseline), cell_w, buf.as_str(), style.0, rect);
+                buf.clear();
+            };
+
+            for (c_idx, cell) in cells.iter().enumerate() {
+                if c_idx as u16 >= cols {
+                    break;
+                }
+                if cell.flags.contains(TermCellFlags::WIDE_SPACER) {
+                    continue;
+                }
+                let fg_rgba = if cell.flags.contains(TermCellFlags::INVERSE) {
+                    cell.bg
+                } else {
+                    cell.fg
+                };
+                let fg = to_cpui_color(fg_rgba);
+                let bold = cell.flags.contains(TermCellFlags::BOLD);
+                let italic = cell.flags.contains(TermCellFlags::ITALIC);
+                let style = (fg, bold, italic);
+
+                if cell.ch.is_ascii()
+                    && !cell.flags.contains(TermCellFlags::WIDE_CHAR)
+                    && cell.ch >= ' '
+                {
+                    if ascii_run_buf.is_empty() {
+                        run_start_col = c_idx as u16;
+                        run_style = style;
+                    } else if run_style != style {
+                        flush_run(frame, ascii_run_buf, run_start_col, run_style);
+                        run_start_col = c_idx as u16;
+                        run_style = style;
+                    }
+                    ascii_run_buf.push(cell.ch);
+                } else {
+                    flush_run(frame, ascii_run_buf, run_start_col, run_style);
+                    if cell.ch != ' ' && cell.ch != '\0' {
+                        let mut font = base_font;
+                        if bold {
+                            font = font.bold();
+                        }
+                        if italic {
+                            font = font.italic();
+                        }
+                        let cell_span = if cell.flags.contains(TermCellFlags::WIDE_CHAR) {
+                            2
+                        } else {
+                            1
+                        };
+                        let draw_x = x0 + c_idx as f32 * cell_w;
+                        frame.cell_char(font, (draw_x, baseline), cell_w, cell_span, cell.ch, fg, rect);
+                    }
+                }
+            }
+            flush_run(frame, ascii_run_buf, run_start_col, run_style);
+        }
+
+        // Pass 3: Cursor rendering (Block / Beam / Underline) when viewport is at live bottom.
+        let cursor = session.cursor_state();
+        if display_offset == 0
+            && cursor.visible
+            && blink_visible
+            && cursor.row < rows
+            && cursor.col < cols
+        {
+            let cx = x0 + f32::from(cursor.col) * cell_w;
+            let cy = y0 + f32::from(cursor.row) * line_h;
+            match cursor_shape {
+                TermCursorShape::Block => {
+                    if focused {
+                        frame.rect_clipped(
+                            Rect::new(cx, cy, cell_w, line_h),
+                            0.0,
+                            cursor_color.alpha(0.75),
+                            rect,
+                        );
+                    } else {
+                        frame.rect_clipped(Rect::new(cx, cy, cell_w, 1.0), 0.0, cursor_color, rect);
+                        frame.rect_clipped(
+                            Rect::new(cx, cy + line_h - 1.0, cell_w, 1.0),
+                            0.0,
+                            cursor_color,
+                            rect,
+                        );
+                        frame.rect_clipped(Rect::new(cx, cy, 1.0, line_h), 0.0, cursor_color, rect);
+                        frame.rect_clipped(
+                            Rect::new(cx + cell_w - 1.0, cy, 1.0, line_h),
+                            0.0,
+                            cursor_color,
+                            rect,
+                        );
+                    }
+                }
+                TermCursorShape::Beam => {
+                    frame.rect_clipped(
+                        Rect::new(cx, cy + 1.0, 2.0, line_h - 2.0),
+                        0.0,
+                        cursor_color,
+                        rect,
+                    );
+                }
+                TermCursorShape::Underline => {
+                    frame.rect_clipped(
+                        Rect::new(cx, cy + line_h - 2.0, cell_w, 2.0),
+                        0.0,
+                        cursor_color,
+                        rect,
+                    );
+                }
+            }
+        }
+    });
+
+    cell_w
+}
+
+/// Computes a stable revision hash for the terminal viewport canvas.
+#[allow(clippy::too_many_arguments)]
+pub fn hash_terminal_revision(
+    session: &TerminalSession,
+    focused: bool,
+    blink_visible: bool,
+    selection: Option<((i32, u16), (i32, u16))>,
+    theme_id: &str,
+    settings_revision: u64,
+    rect_w: f32,
+    rect_h: f32,
+) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    session.id.hash(&mut hasher);
+    session.revision().hash(&mut hasher);
+    session.display_offset().hash(&mut hasher);
+    session.cols.hash(&mut hasher);
+    session.rows.hash(&mut hasher);
+    focused.hash(&mut hasher);
+    blink_visible.hash(&mut hasher);
+    selection.hash(&mut hasher);
+    theme_id.hash(&mut hasher);
+    settings_revision.hash(&mut hasher);
+    rect_w.to_bits().hash(&mut hasher);
+    rect_h.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Seeds a deterministic headless terminal instance for non-PTY tests and initial views.
+pub fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
+    let mut sess = TerminalSession::headless(id, "shell", 80, 24, palette);
+    sess.feed_output(b"rscode pure-CPU shell ready \xe2\x80\x94 zero GPU context.\r\n$ ");
+    sess
+}

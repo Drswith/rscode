@@ -42,7 +42,11 @@ impl WorkbenchApp {
             centered_layout: self.centered_layout,
             side_bar_width: self.side_bar_width,
             auxiliary_bar_width: self.auxiliary_bar_width,
-            panel_height: self.panel_height,
+            panel_height: if self.terminal_panel_maximized {
+                MAX_PANEL_HEIGHT
+            } else {
+                self.panel_height
+            },
             panel_width: self.panel_width,
         }
     }

@@ -68,6 +68,8 @@ impl WorkbenchApp {
         let mut settings_editor = std::mem::take(&mut self.settings_editor);
         let mut keybindings_editor = std::mem::take(&mut self.keybindings_editor);
         let mut preview = std::mem::take(&mut self.preview);
+        let mut ext_detail_tabs = std::mem::take(&mut self.extensions.detail_tabs);
+        let ext_empty_images = std::mem::take(&mut self.extensions.empty_images);
         let when_ctx = self.when_context();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let ctx = group_view::GroupRenderCtx {
@@ -114,6 +116,8 @@ impl WorkbenchApp {
             &mut preview,
             &mut settings_editor,
             &mut keybindings_editor,
+            &mut ext_detail_tabs,
+            &ext_empty_images,
             editor_w,
             group_area_h,
             &mut events,
@@ -132,6 +136,15 @@ impl WorkbenchApp {
         self.preview = preview;
         self.settings_editor = settings_editor;
         self.keybindings_editor = keybindings_editor;
+        self.extensions.detail_tabs = ext_detail_tabs;
+        self.extensions.empty_images = ext_empty_images;
+        if events.extension_detail_action != crate::extensions::ExtensionsAction::None {
+            let act = std::mem::replace(
+                &mut events.extension_detail_action,
+                crate::extensions::ExtensionsAction::None,
+            );
+            self.apply_extensions_action(act);
+        }
         if events.settings_editor_action != settings_editor::SettingsEditorAction::None {
             let act = std::mem::replace(
                 &mut events.settings_editor_action,

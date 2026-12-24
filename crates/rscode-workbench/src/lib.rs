@@ -53,7 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{
-    App, AppControl, Bitmap, Color, CursorIcon, FontKind, FontSet, FontSpec, FontStack, Key,
+    App, AppControl, Bitmap, Color, FontKind, FontSet, FontSpec, FontStack, Key,
     KeyCode, Mods, Options, Rect, Shortcut, Theme, Ui, Waker, Window,
 };
 use cpui_desktop::SingleInstance;
@@ -106,7 +106,7 @@ use session::{
     activity_view_from_str, is_editor_override_shortcut, is_terminal_passthrough_shortcut,
     is_text_editing_shortcut, panel_tab_from_str,
 };
-use terminal_panel::seed_headless_terminal;
+use terminal_panel::{DEFAULT_TERMINAL_TABS_WIDTH, seed_headless_terminal};
 pub use hover_card::{
     HoverCardState, ReferencesPopupAction, ReferencesPopupState, RenamePopupAction,
     RenamePopupState, ResolvedReferenceItem,
@@ -165,7 +165,7 @@ use rscode_lsp::{
 use rscode_syntax::{
     LanguageId, SyntaxEngine, SyntaxRequest, SyntaxSnapshot, SyntaxWorker, input_edit_from_points,
 };
-use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession, TerminalSize};
+use rscode_terminal::{TerminalPalette, TerminalSession, TerminalSize};
 use rscode_theme::{
     CODICON_FONT_FAMILY, CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
     SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, ThemePackage, ThemeRegistry, VsCodeIconTheme,
@@ -763,6 +763,12 @@ pub struct WorkbenchApp {
     terminal_ascii_buf: String,
     /// One-shot flag requesting keyboard focus on the terminal canvas next frame.
     focus_terminal_pending: bool,
+    /// Whether the Bottom Panel is maximized to fill the editor height.
+    terminal_panel_maximized: bool,
+    /// Current width of the vertical multi-terminal instance tree list.
+    terminal_tabs_width: f32,
+    /// Split parent-child relationships `(parent_session_id, child_session_id)`.
+    terminal_split_pairs: Vec<(u64, u64)>,
     /// Cached reusable editor canvas responses vec (zero steady-frame alloc).
     canvas_responses: Vec<(u64, u64, cpui::Response)>,
     /// Reusable visible-line scratch buffer for `paint_editor_viewport_with_buf`.
@@ -1363,6 +1369,9 @@ impl WorkbenchApp {
             terminal_cell_width: 7.8,
             terminal_ascii_buf: String::with_capacity(256),
             focus_terminal_pending: false,
+            terminal_panel_maximized: false,
+            terminal_tabs_width: DEFAULT_TERMINAL_TABS_WIDTH,
+            terminal_split_pairs: Vec::new(),
             canvas_responses: Vec::with_capacity(8),
             editor_visible_lines_buf: Vec::with_capacity(64),
             editor_hidden_ranges_buf: Vec::with_capacity(16),
@@ -1617,7 +1626,7 @@ impl WorkbenchApp {
     }
 
     /// Creates a new wake callback connected to `shared_waker`.
-    fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
+    pub(crate) fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
         let wake_slot = Arc::clone(&self.shared_waker);
         Box::new(move || {
             if let Ok(guard) = wake_slot.lock()
@@ -1626,79 +1635,6 @@ impl WorkbenchApp {
                 w.wake();
             }
         })
-    }
-
-    /// Spawns a new terminal session (live OS PTY when `live_pty_enabled`, headless otherwise).
-    pub fn new_terminal(&mut self) {
-        let id = self.next_terminal_id;
-        self.next_terminal_id += 1;
-        let palette = TerminalPalette::from_workbench_colors(&self.colors);
-        let sess = if self.live_pty_enabled {
-            let cwd = self
-                .workspace_index
-                .as_ref()
-                .map(|i| i.root().to_path_buf())
-                .or_else(|| self.workspace_paths.iter().find(|p| p.is_dir()).cloned())
-                .or_else(|| std::env::current_dir().ok())
-                .unwrap_or_else(|| PathBuf::from("."));
-            let opts = rscode_terminal::TerminalSpawnOptions {
-                id,
-                title: None,
-                shell: self.terminal_settings.shell_override.clone(),
-                args: Vec::new(),
-                cols: self.terminal_size.cols,
-                rows: self.terminal_size.rows,
-                palette,
-                scrollback_limit: self.terminal_settings.scrollback,
-                wake: self.make_wake_cb(),
-            };
-            match TerminalSession::spawn_with_options(&cwd, opts) {
-                Ok(s) => s,
-                Err(err) => {
-                    self.last_settings_error = Some(format!("failed to spawn PTY: {err}"));
-                    seed_headless_terminal(id, palette)
-                }
-            }
-        } else {
-            seed_headless_terminal(id, palette)
-        };
-        self.terminals.push(sess);
-        self.active_terminal_idx = self.terminals.len() - 1;
-        self.terminal_selection = None;
-        self.panel_visible = true;
-        self.panel_tab = PanelTab::Terminal;
-        self.terminal_focused = true;
-        self.focus_terminal_pending = true;
-    }
-
-    /// Kills and removes the currently active terminal session.
-    pub fn kill_active_terminal(&mut self) {
-        if self.terminals.is_empty() {
-            return;
-        }
-        let mut removed = self.terminals.remove(self.active_terminal_idx);
-        removed.shutdown();
-        self.terminal_selection = None;
-        if self.terminals.is_empty() {
-            self.active_terminal_idx = 0;
-            self.terminal_focused = false;
-        } else if self.active_terminal_idx >= self.terminals.len() {
-            self.active_terminal_idx = self.terminals.len() - 1;
-        }
-    }
-
-    /// Clears the screen and scrollback history of the active terminal session.
-    pub fn clear_active_terminal(&mut self) {
-        if let Some(sess) = self.terminals.get_mut(self.active_terminal_idx) {
-            sess.clear();
-        }
-        self.terminal_selection = None;
-    }
-
-    fn ensure_terminal_for_panel(&mut self) {
-        if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
-            self.new_terminal();
-        }
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -3616,7 +3552,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
-                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor => false,
+                TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3785,7 +3721,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
-                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor => false,
+                            TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::SettingsEditor | TabKind::KeybindingsEditor | TabKind::ExtensionDetail { .. } => false,
                         };
                         if !writable {
                             continue;
@@ -5310,217 +5246,6 @@ impl WorkbenchApp {
                 self.set_dirty_for_path(&rel, true);
             }
             self.refresh_open_diff_tabs();
-        }
-    }
-
-    fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response) {
-        let rect = resp.rect();
-        if self.terminals.is_empty() {
-            return;
-        }
-        let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
-
-        // Dynamic resize when live PTY is attached and canvas rect changed.
-        if rect.w >= 16.0 && rect.h >= 16.0 && self.terminals[idx].child_pid().is_some() {
-            let (cols, rows) = terminal_panel::compute_terminal_grid_size_with_line_height(
-                rect,
-                self.terminal_cell_width,
-                self.terminal_settings.line_height,
-            );
-            if cols != self.terminals[idx].cols || rows != self.terminals[idx].rows {
-                let _ = self.terminals[idx].resize(cols, rows);
-                self.terminal_size = TerminalSize { cols, rows };
-            }
-        }
-
-        // Mouse wheel scrolls display history.
-        if resp.hovered() && ui.input().scroll != 0.0 {
-            let lines = (ui.input().scroll / TERMINAL_LINE_HEIGHT).round() as i32;
-            let delta = if lines == 0 {
-                if ui.input().scroll > 0.0 { -1 } else { 1 }
-            } else {
-                -lines
-            };
-            self.terminals[idx].scroll_display(delta);
-        }
-
-        // Mouse click/drag cell selection.
-        if let Some((px, py)) = ui.pointer()
-            && rect.contains(px, py)
-        {
-            if resp.hovered() {
-                ui.set_cursor(CursorIcon::Text);
-            }
-            let cell = terminal_panel::hit_test_terminal_cell(
-                &self.terminals[idx],
-                px - rect.x,
-                py - rect.y,
-                self.terminal_cell_width,
-            );
-            if ui.input().pressed && resp.hovered() {
-                self.terminal_focused = true;
-                self.terminal_selection = Some(TerminalSelection {
-                    start: cell,
-                    end: cell,
-                    dragging: true,
-                });
-            } else if ui.input().down
-                && let Some(sel) = self.terminal_selection.as_mut()
-                && sel.dragging
-            {
-                sel.end = cell;
-            }
-        }
-        if ui.input().released
-            && let Some(sel) = self.terminal_selection.as_mut()
-        {
-            sel.dragging = false;
-            if !sel.is_non_empty() {
-                self.terminal_selection = None;
-            }
-        }
-
-        if self.focus_terminal_pending && !self.text_input_owns_focus() {
-            ui.focus(resp);
-            self.focus_terminal_pending = false;
-        }
-
-        if !(resp.focused() || self.terminal_focused)
-            || self.text_input_owns_focus()
-            || self.chord_consumed_text_this_frame
-        {
-            return;
-        }
-
-        let app_cursor = self.terminals[idx].application_cursor_keys();
-        let bracketed = self.terminals[idx].bracketed_paste();
-
-        // Handle Ctrl/Cmd+C (copy non-empty selection or SIGINT `\x03`) and paste.
-        let mut copy_text: Option<String> = None;
-        let mut paste_requested = false;
-        let mut ctrl_bytes: Vec<u8> = Vec::new();
-        for s in &ui.input().shortcuts {
-            let is_cmd_or_ctrl = if cfg!(target_os = "macos") {
-                s.mods.cmd
-            } else {
-                s.mods.ctrl
-            };
-            if is_cmd_or_ctrl && !s.mods.alt && !s.mods.shift {
-                if s.key == KeyCode::Char('c') {
-                    if let Some(sel) = self.terminal_selection
-                        && sel.is_non_empty()
-                    {
-                        let (st, en) = sel.normalized();
-                        copy_text = Some(self.terminals[idx].selection_text(st, en));
-                        continue;
-                    }
-                    if !cfg!(target_os = "macos") {
-                        ctrl_bytes.push(0x03);
-                        continue;
-                    }
-                } else if s.key == KeyCode::Char('v') {
-                    paste_requested = true;
-                    continue;
-                }
-            }
-            if s.mods.ctrl && !s.mods.cmd && !s.mods.alt {
-                if let KeyCode::Char('c') = s.key
-                    && !s.mods.shift
-                {
-                    if let Some(sel) = self.terminal_selection
-                        && sel.is_non_empty()
-                        && !cfg!(target_os = "macos")
-                    {
-                        let (st, en) = sel.normalized();
-                        copy_text = Some(self.terminals[idx].selection_text(st, en));
-                    } else {
-                        ctrl_bytes.push(0x03);
-                    }
-                } else if let Some(bytes) =
-                    terminal_panel::encode_ctrl_shortcut(s.key, s.mods.shift, s.mods.alt, app_cursor)
-                {
-                    ctrl_bytes.extend_from_slice(&bytes);
-                }
-            }
-        }
-        if let Some(text) = copy_text {
-            ui.copy_text(&text);
-            self.clipboard_mirror = Some(text);
-        }
-        if !ctrl_bytes.is_empty() {
-            self.cursor_blink.notify_activity();
-            let _ = self.terminals[idx].write_input(&ctrl_bytes);
-            self.terminals[idx].scroll_to_bottom();
-        }
-
-        // Committed IME/typed text & paste.
-        if let Some(ime) = ui.ime_on(resp) {
-            let committed = ime.text();
-            if !self.chord_consumed_text_this_frame && !committed.is_empty() {
-                self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(committed.as_bytes());
-                self.terminals[idx].scroll_to_bottom();
-            } else if ime.pasted() {
-                paste_requested = true;
-            }
-        }
-        if paste_requested
-            && let Some(clip) = ui
-                .clipboard_text()
-                .or_else(|| self.clipboard_mirror.clone())
-            && !clip.is_empty()
-        {
-            self.cursor_blink.notify_activity();
-            if bracketed {
-                let _ = self.terminals[idx].write_input(b"\x1b[200~");
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
-                let _ = self.terminals[idx].write_input(b"\x1b[201~");
-            } else {
-                let _ = self.terminals[idx].write_input(clip.as_bytes());
-            }
-            self.terminals[idx].scroll_to_bottom();
-        }
-
-        // Navigation, editing, and function keys via `encode_terminal_key`.
-        let mods = TermKeyMods {
-            shift: ui.input().shift,
-            alt: ui.input().shortcuts.iter().any(|s| s.mods.alt),
-            ctrl: ui.input().shortcuts.iter().any(|s| s.mods.ctrl),
-        };
-        for key in [
-            Key::Up,
-            Key::Down,
-            Key::Left,
-            Key::Right,
-            Key::Home,
-            Key::End,
-            Key::PageUp,
-            Key::PageDown,
-            Key::Backspace,
-            Key::Delete,
-            Key::Enter,
-            Key::Tab,
-            Key::Escape,
-            Key::F1,
-            Key::F2,
-            Key::F3,
-            Key::F4,
-            Key::F5,
-            Key::F6,
-            Key::F7,
-            Key::F8,
-            Key::F9,
-            Key::F10,
-            Key::F11,
-            Key::F12,
-        ] {
-            if ui.key_pressed_on(resp, key)
-                && let Some(bytes) = terminal_panel::encode_cpui_terminal_key(key, mods, app_cursor)
-            {
-                self.cursor_blink.notify_activity();
-                let _ = self.terminals[idx].write_input(&bytes);
-                self.terminals[idx].scroll_to_bottom();
-            }
         }
     }
 }

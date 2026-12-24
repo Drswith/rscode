@@ -102,6 +102,9 @@ impl WorkbenchApp {
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut chrome_action = menus::ChromeContextAction::None;
         let mut close_clicked = false;
+        let mut term_bar_action = crate::terminal_panel::TerminalPanelAction::None;
+        let panel_maximized = self.terminal_panel_maximized;
+        let active_theme = &self.active_theme;
         let panel_ids = &self.view_containers.panel;
         let view_drag = &mut self.view_drag;
         let last_layout = &self.last_layout;
@@ -190,27 +193,44 @@ impl WorkbenchApp {
                         }
                     });
 
-                    let (_, close_resp) = ui
-                        .container(Style::row().size(22, 22).rounded(4).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "close", "×", 14.0, inactive_fg);
-                        });
-                    tooltip::workbench_tooltip(
-                        ui,
-                        &close_resp,
-                        "Close Panel",
-                        Some(CommandId::TOGGLE_PANEL),
-                        Side::Top,
-                        keymap,
-                        when_ctx,
-                    );
-                    if close_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if close_resp.clicked() {
-                        close_clicked = true;
-                    }
+                    ui.row().gap(2).items_center().children(|ui| {
+                        if active_panel_id == ViewContainerId::Terminal {
+                            let ta = crate::terminal_panel::render_terminal_panel_actions(
+                                ui,
+                                panel_maximized,
+                                active_theme,
+                                icons,
+                                font_kinds,
+                                keymap,
+                                when_ctx,
+                            );
+                            if ta != crate::terminal_panel::TerminalPanelAction::None {
+                                term_bar_action = ta;
+                            }
+                        }
+
+                        let (_, close_resp) = ui
+                            .container(Style::row().size(22, 22).rounded(4).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, "close", "×", 14.0, inactive_fg);
+                            });
+                        tooltip::workbench_tooltip(
+                            ui,
+                            &close_resp,
+                            "Close Panel",
+                            Some(CommandId::TOGGLE_PANEL),
+                            Side::Top,
+                            keymap,
+                            when_ctx,
+                        );
+                        if close_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if close_resp.clicked() {
+                            close_clicked = true;
+                        }
+                    });
                 });
             chrome_action = menus::builders::render_chrome_visibility_menu(
                 ui,
@@ -229,6 +249,7 @@ impl WorkbenchApp {
             self.panel_visible = false;
             self.terminal_focused = false;
         }
+        self.apply_terminal_panel_action(term_bar_action);
 
         if let Some(idx) = clicked_idx
             && let Some(id) = self.view_containers.panel.get(idx).cloned()

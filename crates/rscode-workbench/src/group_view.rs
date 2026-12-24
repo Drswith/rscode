@@ -14,7 +14,7 @@ use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
 use crate::diff_editor::{self, DiffHeaderAction, DiffTabState};
 use crate::editor_groups::{EditorGroup, EditorGroupNode, SplitAxis, TabKind};
-use crate::extensions::ExtensionsState;
+use crate::extensions::{ExtensionsAction, ExtensionsState, detail as ext_detail};
 use crate::group_modal::render_group_more_menu;
 pub use crate::group_modal::{DirtyGroupCloseAction, PendingGroupClose};
 use crate::menus::TabContextAction;
@@ -45,6 +45,7 @@ pub(crate) struct GroupEvents {
     pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
     pub(crate) settings_editor_action: SettingsEditorAction,
     pub(crate) keybindings_editor_action: KeybindingsEditorAction,
+    pub(crate) extension_detail_action: ExtensionsAction,
     pub(crate) hovered_tab: Option<u64>,
 }
 
@@ -62,6 +63,7 @@ impl GroupEvents {
             tab_context_action: None,
             settings_editor_action: SettingsEditorAction::None,
             keybindings_editor_action: KeybindingsEditorAction::None,
+            extension_detail_action: ExtensionsAction::None,
             hovered_tab: None,
         }
     }
@@ -111,6 +113,8 @@ pub(crate) fn render_group_node(
     preview: &mut PreviewState,
     settings_editor: &mut SettingsEditorState,
     keybindings_editor: &mut KeybindingsEditorState,
+    ext_detail_tabs: &mut HashMap<u64, ext_detail::ExtensionDetailState>,
+    ext_empty_images: &HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
     avail_w: f32,
     avail_h: f32,
     events: &mut GroupEvents,
@@ -123,7 +127,7 @@ pub(crate) fn render_group_node(
 ) {
     match node {
         EditorGroupNode::Leaf(group) => render_leaf_group(
-            ui, group, ctx, preview, settings_editor, keybindings_editor, events,
+            ui, group, ctx, preview, settings_editor, keybindings_editor, ext_detail_tabs, ext_empty_images, events,
             canvas_responses, diff_canvas_responses, diff_header_actions,
             conflict_banner_actions, group_close_rects, group_more_rects,
         ),
@@ -155,6 +159,7 @@ pub(crate) fn render_group_node(
                 .first(|ui| {
                     render_group_node(
                         ui, first, ctx, preview, settings_editor, keybindings_editor,
+                        ext_detail_tabs, ext_empty_images,
                         first_w, first_h, events, canvas_responses, diff_canvas_responses,
                         diff_header_actions, conflict_banner_actions, group_close_rects,
                         group_more_rects,
@@ -163,6 +168,7 @@ pub(crate) fn render_group_node(
                 .second(|ui| {
                     render_group_node(
                         ui, second, ctx, preview, settings_editor, keybindings_editor,
+                        ext_detail_tabs, ext_empty_images,
                         second_w, second_h, events, canvas_responses, diff_canvas_responses,
                         diff_header_actions, conflict_banner_actions, group_close_rects,
                         group_more_rects,
@@ -183,6 +189,8 @@ fn render_leaf_group(
     preview: &mut PreviewState,
     settings_editor: &mut SettingsEditorState,
     keybindings_editor: &mut KeybindingsEditorState,
+    ext_detail_tabs: &mut HashMap<u64, ext_detail::ExtensionDetailState>,
+    ext_empty_images: &HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
     diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
@@ -679,6 +687,21 @@ fn render_leaf_group(
                     );
                     if act != KeybindingsEditorAction::None {
                         events.keybindings_editor_action = act;
+                    }
+                } else if let Some(tab) = group.active_tab_ref()
+                    && let TabKind::ExtensionDetail { detail_id } = tab.kind
+                    && let Some(detail_state) = ext_detail_tabs.get_mut(&detail_id)
+                {
+                    let act = ext_detail::render_extension_detail_tab(
+                        ui,
+                        detail_state,
+                        ext_empty_images,
+                        ctx.theme,
+                        ctx.icons,
+                        ctx.font_kinds,
+                    );
+                    if act != ExtensionsAction::None {
+                        events.extension_detail_action = act;
                     }
                 } else if let Some(tab) = group.active_tab_ref()
                     && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)
