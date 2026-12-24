@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod fuzzy;
+pub mod git;
 pub mod index;
 pub mod keymap;
 pub mod search;
@@ -12,6 +13,11 @@ use std::path::PathBuf;
 
 pub use commands::{CommandDescriptor, CommandId, CommandRegistry};
 pub use fuzzy::QuickOpenCandidate;
+pub use git::{
+    GitError, GitScmSnapshot, GitScmWorker, ScmFileEntry, commit, discard_changes,
+    parse_porcelain_v2_z, read_head_blob, read_index_blob, read_scm_snapshot, resolve_git_dir,
+    revert_hunk_patch, stage_all, stage_file, stage_hunk_patch, unstage_all, unstage_file,
+};
 pub use index::WorkspaceIndex;
 pub use keymap::{
     ChordOutcome, KeyChord, KeyMods, KeyStroke, KeyToken, KeybindingRule, KeychordMachine,

@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod completion_popup;
+pub mod diff_editor;
 pub mod editor_canvas;
 pub mod editor_groups;
 pub mod explorer;
@@ -11,6 +12,7 @@ pub mod find_widget;
 pub mod hover_card;
 pub mod problems_panel;
 pub mod quick_input;
+pub mod scm_view;
 pub mod search_view;
 pub mod session;
 pub mod settings;
@@ -33,13 +35,17 @@ use cpui::{
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
 pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
+pub use diff_editor::{
+    DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffSource, DiffTabState,
+    InlineDiffRow, InlineRowKind,
+};
 pub use editor_canvas::{
     EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout,
     EditorPaintSnapshot,
 };
 pub use editor_groups::{
     EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol,
-    PreviewSpan, PreviewTokenKind, SplitAxis, WorkspaceFileEntry,
+    PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry,
 };
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
@@ -51,6 +57,7 @@ pub use problems_panel::{
     DiagnosticSeverityCounts, DiagnosticsStore, ProblemJumpTarget, ProblemRow,
 };
 pub use quick_input::{QuickInputAction, QuickInputItem, QuickInputMode};
+pub use scm_view::{ScmAction, ScmViewState};
 pub use search_view::{SearchViewAction, SearchViewState};
 pub use session::{
     CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession,
@@ -61,9 +68,10 @@ pub use terminal_panel::{
     TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
     TerminalPanelAction, TerminalSelection,
 };
+use ropey::Rope;
 use rscode_core::{
-    BufferId, CursorMotion, EditCommand, EditDelta, LineDiffMark, LineEnding, Selection,
-    SelectionSet, TextBuffer,
+    BufferId, CursorMotion, EditCommand, EditDelta, ExternalChangeAction, LineDiffMark, LineEnding,
+    Selection, SelectionSet, TextBuffer, build_hunk_patch,
 };
 use rscode_lsp::{
     LspEvent, LspRequestId, LspSupervisor, PositionEncoding, apply_lsp_text_edits,
@@ -79,9 +87,27 @@ use rscode_theme::{
     WorkbenchColors,
 };
 use rscode_workspace::{
-    ChordOutcome, CommandId, CommandRegistry, KeyMods, KeyStroke, KeyToken, KeychordMachine,
-    Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
+    ChordOutcome, CommandId, CommandRegistry, GitScmWorker, KeyMods, KeyStroke, KeyToken,
+    KeychordMachine, Platform, WhenContext, WorkspaceIndex, apply_project_batch_replace,
+    read_head_blob, read_index_blob, resolve_git_dir,
 };
+
+/// Base `custom_area` tag for pure-CPU Diff editor viewports (disjoint from editor & terminal tags).
+pub const DIFF_CANVAS_TAG_BASE: u32 = 0x4000_0000;
+
+/// Actions emitted by the non-blocking external disk conflict banner inside an editor pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConflictBannerAction {
+    CompareDiff,
+    OverwriteSave,
+    ReloadFromDisk,
+}
+
+/// Per-frame paint snapshot for a Diff editor viewport.
+#[derive(Clone, Copy, Debug)]
+struct DiffPaintSnapshot {
+    diff_id: u64,
+}
 
 /// Custom `FontKind` slots registered for embedded Codicon and Seti icon fonts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +169,8 @@ pub struct BufferEntry {
     breadcrumbs_cache_key: Option<(u64, u32)>,
     /// Cached breadcrumbs matching `breadcrumbs_cache_key`.
     breadcrumbs_cache: Vec<String>,
+    /// Pending external on-disk modification conflict (`(disk_bytes, disk_mtime)`).
+    external_conflict: Option<(Vec<u8>, Option<std::time::SystemTime>)>,
 }
 
 impl BufferEntry {
@@ -158,6 +186,7 @@ impl BufferEntry {
             gutter_diff_was_dirty: dirty,
             breadcrumbs_cache_key: None,
             breadcrumbs_cache: Vec::new(),
+            external_conflict: None,
         }
     }
 
@@ -798,6 +827,32 @@ pub struct WorkbenchApp {
     last_editor_win_size: (f32, f32),
     /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
     prev_panel_visible: bool,
+    /// Source Control sidebar viewlet state (`M5-AC3`).
+    scm_view: ScmViewState,
+    /// Background headless Git SCM worker (attached when a disk workspace sits inside a Git repo).
+    git_scm_worker: Option<GitScmWorker>,
+    /// Open Diff editor tab states keyed by `TabKind::Diff { diff_id }` (`M5-AC4`).
+    diff_tabs: HashMap<u64, DiffTabState>,
+    /// Next monotonic diff tab identifier.
+    next_diff_id: u64,
+    /// Per-frame Diff editor paint snapshots keyed by `DIFF_CANVAS_TAG_BASE + group_id`.
+    diff_paint_snapshots: HashMap<u32, DiffPaintSnapshot>,
+    /// Reusable scratch `cpui_render::Path` for center Bezier diff ribbons (zero steady alloc).
+    diff_bezier_path: RenderPath,
+    /// Reusable diff canvas response scratch vec (zero steady alloc).
+    diff_canvas_responses: Vec<(u64, u64, u64, cpui::Response)>,
+    /// Reusable diff header actions scratch vec (zero steady alloc).
+    diff_header_actions: Vec<(u64, DiffHeaderAction)>,
+    /// Reusable external disk conflict banner actions scratch vec (zero steady alloc).
+    conflict_banner_actions: Vec<(BufferId, ConflictBannerAction)>,
+    /// Reusable scratch buffer draining externally modified relative paths from `WorkspaceIndex`.
+    modified_paths_scratch: Vec<PathBuf>,
+    /// Whether an active Diff editor canvas owns keyboard focus.
+    diff_focused: bool,
+    /// One-shot flag requesting focus on the active Diff editor canvas next frame.
+    focus_diff_pending: bool,
+    /// Paths awaiting forced disk reload / tab cleanup once the confirming `ConfirmDiscard` SCM snapshot arrives.
+    pending_discard_reload: HashSet<PathBuf>,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1026,6 +1081,7 @@ impl WorkbenchApp {
                     title: "lib.rs".to_owned(),
                     rel_path: workspace_files[0].rel_path.clone(),
                     language: LanguageId::Rust,
+                    kind: TabKind::Text,
                     is_preview: false,
                     is_dirty: false,
                     cursor_line: 15,
@@ -1038,6 +1094,7 @@ impl WorkbenchApp {
                     title: "editor_groups.rs".to_owned(),
                     rel_path: workspace_files[1].rel_path.clone(),
                     language: LanguageId::Rust,
+                    kind: TabKind::Text,
                     is_preview: false,
                     is_dirty: true,
                     cursor_line: 1,
@@ -1050,6 +1107,7 @@ impl WorkbenchApp {
                     title: "workbench.ts".to_owned(),
                     rel_path: workspace_files[2].rel_path.clone(),
                     language: LanguageId::TypeScript,
+                    kind: TabKind::Text,
                     is_preview: true,
                     is_dirty: false,
                     cursor_line: 1,
@@ -1201,6 +1259,19 @@ impl WorkbenchApp {
             saving_after_format: false,
             last_editor_win_size: (1280.0, 800.0),
             prev_panel_visible: panel_visible,
+            scm_view: ScmViewState::default(),
+            git_scm_worker: None,
+            diff_tabs: HashMap::new(),
+            next_diff_id: 1,
+            diff_paint_snapshots: HashMap::new(),
+            diff_bezier_path: RenderPath::new(),
+            diff_canvas_responses: Vec::with_capacity(4),
+            diff_header_actions: Vec::with_capacity(4),
+            conflict_banner_actions: Vec::with_capacity(4),
+            modified_paths_scratch: Vec::with_capacity(8),
+            diff_focused: false,
+            focus_diff_pending: false,
+            pending_discard_reload: HashSet::new(),
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1484,6 +1555,7 @@ impl WorkbenchApp {
                         title,
                         rel_path: rel,
                         language: entry.language,
+                        kind: TabKind::Text,
                         is_preview: st.is_preview,
                         is_dirty: entry.buffer.is_dirty(),
                         cursor_line: st.cursor_line.max(1),
@@ -1547,6 +1619,9 @@ impl WorkbenchApp {
                 self.workspace_paths = vec![root];
                 self.search_view.cancel_job();
                 self.search_view.results.clear();
+                self.git_scm_worker = None;
+                self.scm_view.clear_snapshot();
+                self.maybe_start_git_scm_worker();
             }
             return;
         }
@@ -1567,6 +1642,9 @@ impl WorkbenchApp {
                 self.git_branch = read_git_branch(index.root());
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![parent.to_path_buf()];
+                self.git_scm_worker = None;
+                self.scm_view.clear_snapshot();
+                self.maybe_start_git_scm_worker();
                 rel
             } else {
                 target.path.clone()
@@ -1773,6 +1851,645 @@ impl WorkbenchApp {
             }
             self.lsp_supervisor = Some(sup);
         }
+        if self.git_scm_worker.is_none() {
+            self.maybe_start_git_scm_worker();
+        }
+    }
+
+    fn maybe_start_git_scm_worker(&mut self) {
+        if self.git_scm_worker.is_some() {
+            return;
+        }
+        let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
+            return;
+        };
+        if resolve_git_dir(&root).is_none() {
+            return;
+        }
+        if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
+            self.git_scm_worker = Some(worker);
+        }
+    }
+
+    /// Attaches a custom [`GitScmWorker`] (e.g. for deterministic integration tests).
+    pub fn attach_git_scm_worker(&mut self, worker: GitScmWorker) {
+        self.git_scm_worker = Some(worker);
+    }
+
+    /// Triggers an asynchronous Git SCM snapshot refresh, if a worker is attached.
+    pub fn refresh_git_scm(&mut self) {
+        if self.git_scm_worker.is_none() {
+            self.maybe_start_git_scm_worker();
+        }
+        if let Some(worker) = &self.git_scm_worker {
+            worker.refresh();
+        }
+    }
+
+    /// Returns a reference to the Source Control sidebar state.
+    #[must_use]
+    pub fn scm_view(&self) -> &ScmViewState {
+        &self.scm_view
+    }
+
+    /// Returns a mutable reference to the Source Control sidebar state.
+    pub fn scm_view_mut(&mut self) -> &mut ScmViewState {
+        &mut self.scm_view
+    }
+
+    /// Returns the active [`DiffTabState`] if the active tab is a Diff editor.
+    #[must_use]
+    pub fn active_diff_tab(&self) -> Option<&DiffTabState> {
+        let TabKind::Diff { diff_id } = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)?
+            .kind
+        else {
+            return None;
+        };
+        self.diff_tabs.get(&diff_id)
+    }
+
+    /// Returns a mutable reference to the active [`DiffTabState`] if the active tab is a Diff editor.
+    pub fn active_diff_tab_mut(&mut self) -> Option<&mut DiffTabState> {
+        let TabKind::Diff { diff_id } = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)?
+            .kind
+        else {
+            return None;
+        };
+        self.diff_tabs.get_mut(&diff_id)
+    }
+
+    /// Returns `true` if `buf_id` currently has an unresolved external on-disk modification conflict.
+    #[must_use]
+    pub fn buffer_external_conflict(&self, buf_id: BufferId) -> bool {
+        self.buffers
+            .get(&buf_id)
+            .is_some_and(|e| e.external_conflict.is_some())
+    }
+
+    /// Opens (or refreshes) a pure-CPU Diff editor tab for `rel_path`.
+    ///
+    /// - When `staged == false`: compares Git Index (falling back to `HEAD` when absent/untracked)
+    ///   against the live editable working-tree buffer so multi-hunk `Stage Hunk`/`Revert Hunk`
+    ///   always produce valid `git apply --unidiff-zero` patches.
+    /// - When `staged == true`: compares `HEAD` (left read-only) vs Git index blob (right read-only).
+    pub fn open_diff_tab(&mut self, rel_path: &Path, staged: bool, preview: bool) -> Option<u64> {
+        let root = self.workspace_index.as_ref()?.root().to_path_buf();
+
+        let (source, left_title, right_title, left_bytes, right_override, live_right_rope, live_right_ver) =
+            if staged {
+                let head_bytes = read_head_blob(&root, rel_path).unwrap_or_default();
+                let idx_bytes = read_index_blob(&root, rel_path).unwrap_or_default();
+                let idx_text = String::from_utf8_lossy(&idx_bytes).replace("\r\n", "\n");
+                (
+                    DiffSource::Staged,
+                    "HEAD".to_owned(),
+                    "Index".to_owned(),
+                    head_bytes,
+                    Some(Rope::from_str(&idx_text)),
+                    None,
+                    1,
+                )
+            } else {
+                // Use the staged index blob as baseline so Working Tree hunk patches match what
+                // `git apply --cached` expects; fall back to HEAD when untracked/missing from index.
+                let base_bytes = read_index_blob(&root, rel_path)
+                    .or_else(|_| read_head_blob(&root, rel_path))
+                    .unwrap_or_default();
+                // Ensure the file is loaded as a live editable buffer so right-pane typing works.
+                let abs = root.join(rel_path);
+                if !self.path_to_buffer.contains_key(rel_path) && abs.is_file() {
+                    let _ = self.open_buffer_from_disk(rel_path);
+                }
+                let (r_rope, r_ver) = self
+                    .path_to_buffer
+                    .get(rel_path)
+                    .and_then(|id| self.buffers.get(id))
+                    .map(|e| (e.buffer.rope().clone(), e.buffer.version()))
+                    .unwrap_or_else(|| (Rope::new(), 1));
+                (
+                    DiffSource::WorkingTree,
+                    "Index".to_owned(),
+                    "Working Tree".to_owned(),
+                    base_bytes,
+                    None,
+                    Some(r_rope),
+                    r_ver,
+                )
+            };
+
+        let left_text = String::from_utf8_lossy(&left_bytes).replace("\r\n", "\n");
+        let left_rope = Rope::from_str(&left_text);
+
+        let diff_id = self.next_diff_id;
+        self.next_diff_id += 1;
+        let mut state = DiffTabState::new(
+            diff_id,
+            rel_path.to_path_buf(),
+            source,
+            left_title.clone(),
+            right_title.clone(),
+            left_rope,
+            right_override,
+            live_right_rope.as_ref(),
+        );
+        state.recompute_if_needed(live_right_rope.as_ref(), live_right_ver);
+        self.diff_tabs.insert(diff_id, state);
+
+        let file_name = rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("diff");
+        let title = if staged {
+            format!("{file_name} (Index)")
+        } else {
+            format!("{file_name} (Working Tree)")
+        };
+        let lang = LanguageId::from_path(rel_path);
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title,
+            rel_path: rel_path.to_path_buf(),
+            language: lang,
+            kind: TabKind::Diff { diff_id },
+            is_preview: preview,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec![
+                rel_path.to_string_lossy().into_owned(),
+                format!("{left_title} ↔ {right_title}"),
+            ],
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, preview);
+        }
+        self.prune_unreferenced_diff_tabs();
+        self.terminal_focused = false;
+        self.editor_focused = false;
+        self.diff_focused = true;
+        self.focus_diff_pending = true;
+        Some(diff_id)
+    }
+
+    /// Loads a disk file into `self.buffers` without replacing the active editor tab.
+    fn open_buffer_from_disk(&mut self, rel_path: &Path) -> Option<BufferId> {
+        let root = self.workspace_index.as_ref()?.root().to_path_buf();
+        let abs = root.join(rel_path);
+        let bytes = fs::read(&abs).ok()?;
+        let id = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        let lang = LanguageId::from_path(rel_path);
+        let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs), &bytes);
+        let ver = buf.version();
+        let rope = buf.rope().clone();
+        let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
+        self.path_to_buffer.insert(rel_path.to_path_buf(), id);
+        self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
+        if let Some(worker) = &self.syntax_worker {
+            worker.send(SyntaxRequest::ParseFull {
+                buffer_id: id,
+                version: ver,
+                language: lang,
+                rope,
+            });
+            self.worker_seeded_buffers.insert(id);
+        }
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&id)
+        {
+            sup.notify_did_open(&entry.buffer, entry.language);
+        }
+        Some(id)
+    }
+
+    /// Opens a dual-pane Diff tab comparing an in-memory dirty buffer against its modified disk bytes.
+    pub fn open_external_conflict_diff(&mut self, buf_id: BufferId) -> Option<u64> {
+        let (rel_path, mem_rope, disk_bytes) = {
+            let entry = self.buffers.get(&buf_id)?;
+            let (disk_bytes, _) = entry.external_conflict.clone()?;
+            let rel = self
+                .path_to_buffer
+                .iter()
+                .find(|(_, id)| **id == buf_id)
+                .map(|(p, _)| p.clone())?;
+            (rel, entry.buffer.rope().clone(), disk_bytes)
+        };
+        let disk_text = String::from_utf8_lossy(&disk_bytes).replace("\r\n", "\n");
+        let disk_rope = Rope::from_str(&disk_text);
+
+        let diff_id = self.next_diff_id;
+        self.next_diff_id += 1;
+        let state = DiffTabState::new(
+            diff_id,
+            rel_path.clone(),
+            DiffSource::ExternalConflict,
+            "Memory".to_owned(),
+            "Disk".to_owned(),
+            mem_rope,
+            Some(disk_rope),
+            None,
+        );
+        self.diff_tabs.insert(diff_id, state);
+
+        let file_name = rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file")
+            .to_owned();
+        let lang = LanguageId::from_path(&rel_path);
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title: format!("{file_name} (Memory ↔ Disk)"),
+            rel_path,
+            language: lang,
+            kind: TabKind::Diff { diff_id },
+            is_preview: true,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec![file_name, "Memory ↔ Disk".to_owned()],
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, true);
+        }
+        self.prune_unreferenced_diff_tabs();
+        self.diff_focused = true;
+        self.focus_diff_pending = true;
+        Some(diff_id)
+    }
+
+    fn collect_referenced_diff_ids(node: &EditorGroupNode, out: &mut HashSet<u64>) {
+        match node {
+            EditorGroupNode::Leaf(group) => {
+                for tab in &group.tabs {
+                    if let TabKind::Diff { diff_id } = tab.kind {
+                        out.insert(diff_id);
+                    }
+                }
+            }
+            EditorGroupNode::Split { first, second, .. } => {
+                Self::collect_referenced_diff_ids(first, out);
+                Self::collect_referenced_diff_ids(second, out);
+            }
+        }
+    }
+
+    fn prune_unreferenced_diff_tabs(&mut self) {
+        if self.diff_tabs.is_empty() {
+            return;
+        }
+        let mut live = HashSet::new();
+        Self::collect_referenced_diff_ids(&self.editor_groups.root, &mut live);
+        self.diff_tabs.retain(|id, _| live.contains(id));
+    }
+
+    /// Resolves an external disk conflict by reloading the on-disk bytes into memory.
+    pub fn resolve_external_conflict_reload(&mut self, buf_id: BufferId) -> bool {
+        let disk_bytes = self
+            .buffers
+            .get_mut(&buf_id)
+            .and_then(|e| e.external_conflict.take().map(|(b, _)| b));
+        let Some(bytes) = disk_bytes else {
+            return false;
+        };
+        let (new_ver, new_rope, lang) = {
+            let Some(entry) = self.buffers.get_mut(&buf_id) else {
+                return false;
+            };
+            entry.buffer.accept_external_disk_bytes(&bytes);
+            entry.refresh_gutter_diff();
+            let ver = entry.buffer.version();
+            let rope = entry.buffer.rope().clone();
+            let lang = entry.language;
+            entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, lang));
+            (ver, rope, lang)
+        };
+        if let Some(worker) = &self.syntax_worker {
+            worker.send(SyntaxRequest::ParseFull {
+                buffer_id: buf_id,
+                version: new_ver,
+                language: lang,
+                rope: new_rope,
+            });
+        }
+        if let Some(sup) = &self.lsp_supervisor
+            && let Some(entry) = self.buffers.get(&buf_id)
+        {
+            sup.notify_did_open(&entry.buffer, entry.language);
+        }
+        if let Some(rel) = self
+            .path_to_buffer
+            .iter()
+            .find(|(_, id)| **id == buf_id)
+            .map(|(p, _)| p.clone())
+        {
+            self.set_dirty_for_path(&rel, false);
+        }
+        self.find_widget.mark_dirty();
+        self.sync_active_metadata();
+        true
+    }
+
+    /// Resolves an external disk conflict by saving the in-memory buffer over the file on disk.
+    pub fn resolve_external_conflict_overwrite(&mut self, buf_id: BufferId) -> bool {
+        if let Some(entry) = self.buffers.get_mut(&buf_id) {
+            entry.external_conflict = None;
+        }
+        self.save_buffer_by_id(buf_id)
+    }
+
+    /// Reconciles an externally modified workspace-relative file against any open buffer.
+    pub fn reconcile_external_disk_path(&mut self, rel_path: &Path) -> Option<ExternalChangeAction> {
+        let &buf_id = self.path_to_buffer.get(rel_path)?;
+        let abs = if let Some(index) = &self.workspace_index {
+            index.root().join(rel_path)
+        } else {
+            self.buffers.get(&buf_id)?.buffer.path()?.to_path_buf()
+        };
+        let disk_bytes = fs::read(&abs).ok()?;
+        let disk_mtime = fs::metadata(&abs).ok().and_then(|m| m.modified().ok());
+        let outcome = self
+            .buffers
+            .get_mut(&buf_id)?
+            .buffer
+            .reconcile_external_disk_change(disk_bytes, disk_mtime);
+        match &outcome {
+            Some(ExternalChangeAction::SilentReloaded) => {
+                if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                    entry.external_conflict = None;
+                    entry.refresh_gutter_diff();
+                    let ver = entry.buffer.version();
+                    let lang = entry.language;
+                    let rope = entry.buffer.rope().clone();
+                    entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, lang));
+                    if let Some(worker) = &self.syntax_worker {
+                        worker.send(SyntaxRequest::ParseFull {
+                            buffer_id: buf_id,
+                            version: ver,
+                            language: lang,
+                            rope,
+                        });
+                    }
+                    if let Some(sup) = &self.lsp_supervisor {
+                        sup.notify_did_open(&entry.buffer, entry.language);
+                    }
+                }
+                self.set_dirty_for_path(rel_path, false);
+                self.find_widget.mark_dirty();
+                self.sync_active_metadata();
+            }
+            Some(ExternalChangeAction::ConflictDetected {
+                disk_bytes,
+                disk_mtime,
+            }) => {
+                if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                    entry.external_conflict = Some((disk_bytes.clone(), *disk_mtime));
+                }
+            }
+            None => {}
+        }
+        outcome
+    }
+
+    /// Executes a [`ScmAction`] emitted by the Source Control sidebar.
+    pub fn apply_scm_action(&mut self, action: ScmAction) {
+        match action {
+            ScmAction::None => {}
+            ScmAction::Commit => self.execute_command(CommandId::GIT_COMMIT),
+            ScmAction::Refresh => self.execute_command(CommandId::GIT_REFRESH),
+            ScmAction::StageAll => self.execute_command(CommandId::GIT_STAGE_ALL),
+            ScmAction::UnstageAll => self.execute_command(CommandId::GIT_UNSTAGE_ALL),
+            ScmAction::StageFile(rel) => {
+                if let Some(worker) = &self.git_scm_worker {
+                    worker.stage_file(rel);
+                }
+            }
+            ScmAction::UnstageFile(rel) => {
+                if let Some(worker) = &self.git_scm_worker {
+                    worker.unstage_file(rel);
+                }
+            }
+            ScmAction::RequestDiscard(rel) => {
+                self.scm_view.request_discard(rel);
+            }
+            ScmAction::ConfirmDiscard(rel) => {
+                self.scm_view.cancel_discard();
+                if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                    && let Some(entry) = self.buffers.get_mut(&buf_id)
+                {
+                    entry.external_conflict = None;
+                }
+                self.pending_discard_reload.insert(rel.clone());
+                if let Some(worker) = &self.git_scm_worker {
+                    worker.discard_changes(rel);
+                }
+            }
+            ScmAction::CancelDiscard => {
+                self.scm_view.cancel_discard();
+            }
+            ScmAction::OpenDiff { rel_path, staged } => {
+                let _ = self.open_diff_tab(&rel_path, staged, true);
+            }
+        }
+    }
+
+    /// Applies a [`DiffHeaderAction`] for `diff_id`.
+    pub fn apply_diff_header_action(&mut self, diff_id: u64, action: DiffHeaderAction) {
+        match action {
+            DiffHeaderAction::None => {}
+            DiffHeaderAction::ToggleInline => {
+                if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                    state.toggle_inline();
+                }
+            }
+            DiffHeaderAction::PrevHunk => {
+                if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                    let _ = state.prev_change();
+                }
+            }
+            DiffHeaderAction::NextHunk => {
+                if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                    let _ = state.next_change();
+                }
+            }
+            DiffHeaderAction::StageHunk(hunk_idx) => {
+                if let Some(buf_id) = self.save_dirty_working_tree_diff_buffer(diff_id) {
+                    let _ = buf_id;
+                }
+                let patch = self.build_patch_for_diff(diff_id, hunk_idx);
+                if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
+                    worker.stage_hunk_patch(patch);
+                }
+            }
+            DiffHeaderAction::RevertHunk(hunk_idx) => {
+                if let Some(rel) = self.save_dirty_working_tree_diff_buffer(diff_id) {
+                    self.pending_discard_reload.insert(rel);
+                } else if let Some(state) = self.diff_tabs.get(&diff_id)
+                    && state.source == DiffSource::WorkingTree
+                {
+                    self.pending_discard_reload.insert(state.rel_path.clone());
+                }
+                let patch = self.build_patch_for_diff(diff_id, hunk_idx);
+                if let (Some(worker), Some(patch)) = (&self.git_scm_worker, patch) {
+                    worker.revert_hunk_patch(patch);
+                }
+            }
+        }
+    }
+
+    /// Saves the backing buffer of a dirty `WorkingTree` diff tab before running `git apply`
+    /// so disk bytes match the patch lines computed from memory.
+    fn save_dirty_working_tree_diff_buffer(&mut self, diff_id: u64) -> Option<PathBuf> {
+        let (rel_path, is_wt) = self
+            .diff_tabs
+            .get(&diff_id)
+            .map(|s| (s.rel_path.clone(), s.source == DiffSource::WorkingTree))?;
+        if !is_wt {
+            return None;
+        }
+        let &buf_id = self.path_to_buffer.get(&rel_path)?;
+        let is_dirty = self
+            .buffers
+            .get(&buf_id)
+            .is_some_and(|e| e.buffer.is_dirty());
+        if is_dirty {
+            let _ = self.save_buffer_by_id(buf_id);
+        }
+        Some(rel_path)
+    }
+
+    fn reload_git_diff_baselines(&mut self) {
+        let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
+            return;
+        };
+        let keys: Vec<u64> = self.diff_tabs.keys().copied().collect();
+        for diff_id in keys {
+            let Some((rel_path, source)) = self
+                .diff_tabs
+                .get(&diff_id)
+                .map(|s| (s.rel_path.clone(), s.source))
+            else {
+                continue;
+            };
+            match source {
+                DiffSource::WorkingTree => {
+                    let base_bytes = read_index_blob(&root, &rel_path)
+                        .or_else(|_| read_head_blob(&root, &rel_path))
+                        .unwrap_or_default();
+                    let base_text = String::from_utf8_lossy(&base_bytes).replace("\r\n", "\n");
+                    let new_left = Rope::from_str(&base_text);
+                    if let Some(state) = self.diff_tabs.get_mut(&diff_id)
+                        && state.left_rope != new_left
+                    {
+                        state.set_left_rope(new_left);
+                    }
+                }
+                DiffSource::Staged => {
+                    let head_bytes = read_head_blob(&root, &rel_path).unwrap_or_default();
+                    let idx_bytes = read_index_blob(&root, &rel_path).unwrap_or_default();
+                    let head_text = String::from_utf8_lossy(&head_bytes).replace("\r\n", "\n");
+                    let idx_text = String::from_utf8_lossy(&idx_bytes).replace("\r\n", "\n");
+                    let new_left = Rope::from_str(&head_text);
+                    let new_right = Rope::from_str(&idx_text);
+                    if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                        if state.left_rope != new_left {
+                            state.set_left_rope(new_left);
+                        }
+                        if state.right_rope_override.as_ref() != Some(&new_right) {
+                            state.set_right_override(new_right);
+                        }
+                    }
+                }
+                DiffSource::ExternalConflict => {}
+            }
+        }
+    }
+
+    fn build_patch_for_diff(&self, diff_id: u64, hunk_idx: u32) -> Option<String> {
+        let state = self.diff_tabs.get(&diff_id)?;
+        let right_rope = if let Some(over) = &state.right_rope_override {
+            over
+        } else {
+            let buf_id = self.path_to_buffer.get(&state.rel_path)?;
+            self.buffers.get(buf_id)?.buffer.rope()
+        };
+        build_hunk_patch(&state.rel_path, &state.left_rope, right_rope, hunk_idx)
+    }
+
+    fn refresh_open_diff_tabs(&mut self) {
+        for state in self.diff_tabs.values_mut() {
+            if state.source == DiffSource::WorkingTree {
+                let live = self
+                    .path_to_buffer
+                    .get(&state.rel_path)
+                    .and_then(|id| self.buffers.get(id));
+                if let Some(entry) = live {
+                    state.recompute_if_needed(Some(entry.buffer.rope()), entry.buffer.version());
+                } else {
+                    state.recompute_if_needed(None, 0);
+                }
+            } else {
+                state.recompute_if_needed(None, state.right_override_version);
+            }
+        }
+    }
+
+    /// Inserts a seeded deterministic 10,000-line Diff tab (for pure-CPU benchmarks/tests).
+    #[doc(hidden)]
+    pub fn open_synthetic_diff_tab_for_test(
+        &mut self,
+        title: &str,
+        left_text: &str,
+        right_text: &str,
+    ) -> u64 {
+        let diff_id = self.next_diff_id;
+        self.next_diff_id += 1;
+        let left_rope = Rope::from_str(left_text);
+        let right_rope = Rope::from_str(right_text);
+        let state = DiffTabState::new(
+            diff_id,
+            PathBuf::from(title),
+            DiffSource::Staged,
+            "HEAD".to_owned(),
+            "Index".to_owned(),
+            left_rope,
+            Some(right_rope),
+            None,
+        );
+        self.diff_tabs.insert(diff_id, state);
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title: title.to_owned(),
+            rel_path: PathBuf::from(title),
+            language: LanguageId::Rust,
+            kind: TabKind::Diff { diff_id },
+            is_preview: false,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec![title.to_owned(), "HEAD ↔ Index".to_owned()],
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, false);
+        }
+        self.diff_focused = true;
+        self.focus_diff_pending = true;
+        diff_id
     }
 
     /// Attaches a custom [`LspSupervisor`] (e.g., backed by a mock server in integration tests),
@@ -1900,8 +2617,92 @@ impl WorkbenchApp {
             }
         }
         if let Some(index) = &mut self.workspace_index {
-            let _ = index.poll_updates();
+            self.modified_paths_scratch.clear();
+            let _ = index.poll_updates_with_paths(&mut self.modified_paths_scratch);
+            if !self.modified_paths_scratch.is_empty() {
+                let paths = std::mem::take(&mut self.modified_paths_scratch);
+                for rel in &paths {
+                    let _ = self.reconcile_external_disk_path(rel);
+                }
+                self.modified_paths_scratch = paths;
+                self.modified_paths_scratch.clear();
+                self.refresh_git_scm();
+            }
         }
+        let mut scm_updated = false;
+        if let Some(worker) = &mut self.git_scm_worker {
+            if let Some(snap) = worker.poll_snapshot() {
+                self.git_branch = snap.branch.clone();
+                self.scm_view.set_snapshot(snap);
+                scm_updated = true;
+            }
+            if let Some(err) = worker.poll_error() {
+                self.scm_view.error_message = Some(err.to_string());
+                self.scm_view.status_message = None;
+            }
+        }
+        if scm_updated {
+            let status_map = self.scm_view.explorer_git_statuses();
+            if let Some(index) = &mut self.workspace_index {
+                let _ = index.set_git_statuses(status_map);
+            }
+            // Apply pending discard/revert reloads deterministically once Git finishes mutating disk.
+            if !self.pending_discard_reload.is_empty() {
+                let pending: Vec<PathBuf> = self.pending_discard_reload.drain().collect();
+                let root_opt = self.workspace_index.as_ref().map(|i| i.root().to_path_buf());
+                for rel in pending {
+                    if let Some(root) = &root_opt {
+                        let abs = root.join(&rel);
+                        if abs.is_file() {
+                            if let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                                && let Ok(disk_bytes) = fs::read(&abs)
+                            {
+                                let (new_ver, new_rope, lang) = {
+                                    let entry = self.buffers.get_mut(&buf_id).expect("buffer exists");
+                                    entry.external_conflict = None;
+                                    entry.buffer.accept_external_disk_bytes(&disk_bytes);
+                                    entry.refresh_gutter_diff();
+                                    let ver = entry.buffer.version();
+                                    let rope = entry.buffer.rope().clone();
+                                    let lang = entry.language;
+                                    entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, lang));
+                                    (ver, rope, lang)
+                                };
+                                if let Some(worker) = &self.syntax_worker {
+                                    worker.send(SyntaxRequest::ParseFull {
+                                        buffer_id: buf_id,
+                                        version: new_ver,
+                                        language: lang,
+                                        rope: new_rope,
+                                    });
+                                }
+                                if let Some(sup) = &self.lsp_supervisor
+                                    && let Some(entry) = self.buffers.get(&buf_id)
+                                {
+                                    sup.notify_did_open(&entry.buffer, entry.language);
+                                }
+                                self.set_dirty_for_path(&rel, false);
+                            }
+                        } else {
+                            // Untracked file was removed on discard.
+                            self.close_tabs_for_path(&rel);
+                        }
+                    }
+                }
+            }
+            // Reconcile any open WorkingTree diff buffers from disk and reload Git baselines.
+            let wt_rels: Vec<PathBuf> = self
+                .diff_tabs
+                .values()
+                .filter(|s| s.source == DiffSource::WorkingTree)
+                .map(|s| s.rel_path.clone())
+                .collect();
+            for rel in wt_rels {
+                let _ = self.reconcile_external_disk_path(&rel);
+            }
+            self.reload_git_diff_baselines();
+        }
+        self.refresh_open_diff_tabs();
         let _ = self.search_view.poll_job();
         for sess in &mut self.terminals {
             let _ = sess.drain_pty_output();
@@ -2172,6 +2973,14 @@ impl WorkbenchApp {
             ctx |= WhenContext::EXPLORER_FOCUS;
         } else if self.terminal_focused && self.panel_visible {
             ctx |= WhenContext::TERMINAL_FOCUS;
+        } else if let Some(diff) = self.active_diff_tab()
+            && !self.scm_view.commit_input_focused
+            && !self.search_view.input_focused
+        {
+            ctx |= WhenContext::DIFF_EDITOR_FOCUS;
+            if diff.source == DiffSource::WorkingTree {
+                ctx |= WhenContext::EDITOR_FOCUS;
+            }
         } else {
             ctx |= WhenContext::EDITOR_FOCUS;
         }
@@ -2301,6 +3110,7 @@ impl WorkbenchApp {
             title,
             rel_path,
             language: lang,
+            kind: TabKind::Text,
             is_preview: preview,
             is_dirty: false,
             cursor_line: 1,
@@ -2396,6 +3206,7 @@ impl WorkbenchApp {
             title,
             rel_path: rel_path.to_path_buf(),
             language: lang,
+            kind: TabKind::Text,
             is_preview: preview,
             is_dirty,
             cursor_line: line_1,
@@ -2540,14 +3351,24 @@ impl WorkbenchApp {
             tab.cursor_col = col_1;
             tab.line_ending = ending;
             tab.language = lang;
-            if let Some(crumbs) = updated_crumbs {
+            let is_diff = matches!(tab.kind, TabKind::Diff { .. });
+            let is_writable_diff = match tab.kind {
+                TabKind::Diff { diff_id } => self
+                    .diff_tabs
+                    .get(&diff_id)
+                    .is_some_and(|d| d.source == DiffSource::WorkingTree),
+                TabKind::Text => true,
+            };
+            if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
                 self.last_synced_breadcrumbs_key = Some(crumbs_key);
             }
-            if is_dirty {
-                tab.mark_dirty();
-            } else if tab.is_dirty && entry_version > 0 && self.workspace_index.is_some() {
-                tab.is_dirty = false;
+            if is_writable_diff {
+                if is_dirty {
+                    tab.mark_dirty();
+                } else if tab.is_dirty && entry_version > 0 && self.workspace_index.is_some() {
+                    tab.is_dirty = false;
+                }
             }
         }
     }
@@ -2629,6 +3450,7 @@ impl WorkbenchApp {
         match save_res {
             Ok(()) => {
                 if let Some(entry) = self.buffers.get_mut(&buf_id) {
+                    entry.external_conflict = None;
                     entry.refresh_gutter_diff();
                 }
                 let saved_rel = self
@@ -2637,9 +3459,10 @@ impl WorkbenchApp {
                     .find(|(_, id)| **id == buf_id)
                     .map(|(p, _)| p.clone());
                 if let Some(rel) = saved_rel {
-                    Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, false);
+                    self.set_dirty_for_path(&rel, false);
                 }
                 self.last_settings_error = None;
+                self.refresh_git_scm();
                 self.sync_active_metadata();
                 true
             }
@@ -2650,11 +3473,34 @@ impl WorkbenchApp {
         }
     }
 
-    fn set_dirty_for_path_in_node(node: &mut EditorGroupNode, rel_path: &Path, is_dirty: bool) {
+    fn set_dirty_for_path(&mut self, rel_path: &Path, is_dirty: bool) {
+        Self::set_dirty_for_path_in_node(
+            &mut self.editor_groups.root,
+            &self.diff_tabs,
+            rel_path,
+            is_dirty,
+        );
+    }
+
+    fn set_dirty_for_path_in_node(
+        node: &mut EditorGroupNode,
+        diff_tabs: &HashMap<u64, DiffTabState>,
+        rel_path: &Path,
+        is_dirty: bool,
+    ) {
         match node {
             EditorGroupNode::Leaf(group) => {
                 for tab in &mut group.tabs {
                     if tab.rel_path == rel_path {
+                        let writable = match tab.kind {
+                            TabKind::Text => true,
+                            TabKind::Diff { diff_id } => diff_tabs
+                                .get(&diff_id)
+                                .is_some_and(|d| d.source == DiffSource::WorkingTree),
+                        };
+                        if !writable {
+                            continue;
+                        }
                         if is_dirty {
                             tab.mark_dirty();
                         } else {
@@ -2664,8 +3510,8 @@ impl WorkbenchApp {
                 }
             }
             EditorGroupNode::Split { first, second, .. } => {
-                Self::set_dirty_for_path_in_node(first, rel_path, is_dirty);
-                Self::set_dirty_for_path_in_node(second, rel_path, is_dirty);
+                Self::set_dirty_for_path_in_node(first, diff_tabs, rel_path, is_dirty);
+                Self::set_dirty_for_path_in_node(second, diff_tabs, rel_path, is_dirty);
             }
         }
     }
@@ -2696,6 +3542,7 @@ impl WorkbenchApp {
             tab.is_dirty = still_dirty;
         }
         self.scroll_primary_caret_into_view();
+        self.refresh_open_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -2725,6 +3572,7 @@ impl WorkbenchApp {
             tab.is_dirty = still_dirty;
         }
         self.scroll_primary_caret_into_view();
+        self.refresh_open_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -2927,6 +3775,7 @@ impl WorkbenchApp {
                         Ok(()) => {
                             self.close_tabs_for_path(&rel_path);
                             self.last_settings_error = None;
+                            self.refresh_git_scm();
                         }
                         Err(err) => {
                             self.last_settings_error = Some(err.to_string());
@@ -2968,6 +3817,7 @@ impl WorkbenchApp {
                 match index.create_file(&new_rel) {
                     Ok(_) => {
                         let _ = self.open_file(&new_rel, false);
+                        self.refresh_git_scm();
                     }
                     Err(err) => self.last_settings_error = Some(err.to_string()),
                 }
@@ -2980,6 +3830,8 @@ impl WorkbenchApp {
                 };
                 if let Err(err) = index.create_dir(&new_rel) {
                     self.last_settings_error = Some(err.to_string());
+                } else {
+                    self.refresh_git_scm();
                 }
             }
             InlineEditKind::Rename => {
@@ -2999,6 +3851,7 @@ impl WorkbenchApp {
                             .as_ref()
                             .map(|i| i.root().join(&new_rel));
                         self.rename_open_tabs(&old_rel, &new_rel, abs_new);
+                        self.refresh_git_scm();
                     }
                     Err(err) => self.last_settings_error = Some(err.to_string()),
                 }
@@ -3018,6 +3871,7 @@ impl WorkbenchApp {
             }
         }
         Self::close_matching_tabs_in_node(&mut self.editor_groups.root, rel_path);
+        self.prune_unreferenced_diff_tabs();
         self.sync_active_metadata();
     }
 
@@ -3200,6 +4054,54 @@ impl WorkbenchApp {
             CommandId::VIEW_SCM => {
                 self.activity_view = ActivityView::SourceControl;
                 self.side_bar_visible = true;
+                self.scm_view.focus_commit_pending = true;
+                self.terminal_focused = false;
+                self.refresh_git_scm();
+            }
+            CommandId::DIFF_NEXT_CHANGE => {
+                if let Some(state) = self.active_diff_tab_mut() {
+                    let _ = state.next_change();
+                }
+            }
+            CommandId::DIFF_PREV_CHANGE => {
+                if let Some(state) = self.active_diff_tab_mut() {
+                    let _ = state.prev_change();
+                }
+            }
+            CommandId::DIFF_TOGGLE_INLINE => {
+                if let Some(state) = self.active_diff_tab_mut() {
+                    state.toggle_inline();
+                }
+            }
+            CommandId::GIT_COMMIT => {
+                let msg = self.scm_view.commit_message.trim().to_owned();
+                if msg.is_empty() {
+                    self.scm_view.error_message =
+                        Some("Commit message must not be empty".to_owned());
+                    self.scm_view.status_message = None;
+                } else if let Some(worker) = &self.git_scm_worker {
+                    self.scm_view.error_message = None;
+                    worker.commit(self.scm_view.commit_message.clone());
+                    self.scm_view.commit_message.clear();
+                    self.scm_view.status_message = Some("Commit submitted...".to_owned());
+                } else {
+                    self.scm_view.error_message = Some("No Git repository open".to_owned());
+                }
+            }
+            CommandId::GIT_STAGE_ALL => {
+                if let Some(worker) = &self.git_scm_worker {
+                    self.scm_view.error_message = None;
+                    worker.stage_all();
+                }
+            }
+            CommandId::GIT_UNSTAGE_ALL => {
+                if let Some(worker) = &self.git_scm_worker {
+                    self.scm_view.error_message = None;
+                    worker.unstage_all();
+                }
+            }
+            CommandId::GIT_REFRESH => {
+                self.refresh_git_scm();
             }
             CommandId::SPLIT_EDITOR => {
                 self.editor_groups.split_active(SplitAxis::Horizontal);
@@ -3220,6 +4122,7 @@ impl WorkbenchApp {
                     .and_then(EditorGroup::active_tab_ref)
                     .map(|t| t.rel_path.clone());
                 self.editor_groups.close_active_tab_or_group();
+                self.prune_unreferenced_diff_tabs();
                 if let Some(rel) = closing_path {
                     self.close_buffer_if_unreferenced(&rel);
                 }
@@ -3678,7 +4581,7 @@ impl WorkbenchApp {
                 .find(|(_, id)| **id == buf_id)
                 .map(|(p, _)| p.clone());
             if let Some(rel) = rel_opt {
-                Self::set_dirty_for_path_in_node(&mut self.editor_groups.root, &rel, true);
+                self.set_dirty_for_path(&rel, true);
             }
             self.scroll_primary_caret_into_view();
             self.sync_active_metadata();
@@ -4048,6 +4951,9 @@ impl WorkbenchApp {
             || (self.side_bar_visible
                 && self.activity_view == ActivityView::Search
                 && self.search_view.input_focused)
+            || (self.side_bar_visible
+                && self.activity_view == ActivityView::SourceControl
+                && self.scm_view.commit_input_focused)
             || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
     }
 
@@ -4178,6 +5084,78 @@ impl WorkbenchApp {
                     self.pending_chord_banner = None;
                 }
             }
+        }
+    }
+
+    fn handle_diff_right_pane_typing(&mut self, ui: &mut Ui<'_>, buf_id: BufferId) {
+        if self.chord_consumed_text_this_frame {
+            self.chord_consumed_text_this_frame = false;
+            return;
+        }
+        let mut changed = false;
+        let mut delta_opt = None;
+        if let Some(entry) = self.buffers.get_mut(&buf_id) {
+            let text_in = ui.input().text.clone();
+            if !text_in.is_empty() && !ui.input().command {
+                let delta = entry.buffer.apply_edit(EditCommand::InsertText(text_in));
+                changed |= delta.changed;
+                if delta.changed {
+                    delta_opt = Some(delta);
+                }
+            }
+            if ui.take_key(Key::Enter) {
+                let delta = entry.buffer.apply_edit(EditCommand::InsertNewline);
+                changed |= delta.changed;
+                if delta.changed {
+                    delta_opt = Some(delta);
+                }
+            }
+            if ui.take_key(Key::Backspace) {
+                let delta = entry.buffer.apply_edit(EditCommand::Backspace);
+                changed |= delta.changed;
+                if delta.changed {
+                    delta_opt = Some(delta);
+                }
+            }
+            if ui.take_key(Key::Delete) {
+                let delta = entry.buffer.apply_edit(EditCommand::DeleteForward);
+                changed |= delta.changed;
+                if delta.changed {
+                    delta_opt = Some(delta);
+                }
+            }
+            let shift = ui.input().shift;
+            if ui.take_key(Key::Left) {
+                entry.buffer.move_cursors(CursorMotion::Left, shift, EDITOR_TAB_WIDTH);
+            }
+            if ui.take_key(Key::Right) {
+                entry.buffer.move_cursors(CursorMotion::Right, shift, EDITOR_TAB_WIDTH);
+            }
+            if ui.take_key(Key::Up) {
+                entry.buffer.move_cursors(CursorMotion::Up, shift, EDITOR_TAB_WIDTH);
+            }
+            if ui.take_key(Key::Down) {
+                entry.buffer.move_cursors(CursorMotion::Down, shift, EDITOR_TAB_WIDTH);
+            }
+        }
+        if changed {
+            if let Some(delta) = delta_opt {
+                if let Some(sup) = &self.lsp_supervisor
+                    && let Some(entry) = self.buffers.get(&buf_id)
+                {
+                    sup.notify_did_change(&entry.buffer, &delta);
+                }
+                self.submit_syntax_delta(buf_id, &delta);
+            }
+            let rel = self
+                .path_to_buffer
+                .iter()
+                .find(|(_, id)| **id == buf_id)
+                .map(|(p, _)| p.clone());
+            if let Some(rel) = rel {
+                self.set_dirty_for_path(&rel, true);
+            }
+            self.refresh_open_diff_tabs();
         }
     }
 
@@ -4862,19 +5840,68 @@ impl WorkbenchApp {
                                     .children(|_| {});
                                     ui.container(Style::row().w(45).h(48).center()).children(
                                         |ui| {
-                                            render_codicon(
-                                                ui,
-                                                if self.is_dark_theme {
-                                                    &self.icon_theme_dark
-                                                } else {
-                                                    &self.icon_theme_light
-                                                },
-                                                self.font_kinds,
-                                                codicon_name,
-                                                fallback,
-                                                24.0,
-                                                if is_active { active_fg } else { inactive_fg },
-                                            );
+                                            let icons = if self.is_dark_theme {
+                                                &self.icon_theme_dark
+                                            } else {
+                                                &self.icon_theme_light
+                                            };
+                                            let icon_color = if is_active {
+                                                active_fg
+                                            } else {
+                                                inactive_fg
+                                            };
+                                            if view == ActivityView::SourceControl
+                                                && let Some(badge) =
+                                                    self.scm_view.uncommitted_badge_str()
+                                            {
+                                                ui.stack().size(32, 32).children(|ui| {
+                                                    ui.container(Style::row().size(32, 32).center())
+                                                        .children(|ui| {
+                                                            render_codicon(
+                                                                ui,
+                                                                icons,
+                                                                self.font_kinds,
+                                                                codicon_name,
+                                                                fallback,
+                                                                24.0,
+                                                                icon_color,
+                                                            );
+                                                        });
+                                                    ui.container(
+                                                        Style::row()
+                                                            .size(32, 32)
+                                                            .items_end()
+                                                            .justify_end(),
+                                                    )
+                                                    .children(|ui| {
+                                                        ui.container(
+                                                            Style::row()
+                                                                .min_w(15)
+                                                                .h(15)
+                                                                .px(3)
+                                                                .rounded(8)
+                                                                .bg(active_border)
+                                                                .center(),
+                                                        )
+                                                        .children(|ui| {
+                                                            ui.text(badge)
+                                                                .text_size(9)
+                                                                .font_semibold()
+                                                                .text_color(Color::hex(0xFFFFFF));
+                                                        });
+                                                    });
+                                                });
+                                            } else {
+                                                render_codicon(
+                                                    ui,
+                                                    icons,
+                                                    self.font_kinds,
+                                                    codicon_name,
+                                                    fallback,
+                                                    24.0,
+                                                    icon_color,
+                                                );
+                                            }
                                             let _ = tip;
                                         },
                                     );
@@ -5134,7 +6161,7 @@ impl WorkbenchApp {
 
     fn render_side_bar(&mut self, ui: &mut Ui<'_>) {
         let bg = to_cpui_color(self.colors.side_bar_bg);
-        let fg = to_cpui_color(self.colors.side_bar_fg);
+        let _fg = to_cpui_color(self.colors.side_bar_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let border = to_cpui_color(self.colors.side_bar_border);
         let active_path = self
@@ -5151,6 +6178,7 @@ impl WorkbenchApp {
 
         let mut explorer_action = ExplorerAction::None;
         let mut search_action = SearchViewAction::None;
+        let mut scm_action = ScmAction::None;
 
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             ui.container(Style::column().fill().overflow_hidden())
@@ -5202,15 +6230,18 @@ impl WorkbenchApp {
                             );
                         }
                         ActivityView::SourceControl => {
-                            ui.column().w_fill().px(12).gap(6).children(|ui| {
-                                ui.text("Changes (1)")
-                                    .text_sm()
-                                    .font_semibold()
-                                    .text_color(fg);
-                                ui.text("M  editor_groups.rs")
-                                    .text_sm()
-                                    .text_color(to_cpui_color(self.colors.editor_warning_fg));
-                            });
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            scm_action = self.scm_view.render(
+                                ui,
+                                &self.active_theme,
+                                icons,
+                                &self.icon_bitmaps,
+                                self.font_kinds,
+                            );
                         }
                     }
                 });
@@ -5221,6 +6252,9 @@ impl WorkbenchApp {
 
         if explorer_action != ExplorerAction::None {
             self.apply_explorer_action(explorer_action, ui);
+        }
+        if scm_action != ScmAction::None {
+            self.apply_scm_action(scm_action);
         }
         match search_action {
             SearchViewAction::None => {}
@@ -5504,11 +6538,16 @@ impl WorkbenchApp {
                 )
                 .children(|ui| {
                     ui.row().gap(12).items_center().children(|ui| {
-                        let branch_label = if self.workspace_index.is_some() {
-                            self.git_branch.as_deref()
-                        } else {
-                            Some("main")
-                        };
+                        let branch_label = self
+                            .scm_view
+                            .status_branch_label()
+                            .or_else(|| {
+                                if self.workspace_index.is_some() {
+                                    self.git_branch.as_deref()
+                                } else {
+                                    Some("main")
+                                }
+                            });
                         if let Some(branch) = branch_label {
                             ui.row().gap(4).items_center().children(|ui| {
                                 render_codicon(
@@ -5743,9 +6782,16 @@ impl WorkbenchApp {
         group_area_h: f32,
     ) {
         self.paint_snapshots.clear();
+        self.diff_paint_snapshots.clear();
         let mut events = GroupEvents::new();
         let mut canvas_responses = std::mem::take(&mut self.canvas_responses);
         canvas_responses.clear();
+        let mut diff_canvas_responses = std::mem::take(&mut self.diff_canvas_responses);
+        diff_canvas_responses.clear();
+        let mut diff_header_actions = std::mem::take(&mut self.diff_header_actions);
+        diff_header_actions.clear();
+        let mut conflict_banner_actions = std::mem::take(&mut self.conflict_banner_actions);
+        conflict_banner_actions.clear();
         let active_group_id = self.editor_groups.active_group_id;
 
         if self.find_widget.open
@@ -5773,12 +6819,15 @@ impl WorkbenchApp {
             buffers: &self.buffers,
             path_to_buffer: &self.path_to_buffer,
             tab_views: &self.tab_views,
+            diff_tabs: &self.diff_tabs,
             empty_folds: &self.empty_folds,
             diagnostics_revision: self.diagnostics.revision(),
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
             editor_focused: self.editor_focused,
+            focus_diff_pending: self.focus_diff_pending,
+            diff_focused: self.diff_focused,
         };
 
         if self.panel_visible && !self.zen_mode {
@@ -5797,6 +6846,9 @@ impl WorkbenchApp {
                         group_area_h,
                         &mut events,
                         &mut canvas_responses,
+                        &mut diff_canvas_responses,
+                        &mut diff_header_actions,
+                        &mut conflict_banner_actions,
                     );
                 })
                 .second(|ui| {
@@ -5812,6 +6864,9 @@ impl WorkbenchApp {
                 group_area_h,
                 &mut events,
                 &mut canvas_responses,
+                &mut diff_canvas_responses,
+                &mut diff_header_actions,
+                &mut conflict_banner_actions,
             );
         }
 
@@ -5850,6 +6905,7 @@ impl WorkbenchApp {
                 .and_then(|g| g.tabs.get(idx))
                 .map(|t| t.rel_path.clone());
             self.editor_groups.close_tab_in_group(group_id, idx);
+            self.prune_unreferenced_diff_tabs();
             if let Some(rel) = closing_path {
                 self.close_buffer_if_unreferenced(&rel);
             }
@@ -5936,6 +6992,96 @@ impl WorkbenchApp {
             }
         }
         self.canvas_responses = canvas_responses;
+
+        // Apply Diff header toolbar actions and external disk conflict banner actions.
+        for (diff_id, act) in diff_header_actions.drain(..) {
+            self.apply_diff_header_action(diff_id, act);
+        }
+        self.diff_header_actions = diff_header_actions;
+
+        for (buf_id, act) in conflict_banner_actions.drain(..) {
+            match act {
+                ConflictBannerAction::CompareDiff => {
+                    let _ = self.open_external_conflict_diff(buf_id);
+                }
+                ConflictBannerAction::OverwriteSave => {
+                    let _ = self.resolve_external_conflict_overwrite(buf_id);
+                }
+                ConflictBannerAction::ReloadFromDisk => {
+                    let _ = self.resolve_external_conflict_reload(buf_id);
+                }
+            }
+        }
+        self.conflict_banner_actions = conflict_banner_actions;
+
+        // Focus active Diff canvas when requested.
+        if self.focus_diff_pending
+            && !self.text_input_owns_focus()
+            && !self.terminal_focused
+            && let Some((_, _, _, resp)) = diff_canvas_responses
+                .iter()
+                .find(|(gid, _, _, _)| *gid == self.editor_groups.active_group_id)
+        {
+            ui.focus(resp);
+            self.focus_diff_pending = false;
+        }
+
+        // Process Diff editor input and populate `diff_paint_snapshots`.
+        self.diff_focused = false;
+        for (group_id, _tab_id, diff_id, resp) in diff_canvas_responses.drain(..) {
+            let rect = resp.rect();
+            let focused = resp.focused();
+            if focused {
+                self.diff_focused = true;
+            }
+            if let Some(state) = self.diff_tabs.get_mut(&diff_id) {
+                state.last_rect = rect;
+                state.focused = focused;
+                if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {
+                    let max_scroll_y = ((state.total_rows() as f32 * DIFF_LINE_HEIGHT)
+                        - rect.h * 0.5)
+                        .max(0.0);
+                    state.scroll_y = (state.scroll_y + ui.input().scroll).clamp(0.0, max_scroll_y);
+                    state.scroll_x = (state.scroll_x + ui.input().scroll_x).max(0.0);
+                }
+            }
+            if resp.clicked() {
+                self.editor_groups.focus_group(group_id);
+                self.terminal_focused = false;
+                self.editor_focused = false;
+                self.diff_focused = true;
+                ui.focus(&resp);
+                if let Some((px, py)) = ui.pointer()
+                    && let Some(state) = self.diff_tabs.get(&diff_id)
+                    && state.source == DiffSource::WorkingTree
+                    && let Some(&buf_id) = self.path_to_buffer.get(&state.rel_path)
+                    && let Some(entry) = self.buffers.get(&buf_id)
+                    && let Some(char_idx) =
+                        state.hit_test_right_pane(px - rect.x, py - rect.y, &entry.buffer)
+                    && let Some(entry) = self.buffers.get_mut(&buf_id)
+                {
+                    entry
+                        .buffer
+                        .set_selections(SelectionSet::single(Selection::caret(char_idx)));
+                }
+            }
+            if focused {
+                let target_rel = self
+                    .diff_tabs
+                    .get(&diff_id)
+                    .filter(|s| s.source == DiffSource::WorkingTree)
+                    .map(|s| s.rel_path.clone());
+                if let Some(rel) = target_rel
+                    && let Some(&buf_id) = self.path_to_buffer.get(&rel)
+                {
+                    self.handle_diff_right_pane_typing(ui, buf_id);
+                }
+            }
+            let tag = DIFF_CANVAS_TAG_BASE + group_id as u32;
+            self.diff_paint_snapshots
+                .insert(tag, DiffPaintSnapshot { diff_id });
+        }
+        self.diff_canvas_responses = diff_canvas_responses;
 
         // Render floating Find & Replace widget over top-right of active editor pane.
         let find_action = {
@@ -6083,14 +7229,18 @@ struct GroupRenderCtx<'a> {
     buffers: &'a HashMap<BufferId, BufferEntry>,
     path_to_buffer: &'a HashMap<PathBuf, BufferId>,
     tab_views: &'a HashMap<u64, TabViewState>,
+    diff_tabs: &'a HashMap<u64, DiffTabState>,
     empty_folds: &'a BTreeSet<u32>,
     diagnostics_revision: u64,
     find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     active_find_match: usize,
     focus_editor_pending: bool,
     editor_focused: bool,
+    focus_diff_pending: bool,
+    diff_focused: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_group_node(
     ui: &mut Ui<'_>,
     node: &mut EditorGroupNode,
@@ -6099,10 +7249,22 @@ fn render_group_node(
     avail_h: f32,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
+    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
+    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
+    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
 ) {
     match node {
         EditorGroupNode::Leaf(group) => {
-            render_leaf_group(ui, group, ctx, events, canvas_responses);
+            render_leaf_group(
+                ui,
+                group,
+                ctx,
+                events,
+                canvas_responses,
+                diff_canvas_responses,
+                diff_header_actions,
+                conflict_banner_actions,
+            );
         }
         EditorGroupNode::Split {
             axis,
@@ -6137,7 +7299,18 @@ fn render_group_node(
             }
             split
                 .first(|ui| {
-                    render_group_node(ui, first, ctx, first_w, first_h, events, canvas_responses);
+                    render_group_node(
+                        ui,
+                        first,
+                        ctx,
+                        first_w,
+                        first_h,
+                        events,
+                        canvas_responses,
+                        diff_canvas_responses,
+                        diff_header_actions,
+                        conflict_banner_actions,
+                    );
                 })
                 .second(|ui| {
                     render_group_node(
@@ -6148,6 +7321,9 @@ fn render_group_node(
                         second_h,
                         events,
                         canvas_responses,
+                        diff_canvas_responses,
+                        diff_header_actions,
+                        conflict_banner_actions,
                     );
                 });
 
@@ -6158,12 +7334,16 @@ fn render_group_node(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_leaf_group(
     ui: &mut Ui<'_>,
     group: &EditorGroup,
     ctx: &GroupRenderCtx<'_>,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
+    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
+    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
+    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
 ) {
     let colors = &ctx.theme.colors;
     let is_group_active = group.id == ctx.active_group_id;
@@ -6369,11 +7549,107 @@ fn render_leaf_group(
                             .children(|_| {});
                     });
 
-                // Pure-CPU Frame::cell_* Editor Viewport
+                // Pure-CPU Diff Viewport OR Frame::cell_* Editor Viewport
                 if let Some(tab) = group.active_tab_ref()
+                    && let TabKind::Diff { diff_id } = tab.kind
+                    && let Some(diff_state) = ctx.diff_tabs.get(&diff_id)
+                {
+                    let h_act = diff_editor::render_diff_header(
+                        ui,
+                        diff_state,
+                        ctx.theme,
+                        ctx.icons,
+                        ctx.font_kinds,
+                    );
+                    if h_act != DiffHeaderAction::None {
+                        diff_header_actions.push((diff_id, h_act));
+                    }
+                    let (right_ver, right_caret_head) = ctx
+                        .path_to_buffer
+                        .get(&diff_state.rel_path)
+                        .and_then(|id| ctx.buffers.get(id))
+                        .map_or((0, 0), |e| {
+                            (e.buffer.version(), e.buffer.selections().primary().head)
+                        });
+                    let mut h = DefaultHasher::new();
+                    diff_state.id.hash(&mut h);
+                    diff_state.left_version.hash(&mut h);
+                    diff_state.right_override_version.hash(&mut h);
+                    right_ver.hash(&mut h);
+                    right_caret_head.hash(&mut h);
+                    diff_state.inline_mode.hash(&mut h);
+                    diff_state.active_hunk.hash(&mut h);
+                    diff_state.aligned.rows.len().hash(&mut h);
+                    diff_state.scroll_x.to_bits().hash(&mut h);
+                    diff_state.scroll_y.to_bits().hash(&mut h);
+                    (ctx.diff_focused || ctx.focus_diff_pending).hash(&mut h);
+                    ctx.theme.id.hash(&mut h);
+                    diff_state.last_rect.w.to_bits().hash(&mut h);
+                    diff_state.last_rect.h.to_bits().hash(&mut h);
+                    let rev = h.finish();
+                    let resp = ui
+                        .custom_area(
+                            DIFF_CANVAS_TAG_BASE + group.id as u32,
+                            Sizing::FILL,
+                            Sizing::FILL,
+                        )
+                        .opaque()
+                        .revision(rev)
+                        .track_pointer()
+                        .response();
+                    diff_canvas_responses.push((group.id, tab.id, diff_id, resp));
+                } else if let Some(tab) = group.active_tab_ref()
                     && let Some(&buf_id) = ctx.path_to_buffer.get(&tab.rel_path)
                     && let Some(entry) = ctx.buffers.get(&buf_id)
                 {
+                    // Non-blocking external disk conflict banner (M5-AC4)
+                    if entry.external_conflict.is_some() {
+                        let warn_fg = to_cpui_color(ctx.theme.colors.editor_warning_fg);
+                        let fg = to_cpui_color(ctx.theme.colors.editor_fg);
+                        ui.container(
+                            Style::row()
+                                .w_fill()
+                                .h(30)
+                                .px(12)
+                                .gap(8)
+                                .items_center()
+                                .justify_between()
+                                .bg(warn_fg.alpha(0.16))
+                                .border(1, warn_fg.alpha(0.45)),
+                        )
+                        .children(|ui| {
+                            ui.row().gap(6).items_center().children(|ui| {
+                                render_codicon(
+                                    ui,
+                                    ctx.icons,
+                                    ctx.font_kinds,
+                                    "warning",
+                                    "⚠",
+                                    13.0,
+                                    warn_fg,
+                                );
+                                ui.text("File changed on disk.")
+                                    .text_size(11)
+                                    .font_semibold()
+                                    .text_color(fg);
+                            });
+                            ui.row().gap(6).items_center().children(|ui| {
+                                if ui.button("Compare Diff").ghost().small().clicked() {
+                                    conflict_banner_actions
+                                        .push((buf_id, ConflictBannerAction::CompareDiff));
+                                }
+                                if ui.button("Overwrite (Save)").ghost().small().clicked() {
+                                    conflict_banner_actions
+                                        .push((buf_id, ConflictBannerAction::OverwriteSave));
+                                }
+                                if ui.button("Reload from Disk").ghost().small().clicked() {
+                                    conflict_banner_actions
+                                        .push((buf_id, ConflictBannerAction::ReloadFromDisk));
+                                }
+                            });
+                        });
+                    }
+
                     let view = ctx.tab_views.get(&tab.id);
                     let (scroll_x, scroll_y, last_rect) = view.map_or(
                         (0.0, 0.0, Rect::default()),
@@ -6550,6 +7826,29 @@ impl App for WorkbenchApp {
                 );
                 self.terminal_cell_width = cell_w;
             }
+            return;
+        }
+        if tag >= DIFF_CANVAS_TAG_BASE {
+            let Some(snap) = self.diff_paint_snapshots.get(&tag) else {
+                return;
+            };
+            let Some(diff_state) = self.diff_tabs.get_mut(&snap.diff_id) else {
+                return;
+            };
+            let live_right = self
+                .path_to_buffer
+                .get(&diff_state.rel_path)
+                .and_then(|id| self.buffers.get(id))
+                .map(|e| &e.buffer);
+            let cell_w = diff_editor::paint_diff_viewport(
+                frame,
+                rect,
+                diff_state,
+                live_right,
+                &self.active_theme,
+                &mut self.diff_bezier_path,
+            );
+            diff_state.last_cell_width = cell_w;
             return;
         }
         let Some(snap) = self.paint_snapshots.get(&tag) else {

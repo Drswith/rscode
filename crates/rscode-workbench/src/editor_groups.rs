@@ -91,6 +91,19 @@ pub struct ExplorerNode {
     pub expanded: bool,
 }
 
+/// Content kind displayed inside an [`EditorTab`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabKind {
+    /// Regular editable text document backed by a `TextBuffer`.
+    #[default]
+    Text,
+    /// Pure-CPU side-by-side or inline Diff editor backed by `WorkbenchApp::diff_tabs[diff_id]`.
+    Diff {
+        /// Identifier inside `WorkbenchApp::diff_tabs`.
+        diff_id: u64,
+    },
+}
+
 /// One open tab inside an `EditorGroup`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorTab {
@@ -102,6 +115,8 @@ pub struct EditorTab {
     pub rel_path: PathBuf,
     /// Language identifier.
     pub language: LanguageId,
+    /// Tab content kind (`Text` or `Diff`).
+    pub kind: TabKind,
     /// Preview tabs render italic and are replaced when another file is single-clicked.
     pub is_preview: bool,
     /// Dirty tabs display `●` instead of the `×` close glyph.
@@ -152,13 +167,22 @@ impl EditorGroup {
         self.tabs.get_mut(self.active_tab)
     }
 
-    /// Opens or focuses a tab matching `tab.rel_path`.
+    /// Opens or focuses a tab matching `tab.rel_path` and `tab.kind`.
     ///
     /// Single-click (`preview == true`) replaces the existing preview tab if present.
     /// Double-click (`preview == false`) pins the tab upright.
     pub fn open_or_focus(&mut self, mut tab: EditorTab, preview: bool) {
-        if let Some(existing) = self.tabs.iter().position(|t| t.rel_path == tab.rel_path) {
+        if let Some(existing) = self
+            .tabs
+            .iter()
+            .position(|t| t.rel_path == tab.rel_path && std::mem::discriminant(&t.kind) == std::mem::discriminant(&tab.kind))
+        {
             self.active_tab = existing;
+            if let TabKind::Diff { diff_id } = tab.kind {
+                self.tabs[existing].kind = TabKind::Diff { diff_id };
+                self.tabs[existing].title = tab.title;
+                self.tabs[existing].breadcrumbs = tab.breadcrumbs;
+            }
             if !preview {
                 self.tabs[existing].pin();
             }
@@ -853,6 +877,7 @@ mod tests {
             title: name.to_owned(),
             rel_path: PathBuf::from(name),
             language: LanguageId::Rust,
+            kind: TabKind::Text,
             is_preview: false,
             is_dirty: false,
             cursor_line: 1,

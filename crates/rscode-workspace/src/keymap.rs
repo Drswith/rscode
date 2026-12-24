@@ -484,6 +484,13 @@ impl KeychordMachine {
             ("ctrl+space", CommandId::TRIGGER_SUGGEST, "editorTextFocus"),
             ("shift+alt+f", CommandId::FORMAT_DOCUMENT, "editorTextFocus"),
             ("mod+shift+m", CommandId::VIEW_PROBLEMS, ""),
+            ("f7", CommandId::DIFF_NEXT_CHANGE, "inDiffEditor"),
+            ("shift+f7", CommandId::DIFF_PREV_CHANGE, "inDiffEditor"),
+            (
+                "mod+enter",
+                CommandId::GIT_COMMIT,
+                "!editorTextFocus && !terminalFocus && !inQuickOpen",
+            ),
             // Two-step chords (`Cmd/Ctrl+K ...`)
             ("mod+k mod+s", CommandId::OPEN_GLOBAL_KEYBINDINGS, ""),
             ("mod+k mod+t", CommandId::SELECT_THEME, ""),

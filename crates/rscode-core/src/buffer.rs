@@ -6,6 +6,7 @@ use std::io::{self, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
@@ -16,6 +17,20 @@ use crate::{BufferId, EditDelta, LineEnding, Selection, SelectionSet, TextPoint}
 
 const MAX_BRACKET_SCAN_CHARS: usize = 20_000;
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Outcome returned by [`TextBuffer::reconcile_external_disk_change`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExternalChangeAction {
+    /// Clean buffer was silently reloaded from the new disk bytes.
+    SilentReloaded,
+    /// Dirty buffer was left untouched because disk contents diverged from the buffer.
+    ConflictDetected {
+        /// Raw bytes observed on disk.
+        disk_bytes: Vec<u8>,
+        /// Disk file modification timestamp, if available.
+        disk_mtime: Option<SystemTime>,
+    },
+}
 
 /// Discrete cursor navigation commands applied across every active selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,6 +197,67 @@ impl TextBuffer {
     pub fn mark_saved(&mut self) {
         self.saved_version = self.version;
         self.saved_baseline = self.rope.clone();
+    }
+
+    /// Reconciles an external on-disk modification against the current buffer state.
+    ///
+    /// - Returns `None` when `disk_bytes` already matches the buffer's encoded bytes.
+    /// - Silently reloads clean buffers, preserving cursor `(line, visual_col)` clamped to the
+    ///   new document bounds, advancing the revision version, and clearing stale undo history.
+    /// - Leaves dirty buffers untouched and returns [`ExternalChangeAction::ConflictDetected`].
+    pub fn reconcile_external_disk_change(
+        &mut self,
+        disk_bytes: Vec<u8>,
+        disk_mtime: Option<SystemTime>,
+    ) -> Option<ExternalChangeAction> {
+        if disk_bytes == self.encode_bytes() {
+            return None;
+        }
+        if !self.is_dirty() {
+            self.accept_external_disk_bytes(&disk_bytes);
+            Some(ExternalChangeAction::SilentReloaded)
+        } else {
+            Some(ExternalChangeAction::ConflictDetected {
+                disk_bytes,
+                disk_mtime,
+            })
+        }
+    }
+
+    /// Explicitly replaces the buffer content and saved baseline with `disk_bytes`.
+    ///
+    /// Preserves the primary cursor's `(line, visual_col)` clamped to the new bounds, resets
+    /// dirty state, advances the revision version, and clears stale undo history.
+    pub fn accept_external_disk_bytes(&mut self, disk_bytes: &[u8]) {
+        const DEFAULT_TAB_WIDTH: u32 = 4;
+        let primary = self.selections.primary();
+        let (prev_line, prev_visual_col) =
+            self.visual_col_of_char(primary.head, DEFAULT_TAB_WIDTH);
+        let prev_preferred = primary.preferred_visual_col;
+
+        let (encoding, has_bom, decoded) = decode_bytes_auto(disk_bytes);
+        let line_ending = detect_line_ending(&decoded);
+        let normalized = normalize_crlf_to_lf(&decoded);
+        let rope = Rope::from_str(&normalized);
+
+        self.rope = rope.clone();
+        self.saved_baseline = rope;
+        self.encoding = encoding;
+        self.has_bom = has_bom;
+        self.line_ending = line_ending;
+        self.version = self.next_version;
+        self.next_version = self.next_version.saturating_add(1);
+        self.saved_version = self.version;
+        self.undo_stack = UndoStack::new();
+
+        let clamped_line = prev_line.min(self.line_count().saturating_sub(1));
+        let target_char =
+            self.char_index_at_visual_col(clamped_line, prev_visual_col, DEFAULT_TAB_WIDTH);
+        self.selections = SelectionSet::single(Selection {
+            anchor: target_char,
+            head: target_char,
+            preferred_visual_col: prev_preferred,
+        });
     }
 
     /// Borrows the active normalized selection set.

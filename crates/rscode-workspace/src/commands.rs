@@ -97,6 +97,20 @@ impl CommandId {
     pub const NAVIGATE_FORWARD: Self = Self("workbench.action.navigateForward");
     /// `workbench.actions.view.problems` (`Cmd/Ctrl+Shift+M`, V1.1 M4)
     pub const VIEW_PROBLEMS: Self = Self("workbench.actions.view.problems");
+    /// `workbench.action.compareEditor.nextChange` (`F7`, V1.2 M5)
+    pub const DIFF_NEXT_CHANGE: Self = Self("workbench.action.compareEditor.nextChange");
+    /// `workbench.action.compareEditor.previousChange` (`Shift+F7`, V1.2 M5)
+    pub const DIFF_PREV_CHANGE: Self = Self("workbench.action.compareEditor.previousChange");
+    /// `workbench.action.compareEditor.toggleInline` (V1.2 M5)
+    pub const DIFF_TOGGLE_INLINE: Self = Self("workbench.action.compareEditor.toggleInline");
+    /// `git.commit` (`Cmd/Ctrl+Enter`, V1.2 M5)
+    pub const GIT_COMMIT: Self = Self("git.commit");
+    /// `git.stageAll` (V1.2 M5)
+    pub const GIT_STAGE_ALL: Self = Self("git.stageAll");
+    /// `git.unstageAll` (V1.2 M5)
+    pub const GIT_UNSTAGE_ALL: Self = Self("git.unstageAll");
+    /// `git.refresh` (V1.2 M5)
+    pub const GIT_REFRESH: Self = Self("git.refresh");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -370,6 +384,41 @@ impl CommandRegistry {
                 id: CommandId::VIEW_PROBLEMS,
                 category: "View",
                 title: "Show Problems",
+            },
+            CommandDescriptor {
+                id: CommandId::DIFF_NEXT_CHANGE,
+                category: "Compare",
+                title: "Go to Next Change",
+            },
+            CommandDescriptor {
+                id: CommandId::DIFF_PREV_CHANGE,
+                category: "Compare",
+                title: "Go to Previous Change",
+            },
+            CommandDescriptor {
+                id: CommandId::DIFF_TOGGLE_INLINE,
+                category: "Compare",
+                title: "Toggle Inline View",
+            },
+            CommandDescriptor {
+                id: CommandId::GIT_COMMIT,
+                category: "Git",
+                title: "Commit",
+            },
+            CommandDescriptor {
+                id: CommandId::GIT_STAGE_ALL,
+                category: "Git",
+                title: "Stage All Changes",
+            },
+            CommandDescriptor {
+                id: CommandId::GIT_UNSTAGE_ALL,
+                category: "Git",
+                title: "Unstage All Changes",
+            },
+            CommandDescriptor {
+                id: CommandId::GIT_REFRESH,
+                category: "Git",
+                title: "Refresh",
             },
         ] {
             reg.register(desc);
