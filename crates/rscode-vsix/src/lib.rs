@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+mod config_contrib;
 mod lang_config;
 mod openvsx;
 mod registry;
@@ -16,6 +17,9 @@ mod snippets_loader;
 pub use archive::{
     ArchiveLimits, extract_vsix_file, extract_vsix_reader, parse_extension_manifest_jsonc,
     validate_entry_path,
+};
+pub use config_contrib::{
+    ConfigurationContribution, ConfigurationProperty, extract_configuration_contributions_jsonc,
 };
 pub use lang_config::{
     AutoClosingPair, CommentRule, LanguageConfiguration, load_language_configuration_jsonc,
@@ -246,7 +250,7 @@ pub struct KeybindingContribution {
 }
 
 /// Declarative `contributes` section extracted from `extension/package.json`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VsixContributes {
     /// Contributed color themes.
@@ -270,10 +274,13 @@ pub struct VsixContributes {
     /// Contributed declarative keybindings.
     #[serde(default)]
     pub keybindings: Vec<KeybindingContribution>,
+    /// Contributed extension configuration schemas (single object or array in `package.json`).
+    #[serde(default, deserialize_with = "config_contrib::deserialize_configuration")]
+    pub configuration: Vec<ConfigurationContribution>,
 }
 
 /// Installed declarative `.vsix` package metadata tracked by [`ExtensionRegistry`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledVsixPackage {
     /// Extension `<publisher>.<name>` identifier.

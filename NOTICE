@@ -94,3 +94,6 @@ Third-Party Attributions & Clean-Room Reference Baselines
    - `toml` (https://github.com/toml-rs/toml) — MIT OR Apache-2.0 License.
    - `ed25519-dalek` (https://github.com/dalek-cryptography/curve25519-dalek) — BSD-3-Clause License.
    - `base64` (https://github.com/marshallpierce/rust-base64) — MIT OR Apache-2.0 License.
+
+12. Milestone M11 Lossless JSONC CST Settings Dependencies (Permissive)
+   - `jsonc-parser` (https://github.com/dprint/jsonc-parser, v0.34.2, `cst` feature, pure safe Rust) — MIT License.
