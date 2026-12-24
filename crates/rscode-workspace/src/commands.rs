@@ -127,6 +127,24 @@ impl CommandId {
     pub const VIEW_EXTENSIONS: Self = Self("workbench.view.extensions");
     /// `workbench.extensions.action.installVSIX` (V1.4 M7)
     pub const INSTALL_FROM_VSIX: Self = Self("workbench.extensions.action.installVSIX");
+    /// `workbench.view.debug` (`Cmd/Ctrl+Shift+D`, V1.5 M8)
+    pub const VIEW_DEBUG: Self = Self("workbench.view.debug");
+    /// `workbench.action.debug.start` (`F5`, V1.5 M8)
+    pub const DEBUG_START_CONTINUE: Self = Self("workbench.action.debug.start");
+    /// `workbench.action.debug.stepOver` (`F10`, V1.5 M8)
+    pub const DEBUG_STEP_OVER: Self = Self("workbench.action.debug.stepOver");
+    /// `workbench.action.debug.stepInto` (`F11`, V1.5 M8)
+    pub const DEBUG_STEP_INTO: Self = Self("workbench.action.debug.stepInto");
+    /// `workbench.action.debug.stepOut` (`Shift+F11`, V1.5 M8)
+    pub const DEBUG_STEP_OUT: Self = Self("workbench.action.debug.stepOut");
+    /// `workbench.action.debug.stop` (`Shift+F5`, V1.5 M8)
+    pub const DEBUG_STOP: Self = Self("workbench.action.debug.stop");
+    /// `editor.debug.action.toggleBreakpoint` (`F9`, V1.5 M8)
+    pub const TOGGLE_BREAKPOINT: Self = Self("editor.debug.action.toggleBreakpoint");
+    /// `markdown.showPreviewToSide` (`Cmd/Ctrl+K V`, V1.5 M8)
+    pub const PREVIEW_MARKDOWN_SIDE: Self = Self("markdown.showPreviewToSide");
+    /// `markdown.showPreview` (`Cmd/Ctrl+Shift+V`, V1.5 M8)
+    pub const PREVIEW_MARKDOWN: Self = Self("markdown.showPreview");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -475,6 +493,51 @@ impl CommandRegistry {
                 id: CommandId::INSTALL_FROM_VSIX,
                 category: "Extensions",
                 title: "Install from VSIX...",
+            },
+            CommandDescriptor {
+                id: CommandId::VIEW_DEBUG,
+                category: "View",
+                title: "Show Run and Debug",
+            },
+            CommandDescriptor {
+                id: CommandId::DEBUG_START_CONTINUE,
+                category: "Debug",
+                title: "Start Debugging",
+            },
+            CommandDescriptor {
+                id: CommandId::DEBUG_STEP_OVER,
+                category: "Debug",
+                title: "Step Over",
+            },
+            CommandDescriptor {
+                id: CommandId::DEBUG_STEP_INTO,
+                category: "Debug",
+                title: "Step Into",
+            },
+            CommandDescriptor {
+                id: CommandId::DEBUG_STEP_OUT,
+                category: "Debug",
+                title: "Step Out",
+            },
+            CommandDescriptor {
+                id: CommandId::DEBUG_STOP,
+                category: "Debug",
+                title: "Stop",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_BREAKPOINT,
+                category: "Debug",
+                title: "Toggle Breakpoint",
+            },
+            CommandDescriptor {
+                id: CommandId::PREVIEW_MARKDOWN_SIDE,
+                category: "Markdown",
+                title: "Open Preview to the Side",
+            },
+            CommandDescriptor {
+                id: CommandId::PREVIEW_MARKDOWN,
+                category: "Markdown",
+                title: "Open Preview",
             },
         ] {
             reg.register(desc);

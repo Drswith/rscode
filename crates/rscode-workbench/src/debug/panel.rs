@@ -1,0 +1,616 @@
+//! Pure-CPU `ActivityView::Debug` (Run & Debug) sidebar panel (`M8-AC3`).
+
+use std::path::PathBuf;
+
+use cpui::{Color, CursorIcon, Key, Style, Ui};
+use rscode_dap::DapVariable;
+use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+
+use crate::debug::{DebugSessionStatus, DebugState};
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+
+/// Action emitted by the Run & Debug sidebar view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DebugSidebarAction {
+    /// No user action this frame.
+    None,
+    /// Cycle to the next parsed `.vscode/launch.json` configuration.
+    SelectNextConfig,
+    /// Reload `.vscode/launch.json` from disk.
+    ReloadConfigs,
+    /// Start debugging or continue execution (`F5`).
+    StartOrContinue,
+    /// Step over (`F10`).
+    StepOver,
+    /// Step into (`F11`).
+    StepInto,
+    /// Step out (`Shift+F11`).
+    StepOut,
+    /// Stop active debug session (`Shift+F5`).
+    Stop,
+    /// Toggle a collapsible sidebar section (`"watch"`, `"variables"`, `"callstack"`, `"breakpoints"`).
+    ToggleSection(&'static str),
+    /// Add a new watch expression.
+    AddWatch(String),
+    /// Remove watch expression at index.
+    RemoveWatch(usize),
+    /// Toggle expansion of a scope or variable reference.
+    ToggleVarExpand(i64),
+    /// Select a call stack frame and jump to its source location.
+    JumpToFrame(usize),
+    /// Jump to a breakpoint's source location.
+    JumpToBreakpoint {
+        /// Workspace-relative or absolute source path.
+        path: PathBuf,
+        /// 1-based line number.
+        line_1: u32,
+    },
+    /// Remove a breakpoint entry.
+    RemoveBreakpoint {
+        /// Workspace-relative or absolute source path.
+        path: PathBuf,
+        /// 1-based line number.
+        line_1: u32,
+    },
+}
+
+/// Renders the Run & Debug sidebar panel and returns any user-triggered action.
+pub fn render_debug_sidebar(
+    state: &mut DebugState,
+    ui: &mut Ui<'_>,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+) -> DebugSidebarAction {
+    let fg = to_cpui_color(theme.colors.side_bar_fg);
+    let muted = to_cpui_color(theme.colors.tab_inactive_fg);
+    let border = to_cpui_color(theme.colors.side_bar_border);
+    let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let active_bg = to_cpui_color(theme.colors.list_active_selection_bg);
+    let accent = to_cpui_color(theme.colors.activity_bar_active_border);
+    let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
+    let play_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x89D185)
+    } else {
+        Rgba8::rgb(0x388A34)
+    });
+    let step_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x75BEFF)
+    } else {
+        Rgba8::rgb(0x005FB8)
+    });
+
+    let mut action = DebugSidebarAction::None;
+
+    ui.container(Style::column().fill().px(8).gap(6).overflow_hidden())
+        .children(|ui| {
+            // Launch config selector + Reload button.
+            ui.container(Style::row().w_fill().h(26).gap(4).items_center())
+                .children(|ui| {
+                    let config_label = state
+                        .selected_config()
+                        .map_or("No launch.json config", |c| c.name.as_str());
+                    let (_, sel_resp) = ui
+                        .container(
+                            Style::row()
+                                .fill()
+                                .h(24)
+                                .px(6)
+                                .rounded(3)
+                                .border(1, border)
+                                .items_center()
+                                .justify_between()
+                                .overflow_hidden(),
+                        )
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            ui.text(config_label)
+                                .text_size(11)
+                                .truncate()
+                                .w_fill()
+                                .text_color(fg);
+                            render_codicon(
+                                ui,
+                                icons,
+                                font_kinds,
+                                "chevron-down",
+                                "▾",
+                                12.0,
+                                muted,
+                            );
+                        });
+                    if sel_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if sel_resp.clicked() {
+                        action = DebugSidebarAction::SelectNextConfig;
+                    }
+
+                    if icon_btn(ui, icons, font_kinds, "refresh", "↻", muted, hover_bg) {
+                        action = DebugSidebarAction::ReloadConfigs;
+                    }
+                });
+
+            // Debug control toolbar.
+            let is_active = state.is_session_active();
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(28)
+                    .px(4)
+                    .gap(4)
+                    .rounded(4)
+                    .border(1, border)
+                    .items_center()
+                    .justify_between(),
+            )
+            .children(|ui| {
+                ui.row().gap(2).items_center().children(|ui| {
+                    let start_icon = if is_active {
+                        "debug-continue"
+                    } else {
+                        "debug-start"
+                    };
+                    if icon_btn(ui, icons, font_kinds, start_icon, "▶", play_fg, hover_bg) {
+                        action = DebugSidebarAction::StartOrContinue;
+                    }
+                    let ctrl_color = if is_active { step_fg } else { muted };
+                    if icon_btn(
+                        ui,
+                        icons,
+                        font_kinds,
+                        "debug-step-over",
+                        "↷",
+                        ctrl_color,
+                        hover_bg,
+                    ) && is_active
+                    {
+                        action = DebugSidebarAction::StepOver;
+                    }
+                    if icon_btn(
+                        ui,
+                        icons,
+                        font_kinds,
+                        "debug-step-into",
+                        "↓",
+                        ctrl_color,
+                        hover_bg,
+                    ) && is_active
+                    {
+                        action = DebugSidebarAction::StepInto;
+                    }
+                    if icon_btn(
+                        ui,
+                        icons,
+                        font_kinds,
+                        "debug-step-out",
+                        "↑",
+                        ctrl_color,
+                        hover_bg,
+                    ) && is_active
+                    {
+                        action = DebugSidebarAction::StepOut;
+                    }
+                    if icon_btn(
+                        ui,
+                        icons,
+                        font_kinds,
+                        "debug-stop",
+                        "■",
+                        if is_active { stop_fg } else { muted },
+                        hover_bg,
+                    ) && is_active
+                    {
+                        action = DebugSidebarAction::Stop;
+                    }
+                });
+                let status_label = match state.status {
+                    DebugSessionStatus::Idle => "Idle",
+                    DebugSessionStatus::Starting => "Starting",
+                    DebugSessionStatus::Running => "Running",
+                    DebugSessionStatus::Stopped => "Paused",
+                    DebugSessionStatus::Exited => "Exited",
+                };
+                ui.text(status_label)
+                    .text_size(10)
+                    .text_color(if state.status == DebugSessionStatus::Stopped {
+                        accent
+                    } else {
+                        muted
+                    });
+            });
+
+            if let Some(err) = state.last_error.as_deref() {
+                ui.text(err)
+                    .text_size(11)
+                    .w_fill()
+                    .text_color(stop_fg);
+            }
+
+            // Scrollable collapsible sections.
+            ui.scroll().fill().children(|ui| {
+                ui.container(Style::column().w_fill().gap(4).pb(8))
+                    .children(|ui| {
+                        // VARIABLES
+                        if section_header(
+                            ui,
+                            "VARIABLES",
+                            state.variables_open,
+                            icons,
+                            font_kinds,
+                            fg,
+                            muted,
+                            hover_bg,
+                        ) {
+                            action = DebugSidebarAction::ToggleSection("variables");
+                        }
+                        if state.variables_open {
+                            if state.scopes.is_empty() {
+                                ui.text("Not paused.")
+                                    .text_size(11)
+                                    .mx(8)
+                                    .text_color(muted);
+                            } else {
+                                for scope in &state.scopes {
+                                    let expanded = state.expanded_vars.contains(&scope.variables_ref);
+                                    let chev = if expanded { "chevron-down" } else { "chevron-right" };
+                                    let (_, sr) = ui
+                                        .container(
+                                            Style::row()
+                                                .w_fill()
+                                                .h(20)
+                                                .px(6)
+                                                .gap(4)
+                                                .items_center()
+                                                .rounded(2),
+                                        )
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            render_codicon(ui, icons, font_kinds, chev, "▸", 12.0, muted);
+                                            ui.text(scope.name.as_str())
+                                                .text_size(11)
+                                                .font_semibold()
+                                                .text_color(fg);
+                                        });
+                                    if sr.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if sr.clicked() && scope.variables_ref > 0 {
+                                        action = DebugSidebarAction::ToggleVarExpand(scope.variables_ref);
+                                    }
+                                    if expanded
+                                        && let Some(vars) = state.variables_by_ref.get(&scope.variables_ref)
+                                    {
+                                        render_var_list(
+                                            ui,
+                                            vars,
+                                            state,
+                                            1,
+                                            icons,
+                                            font_kinds,
+                                            fg,
+                                            muted,
+                                            accent,
+                                            hover_bg,
+                                            &mut action,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        // WATCH
+                        if section_header(
+                            ui,
+                            "WATCH",
+                            state.watch_open,
+                            icons,
+                            font_kinds,
+                            fg,
+                            muted,
+                            hover_bg,
+                        ) {
+                            action = DebugSidebarAction::ToggleSection("watch");
+                        }
+                        if state.watch_open {
+                            let watch_in = ui
+                                .text_input(&mut state.watch_input)
+                                .placeholder("Add watch expression...")
+                                .w_fill()
+                                .small();
+                            let w_resp = watch_in.response();
+                            state.watch_input_focused = w_resp.focused();
+                            if w_resp.focused() && ui.take_key(Key::Enter) {
+                                let expr = state.watch_input.trim().to_owned();
+                                if !expr.is_empty() {
+                                    state.watch_input.clear();
+                                    action = DebugSidebarAction::AddWatch(expr);
+                                }
+                            }
+                            for (idx, w) in state.watches.iter().enumerate() {
+                                ui.key(0x10000_u64 + idx as u64, |ui| {
+                                    ui.container(
+                                        Style::row()
+                                            .w_fill()
+                                            .h(20)
+                                            .px(6)
+                                            .gap(4)
+                                            .items_center()
+                                            .justify_between()
+                                            .overflow_hidden(),
+                                    )
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children(|ui| {
+                                        ui.text(w.display_line.as_str())
+                                            .mono()
+                                            .text_size(11)
+                                            .truncate()
+                                            .w_fill()
+                                            .text_color(fg);
+                                        if icon_btn(ui, icons, font_kinds, "close", "×", muted, hover_bg) {
+                                            action = DebugSidebarAction::RemoveWatch(idx);
+                                        }
+                                    });
+                                });
+                            }
+                        } else {
+                            state.watch_input_focused = false;
+                        }
+
+                        // CALL STACK
+                        if section_header(
+                            ui,
+                            "CALL STACK",
+                            state.callstack_open,
+                            icons,
+                            font_kinds,
+                            fg,
+                            muted,
+                            hover_bg,
+                        ) {
+                            action = DebugSidebarAction::ToggleSection("callstack");
+                        }
+                        if state.callstack_open {
+                            if state.call_stack.is_empty() {
+                                ui.text("No call stack frames.")
+                                    .text_size(11)
+                                    .mx(8)
+                                    .text_color(muted);
+                            } else {
+                                for (idx, frame) in state.call_stack.iter().enumerate() {
+                                    let is_top = idx == state.selected_frame_idx;
+                                    let loc = state
+                                        .call_stack_labels
+                                        .get(idx)
+                                        .map_or("", String::as_str);
+                                    let (_, fr) = ui.key(0x20000_u64 + idx as u64, |ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .w_fill()
+                                                .h(22)
+                                                .px(8)
+                                                .gap(6)
+                                                .rounded(2)
+                                                .bg(if is_top {
+                                                    active_bg
+                                                } else {
+                                                    Color::hex(0x000000).alpha(0.0)
+                                                })
+                                                .items_center()
+                                                .justify_between()
+                                                .overflow_hidden(),
+                                        )
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            ui.text(frame.name.as_str())
+                                                .text_size(11)
+                                                .text_color(fg);
+                                            ui.text(loc)
+                                                .text_size(10)
+                                                .truncate()
+                                                .text_color(muted);
+                                        })
+                                    });
+                                    if fr.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if fr.clicked() {
+                                        action = DebugSidebarAction::JumpToFrame(idx);
+                                    }
+                                }
+                            }
+                        }
+
+                        // BREAKPOINTS
+                        if section_header(
+                            ui,
+                            "BREAKPOINTS",
+                            state.breakpoints_open,
+                            icons,
+                            font_kinds,
+                            fg,
+                            muted,
+                            hover_bg,
+                        ) {
+                            action = DebugSidebarAction::ToggleSection("breakpoints");
+                        }
+                        if state.breakpoints_open {
+                            if state.breakpoint_rows.is_empty() {
+                                ui.text("Click line gutter or press F9.")
+                                    .text_size(11)
+                                    .mx(8)
+                                    .text_color(muted);
+                            } else {
+                                for (idx, bp) in state.breakpoint_rows.iter().enumerate() {
+                                    let (_, br) = ui.key(0x30000_u64 + idx as u64, |ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .w_fill()
+                                                .h(20)
+                                                .px(6)
+                                                .gap(6)
+                                                .items_center()
+                                                .justify_between()
+                                                .overflow_hidden(),
+                                        )
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            ui.row().fill().gap(6).items_center().overflow_hidden().children(|ui| {
+                                                ui.container(
+                                                    Style::row()
+                                                        .size(8, 8)
+                                                        .rounded(4)
+                                                        .bg(stop_fg),
+                                                )
+                                                .children(|_| {});
+                                                ui.text(bp.label.as_str())
+                                                    .text_size(11)
+                                                    .truncate()
+                                                    .w_fill()
+                                                    .text_color(fg);
+                                            });
+                                            if icon_btn(ui, icons, font_kinds, "close", "×", muted, hover_bg) {
+                                                action = DebugSidebarAction::RemoveBreakpoint {
+                                                    path: bp.path.clone(),
+                                                    line_1: bp.line_1,
+                                                };
+                                            }
+                                        })
+                                    });
+                                    if br.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if br.clicked() && action == DebugSidebarAction::None {
+                                        action = DebugSidebarAction::JumpToBreakpoint {
+                                            path: bp.path.clone(),
+                                            line_1: bp.line_1,
+                                        };
+                                    }
+                                }
+                            }
+                        }
+                    });
+            });
+        });
+
+    action
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_var_list(
+    ui: &mut Ui<'_>,
+    vars: &[DapVariable],
+    state: &DebugState,
+    depth: usize,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    fg: Color,
+    muted: Color,
+    accent: Color,
+    hover_bg: Color,
+    action: &mut DebugSidebarAction,
+) {
+    if depth > 4 {
+        return;
+    }
+    let indent = 8.0 + (depth as f32) * 12.0;
+    for var in vars {
+        let expandable = var.variables_ref > 0;
+        let expanded = expandable && state.expanded_vars.contains(&var.variables_ref);
+        let (_, vr) = ui
+            .container(
+                Style::row()
+                    .w_fill()
+                    .h(20)
+                    .pl(indent)
+                    .pr(6)
+                    .gap(4)
+                    .items_center()
+                    .overflow_hidden(),
+            )
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                if expandable {
+                    let chev = if expanded { "chevron-down" } else { "chevron-right" };
+                    render_codicon(ui, icons, font_kinds, chev, "▸", 11.0, muted);
+                }
+                ui.text(var.name.as_str()).mono().text_size(11).text_color(accent);
+                ui.text(":").mono().text_size(11).text_color(muted);
+                ui.text(var.value.as_str())
+                    .mono()
+                    .text_size(11)
+                    .truncate()
+                    .w_fill()
+                    .text_color(fg);
+            });
+        if expandable && vr.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if expandable && vr.clicked() {
+            *action = DebugSidebarAction::ToggleVarExpand(var.variables_ref);
+        }
+        if expanded
+            && let Some(children) = state.variables_by_ref.get(&var.variables_ref)
+        {
+            render_var_list(
+                ui,
+                children,
+                state,
+                depth + 1,
+                icons,
+                font_kinds,
+                fg,
+                muted,
+                accent,
+                hover_bg,
+                action,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn section_header(
+    ui: &mut Ui<'_>,
+    title: &str,
+    open: bool,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    fg: Color,
+    muted: Color,
+    hover_bg: Color,
+) -> bool {
+    let chev = if open { "chevron-down" } else { "chevron-right" };
+    let (_, resp) = ui
+        .container(Style::row().w_fill().h(22).px(4).gap(4).items_center().rounded(2))
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(|ui| {
+            render_codicon(ui, icons, font_kinds, chev, "▸", 12.0, muted);
+            ui.text(title).text_size(10).font_semibold().text_color(fg);
+        });
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    resp.clicked()
+}
+
+fn icon_btn(
+    ui: &mut Ui<'_>,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    name: &str,
+    fallback: &str,
+    fg: Color,
+    hover_bg: Color,
+) -> bool {
+    let (_, resp) = ui
+        .container(Style::row().size(20, 20).rounded(3).center())
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(|ui| {
+            render_codicon(ui, icons, font_kinds, name, fallback, 13.0, fg);
+        });
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    resp.clicked()
+}

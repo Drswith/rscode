@@ -55,6 +55,8 @@ bitflags! {
         const DIFF_EDITOR_FOCUS = 1 << 9;
         /// `codeActionMenuVisible` (V1.3 M6)
         const CODE_ACTION_OPEN  = 1 << 10;
+        /// `inDebugMode` (V1.5 M8)
+        const DEBUG_IN_PROGRESS = 1 << 11;
     }
 }
 
@@ -76,6 +78,7 @@ impl WhenContext {
             "suggestWidgetVisible" => Self::COMPLETION_OPEN,
             "inDiffEditor" => Self::DIFF_EDITOR_FOCUS,
             "codeActionMenuVisible" => Self::CODE_ACTION_OPEN,
+            "inDebugMode" => Self::DEBUG_IN_PROGRESS,
             _ => return None,
         };
         Some(self.contains(flag))
@@ -146,6 +149,7 @@ impl WhenExpr {
             "suggestWidgetVisible" => WhenContext::COMPLETION_OPEN,
             "inDiffEditor" => WhenContext::DIFF_EDITOR_FOCUS,
             "codeActionMenuVisible" => WhenContext::CODE_ACTION_OPEN,
+            "inDebugMode" => WhenContext::DEBUG_IN_PROGRESS,
             other => return Err(KeymapError::UnknownWhenVariable(other.to_owned())),
         };
         Ok(Self::Var(flag))
@@ -457,6 +461,14 @@ impl KeychordMachine {
             ("ctrl+shift+`", CommandId::TERMINAL_NEW, ""),
             ("ctrl+shift+g", CommandId::VIEW_SCM, ""),
             ("mod+shift+x", CommandId::VIEW_EXTENSIONS, ""),
+            ("mod+shift+d", CommandId::VIEW_DEBUG, ""),
+            ("f5", CommandId::DEBUG_START_CONTINUE, ""),
+            ("f10", CommandId::DEBUG_STEP_OVER, "inDebugMode"),
+            ("f11", CommandId::DEBUG_STEP_INTO, "inDebugMode"),
+            ("shift+f11", CommandId::DEBUG_STEP_OUT, "inDebugMode"),
+            ("shift+f5", CommandId::DEBUG_STOP, "inDebugMode"),
+            ("f9", CommandId::TOGGLE_BREAKPOINT, "editorTextFocus"),
+            ("mod+shift+v", CommandId::PREVIEW_MARKDOWN, ""),
             ("mod+\\", CommandId::SPLIT_EDITOR, ""),
             ("mod+w", CommandId::CLOSE_ACTIVE_EDITOR, "!terminalFocus"),
             ("ctrl+g", CommandId::GOTO_LINE, ""),
@@ -503,6 +515,7 @@ impl KeychordMachine {
             ("mod+k mod+s", CommandId::OPEN_GLOBAL_KEYBINDINGS, ""),
             ("mod+k mod+t", CommandId::SELECT_THEME, ""),
             ("mod+k z", CommandId::TOGGLE_ZEN_MODE, ""),
+            ("mod+k v", CommandId::PREVIEW_MARKDOWN_SIDE, ""),
             (
                 "mod+k mod+i",
                 CommandId::SHOW_HOVER,
@@ -1062,5 +1075,85 @@ mod tests {
             ),
             ChordOutcome::Matched(CommandId::NAVIGATE_FORWARD)
         );
+    }
+
+    #[test]
+    fn verifies_m8_debug_and_markdown_commands_and_keybindings() {
+        let reg = CommandRegistry::with_vscode_defaults();
+        for raw in [
+            "workbench.view.debug",
+            "workbench.action.debug.start",
+            "workbench.action.debug.stepOver",
+            "workbench.action.debug.stepInto",
+            "workbench.action.debug.stepOut",
+            "workbench.action.debug.stop",
+            "editor.debug.action.toggleBreakpoint",
+            "markdown.showPreviewToSide",
+            "markdown.showPreview",
+        ] {
+            assert!(reg.resolve_id(raw).is_some(), "missing M8 command: {raw}");
+        }
+
+        assert_eq!(
+            WhenContext::DEBUG_IN_PROGRESS.flag_by_name("inDebugMode"),
+            Some(true)
+        );
+        assert_eq!(WhenContext::empty().flag_by_name("inDebugMode"), Some(false));
+
+        let debug_ctx = WhenContext::DEBUG_IN_PROGRESS;
+        let editor_ctx = WhenContext::EDITOR_FOCUS;
+
+        for (platform, primary) in [
+            (Platform::MacOs, "cmd"),
+            (Platform::WindowsLinux, "ctrl"),
+        ] {
+            let mut km = KeychordMachine::vscode_defaults(platform);
+            let view_debug = format!("{primary}+shift+d");
+            let preview_md = format!("{primary}+shift+v");
+            for (chord, expected, ctx) in [
+                (view_debug.as_str(), CommandId::VIEW_DEBUG, WhenContext::empty()),
+                ("f5", CommandId::DEBUG_START_CONTINUE, WhenContext::empty()),
+                ("f10", CommandId::DEBUG_STEP_OVER, debug_ctx),
+                ("f11", CommandId::DEBUG_STEP_INTO, debug_ctx),
+                ("shift+f11", CommandId::DEBUG_STEP_OUT, debug_ctx),
+                ("shift+f5", CommandId::DEBUG_STOP, debug_ctx),
+                ("f9", CommandId::TOGGLE_BREAKPOINT, editor_ctx),
+                (preview_md.as_str(), CommandId::PREVIEW_MARKDOWN, WhenContext::empty()),
+            ] {
+                let stroke = KeyStroke::parse_for_platform(chord, platform).unwrap();
+                assert_eq!(
+                    km.dispatch(stroke, ctx),
+                    ChordOutcome::Matched(expected),
+                    "{platform:?} {chord}"
+                );
+            }
+
+            // Stepping & Stop require `inDebugMode`.
+            for chord in ["f10", "f11", "shift+f11", "shift+f5"] {
+                let stroke = KeyStroke::parse_for_platform(chord, platform).unwrap();
+                assert_eq!(
+                    km.dispatch(stroke, editor_ctx),
+                    ChordOutcome::Unmatched,
+                    "{platform:?} {chord} must not fire outside debug mode"
+                );
+            }
+
+            // F9 requires `editorTextFocus`.
+            let f9 = KeyStroke::parse_for_platform("f9", platform).unwrap();
+            assert_eq!(km.dispatch(f9, WhenContext::TERMINAL_FOCUS), ChordOutcome::Unmatched);
+
+            // Two-key chord: Cmd/Ctrl+K V -> PREVIEW_MARKDOWN_SIDE
+            let k_prefix =
+                KeyStroke::parse_for_platform(&format!("{primary}+k"), platform).unwrap();
+            let v_second = KeyStroke::parse_for_platform("v", platform).unwrap();
+            assert!(matches!(
+                km.dispatch(k_prefix, WhenContext::empty()),
+                ChordOutcome::PendingSecondKey { .. }
+            ));
+            assert_eq!(
+                km.dispatch(v_second, WhenContext::empty()),
+                ChordOutcome::Matched(CommandId::PREVIEW_MARKDOWN_SIDE)
+            );
+        }
     }
 }

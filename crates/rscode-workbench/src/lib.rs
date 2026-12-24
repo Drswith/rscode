@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod completion_popup;
+pub mod debug;
 pub mod diff_editor;
 pub mod editor_canvas;
 pub mod editor_groups;
@@ -11,6 +12,7 @@ pub mod explorer;
 pub mod extensions;
 pub mod find_widget;
 pub mod hover_card;
+pub mod preview;
 pub mod problems_panel;
 pub mod quick_input;
 pub mod refactor;
@@ -55,6 +57,20 @@ pub use extensions::{
 };
 pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
+pub use debug::{
+    DebugConsoleAction, DebugOutputKind, DebugOutputLine, DebugSessionStatus, DebugSidebarAction,
+    DebugState,
+};
+pub use preview::{
+    CachedMarkdownDoc, MdBlock, MdRun, PreviewImageEntry, PreviewState, SvgDimensions,
+    SvgPreviewAction, SvgPreviewAsset,
+};
+use session::{
+    activity_view_from_str, activity_view_to_str, is_editor_override_shortcut,
+    is_terminal_passthrough_shortcut, is_text_editing_shortcut, panel_tab_from_str,
+    panel_tab_to_str, snapshot_group_node,
+};
+use terminal_panel::{hash_terminal_revision, seed_headless_terminal};
 pub use hover_card::{
     HoverCardState, ReferencesPopupAction, ReferencesPopupState, RenamePopupAction,
     RenamePopupState, ResolvedReferenceItem,
@@ -152,6 +168,8 @@ pub enum ActivityView {
     SourceControl,
     /// Open VSX & offline `.vsix` Extensions (`Cmd/Ctrl+Shift+X`).
     Extensions,
+    /// Run & Debug DAP panel (`Cmd/Ctrl+Shift+D`).
+    Debug,
 }
 
 /// Active bottom panel tab aligned with VS Code panel tabs.
@@ -161,6 +179,8 @@ pub enum PanelTab {
     Problems,
     /// Log output view.
     Output,
+    /// Interactive DAP Debug Console REPL (`M8-AC3`).
+    DebugConsole,
     /// Integrated pure-CPU terminal view.
     #[default]
     Terminal,
@@ -486,6 +506,7 @@ fn hash_editor_revision(
     folded: &BTreeSet<u32>,
     diagnostics_revision: u64,
     inlay_hints_revision: u64,
+    debug_gutter_revision: u64,
     theme_id: &str,
     rect_w: f32,
     rect_h: f32,
@@ -497,6 +518,7 @@ fn hash_editor_revision(
     entry.syntax.line_highlights.len().hash(&mut hasher);
     diagnostics_revision.hash(&mut hasher);
     inlay_hints_revision.hash(&mut hasher);
+    debug_gutter_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
@@ -519,127 +541,6 @@ fn hash_editor_revision(
     rect_w.to_bits().hash(&mut hasher);
     rect_h.to_bits().hash(&mut hasher);
     hasher.finish()
-}
-
-fn hash_terminal_revision(
-    session: &TerminalSession,
-    focused: bool,
-    selection: Option<((i32, u16), (i32, u16))>,
-    theme_id: &str,
-    rect_w: f32,
-    rect_h: f32,
-) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    session.id.hash(&mut hasher);
-    session.revision().hash(&mut hasher);
-    session.display_offset().hash(&mut hasher);
-    session.cols.hash(&mut hasher);
-    session.rows.hash(&mut hasher);
-    focused.hash(&mut hasher);
-    selection.hash(&mut hasher);
-    theme_id.hash(&mut hasher);
-    rect_w.to_bits().hash(&mut hasher);
-    rect_h.to_bits().hash(&mut hasher);
-    hasher.finish()
-}
-
-fn activity_view_to_str(v: ActivityView) -> &'static str {
-    match v {
-        ActivityView::Explorer => "explorer",
-        ActivityView::Search => "search",
-        ActivityView::SourceControl => "scm",
-        ActivityView::Extensions => "extensions",
-    }
-}
-
-fn activity_view_from_str(s: &str) -> ActivityView {
-    match s {
-        "search" => ActivityView::Search,
-        "scm" => ActivityView::SourceControl,
-        "extensions" => ActivityView::Extensions,
-        _ => ActivityView::Explorer,
-    }
-}
-
-fn panel_tab_to_str(t: PanelTab) -> &'static str {
-    match t {
-        PanelTab::Problems => "problems",
-        PanelTab::Output => "output",
-        PanelTab::Terminal => "terminal",
-    }
-}
-
-fn panel_tab_from_str(s: &str) -> PanelTab {
-    match s {
-        "problems" => PanelTab::Problems,
-        "output" => PanelTab::Output,
-        _ => PanelTab::Terminal,
-    }
-}
-
-fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
-    let mut sess = TerminalSession::headless(id, "shell", 80, 24, palette);
-    sess.feed_output(b"rscode pure-CPU shell ready \xe2\x80\x94 zero GPU context.\r\n$ ");
-    sess
-}
-
-fn snapshot_group_node(
-    node: &EditorGroupNode,
-    active_group_id: u64,
-    leaf_counter: &mut usize,
-    active_leaf_index: &mut usize,
-) -> SessionGroupNode {
-    match node {
-        EditorGroupNode::Leaf(group) => {
-            if group.id == active_group_id {
-                *active_leaf_index = *leaf_counter;
-            }
-            *leaf_counter += 1;
-            let tabs = group
-                .tabs
-                .iter()
-                .map(|t| SessionTab {
-                    rel_path: t.rel_path.clone(),
-                    is_preview: t.is_preview,
-                    cursor_line: t.cursor_line,
-                    cursor_col: t.cursor_col,
-                })
-                .collect();
-            SessionGroupNode::Leaf {
-                tabs,
-                active_tab: group.active_tab,
-            }
-        }
-        EditorGroupNode::Split {
-            axis,
-            ratio,
-            first,
-            second,
-        } => {
-            let s_axis = match axis {
-                SplitAxis::Horizontal => SessionSplitAxis::Horizontal,
-                SplitAxis::Vertical => SessionSplitAxis::Vertical,
-            };
-            let first = Box::new(snapshot_group_node(
-                first,
-                active_group_id,
-                leaf_counter,
-                active_leaf_index,
-            ));
-            let second = Box::new(snapshot_group_node(
-                second,
-                active_group_id,
-                leaf_counter,
-                active_leaf_index,
-            ));
-            SessionGroupNode::Split {
-                axis: s_axis,
-                ratio: *ratio,
-                first,
-                second,
-            }
-        }
-    }
 }
 
 /// Top-level pure-CPU VS Code Workbench application state.
@@ -880,6 +781,10 @@ pub struct WorkbenchApp {
     pending_discard_reload: HashSet<PathBuf>,
     /// Open VSX & offline `.vsix` extensions subsystem state (`M7`, `DRS-304`).
     pub extensions: ExtensionsState,
+    /// Zero-WebView pure-CPU Markdown & SVG preview subsystem (`M8-AC1`).
+    pub preview: PreviewState,
+    /// Run & Debug (DAP) subsystem (`M8-AC3`).
+    pub debug: DebugState,
 }
 
 /// Saved jump location pushed onto the `NAVIGATE_BACK` / `NAVIGATE_FORWARD` stacks.
@@ -1310,6 +1215,8 @@ impl WorkbenchApp {
             focus_diff_pending: false,
             pending_discard_reload: HashSet::new(),
             extensions: ExtensionsState::new(),
+            preview: PreviewState::new(),
+            debug: DebugState::new(),
         };
 
         // Restore session split tree / tabs / cursors if a saved session was loaded.
@@ -1904,15 +1811,14 @@ impl WorkbenchApp {
     }
 
     fn maybe_start_git_scm_worker(&mut self) {
-        if self.git_scm_worker.is_some() {
+        if self.git_scm_worker.is_some() || self.scm_view.git_probed {
             return;
         }
         let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf()) else {
             return;
         };
-        if resolve_git_dir(&root).is_none() {
-            return;
-        }
+        self.scm_view.git_probed = true;
+        if resolve_git_dir(&root).is_none() { return; }
         if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
             self.git_scm_worker = Some(worker);
         }
@@ -2762,6 +2668,8 @@ impl WorkbenchApp {
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let _ = self.tasks_ui.poll_events(root, &mut self.diagnostics);
         self.drain_lsp_events();
+        self.poll_preview_updates();
+        self.drain_dap_events();
         self.sync_active_metadata();
     }
 
@@ -3065,6 +2973,9 @@ impl WorkbenchApp {
             .is_some_and(|e| e.buffer.selections().is_multi())
         {
             ctx |= WhenContext::HAS_MULTI_CURSOR;
+        }
+        if self.debug.is_session_active() {
+            ctx |= WhenContext::DEBUG_IN_PROGRESS;
         }
         ctx
     }
@@ -3431,6 +3342,7 @@ impl WorkbenchApp {
                     .get(&diff_id)
                     .is_some_and(|d| d.source == DiffSource::WorkingTree),
                 TabKind::Text => true,
+                TabKind::MarkdownPreview | TabKind::SvgPreview => false,
             };
             if !is_diff && let Some(crumbs) = updated_crumbs {
                 tab.breadcrumbs = crumbs;
@@ -3576,6 +3488,7 @@ impl WorkbenchApp {
                             TabKind::Diff { diff_id } => diff_tabs
                                 .get(&diff_id)
                                 .is_some_and(|d| d.source == DiffSource::WorkingTree),
+                            TabKind::MarkdownPreview | TabKind::SvgPreview => false,
                         };
                         if !writable {
                             continue;
@@ -4066,6 +3979,9 @@ impl WorkbenchApp {
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
         self.last_command = Some(id);
+        if self.execute_m8_command(id) {
+            return;
+        }
         match id {
             CommandId::SHOW_COMMANDS => {
                 self.open_quick_input(QuickInputMode::Commands, ">".to_owned());
@@ -4861,6 +4777,12 @@ impl WorkbenchApp {
             || (self.side_bar_visible
                 && self.activity_view == ActivityView::SourceControl
                 && self.scm_view.commit_input_focused)
+            || self.debug.input_owns_focus(
+                self.side_bar_visible,
+                self.activity_view,
+                self.panel_visible,
+                self.panel_tab,
+            )
             || self.explorer_inline.as_ref().is_some_and(|e| e.focused)
     }
 
@@ -5213,6 +5135,10 @@ impl WorkbenchApp {
                 if ui.input().pressed && resp.hovered() {
                     self.editor_groups.focus_group(group_id);
                     self.terminal_focused = false;
+                    let bp_line_count = self.buffers.get(&buf_id).map_or(1, |e| e.buffer.line_count());
+                    if self.try_toggle_gutter_breakpoint(&path, bp_line_count, local_x, local_y, scroll_y) {
+                        return (preedit, preedit_cursor);
+                    }
                     match hit {
                         EditorHitTarget::FoldChevron { line } => {
                             let view = self.tab_views.entry(tab_id).or_default();
@@ -5734,12 +5660,8 @@ impl WorkbenchApp {
                         for (view, codicon_name, fallback, tip) in [
                             (ActivityView::Explorer, "files", "E", "Explorer"),
                             (ActivityView::Search, "search", "S", "Search"),
-                            (
-                                ActivityView::SourceControl,
-                                "source-control",
-                                "G",
-                                "Source Control",
-                            ),
+                            (ActivityView::SourceControl, "source-control", "G", "Source Control"),
+                            (ActivityView::Debug, "debug-alt", "D", "Run and Debug"),
                             (ActivityView::Extensions, "extensions", "X", "Extensions"),
                         ] {
                             let is_active = self.side_bar_visible && self.activity_view == view;
@@ -5830,14 +5752,13 @@ impl WorkbenchApp {
                                     self.activity_view = view;
                                     self.side_bar_visible = true;
                                 }
-                                if self.side_bar_visible && self.activity_view == ActivityView::Search
-                                {
+                                if self.side_bar_visible && self.activity_view == ActivityView::Search {
                                     self.search_view.focus_query_pending = true;
                                     self.terminal_focused = false;
-                                } else if self.side_bar_visible
-                                    && self.activity_view == ActivityView::Extensions
-                                {
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Extensions {
                                     self.focus_extensions_view();
+                                } else if self.side_bar_visible && self.activity_view == ActivityView::Debug && !self.debug.configs_loaded() {
+                                    self.load_debug_launch_configs();
                                 }
                             }
                         }
@@ -6092,12 +6013,14 @@ impl WorkbenchApp {
             ActivityView::Explorer => "EXPLORER",
             ActivityView::Search => "SEARCH",
             ActivityView::SourceControl => "SOURCE CONTROL",
+            ActivityView::Debug => "RUN AND DEBUG",
             ActivityView::Extensions => "EXTENSIONS",
         };
 
         let mut explorer_action = ExplorerAction::None;
         let mut search_action = SearchViewAction::None;
         let mut scm_action = ScmAction::None;
+        let mut debug_action = DebugSidebarAction::None;
         let mut extensions_action = ExtensionsAction::None;
 
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
@@ -6163,6 +6086,20 @@ impl WorkbenchApp {
                                 self.font_kinds,
                             );
                         }
+                        ActivityView::Debug => {
+                            let icons = if self.is_dark_theme {
+                                &self.icon_theme_dark
+                            } else {
+                                &self.icon_theme_light
+                            };
+                            debug_action = debug::panel::render_debug_sidebar(
+                                &mut self.debug,
+                                ui,
+                                &self.active_theme,
+                                icons,
+                                self.font_kinds,
+                            );
+                        }
                         ActivityView::Extensions => {
                             let icons = if self.is_dark_theme {
                                 &self.icon_theme_dark
@@ -6189,6 +6126,9 @@ impl WorkbenchApp {
         }
         if scm_action != ScmAction::None {
             self.apply_scm_action(scm_action);
+        }
+        if debug_action != DebugSidebarAction::None {
+            self.apply_debug_sidebar_action(debug_action);
         }
         if extensions_action != ExtensionsAction::None {
             self.apply_extensions_action(extensions_action);
@@ -6242,6 +6182,7 @@ impl WorkbenchApp {
         let mut term_action = TerminalPanelAction::None;
         let mut term_canvas_resp: Option<cpui::Response> = None;
         let mut problem_jump: Option<ProblemJumpTarget> = None;
+        let mut debug_console_action = DebugConsoleAction::None;
 
         ui.container(Style::column().fill().bg(bg)).children(|ui| {
             ui.container(Style::row().w_fill().h(1).bg(border))
@@ -6259,6 +6200,7 @@ impl WorkbenchApp {
                     for (tab, label) in [
                         (PanelTab::Problems, "PROBLEMS"),
                         (PanelTab::Output, "OUTPUT"),
+                        (PanelTab::DebugConsole, "DEBUG CONSOLE"),
                         (PanelTab::Terminal, "TERMINAL"),
                     ] {
                         let active = self.panel_tab == tab;
@@ -6388,8 +6330,31 @@ impl WorkbenchApp {
                         &self.active_theme,
                     );
                 }
+                PanelTab::DebugConsole => {
+                    let icons = if self.is_dark_theme {
+                        &self.icon_theme_dark
+                    } else {
+                        &self.icon_theme_light
+                    };
+                    debug_console_action = debug::console::render_debug_console(
+                        ui,
+                        &self.debug.console_output,
+                        &mut self.debug.console_input,
+                        &mut self.debug.console_input_focused,
+                        &mut self.debug.focus_console_pending,
+                        &self.active_theme,
+                        icons,
+                        self.font_kinds,
+                    );
+                }
             }
         });
+
+        match debug_console_action {
+            DebugConsoleAction::None => {}
+            DebugConsoleAction::Evaluate(expr) => self.debug_evaluate_console(expr),
+            DebugConsoleAction::Clear => self.debug.console_output.clear(),
+        }
 
         if let Some(target) = problem_jump {
             self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
@@ -6607,6 +6572,15 @@ impl WorkbenchApp {
             .then(|| self.find_widget.matches_arc());
         let active_find_match = self.find_widget.active_match;
 
+        let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
+        self.preview.refresh_source_ratios(
+            &self.editor_groups.root,
+            &self.path_to_buffer,
+            &self.buffers,
+            &self.tab_views,
+        );
+        let mut preview = std::mem::take(&mut self.preview);
+
         let ctx = GroupRenderCtx {
             active_group_id,
             theme: &self.active_theme,
@@ -6624,6 +6598,8 @@ impl WorkbenchApp {
             empty_folds: &self.empty_folds,
             diagnostics_revision: self.diagnostics.revision(),
             inlay_hints_revision: self.inlay_hints.revision(),
+            debug_gutter_revision: self.debug.gutter_revision,
+            workspace_root,
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
@@ -6644,6 +6620,7 @@ impl WorkbenchApp {
                         ui,
                         &mut self.editor_groups.root,
                         &ctx,
+                        &mut preview,
                         editor_w,
                         group_area_h,
                         &mut events,
@@ -6662,6 +6639,7 @@ impl WorkbenchApp {
                 ui,
                 &mut self.editor_groups.root,
                 &ctx,
+                &mut preview,
                 editor_w,
                 group_area_h,
                 &mut events,
@@ -6671,6 +6649,7 @@ impl WorkbenchApp {
                 &mut conflict_banner_actions,
             );
         }
+        self.preview = preview;
 
         // Handle group/tab events.
         if let Some(id) = events.focus_group {
@@ -6977,36 +6956,6 @@ impl WorkbenchApp {
     }
 }
 
-fn is_text_editing_shortcut(stroke: KeyStroke) -> bool {
-    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
-    if !mod_primary || stroke.mods.contains(KeyMods::SHIFT) || stroke.mods.contains(KeyMods::ALT) {
-        return false;
-    }
-    matches!(
-        stroke.key,
-        KeyToken::Char('c' | 'x' | 'v' | 'z' | 'y' | 'a')
-    )
-}
-
-fn is_editor_override_shortcut(stroke: KeyStroke) -> bool {
-    let mod_primary = stroke.mods.contains(KeyMods::CMD) || stroke.mods.contains(KeyMods::CTRL);
-    (mod_primary
-        && matches!(
-            stroke.key,
-            KeyToken::Char('s' | 'd' | 'f' | 'h' | 'g' | '/' | 'z' | 'y' | 'a')
-        ))
-        || (mod_primary
-            && stroke.mods.contains(KeyMods::SHIFT)
-            && matches!(stroke.key, KeyToken::Char('x')))
-        || (stroke.mods.contains(KeyMods::ALT) && matches!(stroke.key, KeyToken::Up | KeyToken::Down))
-}
-
-fn is_terminal_passthrough_shortcut(stroke: KeyStroke) -> bool {
-    stroke.mods.contains(KeyMods::CTRL)
-        && !stroke.mods.contains(KeyMods::CMD)
-        && matches!(stroke.key, KeyToken::Char('d' | 'l' | 'z' | 'r' | 'u' | 'w'))
-}
-
 struct GroupEvents {
     focus_group: Option<u64>,
     select_tab: Option<(u64, usize)>,
@@ -7040,6 +6989,8 @@ struct GroupRenderCtx<'a> {
     empty_folds: &'a BTreeSet<u32>,
     diagnostics_revision: u64,
     inlay_hints_revision: u64,
+    debug_gutter_revision: u64,
+    workspace_root: Option<&'a Path>,
     find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     active_find_match: usize,
     focus_editor_pending: bool,
@@ -7053,6 +7004,7 @@ fn render_group_node(
     ui: &mut Ui<'_>,
     node: &mut EditorGroupNode,
     ctx: &GroupRenderCtx<'_>,
+    preview: &mut PreviewState,
     avail_w: f32,
     avail_h: f32,
     events: &mut GroupEvents,
@@ -7067,6 +7019,7 @@ fn render_group_node(
                 ui,
                 group,
                 ctx,
+                preview,
                 events,
                 canvas_responses,
                 diff_canvas_responses,
@@ -7111,6 +7064,7 @@ fn render_group_node(
                         ui,
                         first,
                         ctx,
+                        preview,
                         first_w,
                         first_h,
                         events,
@@ -7125,6 +7079,7 @@ fn render_group_node(
                         ui,
                         second,
                         ctx,
+                        preview,
                         second_w,
                         second_h,
                         events,
@@ -7147,6 +7102,7 @@ fn render_leaf_group(
     ui: &mut Ui<'_>,
     group: &EditorGroup,
     ctx: &GroupRenderCtx<'_>,
+    preview: &mut PreviewState,
     events: &mut GroupEvents,
     canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
     diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
@@ -7357,8 +7313,18 @@ fn render_leaf_group(
                             .children(|_| {});
                     });
 
-                // Pure-CPU Diff Viewport OR Frame::cell_* Editor Viewport
+                // Pure-CPU Preview, Diff Viewport, OR Frame::cell_* Editor Viewport
                 if let Some(tab) = group.active_tab_ref()
+                    && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)
+                {
+                    preview.render_tab(
+                        ui,
+                        &tab.rel_path,
+                        tab.kind,
+                        ctx.workspace_root,
+                        ctx.theme,
+                    );
+                } else if let Some(tab) = group.active_tab_ref()
                     && let TabKind::Diff { diff_id } = tab.kind
                     && let Some(diff_state) = ctx.diff_tabs.get(&diff_id)
                 {
@@ -7483,6 +7449,7 @@ fn render_leaf_group(
                         folded,
                         ctx.diagnostics_revision,
                         ctx.inlay_hints_revision,
+                        ctx.debug_gutter_revision,
                         &ctx.theme.id,
                         last_rect.w,
                         last_rect.h,
@@ -7697,6 +7664,29 @@ impl App for WorkbenchApp {
             &mut self.editor_squiggle_path,
         );
         self.last_cell_width = cell_w;
+        let bp_rel = entry
+            .buffer
+            .path()
+            .map(|p| relativize_path(p, root))
+            .or_else(|| {
+                self.editor_groups
+                    .root
+                    .find_group(snap.group_id)
+                    .and_then(|g| g.tabs.iter().find(|t| t.id == snap.tab_id))
+                    .map(|t| t.rel_path.clone())
+            });
+        if let Some(rel_path) = bp_rel {
+            debug::paint_gutter_debug_markers(
+                frame,
+                rect,
+                entry.buffer.line_count(),
+                &self.editor_visible_lines_buf,
+                snap.scroll_y,
+                cell_w,
+                self.debug.breakpoints_for_path(&rel_path),
+                self.debug.stopped_line_for_path(&rel_path),
+            );
+        }
         let hints = self.inlay_hints.hints_for_buffer(snap.buffer_id);
         if !hints.is_empty() {
             refactor::paint_inlay_hints_viewport(
