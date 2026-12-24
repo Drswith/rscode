@@ -1,8 +1,25 @@
-//! VS Code color theme structures, JSONC preprocessor, and pure-CPU icon theme contracts.
+//! VS Code color theme structures, JSONC preprocessor, recursive loader, and pure-CPU icon pipeline.
 
 #![forbid(unsafe_code)]
 
+mod icons;
+mod loader;
+mod syntax;
+
+pub use icons::{RgbaBitmap, SvgIconCache, VsCodeIconTheme};
+pub use loader::{ThemeError, ThemeLoader, ThemeRegistry};
+pub use syntax::SyntaxCapture;
+
 use rscode_syntax::LanguageId;
+
+/// Registered font family name for embedded VS Code Codicons.
+pub const CODICON_FONT_FAMILY: &str = "codicon";
+/// Registered font family name for embedded VS Code Seti file icons.
+pub const SETI_FONT_FAMILY: &str = "seti";
+/// Embedded TrueType bytes for `codicon.ttf` (`microsoft/vscode` 1.151.1, MIT).
+pub const CODICON_TTF_BYTES: &[u8] = include_bytes!("../assets/icons/codicon.ttf");
+/// Embedded TrueType bytes for `seti.ttf` unpacked from `seti.woff` (`microsoft/vscode` 1.151.1, MIT).
+pub const SETI_TTF_BYTES: &[u8] = include_bytes!("../assets/icons/seti.ttf");
 
 /// 8-bit non-premultiplied sRGB color with alpha.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,7 +117,7 @@ pub struct HighlightStyle {
     pub underline: bool,
 }
 
-/// Typed color palette covering all 6 VS Code Workbench zones, Editor/Diff canvas, and ANSI 16 colors.
+/// Typed color palette covering all 6 VS Code Workbench zones, Editor/Diff canvas, chrome controls, and ANSI 16 colors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchColors {
     /// `titleBar.activeBackground`
@@ -139,6 +156,8 @@ pub struct WorkbenchColors {
     pub tab_inactive_bg: Rgba8,
     /// `tab.inactiveForeground`
     pub tab_inactive_fg: Rgba8,
+    /// `tab.border`
+    pub tab_border: Rgba8,
     /// `editor.background`
     pub editor_bg: Rgba8,
     /// `editor.foreground`
@@ -153,10 +172,28 @@ pub struct WorkbenchColors {
     pub editor_selection_bg: Rgba8,
     /// `editorCursor.foreground`
     pub editor_cursor_fg: Rgba8,
+    /// `editorError.foreground`
+    pub editor_error_fg: Rgba8,
+    /// `editorWarning.foreground`
+    pub editor_warning_fg: Rgba8,
+    /// `diffEditor.insertedLineBackground`
+    pub diff_inserted_line_bg: Rgba8,
+    /// `diffEditor.removedLineBackground`
+    pub diff_removed_line_bg: Rgba8,
+    /// `diffEditor.insertedTextBackground`
+    pub diff_inserted_char_bg: Rgba8,
+    /// `diffEditor.removedTextBackground`
+    pub diff_removed_char_bg: Rgba8,
     /// `panel.background`
     pub panel_bg: Rgba8,
     /// `panel.border`
     pub panel_border: Rgba8,
+    /// `panelTitle.activeBorder`
+    pub panel_title_active_border: Rgba8,
+    /// `panelTitle.activeForeground`
+    pub panel_title_active_fg: Rgba8,
+    /// `panelTitle.inactiveForeground`
+    pub panel_title_inactive_fg: Rgba8,
     /// `statusBar.background`
     pub status_bar_bg: Rgba8,
     /// `statusBar.foreground`
@@ -167,11 +204,41 @@ pub struct WorkbenchColors {
     pub quick_input_bg: Rgba8,
     /// `quickInput.foreground`
     pub quick_input_fg: Rgba8,
+    /// `quickInputList.focusBackground`
+    pub quick_input_list_focus_bg: Rgba8,
+    /// `quickInputList.focusForeground`
+    pub quick_input_list_focus_fg: Rgba8,
+    /// `input.background`
+    pub input_bg: Rgba8,
+    /// `input.foreground`
+    pub input_fg: Rgba8,
+    /// `input.border`
+    pub input_border: Rgba8,
+    /// `input.placeholderForeground`
+    pub input_placeholder_fg: Rgba8,
+    /// `focusBorder`
+    pub focus_border: Rgba8,
+    /// `badge.background`
+    pub badge_bg: Rgba8,
+    /// `badge.foreground`
+    pub badge_fg: Rgba8,
     /// `terminal.ansi*` 16-color table.
     pub terminal_ansi: [Rgba8; 16],
 }
 
 impl WorkbenchColors {
+    /// Standard VS Code dark workbench fallback defaults seeded before overlaying theme JSON keys.
+    #[must_use]
+    pub const fn vs_dark_defaults() -> Self {
+        Self::dark_modern()
+    }
+
+    /// Standard VS Code light workbench fallback defaults seeded before overlaying theme JSON keys.
+    #[must_use]
+    pub const fn vs_light_defaults() -> Self {
+        Self::light_modern()
+    }
+
     /// Canonical VS Code `Dark Modern` baseline tokens (`microsoft/vscode` 1.151.1, MIT).
     #[must_use]
     pub const fn dark_modern() -> Self {
@@ -194,6 +261,7 @@ impl WorkbenchColors {
             tab_active_border_top: Rgba8::rgb(0x0078D4),
             tab_inactive_bg: Rgba8::rgb(0x181818),
             tab_inactive_fg: Rgba8::rgb(0x9D9D9D),
+            tab_border: Rgba8::rgb(0x2B2B2B),
             editor_bg: Rgba8::rgb(0x1F1F1F),
             editor_fg: Rgba8::rgb(0xCCCCCC),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
@@ -201,13 +269,31 @@ impl WorkbenchColors {
             editor_line_highlight_bg: Rgba8::rgba(0xFFFFFF0A),
             editor_selection_bg: Rgba8::rgba(0x264F78CC),
             editor_cursor_fg: Rgba8::rgb(0xAEAFAD),
+            editor_error_fg: Rgba8::rgb(0xF14C4C),
+            editor_warning_fg: Rgba8::rgb(0xCCA700),
+            diff_inserted_line_bg: Rgba8::rgba(0x9BB95533),
+            diff_removed_line_bg: Rgba8::rgba(0xFF000033),
+            diff_inserted_char_bg: Rgba8::rgba(0x9CCC2C33),
+            diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0x181818),
             panel_border: Rgba8::rgb(0x2B2B2B),
+            panel_title_active_border: Rgba8::rgb(0x0078D4),
+            panel_title_active_fg: Rgba8::rgb(0xCCCCCC),
+            panel_title_inactive_fg: Rgba8::rgb(0x9D9D9D),
             status_bar_bg: Rgba8::rgb(0x181818),
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
             quick_input_fg: Rgba8::rgb(0xCCCCCC),
+            quick_input_list_focus_bg: Rgba8::rgb(0x04395E),
+            quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
+            input_bg: Rgba8::rgb(0x313131),
+            input_fg: Rgba8::rgb(0xCCCCCC),
+            input_border: Rgba8::rgb(0x3C3C3C),
+            input_placeholder_fg: Rgba8::rgb(0x989898),
+            focus_border: Rgba8::rgb(0x0078D4),
+            badge_bg: Rgba8::rgb(0x616161),
+            badge_fg: Rgba8::rgb(0xF8F8F8),
             terminal_ansi: [
                 Rgba8::rgb(0x000000),
                 Rgba8::rgb(0xCD3131),
@@ -250,7 +336,8 @@ impl WorkbenchColors {
             tab_active_fg: Rgba8::rgb(0x3B3B3B),
             tab_active_border_top: Rgba8::rgb(0x005FB8),
             tab_inactive_bg: Rgba8::rgb(0xF8F8F8),
-            tab_inactive_fg: Rgba8::rgb(0x868686),
+            tab_inactive_fg: Rgba8::rgb(0x616161),
+            tab_border: Rgba8::rgb(0xE5E5E5),
             editor_bg: Rgba8::rgb(0xFFFFFF),
             editor_fg: Rgba8::rgb(0x3B3B3B),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
@@ -258,13 +345,31 @@ impl WorkbenchColors {
             editor_line_highlight_bg: Rgba8::rgba(0x0000000A),
             editor_selection_bg: Rgba8::rgba(0xADD6FFCC),
             editor_cursor_fg: Rgba8::rgb(0x000000),
+            editor_error_fg: Rgba8::rgb(0xE51400),
+            editor_warning_fg: Rgba8::rgb(0xBF8803),
+            diff_inserted_line_bg: Rgba8::rgba(0x9BB95533),
+            diff_removed_line_bg: Rgba8::rgba(0xFF000033),
+            diff_inserted_char_bg: Rgba8::rgba(0x9CCC2C66),
+            diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0xF8F8F8),
             panel_border: Rgba8::rgb(0xE5E5E5),
+            panel_title_active_border: Rgba8::rgb(0x005FB8),
+            panel_title_active_fg: Rgba8::rgb(0x3B3B3B),
+            panel_title_inactive_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_bg: Rgba8::rgb(0xF8F8F8),
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
             quick_input_fg: Rgba8::rgb(0x3B3B3B),
+            quick_input_list_focus_bg: Rgba8::rgb(0x005FB8),
+            quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
+            input_bg: Rgba8::rgb(0xFFFFFF),
+            input_fg: Rgba8::rgb(0x3B3B3B),
+            input_border: Rgba8::rgb(0xCECECE),
+            input_placeholder_fg: Rgba8::rgb(0x767676),
+            focus_border: Rgba8::rgb(0x005FB8),
+            badge_bg: Rgba8::rgb(0xCCCCCC),
+            badge_fg: Rgba8::rgb(0x3B3B3B),
             terminal_ansi: [
                 Rgba8::rgb(0x000000),
                 Rgba8::rgb(0xCD3131),
@@ -386,7 +491,6 @@ pub fn strip_jsonc(input: &str) -> String {
             }
             i = (i + 2).min(bytes.len());
         } else {
-            // Preserve UTF-8 scalar intact
             let ch = input[i..].chars().next().unwrap_or('\0');
             no_comments.push(ch);
             i += ch.len_utf8();
@@ -438,6 +542,118 @@ pub fn strip_jsonc(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use skrifa::instance::{LocationRef, Size};
+    use skrifa::outline::{DrawSettings, OutlinePen};
+    use skrifa::{FontRef, MetadataProvider};
+    use zeno::{Command, Format, Mask, Origin, Point, Transform};
+
+    fn unique_temp_dir(prefix: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock valid")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("{prefix}_{}_{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[derive(Default)]
+    struct ZenoPen {
+        commands: Vec<Command>,
+        signed_area_twice: f64,
+        last: Point,
+        start: Point,
+    }
+
+    impl OutlinePen for ZenoPen {
+        fn move_to(&mut self, x: f32, y: f32) {
+            let p = Point::new(x, y);
+            self.last = p;
+            self.start = p;
+            self.commands.push(Command::MoveTo(p));
+        }
+
+        fn line_to(&mut self, x: f32, y: f32) {
+            let p = Point::new(x, y);
+            self.signed_area_twice +=
+                f64::from(self.last.x) * f64::from(p.y) - f64::from(p.x) * f64::from(self.last.y);
+            self.last = p;
+            self.commands.push(Command::LineTo(p));
+        }
+
+        fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+            let c = Point::new(cx0, cy0);
+            let p = Point::new(x, y);
+            self.signed_area_twice +=
+                f64::from(self.last.x) * f64::from(p.y) - f64::from(p.x) * f64::from(self.last.y);
+            self.last = p;
+            self.commands.push(Command::QuadTo(c, p));
+        }
+
+        fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+            let c0 = Point::new(cx0, cy0);
+            let c1 = Point::new(cx1, cy1);
+            let p = Point::new(x, y);
+            self.signed_area_twice +=
+                f64::from(self.last.x) * f64::from(p.y) - f64::from(p.x) * f64::from(self.last.y);
+            self.last = p;
+            self.commands.push(Command::CurveTo(c0, c1, p));
+        }
+
+        fn close(&mut self) {
+            self.signed_area_twice += f64::from(self.last.x) * f64::from(self.start.y)
+                - f64::from(self.start.x) * f64::from(self.last.y);
+            self.last = self.start;
+            self.commands.push(Command::Close);
+        }
+    }
+
+    fn verify_glyph_rasterizes(font_bytes: &[u8], codepoint: char, label: &str) {
+        let font = FontRef::new(font_bytes).expect("valid embedded TTF");
+        let gid = font
+            .charmap()
+            .map(codepoint)
+            .unwrap_or_else(|| panic!("missing glyph for {label} (U+{:04X})", codepoint as u32));
+        assert_ne!(gid.to_u32(), 0, "glyph id must be non-zero for {label}");
+
+        let outlines = font.outline_glyphs();
+        let glyph = outlines
+            .get(gid)
+            .unwrap_or_else(|| panic!("missing outline for {label}"));
+
+        let mut pen = ZenoPen::default();
+        glyph
+            .draw(DrawSettings::unhinted(Size::new(24.0), LocationRef::default()), &mut pen)
+            .unwrap_or_else(|e| panic!("failed to draw outline for {label}: {e:?}"));
+
+        assert!(!pen.commands.is_empty(), "empty outline commands for {label}");
+        assert!(
+            pen.signed_area_twice.abs() > 1.0,
+            "degenerate contour winding for {label}: area2={}",
+            pen.signed_area_twice
+        );
+
+        let bounds = zeno::bounds(&pen.commands, zeno::Fill::NonZero, None);
+        assert!(!bounds.is_empty(), "empty bounds for {label}");
+
+        let transform = Transform::translation(-bounds.min.x + 2.0, -bounds.min.y + 2.0);
+        let width = (bounds.width().ceil() as u32 + 4).max(1);
+        let height = (bounds.height().ceil() as u32 + 4).max(1);
+        let mut mask = vec![0u8; (width * height) as usize];
+        Mask::new(&pen.commands)
+            .format(Format::Alpha)
+            .origin(Origin::TopLeft)
+            .transform(Some(transform))
+            .size(width, height)
+            .render_into(&mut mask, None);
+
+        let non_zero = mask.iter().filter(|&&a| a > 0).count();
+        assert!(non_zero > 0, "empty rasterized alpha mask for {label}");
+    }
 
     #[test]
     fn parses_vscode_hex_colors_and_dark_modern_tokens() {
@@ -467,5 +683,302 @@ mod tests {
         let cleaned = strip_jsonc(raw);
         assert!(cleaned.contains(r#""url": "https://example.com//not-a-comment/*still-string*/""#));
         assert!(cleaned.contains(r#""items": [1, 2 ]"#));
+    }
+
+    #[test]
+    fn builtin_themes_match_merged_json_and_syntax_colors() {
+        let dark = ThemePackage::dark_modern();
+        assert_eq!(dark.id, "dark-modern");
+        assert_eq!(dark.label, "Dark Modern");
+        assert!(dark.is_dark);
+        assert_eq!(dark.colors, WorkbenchColors::dark_modern());
+
+        let light = ThemePackage::light_modern();
+        assert_eq!(light.id, "light-modern");
+        assert_eq!(light.label, "Light Modern");
+        assert!(!light.is_dark);
+        assert_eq!(light.colors.tab_inactive_fg, Rgba8::rgb(0x616161));
+        assert_eq!(light.colors, WorkbenchColors::light_modern());
+
+        // M1-AC1 exact Dark Modern syntax highlight assertions
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("comment")).fg,
+            Some(Rgba8::rgb(0x6A9955))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("keyword")).fg,
+            Some(Rgba8::rgb(0x569CD6))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("keyword.control"))
+                .fg,
+            Some(Rgba8::rgb(0xC586C0))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("function")).fg,
+            Some(Rgba8::rgb(0xDCDCAA))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("type")).fg,
+            Some(Rgba8::rgb(0x4EC9B0))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("string")).fg,
+            Some(Rgba8::rgb(0xCE9178))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("number")).fg,
+            Some(Rgba8::rgb(0xB5CEA8))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("variable")).fg,
+            Some(Rgba8::rgb(0x9CDCFE))
+        );
+        assert_eq!(
+            dark.style_for(SyntaxCapture::from_capture_name("constant")).fg,
+            Some(Rgba8::rgb(0x4FC1FF))
+        );
+
+        let registry = ThemeRegistry::with_builtins();
+        assert_eq!(registry.all().len(), 2);
+        assert_eq!(registry.all()[0].id, "dark-modern");
+        assert_eq!(registry.all()[1].id, "light-modern");
+        assert!(registry.get("dark-modern").is_some());
+        assert!(registry.get("light-modern").is_some());
+    }
+
+    #[test]
+    fn theme_loader_handles_recursive_includes_cycles_and_user_dir() {
+        let dir = unique_temp_dir("rscode_theme_loader");
+        fs::write(
+            dir.join("base.json"),
+            r##"{
+                "type": "light",
+                "colors": { "editor.background": "#FAFAFA", "sideBar.border": "#DCDCDC" },
+                "tokenColors": [
+                    { "scope": "comment", "settings": { "foreground": "#777777", "fontStyle": "italic" } }
+                ]
+            }"##,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("child.jsonc"),
+            r##"{
+                // Inherits light type from base
+                "name": "Custom Light",
+                "include": "./base.json",
+                "colors": { "editor.background": "#FFFFFF", },
+                "tokenColors": [
+                    { "scope": "keyword", "settings": { "foreground": "#0000FF", "fontStyle": "bold" } },
+                ],
+                "semanticTokenColors": {
+                    "function": "#AA00AA"
+                }
+            }"##,
+        )
+        .unwrap();
+
+        let loaded = ThemePackage::load_from_path(&dir.join("child.jsonc")).unwrap();
+        assert!(!loaded.is_dark);
+        assert_eq!(loaded.label, "Custom Light");
+        assert_eq!(loaded.colors.editor_bg, Rgba8::rgb(0xFFFFFF));
+        assert_eq!(loaded.colors.side_bar_border, Rgba8::rgb(0xDCDCDC));
+        let comment = loaded.style_for(SyntaxCapture::Comment.style_id());
+        assert_eq!(comment.fg, Some(Rgba8::rgb(0x777777)));
+        assert!(comment.italic);
+        let keyword = loaded.style_for(SyntaxCapture::Keyword.style_id());
+        assert_eq!(keyword.fg, Some(Rgba8::rgb(0x0000FF)));
+        assert!(keyword.bold);
+        assert_eq!(
+            loaded.style_for(SyntaxCapture::Function.style_id()).fg,
+            Some(Rgba8::rgb(0xAA00AA))
+        );
+
+        let mut registry = ThemeRegistry::with_builtins();
+        let count = registry.load_user_themes_dir(&dir);
+        assert_eq!(count, 2);
+        assert!(registry.get("child").is_some());
+
+        // Cycle detection
+        fs::write(dir.join("a.json"), r#"{ "include": "./b.json" }"#).unwrap();
+        fs::write(dir.join("b.json"), r#"{ "include": "./a.json" }"#).unwrap();
+        assert!(matches!(
+            ThemePackage::load_from_path(&dir.join("a.json")),
+            Err(ThemeError::IncludeCycle(_))
+        ));
+
+        // Missing include
+        fs::write(dir.join("broken.json"), r#"{ "include": "./nope.json" }"#).unwrap();
+        assert!(matches!(
+            ThemePackage::load_from_path(&dir.join("broken.json")),
+            Err(ThemeError::IncludeNotFound(_))
+        ));
+
+        // In-memory include without resolver
+        assert!(matches!(
+            ThemeLoader::load_from_jsonc("mem", r#"{ "include": "./base.json" }"#),
+            Err(ThemeError::MissingIncludeResolver(_))
+        ));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno() {
+        let icons = VsCodeIconTheme::builtin();
+        let codicon_names = [
+            "files",
+            "search",
+            "source-control",
+            "settings-gear",
+            "chevron-right",
+            "chevron-down",
+            "close",
+            "split-horizontal",
+            "terminal",
+            "error",
+            "warning",
+            "git-branch",
+        ];
+        for name in codicon_names {
+            let ch = icons
+                .codicon_char(name)
+                .unwrap_or_else(|| panic!("missing codicon `{name}`"));
+            verify_glyph_rasterizes(CODICON_TTF_BYTES, ch, name);
+        }
+
+        let file_cases = [
+            ("main.rs", Some("rs"), LanguageId::Rust),
+            ("app.ts", Some("ts"), LanguageId::TypeScript),
+            ("config.json", Some("json"), LanguageId::Json),
+            ("Cargo.toml", Some("toml"), LanguageId::Toml),
+            ("README.md", Some("md"), LanguageId::Markdown),
+        ];
+        for (name, ext, lang) in file_cases {
+            match icons.resolve_file_icon(name, ext, lang) {
+                ResolvedFileIcon::FontGlyph {
+                    font_family,
+                    codepoint,
+                    ..
+                } => {
+                    assert_eq!(font_family, SETI_FONT_FAMILY, "expected seti glyph for {name}");
+                    verify_glyph_rasterizes(SETI_TTF_BYTES, codepoint, name);
+                }
+                other => panic!("expected FontGlyph for {name}, got {other:?}"),
+            }
+        }
+
+        // Folder fallback to Codicons when Seti omits folder icons.
+        assert_eq!(
+            icons.resolve_folder_icon("src", false),
+            ResolvedFileIcon::FontGlyph {
+                font_family: CODICON_FONT_FAMILY,
+                codepoint: icons.codicon_char("folder").unwrap(),
+                color: Rgba8::rgb(0xC5C5C5),
+            }
+        );
+        assert_eq!(
+            icons.resolve_folder_icon("src", true),
+            ResolvedFileIcon::FontGlyph {
+                font_family: CODICON_FONT_FAMILY,
+                codepoint: icons.codicon_char("folder-opened").unwrap(),
+                color: Rgba8::rgb(0xC5C5C5),
+            }
+        );
+    }
+
+    #[test]
+    fn custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps() {
+        let dir = unique_temp_dir("rscode_svg_icons");
+        fs::write(
+            dir.join("rust.svg"),
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <rect x="1" y="1" width="22" height="22" rx="4" fill="#1E1E2E"/>
+                <circle cx="12" cy="12" r="7" fill="#FAB387" opacity="0.9"/>
+                <path d="M9 9 H15 V11 H11 V15 H9 Z" fill="#FFFFFF"/>
+            </svg>"##,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("rust-light.svg"),
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+                <path d="M2 2 H14 V14 H2 Z" fill="#D20F39"/>
+            </svg>"##,
+        )
+        .unwrap();
+
+        let icon_theme_json = r#"{
+            // Catppuccin/Material-style SVG icon theme fixture
+            "iconDefinitions": {
+                "rust_dark": { "iconPath": "./rust.svg" },
+                "rust_light": { "iconPath": "./rust-light.svg" },
+                "test_ts": { "iconPath": "./rust.svg" },
+            },
+            "fileExtensions": {
+                "rs": "rust_dark",
+                "test.ts": "test_ts",
+            },
+            "light": {
+                "fileExtensions": {
+                    "rs": "rust_light",
+                }
+            }
+        }"#;
+
+        let mut cache = SvgIconCache::new();
+        let dark_icons = VsCodeIconTheme::from_icon_theme_jsonc(
+            icon_theme_json,
+            Some(&dir),
+            true,
+            Some(&mut cache),
+        )
+        .unwrap();
+
+        let first = dark_icons.resolve_file_icon("lib.rs", Some("rs"), LanguageId::Rust);
+        let compound = dark_icons.resolve_file_icon("math.test.ts", Some("ts"), LanguageId::TypeScript);
+        let (key_dark, key_compound) = match (first, compound) {
+            (
+                ResolvedFileIcon::CpuBitmap {
+                    cache_key: k1,
+                    width,
+                    height,
+                },
+                ResolvedFileIcon::CpuBitmap { cache_key: k2, .. },
+            ) => {
+                assert!(width > 0 && height > 0);
+                (k1, k2)
+            }
+            other => panic!("expected CpuBitmap icons, got {other:?}"),
+        };
+        assert_eq!(
+            key_dark, key_compound,
+            "identical SVG iconPath should reuse cached bitmap key"
+        );
+        let bmp = cache.get(key_dark).expect("bitmap cached");
+        assert!(
+            bmp.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0 && px[3] < 255),
+            "expected anti-aliased edge pixels in rasterized SVG"
+        );
+        assert!(
+            bmp.rgba.as_chunks::<4>().0.iter().any(|px| px[0] > 180 && px[1] > 120),
+            "expected blended foreground pixels in multi-path SVG"
+        );
+
+        let light_icons = VsCodeIconTheme::from_icon_theme_jsonc(
+            icon_theme_json,
+            Some(&dir),
+            false,
+            Some(&mut cache),
+        )
+        .unwrap();
+        match light_icons.resolve_file_icon("lib.rs", Some("rs"), LanguageId::Rust) {
+            ResolvedFileIcon::CpuBitmap { cache_key, .. } => {
+                assert_ne!(cache_key, key_dark, "light override should select rust-light.svg");
+                assert!(cache.get(cache_key).is_some());
+            }
+            other => panic!("expected CpuBitmap for light override, got {other:?}"),
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
