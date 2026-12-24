@@ -6,9 +6,9 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use thiserror::Error;
 
 use crate::GitFileStatus;
@@ -566,6 +566,10 @@ impl GitScmWorker {
                 let Ok(event) = res else {
                     return;
                 };
+                // Linux inotify emits `Access` events when `git status` reads `.git/index` or `HEAD`.
+                if matches!(event.kind, EventKind::Access(_)) {
+                    return;
+                }
                 if event.paths.iter().any(|p| is_watched_git_metadata(p)) {
                     let _ = watch_tx.send(WorkerCmd::Refresh);
                 }
@@ -722,6 +726,7 @@ fn run_worker_loop(
     let mut pending_refresh = false;
     while let Ok(cmd) = cmd_rx.recv() {
         let mut current = Some(cmd);
+        let mut debounce_deadline: Option<Instant> = None;
         while let Some(c) = current.take() {
             let action_res = match c {
                 WorkerCmd::Refresh => {
@@ -768,9 +773,16 @@ fn run_worker_loop(
                 (wake)();
             }
 
-            // Coalesce rapid refresh bursts from filesystem watchers.
+            // Coalesce rapid refresh bursts from filesystem watchers with a bounded deadline
+            // so continuous watcher traffic cannot starve snapshot publishing.
             if pending_refresh {
-                match cmd_rx.recv_timeout(WATCHER_DEBOUNCE) {
+                let deadline = *debounce_deadline
+                    .get_or_insert_with(|| Instant::now() + WATCHER_DEBOUNCE);
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                match cmd_rx.recv_timeout(remaining) {
                     Ok(next) => current = Some(next),
                     Err(mpsc::RecvTimeoutError::Timeout) => break,
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,

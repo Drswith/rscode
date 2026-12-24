@@ -82,6 +82,10 @@ impl WorkspaceIndex {
             let Ok(event) = res else {
                 return;
             };
+            // Linux inotify emits `Access` events when reading files (e.g. during `git status`).
+            if matches!(event.kind, notify::EventKind::Access(_)) {
+                return;
+            }
             let mut rels = Vec::new();
             let mut git_meta_changed = false;
             for abs_path in event.paths {

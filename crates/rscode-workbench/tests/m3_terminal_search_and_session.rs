@@ -36,6 +36,7 @@ fn temp_dir(label: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
 fn wait_for_terminal_text(harness: &mut Harness<WorkbenchApp>, needle: &str, timeout: Duration) -> String {
     let deadline = Instant::now() + timeout;
     loop {
