@@ -6,12 +6,40 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+/// Strips Windows extended-length verbatim path prefixes (`\\?\` and `\\?\UNC\`)
+/// before passing paths to external child processes or building `file://` URIs.
+#[must_use]
+pub fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    let Some(raw) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    PathBuf::from(strip_windows_verbatim_str(raw))
+}
+
+/// String-level helper for [`strip_windows_verbatim_prefix`], testable on all platforms.
+pub(crate) fn strip_windows_verbatim_str(raw: &str) -> String {
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{unc}");
+    }
+    if let Some(unc) = raw.strip_prefix("//?/UNC/") {
+        return format!("//{unc}");
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return rest.to_owned();
+    }
+    if let Some(rest) = raw.strip_prefix("//?/") {
+        return rest.to_owned();
+    }
+    raw.to_owned()
+}
+
 /// Converts an absolute local filesystem path into an `lsp_types::Uri` (`file://...`).
 ///
 /// Returns `None` if the path is relative or cannot be represented as a valid URI.
 #[must_use]
 pub fn path_to_uri(path: &Path) -> Option<lsp_types::Uri> {
-    let raw = path.to_str()?;
+    let clean = strip_windows_verbatim_prefix(path);
+    let raw = clean.to_str()?;
     let uri_string = encode_file_path(raw)?;
     uri_string.parse::<lsp_types::Uri>().ok()
 }
@@ -225,5 +253,29 @@ mod tests {
         let http_uri: lsp_types::Uri = "https://example.com/a.rs".parse().unwrap();
         assert!(uri_to_path(&http_uri).is_none());
         assert!(decode_file_uri("file:///bad%2", false).is_none());
+    }
+
+    #[test]
+    fn strips_windows_verbatim_drive_and_unc_prefixes() {
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\C:\Users\dev\repo"),
+            r"C:\Users\dev\repo"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\UNC\server\share\dir"),
+            r"\\server\share\dir"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str("//?/C:/repo/src"),
+            "C:/repo/src"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str("//?/UNC/server/share/dir"),
+            "//server/share/dir"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str("/Users/dev/project"),
+            "/Users/dev/project"
+        );
     }
 }

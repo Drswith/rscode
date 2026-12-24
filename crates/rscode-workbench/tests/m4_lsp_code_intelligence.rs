@@ -737,9 +737,9 @@ fn m4_e2e_hover_definition_nav_stack_references_rename_and_format() {
     harness.app.set_rename_input_for_test("calculate_answer");
     harness.app.submit_rename();
     wait_until(&mut harness, Duration::from_secs(3), |a| {
-        a.active_buffer_entry()
-            .is_some_and(|e| e.buffer.text().contains("calculate_answer"))
+        a.rename_preview().open
     });
+    assert!(harness.app.apply_rename_preview_batch());
     assert!(
         harness
             .app
@@ -903,9 +903,9 @@ fn m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell() {
     // Wait deterministically for the async rename response and WorkspaceEdit application.
     harness.app.open_file(Path::new("src/helper.rs"), false);
     wait_until(&mut harness, Duration::from_secs(3), |a| {
-        a.active_buffer_entry()
-            .is_some_and(|e| e.buffer.text().contains("pub fn safe_renamed("))
+        a.rename_preview().open
     });
+    assert!(harness.app.apply_rename_preview_batch());
 
     // Verify outside file was NOT modified.
     let outside_after = fs::read_to_string(&outside_file).unwrap();

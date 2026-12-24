@@ -27,6 +27,7 @@ fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
         ("rscode-lsp", true, false),       // headless stdio JSON-RPC LSP client in M4
         ("rscode-workbench", true, true),  // sole UI library crate permitted cpui* dependencies
         ("rscode", true, true),            // binary entrypoint permitted cpui/cpui-desktop
+        ("xtask", true, false),            // headless cross-platform packaging CLI (M6 DRS-308)
     ];
 
     for (crate_name, must_forbid_unsafe, may_depend_on_cpui) in expected_crates {

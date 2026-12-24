@@ -8,6 +8,7 @@ pub mod git;
 pub mod index;
 pub mod keymap;
 pub mod search;
+pub mod tasks;
 
 use std::path::PathBuf;
 
@@ -26,6 +27,12 @@ pub use keymap::{
 pub use search::{
     BatchReplaceReport, FileSearchGroup, ProjectSearchQuery, ProjectSearchResults, SearchJobHandle,
     SearchMatch, apply_project_batch_replace,
+};
+pub use tasks::{
+    ProblemMatcherKind, ProblemMatcherState, TaskDefinition, TaskDiagnostic,
+    TaskDiagnosticSeverity, TaskEvent, TaskGroup, TaskHandle, TaskRunner, TaskSource, TaskStream,
+    default_build_task, detect_workspace_tasks, match_problem_line, parse_tasks_jsonc,
+    strip_windows_verbatim_prefix,
 };
 
 /// Lightweight Git working-tree file status displayed in Explorer and tabs.

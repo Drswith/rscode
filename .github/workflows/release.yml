@@ -1,0 +1,148 @@
+name: Release Packaging (Dry-Run / Nightly)
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Stage with --skip-build (true) or build release binaries (false)"
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  guardrails:
+    name: Guardrails & Version Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run zero-Cargo structural & architecture guardrails
+        run: ./scripts/guardrails.sh
+
+      - name: Validate single-source VERSION file
+        run: |
+          VER="$(tr -d '[:space:]' < VERSION)"
+          echo "Packaging rscode version: ${VER}"
+          test -n "${VER}"
+
+  package:
+    name: Package Desktop (${{ matrix.target }})
+    needs: guardrails
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            glibc_floor: ""
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            glibc_floor: ""
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            glibc_floor: ""
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            glibc_floor: "2.28"
+    runs-on: ${{ matrix.os }}
+    env:
+      REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust 1.100.1 toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: ${{ matrix.target }}
+
+      - name: Restore/Save Cargo build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Linux desktop builds must target glibc <= 2.28 (manylinux_2_28 / gnu.2.28),
+      # never static musl, because cpui/winit dynamically dlopen Wayland/X11/Fontconfig.
+      - name: Install headless fonts and zigbuild on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            fonts-noto-cjk \
+            fonts-noto-color-emoji
+          if [ "$REAL_BUILD" = "true" ]; then
+            pip3 install --user ziglang
+            cargo install --locked cargo-zigbuild
+          fi
+
+      - name: Print resolved dist plan (--dry-run)
+        run: cargo xtask dist --target ${{ matrix.target }} --skip-build --dry-run
+
+      - name: Build release binary targeting glibc 2.28 (Linux real build)
+        if: runner.os == 'Linux' && env.REAL_BUILD == 'true'
+        run: cargo zigbuild --release --package rscode --target ${{ matrix.target }}.${{ matrix.glibc_floor }}
+
+      - name: Package & generate SHA256SUMS
+        shell: bash
+        run: |
+          OUT_DIR="target/dist/${{ matrix.target }}"
+          if [ "$REAL_BUILD" = "true" ]; then
+            if [ "${{ runner.os }}" = "Linux" ]; then
+              cargo xtask dist \
+                --target ${{ matrix.target }} \
+                --binary "target/${{ matrix.target }}/release/rscode" \
+                --skip-build \
+                --out-dir "$OUT_DIR"
+            else
+              cargo xtask dist \
+                --target ${{ matrix.target }} \
+                --out-dir "$OUT_DIR"
+            fi
+          else
+            cargo xtask dist \
+              --target ${{ matrix.target }} \
+              --skip-build \
+              --out-dir "$OUT_DIR"
+          fi
+
+      - name: Verify SHA256SUMS integrity
+        shell: bash
+        run: |
+          cd "target/dist/${{ matrix.target }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum -c SHA256SUMS
+          else
+            shasum -a 256 -c SHA256SUMS
+          fi
+
+      - name: Validate Linux desktop entry & glibc floor policy
+        if: runner.os == 'Linux'
+        run: |
+          test -f target/dist/${{ matrix.target }}/linux-packagers.json
+          echo "Enforced Linux glibc floor: ${{ matrix.glibc_floor }} (manylinux_2_28)"
+
+      - name: Upload release bundle & SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with:
+          name: rscode-${{ matrix.target }}-dist
+          path: target/dist/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14

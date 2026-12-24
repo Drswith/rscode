@@ -287,6 +287,64 @@ pub fn save_session(path: &Path, session: &WorkspaceSession) -> io::Result<()> {
     Ok(())
 }
 
+/// Converts an absolute path to a workspace-relative path when inside `workspace_root`.
+pub(crate) fn relativize_path(abs_path: &Path, workspace_root: Option<&Path>) -> PathBuf {
+    if let Some(root) = workspace_root {
+        if let Ok(rel) = abs_path.strip_prefix(root) {
+            return rel.to_path_buf();
+        }
+        if let Ok(canon_root) = root.canonicalize() {
+            if let Ok(canon_abs) = abs_path.canonicalize()
+                && let Ok(rel) = canon_abs.strip_prefix(&canon_root)
+            {
+                return rel.to_path_buf();
+            }
+            if let Ok(rel) = abs_path.strip_prefix(&canon_root) {
+                return rel.to_path_buf();
+            }
+        }
+    }
+    abs_path.to_path_buf()
+}
+
+/// Formats `relativize_path` as a lossy display string.
+pub(crate) fn relativize_display_path(abs_path: &Path, workspace_root: Option<&Path>) -> String {
+    relativize_path(abs_path, workspace_root)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Reads the current Git branch name or detached HEAD short SHA once when a workspace opens.
+pub(crate) fn read_git_branch(root: &Path) -> Option<String> {
+    let git_entry = root.join(".git");
+    let head_path = if git_entry.is_dir() {
+        git_entry.join("HEAD")
+    } else if git_entry.is_file() {
+        let content = fs::read_to_string(&git_entry).ok()?;
+        let gitdir = content.trim().strip_prefix("gitdir:")?.trim();
+        let dir = Path::new(gitdir);
+        let resolved = if dir.is_absolute() {
+            dir.to_path_buf()
+        } else {
+            root.join(dir)
+        };
+        resolved.join("HEAD")
+    } else {
+        return None;
+    };
+    let head = fs::read_to_string(head_path).ok()?;
+    let trimmed = head.trim();
+    if let Some(branch) = trimmed.strip_prefix("ref: refs/heads/") {
+        Some(branch.to_owned())
+    } else if let Some(rest) = trimmed.strip_prefix("ref: ") {
+        rest.rsplit('/').next().map(ToOwned::to_owned)
+    } else if trimmed.len() >= 7 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(trimmed[..7].to_owned())
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

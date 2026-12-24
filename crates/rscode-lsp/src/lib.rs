@@ -5,6 +5,7 @@
 
 mod hover;
 mod position;
+mod requests;
 mod supervisor;
 mod transport;
 mod uri;
@@ -22,7 +23,7 @@ pub use position::{
     text_point_to_lsp_position,
 };
 pub use supervisor::LspSupervisor;
-pub use uri::{path_to_uri, uri_to_path};
+pub use uri::{path_to_uri, strip_windows_verbatim_prefix, uri_to_path};
 
 /// Opaque identifier assigned to a managed language server instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -150,6 +151,47 @@ pub enum LspEvent {
         label: String,
         /// Full LSP workspace edit payload.
         edit: lsp_types::WorkspaceEdit,
+    },
+    /// Response to `textDocument/prepareRename`.
+    PrepareRenameResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Editable symbol range returned by the server (`None` if symbol cannot be renamed).
+        range: Option<lsp_types::Range>,
+        /// Optional placeholder identifier suggested by the server.
+        placeholder: Option<String>,
+    },
+    /// Preview-only workspace edit returned by `textDocument/rename` via `request_rename_preview`.
+    RenamePreviewReady {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Requested replacement symbol identifier.
+        new_name: String,
+        /// Proposed multi-file LSP workspace edit payload.
+        edit: lsp_types::WorkspaceEdit,
+    },
+    /// Response to `textDocument/codeAction`.
+    CodeActionsResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Code actions and commands offered for the requested range and diagnostics.
+        actions: Vec<lsp_types::CodeActionOrCommand>,
+    },
+    /// Response to `workspace/symbol`.
+    WorkspaceSymbolsResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Matching workspace symbol entries.
+        symbols: Vec<lsp_types::SymbolInformation>,
+    },
+    /// Response to `textDocument/inlayHint`.
+    InlayHintsResolved {
+        /// Matching request identifier.
+        req_id: LspRequestId,
+        /// Buffer targeted by the inlay hint request.
+        buffer_id: BufferId,
+        /// Resolved inlay hint annotations for the requested range.
+        hints: Vec<lsp_types::InlayHint>,
     },
 }
 

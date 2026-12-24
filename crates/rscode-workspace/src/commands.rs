@@ -111,6 +111,18 @@ impl CommandId {
     pub const GIT_UNSTAGE_ALL: Self = Self("git.unstageAll");
     /// `git.refresh` (V1.2 M5)
     pub const GIT_REFRESH: Self = Self("git.refresh");
+    /// `editor.action.quickFix` (`Cmd/Ctrl+.`, V1.3 M6)
+    pub const QUICK_FIX: Self = Self("editor.action.quickFix");
+    /// `workbench.action.showAllSymbols` (`Cmd/Ctrl+T`, V1.3 M6)
+    pub const GOTO_WORKSPACE_SYMBOL: Self = Self("workbench.action.showAllSymbols");
+    /// `workbench.action.tasks.build` (`Cmd/Ctrl+Shift+B`, V1.3 M6)
+    pub const RUN_BUILD_TASK: Self = Self("workbench.action.tasks.build");
+    /// `workbench.action.tasks.runTask` (V1.3 M6)
+    pub const RUN_TASK: Self = Self("workbench.action.tasks.runTask");
+    /// `editor.action.toggleInlayHints` (V1.3 M6)
+    pub const TOGGLE_INLAY_HINTS: Self = Self("editor.action.toggleInlayHints");
+    /// `workbench.action.installCommandLine` (V1.3 M6 macOS PATH helper)
+    pub const INSTALL_PATH_COMMAND: Self = Self("workbench.action.installCommandLine");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -419,6 +431,36 @@ impl CommandRegistry {
                 id: CommandId::GIT_REFRESH,
                 category: "Git",
                 title: "Refresh",
+            },
+            CommandDescriptor {
+                id: CommandId::QUICK_FIX,
+                category: "Editor",
+                title: "Quick Fix...",
+            },
+            CommandDescriptor {
+                id: CommandId::GOTO_WORKSPACE_SYMBOL,
+                category: "Go",
+                title: "Go to Symbol in Workspace...",
+            },
+            CommandDescriptor {
+                id: CommandId::RUN_BUILD_TASK,
+                category: "Tasks",
+                title: "Run Build Task",
+            },
+            CommandDescriptor {
+                id: CommandId::RUN_TASK,
+                category: "Tasks",
+                title: "Run Task",
+            },
+            CommandDescriptor {
+                id: CommandId::TOGGLE_INLAY_HINTS,
+                category: "View",
+                title: "Toggle Inlay Hints",
+            },
+            CommandDescriptor {
+                id: CommandId::INSTALL_PATH_COMMAND,
+                category: "Shell Command",
+                title: "Install 'rscode' command in PATH",
             },
         ] {
             reg.register(desc);

@@ -53,6 +53,8 @@ bitflags! {
         const COMPLETION_OPEN   = 1 << 8;
         /// `inDiffEditor` (V1.2 M5)
         const DIFF_EDITOR_FOCUS = 1 << 9;
+        /// `codeActionMenuVisible` (V1.3 M6)
+        const CODE_ACTION_OPEN  = 1 << 10;
     }
 }
 
@@ -73,6 +75,7 @@ impl WhenContext {
             "hasMultiCursor" => Self::HAS_MULTI_CURSOR,
             "suggestWidgetVisible" => Self::COMPLETION_OPEN,
             "inDiffEditor" => Self::DIFF_EDITOR_FOCUS,
+            "codeActionMenuVisible" => Self::CODE_ACTION_OPEN,
             _ => return None,
         };
         Some(self.contains(flag))
@@ -142,6 +145,7 @@ impl WhenExpr {
             "hasMultiCursor" => WhenContext::HAS_MULTI_CURSOR,
             "suggestWidgetVisible" => WhenContext::COMPLETION_OPEN,
             "inDiffEditor" => WhenContext::DIFF_EDITOR_FOCUS,
+            "codeActionMenuVisible" => WhenContext::CODE_ACTION_OPEN,
             other => return Err(KeymapError::UnknownWhenVariable(other.to_owned())),
         };
         Ok(Self::Var(flag))
@@ -483,6 +487,9 @@ impl KeychordMachine {
             ("f2", CommandId::RENAME_SYMBOL, "editorTextFocus"),
             ("ctrl+space", CommandId::TRIGGER_SUGGEST, "editorTextFocus"),
             ("shift+alt+f", CommandId::FORMAT_DOCUMENT, "editorTextFocus"),
+            ("mod+.", CommandId::QUICK_FIX, "editorTextFocus"),
+            ("mod+t", CommandId::GOTO_WORKSPACE_SYMBOL, ""),
+            ("mod+shift+b", CommandId::RUN_BUILD_TASK, ""),
             ("mod+shift+m", CommandId::VIEW_PROBLEMS, ""),
             ("f7", CommandId::DIFF_NEXT_CHANGE, "inDiffEditor"),
             ("shift+f7", CommandId::DIFF_PREV_CHANGE, "inDiffEditor"),
@@ -813,10 +820,14 @@ mod tests {
         let reg = CommandRegistry::with_vscode_defaults();
         let mut km = KeychordMachine::vscode_defaults(Platform::MacOs);
         let user_jsonc = r#"[
-            // Unbind default Cmd+B sidebar toggle
+            // Unbind default Cmd+B sidebar toggle and Cmd+Shift+B build task
             {
                 "key": "cmd+b",
                 "command": "-workbench.action.toggleSidebarVisibility",
+            },
+            {
+                "key": "cmd+shift+b",
+                "command": "-workbench.action.tasks.build",
             },
             /* Rebind sidebar toggle to Cmd+Shift+B when editor has focus */
             {
