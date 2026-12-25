@@ -14,6 +14,9 @@ use rscode_workspace::{
 use serde_json::{Map, Value};
 
 use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
+use crate::settings_editor::workspace_file::{
+    mutate_setting_for_path, parse_workspace_settings_map,
+};
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, SettingsScopeTab};
 use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
 
@@ -175,16 +178,16 @@ impl WorkbenchApp {
 
         let target_path = self.settings_file_path(scope);
         let source = self.read_layer_jsonc_source(scope, target_path.as_deref());
-        let section_owned = lang_override.map(|l| format!("[{l}]"));
-        let updated = match section_owned.as_deref() {
-            Some(section) => mutate_jsonc_setting(&source, &[section, key], value.as_ref()),
-            None => mutate_jsonc_setting(&source, &[key], value.as_ref()),
-        }
-        .map_err(|err| {
-            let msg = err.to_string();
+        let updated = mutate_setting_for_path(
+            &source,
+            target_path.as_deref(),
+            lang_override,
+            key,
+            value.as_ref(),
+        )
+        .inspect_err(|msg| {
             self.settings_editor.status_banner = Some((true, msg.clone()));
             self.last_settings_error = Some(msg.clone());
-            msg
         })?;
 
         if let Some(path) = target_path.as_deref() {
@@ -393,15 +396,9 @@ impl WorkbenchApp {
         ws_src: &str,
         folder_src: &str,
     ) -> Result<(), String> {
+        let ws_path = self.settings_file_path(SettingsScopeTab::Workspace);
         let user_map = parse_jsonc_object(user_src).map_err(|e| e.to_string())?;
-        let ws_map = if matches!(
-            self.multi_root.workspace.mode(),
-            rscode_workspace::WorkspaceMode::WorkspaceFile(_)
-        ) {
-            self.multi_root.workspace.workspace_settings().clone()
-        } else {
-            parse_jsonc_object(ws_src).map_err(|e| e.to_string())?
-        };
+        let ws_map = parse_workspace_settings_map(ws_src, ws_path.as_deref())?;
         let folder_map = parse_jsonc_object(folder_src).map_err(|e| e.to_string())?;
         let resolved = ResolvedSettings::from_maps_5(
             user_map.clone(),
@@ -409,7 +406,10 @@ impl WorkbenchApp {
             folder_map.clone(),
         );
         self.settings_editor.user_raw = user_map;
-        self.settings_editor.workspace_raw = ws_map;
+        self.settings_editor.workspace_raw = ws_map.clone();
+        if self.multi_root.workspace.is_multi_root_mode() {
+            self.multi_root.workspace.replace_workspace_settings(ws_map);
+        }
         self.settings_editor.folder_raw = folder_map.clone();
         if let Some(rid) = self.settings_editor.active_folder_root {
             self.multi_root.folder_settings_raw.insert(rid, folder_map);

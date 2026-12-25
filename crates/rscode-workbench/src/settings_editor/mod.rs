@@ -13,6 +13,7 @@ pub(crate) mod io_worker;
 pub mod render;
 pub mod sync;
 mod widgets;
+mod workspace_file;
 
 pub use sync::SETTINGS_EDITOR_VIRTUAL_PATH;
 

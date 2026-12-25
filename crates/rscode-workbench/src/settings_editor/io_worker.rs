@@ -12,6 +12,7 @@ use rscode_workspace::{ResolvedSettings, WorkspaceIndex, is_application_scoped, 
 use serde_json::{Map, Value};
 
 use super::SettingsScopeTab;
+use super::workspace_file::{mutate_setting_for_path, parse_workspace_settings_map};
 
 const REQ_CAP: usize = 32;
 const EVT_CAP: usize = 32;
@@ -216,14 +217,9 @@ fn handle_mutate(
             SettingsScopeTab::Folder => fallback_folder_jsonc.to_owned(),
         });
 
-    let section_owned = lang_override.map(|l| format!("[{l}]"));
-    let updated = match section_owned.as_deref() {
-        Some(section) => mutate_jsonc_setting(&source, &[section, key], value),
-        None => mutate_jsonc_setting(&source, &[key], value),
-    };
-    let updated = match updated {
+    let updated = match mutate_setting_for_path(&source, target_path, lang_override, key, value) {
         Ok(text) => text,
-        Err(err) => return SettingsIoEvent::Error(err.to_string()),
+        Err(err) => return SettingsIoEvent::Error(err),
     };
 
     if let Some(path) = target_path
@@ -249,7 +245,7 @@ fn handle_mutate(
         } else {
             read_or_fallback(folder_path, fallback_folder_jsonc)
         };
-        resolve_triple_5(&user_src, &ws_src, &folder_src)
+        resolve_triple_5(&user_src, &ws_src, workspace_path, &folder_src)
     } else {
         resolve_pair(&user_src, &ws_src)
     };
@@ -366,10 +362,11 @@ fn resolve_pair(user_src: &str, ws_src: &str) -> Result<ResolvedSettings, String
 fn resolve_triple_5(
     user_src: &str,
     ws_src: &str,
+    ws_path: Option<&Path>,
     folder_src: &str,
 ) -> Result<ResolvedSettings, String> {
     let user_map: Map<String, Value> = parse_jsonc_object(user_src).map_err(|e| e.to_string())?;
-    let ws_map: Map<String, Value> = parse_jsonc_object(ws_src).map_err(|e| e.to_string())?;
+    let ws_map = parse_workspace_settings_map(ws_src, ws_path)?;
     let folder_map: Map<String, Value> = parse_jsonc_object(folder_src).map_err(|e| e.to_string())?;
     Ok(ResolvedSettings::from_maps_5(user_map, ws_map, folder_map))
 }
@@ -543,9 +540,13 @@ impl crate::WorkbenchApp {
                     {
                         self.settings_editor.folder_raw = folder_map.clone();
                         if let Some(rid) = self.settings_editor.active_folder_root {
-                            self.multi_root
-                                .folder_settings_raw
-                                .insert(rid, folder_map.clone());
+                            self.multi_root.folder_settings_raw.insert(rid, folder_map.clone());
+                        }
+                    } else if scope == Some(SettingsScopeTab::Workspace) {
+                        let ws_raw = resolved.workspace_raw().clone();
+                        self.settings_editor.workspace_raw = ws_raw.clone();
+                        if self.multi_root.workspace.is_multi_root_mode() {
+                            self.multi_root.workspace.replace_workspace_settings(ws_raw);
                         }
                     }
                     self.apply_resolved_settings(*resolved);

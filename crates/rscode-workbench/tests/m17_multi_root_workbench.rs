@@ -377,5 +377,28 @@ fn m17_save_workspace_as_and_reopen_plus_cli_add() {
     assert_eq!(reopened.multi_root().roots()[0].display_name, "alpha");
     assert_eq!(reopened.multi_root().roots()[1].display_name, "beta");
 
+    // Mutate a Workspace-scoped setting on the saved `.code-workspace` -> must write inside `"settings"`.
+    reopened
+        .mutate_setting_in_scope(
+            SettingsScopeTab::Workspace,
+            None,
+            "window.commandCenter",
+            Some(serde_json::json!(false)),
+        )
+        .expect("Workspace setting must write into .code-workspace settings object");
+    let raw = fs::read_to_string(&ws_file).unwrap();
+    let parsed = rscode_workspace::settings::parse_jsonc_object(&raw).unwrap();
+    assert!(!parsed.contains_key("window.commandCenter"), "must NOT write at top-level next to folders");
+    assert_eq!(parsed["settings"]["window.commandCenter"], serde_json::json!(false));
+    assert_eq!(
+        reopened.settings_editor.workspace_raw.get("window.commandCenter"),
+        Some(&serde_json::json!(false))
+    );
+    assert!(!reopened.resolved_settings().window_command_center());
+    reopened.save_workspace_as(&ws_file).unwrap();
+    let resaved =
+        rscode_workspace::settings::parse_jsonc_object(&fs::read_to_string(&ws_file).unwrap()).unwrap();
+    assert_eq!(resaved["settings"]["window.commandCenter"], serde_json::json!(false));
+
     let _ = fs::remove_dir_all(&base);
 }

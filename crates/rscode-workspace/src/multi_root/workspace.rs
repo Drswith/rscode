@@ -246,6 +246,11 @@ impl MultiRootWorkspace {
         self.dirty = true;
     }
 
+    /// Replaces the in-memory workspace-level `"settings"` object (e.g. after external/CST save).
+    pub fn replace_workspace_settings(&mut self, settings: Map<String, Value>) {
+        self.workspace_settings = settings;
+    }
+
     /// Returns the raw JSONC text of the backing `.code-workspace` file, if any.
     #[must_use]
     pub fn raw_workspace_file_source(&self) -> Option<&str> {
