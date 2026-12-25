@@ -189,7 +189,7 @@ const INDENT_GUIDES_OPTS: &[&str] = &["always", "onHover", "none"];
 const TELEMETRY_OPTS: &[&str] = &["all", "error", "crash", "off"];
 const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 
-/// Static catalog of 121 honest VS Code setting descriptors (58 Tier A, 51 Tier B, 12 Tier C).
+/// Static catalog of 126 honest VS Code setting descriptors (64 Tier A, 50 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
     setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
@@ -282,12 +282,19 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(PlannedUnwired, UserOrWorkspace, "git.confirmSync", "Git", "Confirm Sync", "Asks for confirmation before syncing commits.", SettingValueType::Bool, "true", ["git", "planned"]),
     setting!(WiredAndTested, UserOrWorkspace, "git.autorefresh", "Git", "Git Autorefresh", "Automatically refreshes SCM status on changes.", SettingValueType::Bool, "true", ["git", "m11"]),
 
-    // --- Tier A: Explorer (1) ---
+    // --- Tier A: Explorer (2) ---
     setting!(WiredAndTested, UserOrWorkspace, "explorer.confirmDelete", "Explorer", "Confirm Delete", "Prompts before moving deleted files to Trash.", SettingValueType::Bool, "true", ["explorer", "m11"]),
     setting!(PlannedUnwired, UserOrWorkspace, "explorer.confirmDragAndDrop", "Explorer", "Confirm Drag and Drop", "Prompts before moving files via drag and drop.", SettingValueType::Bool, "true", ["explorer", "planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "explorer.compactFolders", "Explorer", "Compact Folders", "Collapses single-child folder chains into one row.", SettingValueType::Bool, "true", ["explorer", "planned"]),
+    setting!(WiredAndTested, UserOrWorkspace, "explorer.compactFolders", "Explorer", "Compact Folders", "Collapses single-child folder chains into one row.", SettingValueType::Bool, "true", ["explorer", "m19"]),
     setting!(PlannedUnwired, UserOrWorkspace, "explorer.openEditors.visible", "Explorer", "Open Editors Visible", "Maximum rows shown in the Open Editors pane.", SettingValueType::Int { min: Some(0), max: Some(50) }, "9", ["explorer", "planned"]),
     setting!(PlannedUnwired, UserOrWorkspace, "explorer.sortOrder", "Explorer", "Sort Order", "Controls sorting order of files and folders.", SettingValueType::Enum { options: SORT_ORDER_OPTS }, "\"default\"", ["explorer", "planned"]),
+
+    // --- Tier A: Local History (5) ---
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.localHistory.enabled", "Workbench", "Local History Enabled", "Creates local snapshots of files on save for the Timeline pane.", SettingValueType::Bool, "true", ["timeline", "localHistory", "m19"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.localHistory.mergeWindow", "Workbench", "Local History Merge Window", "Time window in seconds within which saves coalesce into the latest snapshot.", SettingValueType::Int { min: Some(0), max: Some(3600) }, "10", ["timeline", "localHistory", "m19"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.localHistory.maxFileEntries", "Workbench", "Local History Max File Entries", "Maximum number of local history snapshots retained per file.", SettingValueType::Int { min: Some(1), max: Some(1000) }, "50", ["timeline", "localHistory", "m19"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.localHistory.maxFileSize", "Workbench", "Local History Max File Size", "Maximum file size in KB eligible for local history snapshots.", SettingValueType::Int { min: Some(1), max: Some(65536) }, "256", ["timeline", "localHistory", "m19"]),
+    setting!(WiredAndTested, UserOrWorkspace, "workbench.localHistory.exclude", "Workbench", "Local History Exclude", "Glob patterns excluded from automatic local history snapshots.", SettingValueType::Object, "{\"**/.git/objects/**\":true,\"**/.git/subtree-cache/**\":true,\"**/node_modules/*/**\":true,\"**/.hg/store/**\":true,\"**/target/**\":true}", ["timeline", "localHistory", "exclude", "m19"]),
 
     // --- Tier A: Problems (2) ---
     setting!(WiredAndTested, UserOrWorkspace, "problems.visibility", "Problems", "Problems Visibility", "Controls visibility of diagnostics in the Problems panel.", SettingValueType::Bool, "true", ["problems", "m11"]),

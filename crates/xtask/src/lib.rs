@@ -18,6 +18,7 @@ pub mod dist;
 pub mod dom_spec;
 pub mod elf;
 pub mod glibc;
+pub mod ledger_check;
 pub mod linux;
 pub mod macos;
 pub mod model;
@@ -45,6 +46,10 @@ pub use elf::{
     verify_linux_static_musl_elf,
 };
 pub use glibc::{GlibcError, GlibcReport, check_glibc_floor, verify_elf_bytes_glibc_floor};
+pub use ledger_check::{
+    DEFAULT_LEDGER_REL_PATH, LedgerCheckOptions, LedgerCheckOutcome, LedgerState, LedgerUnit,
+    MIN_LEDGER_UNITS, collect_real_test_functions, parse_ledger_toml, run_ledger_check,
+};
 pub use model::{
     APP_DISPLAY_NAME, APP_IDENTIFIER, DistFormat, LINUX_GLIBC_FLOOR, MACOS_MIN_SYSTEM_VERSION,
     ModelError, SignedReleaseAsset, TargetPlatform, Version, WIX_UPGRADE_CODE,

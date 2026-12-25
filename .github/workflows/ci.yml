@@ -64,3 +64,6 @@ jobs:
 
       - name: Offline NLS binding audit (>= 95%)
         run: cargo run -p xtask --locked -- nls-audit
+
+      - name: Coverage ledger verification (>= 442 units, 0 broken anchors)
+        run: cargo run -p xtask --locked -- ledger-check

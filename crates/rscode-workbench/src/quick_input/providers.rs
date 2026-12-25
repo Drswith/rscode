@@ -123,6 +123,12 @@ impl WorkbenchApp {
             QuickInputMode::ConfigureLocale => {
                 crate::nls::picker::configure_locale_items(self, &needle_lower)
             }
+            QuickInputMode::LocalHistoryPicker => {
+                crate::local_history_ui::local_history_picker_items(self, &needle_lower)
+            }
+            QuickInputMode::SettingsImport => {
+                crate::settings_import::picker::settings_import_items(self)
+            }
             mode @ (QuickInputMode::RemotePicker
             | QuickInputMode::BranchPicker
             | QuickInputMode::IndentationPicker

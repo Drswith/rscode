@@ -9,12 +9,13 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use xtask::{
     DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM, DEFAULT_MIN_NLS_COVERAGE, DistOptions,
-    ExtractDomSpecOptions, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
-    VisualAuditOptions, check_size_ceiling, decode_key_32, default_host_target,
+    ExtractDomSpecOptions, LedgerCheckOptions, MIN_LEDGER_UNITS, NlsAuditOptions,
+    REMOTE_SERVER_MAX_BYTES, ReleaseManifest, VisualAuditOptions, check_size_ceiling,
+    decode_key_32, default_host_target,
     parity::{ParityReportOptions, run_parity_report},
-    run_dist, run_extract_dom_spec, run_nls_audit, run_visual_audit, sign_manifest_file,
-    verify_linux_static_musl_elf, verify_manifest_file, workspace_root_from_env,
-    write_pkg_manifests,
+    run_dist, run_extract_dom_spec, run_ledger_check, run_nls_audit, run_visual_audit,
+    sign_manifest_file, verify_linux_static_musl_elf, verify_manifest_file,
+    workspace_root_from_env, write_pkg_manifests,
 };
 
 const USAGE: &str = "\
@@ -30,6 +31,7 @@ USAGE:
   cargo xtask extract-dom-spec --verify [--spec <PATH>]
   cargo xtask visual-audit [--out-dir <DIR>] [--rscode-crops-dir <DIR>] [--skip-render] [--min-ssim <F64>] [--max-bg-delta <U8>]
   cargo xtask nls-audit [--pack-dir <DIR>] [--vscode-nls-dir <DIR>] [--min-coverage <PCT>]
+  cargo xtask ledger-check [--ledger <PATH>] [--min-units <N>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -58,6 +60,7 @@ fn main() -> Result<()> {
         "extract-dom-spec" => cmd_extract_dom_spec(&args[1..]),
         "visual-audit" => cmd_visual_audit(&args[1..]),
         "nls-audit" => cmd_nls_audit(&args[1..]),
+        "ledger-check" => cmd_ledger_check(&args[1..]),
         other => bail!("unknown xtask subcommand `{other}`\n\n{USAGE}"),
     }
 }
@@ -414,6 +417,50 @@ fn cmd_nls_audit(args: &[String]) -> Result<()> {
             hits, outcome.unique_nls_keys
         );
     }
+    Ok(())
+}
+
+fn cmd_ledger_check(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let mut ledger_path = None;
+    let mut min_units = MIN_LEDGER_UNITS;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ledger" => ledger_path = Some(PathBuf::from(next_val(args, &mut i, "--ledger")?)),
+            "--min-units" => {
+                let raw = next_val(args, &mut i, "--min-units")?;
+                min_units = raw
+                    .parse::<usize>()
+                    .with_context(|| format!("invalid --min-units value `{raw}`"))?;
+            }
+            other => bail!("unknown flag `{other}` for ledger-check\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+
+    let outcome = run_ledger_check(&LedgerCheckOptions {
+        workspace_root,
+        ledger_path,
+        min_units,
+    })?;
+    println!(
+        "xtask ledger-check OK: {} unique units (verified_1_to_1={}, pure_cpu_semantic_equivalent={}, excluded_by_adr={}, open_gap={}, indexed_tests={})",
+        outcome.total_units,
+        outcome.verified_1_to_1,
+        outcome.pure_cpu_semantic_equivalent,
+        outcome.excluded_by_adr,
+        outcome.open_gap,
+        outcome.indexed_test_fns,
+    );
+    let area_summary = outcome
+        .area_counts
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    println!("xtask ledger-check areas: {area_summary}");
     Ok(())
 }
 

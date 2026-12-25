@@ -111,8 +111,24 @@ impl ResolvedSettings {
             "git.path" => TypedSettingValue::String(self.git_path()),
             "git.autorefresh" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
 
-            // Explorer (1)
+            // Explorer (2)
             "explorer.confirmDelete" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
+            "explorer.compactFolders" => TypedSettingValue::Bool(self.explorer_compact_folders()),
+
+            // Local History (5)
+            "workbench.localHistory.enabled" => TypedSettingValue::Bool(self.local_history_enabled()),
+            "workbench.localHistory.mergeWindow" => {
+                TypedSettingValue::Int(self.local_history_merge_window())
+            }
+            "workbench.localHistory.maxFileEntries" => {
+                TypedSettingValue::Int(self.local_history_max_file_entries())
+            }
+            "workbench.localHistory.maxFileSize" => {
+                TypedSettingValue::Int(self.local_history_max_file_size())
+            }
+            "workbench.localHistory.exclude" => {
+                TypedSettingValue::Json(Value::Object(self.local_history_exclude()))
+            }
 
             // Problems (2)
             "problems.visibility" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
@@ -316,6 +332,38 @@ impl ResolvedSettings {
     pub fn terminal_tabs_location(&self) -> String {
         self.string_or("terminal.integrated.tabs.location", None, "right")
     }
+    /// Effective `explorer.compactFolders` (default `true`).
+    #[must_use]
+    pub fn explorer_compact_folders(&self) -> bool {
+        self.bool_or("explorer.compactFolders", None, true)
+    }
+    /// Effective `workbench.localHistory.enabled` (default `true`).
+    #[must_use]
+    pub fn local_history_enabled(&self) -> bool {
+        self.bool_or("workbench.localHistory.enabled", None, true)
+    }
+    /// Effective `workbench.localHistory.mergeWindow` in seconds (default `10`).
+    #[must_use]
+    pub fn local_history_merge_window(&self) -> i64 {
+        self.int_or("workbench.localHistory.mergeWindow", None, 10)
+    }
+    /// Effective `workbench.localHistory.maxFileEntries` per file (default `50`).
+    #[must_use]
+    pub fn local_history_max_file_entries(&self) -> i64 {
+        self.int_or("workbench.localHistory.maxFileEntries", None, 50)
+    }
+    /// Effective `workbench.localHistory.maxFileSize` in KB (default `256`).
+    #[must_use]
+    pub fn local_history_max_file_size(&self) -> i64 {
+        self.int_or("workbench.localHistory.maxFileSize", None, 256)
+    }
+    /// Effective `workbench.localHistory.exclude` glob map.
+    #[must_use]
+    pub fn local_history_exclude(&self) -> Map<String, Value> {
+        self.effective_value("workbench.localHistory.exclude", None)
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_else(default_local_history_exclude)
+    }
     /// Effective `git.path` (`Application` scope — User layer only).
     #[must_use]
     pub fn git_path(&self) -> String {
@@ -356,4 +404,18 @@ impl ResolvedSettings {
             .filter(Value::is_object)
             .unwrap_or_else(|| Value::Object(Map::new()))
     }
+}
+
+fn default_local_history_exclude() -> Map<String, Value> {
+    let mut map = Map::new();
+    for pat in [
+        "**/.git/objects/**",
+        "**/.git/subtree-cache/**",
+        "**/node_modules/*/**",
+        "**/.hg/store/**",
+        "**/target/**",
+    ] {
+        map.insert(pat.to_owned(), Value::Bool(true));
+    }
+    map
 }

@@ -529,8 +529,8 @@ fn commit_theme_uses_lossless_cst_and_color_theme_hot_rewires() {
 #[test]
 fn tier_a_honesty_demotes_unwired_keys_and_watcher_shuts_down_cleanly() {
     let (a, b, c) = rscode_workspace::tier_counts();
-    assert_eq!(a, 58);
-    assert_eq!(b, 51);
+    assert_eq!(a, 64);
+    assert_eq!(b, 50);
     assert_eq!(c, 12);
 
     // Keys scheduled for M14 or unimplemented must be read-only Tier B, never zombie switches.

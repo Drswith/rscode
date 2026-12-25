@@ -73,6 +73,10 @@ impl WorkbenchApp {
             QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
             QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
             QuickInputMode::ConfigureLocale => nls.lookup_plain(crate::nls::keys::LOCALE_PICKER_TITLE),
+            QuickInputMode::LocalHistoryPicker => "Select Local History entry to restore",
+            QuickInputMode::SettingsImport => {
+                "Select editor & assets to import (Space toggle, Enter confirm)"
+            }
             QuickInputMode::CustomizeLayout => "",
             QuickInputMode::RemotePicker => "Select a remote window action...",
             QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",

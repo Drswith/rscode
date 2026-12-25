@@ -94,7 +94,7 @@ fn stdio_protocol_covers_handshake_fs_search_git_and_forwarding() {
 
     // 1. Handshake
     let hs = send_rpc(&mut writer, &mut reader, 1, "server/handshake", json!({}));
-    assert_eq!(hs["result"]["version"], json!("0.2.9"));
+    assert_eq!(hs["result"]["version"], json!("0.3.0"));
     assert!(
         hs["result"]["capabilities"]
             .as_array()

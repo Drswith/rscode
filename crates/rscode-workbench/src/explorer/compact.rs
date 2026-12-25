@@ -1,0 +1,330 @@
+//! Explorer UX state & compact single-child folder rendering (`explorer.compactFolders`),
+//! per-segment hover underline, `Left`/`Right`/`Home`/`End` segment focus navigation,
+//! segment-scoped context menus, and `list.filterMatchBackground` highlights
+//! (`ADR-0007` Decision D / `DRS-339`).
+
+use std::path::PathBuf;
+
+use cpui::{Color, CursorIcon, Key, Style, Ui};
+use rscode_workspace::{CompactSegment, CompactTreeRow, GitFileStatus};
+
+use super::filter::{TreeFilterState, TypeNavState, match_highlight_span};
+
+/// Combined runtime UX state for Explorer compact folders, keyboard segment focus,
+/// `TypeNavigation`, and the `Cmd/Ctrl+Alt+F` (`F3`) inline filter overlay.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExplorerUxState {
+    /// Mirrors Tier A `explorer.compactFolders` (default `true`).
+    pub compact_folders: bool,
+    /// Focused tree row index (for keyboard `Left`/`Right`/`Home`/`End` & `TypeNavigation`).
+    pub focused_row_idx: Option<usize>,
+    /// Stable node ID of the focused row.
+    pub focused_node_id: Option<u64>,
+    /// Active segment index inside a compacted `a/b/c` directory row.
+    pub focused_segment_idx: usize,
+    /// Currently hovered `(row_node_id, segment_idx)` for per-segment hover underline.
+    pub hovered_segment: Option<(u64, usize)>,
+    /// Last tracked vertical scroll offset (saved & restored by the filter overlay).
+    pub scroll_y: f32,
+    /// Prefix-jump buffer (`800ms` reset).
+    pub type_nav: TypeNavState,
+    /// Inline filter overlay state (`Highlight` | `Filter`).
+    pub filter: TreeFilterState,
+    /// Cached uncollapsed view to avoid steady-frame heap allocation when `compact_folders == false`.
+    pub cached_flat_uncollapsed: Vec<CompactTreeRow>,
+    /// Revision guard for `cached_flat_uncollapsed`.
+    cached_flat_sig: (usize, u64),
+    /// Cached `list.filterMatchBackground` query results (zero alloc when query is idle/unchanged).
+    pub cached_filter_query: String,
+    /// Cached filtered rows.
+    pub cached_filtered_rows: Vec<CompactTreeRow>,
+    /// Cached descendant match count badges per directory path.
+    pub cached_match_badges: std::collections::HashMap<PathBuf, usize>,
+    /// Signature guarding `cached_filtered_rows`.
+    cached_filter_compact: bool,
+}
+
+impl Default for ExplorerUxState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ExplorerUxState {
+    /// Creates default Explorer UX state (`compact_folders = true`).
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            compact_folders: true,
+            focused_row_idx: None,
+            focused_node_id: None,
+            focused_segment_idx: 0,
+            hovered_segment: None,
+            scroll_y: 0.0,
+            type_nav: TypeNavState::new(),
+            filter: TreeFilterState::default(),
+            cached_flat_uncollapsed: Vec::new(),
+            cached_flat_sig: (0, 0),
+            cached_filter_query: String::new(),
+            cached_filtered_rows: Vec::new(),
+            cached_match_badges: std::collections::HashMap::new(),
+            cached_filter_compact: true,
+        }
+    }
+
+    /// Invalidates cached filter projection so the next render recomputes matches.
+    pub fn invalidate_filter_cache(&mut self) {
+        self.cached_filter_query.clear();
+    }
+
+    /// Rebuilds the cached uncollapsed [`CompactTreeRow`] slice only when input changed
+    /// (zero allocations on steady frames).
+    pub fn ensure_uncollapsed_cache(
+        &mut self,
+        rows: &[rscode_workspace::FlatTreeRow],
+    ) -> &[CompactTreeRow] {
+        let sig = (
+            rows.len(),
+            rows.first().map_or(0, |r| r.node_id)
+                ^ rows.last().map_or(0, |r| r.node_id.rotate_left(17)),
+        );
+        if self.cached_flat_sig != sig {
+            self.cached_flat_uncollapsed =
+                rscode_workspace::flat_rows_to_compact_uncollapsed(rows);
+            self.cached_flat_sig = sig;
+        }
+        &self.cached_flat_uncollapsed
+    }
+
+    /// Rebuilds the cached filter projection only when query or compact flag changed.
+    pub fn sync_filter_cache(
+        &mut self,
+        index: &rscode_workspace::WorkspaceIndex,
+    ) {
+        let trimmed = self.filter.query.trim();
+        if trimmed.is_empty() {
+            if !self.cached_filtered_rows.is_empty() || !self.cached_match_badges.is_empty() {
+                self.cached_filtered_rows.clear();
+                self.cached_match_badges.clear();
+                self.cached_filter_query.clear();
+            }
+            return;
+        }
+        if self.cached_filter_query == trimmed && self.cached_filter_compact == self.compact_folders {
+            return;
+        }
+        let (rows, badges) = index.filter_tree_rows(trimmed, self.compact_folders);
+        self.cached_filtered_rows = rows;
+        self.cached_match_badges = badges;
+        self.cached_filter_query.clear();
+        self.cached_filter_query.push_str(trimmed);
+        self.cached_filter_compact = self.compact_folders;
+    }
+
+    /// Updates segment focus using keyboard `Left` / `Right` / `Home` / `End`.
+    /// Returns the newly focused segment index when changed.
+    pub fn step_segment_focus(&mut self, key: Key, segment_count: usize) -> Option<usize> {
+        if segment_count <= 1 {
+            self.focused_segment_idx = 0;
+            return None;
+        }
+        let prev = self.focused_segment_idx.min(segment_count - 1);
+        let next = match key {
+            Key::Left => prev.saturating_sub(1),
+            Key::Right => (prev + 1).min(segment_count - 1),
+            Key::Home => 0,
+            Key::End => segment_count - 1,
+            _ => return None,
+        };
+        self.focused_segment_idx = next;
+        (next != prev).then_some(next)
+    }
+
+    /// Returns the target segment for context-menu/action scoping on a compacted directory row.
+    #[must_use]
+    pub fn target_segment<'a>(&self, row: &'a CompactTreeRow) -> Option<&'a CompactSegment> {
+        if row.segments.is_empty() {
+            return None;
+        }
+        if let Some((nid, idx)) = self.hovered_segment
+            && nid == row.node_id
+            && let Some(seg) = row.segments.get(idx)
+        {
+            return Some(seg);
+        }
+        if self.focused_node_id == Some(row.node_id)
+            && let Some(seg) = row.segments.get(self.focused_segment_idx)
+        {
+            return Some(seg);
+        }
+        row.segments.last()
+    }
+
+    /// Polls `Left`/`Right`/`Home`/`End` keys on the currently focused compacted row.
+    pub fn poll_segment_keys(&mut self, ui: &mut Ui<'_>, rows: &[CompactTreeRow]) {
+        let Some(row_idx) = self.focused_row_idx else {
+            return;
+        };
+        let Some(row) = rows.get(row_idx) else {
+            return;
+        };
+        if row.segments.len() <= 1 {
+            return;
+        }
+        let len = row.segments.len();
+        if ui.take_key(Key::Left) {
+            let _ = self.step_segment_focus(Key::Left, len);
+        } else if ui.take_key(Key::Right) {
+            let _ = self.step_segment_focus(Key::Right, len);
+        } else if ui.take_key(Key::Home) {
+            let _ = self.step_segment_focus(Key::Home, len);
+        } else if ui.take_key(Key::End) {
+            let _ = self.step_segment_focus(Key::End, len);
+        }
+    }
+}
+
+/// Computes `list.filterMatchBackground` color derived cleanly from the theme accent/dark mode.
+#[must_use]
+pub fn filter_match_bg(is_dark: bool) -> Color {
+    if is_dark {
+        Color::hex(0xEA5C00).alpha(0.38)
+    } else {
+        Color::hex(0xA8AC94).alpha(0.45)
+    }
+}
+
+/// Renders text with an inline `list.filterMatchBackground` span highlight when `query` matches,
+/// plus a crisp `1px` bottom underline bar on hovered compact folder segments.
+pub fn render_highlighted_label(
+    ui: &mut Ui<'_>,
+    text: &str,
+    query: &str,
+    fg: Color,
+    match_bg: Color,
+    underline: bool,
+) {
+    let draw = |ui: &mut Ui<'_>| {
+        if let Some((start, end)) = match_highlight_span(text, query) {
+            let before = &text[..start];
+            let hit = &text[start..end];
+            let after = &text[end..];
+            ui.row().items_center().overflow_hidden().children(|ui| {
+                if !before.is_empty() {
+                    ui.text(before).text_sm().text_color(fg);
+                }
+                ui.container(Style::row().rounded(2).bg(match_bg).items_center())
+                    .children(|ui| {
+                        ui.text(hit).text_sm().text_color(fg);
+                    });
+                if !after.is_empty() {
+                    ui.text(after).text_sm().text_color(fg);
+                }
+            });
+        } else {
+            ui.text(text).text_sm().truncate().text_color(fg);
+        }
+    };
+    if underline {
+        ui.column().items_start().children(|ui| {
+            draw(ui);
+            ui.container(Style::row().w_fill().h(1).bg(fg))
+                .children(|_| {});
+        });
+    } else {
+        draw(ui);
+    }
+}
+
+/// Outcome of clicking or hovering a segment inside a compacted `a/b/c` row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompactLabelOutcome {
+    /// Segment index clicked this frame, if any.
+    pub clicked_segment: Option<usize>,
+    /// Segment index hovered this frame, if any.
+    pub hovered_segment: Option<usize>,
+}
+
+/// Renders a compacted directory chain `a / b / c` with translucent `/` separators,
+/// per-segment hover underline, keyboard segment focus ring, and optional filter highlight.
+#[allow(clippy::too_many_arguments)]
+pub fn render_compact_dir_segments(
+    ui: &mut Ui<'_>,
+    row: &CompactTreeRow,
+    focused_segment_idx: Option<usize>,
+    hovered_segment_idx: Option<usize>,
+    filter_query: &str,
+    label_fg: Color,
+    muted: Color,
+    focus_border: Color,
+    match_bg: Color,
+) -> CompactLabelOutcome {
+    let mut outcome = CompactLabelOutcome {
+        clicked_segment: None,
+        hovered_segment: None,
+    };
+    ui.row().w_fill().items_center().overflow_hidden().children(|ui| {
+        for (idx, seg) in row.segments.iter().enumerate() {
+            if idx > 0 {
+                ui.text("/")
+                    .text_sm()
+                    .text_color(muted.alpha(0.55));
+            }
+            let is_seg_focused = focused_segment_idx == Some(idx);
+            let is_seg_hovered = hovered_segment_idx == Some(idx);
+            let (_, seg_resp) = ui
+                .key(row.node_id.wrapping_mul(31).wrapping_add(idx as u64 + 1), |ui| {
+                    ui.container(
+                        Style::row()
+                            .rounded(2)
+                            .px(1)
+                            .items_center()
+                            .border(
+                                if is_seg_focused { 1 } else { 0 },
+                                if is_seg_focused {
+                                    focus_border
+                                } else {
+                                    Color::hex(0x000000).alpha(0.0)
+                                },
+                            ),
+                    )
+                    .children_with_response(|ui| {
+                        render_highlighted_label(
+                            ui,
+                            &seg.name,
+                            filter_query,
+                            label_fg,
+                            match_bg,
+                            is_seg_hovered,
+                        );
+                    })
+                });
+            if seg_resp.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+                outcome.hovered_segment = Some(idx);
+            }
+            if seg_resp.clicked() {
+                outcome.clicked_segment = Some(idx);
+            }
+        }
+    });
+    outcome
+}
+
+/// Helper converting an uncompacted directory/file node into a single-row [`CompactSegment`] target.
+#[must_use]
+pub fn fallback_segment(
+    node_id: u64,
+    name: &str,
+    rel_path: &std::path::Path,
+    is_expanded: bool,
+    git_status: GitFileStatus,
+) -> CompactSegment {
+    CompactSegment {
+        node_id,
+        name: name.to_owned(),
+        rel_path: rel_path.to_path_buf(),
+        is_expanded,
+        git_status,
+    }
+}

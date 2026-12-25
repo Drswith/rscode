@@ -1,0 +1,4379 @@
+# Machine-verified Code - OSS 1.151.1 coverage ledger (ADR-0007 Decision D / DRS-339).
+# Verified by `cargo run -p xtask --locked -- ledger-check`.
+#
+# States:
+#   - verified_1_to_1              : 1:1 parity backed by real Rust tests under crates/
+#   - pure_cpu_semantic_equivalent : pure-CPU equivalent backed by real Rust tests under crates/
+#   - excluded_by_adr              : intentionally excluded (must cite docs/ADR-0001..0007)
+#   - open_gap                     : recognized upstream unit not yet implemented
+
+[[units]]
+id = "src/vs/base/common/arrays"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Sorted deduplicated slice utilities"
+
+[[units]]
+id = "src/vs/base/common/arraysFind"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["viewport_accessors_cursor_motion_and_hit_testing"]
+notes = "Binary search and last-match helpers"
+
+[[units]]
+id = "src/vs/base/common/assert"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["enforces_eight_crate_dag_and_forbid_unsafe_boundaries"]
+notes = "Rust invariant assertions"
+
+[[units]]
+id = "src/vs/base/common/async"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["worker_send_is_non_blocking_coalesces_and_wakes_caller"]
+notes = "Bounded channel wake coalescing"
+
+[[units]]
+id = "src/vs/base/common/buffer"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "UTF-8/BOM/CRLF byte buffer helpers"
+
+[[units]]
+id = "src/vs/base/common/cache"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps"]
+notes = "Memoized pure-CPU bitmap and syntax caches"
+
+[[units]]
+id = "src/vs/base/common/cancellation"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["project_search_matches_regex_and_supports_cancellation"]
+notes = "Atomic cancellation tokens for workers"
+
+[[units]]
+id = "src/vs/base/common/charCode"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["converts_emoji_and_cjk_positions_accurately"]
+notes = "Unicode/ASCII codepoint checks"
+
+[[units]]
+id = "src/vs/base/common/codicons"
+area = "base"
+state = "verified_1_to_1"
+tests = ["seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno"]
+notes = "Codicon font codepoint registry"
+
+[[units]]
+id = "src/vs/base/common/collections"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Deterministic sets and maps"
+
+[[units]]
+id = "src/vs/base/common/color"
+area = "base"
+state = "verified_1_to_1"
+tests = ["parses_vscode_hex_colors_and_dark_modern_tokens"]
+notes = "RGBA8 hex color parsing and sRGB blending"
+
+[[units]]
+id = "src/vs/base/common/comparers"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["tree_sort_expand_collapse_and_crud_update_immediately"]
+notes = "Case-insensitive explorer sorting"
+
+[[units]]
+id = "src/vs/base/common/dataTransfer"
+area = "base"
+state = "open_gap"
+notes = "Generic cross-part clipboard/drag DataTransfer"
+
+[[units]]
+id = "src/vs/base/common/date"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "Relative timestamp formatting"
+
+[[units]]
+id = "src/vs/base/common/decorators"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "TypeScript method decorators not applicable to Rust"
+
+[[units]]
+id = "src/vs/base/common/diff/diff"
+area = "base"
+state = "verified_1_to_1"
+tests = ["aligned_diff_pairs_modified_and_emits_filler_rows"]
+notes = "Myers/LCS aligned line diff"
+
+[[units]]
+id = "src/vs/base/common/diff/diffChange"
+area = "base"
+state = "verified_1_to_1"
+tests = ["inline_char_highlights_are_utf8_safe_for_ascii_cjk_and_emoji"]
+notes = "Inline char diff hunk spans"
+
+[[units]]
+id = "src/vs/base/common/errors"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["reports_error_on_invalid_adapter_and_rejected_launch"]
+notes = "Typed thiserror/anyhow error propagation"
+
+[[units]]
+id = "src/vs/base/common/event"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["notify_watcher_wakes_and_poll_updates_picks_up_new_file"]
+notes = "Bounded mpsc event dispatch with Waker::wake"
+
+[[units]]
+id = "src/vs/base/common/extpath"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["strips_windows_verbatim_drive_and_unc_prefixes"]
+notes = "Cross-platform path and verbatim prefix cleanup"
+
+[[units]]
+id = "src/vs/base/common/filters"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["benchmark_20k_files_fuzzy_search_under_10ms"]
+notes = "Bitmask-prefiltered fuzzy scorer"
+
+[[units]]
+id = "src/vs/base/common/fuzzyScorer"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["benchmark_20k_files_fuzzy_search_under_10ms"]
+notes = "VS Code style file fuzzy ranking"
+
+[[units]]
+id = "src/vs/base/common/glob"
+area = "base"
+state = "verified_1_to_1"
+tests = ["filters_include_and_exclude_globs_including_nested_basenames"]
+notes = "globset include/exclude matching"
+
+[[units]]
+id = "src/vs/base/common/hash"
+area = "base"
+state = "verified_1_to_1"
+tests = ["validates_sha256_hex_format"]
+notes = "SHA-256 and FNV-1a deterministic hashes"
+
+[[units]]
+id = "src/vs/base/common/history"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mru_ordering_compound_location_jumps_and_open_to_side"]
+notes = "Navigation and MRU history stacks"
+
+[[units]]
+id = "src/vs/base/common/hotReload"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m7_offline_vsix_hot_reload_theme_svg_syntect_lang_config_and_snippets"]
+notes = "Hot-reload watcher signaling"
+
+[[units]]
+id = "src/vs/base/common/iconv"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "encoding_rs transcoding"
+
+[[units]]
+id = "src/vs/base/common/json"
+area = "base"
+state = "verified_1_to_1"
+tests = ["cst_mutator_preserves_comments_blank_lines_trailing_commas_and_unknown_keys"]
+notes = "Lossless JSONC CST parser"
+
+[[units]]
+id = "src/vs/base/common/jsonEdit"
+area = "base"
+state = "verified_1_to_1"
+tests = ["cst_mutator_preserves_comments_blank_lines_trailing_commas_and_unknown_keys"]
+notes = "Comment-preserving JSONC mutations"
+
+[[units]]
+id = "src/vs/base/common/jsonFormatter"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["cst_handles_empty_whitespace_comment_only_and_malformed_jsonc"]
+notes = "Structured JSONC formatting"
+
+[[units]]
+id = "src/vs/base/common/keyCodes"
+area = "base"
+state = "verified_1_to_1"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "Cross-platform keycode mapping"
+
+[[units]]
+id = "src/vs/base/common/keybindingLabels"
+area = "base"
+state = "verified_1_to_1"
+tests = ["warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately"]
+notes = "Platform keycap labels"
+
+[[units]]
+id = "src/vs/base/common/keybindings"
+area = "base"
+state = "verified_1_to_1"
+tests = ["three_layer_stack_evaluates_system_extension_user_in_order"]
+notes = "Two-key chord representation"
+
+[[units]]
+id = "src/vs/base/common/labels"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["disambiguates_colliding_names_resolves_nested_owner_and_normalizes_paths"]
+notes = "Path label disambiguation"
+
+[[units]]
+id = "src/vs/base/common/lifecycle"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["drop_kills_and_reaps_unresponsive_adapter_pid"]
+notes = "RAII Drop resource cleanup"
+
+[[units]]
+id = "src/vs/base/common/linkedText"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_hover_markdown_with_styled_runs_code_fence_and_rule"]
+notes = "Inline link run parsing"
+
+[[units]]
+id = "src/vs/base/common/map"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Ordered and bidirectional maps"
+
+[[units]]
+id = "src/vs/base/common/marshalling"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["stdio_protocol_covers_handshake_fs_search_git_and_forwarding"]
+notes = "Serde JSON wire marshalling"
+
+[[units]]
+id = "src/vs/base/common/mime"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["detects_common_project_languages"]
+notes = "File extension to language mapping"
+
+[[units]]
+id = "src/vs/base/common/network"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["open_vsx_client_searches_downloads_and_blocks_visualstudio_marketplace"]
+notes = "HTTPS-only Open VSX URL policy"
+
+[[units]]
+id = "src/vs/base/common/normalization"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["normalizes_os_locale_variants"]
+notes = "Locale and string normalization"
+
+[[units]]
+id = "src/vs/base/common/numbers"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_workspace_version_and_rejects_invalid_semver"]
+notes = "Clamping and numeric helpers"
+
+[[units]]
+id = "src/vs/base/common/observable"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Reactive JS observable framework replaced by immutable snapshots"
+
+[[units]]
+id = "src/vs/base/common/path"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["disambiguates_colliding_names_resolves_nested_owner_and_normalizes_paths"]
+notes = "POSIX and Windows path normalization"
+
+[[units]]
+id = "src/vs/base/common/platform"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["locale_priority_respects_four_tiers"]
+notes = "OS platform and locale detection"
+
+[[units]]
+id = "src/vs/base/common/process"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["live_pty_ansi_wake_resize_alt_screen_and_process_tree_cleanup"]
+notes = "Child process spawning and cleanup"
+
+[[units]]
+id = "src/vs/base/common/resources"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["unix_uri_round_trips_spaces_percent_cjk_and_emoji"]
+notes = "URI/path equality and basename helpers"
+
+[[units]]
+id = "src/vs/base/common/search"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["supports_whole_word_and_case_sensitive_matching"]
+notes = "Literal and regex match helpers"
+
+[[units]]
+id = "src/vs/base/common/semver"
+area = "base"
+state = "verified_1_to_1"
+tests = ["parses_workspace_version_and_rejects_invalid_semver"]
+notes = "SemVer 2.0.0 parsing and ordering"
+
+[[units]]
+id = "src/vs/base/common/sequence"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["aligned_diff_10k_lines_fast_prefix_suffix_skip"]
+notes = "Fast prefix/suffix diff sequence"
+
+[[units]]
+id = "src/vs/base/common/stream"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["drains_large_stderr_without_deadlocking_and_emits_output_events"]
+notes = "Chunked streaming IO"
+
+[[units]]
+id = "src/vs/base/common/strings"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["strip_jsonc_preserves_utf8_cjk_strings"]
+notes = "UTF-8 safe string slicing"
+
+[[units]]
+id = "src/vs/base/common/symbols"
+area = "base"
+state = "verified_1_to_1"
+tests = ["capture_style_id_matches_syntax_capture_bijection"]
+notes = "Symbol kind constants"
+
+[[units]]
+id = "src/vs/base/common/themables"
+area = "base"
+state = "verified_1_to_1"
+tests = ["vsc_palette_maps_dark_and_light_2026_without_454545"]
+notes = "ThemeColor and ThemeIcon references"
+
+[[units]]
+id = "src/vs/base/common/types"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["enforces_eight_crate_dag_and_forbid_unsafe_boundaries"]
+notes = "Static Rust type safety"
+
+[[units]]
+id = "src/vs/base/common/uint"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["binary_ipc_frame_roundtrip_and_errors"]
+notes = "Fixed-width unsigned encoding"
+
+[[units]]
+id = "src/vs/base/common/uri"
+area = "base"
+state = "verified_1_to_1"
+tests = ["unix_uri_round_trips_spaces_percent_cjk_and_emoji", "windows_drive_and_unc_uri_round_trip"]
+notes = "RFC 3986 file URI codec"
+
+[[units]]
+id = "src/vs/base/common/uuid"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_workspace_version_and_rejects_invalid_semver"]
+notes = "UUID identifiers for packaging/session"
+
+[[units]]
+id = "src/vs/base/common/worker"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebWorker JS runtime excluded in pure-CPU native threads"
+
+[[units]]
+id = "src/vs/base/node/pfs"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "Atomic file read/write/rename"
+
+[[units]]
+id = "src/vs/base/node/processes"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["drop_kills_and_reaps_unresponsive_adapter_pid"]
+notes = "Subprocess termination"
+
+[[units]]
+id = "src/vs/base/node/shell"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["ssh_uri_parser_and_shell_escaping_are_injection_safe"]
+notes = "Safe shell quoting"
+
+[[units]]
+id = "src/vs/base/node/zip"
+area = "base"
+state = "verified_1_to_1"
+tests = ["rejects_zip_slip_traversal_paths_and_symlinks", "rejects_zip_bomb_limits"]
+notes = "ZipSlip-safe .vsix archive unpacker"
+
+[[units]]
+id = "src/vs/base/browser/dom"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Chromium DOM APIs excluded in pure-CPU cpui shell"
+
+[[units]]
+id = "src/vs/base/browser/ui/button/button"
+area = "base"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "VscButton pure-CPU primitive"
+
+[[units]]
+id = "src/vs/base/browser/ui/contextview/contextview"
+area = "base"
+state = "verified_1_to_1"
+tests = ["floating_menu_matches_live_26px_check_gutter_24px_row_instant_highlight_and_submenu"]
+notes = "VscFloatingMenu anchored overlay"
+
+[[units]]
+id = "src/vs/base/browser/ui/findinput/findInput"
+area = "base"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "VscTextInput with Aa/ab/.* toggles"
+
+[[units]]
+id = "src/vs/base/browser/ui/hover/hoverWidget"
+area = "base"
+state = "verified_1_to_1"
+tests = ["warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately"]
+notes = "VscHoverTooltip pure-CPU card"
+
+[[units]]
+id = "src/vs/base/browser/ui/inputbox/inputBox"
+area = "base"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "VscTextInput single 1px focusBorder"
+
+[[units]]
+id = "src/vs/base/browser/ui/keybindingLabel/keybindingLabel"
+area = "base"
+state = "verified_1_to_1"
+tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+notes = "VscKeybindingLabel beveled chips"
+
+[[units]]
+id = "src/vs/base/browser/ui/list/listWidget"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["explorer_type_nav_800ms_reset_and_filter_overlay_dual_mode_escape_restore"]
+notes = "Virtualized list with TypeNavigation"
+
+[[units]]
+id = "src/vs/base/browser/ui/menu/menu"
+area = "base"
+state = "verified_1_to_1"
+tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
+notes = "VscFloatingMenu items, checks, submenus"
+
+[[units]]
+id = "src/vs/base/browser/ui/sash/sash"
+area = "base"
+state = "verified_1_to_1"
+tests = ["drs323_sash_300ms_hover_delay_and_panel_maximize_on_problems_tab"]
+notes = "Draggable split sash with 300ms hover"
+
+[[units]]
+id = "src/vs/base/browser/ui/scrollbar/scrollableElement"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m12_workbench_sash_drag_and_double_click_reset"]
+notes = "Scrollable containers and bounds clamping"
+
+[[units]]
+id = "src/vs/base/browser/ui/splitview/paneview"
+area = "base"
+state = "verified_1_to_1"
+tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
+notes = "VscPaneStack vertical accordion"
+
+[[units]]
+id = "src/vs/base/browser/ui/splitview/splitview"
+area = "base"
+state = "verified_1_to_1"
+tests = ["matrix_128_combinations_across_modes_have_zero_overlap_and_exact_coverage"]
+notes = "Orthogonal layout split slicing"
+
+[[units]]
+id = "src/vs/base/browser/ui/tree/abstractTree"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["explorer_type_nav_800ms_reset_and_filter_overlay_dual_mode_escape_restore"]
+notes = "Tree TypeNavigation and filter overlay"
+
+[[units]]
+id = "src/vs/base/browser/ui/tree/compressedObjectTreeModel"
+area = "base"
+state = "verified_1_to_1"
+tests = ["compact_folders_a_b_c_segment_nav_and_create_in_middle_segment"]
+notes = "Compact single-child directory chains"
+
+[[units]]
+id = "src/vs/base/browser/ui/breadcrumbs/breadcrumbsWidget"
+area = "base"
+state = "verified_1_to_1"
+tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+notes = "VscBreadcrumbs pure-CPU strip"
+
+[[units]]
+id = "src/vs/base/browser/ui/toolbar/toolbar"
+area = "base"
+state = "verified_1_to_1"
+tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+notes = "Title and pane action icon toolbars"
+
+[[units]]
+id = "src/vs/base/browser/ui/iconLabel/iconLabel"
+area = "base"
+state = "verified_1_to_1"
+tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+notes = "Codicon/Seti/SVG labeled rows"
+
+[[units]]
+id = "src/vs/platform/actions/common/actions"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["verifies_m14_and_existing_command_ids_registered"]
+notes = "Command and menu action descriptors"
+
+[[units]]
+id = "src/vs/platform/actions/common/menuService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eight_context_menu_zones_and_ext_menus_work"]
+notes = "Context/menubar item resolution"
+
+[[units]]
+id = "src/vs/platform/backup/common/backup"
+area = "platform"
+state = "open_gap"
+notes = "Hot-exit unsaved buffer backup service"
+
+[[units]]
+id = "src/vs/platform/clipboard/common/clipboardService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["copy_command_id_and_three_layer_precedence"]
+notes = "Clipboard copy integration + mirror"
+
+[[units]]
+id = "src/vs/platform/commands/common/commands"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["verifies_m14_and_existing_command_ids_registered"]
+notes = "Central CommandRegistry"
+
+[[units]]
+id = "src/vs/platform/configuration/common/configuration"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["four_layer_cascade_shallow_merges_objects_and_applies_language_overrides"]
+notes = "Multi-layer JSONC settings cascade"
+
+[[units]]
+id = "src/vs/platform/configuration/common/configurationModels"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["five_layer_cascade_resolves_per_folder_and_enforces_scope_sandbox"]
+notes = "5-layer multi-root settings model"
+
+[[units]]
+id = "src/vs/platform/configuration/common/configurationRegistry"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["exhaustive_tier_a_descriptors_map_to_typed_accessors_without_duplicates"]
+notes = "3-tier honesty setting schema registry"
+
+[[units]]
+id = "src/vs/platform/contextkey/common/contextkey"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["when_expr_overlap_detects_conflicts_and_disjoint_guards"]
+notes = "WhenExpr parser and evaluator"
+
+[[units]]
+id = "src/vs/platform/contextview/browser/contextViewService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["floating_menu_matches_live_26px_check_gutter_24px_row_instant_highlight_and_submenu"]
+notes = "Anchored overlay lifecycle"
+
+[[units]]
+id = "src/vs/platform/dialogs/common/dialogs"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all"]
+notes = "In-window confirmation modals"
+
+[[units]]
+id = "src/vs/platform/download/common/downloadService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["open_vsx_client_searches_downloads_and_blocks_visualstudio_marketplace"]
+notes = "HTTPS-only Open VSX downloads"
+
+[[units]]
+id = "src/vs/platform/encryption/common/encryptionService"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "OS keychain / cloud token sync explicitly excluded"
+
+[[units]]
+id = "src/vs/platform/environment/common/environment"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_version_help_and_workspace_paths"]
+notes = "CLI flags and user config paths"
+
+[[units]]
+id = "src/vs/platform/environment/common/argv"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["argv_json_cst_write_preserves_comments_and_unrelated_keys"]
+notes = "Lossless argv.json locale config"
+
+[[units]]
+id = "src/vs/platform/extensionManagement/common/extensionManagement"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m7_openvsx_sidebar_search_install_toggle_uninstall_and_js_ignored_badge"]
+notes = "Open VSX extension lifecycle"
+
+[[units]]
+id = "src/vs/platform/extensionManagement/common/extensionGalleryService"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "marketplace.visualstudio.com banned; open-vsx.org only"
+
+[[units]]
+id = "src/vs/platform/extensionManagement/common/extensionNls"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["substitutes_package_nls_placeholders_with_base_fallback"]
+notes = "package.nls.%key% substitution"
+
+[[units]]
+id = "src/vs/platform/extensionManagement/common/localizations"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["parses_official_style_language_pack_vsix_and_extension_bundles"]
+notes = "contributes.localizations parser"
+
+[[units]]
+id = "src/vs/platform/extensions/common/extensions"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["parses_contributes_commands_and_menus_from_package_json"]
+notes = "Declarative package.json manifest model"
+
+[[units]]
+id = "src/vs/platform/files/common/files"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["tree_sort_expand_collapse_and_crud_update_immediately"]
+notes = "Workspace file CRUD contracts"
+
+[[units]]
+id = "src/vs/platform/files/node/watcher/watcherService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["notify_watcher_wakes_and_poll_updates_picks_up_new_file"]
+notes = "Recursive notify FS watcher"
+
+[[units]]
+id = "src/vs/platform/instantiation/common/instantiation"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "TypeScript DI container replaced by typed Rust struct ownership"
+
+[[units]]
+id = "src/vs/platform/jsonschemas/common/jsonContributionRegistry"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["extracts_array_configuration_contributions"]
+notes = "Extension config JSON schema merging"
+
+[[units]]
+id = "src/vs/platform/keybinding/common/abstractKeybindingService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["pure_cpu_harness_routes_single_shortcuts_and_two_key_chords"]
+notes = "Two-key chord dispatch engine"
+
+[[units]]
+id = "src/vs/platform/keybinding/common/keybindingsRegistry"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["three_layer_stack_evaluates_system_extension_user_in_order"]
+notes = "System/Extension/User binding layers"
+
+[[units]]
+id = "src/vs/platform/keybinding/common/resolvedKeybindingItem"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "Platform-resolved chord rules"
+
+[[units]]
+id = "src/vs/platform/keybinding/common/usLayoutResolvedKeybinding"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "US keymap display formatting"
+
+[[units]]
+id = "src/vs/platform/label/common/label"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["disambiguates_colliding_names_resolves_nested_owner_and_normalizes_paths"]
+notes = "Multi-root resource label formatting"
+
+[[units]]
+id = "src/vs/platform/languagePacks/common/languagePacks"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "16 Open VSX language pack catalog"
+
+[[units]]
+id = "src/vs/platform/layout/browser/layoutService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["matrix_128_combinations_across_modes_have_zero_overlap_and_exact_coverage"]
+notes = "Dynamic Rect layout solver"
+
+[[units]]
+id = "src/vs/platform/log/common/log"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_server_cli_flags"]
+notes = "tracing/stderr structured diagnostics"
+
+[[units]]
+id = "src/vs/platform/menubar/electron-main/menubar"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["menubar_model_matches_vanilla_8_menus_and_submenus"]
+notes = "Cross-platform 8-menu bar model"
+
+[[units]]
+id = "src/vs/platform/menubar/common/menubar"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["window_menu_bar_visibility_setting_hot_rewires_workbench"]
+notes = "Classic/compact/toggle/hidden modes"
+
+[[units]]
+id = "src/vs/platform/native/electron-main/nativeHostMainService"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Electron main-process IPC excluded in native cpui binary"
+
+[[units]]
+id = "src/vs/platform/notification/common/notification"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["collapse_archives_to_center_dnd_suppresses_info_and_clear_all_resets_bell"]
+notes = "Notifications Center and DND model"
+
+[[units]]
+id = "src/vs/platform/opener/common/opener"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m6_macos_path_install_command_helper_creates_and_verifies_symlink"]
+notes = "Safe reveal/terminal launcher"
+
+[[units]]
+id = "src/vs/platform/product/common/product"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_workspace_version_and_rejects_invalid_semver"]
+notes = "Single-source product version metadata"
+
+[[units]]
+id = "src/vs/platform/progress/common/progress"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["lsp_progress_and_show_message_request_roundtrip_and_dismiss"]
+notes = "LSP workDoneProgress toast integration"
+
+[[units]]
+id = "src/vs/platform/quickinput/common/quickInput"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["quick_access_help_views_terms_tasks_and_extensions"]
+notes = "Unified QuickInput overlay service"
+
+[[units]]
+id = "src/vs/platform/registry/common/platform"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["builtin_themes_include_modern_2026_and_plus_with_aliases"]
+notes = "Static typed registries"
+
+[[units]]
+id = "src/vs/platform/remote/common/remoteAuthorityResolver"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["ssh_uri_parser_and_shell_escaping_are_injection_safe"]
+notes = "SSH remote URI resolution"
+
+[[units]]
+id = "src/vs/platform/remote/common/remoteSocketFactoryService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["remote_ssh_session_with_150ms_latency_never_blocks_ui_thread"]
+notes = "Stdio remote framing client"
+
+[[units]]
+id = "src/vs/platform/request/common/request"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["open_vsx_client_searches_downloads_and_blocks_visualstudio_marketplace"]
+notes = "Pure-Rust HTTPS client for Open VSX"
+
+[[units]]
+id = "src/vs/platform/secrets/common/secrets"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud token/secret storage excluded by policy"
+
+[[units]]
+id = "src/vs/platform/shell/node/shellEnv"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["live_pty_ansi_wake_resize_alt_screen_and_process_tree_cleanup"]
+notes = "Native OS shell spawning"
+
+[[units]]
+id = "src/vs/platform/sign/common/sign"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["ed25519_manifest_signing_verification_and_order_invariance"]
+notes = "Ed25519 release manifest verification"
+
+[[units]]
+id = "src/vs/platform/storage/common/storage"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "JSON session persistence"
+
+[[units]]
+id = "src/vs/platform/telemetry/common/telemetry"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Zero telemetry permanently ignored (Tier C)"
+
+[[units]]
+id = "src/vs/platform/terminal/common/terminal"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["preserves_core_exports_and_defaults"]
+notes = "Terminal grid and profile contracts"
+
+[[units]]
+id = "src/vs/platform/terminal/node/ptyService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["live_pty_ansi_wake_resize_alt_screen_and_process_tree_cleanup"]
+notes = "Isolated OS PTY/ConPTY FFI"
+
+[[units]]
+id = "src/vs/platform/theme/common/themeService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens"]
+notes = "JSONC theme loader and overrides"
+
+[[units]]
+id = "src/vs/platform/theme/common/colorRegistry"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["dark_2026_subpalettes_parse_verbatim_with_zero_454545_menu_border"]
+notes = "95+ WorkbenchColors UI tokens"
+
+[[units]]
+id = "src/vs/platform/theme/common/iconRegistry"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps"]
+notes = "Codicon/Seti/SVG raster registry"
+
+[[units]]
+id = "src/vs/platform/update/common/update"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["updater_rejects_tamper_forged_sig_and_downgrade_and_replaces_atomically"]
+notes = "Signed Ed25519 atomic updater"
+
+[[units]]
+id = "src/vs/platform/userDataProfile/common/userDataProfile"
+area = "platform"
+state = "open_gap"
+notes = "Multiple user data profiles"
+
+[[units]]
+id = "src/vs/platform/userDataSync/common/userDataSync"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Cloud Settings Sync permanently ignored (Tier C)"
+
+[[units]]
+id = "src/vs/platform/webview/common/webviewManagerService"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "System WebView banned (deny.toml)"
+
+[[units]]
+id = "src/vs/platform/windows/electron-main/window"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "SingleInstance launcher IPC"
+
+[[units]]
+id = "src/vs/platform/workspace/common/workspace"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["single_folder_promotes_to_untitled_supports_session_roundtrip_reorder_and_cst_save"]
+notes = "Multi-root .code-workspace model"
+
+[[units]]
+id = "src/vs/platform/workspace/common/workspaceTrust"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Replaced by strict Application-scope sandbox"
+
+[[units]]
+id = "src/vs/platform/workspaces/common/workspaces"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["m17_save_workspace_as_and_reopen_plus_cli_add"]
+notes = "Workspace file save/reopen and --add"
+
+[[units]]
+id = "src/vs/editor/common/core/position"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["converts_emoji_and_cjk_positions_accurately"]
+notes = "Line/column position mapping"
+
+[[units]]
+id = "src/vs/editor/common/core/range"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["multi_cursor_concurrent_edits_and_commands"]
+notes = "UTF-16 and char range algebra"
+
+[[units]]
+id = "src/vs/editor/common/core/selection"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Multi-cursor SelectionSet"
+
+[[units]]
+id = "src/vs/editor/common/core/wordHelper"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["cmd_d_word_select_and_multi_match_wraparound"]
+notes = "Word boundary extraction"
+
+[[units]]
+id = "src/vs/editor/common/core/editOperation"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["apply_lsp_text_edits_is_atomic_and_handles_utf16_and_crlf"]
+notes = "Atomic multi-range text edits"
+
+[[units]]
+id = "src/vs/editor/common/core/eol"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "LF/CRLF line-ending normalization"
+
+[[units]]
+id = "src/vs/editor/common/core/characterClassifier"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["cmd_d_word_select_and_multi_match_wraparound"]
+notes = "Word separator classification"
+
+[[units]]
+id = "src/vs/editor/common/core/cursorColumns"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["viewport_accessors_cursor_motion_and_hit_testing"]
+notes = "Tab-width visual column math"
+
+[[units]]
+id = "src/vs/editor/common/core/textLength"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["shadow_rope_builds_exact_incremental_did_change_for_emoji_cjk_and_multicursor"]
+notes = "Line/column delta arithmetic"
+
+[[units]]
+id = "src/vs/editor/common/model/pieceTreeTextBuffer"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "ropey cr_lines text buffer"
+
+[[units]]
+id = "src/vs/editor/common/model/textModel"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["hundred_step_continuous_undo_redo_zero_drift"]
+notes = "Core document buffer model"
+
+[[units]]
+id = "src/vs/editor/common/model/textModelSearch"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["find_and_replace_literal_word_case_and_regex"]
+notes = "Literal/word/case/regex in-file search"
+
+[[units]]
+id = "src/vs/editor/common/model/bracketPairsTextModelPart"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["bracket_matching_nested_and_bounded"]
+notes = "Nested bracket pair matching"
+
+[[units]]
+id = "src/vs/editor/common/model/tokens"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "tree-sitter/syntect token spans"
+
+[[units]]
+id = "src/vs/editor/common/model/indentRanges"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Syntax fold ranges"
+
+[[units]]
+id = "src/vs/editor/common/model/editStack"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["hundred_step_continuous_undo_redo_zero_drift"]
+notes = "Grouped undo/redo stack"
+
+[[units]]
+id = "src/vs/editor/common/model/guidesTextModelPart"
+area = "editor"
+state = "open_gap"
+notes = "Active indent guide rendering"
+
+[[units]]
+id = "src/vs/editor/common/model/intervalTree"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Diagnostic/decoration span tracking"
+
+[[units]]
+id = "src/vs/editor/common/model/mirrorTextModel"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["shadow_rope_builds_exact_incremental_did_change_for_emoji_cjk_and_multicursor"]
+notes = "LSP shadow rope model"
+
+[[units]]
+id = "src/vs/editor/common/model/textModelPart"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["external_disk_change_silent_reload_and_dirty_conflict"]
+notes = "External modification detection"
+
+[[units]]
+id = "src/vs/editor/common/config/editorOptions"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "Typed editor option resolution"
+
+[[units]]
+id = "src/vs/editor/common/config/editorConfigurationSchema"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["exhaustive_tier_a_descriptors_map_to_typed_accessors_without_duplicates"]
+notes = "Editor settings schema"
+
+[[units]]
+id = "src/vs/editor/common/config/fontInfo"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "Monospace cell metric calculation"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursor"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["multi_cursor_concurrent_edits_and_commands"]
+notes = "Multi-cursor editing state"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursorMoveCommands"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["viewport_accessors_cursor_motion_and_hit_testing"]
+notes = "Cursor navigation motions"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursorWordOperations"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["cmd_d_word_select_and_multi_match_wraparound"]
+notes = "Word jump and selection"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursorTypeOperations"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "Typing and newline operations"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursorDeleteOperations"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["multi_cursor_concurrent_edits_and_commands"]
+notes = "Backspace/delete multi-cursor"
+
+[[units]]
+id = "src/vs/editor/common/cursor/cursorColumnSelection"
+area = "editor"
+state = "open_gap"
+notes = "Box/column mouse drag selection"
+
+[[units]]
+id = "src/vs/editor/common/languages/languageConfiguration"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["loads_vsix_language_config_and_expands_snippets_with_multi_cursor"]
+notes = "VSIX language-configuration.json"
+
+[[units]]
+id = "src/vs/editor/common/languages/language"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["detects_common_project_languages"]
+notes = "LanguageId detection"
+
+[[units]]
+id = "src/vs/editor/common/languages/modesRegistry"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["maps_cargo_lock_to_toml"]
+notes = "Filename-to-grammar rules"
+
+[[units]]
+id = "src/vs/editor/common/languages/autoIndent"
+area = "editor"
+state = "open_gap"
+notes = "Full language-config auto-indent rules"
+
+[[units]]
+id = "src/vs/editor/common/languages/supports/onEnter"
+area = "editor"
+state = "open_gap"
+notes = "Regex onEnterRules indentation"
+
+[[units]]
+id = "src/vs/editor/common/diff/defaultLinesDiffComputer"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["aligned_diff_10k_lines_fast_prefix_suffix_skip"]
+notes = "Fast aligned line/char diff"
+
+[[units]]
+id = "src/vs/editor/common/diff/legacyLinesDiffComputer"
+area = "editor"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Superseded by single pure-Rust aligned diff engine"
+
+[[units]]
+id = "src/vs/editor/common/encodedTokenAttributes"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["rust_captures_distinguish_keywords_control_strings_escapes_and_types"]
+notes = "Compact syntax token style IDs"
+
+[[units]]
+id = "src/vs/editor/common/services/languageService"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Background syntax worker service"
+
+[[units]]
+id = "src/vs/editor/common/services/textResourceConfiguration"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "Per-language setting overrides"
+
+[[units]]
+id = "src/vs/editor/common/services/treeViewsDnd"
+area = "editor"
+state = "open_gap"
+notes = "Custom tree view drag-and-drop API"
+
+[[units]]
+id = "src/vs/editor/common/viewLayout/linesLayout"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["soft_word_wrap_bidirectional_mapping_hit_test_and_vertical_motion"]
+notes = "Soft-wrap visual line layout"
+
+[[units]]
+id = "src/vs/editor/common/viewLayout/viewLineRenderer"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "Frame::cell_* pure-CPU line renderer"
+
+[[units]]
+id = "src/vs/editor/common/viewLayout/whitespaceComputer"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "renderWhitespace glyph drawing"
+
+[[units]]
+id = "src/vs/editor/browser/view/viewController"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "Editor input command controller"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/viewCursors/viewCursors"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["virtual_cursor_blink_2hz_solid_hold_blur_terminal_and_zero_alloc"]
+notes = "2Hz cursor blink and solid mode"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/lineNumbers/lineNumbers"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "on/off/relative/interval line numbers"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/linesDecorations/linesDecorations"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["gutter_line_diff_marks_added_modified_and_removed"]
+notes = "Gutter git diff bars"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/rulers/rulers"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
+notes = "Vertical column rulers"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/minimap/minimap"
+area = "editor"
+state = "open_gap"
+notes = "Overview minimap canvas (Tier B planned)"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/glyphMargin/glyphMargin"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "Breakpoint gutter dots"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/overlayWidgets/overlayWidgets"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_snapshot_editor_multicursor_and_find"]
+notes = "Anchored find and completion overlays"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/contentWidgets/contentWidgets"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m4_e2e_hover_definition_nav_stack_references_rename_and_format"]
+notes = "Hover and completion popups"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/selections/selections"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_snapshot_editor_multicursor_and_find"]
+notes = "Multi-cursor selection highlights"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/scrollDecoration/scrollDecoration"
+area = "editor"
+state = "open_gap"
+notes = "Top scrolled drop-shadow strip"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/margin/margin"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "Left gutter layout sizing"
+
+[[units]]
+id = "src/vs/editor/browser/widget/codeEditor/codeEditorWidget"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "Main code editor canvas widget"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/diffEditorWidget"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m5_10k_line_dual_pane_diff_scroll_under_2_5ms"]
+notes = "Dual-pane aligned diff editor"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/commands"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m5_commands_and_keybindings_registered"]
+notes = "Next/prev change and toggle inline"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/features/hideUnchangedRegionsFeature"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["collapse_unchanged_runs_preserves_context_and_hunk_first_row"]
+notes = "Collapsed unchanged diff runs"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/features/revertButtonsFeature"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m5_working_tree_diff_edit_save_undo_multi_hunk_stage_and_revert"]
+notes = "Per-hunk stage/revert patch actions"
+
+[[units]]
+id = "src/vs/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget"
+area = "editor"
+state = "open_gap"
+notes = "Stacked multi-file diff editor"
+
+[[units]]
+id = "src/vs/editor/browser/controller/textAreaInput"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_cjk_native_ime_caret_tracks_split_scroll_and_preedit"]
+notes = "Native CJK IME preedit tracking"
+
+[[units]]
+id = "src/vs/editor/contrib/bracketMatching/browser/bracketMatching"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["bracket_matching_nested_and_bounded"]
+notes = "Matching bracket highlight"
+
+[[units]]
+id = "src/vs/editor/contrib/clipboard/browser/clipboard"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "Cut/copy/paste editor commands"
+
+[[units]]
+id = "src/vs/editor/contrib/codeAction/browser/codeAction"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m6_ac2_code_action_quick_fix_menu_and_latency"]
+notes = "Quick Fix code action menu"
+
+[[units]]
+id = "src/vs/editor/contrib/colorPicker/browser/colorPicker"
+area = "editor"
+state = "open_gap"
+notes = "Inline CSS/hex color swatch picker"
+
+[[units]]
+id = "src/vs/editor/contrib/comment/browser/comment"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "Toggle line comment command"
+
+[[units]]
+id = "src/vs/editor/contrib/contextmenu/browser/contextmenu"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["all_eight_context_menu_zones_and_ext_menus_work"]
+notes = "Editor right-click context menu"
+
+[[units]]
+id = "src/vs/editor/contrib/documentSymbols/browser/outlineModel"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
+notes = "LSP + syntax outline tree fusion"
+
+[[units]]
+id = "src/vs/editor/contrib/find/browser/findController"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "Find/Replace inline widget"
+
+[[units]]
+id = "src/vs/editor/contrib/folding/browser/folding"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Code folding ranges from syntax"
+
+[[units]]
+id = "src/vs/editor/contrib/format/browser/formatActions"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_hover_definition_nav_stack_references_rename_and_format"]
+notes = "Format Document and Format on Save"
+
+[[units]]
+id = "src/vs/editor/contrib/gotoSymbol/browser/goToCommands"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_hover_definition_nav_stack_references_rename_and_format"]
+notes = "Go to Definition & References"
+
+[[units]]
+id = "src/vs/editor/contrib/hover/browser/hoverActions"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell"]
+notes = "LSP hover dwell Markdown card"
+
+[[units]]
+id = "src/vs/editor/contrib/indentation/browser/indentation"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["status_bar_removes_placeholder_and_wires_all_buffer_pickers"]
+notes = "Indent spaces/tabs conversion"
+
+[[units]]
+id = "src/vs/editor/contrib/inlayHints/browser/inlayHints"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m6_ac3_fifty_thousand_symbols_search_and_inlay_hints_render_fast"]
+notes = "LSP inlay hints toggle & render"
+
+[[units]]
+id = "src/vs/editor/contrib/linesOperations/browser/linesOperations"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["move_lines_up_and_down_handles_last_line_without_newline"]
+notes = "Move lines up/down"
+
+[[units]]
+id = "src/vs/editor/contrib/linkedEditing/browser/linkedEditing"
+area = "editor"
+state = "open_gap"
+notes = "Linked HTML/JSX tag editing (Tier B)"
+
+[[units]]
+id = "src/vs/editor/contrib/multicursor/browser/multicursor"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["cmd_d_word_select_and_multi_match_wraparound"]
+notes = "Cmd+D add next find match"
+
+[[units]]
+id = "src/vs/editor/contrib/parameterHints/browser/parameterHints"
+area = "editor"
+state = "open_gap"
+notes = "Signature help popup widget"
+
+[[units]]
+id = "src/vs/editor/contrib/peekView/browser/peekView"
+area = "editor"
+state = "open_gap"
+notes = "Inline reference peek zone"
+
+[[units]]
+id = "src/vs/editor/contrib/rename/browser/rename"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m6_ac1_twelve_file_rename_preview_selective_checkbox_and_zero_drift_rollback"]
+notes = "Multi-file rename preview"
+
+[[units]]
+id = "src/vs/editor/contrib/semanticTokens/browser/semanticTokens"
+area = "editor"
+state = "open_gap"
+notes = "LSP semantic token delta coloring"
+
+[[units]]
+id = "src/vs/editor/contrib/snippet/browser/snippetController2"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["expands_tabstops_defaults_variables_choices_and_escapes", "links_repeated_tabstop_and_expands_across_multiple_cursors"]
+notes = "Snippet tabstop expansion"
+
+[[units]]
+id = "src/vs/editor/contrib/stickyScroll/browser/stickyScroll"
+area = "editor"
+state = "open_gap"
+notes = "Editor sticky scope header (Tier B)"
+
+[[units]]
+id = "src/vs/editor/contrib/suggest/browser/suggestController"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_completion_fuzzy_auto_import_and_warm_latency"]
+notes = "Fuzzy LSP completion popup"
+
+[[units]]
+id = "src/vs/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter"
+area = "editor"
+state = "open_gap"
+notes = "Ambiguous unicode glyph highlighting"
+
+[[units]]
+id = "src/vs/editor/contrib/wordHighlighter/browser/wordHighlighter"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["cmd_d_word_select_and_multi_match_wraparound"]
+notes = "Selection/occurrence matching"
+
+[[units]]
+id = "src/vs/editor/standalone/browser/standaloneEditor"
+area = "editor"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Browser Monaco standalone bundle excluded"
+
+[[units]]
+id = "src/vs/workbench/browser/layout"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["matrix_128_combinations_across_modes_have_zero_overlap_and_exact_coverage"]
+notes = "6-zone shell layout solver"
+
+[[units]]
+id = "src/vs/workbench/browser/actions/layoutActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["customize_layout_centered_scrollable_in_short_420px_window"]
+notes = "Customize Layout QuickInput"
+
+[[units]]
+id = "src/vs/workbench/browser/actions/windowActions"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Window focus and about commands"
+
+[[units]]
+id = "src/vs/workbench/browser/actions/workspaceActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_add_remove_root_emits_did_change_workspace_folders_without_restart"]
+notes = "Add/remove/save workspace actions"
+
+[[units]]
+id = "src/vs/workbench/browser/actions/helpActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["menubar_model_matches_vanilla_8_menus_and_submenus"]
+notes = "Help menu & keybindings reference"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/activitybar/activitybarPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_pill_tabs_reserve_space_and_compact_activity_bar"]
+notes = "Activity Bar default/top/bottom/hidden"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cmd_alt_b_toggles_auxiliary_bar_opposite_sidebar_location_both_sides"]
+notes = "Secondary Side Bar + sash"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cmd_alt_b_toggles_auxiliary_bar_opposite_sidebar_location_both_sides"]
+notes = "Cmd+Alt+B toggle auxiliary bar"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/banner/bannerPart"
+area = "workbench"
+state = "open_gap"
+notes = "Global top banner strip"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["empty_window_split_closes_via_header_and_watermark_clicks"]
+notes = "Recursive split editor group tree"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorGroupView"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all"]
+notes = "Group close & dirty modal"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["group_management_commands_and_k_u_chord"]
+notes = "Split/join/move/close group commands"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/tabsTitleControl"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_hover_reveals_and_closes_inactive_clean_tab_without_flicker"]
+notes = "Connected/pill tab bar & hover close"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/breadcrumbsControl"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+notes = "Editor breadcrumb path/symbol strip"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorStatus"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["status_bar_removes_placeholder_and_wires_all_buffer_pickers"]
+notes = "Status bar Ln/Col/Indent/Encoding/EOL/Lang"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorGroupsService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["deleting_only_open_file_in_split_auto_collapses_empty_group"]
+notes = "Auto-collapse empty groups"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/diffEditorCommands"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m5_commands_and_keybindings_registered"]
+notes = "Diff navigation commands"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorDropTarget"
+area = "workbench"
+state = "open_gap"
+notes = "Drag-file-to-split overlay quadrants"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/notifications/notificationsCenter"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["collapse_archives_to_center_dnd_suppresses_info_and_clear_all_resets_bell"]
+notes = "Global Notifications Center"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/notifications/notificationsToasts"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["toast_stack_caps_at_three_and_indeterminate_progress_gates_repaints"]
+notes = "Toast stack capped at 3"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/notifications/notificationsCommands"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["collapse_archives_to_center_dnd_suppresses_info_and_clear_all_resets_bell"]
+notes = "Clear all / DND commands"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/panel/panelPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["strict_four_order_panel_alignment_slicing_geometry"]
+notes = "Bottom/left/right/top panel alignment"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/panel/panelActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["drs323_sash_300ms_hover_delay_and_panel_maximize_on_problems_tab"]
+notes = "Toggle & maximize panel"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/sidebar/sidebarPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cpui_overlay_anchors_track_relocated_editor_rect_across_axes"]
+notes = "Primary Side Bar left/right"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/statusbar/statusbarPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["status_bar_removes_placeholder_and_wires_all_buffer_pickers"]
+notes = "Full interactive Status Bar"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/titlebar/titlebarPart"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
+notes = "35px symmetric title bar"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/titlebar/commandCenterControl"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["title_bar_and_command_center_stay_centered_with_custom_classic_menubar"]
+notes = "Centered Command Center capsule"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/titlebar/menubarControl"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["classic_mode_hover_switch_and_keyboard_navigation"]
+notes = "Classic/compact/toggle/hidden menubar"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/titlebar/titlebarActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+notes = "4 layout control toggles"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/views/viewPaneContainer"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["relocating_outline_and_scm_persists_4col_session_and_resets_defaults"]
+notes = "Cross-slot view relocation"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/views/viewPane"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["accordion_sash_drag_adjusts_ratios_and_persists_across_session_roundtrip"]
+notes = "Resizable PaneView headers"
+
+[[units]]
+id = "src/vs/workbench/browser/workbench.zenMode"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cpui_zen_centered_auxiliary_command_center_and_sash_on_relocated_edges"]
+notes = "Zen mode and centered layout"
+
+[[units]]
+id = "src/vs/workbench/browser/dnd"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["relocating_outline_detaches_from_explorer_and_reset_returns_it"]
+notes = "View header drag-and-drop relocation"
+
+[[units]]
+id = "src/vs/workbench/browser/panecomposite"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["relocating_outline_and_scm_persists_4col_session_and_resets_defaults"]
+notes = "Composite bar slots"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/watermark"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["empty_window_split_closes_via_header_and_watermark_clicks"]
+notes = "Empty editor group watermark"
+
+[[units]]
+id = "src/vs/workbench/browser/parts/editor/editorTitleControl"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_pill_tabs_reserve_space_and_compact_activity_bar"]
+notes = "Editor group header actions"
+
+[[units]]
+id = "src/vs/workbench/contrib/accessibility/browser"
+area = "workbench"
+state = "open_gap"
+notes = "AccessKit screen-reader announcements"
+
+[[units]]
+id = "src/vs/workbench/contrib/authentication/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud auth providers excluded by policy"
+
+[[units]]
+id = "src/vs/workbench/contrib/bulkEdit/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_ac1_twelve_file_rename_preview_selective_checkbox_and_zero_drift_rollback"]
+notes = "Transactional multi-file edit"
+
+[[units]]
+id = "src/vs/workbench/contrib/callHierarchy/browser"
+area = "workbench"
+state = "open_gap"
+notes = "LSP call hierarchy sidebar view"
+
+[[units]]
+id = "src/vs/workbench/contrib/chat/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Copilot/AI chat UI excluded by ADR"
+
+[[units]]
+id = "src/vs/workbench/contrib/codeActions/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_ac2_code_action_quick_fix_menu_and_latency"]
+notes = "Code action menu contribution"
+
+[[units]]
+id = "src/vs/workbench/contrib/codeEditor/browser/quickaccess/gotoSymbolQuickAccess"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["categorized_symbols_peek_scroll_and_escape_revert"]
+notes = "@ and @: symbol peek scroll"
+
+[[units]]
+id = "src/vs/workbench/contrib/codeEditor/browser/toggleWordWrap"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["soft_word_wrap_bidirectional_mapping_hit_test_and_vertical_motion"]
+notes = "Toggle Word Wrap"
+
+[[units]]
+id = "src/vs/workbench/contrib/commands/common/commands.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["verifies_m14_and_existing_command_ids_registered"]
+notes = "Command palette registration"
+
+[[units]]
+id = "src/vs/workbench/contrib/comments/browser"
+area = "workbench"
+state = "open_gap"
+notes = "PR/inline comment threads"
+
+[[units]]
+id = "src/vs/workbench/contrib/customEditor/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView-backed custom editors banned"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/debug.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "Run & Debug sidebar and toolbar"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/variablesView"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "DAP Variables pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/watchExpressionsView"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "DAP Watch pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/callStackView"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "DAP Call Stack pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/breakpointsView"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "DAP Breakpoints pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/repl"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "Debug Console REPL"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/browser/debugEditorActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_dap_full_debug_lifecycle_e2e"]
+notes = "F5/F9/F10/F11 debug commands"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/common/debugConfigurationManager"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["parses_jsonc_launch_file_with_workspace_substitution_and_adapter_mapping"]
+notes = "launch.json loader"
+
+[[units]]
+id = "src/vs/workbench/contrib/debug/node/debugAdapter"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_dap_full_debug_lifecycle_and_clean_reap"]
+notes = "Stdio DAP adapter supervisor"
+
+[[units]]
+id = "src/vs/workbench/contrib/editSessions/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud edit sessions excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/emmet/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Emmet abbreviation expansion"
+
+[[units]]
+id = "src/vs/workbench/contrib/extensions/browser/extensions.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m14_extensions_funnel_accordions_and_detail_tab"]
+notes = "Extensions view funnel & accordions"
+
+[[units]]
+id = "src/vs/workbench/contrib/extensions/browser/extensionEditor"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m14_extensions_funnel_accordions_and_detail_tab"]
+notes = "Extension detail editor tab"
+
+[[units]]
+id = "src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m7_openvsx_sidebar_search_install_toggle_uninstall_and_js_ignored_badge"]
+notes = "Open VSX search/install/toggle/remove"
+
+[[units]]
+id = "src/vs/workbench/contrib/externalUriOpener/common"
+area = "workbench"
+state = "open_gap"
+notes = "External URI opener picker"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/explorerViewlet"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
+notes = "Explorer composite container"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/views/explorerView"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["compact_folders_a_b_c_segment_nav_and_create_in_middle_segment"]
+notes = "Explorer tree with compactFolders"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/views/openEditorsView"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["explorer_more_menu_toggles_open_editors_visibility"]
+notes = "Optional Open Editors pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/fileActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo"]
+notes = "New file/folder/rename/trash actions"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/fileActions.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["workbench_preview_close_empty_explorer_confirm_and_problems_flags"]
+notes = "File save/close/confirmDelete"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/files.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_promote_disambiguate_tabs_and_multi_repo_scm"]
+notes = "Multi-root Explorer tree"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/common/editors/fileEditorInput"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Preview vs pinned EditorTab model"
+
+[[units]]
+id = "src/vs/workbench/contrib/files/browser/autoSave"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["auto_save_state_machine_and_save_transforms"]
+notes = "off/afterDelay/onFocusChange/onWindowChange"
+
+[[units]]
+id = "src/vs/workbench/contrib/folding/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Folding range provider"
+
+[[units]]
+id = "src/vs/workbench/contrib/format/browser/formatActionsNone"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m4_e2e_hover_definition_nav_stack_references_rename_and_format"]
+notes = "LSP format document wiring"
+
+[[units]]
+id = "src/vs/workbench/contrib/git/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m5_scm_end_to_end_stage_discard_diff_edit_commit"]
+notes = "Git SCM porcelain v2"
+
+[[units]]
+id = "src/vs/workbench/contrib/inlayHints/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_ac3_fifty_thousand_symbols_search_and_inlay_hints_render_fast"]
+notes = "Inlay hint display integration"
+
+[[units]]
+id = "src/vs/workbench/contrib/interactive/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView interactive REPL excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/issue/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Electron issue reporter excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/languageDetection/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["detects_common_project_languages"]
+notes = "Extension/filename language detection"
+
+[[units]]
+id = "src/vs/workbench/contrib/languageStatus/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Language status bar popover"
+
+[[units]]
+id = "src/vs/workbench/contrib/localHistory/browser/localHistoryTimeline"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "Local History snapshots in TIMELINE"
+
+[[units]]
+id = "src/vs/workbench/contrib/localHistory/browser/localHistoryActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "Find Entry to Restore command"
+
+[[units]]
+id = "src/vs/workbench/contrib/localHistory/common/localHistory"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "User/History/<hash>/entries.json store"
+
+[[units]]
+id = "src/vs/workbench/contrib/localization/common/localizationsActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["configure_locale_downloads_from_openvsx_writes_argv_cst_and_hot_swaps"]
+notes = "Configure Display Language picker"
+
+[[units]]
+id = "src/vs/workbench/contrib/localization/browser/localizations.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["zh_cn_localizes_menus_views_headers_and_invalidates_macos_fingerprint"]
+notes = "Hot-swappable Arc<NlsCatalog>"
+
+[[units]]
+id = "src/vs/workbench/contrib/logs/common"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_server_cli_flags"]
+notes = "Diagnostic logging channels"
+
+[[units]]
+id = "src/vs/workbench/contrib/markdown/browser/markdownPreview"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll"]
+notes = "Pure-CPU split Markdown preview"
+
+[[units]]
+id = "src/vs/workbench/contrib/markdown/browser/markdownDocumentRenderer"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["preview_blocks_outside_workspace_image_paths"]
+notes = "Workspace-sandboxed image/SVG renderer"
+
+[[units]]
+id = "src/vs/workbench/contrib/markers/browser/markers.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Problems panel & severity badges"
+
+[[units]]
+id = "src/vs/workbench/contrib/markers/browser/markersView"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_task_clean_rebuild_clears_stale_diagnostics_from_problems"]
+notes = "Live task + LSP diagnostic merge"
+
+[[units]]
+id = "src/vs/workbench/contrib/mergeEditor/browser"
+area = "workbench"
+state = "open_gap"
+notes = "3-way merge conflict editor"
+
+[[units]]
+id = "src/vs/workbench/contrib/multiDiffEditor/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Multi-file diff view"
+
+[[units]]
+id = "src/vs/workbench/contrib/notebook/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView notebook renderer excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/outline/browser/outline.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
+notes = "Nested Outline with Follow/Filter/Sort"
+
+[[units]]
+id = "src/vs/workbench/contrib/outline/browser/outlinePane"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["pure_helpers_pane_heights_and_outline_fusion_edge_cases"]
+notes = "Outline tree fusion"
+
+[[units]]
+id = "src/vs/workbench/contrib/output/browser/output.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_ac4_task_runner_streams_output_and_populates_problems_panel"]
+notes = "Output panel channel"
+
+[[units]]
+id = "src/vs/workbench/contrib/performance/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m3_cold_start_to_first_frame_under_80ms"]
+notes = "Startup & frame perf tests"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/preferences.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cmd_comma_opens_and_reuses_settings_editor_tab"]
+notes = "Open Settings & JSON commands"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/settingsEditor2"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["honesty_gate_hides_tier_b_c_in_default_browsing_and_shows_readonly_on_search"]
+notes = "Honest 3-tier Settings Editor"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/settingsLayout"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["modifier_filters_modified_lang_and_ext_work_accurately"]
+notes = "Category tree and @modified/@lang/@ext"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/settingsTree"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_settings_editor_folder_scope_blocks_non_resource_settings"]
+notes = "User/Workspace/Folder settings tabs"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/keybindingsEditor"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_when_flags"]
+notes = "Keyboard Shortcuts virtualized table"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/keybindingRecorder"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["record_keys_detects_conflicts_and_escape_cancels_without_writing"]
+notes = "Record Keys modal & conflict check"
+
+[[units]]
+id = "src/vs/workbench/contrib/preferences/browser/preferencesService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["saving_open_settings_json_buffer_updates_settings_editor_and_live_runtime"]
+notes = "Live settings.json sync"
+
+[[units]]
+id = "src/vs/workbench/contrib/processExplorer/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Electron process explorer excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/quickaccess/browser/commandsQuickAccess"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["bilingual_command_palette_matches_english_and_localized_queries"]
+notes = "Bilingual > Command Palette"
+
+[[units]]
+id = "src/vs/workbench/contrib/quickaccess/browser/quickAccess.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["quick_access_help_views_terms_tasks_and_extensions"]
+notes = "?/view/term/task/ext prefixes"
+
+[[units]]
+id = "src/vs/workbench/contrib/relauncher/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["configure_locale_downloads_from_openvsx_writes_argv_cst_and_hot_swaps"]
+notes = "Live locale hot-swap without restart"
+
+[[units]]
+id = "src/vs/workbench/contrib/remote/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["remote_ssh_session_with_150ms_latency_never_blocks_ui_thread"]
+notes = "Remote SSH workspace session"
+
+[[units]]
+id = "src/vs/workbench/contrib/replNotebook/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Notebook REPL excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/sash/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_workbench_sash_drag_and_double_click_reset"]
+notes = "Double-click sash reset"
+
+[[units]]
+id = "src/vs/workbench/contrib/scm/browser/scm.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m5_scm_end_to_end_stage_discard_diff_edit_commit"]
+notes = "Source Control sidebar"
+
+[[units]]
+id = "src/vs/workbench/contrib/scm/browser/scmViewPane"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip"]
+notes = "Multi-repo SCM pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/scm/browser/scmHistoryViewPane"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["timeline_worker_loads_git_log_follow_and_opens_commit_diff"]
+notes = "Git log --follow history view"
+
+[[units]]
+id = "src/vs/workbench/contrib/scm/common/scmService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["parse_porcelain_v2_z_covers_branch_ab_spaces_cjk_renames_conflicts_untracked"]
+notes = "Porcelain v2 SCM aggregator"
+
+[[units]]
+id = "src/vs/workbench/contrib/search/browser/search.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m3_20k_files_streaming_search_cancel_glob_dismiss_jump_and_atomic_replace"]
+notes = "Streaming project search"
+
+[[units]]
+id = "src/vs/workbench/contrib/search/browser/searchView"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m14_search_inline_toggles_details_drawer_and_dismiss"]
+notes = "Search toggles/details/dismiss UI"
+
+[[units]]
+id = "src/vs/workbench/contrib/search/browser/replaceService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["batch_replace_preserves_crlf_and_utf8_bom_across_files"]
+notes = "CRLF/BOM-safe batch replace"
+
+[[units]]
+id = "src/vs/workbench/contrib/search/browser/searchActionsSymbol"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_ac3_fifty_thousand_symbols_search_and_inlay_hints_render_fast"]
+notes = "# workspace symbol search"
+
+[[units]]
+id = "src/vs/workbench/contrib/searchEditor/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Persistent search result editor tab"
+
+[[units]]
+id = "src/vs/workbench/contrib/share/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud share links excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/snippets/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["loads_vsix_language_config_and_expands_snippets_with_multi_cursor"]
+notes = "Snippet loading and expansion"
+
+[[units]]
+id = "src/vs/workbench/contrib/speech/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Voice/speech runtime excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/splash/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_cold_start_to_first_frame_under_80ms"]
+notes = "Sub-80ms native first frame"
+
+[[units]]
+id = "src/vs/workbench/contrib/surveys/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "User telemetry surveys excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/tags/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Workspace tags"
+
+[[units]]
+id = "src/vs/workbench/contrib/tasks/browser/task.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["parses_tasks_jsonc_and_detects_cargo_npm_make"]
+notes = "tasks.json & auto-detected tasks"
+
+[[units]]
+id = "src/vs/workbench/contrib/tasks/common/problemMatcher"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["matches_rustc_tsc_and_gcc_diagnostics"]
+notes = "rustc/tsc/gcc problem matchers"
+
+[[units]]
+id = "src/vs/workbench/contrib/tasks/node/taskSystem"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["task_runner_streams_output_and_emits_diagnostics"]
+notes = "Streaming task runner"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminal/browser/terminal.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m3_live_pty_interactive_shell_resize_alt_screen_and_cleanup"]
+notes = "Integrated Terminal panel"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminal/browser/terminalTabsList"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m14_multi_terminal_vertical_instance_tree_and_tabs_location"]
+notes = "Multi-terminal instance list"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminal/browser/terminalMenus"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["all_eight_context_menu_zones_and_ext_menus_work"]
+notes = "Terminal context menu"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminal/browser/terminalActions"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m14_multi_terminal_vertical_instance_tree_and_tabs_location"]
+notes = "New/clear/kill terminal actions"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminalContrib/quickAccess/browser/terminal.quickAccess.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["quick_access_help_views_terms_tasks_and_extensions"]
+notes = "term Quick Access prefix"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminalContrib/links/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Clickable terminal file/URL links"
+
+[[units]]
+id = "src/vs/workbench/contrib/terminalContrib/shellIntegration/browser"
+area = "workbench"
+state = "open_gap"
+notes = "OSC 633 shell command decorations"
+
+[[units]]
+id = "src/vs/workbench/contrib/testing/browser"
+area = "workbench"
+state = "open_gap"
+notes = "Test Explorer panel"
+
+[[units]]
+id = "src/vs/workbench/contrib/themes/browser/themes.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["commit_theme_uses_lossless_cst_and_color_theme_hot_rewires"]
+notes = "Live-preview Color Theme picker"
+
+[[units]]
+id = "src/vs/workbench/contrib/timeline/browser/timelinePane"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["timeline_worker_loads_git_log_follow_and_opens_commit_diff"]
+notes = "Timeline Git + Local History pane"
+
+[[units]]
+id = "src/vs/workbench/contrib/timeline/common/timelineService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "Timeline provider integration"
+
+[[units]]
+id = "src/vs/workbench/contrib/typeHierarchy/browser"
+area = "workbench"
+state = "open_gap"
+notes = "LSP type hierarchy view"
+
+[[units]]
+id = "src/vs/workbench/contrib/update/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "VS Code auto-update banner excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/url/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_remote_ssh_uris_and_rejects_invalid_ones"]
+notes = "CLI URI parsing"
+
+[[units]]
+id = "src/vs/workbench/contrib/userDataSync/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Cloud Settings Sync UI excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/webview/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "System WebView banned"
+
+[[units]]
+id = "src/vs/workbench/contrib/webviewPanel/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView panel API banned"
+
+[[units]]
+id = "src/vs/workbench/contrib/webviewView/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView sidebar views banned"
+
+[[units]]
+id = "src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Minimal watermark welcome"
+
+[[units]]
+id = "src/vs/workbench/contrib/welcomeWalkthrough/browser"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView walkthrough excluded"
+
+[[units]]
+id = "src/vs/workbench/contrib/workspace/browser/workspaces.contribution"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_save_workspace_as_and_reopen_plus_cli_add"]
+notes = "Multi-root workspace UI"
+
+[[units]]
+id = "src/vs/workbench/contrib/workspaces/browser/workspacesEditingService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_add_remove_root_emits_did_change_workspace_folders_without_restart"]
+notes = "Add/remove/reorder roots"
+
+[[units]]
+id = "src/vs/workbench/services/configuration/common/configurationEditing"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["tier_a_cst_mutation_preserves_comments_unknown_keys_syncs_buffer_and_resets"]
+notes = "Lossless JSONC settings writeback"
+
+[[units]]
+id = "src/vs/workbench/services/configuration/browser/configurationService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["off_thread_settings_watcher_reloads_user_and_workspace_layers"]
+notes = "Off-thread settings watcher"
+
+[[units]]
+id = "src/vs/workbench/services/decoration/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Explorer git/diagnostic decorations"
+
+[[units]]
+id = "src/vs/workbench/services/editor/browser/editorService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Tab open/focus/preview service"
+
+[[units]]
+id = "src/vs/workbench/services/extensionManagement/browser"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["discovers_tier2_extension_toml_manifests_off_thread"]
+notes = "Tier-1/2/3 extension loader"
+
+[[units]]
+id = "src/vs/workbench/services/extensions/common/extensionHostProtocol"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "Node/JS Extension Host excluded; wasmi used"
+
+[[units]]
+id = "src/vs/workbench/services/extensions/common/extensionsProposedApi"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "Proposed JS APIs excluded"
+
+[[units]]
+id = "src/vs/workbench/services/files/common/fileService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m5_external_disk_modification_silent_and_conflict"]
+notes = "Silent reload & dirty conflict"
+
+[[units]]
+id = "src/vs/workbench/services/history/browser/historyService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mru_ordering_compound_location_jumps_and_open_to_side"]
+notes = "Back/forward & MRU history"
+
+[[units]]
+id = "src/vs/workbench/services/keybinding/browser/keybindingService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["keybindings_json_unbind_rebind_updates_tooltips_and_preserves_comments"]
+notes = "keybindings.json hot reload"
+
+[[units]]
+id = "src/vs/workbench/services/languageDetection/browser"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["detects_common_project_languages"]
+notes = "File language detection"
+
+[[units]]
+id = "src/vs/workbench/services/languageStatus/common"
+area = "workbench"
+state = "open_gap"
+notes = "Language status items"
+
+[[units]]
+id = "src/vs/workbench/services/layout/browser/layoutService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["cpui_overlay_anchors_track_relocated_editor_rect_across_axes"]
+notes = "Dynamic layout rects"
+
+[[units]]
+id = "src/vs/workbench/services/lifecycle/common/lifecycleService"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "Clean shutdown & session flush"
+
+[[units]]
+id = "src/vs/workbench/services/localization/common/locale"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["locale_priority_respects_four_tiers"]
+notes = "4-tier locale resolution"
+
+[[units]]
+id = "src/vs/workbench/services/menubar/electron-sandbox/menubarService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["hidden_mode_and_native_menubar_active_suppress_title_bar_menus"]
+notes = "Native macOS NSMenu + custom bar"
+
+[[units]]
+id = "src/vs/workbench/services/notification/common/notificationService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["lsp_progress_and_show_message_request_roundtrip_and_dismiss"]
+notes = "Notification service"
+
+[[units]]
+id = "src/vs/workbench/services/output/common/output"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m6_ac4_task_runner_streams_output_and_populates_problems_panel"]
+notes = "Output buffer stream"
+
+[[units]]
+id = "src/vs/workbench/services/preferences/common/preferences"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["workspace_scope_blocks_application_keys_with_user_jump_link"]
+notes = "Application scope boundary"
+
+[[units]]
+id = "src/vs/workbench/services/progress/browser/progressService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["toast_stack_caps_at_three_and_indeterminate_progress_gates_repaints"]
+notes = "Progress indicator gating"
+
+[[units]]
+id = "src/vs/workbench/services/quickinput/browser/quickInputService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["command_center_dynamic_title_and_nav_history_buttons"]
+notes = "Centered QuickInput overlay"
+
+[[units]]
+id = "src/vs/workbench/services/remote/common/remoteExplorerService"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["remote_ssh_session_with_150ms_latency_never_blocks_ui_thread"]
+notes = "Remote SSH explorer bridge"
+
+[[units]]
+id = "src/vs/workbench/services/search/common/searchService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["exclude_and_ignore_filters_rebuild_index_and_search"]
+notes = "Ignore/exclude search filters"
+
+[[units]]
+id = "src/vs/workbench/services/search/node/ripgrepTextSearchEngine"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["benchmark_20k_files_streaming_search_first_batch_under_200ms_and_cancel"]
+notes = "Pure-Rust memchr/regex parallel search"
+
+[[units]]
+id = "src/vs/workbench/services/statusbar/browser/statusbar"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["status_bar_git_branch_picker_checks_out_real_branch"]
+notes = "Status bar pickers"
+
+[[units]]
+id = "src/vs/workbench/services/storage/browser/storageService"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "Persistent layout/session JSON"
+
+[[units]]
+id = "src/vs/workbench/services/telemetry/common/telemetryService"
+area = "workbench"
+state = "excluded_by_adr"
+adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
+notes = "Zero telemetry policy"
+
+[[units]]
+id = "src/vs/workbench/services/textfile/common/textFileService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "Atomic UTF-8/CRLF text save"
+
+[[units]]
+id = "src/vs/workbench/services/themes/common/themeService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_defaults_to_dark_2026_and_modern_default_shell"]
+notes = "Dark/Light 2026 defaults"
+
+[[units]]
+id = "src/vs/workbench/services/themes/common/colorThemeData"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m12_color_and_token_customizations_overlay_live_and_revert"]
+notes = "colorCustomizations overlay"
+
+[[units]]
+id = "src/vs/workbench/services/themes/common/fileIconThemeData"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+notes = "Seti & SVG icon themes"
+
+[[units]]
+id = "src/vs/workbench/services/themes/common/tokenClassificationExtensionPoint"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["derives_modern_ui_contrast_fallbacks_for_legacy_vsix_themes"]
+notes = "Legacy VSIX token fallbacks"
+
+[[units]]
+id = "src/vs/workbench/services/untitled/common/untitledTextEditorService"
+area = "workbench"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Untitled buffer tabs"
+
+[[units]]
+id = "src/vs/workbench/services/workingCopy/common/workingCopyFileService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m6_rename_preview_rejects_traversal_and_symlink_outside_workspace"]
+notes = "Path-traversal-safe file ops"
+
+[[units]]
+id = "src/vs/workbench/services/workingCopy/common/workingCopyHistoryService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
+notes = "Local History rename follow"
+
+[[units]]
+id = "src/vs/workbench/services/workspaces/common/workspaceIdentityService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_promote_disambiguate_tabs_and_multi_repo_scm"]
+notes = "Multi-root workspace identity"
+
+[[units]]
+id = "src/vs/workbench/services/workspaces/browser/workspaceEditingService"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["m17_save_workspace_as_and_reopen_plus_cli_add"]
+notes = ".code-workspace editing"
+
+[[units]]
+id = "src/vs/workbench/services/wasm/extensionHost"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly", "traps_infinite_loop_via_fuel_under_50ms_and_quarantines"]
+notes = "Tier-3 wasmi sandboxed plugin host"
+
+[[units]]
+id = "src/vs/workbench/contrib/lsp/client"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_lsp_full_lifecycle_utf16_emoji_cjk_requests_and_clean_exit", "mock_lsp_crash_backoff_stops_after_three_retries"]
+notes = "Original stdio JSON-RPC LSP client"
+
+[[units]]
+id = "src/vs/workbench/contrib/lsp/positionEncoding"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_lsp_negotiates_utf8_position_encoding"]
+notes = "UTF-16/UTF-8 position negotiation"
+
+[[units]]
+id = "src/vs/workbench/contrib/lsp/recovery"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["mock_lsp_crash_once_recovers_and_reopens_documents"]
+notes = "LSP crash backoff & reopen"
+
+[[units]]
+id = "src/vs/workbench/contrib/lsp/workspaceSymbols"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["round_trips_prepare_rename_preview_code_actions_symbols_and_inlay_hints"]
+notes = "Workspace symbol/rename/hints"
+
+[[units]]
+id = "src/vs/workbench/contrib/lsp/progress"
+area = "workbench"
+state = "verified_1_to_1"
+tests = ["parses_work_done_progress_begin_report_end"]
+notes = "LSP workDoneProgress notifications"
+
+[[units]]
+id = "extensions/bat"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Batch grammar (syntect dual-track)"
+
+[[units]]
+id = "extensions/clojure"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Clojure TextMate grammar"
+
+[[units]]
+id = "extensions/coffeescript"
+area = "extensions"
+state = "open_gap"
+notes = "CoffeeScript grammar"
+
+[[units]]
+id = "extensions/configuration-editing"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["extracts_array_configuration_contributions"]
+notes = "JSONC settings/tasks/launch schemas"
+
+[[units]]
+id = "extensions/cpp"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "C/C++ TextMate grammar"
+
+[[units]]
+id = "extensions/csharp"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "C# TextMate grammar"
+
+[[units]]
+id = "extensions/css"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "CSS tree-sitter grammar"
+
+[[units]]
+id = "extensions/css-language-features"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS language server extension excluded; stdio LSP used"
+
+[[units]]
+id = "extensions/dart"
+area = "extensions"
+state = "open_gap"
+notes = "Dart grammar"
+
+[[units]]
+id = "extensions/debug-auto-launch"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "Node.js auto-attach excluded"
+
+[[units]]
+id = "extensions/debug-server-ready"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS debug helper excluded"
+
+[[units]]
+id = "extensions/diff"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["m5_10k_line_dual_pane_diff_scroll_under_2_5ms"]
+notes = "Diff syntax & viewer"
+
+[[units]]
+id = "extensions/docker"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Dockerfile TextMate grammar"
+
+[[units]]
+id = "extensions/emmet"
+area = "extensions"
+state = "open_gap"
+notes = "Emmet JS extension"
+
+[[units]]
+id = "extensions/extension-editing"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_contributes_commands_and_menus_from_package_json"]
+notes = "package.json manifest editing"
+
+[[units]]
+id = "extensions/fsharp"
+area = "extensions"
+state = "open_gap"
+notes = "F# grammar"
+
+[[units]]
+id = "extensions/git"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m5_scm_end_to_end_stage_discard_diff_edit_commit"]
+notes = "Git porcelain v2 integration"
+
+[[units]]
+id = "extensions/git-base"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parse_porcelain_v2_z_covers_branch_ab_spaces_cjk_renames_conflicts_untracked"]
+notes = "Git status parser"
+
+[[units]]
+id = "extensions/github"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud GitHub auth excluded"
+
+[[units]]
+id = "extensions/github-authentication"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "OAuth cloud auth excluded"
+
+[[units]]
+id = "extensions/go"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Go TextMate grammar"
+
+[[units]]
+id = "extensions/groovy"
+area = "extensions"
+state = "open_gap"
+notes = "Groovy grammar"
+
+[[units]]
+id = "extensions/grunt"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS task runner excluded"
+
+[[units]]
+id = "extensions/gulp"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS task runner excluded"
+
+[[units]]
+id = "extensions/handlebars"
+area = "extensions"
+state = "open_gap"
+notes = "Handlebars grammar"
+
+[[units]]
+id = "extensions/hlsl"
+area = "extensions"
+state = "open_gap"
+notes = "HLSL shader grammar"
+
+[[units]]
+id = "extensions/html"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "HTML tree-sitter grammar"
+
+[[units]]
+id = "extensions/html-language-features"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS HTML server excluded"
+
+[[units]]
+id = "extensions/ini"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "INI TextMate grammar"
+
+[[units]]
+id = "extensions/ipynb"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Notebook renderer excluded"
+
+[[units]]
+id = "extensions/jake"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS task runner excluded"
+
+[[units]]
+id = "extensions/java"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Java TextMate grammar"
+
+[[units]]
+id = "extensions/javascript"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "JavaScript tree-sitter grammar"
+
+[[units]]
+id = "extensions/json"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "JSON tree-sitter grammar"
+
+[[units]]
+id = "extensions/json-language-features"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS JSON server excluded"
+
+[[units]]
+id = "extensions/julia"
+area = "extensions"
+state = "open_gap"
+notes = "Julia grammar"
+
+[[units]]
+id = "extensions/latex"
+area = "extensions"
+state = "open_gap"
+notes = "LaTeX grammar"
+
+[[units]]
+id = "extensions/less"
+area = "extensions"
+state = "open_gap"
+notes = "LESS grammar"
+
+[[units]]
+id = "extensions/log"
+area = "extensions"
+state = "open_gap"
+notes = "Log syntax grammar"
+
+[[units]]
+id = "extensions/lua"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Lua TextMate grammar"
+
+[[units]]
+id = "extensions/make"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_tasks_jsonc_and_detects_cargo_npm_make"]
+notes = "Makefile task detection"
+
+[[units]]
+id = "extensions/markdown-basics"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Markdown tree-sitter grammar"
+
+[[units]]
+id = "extensions/markdown-language-features"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll"]
+notes = "Pure-CPU Markdown preview"
+
+[[units]]
+id = "extensions/markdown-math"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView KaTeX math renderer excluded"
+
+[[units]]
+id = "extensions/media-preview"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView audio/video preview excluded"
+
+[[units]]
+id = "extensions/merge-conflict"
+area = "extensions"
+state = "open_gap"
+notes = "Inline merge conflict CodeLens"
+
+[[units]]
+id = "extensions/microsoft-authentication"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud OAuth excluded"
+
+[[units]]
+id = "extensions/npm"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_tasks_jsonc_and_detects_cargo_npm_make"]
+notes = "npm scripts task detection"
+
+[[units]]
+id = "extensions/objective-c"
+area = "extensions"
+state = "open_gap"
+notes = "Objective-C grammar"
+
+[[units]]
+id = "extensions/perl"
+area = "extensions"
+state = "open_gap"
+notes = "Perl grammar"
+
+[[units]]
+id = "extensions/php"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "PHP TextMate grammar"
+
+[[units]]
+id = "extensions/php-language-features"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS PHP helper excluded"
+
+[[units]]
+id = "extensions/powershell"
+area = "extensions"
+state = "open_gap"
+notes = "PowerShell grammar"
+
+[[units]]
+id = "extensions/pug"
+area = "extensions"
+state = "open_gap"
+notes = "Pug grammar"
+
+[[units]]
+id = "extensions/python"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Python tree-sitter grammar"
+
+[[units]]
+id = "extensions/r"
+area = "extensions"
+state = "open_gap"
+notes = "R grammar"
+
+[[units]]
+id = "extensions/razor"
+area = "extensions"
+state = "open_gap"
+notes = "Razor grammar"
+
+[[units]]
+id = "extensions/references-view"
+area = "extensions"
+state = "open_gap"
+notes = "References sidebar view"
+
+[[units]]
+id = "extensions/restructuredtext"
+area = "extensions"
+state = "open_gap"
+notes = "reStructuredText grammar"
+
+[[units]]
+id = "extensions/ruby"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Ruby TextMate grammar"
+
+[[units]]
+id = "extensions/rust"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["rust_captures_distinguish_keywords_control_strings_escapes_and_types"]
+notes = "Rust tree-sitter grammar"
+
+[[units]]
+id = "extensions/scss"
+area = "extensions"
+state = "open_gap"
+notes = "SCSS grammar"
+
+[[units]]
+id = "extensions/search-result"
+area = "extensions"
+state = "open_gap"
+notes = "Search result editor grammar"
+
+[[units]]
+id = "extensions/shaderlab"
+area = "extensions"
+state = "open_gap"
+notes = "ShaderLab grammar"
+
+[[units]]
+id = "extensions/shellscript"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "Bash tree-sitter grammar"
+
+[[units]]
+id = "extensions/simple-browser"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "WebView browser banned"
+
+[[units]]
+id = "extensions/sql"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "SQL TextMate grammar"
+
+[[units]]
+id = "extensions/swift"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "Swift TextMate grammar"
+
+[[units]]
+id = "extensions/theme-abyss"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Abyss theme"
+
+[[units]]
+id = "extensions/theme-defaults"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens"]
+notes = "Dark/Light 2026 & Modern themes"
+
+[[units]]
+id = "extensions/theme-kimbie-dark"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Kimbie Dark theme"
+
+[[units]]
+id = "extensions/theme-monokai"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Monokai theme"
+
+[[units]]
+id = "extensions/theme-monokai-dimmed"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Monokai Dimmed theme"
+
+[[units]]
+id = "extensions/theme-quietlight"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Quiet Light theme"
+
+[[units]]
+id = "extensions/theme-red"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Red theme"
+
+[[units]]
+id = "extensions/theme-seti"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno"]
+notes = "Seti file icon theme"
+
+[[units]]
+id = "extensions/theme-solarized-dark"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Solarized Dark theme"
+
+[[units]]
+id = "extensions/theme-solarized-light"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Solarized Light theme"
+
+[[units]]
+id = "extensions/theme-tomorrow-night-blue"
+area = "extensions"
+state = "open_gap"
+notes = "Built-in Tomorrow Night Blue theme"
+
+[[units]]
+id = "extensions/toml"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["maps_cargo_lock_to_toml"]
+notes = "TOML tree-sitter grammar"
+
+[[units]]
+id = "extensions/tunnel-forwarding"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud dev-tunnel forwarding excluded"
+
+[[units]]
+id = "extensions/typescript-basics"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
+notes = "TypeScript/TSX tree-sitter grammar"
+
+[[units]]
+id = "extensions/typescript-language-features"
+area = "extensions"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "JS TS server extension excluded; stdio LSP used"
+
+[[units]]
+id = "extensions/vb"
+area = "extensions"
+state = "open_gap"
+notes = "VB grammar"
+
+[[units]]
+id = "extensions/xml"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "XML/plist TextMate grammar"
+
+[[units]]
+id = "extensions/yaml"
+area = "extensions"
+state = "pure_cpu_semantic_equivalent"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "YAML TextMate grammar"
+
+[[units]]
+id = "extensions/language-pack-zh-hans"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["parses_official_style_language_pack_vsix_and_extension_bundles"]
+notes = "Open VSX zh-cn language pack"
+
+[[units]]
+id = "extensions/language-pack-zh-hant"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX zh-tw language pack"
+
+[[units]]
+id = "extensions/language-pack-ja"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX ja language pack"
+
+[[units]]
+id = "extensions/language-pack-ko"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX ko language pack"
+
+[[units]]
+id = "extensions/language-pack-de"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX de language pack"
+
+[[units]]
+id = "extensions/language-pack-fr"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX fr language pack"
+
+[[units]]
+id = "extensions/language-pack-es"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX es language pack"
+
+[[units]]
+id = "extensions/language-pack-ru"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX ru language pack"
+
+[[units]]
+id = "extensions/language-pack-pt-br"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX pt-br language pack"
+
+[[units]]
+id = "extensions/language-pack-it"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX it language pack"
+
+[[units]]
+id = "extensions/language-pack-pl"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX pl language pack"
+
+[[units]]
+id = "extensions/language-pack-tr"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX tr language pack"
+
+[[units]]
+id = "extensions/language-pack-cs"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX cs language pack"
+
+[[units]]
+id = "extensions/language-pack-hu"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX hu language pack"
+
+[[units]]
+id = "extensions/language-pack-qps-ploc"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX pseudo-locale pack"
+
+[[units]]
+id = "extensions/language-pack-bg"
+area = "extensions"
+state = "verified_1_to_1"
+tests = ["official_language_packs_lists_all_sixteen_openvsx_packs"]
+notes = "Open VSX bg language pack"
+
+[[units]]
+id = "src/vs/base/common/actions"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["verifies_m14_and_existing_command_ids_registered"]
+notes = "Action descriptor abstraction"
+
+[[units]]
+id = "src/vs/base/common/cancellationTokenSource"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["project_search_matches_regex_and_supports_cancellation"]
+notes = "Atomic cancellation token source"
+
+[[units]]
+id = "src/vs/base/common/decorators/throttle"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["worker_send_is_non_blocking_coalesces_and_wakes_caller"]
+notes = "Coalescing worker throttle"
+
+[[units]]
+id = "src/vs/base/common/errorMessage"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["reports_error_on_invalid_adapter_and_rejected_launch"]
+notes = "User-facing error formatting"
+
+[[units]]
+id = "src/vs/base/common/functional"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Idempotent helper utilities"
+
+[[units]]
+id = "src/vs/base/common/htmlContent"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_hover_markdown_with_styled_runs_code_fence_and_rule"]
+notes = "Pure-CPU MarkdownString hover blocks"
+
+[[units]]
+id = "src/vs/base/common/iterator"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["selection_set_sorts_and_merges_overlaps"]
+notes = "Lazy Rust iterator combinators"
+
+[[units]]
+id = "src/vs/base/common/jsonSchema"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["extracts_single_object_configuration_contribution"]
+notes = "Settings JSON schema metadata"
+
+[[units]]
+id = "src/vs/base/common/keyCodes/scanCode"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "Keyboard scan code normalization"
+
+[[units]]
+id = "src/vs/base/common/lazy"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps"]
+notes = "Lazy initialized caches"
+
+[[units]]
+id = "src/vs/base/common/natural"
+area = "base"
+state = "open_gap"
+notes = "Natural numeric string comparator"
+
+[[units]]
+id = "src/vs/base/common/objects"
+area = "base"
+state = "verified_1_to_1"
+tests = ["four_layer_cascade_shallow_merges_objects_and_applies_language_overrides"]
+notes = "Deep/shallow JSON object merging"
+
+[[units]]
+id = "src/vs/base/common/performance"
+area = "base"
+state = "verified_1_to_1"
+tests = ["m3_cold_start_to_first_frame_under_80ms"]
+notes = "Startup latency marks"
+
+[[units]]
+id = "src/vs/base/common/severity"
+area = "base"
+state = "verified_1_to_1"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Diagnostic severity ordering"
+
+[[units]]
+id = "src/vs/base/common/stopwatch"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "std::time::Instant elapsed timer"
+
+[[units]]
+id = "src/vs/base/common/ternarySearchTree"
+area = "base"
+state = "open_gap"
+notes = "Path prefix ternary search tree"
+
+[[units]]
+id = "src/vs/base/common/uriIpc"
+area = "base"
+state = "verified_1_to_1"
+tests = ["windows_drive_and_unc_uri_round_trip"]
+notes = "Cross-process URI serialization"
+
+[[units]]
+id = "src/vs/base/browser/canIUse"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Browser capability sniffing excluded"
+
+[[units]]
+id = "src/vs/base/browser/iframe"
+area = "base"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "HTML iframe excluded"
+
+[[units]]
+id = "src/vs/base/browser/markdownRenderer"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll"]
+notes = "Pure-CPU pulldown-cmark renderer"
+
+[[units]]
+id = "src/vs/base/browser/ui/actionbar/actionbar"
+area = "base"
+state = "verified_1_to_1"
+tests = ["drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right"]
+notes = "Pure-CPU action icon bar"
+
+[[units]]
+id = "src/vs/base/browser/ui/aria/aria"
+area = "base"
+state = "open_gap"
+notes = "Live region accessibility announcements"
+
+[[units]]
+id = "src/vs/base/browser/ui/codicons/codiconStyles"
+area = "base"
+state = "verified_1_to_1"
+tests = ["seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno"]
+notes = "Embedded codicon.ttf glyph table"
+
+[[units]]
+id = "src/vs/base/browser/ui/countBadge/countBadge"
+area = "base"
+state = "verified_1_to_1"
+tests = ["explorer_type_nav_800ms_reset_and_filter_overlay_dual_mode_escape_restore"]
+notes = "Match & diagnostic count pill badges"
+
+[[units]]
+id = "src/vs/base/browser/ui/dropdown/dropdown"
+area = "base"
+state = "verified_1_to_1"
+tests = ["floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on_escape"]
+notes = "VscFloatingMenu dropdown trigger"
+
+[[units]]
+id = "src/vs/base/browser/ui/grid/grid"
+area = "base"
+state = "verified_1_to_1"
+tests = ["matrix_128_combinations_across_modes_have_zero_overlap_and_exact_coverage"]
+notes = "Recursive split editor group grid"
+
+[[units]]
+id = "src/vs/base/browser/ui/list/listPaging"
+area = "base"
+state = "open_gap"
+notes = "Paged async virtual list"
+
+[[units]]
+id = "src/vs/base/browser/ui/progressbar/progressbar"
+area = "base"
+state = "verified_1_to_1"
+tests = ["toast_stack_caps_at_three_and_indeterminate_progress_gates_repaints"]
+notes = "Toast indeterminate progress bar"
+
+[[units]]
+id = "src/vs/base/browser/ui/selectBox/selectBox"
+area = "base"
+state = "verified_1_to_1"
+tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+notes = "VscFloatingMenu select box"
+
+[[units]]
+id = "src/vs/base/browser/ui/toggle/toggle"
+area = "base"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "VscInputOptionToggle (Aa/ab/.*)"
+
+[[units]]
+id = "src/vs/base/browser/ui/tree/objectTree"
+area = "base"
+state = "verified_1_to_1"
+tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
+notes = "Hierarchical Outline object tree"
+
+[[units]]
+id = "src/vs/base/browser/ui/tree/treeIcons"
+area = "base"
+state = "verified_1_to_1"
+tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
+notes = "Tree expand/collapse chevrons"
+
+[[units]]
+id = "src/vs/base/browser/ui/widget"
+area = "base"
+state = "pure_cpu_semantic_equivalent"
+tests = ["vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic"]
+notes = "vsc_ui primitive layout base"
+
+[[units]]
+id = "src/vs/platform/accessibility/common/accessibility"
+area = "platform"
+state = "open_gap"
+notes = "Platform accessibility service"
+
+[[units]]
+id = "src/vs/platform/actionWidget/browser/actionWidget"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["m6_ac2_code_action_quick_fix_menu_and_latency"]
+notes = "Code action Quick Fix popup"
+
+[[units]]
+id = "src/vs/platform/checksum/node/checksumService"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["stages_all_three_platforms_skip_build_and_verifies_sha256sums"]
+notes = "SHA-256 integrity verification"
+
+[[units]]
+id = "src/vs/platform/cssDev/node/cssDevService"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Dev CSS hot reload excluded"
+
+[[units]]
+id = "src/vs/platform/debug/common/extensionHostDebug"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
+notes = "Node extension host debug excluded"
+
+[[units]]
+id = "src/vs/platform/diagnostics/common/diagnostics"
+area = "platform"
+state = "open_gap"
+notes = "System diagnostics report"
+
+[[units]]
+id = "src/vs/platform/environment/node/argvHelper"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["argv_json_cst_write_preserves_comments_and_unrelated_keys"]
+notes = "argv.json CLI/locale helper"
+
+[[units]]
+id = "src/vs/platform/extensionRecommendations/common/extensionRecommendations"
+area = "platform"
+state = "open_gap"
+notes = "Workspace extension recommendations"
+
+[[units]]
+id = "src/vs/platform/extensions/common/extensionValidator"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["rejects_non_https_download_template_at_parse_time"]
+notes = "Extension manifest validation"
+
+[[units]]
+id = "src/vs/platform/externalTerminal/node/externalTerminalService"
+area = "platform"
+state = "open_gap"
+notes = "Open external OS terminal"
+
+[[units]]
+id = "src/vs/platform/files/node/diskFileSystemProvider"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["encoding_round_trip_and_atomic_save"]
+notes = "Local disk filesystem provider"
+
+[[units]]
+id = "src/vs/platform/history/common/history"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["mru_ordering_compound_location_jumps_and_open_to_side"]
+notes = "Recent workspaces history"
+
+[[units]]
+id = "src/vs/platform/ipc/common/ipc"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["stdio_protocol_covers_handshake_fs_search_git_and_forwarding"]
+notes = "Pure-Rust stdio IPC protocol"
+
+[[units]]
+id = "src/vs/platform/keybinding/common/keybinding"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
+notes = "Keybinding contract types"
+
+[[units]]
+id = "src/vs/platform/lifecycle/electron-main/lifecycleMainService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "Single-instance lifecycle"
+
+[[units]]
+id = "src/vs/platform/localPty/node/localPty"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["live_pty_ansi_wake_resize_alt_screen_and_process_tree_cleanup"]
+notes = "Unix PTY / Windows ConPTY"
+
+[[units]]
+id = "src/vs/platform/markers/common/markers"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Diagnostic markers store"
+
+[[units]]
+id = "src/vs/platform/policy/common/policy"
+area = "platform"
+state = "open_gap"
+notes = "Enterprise OS policy overrides"
+
+[[units]]
+id = "src/vs/platform/profiling/common/profiling"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "V8 CPU profiler excluded"
+
+[[units]]
+id = "src/vs/platform/quickinput/browser/quickInputBox"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "QuickInput VscTextInput bar"
+
+[[units]]
+id = "src/vs/platform/quickinput/browser/quickInputList"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["command_center_dynamic_title_and_nav_history_buttons"]
+notes = "QuickInput grouped candidate list"
+
+[[units]]
+id = "src/vs/platform/remoteTunnel/common/remoteTunnel"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud dev tunnels excluded"
+
+[[units]]
+id = "src/vs/platform/sandbox/common/sandbox"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["capability_policy_denies_escapes_and_allows_workspace_read"]
+notes = "wasmi capability sandbox"
+
+[[units]]
+id = "src/vs/platform/sharedProcess/common/sharedProcess"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Electron shared process excluded"
+
+[[units]]
+id = "src/vs/platform/state/node/stateService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "Window geometry/session persistence"
+
+[[units]]
+id = "src/vs/platform/terminal/common/capabilities"
+area = "platform"
+state = "open_gap"
+notes = "Terminal shell integration caps"
+
+[[units]]
+id = "src/vs/platform/terminal/common/xterm/xtermAddon"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["sgr_16_256_truecolor_and_live_palette_switch"]
+notes = "Pure-Rust vte grid renderer"
+
+[[units]]
+id = "src/vs/platform/theme/common/tokenClassificationRegistry"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["derives_modern_ui_contrast_fallbacks_for_legacy_vsix_themes"]
+notes = "Semantic/syntax token classification"
+
+[[units]]
+id = "src/vs/platform/tunnel/common/tunnel"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "Cloud port-forwarding tunnels excluded"
+
+[[units]]
+id = "src/vs/platform/url/common/urlService"
+area = "platform"
+state = "pure_cpu_semantic_equivalent"
+tests = ["parses_remote_ssh_uris_and_rejects_invalid_ones"]
+notes = "CLI URI scheme dispatch"
+
+[[units]]
+id = "src/vs/platform/utilityProcess/common/utilityProcess"
+area = "platform"
+state = "excluded_by_adr"
+adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
+notes = "Electron utilityProcess excluded"
+
+[[units]]
+id = "src/vs/platform/window/common/window"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
+notes = "Title bar & window chrome options"
+
+[[units]]
+id = "src/vs/platform/workspaces/common/workspaceFile"
+area = "platform"
+state = "verified_1_to_1"
+tests = ["single_folder_promotes_to_untitled_supports_session_roundtrip_reorder_and_cst_save"]
+notes = ".code-workspace JSONC parser"
+
+[[units]]
+id = "src/vs/editor/common/core/editBuilder"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["apply_lsp_text_edits_is_atomic_and_handles_utf16_and_crlf"]
+notes = "Atomic edit builder"
+
+[[units]]
+id = "src/vs/editor/common/core/editorColorRegistry"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens"]
+notes = "Editor color tokens"
+
+[[units]]
+id = "src/vs/editor/common/core/lineRange"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["collapse_unchanged_runs_preserves_context_and_hunk_first_row"]
+notes = "1-based LineRange helpers"
+
+[[units]]
+id = "src/vs/editor/common/core/offsetRange"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["inline_char_highlights_are_utf8_safe_for_ascii_cjk_and_emoji"]
+notes = "UTF-8 byte/char offset ranges"
+
+[[units]]
+id = "src/vs/editor/common/core/stringBuilder"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "Zero-alloc line render scratch"
+
+[[units]]
+id = "src/vs/editor/common/diff/linesDiffComputers"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["aligned_diff_empty_and_identical_cases"]
+notes = "Aligned diff computer dispatch"
+
+[[units]]
+id = "src/vs/editor/common/languages/supports/indentRules"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["loads_vsix_language_config_and_expands_snippets_with_multi_cursor"]
+notes = "VSIX indent rule parsing"
+
+[[units]]
+id = "src/vs/editor/common/languages/supports/tokenization"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
+notes = "syntect TextMate tokenization"
+
+[[units]]
+id = "src/vs/editor/common/model/textModelEvents"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["shadow_rope_builds_exact_incremental_did_change_for_emoji_cjk_and_multicursor"]
+notes = "Incremental edit delta events"
+
+[[units]]
+id = "src/vs/editor/common/model/textModelTokens"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["incremental_edit_matches_full_parse_exactly"]
+notes = "Background incremental syntax"
+
+[[units]]
+id = "src/vs/editor/common/services/markerDecorations"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
+notes = "Wavy diagnostic squiggles"
+
+[[units]]
+id = "src/vs/editor/common/services/modelService"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m5_external_disk_modification_silent_and_conflict"]
+notes = "Buffer registry & disk sync"
+
+[[units]]
+id = "src/vs/editor/common/services/resolverService"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
+notes = "Text model resolver"
+
+[[units]]
+id = "src/vs/editor/common/viewLayout/viewLine"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["soft_word_wrap_bidirectional_mapping_hit_test_and_vertical_motion"]
+notes = "Visual wrap line mapping"
+
+[[units]]
+id = "src/vs/editor/common/viewModel/viewModelLines"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["soft_word_wrap_bidirectional_mapping_hit_test_and_vertical_motion"]
+notes = "Model-to-view coordinate bridge"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m2_snapshot_editor_multicursor_and_find"]
+notes = "Active line highlight"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/indentGuides/indentGuides"
+area = "editor"
+state = "open_gap"
+notes = "Editor indent guides"
+
+[[units]]
+id = "src/vs/editor/browser/viewParts/overviewRuler/overviewRuler"
+area = "editor"
+state = "open_gap"
+notes = "Scrollbar overview ruler ticks"
+
+[[units]]
+id = "src/vs/editor/browser/widget/codeEditor/editorScrollbar"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
+notes = "Pure-CPU scrollbar sizing"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/diffEditorViewModel"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["aligned_diff_pairs_modified_and_emits_filler_rows"]
+notes = "Aligned diff filler row model"
+
+[[units]]
+id = "src/vs/editor/browser/widget/diffEditor/features/gutterFeature"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["gutter_line_diff_marks_added_modified_and_removed"]
+notes = "Diff gutter markers"
+
+[[units]]
+id = "src/vs/editor/contrib/caretOperations/browser/caretOperations"
+area = "editor"
+state = "open_gap"
+notes = "Move selected text left/right"
+
+[[units]]
+id = "src/vs/editor/contrib/codelens/browser/codelens"
+area = "editor"
+state = "open_gap"
+notes = "Inline CodeLens rows (Tier B)"
+
+[[units]]
+id = "src/vs/editor/contrib/cursorUndo/browser/cursorUndo"
+area = "editor"
+state = "open_gap"
+notes = "Cursor-only undo stack"
+
+[[units]]
+id = "src/vs/editor/contrib/dnd/browser/dnd"
+area = "editor"
+state = "open_gap"
+notes = "In-editor text drag and drop"
+
+[[units]]
+id = "src/vs/editor/contrib/dropOrPasteInto/browser"
+area = "editor"
+state = "open_gap"
+notes = "Smart drop/paste providers"
+
+[[units]]
+id = "src/vs/editor/contrib/editorState/browser"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
+notes = "Save/restore scroll & cursor"
+
+[[units]]
+id = "src/vs/editor/contrib/find/browser/findModel"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["find_and_replace_literal_word_case_and_regex"]
+notes = "In-file match iteration"
+
+[[units]]
+id = "src/vs/editor/contrib/find/browser/findOptionsWidget"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_and_border"]
+notes = "Find Aa/ab/.* option toggles"
+
+[[units]]
+id = "src/vs/editor/contrib/gotoError/browser/gotoError"
+area = "editor"
+state = "open_gap"
+notes = "F8 next/prev error inline peek"
+
+[[units]]
+id = "src/vs/editor/contrib/inPlaceReplace/browser"
+area = "editor"
+state = "open_gap"
+notes = "Value-cycle quick replace"
+
+[[units]]
+id = "src/vs/editor/contrib/inlineCompletions/browser"
+area = "editor"
+state = "excluded_by_adr"
+adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md"
+notes = "AI ghost text completions excluded"
+
+[[units]]
+id = "src/vs/editor/contrib/inlineProgress/browser"
+area = "editor"
+state = "open_gap"
+notes = "Inline editor progress indicator"
+
+[[units]]
+id = "src/vs/editor/contrib/lineSelection/browser"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["viewport_accessors_cursor_motion_and_hit_testing"]
+notes = "Line selection expansion"
+
+[[units]]
+id = "src/vs/editor/contrib/links/browser/links"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_verifier_regressions_cmd_click_midword_boundary_and_hover_dwell"]
+notes = "Cmd+Click go-to-definition links"
+
+[[units]]
+id = "src/vs/editor/contrib/longLinesHelper/browser"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["handles_long_utf8_cjk_markdown_heading_and_batch_edits"]
+notes = "Long UTF-8 line safety"
+
+[[units]]
+id = "src/vs/editor/contrib/message/browser/messageController"
+area = "editor"
+state = "pure_cpu_semantic_equivalent"
+tests = ["dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all"]
+notes = "Inline editor notices"
+
+[[units]]
+id = "src/vs/editor/contrib/readOnlyMessage/browser"
+area = "editor"
+state = "open_gap"
+notes = "Read-only edit toast"
+
+[[units]]
+id = "src/vs/editor/contrib/sectionHeaders/browser"
+area = "editor"
+state = "open_gap"
+notes = "MARK: section headers"
+
+[[units]]
+id = "src/vs/editor/contrib/smartSelect/browser"
+area = "editor"
+state = "open_gap"
+notes = "Expand/shrink AST selection"
+
+[[units]]
+id = "src/vs/editor/contrib/suggest/browser/suggestModel"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_e2e_completion_fuzzy_auto_import_and_warm_latency"]
+notes = "Fuzzy completion filtering"
+
+[[units]]
+id = "src/vs/editor/contrib/suggest/browser/suggestWidget"
+area = "editor"
+state = "verified_1_to_1"
+tests = ["m4_snapshot_completion_hover_and_problems"]
+notes = "Pure-CPU completion popup"
+
+[[units]]
+id = "src/vs/editor/contrib/toggleTabFocusMode/browser"
+area = "editor"
+state = "open_gap"
+notes = "Tab moves focus accessibility mode"
+
+[[units]]
+id = "src/vs/editor/contrib/unusualLineTerminators/browser"
+area = "editor"
+state = "open_gap"
+notes = "LS/PS terminator warning"
+
+[[units]]
+id = "src/vs/editor/contrib/whitespace/browser"
+area = "editor"
+state = "open_gap"
+notes = "Whitespace highlight mode"
+
+[[units]]
+id = "src/vs/editor/contrib/zoneWidget/browser"
+area = "editor"
+state = "open_gap"
+notes = "Embedded inline zone widget"

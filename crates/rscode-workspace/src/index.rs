@@ -50,6 +50,7 @@ pub struct WorkspaceIndex {
     next_node_id: u64,
     expanded_paths: HashSet<PathBuf>,
     visible_rows: Vec<FlatTreeRow>,
+    compact_rows: Vec<crate::CompactTreeRow>,
     git_statuses: HashMap<PathBuf, GitFileStatus>,
     gitignore: Gitignore,
     exclude_patterns: Vec<String>,
@@ -203,6 +204,7 @@ impl WorkspaceIndex {
             next_node_id: 1,
             expanded_paths: HashSet::new(),
             visible_rows: Vec::new(),
+            compact_rows: Vec::new(),
             git_statuses: HashMap::new(),
             gitignore,
             exclude_patterns: Vec::new(),
@@ -462,6 +464,27 @@ impl WorkspaceIndex {
     #[must_use]
     pub fn visible_tree_rows(&self) -> &[FlatTreeRow] {
         &self.visible_rows
+    }
+
+    /// Returns cached compacted Explorer rows (`explorer.compactFolders = true`, zero alloc).
+    #[must_use]
+    pub fn compact_tree_rows(&self) -> &[crate::CompactTreeRow] { &self.compact_rows }
+
+    /// Restores the exact set of expanded directory paths (used when closing tree filter overlay).
+    pub fn set_expanded_paths(&mut self, paths: Vec<PathBuf>) {
+        self.expanded_paths = paths.into_iter().collect();
+        self.rebuild_visible_rows();
+    }
+
+    /// Computes auto-expanded matching rows and per-directory match counts for tree filtering.
+    #[must_use]
+    pub fn filter_tree_rows(&self, query: &str, compact: bool) -> (Vec<crate::CompactTreeRow>, HashMap<PathBuf, usize>) {
+        let proj = self.proj_nodes();
+        crate::tree_projection::compute_filter_projection(&proj, &self.root_children, &query.trim().to_ascii_lowercase(), compact, |p| self.git_status_for(p))
+    }
+
+    fn proj_nodes(&self) -> Vec<crate::tree_projection::ProjNode<'_>> {
+        self.nodes.iter().map(|n| crate::tree_projection::ProjNode { id: n.id, name: &n.name, rel_path: &n.rel_path, is_dir: n.is_dir, children: &n.children }).collect()
     }
 
     /// Toggles the expansion state of the directory identified by `node_id`.
@@ -940,6 +963,10 @@ impl WorkspaceIndex {
         for child_idx in root_children {
             self.push_visible_subtree(child_idx, 0);
         }
+        let mut compact = std::mem::take(&mut self.compact_rows);
+        let proj = self.proj_nodes();
+        crate::tree_projection::build_compact_rows(&proj, &self.root_children, &self.expanded_paths, |p| self.git_status_for(p), &mut compact);
+        self.compact_rows = compact;
     }
 
     fn push_visible_subtree(&mut self, idx: usize, depth: u16) {

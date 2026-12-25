@@ -48,6 +48,9 @@ impl CommandId {
         Self("workbench.action.openWorkspaceSettingsJson");
     /// `workbench.action.importVsCodeSettings` (`M11`)
     pub const IMPORT_VSCODE_SETTINGS: Self = Self("workbench.action.importVsCodeSettings");
+    /// `workbench.action.importSettingsFromExternalEditor` (`M19`, `DRS-338`)
+    pub const IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR: Self =
+        Self("workbench.action.importSettingsFromExternalEditor");
     /// `workbench.action.files.save` (`Cmd/Ctrl+S`)
     pub const SAVE: Self = Self("workbench.action.files.save");
     /// `actions.find` (`Cmd/Ctrl+F`)
@@ -196,6 +199,9 @@ impl CommandId {
     pub const OPEN_WORKSPACE_CONFIG_FILE: Self = Self("workbench.action.openWorkspaceConfigFile");
     /// `workbench.action.configureLocale` (V3.0 M19 / `ADR-0007`)
     pub const CONFIGURE_LOCALE: Self = Self("workbench.action.configureLocale");
+    /// `workbench.action.localHistory.findEntryToRestore` (V3.0 M19 / `ADR-0007`)
+    pub const LOCAL_HISTORY_FIND_ENTRY: Self =
+        Self("workbench.action.localHistory.findEntryToRestore");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -341,6 +347,11 @@ impl CommandRegistry {
                 id: CommandId::IMPORT_VSCODE_SETTINGS,
                 category: "Preferences",
                 title: "Import Settings from VS Code",
+            },
+            CommandDescriptor {
+                id: CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR,
+                category: "Preferences",
+                title: "Import from VS Code, Cursor or VSCodium…",
             },
             CommandDescriptor {
                 id: CommandId::SAVE,
@@ -706,6 +717,11 @@ impl CommandRegistry {
                 id: CommandId::CONFIGURE_LOCALE,
                 category: "Preferences",
                 title: "Configure Display Language",
+            },
+            CommandDescriptor {
+                id: CommandId::LOCAL_HISTORY_FIND_ENTRY,
+                category: "Local History",
+                title: "Find Entry to Restore",
             },
         ] {
             reg.register(desc);

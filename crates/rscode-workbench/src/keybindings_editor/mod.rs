@@ -194,6 +194,8 @@ pub struct KeybindingsEditorState {
     pub parsed_filter: ParsedKeybindingFilter,
     /// Local dirty flag forcing rebuild on next frame.
     pub dirty: bool,
+    /// Prefix-jump `TypeNavigation` buffer (`800ms` reset) when search bar is unfocused.
+    pub type_nav: crate::explorer::filter::TypeNavState,
     synced_query: String,
     synced_keymap_revision: u64,
 }
@@ -221,6 +223,7 @@ impl KeybindingsEditorState {
             rows: Vec::new(),
             parsed_filter: ParsedKeybindingFilter::default(),
             dirty: true,
+            type_nav: crate::explorer::filter::TypeNavState::new(),
             synced_query: String::new(),
             synced_keymap_revision: 0,
         }
