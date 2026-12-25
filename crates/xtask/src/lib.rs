@@ -74,8 +74,11 @@ pub use updater::{
     verify_update_payload,
 };
 pub use visual_audit::{
-    AuditSummary, CellAuditResult, DualAuditMetrics, FRAMES_PER_MODE, GlyphBox, GlyphBoxKind,
+    ALLOWED_STEP_ACTIONS, AuditSummary, CellAuditResult, DualAuditMetrics, FRAMES_PER_MODE,
+    FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, GlyphBox, GlyphBoxKind,
     MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA, MAX_STRUCTURAL_CHANNEL_DELTA,
-    MAX_STRUCTURAL_DIFF_RATIO, TOTAL_UI_PAIR_CELLS, VisualAuditOptions, VisualAuditOutcome,
-    has_all_126_crops, parse_glyph_boxes, run_visual_audit,
+    MAX_STRUCTURAL_DIFF_RATIO, TOTAL_UI_PAIR_CELLS, UiStepAction, UiStepFrame, UiStepSuite,
+    VisualAuditOptions, VisualAuditOutcome, has_all_126_crops, load_ui_step_suite,
+    parse_glyph_boxes, pixel_check_full_window, render_diff_heatmap, run_visual_audit,
+    validate_ui_step_suite,
 };

@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "vscode_version": "1.151.1",
+  "vscode_commit": "5333c1dd678257d8b3d71cbd683e0923ad2d3d0d",
+  "vscode_date": "2026-12-19T00:41:15Z",
+  "electron_version": "43.8.13",
+  "chrome_version": "150.0.7871.250",
+  "node_version": "24.22.3",
+  "scripts": {
+    "scripts/ref-dump/common.mjs": "c8784e682a1031cd044fd5781facae5d833286de81e6b1a167da62c4607a6f95",
+    "scripts/ref-dump/dump-bundle-metadata.mjs": "08d6708c76fed9f2fb00e03487bac325bac18a6f7cf09ed9edcf8c1442900e9f",
+    "scripts/ref-dump/dump-dom-boxes.mjs": "4f0bddec86d6bc84281b245d4d86b721d0f8e64d511761bae83f6ccd507517b5",
+    "scripts/ref-dump/run-all.mjs": "c70c075dd0c13d11304773b0c4693195d23b97b2d7fa00921a5b239e7598080d"
+  },
+  "files": {
+    "specs/vscode-1.151.1-ref/ref-dom-boxes.json": "a309e6dfa3d464eb5d694e75a6ec04f57bd1ab97fb14c78b6c133a1e1a83913e",
+    "specs/vscode-1.151.1-ref/ref-menus.json": "eae8a5ee55af3bb383487fd34358d9b48070e682f737bf49d6fffdc78bd3e347",
+    "specs/vscode-1.151.1-ref/ref-commands-and-keys.json": "2181b95a54921814a1ae6c86383958227e496669608a8de47febdd8a91440a6e",
+    "specs/vscode-1.151.1-ref/ref-core-settings.json": "5b086b142b78bcfd480d7588e9eed9680cb28f26e171036037167567853aad8d"
+  },
+  "summary": {
+    "ref_dom_boxes": {
+      "source": "live_dom",
+      "total_states": 20,
+      "total_live_menus": 9,
+      "observed_sidebar_width": 300
+    },
+    "ref_menus": {
+      "source": "bundle_ast",
+      "sources": [
+        "bundle_ast",
+        "builtin_extension"
+      ],
+      "total_menu_ids": 254,
+      "total_entries": 2123
+    },
+    "ref_commands_and_keys": {
+      "source": "bundle_ast",
+      "sources": [
+        "bundle_ast",
+        "builtin_extension"
+      ],
+      "total_commands": 2858,
+      "total_keybinding_rules": 2146
+    },
+    "ref_core_settings": {
+      "source": "bundle_ast",
+      "sources": [
+        "bundle_ast",
+        "builtin_extension"
+      ],
+      "total_settings": 1418,
+      "total_categories": 64,
+      "layout_defaults": {
+        "sideBarWidth": 300,
+        "auxiliaryBarWidth": 300,
+        "panelHeight": 300
+      }
+    }
+  }
+}

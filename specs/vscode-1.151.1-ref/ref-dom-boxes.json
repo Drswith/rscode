@@ -1,0 +1,3705 @@
+{
+  "schema_version": 1,
+  "source": "live_dom",
+  "capture_engine": "playwright-electron-live",
+  "vscode_version": "1.151.1",
+  "electron_version": "43.8.13",
+  "chrome_version": "150.0.7871.250",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "device_scale_factor": 1
+  },
+  "mode": "dark_2026_modern",
+  "total_states": 20,
+  "total_live_menus": 9,
+  "states": {
+    "initial": {
+      "source": "live_dom",
+      "nodes": {
+        "workbench": {
+          "tag": "div",
+          "class_name": "monaco-enable-motion modern-ui modern-ui-tabs modern-ui-connected-editor-tabs modern-ui-notifications-dialogs monaco-workbench mac chromium nopanel noauxiliarybar floating-panels p",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 800
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "titlebar": {
+          "tag": "div",
+          "class_name": "part titlebar",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 35
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(140, 140, 140)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(140, 140, 140)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "titlebar_center": {
+          "tag": "div",
+          "class_name": "titlebar-center",
+          "rect": {
+            "x": 363.8,
+            "y": -1,
+            "width": 552.39,
+            "height": 37
+          },
+          "style": {
+            "display": "flex",
+            "padding": "2px 0px 0px",
+            "margin": "0px 10px",
+            "border": "0px none rgb(140, 140, 140)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "22px",
+            "color": "rgb(140, 140, 140)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "command_center": {
+          "tag": "li",
+          "class_name": "action-item command-center-center",
+          "rect": {
+            "x": 421.8,
+            "y": 6.5,
+            "width": 488.39,
+            "height": 24
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px",
+            "margin": "0px 6px",
+            "border": "1px solid rgb(51, 53, 54)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "6px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "22px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(255, 255, 255, 0.06)",
+            "gap": "normal"
+          }
+        },
+        "command_center_quick_pick": {
+          "tag": "li",
+          "class_name": "action-item command-center-quick-pick compact-mode",
+          "rect": {
+            "x": 422.8,
+            "y": 7.5,
+            "width": 486.39,
+            "height": 22
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 0px 0px 8px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "22px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "activitybar": {
+          "tag": "div",
+          "class_name": "part activitybar left",
+          "rect": {
+            "x": 4,
+            "y": 35,
+            "width": 44,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px 4px",
+            "border": "1px solid rgb(37, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px 0px 0px 8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "activitybar_active_item": {
+          "tag": "li",
+          "class_name": "action-item icon checked",
+          "rect": {
+            "x": 8,
+            "y": 39,
+            "width": 36,
+            "height": 36
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions has-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "editor": {
+          "tag": "div",
+          "class_name": "part editor editor-tabs-multiple floating-editor-outer-right floating-editor-outer-top floating-editor-outer-bottom",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(18, 19, 20)",
+            "gap": "normal"
+          }
+        },
+        "tabs_container": {
+          "tag": "div",
+          "class_name": "tabs-and-actions-container part-grid-top-strip tabs-border-bottom",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 922,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(32, 33, 34)",
+            "gap": "normal"
+          }
+        },
+        "active_tab": {
+          "tag": "div",
+          "class_name": "tab tab-actions-right sizing-fit has-icon active selected tab-border-bottom tab-border-top last-tab connected-tab-last connected-tab-top-row connected-tab-left-edge",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 95.97,
+            "height": 31
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 30.5px 0px 6px",
+            "margin": "0px 8px 0px 0px",
+            "border": "",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "breadcrumbs": {
+          "tag": "div",
+          "class_name": "monaco-breadcrumbs",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 922,
+            "height": 22
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(18, 19, 20)",
+            "gap": "normal"
+          }
+        },
+        "editor_lines": {
+          "tag": "div",
+          "class_name": "view-lines monaco-mouse-cursor-text",
+          "rect": {
+            "x": 422,
+            "y": 90,
+            "width": 751,
+            "height": 857
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(187, 190, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "Menlo, Monaco, \"Courier New\", monospace",
+            "lineHeight": "20px",
+            "color": "rgb(187, 190, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "statusbar": {
+          "tag": "footer",
+          "class_name": "part statusbar matches-shell-background status-border-top",
+          "rect": {
+            "x": 0,
+            "y": 772,
+            "width": 1280,
+            "height": 28
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 12px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(140, 140, 140)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(140, 140, 140)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "scrollbar_vertical": {
+          "tag": "div",
+          "class_name": "slider",
+          "rect": {
+            "x": 338,
+            "y": 96,
+            "width": 8,
+            "height": 615
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(168, 169, 170, 0.52)",
+            "gap": "normal"
+          }
+        },
+        "sash_sidebar": {
+          "tag": "div",
+          "class_name": "monaco-sash mac vertical disabled",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 4,
+            "height": 737
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "view_explorer": {
+      "source": "live_dom",
+      "nodes": {
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions has-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 246.33,
+            "y": 36,
+            "width": 96.67,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "pane_header": {
+          "tag": "div",
+          "class_name": "pane-header expanded",
+          "rect": {
+            "x": 53,
+            "y": 68,
+            "width": 289,
+            "height": 28
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px 4px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "11px",
+            "fontWeight": "700",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "28px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "view_search": {
+      "source": "live_dom",
+      "nodes": {
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions has-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 213,
+            "y": 36,
+            "width": 130,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "search_input": {
+          "tag": "div",
+          "class_name": "monaco-inputbox idle synthetic-focus",
+          "rect": {
+            "x": 69,
+            "y": 74,
+            "width": 269,
+            "height": 26
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(51, 53, 54)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "view_scm": {
+      "source": "live_dom",
+      "nodes": {
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 246.33,
+            "y": 36,
+            "width": 96.67,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "debug_welcome": {
+          "tag": "div",
+          "class_name": "welcome-view-content",
+          "rect": {
+            "x": 49,
+            "y": 68,
+            "width": 297,
+            "height": 699
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 20px 13px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "view_debug": {
+      "source": "live_dom",
+      "nodes": {
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions has-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 246.33,
+            "y": 36,
+            "width": 96.67,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "debug_welcome": {
+          "tag": "div",
+          "class_name": "welcome-view-content",
+          "rect": {
+            "x": 49,
+            "y": 68,
+            "width": 297,
+            "height": 699
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 20px 13px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "view_extensions": {
+      "source": "live_dom",
+      "nodes": {
+        "sidebar": {
+          "tag": "div",
+          "class_name": "part sidebar left pane-composite-part floating-part-outer-top floating-part-outer-bottom",
+          "rect": {
+            "x": 48,
+            "y": 35,
+            "width": 300,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 0px 4px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "0px 8px 8px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title": {
+          "tag": "div",
+          "class_name": "composite title no-global-actions has-actions",
+          "rect": {
+            "x": 49,
+            "y": 36,
+            "width": 298,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "sidebar_title_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 246.33,
+            "y": 36,
+            "width": 96.67,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "pane_header": {
+          "tag": "div",
+          "class_name": "pane-header extension-view-header expanded",
+          "rect": {
+            "x": 53,
+            "y": 109,
+            "width": 289,
+            "height": 28
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px 4px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "11px",
+            "fontWeight": "700",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "28px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "panel_problems": {
+      "source": "live_dom",
+      "nodes": {
+        "panel": {
+          "tag": "div",
+          "class_name": "part panel basepanel bottom pane-composite-part floating-part-outer-right floating-part-outer-bottom floating-part-outer-top",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "panel_title": {
+          "tag": "div",
+          "class_name": "composite title has-composite-bar has-actions",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 922,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px 0px 0px",
+            "margin": "0px",
+            "border": "",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "8px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "panel_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 788.16,
+            "y": 36,
+            "width": 434.84,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "markers_tree": {
+          "tag": "div",
+          "class_name": "markers-panel-container",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 922,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "panel_output": {
+      "source": "live_dom",
+      "nodes": {
+        "panel": {
+          "tag": "div",
+          "class_name": "part panel basepanel bottom pane-composite-part floating-part-outer-right floating-part-outer-bottom floating-part-outer-top",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "panel_title": {
+          "tag": "div",
+          "class_name": "composite title has-composite-bar has-actions",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 922,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px 0px 0px",
+            "margin": "0px",
+            "border": "",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "8px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "panel_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 668.86,
+            "y": 36,
+            "width": 554.14,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "output_view": {
+          "tag": "div",
+          "class_name": "pane-body output-view wide",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 922,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "panel_debug_console": {
+      "source": "live_dom",
+      "nodes": {
+        "panel": {
+          "tag": "div",
+          "class_name": "part panel basepanel bottom pane-composite-part floating-part-outer-right floating-part-outer-bottom floating-part-outer-top",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "panel_title": {
+          "tag": "div",
+          "class_name": "composite title has-composite-bar has-actions",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 922,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px 0px 0px",
+            "margin": "0px",
+            "border": "",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "8px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "panel_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 788.16,
+            "y": 36,
+            "width": 434.84,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "repl_view": {
+          "tag": "div",
+          "class_name": "repl",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 922,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "panel_terminal": {
+      "source": "live_dom",
+      "nodes": {
+        "panel": {
+          "tag": "div",
+          "class_name": "part panel basepanel bottom pane-composite-part floating-part-outer-right floating-part-outer-bottom floating-part-outer-top",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "panel_title": {
+          "tag": "div",
+          "class_name": "composite title has-composite-bar has-actions",
+          "rect": {
+            "x": 353,
+            "y": 36,
+            "width": 922,
+            "height": 32
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 4px 0px 0px",
+            "margin": "0px",
+            "border": "",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "8px 8px 0px 0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "panel_actions": {
+          "tag": "div",
+          "class_name": "title-actions",
+          "rect": {
+            "x": 788.16,
+            "y": 36,
+            "width": 434.84,
+            "height": 32
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 4px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "terminal_wrapper": {
+          "tag": "div",
+          "class_name": "terminal-wrapper active",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 922,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "split_terminal": {
+      "source": "live_dom",
+      "pane_count": 2,
+      "nodes": {
+        "panel": {
+          "tag": "div",
+          "class_name": "part panel basepanel bottom pane-composite-part floating-part-outer-right floating-part-outer-bottom floating-part-outer-top",
+          "rect": {
+            "x": 352,
+            "y": 35,
+            "width": 924,
+            "height": 733
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px 4px 4px",
+            "border": "1px solid rgb(36, 37, 38)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "terminal_group": {
+          "tag": "div",
+          "class_name": "split-view-container",
+          "rect": {
+            "x": 353,
+            "y": 68,
+            "width": 802,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "terminal_sash": {
+          "tag": "div",
+          "class_name": "monaco-sash mac vertical",
+          "rect": {
+            "x": 752,
+            "y": 68,
+            "width": 4,
+            "height": 699
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "breadcrumb_picker": {
+      "source": "live_dom",
+      "nodes": {
+        "picker": {
+          "tag": "div",
+          "class_name": "monaco-breadcrumbs-picker show-file-icons",
+          "rect": {
+            "x": 353,
+            "y": 100,
+            "width": 305.03,
+            "height": 82
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "picker_tree": {
+          "tag": "div",
+          "class_name": "monaco-list list_id_17 mouse-support selection-none element-focused last-focused",
+          "rect": {
+            "x": 354,
+            "y": 103,
+            "width": 305.03,
+            "height": 66
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "picker_row": {
+          "tag": "div",
+          "class_name": "monaco-list-row",
+          "rect": {
+            "x": 354,
+            "y": 103,
+            "width": 305.03,
+            "height": 22
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "22px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "notifications_empty": {
+      "source": "live_dom",
+      "nodes": {
+        "center": {
+          "tag": "div",
+          "class_name": "notifications-center bottom-right visible",
+          "rect": {
+            "x": 820,
+            "y": 615,
+            "width": 452,
+            "height": 149
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(42, 43, 44)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "center_header": {
+          "tag": "div",
+          "class_name": "notifications-center-header",
+          "rect": {
+            "x": 821,
+            "y": 616,
+            "width": 450,
+            "height": 35
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 2px 0px 8px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(36, 37, 38)",
+            "gap": "normal"
+          }
+        },
+        "center_title": {
+          "tag": "span",
+          "class_name": "notifications-center-header-title",
+          "rect": {
+            "x": 829,
+            "y": 624.39,
+            "width": 75.67,
+            "height": 18.2
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "center_body": {
+          "tag": "div",
+          "class_name": "notifications-list-container",
+          "rect": {
+            "x": 821,
+            "y": 651,
+            "width": 450,
+            "height": 112
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "command_palette": {
+      "source": "live_dom",
+      "nodes": {
+        "widget": {
+          "tag": "div",
+          "class_name": "quick-input-widget show-file-icons",
+          "rect": {
+            "x": 340,
+            "y": 6,
+            "width": 602,
+            "height": 361
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(42, 43, 44)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "input": {
+          "tag": "div",
+          "class_name": "monaco-inputbox idle synthetic-focus",
+          "rect": {
+            "x": 347,
+            "y": 13,
+            "width": 588,
+            "height": 26
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(51, 53, 54)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "first_row": {
+          "tag": "div",
+          "class_name": "monaco-list-row focused",
+          "rect": {
+            "x": 347,
+            "y": 45,
+            "width": 588,
+            "height": 22
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(255, 255, 255)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "22px",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(41, 122, 160)",
+            "gap": "normal"
+          }
+        },
+        "keybinding_key": {
+          "tag": "span",
+          "class_name": "monaco-keybinding-key",
+          "rect": {
+            "x": 851,
+            "y": 135,
+            "width": 24,
+            "height": 18
+          },
+          "style": {
+            "display": "flex",
+            "padding": "3px 5px",
+            "margin": "0px 2px 0px 0px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "3px",
+            "fontSize": "11px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "10px",
+            "color": "rgb(204, 204, 204)",
+            "backgroundColor": "rgba(128, 128, 128, 0.17)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "settings_editor": {
+      "source": "live_dom",
+      "nodes": {
+        "settings_header": {
+          "tag": "div",
+          "class_name": "settings-header",
+          "rect": {
+            "x": 129,
+            "y": 139,
+            "width": 1022,
+            "height": 65
+          },
+          "style": {
+            "display": "block",
+            "padding": "3px 24px 0px",
+            "margin": "11px 0px 0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "settings_toc": {
+          "tag": "div",
+          "class_name": "settings-toc-wrapper",
+          "rect": {
+            "x": 129,
+            "y": 218,
+            "width": 200,
+            "height": 480
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 0px 0px 24px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "settings_body": {
+          "tag": "div",
+          "class_name": "settings-body",
+          "rect": {
+            "x": 129,
+            "y": 218,
+            "width": 1022,
+            "height": 480
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "editor_actions": {
+          "tag": "div",
+          "class_name": "editor-actions",
+          "rect": {
+            "x": 1219,
+            "y": 36,
+            "width": 56,
+            "height": 31
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 4px",
+            "margin": "0px 0px 1px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "keybindings_editor": {
+      "source": "live_dom",
+      "nodes": {
+        "header": {
+          "tag": "div",
+          "class_name": "keybindings-header",
+          "rect": {
+            "x": 156,
+            "y": 139,
+            "width": 995,
+            "height": 41
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px 10px 11px 0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "search": {
+          "tag": "div",
+          "class_name": "monaco-inputbox idle synthetic-focus",
+          "rect": {
+            "x": 156,
+            "y": 139,
+            "width": 985,
+            "height": 30
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(51, 53, 54)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(25, 26, 27)",
+            "gap": "normal"
+          }
+        },
+        "body": {
+          "tag": "div",
+          "class_name": "keybindings-body",
+          "rect": {
+            "x": 156,
+            "y": 180,
+            "width": 995,
+            "height": 524
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "row": {
+          "tag": "div",
+          "class_name": "monaco-list-row",
+          "rect": {
+            "x": 156,
+            "y": 211,
+            "width": 995,
+            "height": 24
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "4px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "keybinding_key": {
+          "tag": "span",
+          "class_name": "monaco-keybinding-key",
+          "rect": {
+            "x": 505,
+            "y": 214,
+            "width": 24,
+            "height": 18
+          },
+          "style": {
+            "display": "flex",
+            "padding": "3px 5px",
+            "margin": "0px 2px 0px 0px",
+            "border": "",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "3px",
+            "fontSize": "11px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "10px",
+            "color": "rgb(204, 204, 204)",
+            "backgroundColor": "rgba(128, 128, 128, 0.17)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "keybindings_modal_recorder": {
+      "source": "live_dom",
+      "opened": false,
+      "nodes": {}
+    },
+    "hover_tooltip": {
+      "source": "live_dom",
+      "nodes": {
+        "hover": {
+          "tag": "div",
+          "class_name": "monaco-hover fade-in workbench-hover compact with-pointer right-aligned",
+          "rect": {
+            "x": 1094,
+            "y": 33,
+            "width": 184.91,
+            "height": 25
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(42, 43, 44)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "3px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "19px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "hover_content": {
+          "tag": "div",
+          "class_name": "monaco-hover-content",
+          "rect": {
+            "x": 1095,
+            "y": 34,
+            "width": 182.91,
+            "height": 23
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "19px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "notifications_toast": {
+      "source": "live_dom",
+      "nodes": {
+        "toast": {
+          "tag": "div",
+          "class_name": "notification-toast notification-fade-in-done",
+          "rect": {
+            "x": 820,
+            "y": 584,
+            "width": 452,
+            "height": 180
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "4px",
+            "border": "1px solid rgb(42, 43, 44)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "list_item": {
+          "tag": "div",
+          "class_name": "notification-list-item expanded",
+          "rect": {
+            "x": 821,
+            "y": 585,
+            "width": 450,
+            "height": 178
+          },
+          "style": {
+            "display": "flex",
+            "padding": "6px 2px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "primary_btn": {
+          "tag": "a",
+          "class_name": "monaco-button monaco-text-button",
+          "rect": {
+            "x": 1072.33,
+            "y": 731,
+            "width": 48.31,
+            "height": 26
+          },
+          "style": {
+            "display": "block",
+            "padding": "4px 8px",
+            "margin": "0px 4px 0px 0px",
+            "border": "1px solid rgb(41, 122, 160)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "4px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "16px",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(41, 122, 160)",
+            "gap": "normal"
+          }
+        },
+        "secondary_btn": {
+          "tag": "a",
+          "class_name": "monaco-button secondary monaco-text-button",
+          "rect": {
+            "x": 1124.64,
+            "y": 731,
+            "width": 64.81,
+            "height": 26
+          },
+          "style": {
+            "display": "block",
+            "padding": "4px 8px",
+            "margin": "0px 4px 0px 0px",
+            "border": "1px solid rgb(51, 53, 54)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "4px",
+            "fontSize": "12px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "16px",
+            "color": "rgb(204, 204, 204)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    },
+    "notifications_non_empty": {
+      "source": "live_dom",
+      "nodes": {
+        "center": {
+          "tag": "div",
+          "class_name": "notifications-center bottom-right visible",
+          "rect": {
+            "x": 820,
+            "y": 549,
+            "width": 452,
+            "height": 215
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "1px solid rgb(42, 43, 44)",
+            "borderTopWidth": "1px",
+            "borderBottomWidth": "1px",
+            "borderLeftWidth": "1px",
+            "borderRightWidth": "1px",
+            "borderRadius": "8px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "center_header": {
+          "tag": "div",
+          "class_name": "notifications-center-header",
+          "rect": {
+            "x": 821,
+            "y": 550,
+            "width": 450,
+            "height": 35
+          },
+          "style": {
+            "display": "flex",
+            "padding": "0px 2px 0px 8px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgb(36, 37, 38)",
+            "gap": "normal"
+          }
+        },
+        "center_title": {
+          "tag": "span",
+          "class_name": "notifications-center-header-title",
+          "rect": {
+            "x": 829,
+            "y": 558.39,
+            "width": 75.67,
+            "height": 18.2
+          },
+          "style": {
+            "display": "block",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "12px",
+            "fontWeight": "600",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        },
+        "list_item": {
+          "tag": "div",
+          "class_name": "notification-list-item expanded",
+          "rect": {
+            "x": 821,
+            "y": 585,
+            "width": 450,
+            "height": 178
+          },
+          "style": {
+            "display": "flex",
+            "padding": "6px 2px",
+            "margin": "0px",
+            "border": "0px none rgb(191, 191, 191)",
+            "borderTopWidth": "0px",
+            "borderBottomWidth": "0px",
+            "borderLeftWidth": "0px",
+            "borderRightWidth": "0px",
+            "borderRadius": "0px",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+            "lineHeight": "18.2px",
+            "color": "rgb(191, 191, 191)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "gap": "normal"
+          }
+        }
+      }
+    }
+  },
+  "live_menus": {
+    "TitleBarContext": {
+      "name": "TitleBarContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 381,
+          "y": 19,
+          "width": 244.22,
+          "height": 141
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 5,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Configure Keybinding",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Command Center",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Navigation Controls",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Layout Controls",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Integrated Browser",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        }
+      ]
+    },
+    "StatusBarContext": {
+      "name": "StatusBarContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 640,
+          "y": 504.01,
+          "width": 255.3,
+          "height": 284.99
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 11,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Hide Status Bar",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Remote Host",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Problems",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Screen Reader Mode",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor Selection",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor Indentation",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor Encoding",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor End of Line",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor Language Status",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Editor Language",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Notifications",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        }
+      ]
+    },
+    "ActivityBarContext": {
+      "name": "ActivityBarContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 24,
+          "y": 522,
+          "width": 308.7,
+          "height": 248
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 9,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Explorer",
+          "keybinding": "⇧⌘E",
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Search",
+          "keybinding": "⇧⌘F",
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Source Control",
+          "keybinding": "⌃⇧G",
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Run and Debug",
+          "keybinding": "⇧⌘D",
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Extensions",
+          "keybinding": "⇧⌘X",
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Accounts",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "submenu",
+          "label": "Activity Bar Position",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "submenu",
+          "label": "Activity Bar Size",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Move Primary Side Bar Right",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "EditorTitleContext": {
+      "name": "EditorTitleContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 400,
+          "y": 53,
+          "width": 288.16,
+          "height": 518.98
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 18,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Close",
+          "keybinding": "⌘W",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Close Others",
+          "keybinding": "⌥⌘T",
+          "checked": false,
+          "disabled": true
+        },
+        {
+          "kind": "item",
+          "label": "Close to the Right",
+          "keybinding": null,
+          "checked": false,
+          "disabled": true
+        },
+        {
+          "kind": "item",
+          "label": "Close Saved",
+          "keybinding": "⌘K U",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Close All",
+          "keybinding": "⌘K W",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Copy Path",
+          "keybinding": "⌥⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy Relative Path",
+          "keybinding": "⇧⌥⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy Breadcrumbs Path",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Reopen Editor With...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Reveal in Finder",
+          "keybinding": "⌥⌘R",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Reveal in Explorer View",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Keep Open",
+          "keybinding": "⌘K Enter",
+          "checked": false,
+          "disabled": true
+        },
+        {
+          "kind": "item",
+          "label": "Pin",
+          "keybinding": "⌘K ⇧Enter",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Split Right",
+          "keybinding": "⌘\\",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "submenu",
+          "label": "Split & Move",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Move into New Window",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy into New Window",
+          "keybinding": "⌘K O",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Find File References",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "ExplorerContext_blank": {
+      "name": "ExplorerContext_blank",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 129,
+          "y": 304.02,
+          "width": 306.74,
+          "height": 376.98
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 13,
+      "items": [
+        {
+          "kind": "item",
+          "label": "New File...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "New Folder...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Reveal in Finder",
+          "keybinding": "⌥⌘R",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open in Images Preview",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open in Integrated Terminal",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Add Folder to Workspace...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open Folder Settings",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Remove Folder from Workspace",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Find in Folder...",
+          "keybinding": "⇧⌥F",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Open Timeline",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Paste",
+          "keybinding": "⌘V",
+          "checked": false,
+          "disabled": true
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Copy Path",
+          "keybinding": "⌥⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy Relative Path",
+          "keybinding": "⇧⌥⌘C",
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "ExplorerContext_file": {
+      "name": "ExplorerContext_file",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 133,
+          "y": 219,
+          "width": 281.92,
+          "height": 411.98
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 14,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Open Preview",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open to the Side",
+          "keybinding": "⌃Enter",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open With...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Reveal in Finder",
+          "keybinding": "⌥⌘R",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Open in Integrated Terminal",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Select for Compare",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Find File References",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Open Timeline",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Cut",
+          "keybinding": "⌘X",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy",
+          "keybinding": "⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Copy Path",
+          "keybinding": "⌥⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy Relative Path",
+          "keybinding": "⇧⌥⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Rename...",
+          "keybinding": "Enter",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Delete",
+          "keybinding": "⌘Backspace",
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "EditorContext": {
+      "name": "EditorContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 542,
+          "y": 132,
+          "width": 287.44,
+          "height": 485.98
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "normal",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 18,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Go to Definition",
+          "keybinding": "F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Type Definition",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Source Definition",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Implementations",
+          "keybinding": "⌘F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to References",
+          "keybinding": "⇧F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "submenu",
+          "label": "Peek",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Find All References",
+          "keybinding": "⇧⌥F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Find All Implementations",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Show Call Hierarchy",
+          "keybinding": "⇧⌥H",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Rename Symbol",
+          "keybinding": "F2",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Change All Occurrences",
+          "keybinding": "⌘F2",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Format Document",
+          "keybinding": "⇧⌥F",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Refactor...",
+          "keybinding": "⌃⇧R",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Source Action...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Cut",
+          "keybinding": "⌘X",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy",
+          "keybinding": "⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Paste",
+          "keybinding": "⌘V",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Command Palette...",
+          "keybinding": "⇧⌘P",
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "PanelTitleContext": {
+      "name": "PanelTitleContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 478,
+          "y": 70,
+          "width": 272.64,
+          "height": 355
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 13,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Configure Keybinding",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Hide 'Output'",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Hide Badge",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "submenu",
+          "label": "Move To",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Problems",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Output",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Debug Console",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Terminal",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Ports",
+          "keybinding": null,
+          "checked": true,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "submenu",
+          "label": "Panel Position",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "submenu",
+          "label": "Align Panel",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Show Icons",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Hide Panel",
+          "keybinding": "⌘J",
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    },
+    "TerminalInstanceContext": {
+      "name": "TerminalInstanceContext",
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 473,
+          "y": 130,
+          "width": 311.96,
+          "height": 210.99
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "18.2px",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 7,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Copy",
+          "keybinding": "⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy as HTML",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Paste",
+          "keybinding": "⌘V",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Select All",
+          "keybinding": "⌘A",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Clear",
+          "keybinding": "⌘K",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Kill Terminal",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Toggle Size to Content Width",
+          "keybinding": "⌥Z",
+          "checked": false,
+          "disabled": false
+        }
+      ]
+    }
+  }
+}

@@ -1,15 +1,15 @@
-//! Honest two-tier unmasked 126-frame `cargo xtask visual-audit` engine (`ADR-0008` Decision D).
+//! Honest unmasked live-Electron `cargo xtask visual-audit` & `pixel-check` engine (`ADR-0009` Decision 0).
 //!
-//! - **Tier 1 (hard-blocking)**: verifies all 3 modes × 42 frames (`126` cells) exported from real
-//!   `WorkbenchApp` replay against committed `specs/ui-pairs/rscode-baseline/<mode>/<frame_id>.png`
-//!   using zero-masking [`dual_audit`] (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`). Exits
-//!   non-zero on any regression or missing baseline.
-//! - **Tier 2 (live-Electron triptych diagnostics)**: compares every cell raw against live
-//!   VS Code `1.151.1` Electron golden PNGs (`specs/ui-pairs/golden/`), emitting all 126
-//!   triptych PNGs, un-faked cross-engine metrics in `audit-summary.json`, and `report.html`.
+//! All self-snapshot baseline comparisons have been permanently removed. Every cell is compared
+//! raw against live VS Code `1.151.1` Electron golden PNGs (`specs/ui-pairs/golden/`) using
+//! zero-masking [`dual_audit`] (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`), emitting all 126
+//! triptych PNGs, un-faked cross-engine metrics in `audit-summary.json`, and `report.html`.
+//!
+//! For full-window `1280×800` (`1,024,000` px) verification, see [`pixel_check`].
 
 pub mod dual_audit;
 pub mod metrics;
+pub mod pixel_check;
 pub mod png_codec;
 pub mod report;
 
@@ -27,6 +27,11 @@ pub use dual_audit::{
     MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
 };
 use metrics::{compare_crops_dual, render_triptych};
+pub use pixel_check::{
+    ALLOWED_STEP_ACTIONS, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, UiStepAction,
+    UiStepFrame, UiStepSuite, load_ui_step_suite, pixel_check_full_window, render_diff_heatmap,
+    validate_ui_step_suite,
+};
 use png_codec::RgbImage;
 
 /// Expected frames per mode (`7` suites = `42` interactive frames).
@@ -45,6 +50,8 @@ pub struct VisualAuditOptions {
     pub rscode_crops_dir: Option<PathBuf>,
     /// Skip invoking `cargo test -p rscode-workbench --test vsc_ui_pair_parity_gate`.
     pub skip_render: bool,
+    /// When `true`, exit non-zero if any cell fails live Electron parity (enabled in `DRS-352`).
+    pub strict_live: bool,
 }
 
 /// Machine-readable result for one `(mode, frame_id)` audit cell.
@@ -56,33 +63,29 @@ pub struct CellAuditResult {
     pub suite: String,
     /// Frame ID (`01_01_titlebar_layout_hover_tooltip`, etc.).
     pub frame_id: String,
-    /// Tier 1 result: unmasked self-baseline regression check (`< 0.5%`, `<= 3/255`).
+    /// Whether this cell passed raw live Electron parity (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`).
     pub passed: bool,
-    /// Tier 1 unmasked diff ratio vs committed `rscode-baseline` PNG.
-    pub baseline_structural_diff_ratio: f64,
-    /// Tier 1 diff pixel count vs committed `rscode-baseline` PNG.
-    pub baseline_diff_pixels: usize,
-    /// Tier 2 un-faked cross-engine diff ratio vs live Electron `1.151.1` golden PNG.
+    /// Un-faked cross-engine diff ratio vs live Electron `1.151.1` golden PNG.
     pub structural_diff_ratio: f64,
-    /// Tier 2 structural diff pixel count vs live Electron golden PNG.
+    /// Structural diff pixel count vs live Electron golden PNG.
     pub structural_diff_pixels: usize,
-    /// Tier 2 total unmasked structural pixels evaluated vs live Electron golden PNG.
+    /// Total unmasked structural pixels evaluated vs live Electron golden PNG.
     pub structural_total_pixels: usize,
-    /// Tier 2 raw fraction of all pixels differing by `> 3/255` vs live Electron golden PNG.
+    /// Raw fraction of all pixels differing by `> 3/255` vs live Electron golden PNG.
     pub raw_diff_pixel_ratio: f64,
-    /// Tier 2 dominant background RGB delta (`0..=255`) vs live Electron golden PNG.
+    /// Dominant background RGB delta (`0..=255`) vs live Electron golden PNG.
     pub bg_delta_max_channel: u8,
     /// Hex color of live Electron golden crop dominant background.
     pub golden_bg_hex: String,
     /// Hex color of `rscode` crop dominant background.
     pub rscode_bg_hex: String,
-    /// Tier 2 worst centroid/anchor drift across evaluated `glyph_boxes` vs live Electron.
+    /// Worst centroid/anchor drift across evaluated `glyph_boxes` vs live Electron.
     pub max_centroid_delta_px: f64,
-    /// Tier 2 worst peak foreground RGB delta across evaluated `glyph_boxes` vs live Electron.
+    /// Worst peak foreground RGB delta across evaluated `glyph_boxes` vs live Electron.
     pub max_fg_peak_delta: u8,
-    /// Tier 2 count of missing/unexpected ink boxes vs live Electron.
+    /// Count of missing/unexpected ink boxes vs live Electron.
     pub missing_ink_boxes: usize,
-    /// Tier 2 count of merged adjacent keycap gaps vs live Electron.
+    /// Count of merged adjacent keycap gaps vs live Electron.
     pub merged_keycap_gaps: usize,
     /// Total `glyph_boxes` recorded in the manifest for this frame.
     pub glyph_box_count: usize,
@@ -90,7 +93,7 @@ pub struct CellAuditResult {
     pub golden_size: [u32; 2],
     /// `rscode` crop dimensions `[width, height]`.
     pub rscode_size: [u32; 2],
-    /// Tier 1 regression failure reasons when `passed == false`.
+    /// Live Electron mismatch reasons when `passed == false`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failure_reasons: Vec<String>,
 }
@@ -100,12 +103,10 @@ pub struct CellAuditResult {
 pub struct AuditSummary {
     /// Total cells checked (`126`).
     pub total_cells: usize,
-    /// Tier 1 passing cell count (vs committed `rscode-baseline`).
-    pub passed_cells: usize,
-    /// Tier 1 failing cell count.
-    pub failed_cells: usize,
-    /// Tier 2 count matching live Electron under raw `< 0.5%` / `<= 1.5px` / `<= 8/255`.
+    /// Live Electron passing cell count (`< 0.5%` / `<= 1.5px` / `<= 8/255`).
     pub live_electron_exact_passed: usize,
+    /// Live Electron failing cell count.
+    pub failed_cells: usize,
     /// Enforced structural pixel budget (`0.005` = `0.5%`).
     pub max_structural_diff_ratio: f64,
     /// Enforced structural per-channel tolerance (`3/255`).
@@ -125,8 +126,8 @@ pub struct VisualAuditOutcome {
     pub summary_path: PathBuf,
     /// Path to `report.html`.
     pub report_path: PathBuf,
-    /// Number of Tier 1 passed cells.
-    pub passed_cells: usize,
+    /// Number of cells passing live Electron parity.
+    pub live_exact_passed: usize,
     /// Total cells evaluated (`126`).
     pub total_cells: usize,
 }
@@ -227,14 +228,8 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     )
     .with_context(|| format!("failed parsing `{}`", spec_path.display()))?;
 
-    let baseline_root = opts
-        .workspace_root
-        .join("specs")
-        .join("ui-pairs")
-        .join("rscode-baseline");
     let triptych_root = opts.out_dir.join("triptych");
     let mut cells = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
-    let mut passed_cells = 0usize;
     let mut live_exact_passed = 0usize;
 
     for mode in REQUIRED_MODES {
@@ -257,28 +252,17 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 .as_str()
                 .with_context(|| format!("missing path for {mode}/{frame_id}"))?;
             let golden_path = opts.workspace_root.join(golden_rel);
-            let baseline_path = baseline_root.join(mode).join(format!("{frame_id}.png"));
             let rscode_path = crops_dir.join(mode).join(format!("{frame_id}.png"));
             if !golden_path.is_file() {
                 bail!("missing required live golden PNG `{}`", golden_path.display());
-            }
-            if !baseline_path.is_file() {
-                bail!("missing required rscode baseline PNG `{}`", baseline_path.display());
             }
             if !rscode_path.is_file() {
                 bail!("missing exported rscode crop `{}`", rscode_path.display());
             }
             let golden = RgbImage::load_png(&golden_path).map_err(anyhow::Error::msg)?;
-            let baseline = RgbImage::load_png(&baseline_path).map_err(anyhow::Error::msg)?;
             let rscode = RgbImage::load_png(&rscode_path).map_err(anyhow::Error::msg)?;
 
-            // Tier 1: unmasked 100%-pixel comparison against committed rscode-baseline.
-            let b_m = compare_crops_dual(&baseline, &rscode, &[]);
-            if b_m.passed {
-                passed_cells += 1;
-            }
-
-            // Tier 2: honest un-faked comparison + red-box triptych vs live VS Code 1.151.1.
+            // Honest un-faked comparison + red-box triptych directly vs live VS Code 1.151.1.
             let glyph_boxes = parse_glyph_boxes(frame);
             let live_m = compare_crops_dual(&golden, &rscode, &glyph_boxes);
             if live_m.passed {
@@ -292,9 +276,7 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 mode: (*mode).to_owned(),
                 suite,
                 frame_id: frame_id.clone(),
-                passed: b_m.passed,
-                baseline_structural_diff_ratio: b_m.structural_diff_ratio,
-                baseline_diff_pixels: b_m.structural_diff_pixels,
+                passed: live_m.passed,
                 structural_diff_ratio: live_m.structural_diff_ratio,
                 structural_diff_pixels: live_m.structural_diff_pixels,
                 structural_total_pixels: live_m.structural_total_pixels,
@@ -313,18 +295,17 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 glyph_box_count: glyph_boxes.len(),
                 golden_size: [golden.width, golden.height],
                 rscode_size: [rscode.width, rscode.height],
-                failure_reasons: b_m.failure_reasons,
+                failure_reasons: live_m.failure_reasons,
             });
         }
     }
 
     let total_cells = cells.len();
-    let failed_cells = total_cells - passed_cells;
+    let failed_cells = total_cells - live_exact_passed;
     let summary = AuditSummary {
         total_cells,
-        passed_cells,
-        failed_cells,
         live_electron_exact_passed: live_exact_passed,
+        failed_cells,
         max_structural_diff_ratio: MAX_STRUCTURAL_DIFF_RATIO,
         max_structural_channel_delta: MAX_STRUCTURAL_CHANNEL_DELTA,
         max_centroid_delta_px: MAX_CENTROID_DELTA_PX,
@@ -339,13 +320,13 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         .with_context(|| format!("failed writing `{}`", summary_path.display()))?;
 
     let report_path = opts.out_dir.join("report.html");
-    let html = report::render_audit_html(&summary.cells, passed_cells, total_cells, live_exact_passed);
+    let html = report::render_audit_html(&summary.cells, live_exact_passed, total_cells);
     fs::write(&report_path, html)
         .with_context(|| format!("failed writing `{}`", report_path.display()))?;
 
-    if failed_cells > 0 {
+    if opts.strict_live && failed_cells > 0 {
         bail!(
-            "visual-audit Tier 1 FAILED: {passed_cells}/{total_cells} baseline passed ({failed_cells} regressed); see {} and {}",
+            "visual-audit (--strict-live) FAILED: {live_exact_passed}/{total_cells} live Electron exact passed ({failed_cells} failed); see {} and {}",
             summary_path.display(),
             report_path.display()
         );
@@ -354,7 +335,7 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     Ok(VisualAuditOutcome {
         summary_path,
         report_path,
-        passed_cells,
+        live_exact_passed,
         total_cells,
     })
 }

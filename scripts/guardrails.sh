@@ -463,31 +463,85 @@ else:
                 f"specs/vscode-1.151.1-ui-pairs.json: expected 126 verified golden PNGs (3x42), got {verified_pair_pngs}"
             )
 
-# 4c. ADR-0008 Decision D: 126 committed rscode-baseline PNG SHA-256 anti-tamper guard
-rscode_bl_manifest = root / "specs" / "ui-pairs" / "rscode-baseline-manifest.json"
-if not rscode_bl_manifest.is_file():
-    errors.append("Missing required rscode-baseline manifest: specs/ui-pairs/rscode-baseline-manifest.json")
+# 4c. ADR-0009 Decision 0: Permanently ban rscode-baseline self-snapshots & verify ref-dump SHA-256 manifest
+banned_baseline_dir = root / "specs" / "ui-pairs" / "rscode-baseline"
+banned_baseline_manifest = root / "specs" / "ui-pairs" / "rscode-baseline-manifest.json"
+if banned_baseline_dir.exists():
+    errors.append(
+        "Forbidden self-snapshot directory exists: specs/ui-pairs/rscode-baseline/ (permanently banned by ADR-0009 Decision 0)"
+    )
+if banned_baseline_manifest.exists():
+    errors.append(
+        "Forbidden self-snapshot manifest exists: specs/ui-pairs/rscode-baseline-manifest.json (permanently banned by ADR-0009 Decision 0)"
+    )
+
+BANNED_BASELINE_TOKENS = ("rscode-baseline", "RSCODE_UPDATE_UI_PAIR_BASELINES")
+for scan_root_rel in ("crates", "scripts", ".github"):
+    scan_root = root / scan_root_rel
+    if not scan_root.is_dir():
+        continue
+    for path in sorted(scan_root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel == "scripts/guardrails.sh":
+            continue
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".wasm", ".ttf", ".otf", ".zip", ".dmg"}:
+            continue
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for token in BANNED_BASELINE_TOKENS:
+            if token in content:
+                errors.append(
+                    f"{rel}: forbidden `{token}` reference (self-baselines permanently banned by ADR-0009 Decision 0)"
+                )
+
+ref_manifest_path = root / "specs" / "vscode-1.151.1-ref" / "manifest.json"
+REQUIRED_REF_JSONS = (
+    "specs/vscode-1.151.1-ref/ref-dom-boxes.json",
+    "specs/vscode-1.151.1-ref/ref-menus.json",
+    "specs/vscode-1.151.1-ref/ref-commands-and-keys.json",
+    "specs/vscode-1.151.1-ref/ref-core-settings.json",
+)
+if not ref_manifest_path.is_file():
+    errors.append("Missing required ref-dump manifest: specs/vscode-1.151.1-ref/manifest.json (ADR-0009 Decision 0)")
 else:
     try:
-        bl_data = json.loads(rscode_bl_manifest.read_text(encoding="utf-8"))
+        ref_manifest = json.loads(ref_manifest_path.read_text(encoding="utf-8"))
     except Exception as exc:
-        errors.append(f"Invalid JSON in specs/ui-pairs/rscode-baseline-manifest.json: {exc}")
-        bl_data = None
-    if isinstance(bl_data, dict):
-        bl_files = bl_data.get("files") or {}
-        if len(bl_files) != 126:
-            errors.append(
-                f"specs/ui-pairs/rscode-baseline-manifest.json: expected 126 baseline entries, found {len(bl_files)}"
-            )
-        for rel_png, expected_sha in sorted(bl_files.items()):
-            png_abs = root / rel_png
-            if not png_abs.is_file():
-                errors.append(f"Missing rscode-baseline PNG: {rel_png}")
+        errors.append(f"Invalid JSON in specs/vscode-1.151.1-ref/manifest.json: {exc}")
+        ref_manifest = None
+    if isinstance(ref_manifest, dict):
+        if ref_manifest.get("vscode_version") != "1.151.1":
+            errors.append("specs/vscode-1.151.1-ref/manifest.json: vscode_version must be '1.151.1'")
+        scripts_map = ref_manifest.get("scripts") or {}
+        files_map = ref_manifest.get("files") or {}
+        if not scripts_map:
+            errors.append("specs/vscode-1.151.1-ref/manifest.json: scripts SHA-256 map must be non-empty")
+        for rel_script, expected_sha in sorted(scripts_map.items()):
+            script_abs = root / rel_script
+            if not script_abs.is_file():
+                errors.append(f"Missing ref-dump script listed in manifest: {rel_script}")
                 continue
-            disk_sha = hashlib.sha256(png_abs.read_bytes()).hexdigest()
+            disk_sha = hashlib.sha256(script_abs.read_bytes()).hexdigest()
             if disk_sha != expected_sha:
                 errors.append(
-                    f"rscode-baseline PNG SHA-256 mismatch for {rel_png}: disk={disk_sha} manifest={expected_sha}"
+                    f"ref-dump script SHA-256 mismatch for {rel_script}: disk={disk_sha} manifest={expected_sha}"
+                )
+        for req_json in REQUIRED_REF_JSONS:
+            if req_json not in files_map:
+                errors.append(f"specs/vscode-1.151.1-ref/manifest.json: missing required entry '{req_json}'")
+        for rel_json, expected_sha in sorted(files_map.items()):
+            json_abs = root / rel_json
+            if not json_abs.is_file():
+                errors.append(f"Missing ref-dump JSON listed in manifest: {rel_json}")
+                continue
+            disk_sha = hashlib.sha256(json_abs.read_bytes()).hexdigest()
+            if disk_sha != expected_sha:
+                errors.append(
+                    f"ref-dump JSON SHA-256 mismatch for {rel_json}: disk={disk_sha} manifest={expected_sha}"
                 )
 
 # 5. Required root compliance & architecture files

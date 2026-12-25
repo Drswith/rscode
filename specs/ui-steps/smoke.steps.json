@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "suite": "smoke",
+  "description": "Minimal 1280x800 full-window dual-runner smoke suite driving both live Electron VS Code 1.151.1 and headless WorkbenchApp (ADR-0009 Decision 0).",
+  "viewport": [1280, 800],
+  "modes": [
+    "dark_2026_modern",
+    "light_2026_modern",
+    "dark_modern_classic"
+  ],
+  "setup": [
+    { "action": "ensure_activity_view", "label": "Explorer" },
+    { "action": "open_file", "file": "src/app.ts" }
+  ],
+  "frames": [
+    {
+      "frame_id": "smoke_01_initial_explorer_300px",
+      "description": "Full 1280x800 initial workbench with Explorer open and src/app.ts active.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "smoke_01_initial_explorer_300px" }
+      ]
+    },
+    {
+      "frame_id": "smoke_02_explorer_src_expanded",
+      "description": "Full 1280x800 Explorer with src and src/modules expanded deterministically.",
+      "steps": [
+        { "action": "expand_explorer_folder", "name": "src" },
+        { "action": "expand_explorer_folder", "name": "modules" },
+        { "action": "capture_full_window", "frame_id": "smoke_02_explorer_src_expanded" }
+      ]
+    },
+    {
+      "frame_id": "smoke_03_command_palette_open",
+      "description": "Full 1280x800 Command Palette open with >View: Toggle query.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".command-center-quick-pick", "semantic": "titlebar.command_center" } },
+        { "action": "type_text", "text": ">View: Toggle" },
+        { "action": "capture_full_window", "frame_id": "smoke_03_command_palette_open" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "smoke_04_panel_terminal_open",
+      "description": "Full 1280x800 bottom panel open on Integrated Terminal tab.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Terminal" },
+        { "action": "capture_full_window", "frame_id": "smoke_04_panel_terminal_open" }
+      ]
+    }
+  ]
+}
