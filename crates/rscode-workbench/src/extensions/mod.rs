@@ -364,6 +364,11 @@ impl WorkbenchApp {
                 WorkerEvent::SearchResults { .. } => {}
                 WorkerEvent::SearchError { seq, error } if seq == self.extensions.search_seq => {
                     self.extensions.searching = false;
+                    self.route_extension_message(
+                        "Extensions",
+                        crate::notifications::NotificationSeverity::Error,
+                        error.clone(),
+                    );
                     self.extensions.error_message = Some(error);
                 }
                 WorkerEvent::SearchError { .. } => {}
@@ -374,6 +379,11 @@ impl WorkbenchApp {
                     self.mount_preloaded_package(*pkg, *assets, true);
                 }
                 WorkerEvent::ActionError(err) => {
+                    self.route_extension_message(
+                        "Extensions",
+                        crate::notifications::NotificationSeverity::Error,
+                        err.clone(),
+                    );
                     self.extensions.error_message = Some(err);
                     self.extensions.status_message = None;
                 }

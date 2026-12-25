@@ -24,6 +24,7 @@ pub mod menubar;
 pub mod status_bar;
 pub mod menus;
 pub mod nav_history;
+pub mod notifications;
 pub mod outline_view;
 mod panels_shell;
 pub mod preview;
@@ -767,6 +768,8 @@ pub struct WorkbenchApp {
     lsp_status_message: Option<String>,
     /// Workspace-wide LSP diagnostics store with cached counts and Explorer tinting.
     diagnostics: DiagnosticsStore,
+    /// Global Notifications Center, Status Bar bell & floating Toast stack (`DRS-327`).
+    pub notifications: notifications::NotificationsStore,
     /// Cursor-following pure-CPU completion popup state (`M4-AC2`).
     completion_popup: CompletionPopupState,
     /// Pure-CPU Hover Card overlay state (`M4-AC4`).
@@ -1042,7 +1045,8 @@ impl WorkbenchApp {
             workspace_paths.clone()
         };
 
-        let commands = CommandRegistry::with_vscode_defaults();
+        let mut commands = CommandRegistry::with_vscode_defaults();
+        notifications::register_commands(&mut commands);
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
             .candidate_strokes()
@@ -1360,6 +1364,7 @@ impl WorkbenchApp {
             lsp_supervisor: None,
             lsp_status_message: None,
             diagnostics: DiagnosticsStore::new(),
+            notifications: notifications::NotificationsStore::new(),
             completion_popup: CompletionPopupState::default(),
             hover_card: HoverCardState::default(),
             references_popup: ReferencesPopupState::default(),
@@ -2814,8 +2819,10 @@ impl WorkbenchApp {
                 scm_updated = true;
             }
             if let Some(err) = worker.poll_error() {
-                self.scm_view.error_message = Some(err.to_string());
+                let msg = err.to_string();
+                self.scm_view.error_message = Some(msg.clone());
                 self.scm_view.status_message = None;
+                self.route_git_error(msg);
             }
         }
         if scm_updated {
@@ -2886,26 +2893,13 @@ impl WorkbenchApp {
         }
         let root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
         let _ = self.tasks_ui.poll_events(root, &mut self.diagnostics);
-        self.drain_lsp_events();
+        self.drain_task_and_lsp_events();
         self.poll_preview_updates();
         self.drain_dap_events();
         self.sync_active_metadata();
     }
 
-    fn drain_lsp_events(&mut self) {
-        let events = match &self.lsp_supervisor {
-            Some(sup) => sup.drain_events(),
-            None => return,
-        };
-        if events.is_empty() {
-            return;
-        }
-        for event in events {
-            self.handle_lsp_event(event);
-        }
-    }
-
-    fn handle_lsp_event(&mut self, event: LspEvent) {
+    pub(crate) fn handle_lsp_event(&mut self, event: LspEvent) {
         match event {
             LspEvent::ServerStateChanged {
                 language,
@@ -3005,7 +2999,7 @@ impl WorkbenchApp {
                 }
                 self.apply_workspace_edit(&edit);
             }
-            other => self.handle_m6_lsp_event(other),
+            other => self.handle_extended_lsp_event(other),
         }
     }
 
@@ -4154,9 +4148,7 @@ impl WorkbenchApp {
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
         self.last_command = Some(id);
-        if self.execute_m8_command(id) {
-            return;
-        }
+        if self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
         match id {
             CommandId::SHOW_COMMANDS => {
                 self.open_quick_input(QuickInputMode::Commands, ">".to_owned());
@@ -5256,6 +5248,7 @@ impl App for WorkbenchApp {
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
+        self.render_notifications_overlay(ui, win_w, win_h);
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

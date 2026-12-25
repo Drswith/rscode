@@ -38,6 +38,8 @@ pub struct TasksUiState {
     pub running: bool,
     /// Exit code summary once finished.
     pub exit_summary: Option<String>,
+    /// Failure alert pending emission into the Notifications bus.
+    pub pending_error_alert: Option<(String, String)>,
     /// Streamed output lines shown in `PanelTab::Output`.
     pub output_lines: Vec<TaskOutputEntry>,
     /// Diagnostics extracted by the Problem Matcher during the current task run.
@@ -161,6 +163,13 @@ impl TasksUiState {
                         },
                         format!("> Task finished: {summary}"),
                     );
+                    if !success {
+                        let label = self
+                            .active_label
+                            .clone()
+                            .unwrap_or_else(|| "Task".to_owned());
+                        self.pending_error_alert = Some((label, summary.clone()));
+                    }
                     self.exit_summary = Some(summary);
                 }
             }

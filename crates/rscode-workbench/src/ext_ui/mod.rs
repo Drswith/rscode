@@ -479,6 +479,11 @@ impl WorkbenchApp {
                     self.ext_ui.apply_ui_op(&plugin_id, op);
                 }
                 ExtensionHostEvent::PluginQuarantined { plugin_id, reason } => {
+                    self.route_extension_message(
+                        &plugin_id,
+                        crate::notifications::NotificationSeverity::Error,
+                        reason.clone(),
+                    );
                     self.ext_ui.quarantined_plugins.push((plugin_id, reason));
                 }
                 ExtensionHostEvent::CapabilityDenied {
@@ -486,6 +491,11 @@ impl WorkbenchApp {
                     capability,
                     detail,
                 } => {
+                    self.route_extension_message(
+                        &plugin_id,
+                        crate::notifications::NotificationSeverity::Warning,
+                        format!("Capability denied ({capability}): {detail}"),
+                    );
                     self.ext_ui
                         .capability_denials
                         .push((plugin_id, capability, detail));
@@ -505,6 +515,11 @@ impl WorkbenchApp {
                     self.ext_ui.errors.extend(errors);
                 }
                 ExtensionHostEvent::Error { message } => {
+                    self.route_extension_message(
+                        "Extension Host",
+                        crate::notifications::NotificationSeverity::Error,
+                        message.clone(),
+                    );
                     self.ext_ui.errors.push(message);
                 }
                 ExtensionHostEvent::InvocationFailed {

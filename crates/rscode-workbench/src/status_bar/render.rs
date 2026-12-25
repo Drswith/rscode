@@ -71,6 +71,7 @@ impl WorkbenchApp {
         let mut ext_cmd_clicked: Option<String> = None;
         let mut open_picker: Option<(QuickInputMode, &'static str)> = None;
         let mut show_problems = false;
+        let mut toggle_notifications = false;
 
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
@@ -224,18 +225,28 @@ impl WorkbenchApp {
                             }
                         }
 
-                        // Reserved rightmost Notifications Bell slot for DRS-327.
-                        let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                            render_codicon(ui, icons, font_kinds, "bell", "🔔", 12.0, fg);
-                        });
-                        if bell_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
+                        // Rightmost Notifications Bell slot (`DRS-327`).
+                        if crate::notifications::render_bell_item(
+                            &mut self.notifications,
+                            ui,
+                            item_h,
+                            is_modern,
+                            hover_bg,
+                            fg,
+                            icons,
+                            font_kinds,
+                            &self.keymap,
+                            when_ctx,
+                        ) {
+                            toggle_notifications = true;
                         }
-                        workbench_tooltip(ui, &bell_resp, "Notifications", None, Side::Top, &self.keymap, when_ctx);
                     });
                 });
             });
 
+        if toggle_notifications {
+            self.notifications.toggle_center();
+        }
         if show_problems {
             self.execute_command(CommandId::VIEW_PROBLEMS);
         }
@@ -259,7 +270,7 @@ impl WorkbenchApp {
     }
 }
 
-fn status_item_box(
+pub(crate) fn status_item_box(
     ui: &mut Ui<'_>,
     item_h: f32,
     is_modern: bool,

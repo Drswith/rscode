@@ -347,7 +347,8 @@ pub(crate) fn poll_branch_picker_updates(app: &mut WorkbenchApp) {
                 app.lsp_status_message = Some(format!("Switched to branch {branch}"));
                 need_scm_refresh = true;
             } else {
-                app.lsp_status_message = Some(error);
+                app.lsp_status_message = Some(error.clone());
+                app.route_git_error(error);
             }
         }
     }
