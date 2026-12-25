@@ -15,7 +15,11 @@ pub use color::{Rgba8, strip_jsonc};
 pub use icons::{RgbaBitmap, SvgIconCache, VsCodeIconTheme};
 pub use loader::{ThemeError, ThemeLoader, ThemeRegistry};
 pub use syntax::SyntaxCapture;
-pub use tokens::{HighlightStyle, ModernUiInputs, WorkbenchColors, derive_modern_ui_tokens};
+pub use tokens::{
+    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, FallbackSources,
+    HighlightStyle, InputTokens, KeybindingLabelTokens, MenuTokens, ModernUiInputs,
+    WidgetAndSurfaceTokens, WorkbenchColors, derive_modern_ui_tokens,
+};
 
 use rscode_syntax::LanguageId;
 

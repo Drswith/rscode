@@ -7,10 +7,11 @@
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
+pub mod palette;
 pub mod pane_stack;
 pub mod tabs;
 
-use cpui::{Color, Theme, Ui};
+use cpui::{Color, Theme};
 use rscode_theme::{Rgba8, WorkbenchColors};
 
 pub use chrome_items::{
@@ -23,6 +24,7 @@ pub use floating_menu::{
     VscFloatingMenu, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect,
     reset_floating_menu_state, vsc_context_menu, vsc_dropdown_menu,
 };
+pub use palette::{VscPalette, set_active_vsc_palette};
 pub use pane_stack::{
     MAX_PANE_STACK_ITEMS, PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack,
     VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
@@ -206,82 +208,5 @@ pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> The
         spacing: 4.0,
         motion: 0.0,
         ..base
-    }
-}
-
-/// Copyable color palette consumed by `vsc_ui` primitives derived directly from `Ui::theme()`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct VscPalette {
-    /// `--vscode-menu-background`
-    pub menu_bg: Color,
-    /// `--vscode-menu-foreground`
-    pub menu_fg: Color,
-    /// `--vscode-menu-border`
-    pub menu_border: Color,
-    /// `--vscode-menu-selectionBackground`
-    pub menu_sel_bg: Color,
-    /// `--vscode-menu-selectionForeground`
-    pub menu_sel_fg: Color,
-    /// `--vscode-menu-separatorBackground`
-    pub menu_sep: Color,
-    /// `--vscode-focusBorder`
-    pub focus_border: Color,
-    /// `--vscode-toolbar-hoverBackground` / `list.hoverBackground`
-    pub hover_bg: Color,
-    /// `--vscode-input-background`
-    pub input_bg: Color,
-    /// `--vscode-input-foreground`
-    pub input_fg: Color,
-    /// `--vscode-input-border`
-    pub input_border: Color,
-    /// Secondary / shortcut / disabled text
-    pub muted_fg: Color,
-    /// Destructive action foreground
-    pub danger_fg: Color,
-    /// Active foreground
-    pub fg: Color,
-}
-
-impl VscPalette {
-    /// Derives a VS Code-aligned palette from the currently synced `cpui::Theme`.
-    #[must_use]
-    pub fn from_ui(ui: &Ui<'_>) -> Self {
-        let t = ui.theme();
-        let is_dark = t.is_dark();
-        let menu_bg = t.tooltip;
-        let menu_fg = t.tooltip_foreground;
-        let menu_border = if is_dark {
-            Color::hex(0x454545)
-        } else {
-            Color::hex(0xCECECE)
-        };
-        let menu_sep = if is_dark {
-            Color::hex(0x454545)
-        } else {
-            Color::hex(0xD4D4D4)
-        };
-        let menu_sel_bg = t.selection;
-        let menu_sel_fg = Color::hex(0xFFFFFF);
-        let focus_border = t.border_strong;
-        Self {
-            menu_bg,
-            menu_fg,
-            menu_border,
-            menu_sel_bg,
-            menu_sel_fg,
-            menu_sep,
-            focus_border,
-            hover_bg: t.muted,
-            input_bg: if is_dark {
-                t.background.mix(Color::hex(0xFFFFFF), 0.06)
-            } else {
-                Color::hex(0xFFFFFF)
-            },
-            input_fg: t.foreground,
-            input_border: menu_border,
-            muted_fg: t.muted_foreground,
-            danger_fg: t.danger,
-            fg: t.foreground,
-        }
     }
 }

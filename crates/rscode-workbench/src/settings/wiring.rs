@@ -213,6 +213,12 @@ impl WorkbenchApp {
         }
 
         self.shell_metrics = crate::shell_metrics::ShellMetrics::from_resolved(&resolved);
+        let modern_ui = self.shell_metrics.mode != crate::shell_metrics::ShellMode::Classic;
+        if self.theme_dirty || self.vsc_palette.modern_ui != modern_ui {
+            self.vsc_palette =
+                crate::vsc_ui::VscPalette::from_workbench_colors(&self.colors, modern_ui);
+            self.theme_dirty = true;
+        }
         self.activity_bar_location = crate::layout::ActivityBarLocation::parse(
             &resolved.workbench_activity_bar_location(),
         );
@@ -407,6 +413,9 @@ impl WorkbenchApp {
             self.colors = pkg.colors.clone();
             self.is_dark_theme = pkg.is_dark;
             self.active_theme = pkg;
+            let modern_ui = self.shell_metrics.mode != crate::shell_metrics::ShellMode::Classic;
+            self.vsc_palette =
+                crate::vsc_ui::VscPalette::from_workbench_colors(&self.colors, modern_ui);
             self.theme_dirty = true;
             let term_palette = rscode_terminal::TerminalPalette::from_workbench_colors(&self.colors);
             for sess in &mut self.terminals {
