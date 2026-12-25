@@ -5,10 +5,12 @@ use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
 use super::{GroupEvents, GroupRenderCtx};
-use crate::editor_groups::{EditorGroup, EditorTab};
+use crate::editor_groups::{EditorGroup, EditorTab, TabKind};
 use crate::group_modal::render_group_more_menu;
+use crate::keybindings_editor::KeybindingsEditorAction;
 use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
+use crate::settings_editor::{SettingsEditorAction, SettingsScopeTab};
 use crate::shell_metrics::{EditorTabStyle, ShellMode};
 use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
 use crate::vsc_ui::CORNER_RADIUS_SMALL;
@@ -34,6 +36,7 @@ pub(super) fn render_group_tab_bar(
     ui: &mut Ui<'_>,
     group: &EditorGroup,
     is_group_active: bool,
+    settings_scope_tab: SettingsScopeTab,
     ctx: &GroupRenderCtx<'_>,
     events: &mut GroupEvents,
     group_close_rects: &mut Vec<(u64, Rect)>,
@@ -187,9 +190,10 @@ pub(super) fn render_group_tab_bar(
 
                 render_group_actions(
                     ui,
-                    group.id,
+                    group,
                     is_connected,
                     row_h as f32,
+                    settings_scope_tab,
                     &pal,
                     ctx,
                     events,
@@ -551,15 +555,18 @@ fn render_tab_inner(
 #[allow(clippy::too_many_arguments)]
 fn render_group_actions(
     ui: &mut Ui<'_>,
-    group_id: u64,
+    group: &EditorGroup,
     is_connected: bool,
     row_h: f32,
+    settings_scope_tab: SettingsScopeTab,
     pal: &TabPalette,
     ctx: &GroupRenderCtx<'_>,
     events: &mut GroupEvents,
     group_close_rects: &mut Vec<(u64, Rect)>,
     group_more_rects: &mut Vec<(u64, Rect)>,
 ) {
+    let group_id = group.id;
+    let active_kind = group.active_tab_ref().map(|t| t.kind);
     let container_style = if is_connected {
         Style::row().h(row_h).pr(6).gap(2).bg(pal.inactive_bg).items_center()
     } else {
@@ -576,6 +583,65 @@ fn render_group_actions(
                     .h(1.0)
                     .bg(pal.card_border),
             );
+        }
+        // Top-right `editor-actions` Open JSON buttons for Settings & Keyboard Shortcuts tabs
+        // (`ADR-0009` Decision E / `DRS-351`).
+        match active_kind {
+            Some(TabKind::SettingsEditor) => {
+                let (_, json_r) = ui
+                    .container(Style::row().size(22, 22).rounded(4).center())
+                    .hover(|s| s.bg(pal.hover_bg))
+                    .active(|s| s.bg(pal.toolbar_active_bg))
+                    .children_with_response(|ui| {
+                        render_codicon(
+                            ui, ctx.icons, ctx.font_kinds, "go-to-file", "{}", 14.0, pal.inactive_fg,
+                        );
+                    });
+                if json_r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                workbench_tooltip(
+                    ui,
+                    &json_r,
+                    "Open Settings (JSON)",
+                    Some(CommandId::OPEN_SETTINGS_JSON),
+                    Side::Bottom,
+                    ctx.keymap,
+                    ctx.when_ctx,
+                );
+                if json_r.clicked() {
+                    events.settings_editor_action =
+                        SettingsEditorAction::OpenSettingsJson(settings_scope_tab);
+                }
+            }
+            Some(TabKind::KeybindingsEditor) => {
+                let (_, json_r) = ui
+                    .container(Style::row().size(22, 22).rounded(4).center())
+                    .hover(|s| s.bg(pal.hover_bg))
+                    .active(|s| s.bg(pal.toolbar_active_bg))
+                    .children_with_response(|ui| {
+                        render_codicon(
+                            ui, ctx.icons, ctx.font_kinds, "go-to-file", "{}", 14.0, pal.inactive_fg,
+                        );
+                    });
+                if json_r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                workbench_tooltip(
+                    ui,
+                    &json_r,
+                    "Open Keyboard Shortcuts (JSON)",
+                    Some(CommandId::OPEN_KEYBINDINGS_JSON),
+                    Side::Bottom,
+                    ctx.keymap,
+                    ctx.when_ctx,
+                );
+                if json_r.clicked() {
+                    events.keybindings_editor_action =
+                        KeybindingsEditorAction::OpenKeybindingsJson;
+                }
+            }
+            _ => {}
         }
         let (_, split_r) = ui
             .container(Style::row().size(22, 22).rounded(4).center())

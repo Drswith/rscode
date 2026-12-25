@@ -118,15 +118,16 @@ impl WorkbenchApp {
 
         let mut clicked_action: Option<QuickInputAction> = None;
         let mut gear_clicked_cmd: Option<rscode_workspace::CommandId> = None;
+        let mut copy_cmd_id: Option<rscode_workspace::CommandId> = None;
         let mut restore_defaults_clicked = false;
         let mut close_btn_clicked = false;
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
         let _overlay_top = self.last_layout.overlay_bounds().y;
-        let header_h = if is_customize_layout { 32.0 } else { 36.0 };
+        let header_h = if is_customize_layout { 30.0 } else { 32.0 };
         let row_h = if is_customize_layout { 26.0 } else { 22.0 };
-        let avail_list_h = (win_h - 6.0 - header_h - 24.0).clamp(96.0, 420.0);
+        let avail_list_h = (win_h - 6.0 - header_h - 14.0).clamp(96.0, 420.0);
         let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 20.0;
         let max_list_h = if is_customize_layout {
             avail_list_h
@@ -147,6 +148,8 @@ impl WorkbenchApp {
         let is_dark = self.is_dark_theme;
         let font_kinds = self.font_kinds;
 
+        // No outer padding around `VscScrollArea` so the overlay scrollbar sits `0px` edge-flush
+        // against the modal border (`ADR-0009` Decision E / `DRS-351`).
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
@@ -154,14 +157,16 @@ impl WorkbenchApp {
             .border(1, border)
             .rounded(8)
             .shadow(crate::vsc_ui::SHADOW_LG_BLUR, crate::vsc_ui::SHADOW_LG_OFFSET, crate::vsc_ui::vsc_widget_shadow())
-            .p(8)
             .gap(6)
+            .overflow_hidden()
             .children_with_response(|ui| {
                 self.poll_quick_input_keys(ui);
                 if !self.quick_input_open {
                     return;
                 }
 
+                ui.container(Style::column().w_fill().px(6).pt(6))
+                    .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar with `Restore Defaults` and `Close`.
                     ui.container(Style::row().w_fill().h(24).px(4).items_center().justify_between())
@@ -229,14 +234,16 @@ impl WorkbenchApp {
                         }
                     }
                 }
+                    });
 
                 crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .max_h(list_h)
                     .h(list_h)
+                    .px(6.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
-                        ui.column().w_fill().gap(0).children(|ui| {
+                        ui.column().w_fill().pb(6).gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 if let Some(group_label) = item.group
@@ -417,6 +424,20 @@ impl WorkbenchApp {
                                         });
                                     r
                                 });
+                                if let QuickInputAction::RunCommand(cmd_id) = item.action {
+                                    let mut cfg_id = 0usize;
+                                    let mut copy_id = 0usize;
+                                    let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
+                                        cfg_id = menu.item("Configure Keybinding").id();
+                                        menu.separator();
+                                        copy_id = menu.item("Copy Command ID").id();
+                                    });
+                                    if chosen == Some(cfg_id) && cfg_id != 0 {
+                                        gear_clicked_cmd = Some(cmd_id);
+                                    } else if chosen == Some(copy_id) && copy_id != 0 {
+                                        copy_cmd_id = Some(cmd_id);
+                                    }
+                                }
                                 if is_selected && is_customize_layout {
                                     ui.scroll_into_view(&resp);
                                 }
@@ -442,6 +463,11 @@ impl WorkbenchApp {
         }
         self.last_quick_input_rect = Some(modal_resp.rect());
 
+        if let Some(cmd_id) = copy_cmd_id {
+            self.clipboard_mirror = Some(cmd_id.0.to_owned());
+            self.close_quick_input(false);
+            return;
+        }
         if let Some(cmd_id) = gear_clicked_cmd {
             self.close_quick_input(false);
             self.open_keybindings_editor();

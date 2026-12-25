@@ -106,6 +106,8 @@ pub struct KeybindingRow {
 pub struct EditWhenState {
     /// Target command ID.
     pub command: CommandId,
+    /// Human-readable command label (zero raw `CommandId` leak in UI).
+    pub command_label: String,
     /// Target bound chord.
     pub key_chord: KeyChord,
     /// Editable `when` clause draft.
@@ -176,6 +178,12 @@ pub struct KeybindingsEditorState {
     pub search_focused: bool,
     /// One-shot autofocus request for the search bar.
     pub focus_search_pending: bool,
+    /// Whether `Sort by Precedence` ordering (`User -> Extension -> System`) is enabled.
+    pub sort_by_precedence: bool,
+    /// Whether the search bar's inline `Record Keys` filter mode is active.
+    pub record_filter_active: bool,
+    /// Last rendered bounding rect of the centered `Define Keybinding` modal card (when open).
+    pub last_record_modal_rect: Option<cpui::Rect>,
     /// Currently highlighted row index.
     pub selected_row: usize,
     /// Virtualized vertical scroll offset in logical pixels.
@@ -198,6 +206,7 @@ pub struct KeybindingsEditorState {
     pub type_nav: crate::explorer::filter::TypeNavState,
     synced_query: String,
     synced_keymap_revision: u64,
+    synced_sort_by_precedence: bool,
 }
 
 impl Default for KeybindingsEditorState {
@@ -214,6 +223,9 @@ impl KeybindingsEditorState {
             query: String::new(),
             search_focused: false,
             focus_search_pending: false,
+            sort_by_precedence: false,
+            record_filter_active: false,
+            last_record_modal_rect: None,
             selected_row: 0,
             scroll_y: 0.0,
             last_viewport_h: 400.0,
@@ -226,6 +238,7 @@ impl KeybindingsEditorState {
             type_nav: crate::explorer::filter::TypeNavState::new(),
             synced_query: String::new(),
             synced_keymap_revision: 0,
+            synced_sort_by_precedence: false,
         }
     }
 
@@ -234,7 +247,7 @@ impl KeybindingsEditorState {
         self.dirty = true;
     }
 
-    /// Rebuilds `self.rows` only when dirty, query changed, or keymap revision bumped (zero alloc when idle).
+    /// Rebuilds `self.rows` only when dirty, query changed, sort changed, or keymap revision bumped (zero alloc when idle).
     pub fn ensure_synced(
         &mut self,
         keymap: &KeychordMachine,
@@ -244,17 +257,24 @@ impl KeybindingsEditorState {
         if !self.dirty
             && self.synced_keymap_revision == keymap_revision
             && self.synced_query == self.query
+            && self.synced_sort_by_precedence == self.sort_by_precedence
         {
             return;
         }
         self.parsed_filter = ParsedKeybindingFilter::parse(&self.query);
-        self.rows = build_filtered_rows(keymap, registry, &self.parsed_filter);
+        self.rows = build_filtered_rows(
+            keymap,
+            registry,
+            &self.parsed_filter,
+            self.sort_by_precedence,
+        );
         if self.selected_row >= self.rows.len() {
             self.selected_row = self.rows.len().saturating_sub(1);
         }
         self.dirty = false;
         self.synced_keymap_revision = keymap_revision;
         self.synced_query.clone_from(&self.query);
+        self.synced_sort_by_precedence = self.sort_by_precedence;
     }
 }
 
@@ -262,13 +282,14 @@ fn build_filtered_rows(
     keymap: &KeychordMachine,
     registry: &CommandRegistry,
     filter: &ParsedKeybindingFilter,
+    sort_by_precedence: bool,
 ) -> Vec<KeybindingRow> {
     let platform = keymap.platform();
     let mut rows = Vec::new();
-    let mut seen_cmds: HashSet<CommandId> = HashSet::new();
+    let mut seen_cmds: HashSet<&str> = HashSet::new();
 
     for rule in keymap.rules().iter().rev() {
-        seen_cmds.insert(rule.command);
+        seen_cmds.insert(rule.command.0);
         let title = registry
             .get(rule.command)
             .map_or_else(|| rule.command.0.to_owned(), |d| d.palette_label());
@@ -288,9 +309,10 @@ fn build_filtered_rows(
     }
 
     for desc in registry.all() {
-        if seen_cmds.contains(&desc.id) {
+        if seen_cmds.contains(desc.id.0) {
             continue;
         }
+        seen_cmds.insert(desc.id.0);
         let row = KeybindingRow {
             command: desc.id,
             title: desc.palette_label(),
@@ -304,6 +326,50 @@ fn build_filtered_rows(
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }
+    }
+
+    // Append validated entries from `specs/vscode-1.151.1-ref/ref-commands-and-keys.json`
+    // (100% `View: Toggle *` + core workbench commands; whitespace IDs already filtered out).
+    for entry in crate::quick_input::ref_command_catalog().entries() {
+        let id_str: &'static str = entry.id.as_str();
+        if !seen_cmds.insert(id_str) {
+            continue;
+        }
+        let chord = entry
+            .key_for_platform(platform)
+            .and_then(|spec| KeyChord::parse_for_platform(spec, platform).ok());
+        let (key_display, key_spec, key_vscode_lower) = match chord {
+            Some(c) => (
+                DisplayChord::new(c, platform).to_string(),
+                c.to_jsonc_spec(),
+                c.display_for_platform(platform).to_ascii_lowercase(),
+            ),
+            None => (String::new(), String::new(), String::new()),
+        };
+        let row = KeybindingRow {
+            command: CommandId(id_str),
+            title: entry.palette_label.clone(),
+            chord,
+            key_display,
+            key_spec,
+            key_vscode_lower,
+            raw_when: entry.when.clone().unwrap_or_default(),
+            source: KeybindingSource::System,
+        };
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+
+    if sort_by_precedence {
+        rows.sort_by_key(|row| {
+            let src_rank = match row.source {
+                KeybindingSource::User => 0u8,
+                KeybindingSource::Extension => 1u8,
+                KeybindingSource::System => 2u8,
+            };
+            (src_rank, row.chord.is_none())
+        });
     }
 
     rows

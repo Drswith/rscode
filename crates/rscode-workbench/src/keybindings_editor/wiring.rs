@@ -145,7 +145,14 @@ impl WorkbenchApp {
                 let label = self
                     .commands
                     .get(cmd)
-                    .map_or_else(|| cmd.0.to_owned(), |d| d.palette_label());
+                    .map_or_else(
+                        || {
+                            crate::quick_input::ref_command_catalog()
+                                .get(cmd.0)
+                                .map_or_else(|| cmd.0.to_owned(), |e| e.palette_label.clone())
+                        },
+                        |d| d.palette_label(),
+                    );
                 let raw_when = self
                     .keymap
                     .rules()
@@ -155,6 +162,7 @@ impl WorkbenchApp {
                     .map(|r| r.raw_when.clone())
                     .unwrap_or_default();
                 self.keybindings_editor.editing_when = None;
+                self.keybindings_editor.record_filter_active = false;
                 self.keybindings_editor.focus_search_pending = false;
                 self.keybindings_editor.recording = Some(RecordKeysState::start(
                     cmd,
@@ -201,9 +209,21 @@ impl WorkbenchApp {
                 chord,
                 current_when,
             } => {
+                let command_label = self
+                    .commands
+                    .get(command)
+                    .map_or_else(
+                        || {
+                            crate::quick_input::ref_command_catalog()
+                                .get(command.0)
+                                .map_or_else(|| command.0.to_owned(), |e| e.palette_label.clone())
+                        },
+                        |d| d.palette_label(),
+                    );
                 self.keybindings_editor.recording = None;
                 self.keybindings_editor.editing_when = Some(EditWhenState {
                     command,
+                    command_label,
                     key_chord: chord,
                     draft: current_when,
                 });

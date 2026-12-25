@@ -34,24 +34,50 @@ impl WorkbenchApp {
                 } else {
                     needle_lower
                 };
-                self.commands
+                let platform = self.keymap.platform();
+                let mut seen: HashSet<&'static str> = HashSet::new();
+                let mut items: Vec<QuickInputItem> = self
+                    .commands
                     .search_localized(&cmd_query, self.nls())
                     .into_iter()
                     .map(|desc| {
+                        seen.insert(desc.id.0);
                         let hint = self
                             .keymap
                             .chord_for(desc.id, self.when_context())
                             .or_else(|| self.keymap.rule_for(desc.id).map(|r| r.chord))
-                            .map(|c| crate::tooltip::DisplayChord::new(c, self.keymap.platform()).to_string())
+                            .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
                             .unwrap_or_default();
                         QuickInputItem::new(
                             self.commands.localized_palette_label(desc, self.nls()),
-                            desc.id.0,
+                            "",
                             hint,
                             QuickInputAction::RunCommand(desc.id),
                         )
                     })
-                    .collect()
+                    .collect();
+
+                // Append validated commands from `specs/vscode-1.151.1-ref/ref-commands-and-keys.json`
+                // (100% `View: Toggle *` + core catalog, zero raw `CommandId` string leak in UI rows).
+                for entry in crate::quick_input::ref_command_catalog().search(&cmd_query) {
+                    let id_str: &'static str = entry.id.as_str();
+                    if seen.contains(id_str) {
+                        continue;
+                    }
+                    seen.insert(id_str);
+                    let hint = entry
+                        .key_for_platform(platform)
+                        .and_then(|spec| rscode_workspace::KeyChord::parse_for_platform(spec, platform).ok())
+                        .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                        .unwrap_or_default();
+                    items.push(QuickInputItem::new(
+                        entry.palette_label.clone(),
+                        "",
+                        hint,
+                        QuickInputAction::RunCommand(rscode_workspace::CommandId(id_str)),
+                    ));
+                }
+                items
             }
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
             QuickInputMode::CategorizedSymbols => {
