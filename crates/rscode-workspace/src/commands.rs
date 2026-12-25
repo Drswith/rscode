@@ -165,6 +165,10 @@ impl CommandId {
     pub const PREVIEW_MARKDOWN: Self = Self("markdown.showPreview");
     /// `workbench.action.closeEditorsInGroup` (`Cmd/Ctrl+K W`, V2.1 M10)
     pub const CLOSE_EDITOR_GROUP: Self = Self("workbench.action.closeEditorsInGroup");
+    /// `workbench.action.closeAllEditors` (`Cmd/Ctrl+K Cmd/Ctrl+W`, V3.1 M20)
+    pub const CLOSE_ALL_EDITORS: Self = Self("workbench.action.closeAllEditors");
+    /// `workbench.action.closeAllGroups` (`Cmd/Ctrl+K Shift+Cmd/Ctrl+W`, V3.1 M20)
+    pub const CLOSE_ALL_GROUPS: Self = Self("workbench.action.closeAllGroups");
     /// `workbench.action.closeOtherEditors` (V2.1 M10)
     pub const CLOSE_OTHER_EDITORS: Self = Self("workbench.action.closeOtherEditors");
     /// `workbench.action.closeUnmodifiedEditors` (`Cmd/Ctrl+K U`, V2.1 M10)
@@ -627,6 +631,16 @@ impl CommandRegistry {
                 id: CommandId::PREVIEW_MARKDOWN,
                 category: "Markdown",
                 title: "Open Preview",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_ALL_GROUPS,
+                category: "View",
+                title: "Close All Editor Groups",
+            },
+            CommandDescriptor {
+                id: CommandId::CLOSE_ALL_EDITORS,
+                category: "View",
+                title: "Close All Editors",
             },
             CommandDescriptor {
                 id: CommandId::CLOSE_EDITOR_GROUP,

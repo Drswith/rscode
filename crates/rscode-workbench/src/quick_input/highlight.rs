@@ -195,7 +195,7 @@ pub fn render_highlighted_label(
         return;
     }
 
-    ui.row().items_center().overflow_hidden().children(|ui| {
+    ui.row().items_center().children(|ui| {
         let mut run_start = 0usize;
         let mut run_matched = false;
         let mut started = false;

@@ -4184,28 +4184,13 @@ impl WorkbenchApp {
                 self.focus_editor_pending = true;
                 self.sync_active_metadata();
             }
-            CommandId::CLOSE_EDITOR_GROUP => {
-                let target = self.editor_groups.active_group_id;
-                self.request_close_editor_group(target);
+            CommandId::CLOSE_EDITOR_GROUP => self.request_close_editor_group(self.editor_groups.active_group_id),
+            CommandId::CLOSE_ALL_EDITORS | CommandId::CLOSE_ALL_GROUPS => {
+                for gid in self.editor_groups.leaf_ids() { self.request_close_editor_group(gid); }
             }
-            CommandId::CLOSE_OTHER_EDITORS => {
-                let removed = self
-                    .editor_groups
-                    .close_other_tabs(self.editor_groups.active_group_id);
-                self.release_closed_tabs(removed);
-            }
-            CommandId::CLOSE_SAVED_EDITORS => {
-                let removed = self
-                    .editor_groups
-                    .close_saved_tabs(self.editor_groups.active_group_id, self.close_empty_groups);
-                self.release_closed_tabs(removed);
-            }
-            CommandId::CLOSE_EDITORS_TO_THE_RIGHT => {
-                let removed = self
-                    .editor_groups
-                    .close_tabs_to_right(self.editor_groups.active_group_id);
-                self.release_closed_tabs(removed);
-            }
+            CommandId::CLOSE_OTHER_EDITORS => { let r = self.editor_groups.close_other_tabs(self.editor_groups.active_group_id); self.release_closed_tabs(r); }
+            CommandId::CLOSE_SAVED_EDITORS => { let r = self.editor_groups.close_saved_tabs(self.editor_groups.active_group_id, self.close_empty_groups); self.release_closed_tabs(r); }
+            CommandId::CLOSE_EDITORS_TO_THE_RIGHT => { let r = self.editor_groups.close_tabs_to_right(self.editor_groups.active_group_id); self.release_closed_tabs(r); }
             CommandId::JOIN_ALL_GROUPS => {
                 self.editor_groups.join_all_groups();
                 self.group_more_menu_open = None;

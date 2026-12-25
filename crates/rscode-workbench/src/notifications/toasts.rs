@@ -71,18 +71,56 @@ pub fn drive_indeterminate_progress(store: &mut NotificationsStore, ui: &mut Ui<
     }
 }
 
+/// Wraps a notification message cleanly on word boundaries with zero clipping in pure-CPU layout.
+fn wrap_toast_message(message: &str, max_chars: usize) -> Vec<String> {
+    let limit = max_chars.max(16);
+    let mut lines = Vec::new();
+    for raw_line in message.split('\n') {
+        let mut cur = String::new();
+        for word in raw_line.split_whitespace() {
+            if cur.is_empty() {
+                if word.chars().count() <= limit {
+                    cur.push_str(word);
+                } else {
+                    let mut chunk = String::new();
+                    for ch in word.chars() {
+                        chunk.push(ch);
+                        if chunk.chars().count() >= limit {
+                            lines.push(std::mem::take(&mut chunk));
+                        }
+                    }
+                    cur = chunk;
+                }
+            } else if cur.chars().count() + 1 + word.chars().count() <= limit {
+                cur.push(' ');
+                cur.push_str(word);
+            } else {
+                lines.push(std::mem::take(&mut cur));
+                cur.push_str(word);
+            }
+        }
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
 /// Estimates card height deterministically from content so the bottom-right stack anchors cleanly.
 #[must_use]
 pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
-    let text_w = (card_w - 110.0).max(120.0);
-    let chars_per_line = (text_w / 7.2).max(16.0) as usize;
-    let lines = item.message.len() / chars_per_line + 1;
-    let detail_h = if item.progress_message.is_some() { 16.0 } else { 0.0 };
+    let text_w = (card_w - 116.0).max(120.0);
+    let chars_per_line = (text_w / 6.8).max(16.0) as usize;
+    let lines = wrap_toast_message(&item.message, chars_per_line).len().max(1);
+    let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
     let footer_h = 26.0;
-    let body_h = (lines.min(5) as f32) * 18.0;
-    (16.0 + body_h + detail_h + links_h + progress_h + footer_h).max(66.0)
+    let body_h = (lines.min(6) as f32) * 18.0;
+    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 6.0).max(66.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
@@ -169,7 +207,8 @@ pub fn render_notification_card_body(
     let fg = to_cpui_color(theme.colors.quick_input_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let accent = to_cpui_color(theme.colors.activity_bar_active_border);
+    let accent = to_cpui_color(theme.colors.button.background);
+    let pri_btn_fg = to_cpui_color(theme.colors.button.foreground);
     let link_fg = to_cpui_color(if theme.is_dark {
         Rgba8::rgb(0x3794FF)
     } else {
@@ -198,11 +237,15 @@ pub fn render_notification_card_body(
                             );
                         });
 
-                    ui.container(Style::column().w(msg_w).gap(3.0).overflow_hidden())
+                    let wrap_chars = (msg_w / 6.8).max(16.0) as usize;
+                    let wrapped = wrap_toast_message(item.message.as_str(), wrap_chars);
+                    ui.container(Style::column().w(msg_w).gap(2.0))
                         .children(|ui| {
-                            ui.text(item.message.as_str())
-                                .text_size(13)
-                                .text_color(fg);
+                            for line in wrapped.iter().take(6) {
+                                ui.text(line.as_str())
+                                    .text_size(13)
+                                    .text_color(fg);
+                            }
                             if let Some(detail) = &item.progress_message {
                                 ui.text(detail.as_str())
                                     .text_size(12)
@@ -342,7 +385,7 @@ pub fn render_notification_card_body(
                                 Rgba8::rgb(0xE5E5E5)
                             });
                             let sec_fg = to_cpui_color(theme.colors.editor_fg);
-                            let pri_fg = Color::hex(0xFFFFFF);
+                            let pri_fg = pri_btn_fg;
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg) = if act.is_primary {
                                     (accent, pri_fg)

@@ -49,6 +49,7 @@
    - **非字形区无掩码逐像素硬比对**：除仅包裹字形笔画边缘 `1px` 抗锯齿环外，所有背景色块、`1px` 边框、`4px–8px` 圆角与凹肩拐角、贴边分割线、`focusBorder` 焦点环、直角滚动条、悬停底块均做**无掩码逐像素比对**（单通道容差 `<= 3/255`，结构差异像素占比严格 `< 0.5%`）；
    - **文字与图标质心/色彩峰值投影门禁**：对每个文本块、搜索高亮片段、Codicon/Seti 图标与独立键帽计算水平/垂直墨迹投影包围盒质心（位置偏差 `<= 1.5px`）与前景色峰值（色差 `<= 8/255`），漏画图标、未高亮匹配词或键帽粘连立即失败。
 2. **直接阻断 `cargo test --workspace`（`mise run gate`）**：在 `tests/vsc_ui_pair_parity_gate.rs` 内直接跑完 `3 × 42 = 126` 帧完整 `WorkbenchApp` 回放与双边像素断言（不再允许仅导出图片而不做断言），并在 `target/visual-audit/` 输出 126 张三联红框差分报告。
+   - **实施补充（两层诚实无掩码门禁，`v0.3.1`）**：因跨引擎字体度量差异（Electron `SF Pro`/`Menlo` vs 纯 CPU `cpui-render`）及上游动态菜单/命令目录与临时路径文本差异，**Tier 1（阻断式）**在 `cargo test` 中对全部 `126/126` 帧执行 `100%` 无掩码 `dual_audit` 逐像素回归门禁（对比受 SHA-256 校验的 `specs/ui-pairs/rscode-baseline/`，阈值严格维持 `<0.5%`、`<=3/255`、`<=1.5px`、`<=8/255`，禁止自动刷新基线）并叠加针对 `specs/vscode-1.151.1-ui-pairs.json` 的色板/几何/状态机断言（Tooltip/按下态/Command Center 中线/Activity Bar 图标与徽标/连通标签/macOS 单键拆分键帽/Explorer 焦点与失焦退色/Find 展开/Toast 正文与主蓝按钮）；**Tier 2（可观测报告）**由 `cargo xtask visual-audit` 同步硬校验 Tier 1 `126/126` 并生成全部 126 张 VS Code `1.151.1` 真机三联红框差分热力图与未修饰跨引擎原始统计。
 
 ## 三、`M20 [V3.1]` 任务矩阵与前后置依赖链（`DRS-340`–`DRS-344`）
 

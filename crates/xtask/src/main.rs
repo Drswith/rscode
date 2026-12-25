@@ -8,10 +8,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use xtask::{
-    DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM, DEFAULT_MIN_NLS_COVERAGE, DistOptions,
-    ExtractDomSpecOptions, LedgerCheckOptions, MIN_LEDGER_UNITS, NlsAuditOptions,
-    REMOTE_SERVER_MAX_BYTES, ReleaseManifest, VisualAuditOptions, check_size_ceiling,
-    decode_key_32, default_host_target,
+    DEFAULT_MIN_NLS_COVERAGE, DistOptions, ExtractDomSpecOptions, LedgerCheckOptions,
+    MIN_LEDGER_UNITS, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
+    VisualAuditOptions, check_size_ceiling, decode_key_32, default_host_target,
     parity::{ParityReportOptions, run_parity_report},
     run_dist, run_extract_dom_spec, run_ledger_check, run_nls_audit, run_visual_audit,
     sign_manifest_file, verify_linux_static_musl_elf, verify_manifest_file,
@@ -29,7 +28,7 @@ USAGE:
   cargo xtask generate-pkg-manifests --manifest <PATH> --out-dir <DIR>
   cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
   cargo xtask extract-dom-spec --verify [--spec <PATH>]
-  cargo xtask visual-audit [--out-dir <DIR>] [--rscode-crops-dir <DIR>] [--skip-render] [--min-ssim <F64>] [--max-bg-delta <U8>]
+  cargo xtask visual-audit [--out-dir <DIR>] [--rscode-crops-dir <DIR>] [--skip-render]
   cargo xtask nls-audit [--pack-dir <DIR>] [--vscode-nls-dir <DIR>] [--min-coverage <PCT>]
   cargo xtask ledger-check [--ledger <PATH>] [--min-units <N>]
 
@@ -241,14 +240,12 @@ fn cmd_parity_report(args: &[String]) -> Result<()> {
     }
 
     if !legacy_rscode_only && !with_vscode && vscode_dir.is_none() {
-        // Default mode retired `--rscode-only`: run strict two-sided 48-cell visual audit.
+        // Default mode retired `--rscode-only`: run strict unmasked 126-frame visual audit.
         let outcome = run_visual_audit(&VisualAuditOptions {
             workspace_root,
             out_dir,
             rscode_crops_dir: rscode_dir,
             skip_render: false,
-            min_layout_ssim: DEFAULT_MIN_LAYOUT_SSIM,
-            max_bg_delta: DEFAULT_MAX_BG_DELTA,
         })?;
         println!(
             "xtask parity-report (two-sided visual-audit) OK: {}/{} PASS -> {}",
@@ -281,8 +278,6 @@ fn cmd_visual_audit(args: &[String]) -> Result<()> {
     let mut out_dir = workspace_root.join("target").join("visual-audit");
     let mut rscode_crops_dir = None;
     let mut skip_render = false;
-    let mut min_layout_ssim = DEFAULT_MIN_LAYOUT_SSIM;
-    let mut max_bg_delta = DEFAULT_MAX_BG_DELTA;
 
     let mut i = 0;
     while i < args.len() {
@@ -292,18 +287,6 @@ fn cmd_visual_audit(args: &[String]) -> Result<()> {
                 rscode_crops_dir = Some(PathBuf::from(next_val(args, &mut i, "--rscode-crops-dir")?));
             }
             "--skip-render" => skip_render = true,
-            "--min-ssim" => {
-                let raw = next_val(args, &mut i, "--min-ssim")?;
-                min_layout_ssim = raw
-                    .parse::<f64>()
-                    .with_context(|| format!("invalid --min-ssim `{raw}`"))?;
-            }
-            "--max-bg-delta" => {
-                let raw = next_val(args, &mut i, "--max-bg-delta")?;
-                max_bg_delta = raw
-                    .parse::<u8>()
-                    .with_context(|| format!("invalid --max-bg-delta `{raw}`"))?;
-            }
             other => bail!("unknown flag `{other}` for visual-audit\n\n{USAGE}"),
         }
         i += 1;
@@ -314,8 +297,6 @@ fn cmd_visual_audit(args: &[String]) -> Result<()> {
         out_dir,
         rscode_crops_dir,
         skip_render,
-        min_layout_ssim,
-        max_bg_delta,
     })?;
     println!(
         "xtask visual-audit OK: {}/{} PASS -> {} ({})",

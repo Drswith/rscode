@@ -101,6 +101,8 @@ const DEFAULT_COMMAND_NLS: &[(CommandId, Option<NlsKey>, Option<NlsKey>)] = &[
     (CommandId::SPLIT_EDITOR_DOWN, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "miSplitEditorDownWithoutMnemonic", "Split Editor Down")),
     (CommandId::CLOSE_ACTIVE_EDITOR, Some(CAT_VIEW), k("vs/workbench/contrib/files/browser/fileActions.contribution", "miCloseEditor", "Close Editor")),
     (CommandId::CLOSE_EDITOR_GROUP, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "closeEditorGroup", "Close Editor Group")),
+    (CommandId::CLOSE_ALL_EDITORS, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "closeAllEditors", "Close All Editors")),
+    (CommandId::CLOSE_ALL_GROUPS, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "closeAllGroups", "Close All Editor Groups")),
     (CommandId::CLOSE_OTHER_EDITORS, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editorActions", "closeOthers", "Close Other Editors")),
     (CommandId::CLOSE_SAVED_EDITORS, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "closeSavedEditors", "Close Saved Editors in Group")),
     (CommandId::CLOSE_EDITORS_TO_THE_RIGHT, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "closeRightEditors", "Close Editors to the Right in Group")),
