@@ -268,6 +268,7 @@ impl WorkbenchApp {
             center::render_notifications_center(
                 ui,
                 &mut self.notifications,
+                self.nls_catalog.as_ref(),
                 win_w,
                 win_h,
                 &self.active_theme,

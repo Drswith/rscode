@@ -452,6 +452,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
                     &self.keymap,
                     ctx,
                     Some(&self.extensions),
+                    &rscode_workspace::nls::NlsCatalog::english(),
                 );
                 if act != ScmRowContextAction::None {
                     self.last_scm = act;
@@ -469,6 +470,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
                     &self.keymap,
                     ctx,
                     Some(&self.extensions),
+                    &rscode_workspace::nls::NlsCatalog::english(),
                 );
 
                 let _ = rscode_workbench::ext_ui::render::render_extension_status_bar_items(

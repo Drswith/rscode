@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use crate::nls::{NlsCatalog, NlsKey};
+
 /// Canonical VS Code command identifier (e.g. `CommandId("workbench.action.quickOpen")`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CommandId(pub &'static str);
@@ -192,6 +194,8 @@ impl CommandId {
     pub const SAVE_WORKSPACE_AS: Self = Self("workbench.action.saveWorkspaceAs");
     /// `workbench.action.openWorkspaceConfigFile` (V2.8 M17)
     pub const OPEN_WORKSPACE_CONFIG_FILE: Self = Self("workbench.action.openWorkspaceConfigFile");
+    /// `workbench.action.configureLocale` (V3.0 M19 / `ADR-0007`)
+    pub const CONFIGURE_LOCALE: Self = Self("workbench.action.configureLocale");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -218,6 +222,7 @@ impl CommandDescriptor {
 pub struct CommandRegistry {
     ordered: Vec<CommandDescriptor>,
     by_raw_id: HashMap<&'static str, usize>,
+    nls_bindings: HashMap<&'static str, (Option<NlsKey>, Option<NlsKey>)>,
 }
 
 impl Default for CommandRegistry {
@@ -233,6 +238,7 @@ impl CommandRegistry {
         Self {
             ordered: Vec::new(),
             by_raw_id: HashMap::new(),
+            nls_bindings: HashMap::new(),
         }
     }
 
@@ -696,10 +702,76 @@ impl CommandRegistry {
                 category: "Workspaces",
                 title: "Open Workspace Configuration File",
             },
+            CommandDescriptor {
+                id: CommandId::CONFIGURE_LOCALE,
+                category: "Preferences",
+                title: "Configure Display Language",
+            },
         ] {
             reg.register(desc);
         }
+        reg.install_default_nls_bindings();
         reg
+    }
+
+    /// Binds optional upstream `(category, title)` [`NlsKey`] descriptors for `id`.
+    pub fn bind_nls(
+        &mut self,
+        id: CommandId,
+        category_key: Option<NlsKey>,
+        title_key: Option<NlsKey>,
+    ) {
+        self.nls_bindings.insert(id.0, (category_key, title_key));
+    }
+
+    /// Returns the registered `(category_key, title_key)` pair for `id`, if bound.
+    #[must_use]
+    pub fn nls_binding(&self, id: CommandId) -> Option<(Option<NlsKey>, Option<NlsKey>)> {
+        self.nls_bindings.get(id.0).copied()
+    }
+
+    /// Returns the localized display category for `desc` (zero-alloc borrow from `catalog`).
+    #[must_use]
+    pub fn display_category<'a>(
+        &self,
+        desc: &'a CommandDescriptor,
+        catalog: &'a NlsCatalog,
+    ) -> &'a str {
+        if let Some((Some(key), _)) = self.nls_bindings.get(desc.id.0) {
+            catalog.lookup_plain(*key)
+        } else {
+            desc.category
+        }
+    }
+
+    /// Returns the localized display title for `desc` (zero-alloc borrow from `catalog`).
+    #[must_use]
+    pub fn display_title<'a>(
+        &self,
+        desc: &'a CommandDescriptor,
+        catalog: &'a NlsCatalog,
+    ) -> &'a str {
+        if let Some((_, Some(key))) = self.nls_bindings.get(desc.id.0) {
+            catalog.lookup_plain(*key)
+        } else {
+            desc.title
+        }
+    }
+
+    /// Formats the localized `"Category: Title"` label for Command Palette rows.
+    #[must_use]
+    pub fn localized_palette_label(
+        &self,
+        desc: &CommandDescriptor,
+        catalog: &NlsCatalog,
+    ) -> String {
+        let cat = self.display_category(desc, catalog);
+        let title = self.display_title(desc, catalog);
+        format!("{cat}: {title}")
+    }
+
+    fn install_default_nls_bindings(&mut self) {
+        crate::nls::command_bindings::install_default_command_nls_bindings(self);
     }
 
     /// Registers or updates a command descriptor.
@@ -736,21 +808,36 @@ impl CommandRegistry {
     /// Filters commands by case-insensitive query tokens for Command Palette (`>` mode).
     #[must_use]
     pub fn search<'a>(&'a self, query: &str) -> Vec<&'a CommandDescriptor> {
+        self.search_localized(query, &NlsCatalog::english())
+    }
+
+    /// Bilingual Command Palette search matching both original English `(category, title, id)`
+    /// AND localized `(display_category, display_title)` from `catalog`.
+    #[must_use]
+    pub fn search_localized<'a>(
+        &'a self,
+        query: &str,
+        catalog: &NlsCatalog,
+    ) -> Vec<&'a CommandDescriptor> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
             return self.ordered.iter().collect();
         }
         let tokens: Vec<String> = trimmed
             .split_whitespace()
-            .map(str::to_ascii_lowercase)
+            .map(str::to_lowercase)
             .collect();
         self.ordered
             .iter()
             .filter(|desc| {
+                let loc_cat = self.display_category(desc, catalog).to_lowercase();
+                let loc_title = self.display_title(desc, catalog).to_lowercase();
                 let hay = format!(
-                    "{} {} {}",
+                    "{} {} {} {} {}",
                     desc.category.to_ascii_lowercase(),
                     desc.title.to_ascii_lowercase(),
+                    loc_cat,
+                    loc_title,
                     desc.id.0.to_ascii_lowercase()
                 );
                 tokens.iter().all(|tok| hay.contains(tok))

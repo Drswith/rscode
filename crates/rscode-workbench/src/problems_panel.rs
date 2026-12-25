@@ -330,6 +330,7 @@ pub fn render_problems_panel(
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> (Option<ProblemJumpTarget>, Option<(usize, ProblemContextAction)>) {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
@@ -401,7 +402,7 @@ pub fn render_problems_panel(
                         col_utf16: row.col_utf16,
                     });
                 }
-                let menu_act = render_problem_context_menu(ui, &resp, keymap, when_ctx);
+                let menu_act = render_problem_context_menu(ui, &resp, keymap, when_ctx, nls);
                 if menu_act != ProblemContextAction::None {
                     ctx_action = Some((idx, menu_act));
                 }

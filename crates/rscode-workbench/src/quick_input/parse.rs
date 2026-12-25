@@ -46,7 +46,10 @@ pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
     }
     if matches!(
         current,
-        QuickInputMode::ThemePicker | QuickInputMode::TaskPicker | QuickInputMode::InstallVsixPath
+        QuickInputMode::ThemePicker
+        | QuickInputMode::ConfigureLocale
+        | QuickInputMode::TaskPicker
+        | QuickInputMode::InstallVsixPath
     ) {
         current
     } else {

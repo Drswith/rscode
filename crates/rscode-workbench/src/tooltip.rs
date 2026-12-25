@@ -156,7 +156,7 @@ fn fmt_stroke(f: &mut fmt::Formatter<'_>, stroke: KeyStroke, platform: Platform)
 pub fn workbench_tooltip(
     ui: &mut Ui<'_>,
     resp: &Response,
-    label: &'static str,
+    label: &str,
     cmd: Option<CommandId>,
     side: Side,
     keymap: &KeychordMachine,

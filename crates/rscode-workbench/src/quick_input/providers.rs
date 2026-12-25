@@ -28,11 +28,11 @@ impl WorkbenchApp {
             QuickInputMode::Files => self.quick_input_file_items(),
             QuickInputMode::Commands => self
                 .commands
-                .search(&needle_lower)
+                .search_localized(&needle_lower, self.nls())
                 .into_iter()
                 .map(|desc| {
                     QuickInputItem::new(
-                        desc.palette_label(),
+                        self.commands.localized_palette_label(desc, self.nls()),
                         desc.id.0,
                         self.keymap.display_binding_for(desc.id).unwrap_or_default(),
                         QuickInputAction::RunCommand(desc.id),
@@ -64,7 +64,7 @@ impl WorkbenchApp {
                     )]
                 }
             }
-            QuickInputMode::Help => quick_input_help_items(&needle_lower),
+            QuickInputMode::Help => quick_input_help_items(&needle_lower, self.nls()),
             QuickInputMode::Views => self.quick_input_view_items(&needle_lower),
             QuickInputMode::Terminals => self.quick_input_terminal_items(&needle_lower),
             QuickInputMode::Tasks | QuickInputMode::TaskPicker => {
@@ -119,6 +119,9 @@ impl WorkbenchApp {
                 .collect(),
             QuickInputMode::CustomizeLayout => {
                 crate::quick_input::customize_layout::customize_layout_items(self)
+            }
+            QuickInputMode::ConfigureLocale => {
+                crate::nls::picker::configure_locale_items(self, &needle_lower)
             }
             mode @ (QuickInputMode::RemotePicker
             | QuickInputMode::BranchPicker
@@ -497,26 +500,31 @@ fn make_file_action(path: PathBuf, line_1: Option<u32>, col_1: Option<u32>) -> Q
     }
 }
 
-fn quick_input_help_items(needle_lower: &str) -> Vec<QuickInputItem> {
-    const ENTRIES: &[(&str, &str)] = &[
-        (">", "Show and Run Commands"),
-        ("@", "Go to Symbol in Editor"),
-        ("@:", "Go to Symbol by Category (live Peek Scroll)"),
-        ("#", "Go to Symbol in Workspace"),
-        (":", "Go to Line/Column"),
-        ("view ", "Open View"),
-        ("term ", "Switch to or Create Terminal"),
-        ("task ", "Run Task"),
-        ("ext ", "Manage Installed Extensions"),
+fn quick_input_help_items(
+    needle_lower: &str,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> Vec<QuickInputItem> {
+    use crate::nls::keys as nk;
+    let entries: [(&str, &str, &str); 9] = [
+        (">", nls.lookup_plain(nk::QA_COMMANDS), "Show and Run Commands"),
+        ("@", nls.lookup_plain(nk::MI_GOTO_EDITOR_SYMBOL), "Go to Symbol in Editor"),
+        ("@:", nls.lookup_plain(nk::QA_SYMBOL_BY_CAT), "Go to Symbol by Category (live Peek Scroll)"),
+        ("#", nls.lookup_plain(nk::MI_GOTO_WORKSPACE_SYMBOL), "Go to Symbol in Workspace"),
+        (":", nls.lookup_plain(nk::MI_GOTO_LINE), "Go to Line/Column"),
+        ("view ", nls.lookup_plain(nk::QA_OPEN_VIEW), "Open View"),
+        ("term ", nls.lookup_plain(nk::QA_TERMINALS), "Switch to or Create Terminal"),
+        ("task ", nls.lookup_plain(nk::MI_RUN_TASK), "Run Task"),
+        ("ext ", nls.lookup_plain(nk::VIEW_EXTENSIONS), "Manage Installed Extensions"),
     ];
-    ENTRIES
+    entries
         .iter()
-        .filter(|(prefix, desc)| {
+        .filter(|(prefix, desc, en)| {
             needle_lower.is_empty()
                 || prefix.to_ascii_lowercase().contains(needle_lower)
-                || desc.to_ascii_lowercase().contains(needle_lower)
+                || desc.to_lowercase().contains(needle_lower)
+                || en.to_ascii_lowercase().contains(needle_lower)
         })
-        .map(|&(prefix, desc)| {
+        .map(|&(prefix, desc, _en)| {
             QuickInputItem::new(
                 prefix.trim_end(),
                 desc,

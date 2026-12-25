@@ -197,6 +197,7 @@ pub fn render_explorer_tree(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let colors = &theme.colors;
     let fg = to_cpui_color(colors.side_bar_fg);
@@ -259,6 +260,7 @@ pub fn render_explorer_tree(
                         keymap,
                         when_ctx,
                         extensions,
+                        nls,
                     );
                     if row_act != ExplorerAction::None {
                         action = row_act;
@@ -320,6 +322,7 @@ pub fn render_explorer_tree(
                         keymap,
                         when_ctx,
                         extensions,
+                        nls,
                     );
                     if row_act != ExplorerAction::None {
                         action = row_act;
@@ -330,7 +333,7 @@ pub fn render_explorer_tree(
     });
     });
 
-    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx) {
+    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls) {
         ExplorerBlankAction::None => {}
         ExplorerBlankAction::NewFile => {
             action = ExplorerAction::BeginCreateFile { parent_dir: PathBuf::new() };
@@ -411,6 +414,7 @@ fn render_single_row(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let is_selected = !is_dir && active_path == Some(rel_path);
     let indent = 10.0 + f32::from(depth) * 14.0;
@@ -548,14 +552,14 @@ fn render_single_row(
         ));
         menu.separator();
         routes.push((
-            vsc_menu_item_for_cmd(menu, "Rename...", Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
+            vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_RENAME), Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
             ExplorerAction::BeginRename {
                 rel_path: rel_path.to_path_buf(),
                 current_name: name.to_owned(),
             },
         ));
         routes.push((
-            vsc_menu_item_for_cmd(menu, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
+            vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
             ExplorerAction::CopyRelativePath {
                 rel_path: rel_path.to_path_buf(),
             },

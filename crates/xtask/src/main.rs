@@ -8,11 +8,11 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use xtask::{
-    DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM, DistOptions, ExtractDomSpecOptions,
-    REMOTE_SERVER_MAX_BYTES, ReleaseManifest, VisualAuditOptions, check_size_ceiling,
-    decode_key_32, default_host_target,
+    DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM, DEFAULT_MIN_NLS_COVERAGE, DistOptions,
+    ExtractDomSpecOptions, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
+    VisualAuditOptions, check_size_ceiling, decode_key_32, default_host_target,
     parity::{ParityReportOptions, run_parity_report},
-    run_dist, run_extract_dom_spec, run_visual_audit, sign_manifest_file,
+    run_dist, run_extract_dom_spec, run_nls_audit, run_visual_audit, sign_manifest_file,
     verify_linux_static_musl_elf, verify_manifest_file, workspace_root_from_env,
     write_pkg_manifests,
 };
@@ -29,6 +29,7 @@ USAGE:
   cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
   cargo xtask extract-dom-spec --verify [--spec <PATH>]
   cargo xtask visual-audit [--out-dir <DIR>] [--rscode-crops-dir <DIR>] [--skip-render] [--min-ssim <F64>] [--max-bg-delta <U8>]
+  cargo xtask nls-audit [--pack-dir <DIR>] [--vscode-nls-dir <DIR>] [--min-coverage <PCT>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -56,6 +57,7 @@ fn main() -> Result<()> {
         "parity-report" => cmd_parity_report(&args[1..]),
         "extract-dom-spec" => cmd_extract_dom_spec(&args[1..]),
         "visual-audit" => cmd_visual_audit(&args[1..]),
+        "nls-audit" => cmd_nls_audit(&args[1..]),
         other => bail!("unknown xtask subcommand `{other}`\n\n{USAGE}"),
     }
 }
@@ -350,6 +352,68 @@ fn cmd_extract_dom_spec(args: &[String]) -> Result<()> {
         outcome.mode_count,
         outcome.crop_count,
     );
+    Ok(())
+}
+
+fn cmd_nls_audit(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let mut pack_dir = None;
+    let mut vscode_nls_dir = None;
+    let mut min_coverage = DEFAULT_MIN_NLS_COVERAGE;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pack-dir" => pack_dir = Some(PathBuf::from(next_val(args, &mut i, "--pack-dir")?)),
+            "--vscode-nls-dir" => {
+                vscode_nls_dir = Some(PathBuf::from(next_val(args, &mut i, "--vscode-nls-dir")?))
+            }
+            "--min-coverage" => {
+                let raw = next_val(args, &mut i, "--min-coverage")?;
+                min_coverage = raw
+                    .parse::<f64>()
+                    .with_context(|| format!("invalid --min-coverage value `{raw}`"))?;
+            }
+            other => bail!("unknown flag `{other}` for nls-audit\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+
+    let outcome = run_nls_audit(&NlsAuditOptions {
+        workspace_root,
+        pack_dir,
+        vscode_nls_dir,
+        min_coverage,
+    })?;
+    println!(
+        "xtask nls-audit OK: binding={:.1}% (commands={}/{}, menubar={}/{}, context_menus={}/{}, unreferenced=0, unique_keys={})",
+        outcome.binding_coverage_pct,
+        outcome.bound_commands,
+        outcome.total_commands,
+        outcome.bound_menubar_items,
+        outcome.total_menubar_items,
+        outcome.bound_context_menu_items,
+        outcome.total_context_menu_items,
+        outcome.unique_nls_keys,
+    );
+    if let (Some(hits), Some(pct)) = (outcome.pack_hits, outcome.pack_hit_pct) {
+        println!(
+            "xtask nls-audit pack hit-rate: {:.1}% ({}/{}, misses={})",
+            pct,
+            hits,
+            outcome.unique_nls_keys,
+            outcome.pack_misses.len(),
+        );
+        for miss in &outcome.pack_misses {
+            println!("  miss: {} :: {} ({:?})", miss.module, miss.key, miss.default_en);
+        }
+    }
+    if let Some(hits) = outcome.vscode_nls_hits {
+        println!(
+            "xtask nls-audit vscode-nls-dir hits: {}/{}",
+            hits, outcome.unique_nls_keys
+        );
+    }
     Ok(())
 }
 

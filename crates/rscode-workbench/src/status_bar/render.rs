@@ -71,6 +71,7 @@ impl WorkbenchApp {
             &self.icon_theme_light
         };
         let font_kinds = self.font_kinds;
+        let nls = std::sync::Arc::clone(&self.nls_catalog);
 
         let (_, status_resp) = ui
             .container(Style::column().w_fill().h(bar_h).bg(bg))
@@ -189,7 +190,7 @@ impl WorkbenchApp {
                         workbench_tooltip(
                             ui,
                             &cur_resp,
-                            "Go to Line/Column",
+                            nls.lookup_plain(crate::nls::keys::SB_SELECTION),
                             Some(CommandId::GOTO_LINE),
                             Side::Top,
                             &self.keymap,
@@ -200,10 +201,10 @@ impl WorkbenchApp {
                         }
 
                         for (label, tip, mode) in [
-                            (indent_label, "Select Indentation", QuickInputMode::IndentationPicker),
-                            (encoding_name, "Select Encoding", QuickInputMode::EncodingPicker),
-                            (ending_str, "Select End of Line Sequence", QuickInputMode::EolPicker),
-                            (lang.display_name(), "Select Language Mode", QuickInputMode::LanguagePicker),
+                            (indent_label, nls.lookup_plain(crate::nls::keys::SB_INDENTATION), QuickInputMode::IndentationPicker),
+                            (encoding_name, nls.lookup_plain(crate::nls::keys::SB_ENCODING), QuickInputMode::EncodingPicker),
+                            (ending_str, nls.lookup_plain(crate::nls::keys::SB_EOL), QuickInputMode::EolPicker),
+                            (lang.display_name(), nls.lookup_plain(crate::nls::keys::SB_LANGUAGE), QuickInputMode::LanguagePicker),
                         ] {
                             let (_, r) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
                                 ui.text(label).text_size(12).text_color(fg);
@@ -253,6 +254,7 @@ impl WorkbenchApp {
             self.panel_visible,
             self.status_bar_visible,
             self.panel_tab,
+            self.nls_catalog.as_ref(),
         );
         self.apply_chrome_context_action(chrome_action);
 

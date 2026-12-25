@@ -55,6 +55,8 @@ pub enum QuickInputMode {
     InstallVsixPath,
     /// Color Theme live-preview picker (`Cmd/Ctrl+K Cmd/Ctrl+T`).
     ThemePicker,
+    /// Display language picker (`workbench.action.configureLocale`, `ADR-0007`).
+    ConfigureLocale,
     /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
     CustomizeLayout,
     /// Status Bar Remote window actions picker.
@@ -119,6 +121,15 @@ pub enum QuickInputAction {
     FocusExtension(String),
     /// Commit the chosen theme ID and persist `settings.json`.
     SelectTheme(String),
+    /// Activate or install a display language from `Configure Display Language`.
+    SelectLocale {
+        /// Normalized locale tag (e.g. `"en"`, `"zh-cn"`).
+        locale: String,
+        /// Optional Open VSX extension ID (for `MS-CEINTL.vscode-language-pack-*`).
+        extension_id: Option<String>,
+        /// Whether the language pack is already installed locally.
+        installed: bool,
+    },
     /// Install an offline `.vsix` package from the given local path.
     InstallVsix(PathBuf),
     /// Toggle a setting/axis inside `Customize Layout...` (keeps Quick Input open).
@@ -244,6 +255,8 @@ impl WorkbenchApp {
         self.quick_input_peek = None;
         if mode == QuickInputMode::CategorizedSymbols {
             self.peek_selected_symbol();
+        } else if mode == QuickInputMode::ConfigureLocale {
+            self.open_configure_locale_picker();
         } else if mode == QuickInputMode::BranchPicker
             && let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf())
         {
@@ -467,6 +480,14 @@ impl WorkbenchApp {
             QuickInputAction::SelectTheme(theme_id) => {
                 self.commit_theme(&theme_id);
                 self.close_quick_input(false);
+            }
+            QuickInputAction::SelectLocale {
+                locale,
+                extension_id,
+                installed,
+            } => {
+                self.close_quick_input(false);
+                self.select_display_locale(&locale, extension_id.as_deref(), installed);
             }
             QuickInputAction::InstallVsix(path) => {
                 self.close_quick_input(false);

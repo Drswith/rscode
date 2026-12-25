@@ -486,8 +486,8 @@ impl WorkbenchApp {
                     if gear_resp.hovered() || gear_hovered {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    workbench_tooltip(ui, &gear_resp, "Manage", None, Side::Right, &self.keymap, when_ctx);
-                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
+                    workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                 });
 
                 if !is_modern && !border_on_left {
@@ -530,6 +530,7 @@ impl WorkbenchApp {
             self.panel_visible,
             self.status_bar_visible,
             self.panel_tab,
+            self.nls_catalog.as_ref(),
         );
         self.apply_manage_gear_action(gear_action);
         self.apply_chrome_context_action(chrome_action);

@@ -3,10 +3,12 @@
 //! No third-party "Chat/对话" top-level menu is emitted. Live checked state, disabled state, and
 //! formatted shortcut captions derive strictly from [`WhenContext`] and [`KeychordMachine`].
 
+use rscode_workspace::nls::{NlsCatalog, NlsKey};
 use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
 use crate::extensions::ExtensionsState;
 use crate::menus::ext_menus::ext_when_matches;
+use crate::nls::keys as nk;
 use crate::vsc_ui::VscMenuEntry;
 use crate::PanelTab;
 
@@ -50,6 +52,21 @@ pub const MENUBAR_TOP_LEVEL_MENUS: [TopLevelMenuId; 8] = [
 ];
 
 impl TopLevelMenuId {
+    /// Returns the compile-time upstream [`NlsKey`] for this top-level menu.
+    #[must_use]
+    pub const fn nls_key(self) -> NlsKey {
+        match self {
+            Self::File => nk::MENU_FILE,
+            Self::Edit => nk::MENU_EDIT,
+            Self::Selection => nk::MENU_SELECTION,
+            Self::View => nk::MENU_VIEW,
+            Self::Go => nk::MENU_GO,
+            Self::Run => nk::MENU_RUN,
+            Self::Terminal => nk::MENU_TERMINAL,
+            Self::Help => nk::MENU_HELP,
+        }
+    }
+
     /// Returns the exact English label shown in the Title Bar / native menu bar.
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -144,6 +161,8 @@ pub enum MenubarItem {
     Separator,
     /// Nested submenu.
     Submenu {
+        /// Stable language-independent submenu identifier (e.g. `Some("preferences")`).
+        submenu_id: Option<&'static str>,
         /// Submenu title.
         label: String,
         /// Whether the submenu trigger is disabled.
@@ -153,19 +172,68 @@ pub enum MenubarItem {
     },
 }
 
+/// Localized labels for macOS native Application & Window menus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppMenuLabels {
+    /// `About rscode`
+    pub about: String,
+    /// `Preferences`
+    pub preferences: String,
+    /// `Services`
+    pub services: String,
+    /// `Hide rscode`
+    pub hide: String,
+    /// `Hide Others`
+    pub hide_others: String,
+    /// `Show All`
+    pub show_all: String,
+    /// `Quit rscode`
+    pub quit: String,
+    /// `Window`
+    pub window: String,
+    /// `Minimize`
+    pub minimize: String,
+    /// `Zoom`
+    pub zoom: String,
+    /// `Bring All to Front`
+    pub bring_to_front: String,
+}
+
+impl AppMenuLabels {
+    /// Builds localized macOS App/Window menu labels from `catalog` using upstream `{0}` templates.
+    #[must_use]
+    pub fn from_catalog(catalog: &NlsCatalog) -> Self {
+        Self {
+            about: catalog.format_args(nk::MAC_ABOUT, &["rscode"]),
+            preferences: catalog.lookup_plain(nk::MI_PREFERENCES).to_owned(),
+            services: catalog.lookup_plain(nk::MAC_SERVICES).to_owned(),
+            hide: catalog.format_args(nk::MAC_HIDE, &["rscode"]),
+            hide_others: catalog.lookup_plain(nk::MAC_HIDE_OTHERS).to_owned(),
+            show_all: catalog.lookup_plain(nk::MAC_SHOW_ALL).to_owned(),
+            quit: catalog.format_args(nk::MAC_QUIT, &["rscode"]),
+            window: catalog.lookup_plain(nk::MAC_WINDOW).to_owned(),
+            minimize: catalog.lookup_plain(nk::MAC_MINIMIZE).to_owned(),
+            zoom: catalog.lookup_plain(nk::MAC_ZOOM).to_owned(),
+            bring_to_front: catalog.lookup_plain(nk::MAC_BRING_TO_FRONT).to_owned(),
+        }
+    }
+}
+
 /// One top-level menu inside [`MenubarModel`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TopLevelMenu {
     /// Canonical menu identifier.
     pub id: TopLevelMenuId,
-    /// Top-level title (`"File"`, `"Edit"`, ...).
-    pub label: &'static str,
+    /// Localized top-level title (`"File"` / `"文件"`, ...).
+    pub label: String,
     /// Ordered entries.
     pub items: Vec<MenubarItem>,
 }
 
 /// Live workbench snapshot borrowed while constructing a [`MenubarModel`].
 pub struct MenubarSnapshotContext<'a> {
+    /// Active [`NlsCatalog`] supplying all localized menu labels.
+    pub nls: &'a NlsCatalog,
     /// Active [`WhenContext`] flags.
     pub when_ctx: WhenContext,
     /// Live [`KeychordMachine`] supplying all shortcut labels and key equivalents.
@@ -211,24 +279,30 @@ pub struct MenubarSnapshotContext<'a> {
 pub struct MenubarModel {
     /// Exact 8 top-level menus in canonical `Code - OSS 1.151.1` order.
     pub menus: Vec<TopLevelMenu>,
+    /// Localized macOS Application & Window menu labels.
+    pub app_menu_labels: AppMenuLabels,
 }
 
 impl MenubarModel {
     /// Builds the full 8-menu model from a live [`MenubarSnapshotContext`].
     #[must_use]
     pub fn build(ctx: &MenubarSnapshotContext<'_>) -> Self {
+        let tr = |id: TopLevelMenuId| ctx.nls.lookup_plain(id.nls_key()).to_owned();
         let menus = vec![
-            TopLevelMenu { id: TopLevelMenuId::File, label: "File", items: build_file_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Edit, label: "Edit", items: build_edit_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Selection, label: "Selection", items: build_selection_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::View, label: "View", items: build_view_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Go, label: "Go", items: build_go_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Run, label: "Run", items: build_run_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Terminal, label: "Terminal", items: build_terminal_menu(ctx) },
-            TopLevelMenu { id: TopLevelMenuId::Help, label: "Help", items: build_help_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::File, label: tr(TopLevelMenuId::File), items: build_file_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Edit, label: tr(TopLevelMenuId::Edit), items: build_edit_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Selection, label: tr(TopLevelMenuId::Selection), items: build_selection_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::View, label: tr(TopLevelMenuId::View), items: build_view_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Go, label: tr(TopLevelMenuId::Go), items: build_go_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Run, label: tr(TopLevelMenuId::Run), items: build_run_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Terminal, label: tr(TopLevelMenuId::Terminal), items: build_terminal_menu(ctx) },
+            TopLevelMenu { id: TopLevelMenuId::Help, label: tr(TopLevelMenuId::Help), items: build_help_menu(ctx) },
         ];
         let _ = ctx.extensions;
-        Self { menus }
+        Self {
+            menus,
+            app_menu_labels: AppMenuLabels::from_catalog(ctx.nls),
+        }
     }
 
     /// Injects `WhenExpr`-filtered `.vsix` extension items into their target top-level menus.
@@ -323,6 +397,7 @@ fn convert_items(
                 label,
                 disabled,
                 items,
+                ..
             } => VscMenuEntry::Submenu {
                 label: label.clone(),
                 disabled: *disabled,

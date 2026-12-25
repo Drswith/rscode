@@ -10,6 +10,7 @@
 mod archive;
 mod config_contrib;
 mod lang_config;
+pub mod localization;
 mod menu_contrib;
 mod openvsx;
 mod registry;
@@ -17,7 +18,7 @@ mod snippets_loader;
 
 pub use archive::{
     ArchiveLimits, extract_vsix_file, extract_vsix_reader, parse_extension_manifest_jsonc,
-    validate_entry_path,
+    parse_extension_manifest_jsonc_for_locale, validate_entry_path,
 };
 pub use config_contrib::{
     ConfigurationContribution, ConfigurationProperty, extract_configuration_contributions_jsonc,
@@ -26,9 +27,14 @@ pub use lang_config::{
     AutoClosingPair, CommentRule, LanguageConfiguration, load_language_configuration_jsonc,
     load_language_configuration_path,
 };
+pub use localization::{
+    LanguagePack, LocalizationContribution, PackageNlsBundle, TranslationContribution,
+    TranslationDictionary, apply_package_nls, load_language_pack, normalize_locale_id,
+    resolve_extension_root,
+};
 pub use menu_contrib::{
-    CommandContribution, MenuContributions, MenuItemContribution, MenuLocation, parse_menu_group,
-    resolve_command_title,
+    CommandContribution, MenuContributions, MenuItemContribution, MenuLocation, SubmenuContribution,
+    parse_menu_group, resolve_command_title, resolve_submenu_label,
 };
 pub use openvsx::{
     CurlTransport, HttpTransport, OPEN_VSX_API_BASE, OpenVsxClient, OpenVsxExtensionDetail,
@@ -37,6 +43,7 @@ pub use openvsx::{
 pub use registry::ExtensionRegistry;
 pub use snippets_loader::{SnippetDefinition, load_snippets_jsonc, load_snippets_path};
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -254,6 +261,54 @@ pub struct KeybindingContribution {
     pub when: Option<String>,
 }
 
+/// View contribution declared under `contributes.views.<containerId>`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewContribution {
+    /// Unique view identifier.
+    #[serde(default)]
+    pub id: String,
+    /// Display name (supports `%key%` placeholders).
+    #[serde(default)]
+    pub name: String,
+    /// Optional contextual title shown when view is moved (supports `%key%` placeholders).
+    #[serde(default)]
+    pub contextual_title: Option<String>,
+    /// Optional `when` visibility expression.
+    #[serde(default)]
+    pub when: Option<String>,
+    /// Optional view type (e.g. `"tree"`, `"webview"`).
+    #[serde(default, rename = "type")]
+    pub view_type: Option<String>,
+}
+
+/// View container contribution declared under `contributes.viewsContainers.{activitybar, panel}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewContainerContribution {
+    /// Unique container identifier.
+    #[serde(default)]
+    pub id: String,
+    /// Display title (supports `%key%` placeholders).
+    #[serde(default)]
+    pub title: String,
+    /// Optional relative icon path or Codicon reference.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// Container groups declared under `contributes.viewsContainers`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewsContainersContribution {
+    /// Activity bar containers.
+    #[serde(default)]
+    pub activitybar: Vec<ViewContainerContribution>,
+    /// Bottom panel containers.
+    #[serde(default)]
+    pub panel: Vec<ViewContainerContribution>,
+}
+
 /// Declarative `contributes` section extracted from `extension/package.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -285,9 +340,21 @@ pub struct VsixContributes {
     /// Contributed context menu items (`editor/context`, `explorer/context`, etc.).
     #[serde(default)]
     pub menus: MenuContributions,
+    /// Contributed submenu labels referenced by `contributes.menus`.
+    #[serde(default)]
+    pub submenus: Vec<SubmenuContribution>,
+    /// Contributed sidebar/panel views keyed by container ID.
+    #[serde(default)]
+    pub views: BTreeMap<String, Vec<ViewContribution>>,
+    /// Contributed view containers (`activitybar`, `panel`).
+    #[serde(default)]
+    pub views_containers: ViewsContainersContribution,
     /// Contributed extension configuration schemas (single object or array in `package.json`).
     #[serde(default, deserialize_with = "config_contrib::deserialize_configuration")]
     pub configuration: Vec<ConfigurationContribution>,
+    /// Contributed static language packs (`translations/main.i18n.json` + extension bundles).
+    #[serde(default)]
+    pub localizations: Vec<LocalizationContribution>,
 }
 
 /// Installed declarative `.vsix` package metadata tracked by [`ExtensionRegistry`].

@@ -225,7 +225,7 @@ impl ExtensionsState {
         }
     }
 
-    fn effective_registry_dir(&self) -> PathBuf {
+    pub(crate) fn effective_registry_dir(&self) -> PathBuf {
         if let Some(dir) = &self.registry_dir {
             return dir.clone();
         }
@@ -374,9 +374,11 @@ impl WorkbenchApp {
                 WorkerEvent::SearchError { .. } => {}
                 WorkerEvent::InstalledSnapshot { records } => {
                     self.sync_installed_records(records);
+                    self.sync_cached_locales_from_extensions();
                 }
                 WorkerEvent::PackageInstalled { pkg, assets } => {
                     self.mount_preloaded_package(*pkg, *assets, true);
+                    self.sync_cached_locales_from_extensions();
                 }
                 WorkerEvent::ActionError(err) => {
                     self.route_extension_message(

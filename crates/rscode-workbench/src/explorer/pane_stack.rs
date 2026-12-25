@@ -67,6 +67,18 @@ impl ExplorerPaneId {
         }
     }
 
+    /// Compile-time upstream [`rscode_workspace::nls::NlsKey`] for this pane.
+    #[must_use]
+    pub const fn nls_key(self) -> Option<rscode_workspace::nls::NlsKey> {
+        use crate::nls::keys as nk;
+        match self {
+            Self::OpenEditors => Some(nk::EXPLORER_OPEN_EDITORS),
+            Self::Folders => None,
+            Self::Outline => Some(nk::EXPLORER_OUTLINE),
+            Self::Timeline => Some(nk::EXPLORER_TIMELINE),
+        }
+    }
+
     /// Menu label shown inside the Explorer header `...` visibility menu.
     #[must_use]
     pub const fn menu_label(self) -> &'static str {
@@ -328,9 +340,14 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         min_body_h: 44.0,
     }; 4];
     let is_modern = app.shell_metrics.is_modern();
+    let nls = std::sync::Arc::clone(&app.nls_catalog);
     for (i, &pane) in docked[..count].iter().enumerate() {
         let title = if pane == ExplorerPaneId::Folders {
             folders_title
+        } else if !nls.is_empty()
+            && let Some(key) = pane.nls_key()
+        {
+            nls.lookup_plain(key)
         } else if is_modern {
             pane.menu_label()
         } else {
@@ -473,6 +490,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                         &app.keymap,
                         when_ctx,
                         Some(&app.extensions),
+                        nls.as_ref(),
                     );
                     if act != ExplorerAction::None {
                         pending_explorer_act = act;

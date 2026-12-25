@@ -18,6 +18,7 @@ pub fn render_settings_editor(
     ui: &mut Ui<'_>,
     state: &mut SettingsEditorState,
     theme: &ThemePackage,
+    nls: &rscode_workspace::nls::NlsCatalog,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
@@ -53,10 +54,15 @@ pub fn render_settings_editor(
                     .children(|ui| {
                         let focus_search = state.focus_search_pending;
                         state.focus_search_pending = false;
+                        let placeholder = if nls.is_empty() {
+                            "Search settings (@modified, @ext:, @lang:, @unsupported)"
+                        } else {
+                            nls.lookup_plain(crate::nls::keys::SETTINGS_SEARCH_PLACEHOLDER)
+                        };
                         let search_resp = crate::vsc_ui::VscTextInput::show_clearable(
                             ui,
                             &mut state.query,
-                            "Search settings (@modified, @ext:, @lang:, @unsupported)",
+                            placeholder,
                             0.0,
                             focus_search,
                         )
@@ -252,6 +258,7 @@ pub fn render_settings_editor(
 
                         for cat in &state.categories {
                             let is_active = state.selected_category.as_deref() == Some(cat.as_str());
+                            let cat_label = localized_settings_category(cat.as_str(), nls);
                             let (_, cat_r) = ui
                                 .container(
                                     Style::row()
@@ -263,7 +270,7 @@ pub fn render_settings_editor(
                                 )
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    ui.text(cat.as_str())
+                                    ui.text(cat_label)
                                         .text_sm()
                                         .truncate()
                                         .text_color(if is_active { fg } else { muted });
@@ -479,6 +486,27 @@ fn render_setting_row(
     action
 }
 
+
+fn localized_settings_category<'a>(
+    cat: &'a str,
+    nls: &'a rscode_workspace::nls::NlsCatalog,
+) -> &'a str {
+    use crate::nls::keys as nk;
+    if nls.is_empty() {
+        return cat;
+    }
+    match cat {
+        "Commonly Used" => nls.lookup_plain(nk::SETTINGS_COMMONLY_USED),
+        "Text Editor" => nls.lookup_plain(nk::SETTINGS_TEXT_EDITOR),
+        "Workbench" => nls.lookup_plain(nk::SETTINGS_WORKBENCH),
+        "Window" => nls.lookup_plain(nk::SETTINGS_WINDOW),
+        "Features" => nls.lookup_plain(nk::SETTINGS_FEATURES),
+        "Application" => nls.lookup_plain(nk::SETTINGS_APPLICATION),
+        "Security" => nls.lookup_plain(nk::SETTINGS_SECURITY),
+        "Extensions" => nls.lookup_plain(nk::SETTINGS_EXTENSIONS),
+        _ => cat,
+    }
+}
 
 fn stable_key_hash(key: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;

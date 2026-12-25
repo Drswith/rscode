@@ -129,10 +129,10 @@ impl Backend {
             let mut help_menu_ref: Option<Retained<AnyObject>> = None;
             for top in &model.menus {
                 if top.id == TopLevelMenuId::Help {
-                    let window_item = self.build_window_menu(&ns_app);
+                    let window_item = self.build_window_menu(&ns_app, model);
                     let _: () = msg_send![&*main_menu, addItem: &*window_item];
                 }
-                let item = self.build_top_item(top.label, &top.items);
+                let item = self.build_top_item(&top.label, &top.items);
                 if top.id == TopLevelMenuId::Help {
                     let sub: Option<Retained<AnyObject>> = msg_send![&*item, submenu];
                     help_menu_ref = sub;
@@ -158,8 +158,9 @@ impl Backend {
             let root_item = make_menu_item("rscode", None, None, "", 0);
             let menu = new_menu("rscode");
 
+            let labels = &model.app_menu_labels;
             let about = self.make_action_item(
-                "About rscode",
+                &labels.about,
                 &MenubarAction::ShowAbout,
                 None,
                 false,
@@ -173,36 +174,36 @@ impl Backend {
                 && let Some(MenubarItem::Submenu { items, .. }) = file_menu
                     .items
                     .iter()
-                    .find(|i| matches!(i, MenubarItem::Submenu { label, .. } if label == "Preferences"))
+                    .find(|i| matches!(i, MenubarItem::Submenu { submenu_id: Some("preferences"), .. }))
             {
-                let prefs_item = make_menu_item("Preferences", None, None, "", 0);
-                let prefs_sub = self.build_submenu("Preferences", items);
+                let prefs_item = make_menu_item(&labels.preferences, None, None, "", 0);
+                let prefs_sub = self.build_submenu(&labels.preferences, items);
                 let _: () = msg_send![&*prefs_item, setSubmenu: &*prefs_sub];
                 let _: () = msg_send![&*menu, addItem: &*prefs_item];
                 add_separator(&menu);
             }
 
-            let services_item = make_menu_item("Services", None, None, "", 0);
-            let services_menu = new_menu("Services");
+            let services_item = make_menu_item(&labels.services, None, None, "", 0);
+            let services_menu = new_menu(&labels.services);
             let _: () = msg_send![&*services_item, setSubmenu: &*services_menu];
             let _: () = msg_send![&*menu, addItem: &*services_item];
             add_separator(&menu);
 
-            let hide = make_menu_item("Hide rscode", None, Some(sel!(hide:)), "h", MOD_COMMAND);
+            let hide = make_menu_item(&labels.hide, None, Some(sel!(hide:)), "h", MOD_COMMAND);
             let hide_others = make_menu_item(
-                "Hide Others",
+                &labels.hide_others,
                 None,
                 Some(sel!(hideOtherApplications:)),
                 "h",
                 MOD_COMMAND | MOD_OPTION,
             );
-            let show_all = make_menu_item("Show All", None, Some(sel!(unhideAllApplications:)), "", 0);
+            let show_all = make_menu_item(&labels.show_all, None, Some(sel!(unhideAllApplications:)), "", 0);
             let _: () = msg_send![&*menu, addItem: &*hide];
             let _: () = msg_send![&*menu, addItem: &*hide_others];
             let _: () = msg_send![&*menu, addItem: &*show_all];
             add_separator(&menu);
 
-            let quit = make_menu_item("Quit rscode", None, Some(sel!(terminate:)), "q", MOD_COMMAND);
+            let quit = make_menu_item(&labels.quit, None, Some(sel!(terminate:)), "q", MOD_COMMAND);
             let _: () = msg_send![&*menu, addItem: &*quit];
 
             let _: () = msg_send![&*root_item, setSubmenu: &*menu];
@@ -212,14 +213,15 @@ impl Backend {
 
     /// # Safety
     /// Must run on the macOS main thread.
-    unsafe fn build_window_menu(&self, ns_app: &AnyObject) -> Retained<AnyObject> {
+    unsafe fn build_window_menu(&self, ns_app: &AnyObject, model: &MenubarModel) -> Retained<AnyObject> {
         // SAFETY: guaranteed by caller; registers standard AppKit Window menu actions.
         unsafe {
-            let root_item = make_menu_item("Window", None, None, "", 0);
-            let menu = new_menu("Window");
-            let minimize = make_menu_item("Minimize", None, Some(sel!(performMiniaturize:)), "m", MOD_COMMAND);
-            let zoom = make_menu_item("Zoom", None, Some(sel!(performZoom:)), "", 0);
-            let front = make_menu_item("Bring All to Front", None, Some(sel!(arrangeInFront:)), "", 0);
+            let labels = &model.app_menu_labels;
+            let root_item = make_menu_item(&labels.window, None, None, "", 0);
+            let menu = new_menu(&labels.window);
+            let minimize = make_menu_item(&labels.minimize, None, Some(sel!(performMiniaturize:)), "m", MOD_COMMAND);
+            let zoom = make_menu_item(&labels.zoom, None, Some(sel!(performZoom:)), "", 0);
+            let front = make_menu_item(&labels.bring_to_front, None, Some(sel!(arrangeInFront:)), "", 0);
             let _: () = msg_send![&*menu, addItem: &*minimize];
             let _: () = msg_send![&*menu, addItem: &*zoom];
             add_separator(&menu);
@@ -272,6 +274,7 @@ impl Backend {
                         label,
                         disabled,
                         items,
+                        ..
                     } => {
                         let ns_item = make_menu_item(label, None, None, "", 0);
                         let _: () = msg_send![&*ns_item, setEnabled: Bool::new(!*disabled)];
@@ -374,7 +377,8 @@ unsafe fn make_menu_item(
     key_eq: &str,
     mask: usize,
 ) -> Retained<AnyObject> {
-    let title_ns = ns_string(title);
+    let title_clean = strip_trailing_ascii_mnemonic(title);
+    let title_ns = ns_string(&title_clean);
     let key_ns = ns_string(key_eq);
     // SAFETY: guaranteed by caller; strings are valid `NSString`s and `alloc` is initialized at once.
     unsafe {
@@ -393,6 +397,31 @@ unsafe fn make_menu_item(
         }
         item
     }
+}
+
+fn strip_trailing_ascii_mnemonic(title: &str) -> std::borrow::Cow<'_, str> {
+    // Strip Windows/Linux parenthetical mnemonics like `文件(F)`, `打开(O)...`, or `命令面板(C)…`
+    // on macOS NSMenu while preserving any trailing ellipsis.
+    let (core, suffix) = if let Some(s) = title.strip_suffix("...") {
+        (s, "...")
+    } else if let Some(s) = title.strip_suffix('…') {
+        (s, "…")
+    } else {
+        (title, "")
+    };
+    let bytes = core.as_bytes();
+    if bytes.len() >= 4
+        && bytes[bytes.len() - 1] == b')'
+        && bytes[bytes.len() - 2].is_ascii_alphabetic()
+        && bytes[bytes.len() - 3] == b'('
+    {
+        let base = core[..bytes.len() - 3].trim_end();
+        if suffix.is_empty() {
+            return std::borrow::Cow::Borrowed(base);
+        }
+        return std::borrow::Cow::Owned(format!("{base}{suffix}"));
+    }
+    std::borrow::Cow::Borrowed(title)
 }
 
 fn ns_string(text: &str) -> Option<Retained<AnyObject>> {
@@ -424,5 +453,18 @@ unsafe fn rust_string(string: Option<&AnyObject>) -> String {
             return String::new();
         }
         String::from_utf8_lossy(std::slice::from_raw_parts(bytes.cast::<u8>(), length)).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod mnemonic_tests {
+    use super::strip_trailing_ascii_mnemonic;
+
+    #[test]
+    fn strips_parenthetical_mnemonics_including_before_ellipsis() {
+        assert_eq!(strip_trailing_ascii_mnemonic("文件(F)"), "文件");
+        assert_eq!(strip_trailing_ascii_mnemonic("打开(O)..."), "打开...");
+        assert_eq!(strip_trailing_ascii_mnemonic("命令面板(C)…"), "命令面板…");
+        assert_eq!(strip_trailing_ascii_mnemonic("设置"), "设置");
     }
 }

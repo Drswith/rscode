@@ -21,6 +21,7 @@ pub mod glibc;
 pub mod linux;
 pub mod macos;
 pub mod model;
+pub mod nls_audit;
 pub mod parity;
 pub mod pkg_managers;
 pub mod signing;
@@ -49,6 +50,9 @@ pub use model::{
     ModelError, SignedReleaseAsset, TargetPlatform, Version, WIX_UPGRADE_CODE,
     default_host_target, parse_formats_csv, parse_version, read_workspace_version,
     strip_prerelease_numeric,
+};
+pub use nls_audit::{
+    DEFAULT_MIN_NLS_COVERAGE, NlsAuditOptions, NlsAuditOutcome, NlsBindingSite, run_nls_audit,
 };
 pub use pkg_managers::{
     GeneratedPkgManifests, PkgHashes, WingetManifests, generate_all_pkg_manifests,

@@ -115,7 +115,7 @@ pub(super) fn render_group_body(
         && tab.kind == TabKind::SettingsEditor
     {
         let act = settings_render::render_settings_editor(
-            ui, settings_editor, ctx.theme, ctx.icons, ctx.font_kinds, ctx.keymap, ctx.when_ctx,
+            ui, settings_editor, ctx.theme, ctx.nls, ctx.icons, ctx.font_kinds, ctx.keymap, ctx.when_ctx,
         );
         if act != SettingsEditorAction::None {
             events.settings_editor_action = act;
@@ -124,7 +124,7 @@ pub(super) fn render_group_body(
         && tab.kind == TabKind::KeybindingsEditor
     {
         let act = keybindings_render::render_keybindings_editor(
-            ui, keybindings_editor, ctx.keymap, ctx.commands, ctx.theme, ctx.icons, ctx.font_kinds,
+            ui, keybindings_editor, ctx.keymap, ctx.commands, ctx.theme, ctx.nls, ctx.icons, ctx.font_kinds,
         );
         if act != KeybindingsEditorAction::None {
             events.keybindings_editor_action = act;

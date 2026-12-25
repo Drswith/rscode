@@ -214,7 +214,13 @@ impl WorkbenchApp {
                                 ui.container(Style::row().h(1)).children(|_| {});
                                 ui.row().px(6).gap(4).items_center().children(|ui| {
                                     render_codicon(ui, icons, font_kinds, id.codicon(), id.fallback_glyph(), 13.0, if is_active { fg } else { muted });
-                                    let label = if uppercase { id.title_upper() } else { id.title() };
+                                    let label = if !self.nls_catalog.is_empty() {
+                                        id.localized_title(self.nls_catalog.as_ref())
+                                    } else if uppercase {
+                                        id.title_upper()
+                                    } else {
+                                        id.title()
+                                    };
                                     ui.text(label).text_size(11).font_medium().text_color(if is_active { fg } else { muted });
                                 });
                                 ui.container(Style::row().w_fill().h(2).bg(if is_active { accent } else { transparent() })).children(|_| {});
@@ -311,14 +317,14 @@ impl WorkbenchApp {
             }
             ViewContainerId::SourceControl => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let act = self.scm_view.render(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds, &self.keymap, when_ctx, Some(&self.extensions));
+                let act = self.scm_view.render(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds, &self.keymap, when_ctx, Some(&self.extensions), self.nls_catalog.as_ref());
                 if act != ScmAction::None {
                     self.apply_scm_action(act);
                 }
             }
             ViewContainerId::RunAndDebug => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let act = debug::panel::render_debug_sidebar(&mut self.debug, ui, &self.active_theme, icons, self.font_kinds);
+                let act = debug::panel::render_debug_sidebar(&mut self.debug, ui, &self.active_theme, icons, self.font_kinds, self.nls_catalog.as_ref());
                 if act != DebugSidebarAction::None {
                     self.apply_debug_sidebar_action(act);
                 }
@@ -355,7 +361,7 @@ impl WorkbenchApp {
             }
             ViewContainerId::Problems => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let (pj, pca) = problems_panel::render_problems_panel(ui, &self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx);
+                let (pj, pca) = problems_panel::render_problems_panel(ui, &self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                 if let Some(target) = pj {
                     self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
                 }
@@ -564,6 +570,7 @@ impl WorkbenchApp {
                 has_term_sel,
                 &self.keymap,
                 when_ctx,
+                self.nls_catalog.as_ref(),
             );
             self.apply_terminal_context_action(ui, act);
             if !self.terminals.is_empty() {

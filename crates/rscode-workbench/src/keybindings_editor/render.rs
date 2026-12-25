@@ -20,6 +20,7 @@ pub fn render_keybindings_editor(
     keymap: &rscode_workspace::KeychordMachine,
     registry: &CommandRegistry,
     theme: &ThemePackage,
+    nls: &rscode_workspace::nls::NlsCatalog,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) -> KeybindingsEditorAction {
@@ -81,10 +82,15 @@ pub fn render_keybindings_editor(
                     .children(|ui| {
                         let focus_search = state.focus_search_pending;
                         state.focus_search_pending = false;
+                        let placeholder = if nls.is_empty() {
+                            "Type to search in keybindings (e.g. @source:user or \"cmd+k\")"
+                        } else {
+                            nls.lookup_plain(crate::nls::keys::KB_SEARCH_PLACEHOLDER)
+                        };
                         let resp = crate::vsc_ui::VscTextInput::show_clearable(
                             ui,
                             &mut state.query,
-                            "Type to search in keybindings (e.g. @source:user or \"cmd+k\")",
+                            placeholder,
                             0.0,
                             focus_search,
                         )
@@ -143,11 +149,14 @@ pub fn render_keybindings_editor(
                                     .text_size(11)
                                     .text_color(fg);
                                 if rec.captured_display.is_empty() {
-                                    ui.text(
-                                        "Press desired key combination (1 or 2 steps), then Enter. Escape cancels.",
-                                    )
-                                    .text_size(11)
-                                    .text_color(muted);
+                                    let rec_prompt = if nls.is_empty() {
+                                        "Press desired key combination (1 or 2 steps), then Enter. Escape cancels."
+                                    } else {
+                                        nls.lookup_plain(crate::nls::keys::KB_RECORD_PLACEHOLDER)
+                                    };
+                                    ui.text(rec_prompt)
+                                        .text_size(11)
+                                        .text_color(muted);
                                 } else {
                                     crate::vsc_ui::VscKeybindingLabel::show(
                                         ui,
@@ -241,7 +250,7 @@ pub fn render_keybindings_editor(
                 .children(|_| {});
 
             // Column header row.
-            render_header_row(ui, bg, muted, border);
+            render_header_row(ui, bg, muted, border, nls);
 
             // Keyboard row navigation + Enter to record when search bar is unfocused.
             if !state.search_focused && state.recording.is_none() && state.editing_when.is_none() {
@@ -313,7 +322,14 @@ fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
     }
 }
 
-fn render_header_row(ui: &mut Ui<'_>, bg: Color, muted: Color, border: Color) {
+fn render_header_row(
+    ui: &mut Ui<'_>,
+    bg: Color,
+    muted: Color,
+    border: Color,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) {
+    use crate::nls::keys as nk;
     ui.container(
         Style::row()
             .w_fill()
@@ -325,16 +341,16 @@ fn render_header_row(ui: &mut Ui<'_>, bg: Color, muted: Color, border: Color) {
     )
     .children(|ui| {
         ui.container(Style::row().w(340)).children(|ui| {
-            ui.text("Command").text_size(11).text_color(muted);
+            ui.text(nls.lookup_plain(nk::KB_COL_COMMAND)).text_size(11).text_color(muted);
         });
         ui.container(Style::row().w(180)).children(|ui| {
-            ui.text("Keybinding").text_size(11).text_color(muted);
+            ui.text(nls.lookup_plain(nk::KB_COL_KEYBINDING)).text_size(11).text_color(muted);
         });
         ui.container(Style::row().w_fill()).children(|ui| {
-            ui.text("When").text_size(11).text_color(muted);
+            ui.text(nls.lookup_plain(nk::KB_COL_WHEN)).text_size(11).text_color(muted);
         });
         ui.container(Style::row().w(90)).children(|ui| {
-            ui.text("Source").text_size(11).text_color(muted);
+            ui.text(nls.lookup_plain(nk::KB_COL_SOURCE)).text_size(11).text_color(muted);
         });
     });
     ui.container(Style::row().w_fill().h(1).bg(border))

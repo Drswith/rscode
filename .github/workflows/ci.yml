@@ -61,3 +61,6 @@ jobs:
 
       - name: Rustdoc (-D warnings)
         run: cargo doc --workspace --no-deps --locked
+
+      - name: Offline NLS binding audit (>= 95%)
+        run: cargo run -p xtask --locked -- nls-audit

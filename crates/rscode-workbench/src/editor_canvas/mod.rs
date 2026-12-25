@@ -448,3 +448,61 @@ pub fn hit_test_editor_point_with_options(
         char_idx: line_start + char_offset,
     }
 }
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hash_editor_revision(
+    entry: &crate::BufferEntry,
+    is_group_active: bool,
+    is_editor_focused: bool,
+    blink_visible: bool,
+    scroll_x: f32,
+    scroll_y: f32,
+    preedit: &str,
+    preedit_cursor: Option<(usize, usize)>,
+    find_matches_len: Option<usize>,
+    active_find_match: usize,
+    folded: &std::collections::BTreeSet<u32>,
+    diagnostics_revision: u64,
+    inlay_hints_revision: u64,
+    debug_gutter_revision: u64,
+    settings_revision: u64,
+    theme_id: &str,
+    rect_w: f32,
+    rect_h: f32,
+) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    entry.buffer.id().hash(&mut hasher);
+    entry.buffer.version().hash(&mut hasher);
+    entry.syntax.version.hash(&mut hasher);
+    entry.syntax.line_highlights.len().hash(&mut hasher);
+    diagnostics_revision.hash(&mut hasher);
+    inlay_hints_revision.hash(&mut hasher);
+    debug_gutter_revision.hash(&mut hasher);
+    settings_revision.hash(&mut hasher);
+    entry.syntax.folds.len().hash(&mut hasher);
+    for sel in entry.buffer.selections().as_slice() {
+        sel.anchor.hash(&mut hasher);
+        sel.head.hash(&mut hasher);
+    }
+    scroll_x.to_bits().hash(&mut hasher);
+    scroll_y.to_bits().hash(&mut hasher);
+    is_group_active.hash(&mut hasher);
+    is_editor_focused.hash(&mut hasher);
+    blink_visible.hash(&mut hasher);
+    preedit.hash(&mut hasher);
+    preedit_cursor.hash(&mut hasher);
+    if let Some(len) = find_matches_len {
+        len.hash(&mut hasher);
+        active_find_match.hash(&mut hasher);
+    }
+    for f in folded {
+        f.hash(&mut hasher);
+    }
+    theme_id.hash(&mut hasher);
+    rect_w.to_bits().hash(&mut hasher);
+    rect_h.to_bits().hash(&mut hasher);
+    hasher.finish()
+}

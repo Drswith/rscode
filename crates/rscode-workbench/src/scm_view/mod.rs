@@ -356,6 +356,7 @@ impl ScmViewState {
         keymap: &KeychordMachine,
         when_ctx: WhenContext,
         extensions: Option<&ExtensionsState>,
+        nls: &rscode_workspace::nls::NlsCatalog,
     ) -> ScmAction {
         if self.repo_entries.len() >= 2 {
             return self.render_multi_repo(
@@ -367,6 +368,7 @@ impl ScmViewState {
                 keymap,
                 when_ctx,
                 extensions,
+                nls,
             );
         }
         self.render_single_repo(
@@ -378,6 +380,7 @@ impl ScmViewState {
             keymap,
             when_ctx,
             extensions,
+            nls,
         )
     }
 
@@ -392,6 +395,7 @@ impl ScmViewState {
         keymap: &KeychordMachine,
         when_ctx: WhenContext,
         extensions: Option<&ExtensionsState>,
+        nls: &rscode_workspace::nls::NlsCatalog,
     ) -> ScmAction {
         let colors = &theme.colors;
         let fg = to_cpui_color(colors.side_bar_fg);
@@ -442,6 +446,7 @@ impl ScmViewState {
                             keymap,
                             when_ctx,
                             extensions,
+                            nls,
                         );
                         if focused {
                             commit_focused = true;
@@ -469,6 +474,7 @@ impl ScmViewState {
         keymap: &KeychordMachine,
         when_ctx: WhenContext,
         extensions: Option<&ExtensionsState>,
+        nls: &rscode_workspace::nls::NlsCatalog,
     ) -> ScmAction {
         let colors = &theme.colors;
         let fg = to_cpui_color(colors.side_bar_fg);
@@ -570,7 +576,7 @@ impl ScmViewState {
                         if hdr_act != ScmAction::None { action = hdr_act; }
                         if self.staged_expanded {
                             for (idx, entry) in snap.staged.iter().enumerate() {
-                                let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions);
+                                let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
                                 if row_act != ScmAction::None { action = row_act; }
                             }
                         }
@@ -584,7 +590,7 @@ impl ScmViewState {
                     if hdr_act != ScmAction::None { action = hdr_act; }
                     if self.changes_expanded {
                         for (idx, entry) in snap.working_tree.iter().enumerate() {
-                            let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions);
+                            let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
                             if row_act != ScmAction::None { action = row_act; }
                         }
                     }

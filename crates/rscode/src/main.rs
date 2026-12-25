@@ -36,6 +36,8 @@ pub enum CliAction {
         add_folders: Vec<PathBuf>,
         /// Optional parsed `--remote ssh://[user@]host[:port]/path` destination.
         remote: Option<RemoteSshTarget>,
+        /// Optional explicit display locale override (`--locale <tag>`).
+        locale: Option<String>,
     },
     /// Invalid CLI flag or malformed `--remote` URI.
     Error(String),
@@ -47,11 +49,31 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
     let mut paths = Vec::new();
     let mut add_folders = Vec::new();
     let mut remote: Option<RemoteSshTarget> = None;
+    let mut locale: Option<String> = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
             Some("-v" | "--version") => return CliAction::ShowVersion,
             Some("-h" | "--help") => return CliAction::ShowHelp,
+            Some("--locale") => {
+                let Some(tag_os) = iter.next() else {
+                    return CliAction::Error("--locale requires a language tag".to_owned());
+                };
+                let Some(tag) = tag_os.to_str() else {
+                    return CliAction::Error("--locale tag must be valid UTF-8".to_owned());
+                };
+                if tag.trim().is_empty() {
+                    return CliAction::Error("--locale requires a non-empty language tag".to_owned());
+                }
+                locale = Some(tag.trim().to_owned());
+            }
+            Some(flag) if flag.starts_with("--locale=") => {
+                let tag = flag.trim_start_matches("--locale=").trim();
+                if tag.is_empty() {
+                    return CliAction::Error("--locale requires a non-empty language tag".to_owned());
+                }
+                locale = Some(tag.to_owned());
+            }
             Some("--add") => {
                 let Some(dir_os) = iter.next() else {
                     return CliAction::Error("--add requires a folder path".to_owned());
@@ -91,6 +113,7 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
         paths,
         add_folders,
         remote,
+        locale,
     }
 }
 
@@ -106,6 +129,7 @@ fn main() -> ExitCode {
                  Usage: rscode [OPTIONS] [PATH...]\n\
                  Options:\n\
                    --add <dir>               Add folder to the active multi-root workspace\n\
+                   --locale <tag>            Override display language (e.g. zh-cn, en, ja)\n\
                    --remote ssh://host/path  Connect to a remote workspace via rscode-server\n\
                    -v, --version             Print version and exit\n\
                    -h, --help                Print this help and exit"
@@ -120,6 +144,7 @@ fn main() -> ExitCode {
             paths,
             add_folders,
             remote,
+            locale,
         } => {
             let held_instance = if remote.is_none() {
                 match SingleInstance::acquire(APP_INSTANCE_ID) {
@@ -131,6 +156,7 @@ fn main() -> ExitCode {
                 None
             };
             let mut app = WorkbenchApp::new_desktop(paths, held_instance);
+            app.init_desktop_locale(locale.as_deref());
             for dir in add_folders {
                 let abs = if dir.is_absolute() {
                     dir
@@ -251,6 +277,7 @@ mod tests {
                 paths: vec![PathBuf::from("."), PathBuf::from("src/main.rs")],
                 add_folders: Vec::new(),
                 remote: None,
+                locale: None,
             }
         );
     }
@@ -271,6 +298,7 @@ mod tests {
                     port: Some(2222),
                     workspace_path: "/workspace/app".to_owned(),
                 }),
+                locale: None,
             }
         );
         assert_eq!(
@@ -284,6 +312,7 @@ mod tests {
                     port: None,
                     workspace_path: "/srv/repo".to_owned(),
                 }),
+                locale: None,
             }
         );
         assert!(matches!(
@@ -308,6 +337,7 @@ mod tests {
                 paths: vec![PathBuf::from("project.code-workspace")],
                 add_folders: Vec::new(),
                 remote: None,
+                locale: None,
             }
         );
         assert_eq!(
@@ -321,6 +351,7 @@ mod tests {
                 paths: vec![PathBuf::from("alpha")],
                 add_folders: vec![PathBuf::from("beta"), PathBuf::from("gamma")],
                 remote: None,
+                locale: None,
             }
         );
         assert!(matches!(
@@ -329,6 +360,36 @@ mod tests {
         ));
         assert!(matches!(
             parse_cli_args([OsString::from("--add=")]),
+            CliAction::Error(_)
+        ));
+    }
+
+    #[test]
+    fn parses_locale_flags_and_rejects_empty() {
+        assert_eq!(
+            parse_cli_args([OsString::from("--locale"), OsString::from("zh-cn")]),
+            CliAction::Launch {
+                paths: Vec::new(),
+                add_folders: Vec::new(),
+                remote: None,
+                locale: Some("zh-cn".to_owned()),
+            }
+        );
+        assert_eq!(
+            parse_cli_args([OsString::from("--locale=ja"), OsString::from(".")]),
+            CliAction::Launch {
+                paths: vec![PathBuf::from(".")],
+                add_folders: Vec::new(),
+                remote: None,
+                locale: Some("ja".to_owned()),
+            }
+        );
+        assert!(matches!(
+            parse_cli_args([OsString::from("--locale")]),
+            CliAction::Error(_)
+        ));
+        assert!(matches!(
+            parse_cli_args([OsString::from("--locale=")]),
             CliAction::Error(_)
         ));
     }
