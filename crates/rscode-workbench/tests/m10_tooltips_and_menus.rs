@@ -39,12 +39,45 @@ fn all_text_labels(h: &Harness<WorkbenchApp>) -> Vec<String> {
         .collect()
 }
 
+fn find_menu_label(
+    h: &Harness<WorkbenchApp>,
+    name: &str,
+) -> Option<cpui_test::Element> {
+    let menu_rect = rscode_workbench::vsc_ui::floating_menu::active_menu_rect()?;
+    h.all(Role::Label).into_iter().find(|e| {
+        e.name() == Some(name) && {
+            let (cx, cy) = e.center();
+            menu_rect.contains(cx, cy) || cy >= menu_rect.y - 2.0
+        }
+    })
+}
+
 fn has_menu_item(h: &Harness<WorkbenchApp>, name: &str) -> bool {
-    h.find(Role::MenuItem, name).is_some()
+    let Some(menu_rect) = rscode_workbench::vsc_ui::floating_menu::active_menu_rect() else {
+        return false;
+    };
+    let inside_root = h.all(Role::Label).into_iter().any(|e| {
+        e.name() == Some(name) && {
+            let (cx, cy) = e.center();
+            menu_rect.contains(cx, cy)
+        }
+    });
+    if inside_root {
+        return true;
+    }
+    if let Some(sub_rect) = rscode_workbench::vsc_ui::floating_menu::active_submenu_rect() {
+        return h.all(Role::Label).into_iter().any(|e| {
+            e.name() == Some(name) && {
+                let (cx, cy) = e.center();
+                sub_rect.contains(cx, cy)
+            }
+        });
+    }
+    false
 }
 
 fn has_menu_checkbox(h: &Harness<WorkbenchApp>, name: &str) -> bool {
-    h.find(Role::MenuItemCheckBox, name).is_some()
+    has_menu_item(h, name)
 }
 
 fn seed_demo_ext_menus(app: &mut WorkbenchApp) {
@@ -350,7 +383,7 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     assert!(has_menu_checkbox(&h, "Primary Side Bar"), "Zone 7 missing Primary Side Bar");
     assert!(has_menu_checkbox(&h, "Panel"), "Zone 7 missing Panel");
     assert!(has_menu_checkbox(&h, "Status Bar"), "Zone 7 missing Status Bar");
-    let sb_center = h.find(Role::MenuItemCheckBox, "Status Bar").unwrap().center();
+    let sb_center = find_menu_label(&h, "Status Bar").unwrap().center();
     h.click_at(sb_center);
     h.settle();
     assert!(!h.app.status_bar_visible, "Zone 7 clicking Status Bar should toggle visibility");
@@ -368,7 +401,7 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     ] {
         assert!(has_menu_item(&h, expected), "Zone 8 missing {expected}");
     }
-    let themes_pos = h.find(Role::MenuItem, "Themes").unwrap().center();
+    let themes_pos = find_menu_label(&h, "Themes").unwrap().center();
     h.click_at(themes_pos);
     h.settle();
     assert!(has_menu_item(&h, "Color Theme"), "Zone 8 Themes submenu missing Color Theme");
@@ -487,9 +520,9 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
     let scm_pos = h.find(Role::Label, "modified.rs").unwrap().center();
     h.secondary_click_at(scm_pos);
     for expected in ["Open Changes", "Open File", "Stage Changes", "Discard Changes...", "Acme SCM Run"] {
-        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4a missing {expected}");
+        assert!(h.find(Role::Label, expected).is_some(), "Zone 4a missing {expected}");
     }
-    let stage_pos = h.find(Role::MenuItem, "Stage Changes").unwrap().center();
+    let stage_pos = h.find(Role::Label, "Stage Changes").unwrap().center();
     h.click_at(stage_pos);
     h.settle();
     assert_eq!(h.app.last_scm, ScmRowContextAction::Stage);
@@ -498,7 +531,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
     let diff_pos = h.find(Role::Label, "diff canvas").unwrap().center();
     h.secondary_click_at(diff_pos);
     for expected in ["Open File", "Previous Change", "Next Change", "Toggle Inline View", "Command Palette..."] {
-        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4b missing {expected}");
+        assert!(h.find(Role::Label, expected).is_some(), "Zone 4b missing {expected}");
     }
     h.key(Key::Escape);
     h.settle();

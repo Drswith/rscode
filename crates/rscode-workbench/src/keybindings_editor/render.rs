@@ -396,44 +396,57 @@ fn render_row(
         action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
     }
 
-    ui.context_menu(&resp).children(|ui| {
-        if ui.menu_item("Change Keybinding").clicked() {
-            action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
-        }
-        if ui
-            .menu_item("Remove Keybinding")
+    let mut routes: Vec<(usize, KeybindingsEditorAction)> = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
+        routes.push((
+            menu.item("Change Keybinding").id(),
+            KeybindingsEditorAction::StartRecord(row.command, row.chord),
+        ));
+        let remove_id = menu
+            .item("Remove Keybinding")
             .disabled(row.chord.is_none())
-            .clicked()
-            && let Some(ch) = row.chord
-        {
-            action = KeybindingsEditorAction::RemoveBinding {
-                command: row.command,
-                chord: ch,
-                source: row.source,
-            };
+            .id();
+        if let Some(ch) = row.chord {
+            routes.push((
+                remove_id,
+                KeybindingsEditorAction::RemoveBinding {
+                    command: row.command,
+                    chord: ch,
+                    source: row.source,
+                },
+            ));
         }
-        if ui.menu_item("Reset Keybinding").clicked() {
-            action = KeybindingsEditorAction::ResetBinding {
+        routes.push((
+            menu.item("Reset Keybinding").id(),
+            KeybindingsEditorAction::ResetBinding {
                 command: row.command,
-            };
-        }
-        if ui
-            .menu_item("Change When Expression")
+            },
+        ));
+        let when_id = menu
+            .item("Change When Expression")
             .disabled(row.chord.is_none())
-            .clicked()
-            && let Some(ch) = row.chord
-        {
-            action = KeybindingsEditorAction::StartEditWhen {
-                command: row.command,
-                chord: ch,
-                current_when: row.raw_when.clone(),
-            };
+            .id();
+        if let Some(ch) = row.chord {
+            routes.push((
+                when_id,
+                KeybindingsEditorAction::StartEditWhen {
+                    command: row.command,
+                    chord: ch,
+                    current_when: row.raw_when.clone(),
+                },
+            ));
         }
-        ui.menu_separator();
-        if ui.menu_item("Copy Command ID").clicked() {
-            action = KeybindingsEditorAction::CopyCommandId(row.command);
-        }
+        menu.separator();
+        routes.push((
+            menu.item("Copy Command ID").id(),
+            KeybindingsEditorAction::CopyCommandId(row.command),
+        ));
     });
+    if let Some(target_id) = chosen
+        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
+    {
+        action = act;
+    }
 
     RowOutcome { select, action }
 }

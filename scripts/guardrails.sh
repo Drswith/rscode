@@ -113,6 +113,24 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                 f"{rel}:{idx}: forbidden `marketplace.visualstudio.com` reference in production code (ADR-0002 allows open-vsx.org only)"
             )
 
+        # ADR-0005 Decision A: ban raw cpui复合 widget calls outside vsc_ui/
+        if (
+            not in_test_zone
+            and rel.startswith("crates/rscode-workbench/src/")
+            and not rel.startswith("crates/rscode-workbench/src/vsc_ui/")
+        ):
+            for banned_call in (
+                "ui.context_menu(",
+                "ui.menu_bar(",
+                "ui.tabs(",
+                "ui.select(",
+                "ui.checkbox(",
+            ):
+                if banned_call in code_only:
+                    errors.append(
+                        f"{rel}:{idx}: forbidden raw `{banned_call}` outside `crates/rscode-workbench/src/vsc_ui/` (use `vsc_ui` locked primitives per ADR-0005)"
+                    )
+
     if is_test_file:
         if total_lines > WARN_TEST_LINES:
             warnings.append(f"{rel}: test file has {total_lines} lines (> {WARN_TEST_LINES})")
@@ -227,6 +245,8 @@ for req in (
     "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md",
     "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md",
     "docs/ADR-0003-cross-platform-desktop-packaging-and-release-pipeline.md",
+    "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md",
+    "docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")

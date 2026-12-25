@@ -4,6 +4,7 @@ use cpui::{Style, Ui};
 use serde_json::Value;
 
 use super::{RowWidgetState, SettingsEditorAction, SettingsScopeTab};
+use crate::vsc_ui::{VscCheckbox, VscSelect};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_interactive_widget(
@@ -18,7 +19,7 @@ pub(super) fn render_interactive_widget(
 ) -> SettingsEditorAction {
     match widget {
         RowWidgetState::Bool(val) => {
-            if ui.checkbox(val, "Enabled").changed() {
+            if VscCheckbox::show(ui, val, "Enabled") {
                 SettingsEditorAction::SetValue {
                     scope,
                     lang: lang.map(ToOwned::to_owned),
@@ -31,7 +32,7 @@ pub(super) fn render_interactive_widget(
         }
         RowWidgetState::Enum { selected, options } => {
             let mut act = SettingsEditorAction::None;
-            if ui.select(selected, options.as_slice()).w(220).changed()
+            if VscSelect::show(ui, selected, options.as_slice(), 220.0)
                 && let Some(&(_, opt_val)) = options.get(*selected)
             {
                 act = SettingsEditorAction::SetValue {

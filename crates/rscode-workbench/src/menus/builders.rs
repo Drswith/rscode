@@ -1,28 +1,29 @@
-//! All 8 `WhenExpr`-driven native context menu builders (`M10`, `ADR-0004` Decision A).
+//! All 8 `WhenExpr`-driven VS Code floating context menu builders (`M10`, `ADR-0004` Decision A,
+//! `ADR-0005` Decision A). Built exclusively on `vsc_ui` locked floating menu primitives.
 
 use std::path::Path;
 
-use cpui::{Response, Shortcut, Ui};
+use cpui::{Response, Ui};
 use rscode_vsix::MenuLocation;
 use rscode_workspace::{CommandId, KeychordMachine, Platform, WhenContext};
 
 use crate::PanelTab;
 use crate::extensions::ExtensionsState;
-use crate::menus::ext_menus::render_ext_menu_section;
+use crate::menus::ext_menus::append_ext_menu_section;
 use crate::menus::{
     ChromeContextAction, DiffContextAction, EditorContextAction, ExplorerBlankAction,
     ManageGearAction, ProblemContextAction, ScmRowContextAction, TabContextAction,
-    TerminalContextAction, menu_item_for_cmd,
+    TerminalContextAction, vsc_menu_item_for_cmd,
 };
+use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu, vsc_dropdown_menu};
 
-fn platform_shortcut(platform: Platform, key: char) -> Shortcut {
-    let mut sc = Shortcut::new(key);
+fn shortcut_text(platform: Platform, key: char) -> String {
+    let upper = key.to_ascii_uppercase();
     if platform == Platform::MacOs {
-        sc.mods.cmd = true;
+        format!("⌘{upper}")
     } else {
-        sc.mods.ctrl = true;
+        format!("Ctrl+{upper}")
     }
-    sc
 }
 
 /// Zone 1: Editor code canvas context menu.
@@ -35,44 +36,48 @@ pub fn render_editor_context_menu(
 ) -> EditorContextAction {
     let has_sel = ctx.contains(WhenContext::EDITOR_HAS_SELECTION);
     let platform = keymap.platform();
-    let mut action = EditorContextAction::None;
-
-    ui.context_menu(resp).children(|ui| {
+    let mut routes: Vec<(usize, EditorContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
         for (label, cmd, act) in [
             ("Go to Definition", CommandId::REVEAL_DEFINITION, EditorContextAction::GoToDefinition),
             ("Find All References", CommandId::FIND_REFERENCES, EditorContextAction::FindReferences),
             ("Rename Symbol", CommandId::RENAME_SYMBOL, EditorContextAction::RenameSymbol),
         ] {
-            if menu_item_for_cmd(ui, label, Some(cmd), keymap, ctx, true).clicked() {
-                action = act;
-            }
+            let id = vsc_menu_item_for_cmd(menu, label, Some(cmd), keymap, ctx, true);
+            routes.push((id, act));
         }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Quick Fix...", Some(CommandId::QUICK_FIX), keymap, ctx, true).clicked() {
-            action = EditorContextAction::QuickFix;
-        }
-        if menu_item_for_cmd(ui, "Format Document", Some(CommandId::FORMAT_DOCUMENT), keymap, ctx, true).clicked() {
-            action = EditorContextAction::FormatDocument;
-        }
-        ui.menu_separator();
-        if ui.menu_item("Cut").shortcut(platform_shortcut(platform, 'x')).disabled(!has_sel).clicked() {
-            action = EditorContextAction::Cut;
-        }
-        if ui.menu_item("Copy").shortcut(platform_shortcut(platform, 'c')).disabled(!has_sel).clicked() {
-            action = EditorContextAction::Copy;
-        }
-        if ui.menu_item("Paste").shortcut(platform_shortcut(platform, 'v')).clicked() {
-            action = EditorContextAction::Paste;
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true).clicked() {
-            action = EditorContextAction::CommandPalette;
-        }
-        if let Some(cmd) = render_ext_menu_section(ui, extensions, MenuLocation::EditorContext, ctx) {
-            action = EditorContextAction::ExtensionCommand(cmd);
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Quick Fix...", Some(CommandId::QUICK_FIX), keymap, ctx, true),
+            EditorContextAction::QuickFix,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Format Document", Some(CommandId::FORMAT_DOCUMENT), keymap, ctx, true),
+            EditorContextAction::FormatDocument,
+        ));
+        menu.separator();
+        routes.push((
+            menu.item("Cut").shortcut(shortcut_text(platform, 'x')).disabled(!has_sel).id(),
+            EditorContextAction::Cut,
+        ));
+        routes.push((
+            menu.item("Copy").shortcut(shortcut_text(platform, 'c')).disabled(!has_sel).id(),
+            EditorContextAction::Copy,
+        ));
+        routes.push((
+            menu.item("Paste").shortcut(shortcut_text(platform, 'v')).id(),
+            EditorContextAction::Paste,
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true),
+            EditorContextAction::CommandPalette,
+        ));
+        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorContext, ctx) {
+            routes.push((id, EditorContextAction::ExtensionCommand(cmd)));
         }
     });
-    action
+    pick_route(chosen, routes).unwrap_or(EditorContextAction::None)
 }
 
 /// Zone 2: Editor tab & group header context menu.
@@ -86,8 +91,8 @@ pub fn render_tab_context_menu(
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
 ) -> TabContextAction {
-    let mut action = TabContextAction::None;
-    ui.context_menu(resp).children(|ui| {
+    let mut routes: Vec<(usize, TabContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
         for (label, cmd, enabled, act) in [
             ("Close", CommandId::CLOSE_ACTIVE_EDITOR, true, TabContextAction::Close),
             ("Close Others", CommandId::CLOSE_OTHER_EDITORS, true, TabContextAction::CloseOthers),
@@ -95,33 +100,34 @@ pub fn render_tab_context_menu(
             ("Close Saved", CommandId::CLOSE_SAVED_EDITORS, true, TabContextAction::CloseSaved),
             ("Close Group", CommandId::CLOSE_EDITOR_GROUP, leaf_count > 1, TabContextAction::CloseGroup),
         ] {
-            if menu_item_for_cmd(ui, label, Some(cmd), keymap, ctx, enabled).clicked() {
-                action = act;
-            }
+            let id = vsc_menu_item_for_cmd(menu, label, Some(cmd), keymap, ctx, enabled);
+            routes.push((id, act));
         }
-        ui.menu_separator();
-        if ui.menu_item("Keep Open").disabled(!is_preview).clicked() {
-            action = TabContextAction::KeepOpen;
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Split Right", Some(CommandId::SPLIT_EDITOR), keymap, ctx, true).clicked() {
-            action = TabContextAction::SplitRight;
-        }
-        if menu_item_for_cmd(ui, "Split Down", Some(CommandId::SPLIT_EDITOR_DOWN), keymap, ctx, true).clicked() {
-            action = TabContextAction::SplitDown;
-        }
-        ui.menu_separator();
-        if ui.menu_item("Copy Path").clicked() {
-            action = TabContextAction::CopyPath;
-        }
-        if menu_item_for_cmd(ui, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, ctx, true).clicked() {
-            action = TabContextAction::CopyRelativePath;
-        }
-        if let Some(cmd) = render_ext_menu_section(ui, extensions, MenuLocation::EditorTitleContext, ctx) {
-            action = TabContextAction::ExtensionCommand(cmd);
+        menu.separator();
+        routes.push((
+            menu.item("Keep Open").disabled(!is_preview).id(),
+            TabContextAction::KeepOpen,
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Split Right", Some(CommandId::SPLIT_EDITOR), keymap, ctx, true),
+            TabContextAction::SplitRight,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Split Down", Some(CommandId::SPLIT_EDITOR_DOWN), keymap, ctx, true),
+            TabContextAction::SplitDown,
+        ));
+        menu.separator();
+        routes.push((menu.item("Copy Path").id(), TabContextAction::CopyPath));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, ctx, true),
+            TabContextAction::CopyRelativePath,
+        ));
+        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorTitleContext, ctx) {
+            routes.push((id, TabContextAction::ExtensionCommand(cmd)));
         }
     });
-    action
+    pick_route(chosen, routes).unwrap_or(TabContextAction::None)
 }
 
 /// Zone 3b: Explorer blank-area context menu (below file tree rows).
@@ -131,23 +137,21 @@ pub fn render_explorer_blank_menu(
     keymap: &KeychordMachine,
     ctx: WhenContext,
 ) -> ExplorerBlankAction {
-    let mut action = ExplorerBlankAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if menu_item_for_cmd(ui, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, ctx, true).clicked() {
-            action = ExplorerBlankAction::NewFile;
-        }
-        if menu_item_for_cmd(ui, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, ctx, true).clicked() {
-            action = ExplorerBlankAction::NewFolder;
-        }
-        ui.menu_separator();
-        if ui.menu_item("Reveal in File Manager").clicked() {
-            action = ExplorerBlankAction::RevealInFileManager;
-        }
-        if ui.menu_item("Open in Integrated Terminal").clicked() {
-            action = ExplorerBlankAction::OpenInTerminal;
-        }
+    let mut routes: Vec<(usize, ExplorerBlankAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, ctx, true),
+            ExplorerBlankAction::NewFile,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, ctx, true),
+            ExplorerBlankAction::NewFolder,
+        ));
+        menu.separator();
+        routes.push((menu.item("Reveal in File Manager").id(), ExplorerBlankAction::RevealInFileManager));
+        routes.push((menu.item("Open in Integrated Terminal").id(), ExplorerBlankAction::OpenInTerminal));
     });
-    action
+    pick_route(chosen, routes).unwrap_or(ExplorerBlankAction::None)
 }
 
 /// Zone 4a: Source Control change row context menu.
@@ -159,32 +163,22 @@ pub fn render_scm_row_menu(
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
 ) -> ScmRowContextAction {
-    let mut action = ScmRowContextAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if ui.menu_item("Open Changes").clicked() {
-            action = ScmRowContextAction::OpenChanges;
-        }
-        if ui.menu_item("Open File").clicked() {
-            action = ScmRowContextAction::OpenFile;
-        }
-        ui.menu_separator();
+    let mut routes: Vec<(usize, ScmRowContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((menu.item("Open Changes").id(), ScmRowContextAction::OpenChanges));
+        routes.push((menu.item("Open File").id(), ScmRowContextAction::OpenFile));
+        menu.separator();
         if staged {
-            if ui.menu_item("Unstage Changes").clicked() {
-                action = ScmRowContextAction::Unstage;
-            }
+            routes.push((menu.item("Unstage Changes").id(), ScmRowContextAction::Unstage));
         } else {
-            if ui.menu_item("Stage Changes").clicked() {
-                action = ScmRowContextAction::Stage;
-            }
-            if ui.menu_item("Discard Changes...").danger().clicked() {
-                action = ScmRowContextAction::Discard;
-            }
+            routes.push((menu.item("Stage Changes").id(), ScmRowContextAction::Stage));
+            routes.push((menu.item("Discard Changes...").danger().id(), ScmRowContextAction::Discard));
         }
-        if let Some(cmd) = render_ext_menu_section(ui, extensions, MenuLocation::ScmResourceStateContext, ctx) {
-            action = ScmRowContextAction::ExtensionCommand(cmd);
+        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ScmResourceStateContext, ctx) {
+            routes.push((id, ScmRowContextAction::ExtensionCommand(cmd)));
         }
     });
-    action
+    pick_route(chosen, routes).unwrap_or(ScmRowContextAction::None)
 }
 
 /// Zone 4b: Dual-pane Diff canvas context menu.
@@ -196,30 +190,35 @@ pub fn render_diff_context_menu(
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
 ) -> DiffContextAction {
-    let mut action = DiffContextAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if ui.menu_item("Open File").clicked() {
-            action = DiffContextAction::OpenFile { rel_path: rel_path.to_path_buf() };
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Previous Change", Some(CommandId::DIFF_PREV_CHANGE), keymap, ctx, true).clicked() {
-            action = DiffContextAction::PrevChange;
-        }
-        if menu_item_for_cmd(ui, "Next Change", Some(CommandId::DIFF_NEXT_CHANGE), keymap, ctx, true).clicked() {
-            action = DiffContextAction::NextChange;
-        }
-        if menu_item_for_cmd(ui, "Toggle Inline View", Some(CommandId::DIFF_TOGGLE_INLINE), keymap, ctx, true).clicked() {
-            action = DiffContextAction::ToggleInline;
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true).clicked() {
-            action = DiffContextAction::CommandPalette;
-        }
-        if let Some(cmd) = render_ext_menu_section(ui, extensions, MenuLocation::EditorContext, ctx) {
-            action = DiffContextAction::ExtensionCommand(cmd);
+    let mut routes: Vec<(usize, DiffContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((
+            menu.item("Open File").id(),
+            DiffContextAction::OpenFile { rel_path: rel_path.to_path_buf() },
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Previous Change", Some(CommandId::DIFF_PREV_CHANGE), keymap, ctx, true),
+            DiffContextAction::PrevChange,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Next Change", Some(CommandId::DIFF_NEXT_CHANGE), keymap, ctx, true),
+            DiffContextAction::NextChange,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Toggle Inline View", Some(CommandId::DIFF_TOGGLE_INLINE), keymap, ctx, true),
+            DiffContextAction::ToggleInline,
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true),
+            DiffContextAction::CommandPalette,
+        ));
+        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorContext, ctx) {
+            routes.push((id, DiffContextAction::ExtensionCommand(cmd)));
         }
     });
-    action
+    pick_route(chosen, routes).unwrap_or(DiffContextAction::None)
 }
 
 /// Zone 5: Problems diagnostic row context menu.
@@ -230,20 +229,20 @@ pub fn render_problem_context_menu(
     ctx: WhenContext,
 ) -> ProblemContextAction {
     let platform = keymap.platform();
-    let mut action = ProblemContextAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if ui.menu_item("Copy").shortcut(platform_shortcut(platform, 'c')).clicked() {
-            action = ProblemContextAction::Copy;
-        }
-        if ui.menu_item("Copy Message").clicked() {
-            action = ProblemContextAction::CopyMessage;
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Quick Fix...", Some(CommandId::QUICK_FIX), keymap, ctx, true).clicked() {
-            action = ProblemContextAction::QuickFix;
-        }
+    let mut routes: Vec<(usize, ProblemContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((
+            menu.item("Copy").shortcut(shortcut_text(platform, 'c')).id(),
+            ProblemContextAction::Copy,
+        ));
+        routes.push((menu.item("Copy Message").id(), ProblemContextAction::CopyMessage));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Quick Fix...", Some(CommandId::QUICK_FIX), keymap, ctx, true),
+            ProblemContextAction::QuickFix,
+        ));
     });
-    action
+    pick_route(chosen, routes).unwrap_or(ProblemContextAction::None)
 }
 
 /// Zone 6: Integrated Terminal canvas context menu.
@@ -255,29 +254,32 @@ pub fn render_terminal_context_menu(
     ctx: WhenContext,
 ) -> TerminalContextAction {
     let platform = keymap.platform();
-    let mut action = TerminalContextAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if ui.menu_item("Copy").shortcut(platform_shortcut(platform, 'c')).disabled(!has_selection).clicked() {
-            action = TerminalContextAction::Copy;
-        }
-        if ui.menu_item("Paste").shortcut(platform_shortcut(platform, 'v')).clicked() {
-            action = TerminalContextAction::Paste;
-        }
-        if ui.menu_item("Select All").shortcut(platform_shortcut(platform, 'a')).clicked() {
-            action = TerminalContextAction::SelectAll;
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Clear", Some(CommandId::TERMINAL_CLEAR), keymap, ctx, true).clicked() {
-            action = TerminalContextAction::Clear;
-        }
-        if menu_item_for_cmd(ui, "Split Terminal", Some(CommandId::TERMINAL_NEW), keymap, ctx, true).clicked() {
-            action = TerminalContextAction::SplitTerminal;
-        }
-        if ui.menu_item("Kill Terminal").danger().clicked() {
-            action = TerminalContextAction::KillTerminal;
-        }
+    let mut routes: Vec<(usize, TerminalContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((
+            menu.item("Copy").shortcut(shortcut_text(platform, 'c')).disabled(!has_selection).id(),
+            TerminalContextAction::Copy,
+        ));
+        routes.push((
+            menu.item("Paste").shortcut(shortcut_text(platform, 'v')).id(),
+            TerminalContextAction::Paste,
+        ));
+        routes.push((
+            menu.item("Select All").shortcut(shortcut_text(platform, 'a')).id(),
+            TerminalContextAction::SelectAll,
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Clear", Some(CommandId::TERMINAL_CLEAR), keymap, ctx, true),
+            TerminalContextAction::Clear,
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Split Terminal", Some(CommandId::TERMINAL_NEW), keymap, ctx, true),
+            TerminalContextAction::SplitTerminal,
+        ));
+        routes.push((menu.item("Kill Terminal").danger().id(), TerminalContextAction::KillTerminal));
     });
-    action
+    pick_route(chosen, routes).unwrap_or(TerminalContextAction::None)
 }
 
 /// Zone 7: Activity Bar / Status Bar / Panel tab visibility toggles menu.
@@ -289,69 +291,84 @@ pub fn render_chrome_visibility_menu(
     status_bar_visible: bool,
     active_panel_tab: PanelTab,
 ) -> ChromeContextAction {
-    let mut action = ChromeContextAction::None;
-    ui.context_menu(resp).children(|ui| {
-        if ui.menu_item("Primary Side Bar").checked(side_bar_visible).clicked() {
-            action = ChromeContextAction::ToggleSideBar;
-        }
-        if ui.menu_item("Panel").checked(panel_visible).clicked() {
-            action = ChromeContextAction::TogglePanel;
-        }
-        if ui.menu_item("Status Bar").checked(status_bar_visible).clicked() {
-            action = ChromeContextAction::ToggleStatusBar;
-        }
-        ui.menu_separator();
+    let mut routes: Vec<(usize, ChromeContextAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, resp, |menu| {
+        routes.push((
+            menu.item("Primary Side Bar").checked(side_bar_visible).id(),
+            ChromeContextAction::ToggleSideBar,
+        ));
+        routes.push((
+            menu.item("Panel").checked(panel_visible).id(),
+            ChromeContextAction::TogglePanel,
+        ));
+        routes.push((
+            menu.item("Status Bar").checked(status_bar_visible).id(),
+            ChromeContextAction::ToggleStatusBar,
+        ));
+        menu.separator();
         for (tab, label) in [
             (PanelTab::Problems, "Problems"),
             (PanelTab::Output, "Output"),
             (PanelTab::DebugConsole, "Debug Console"),
             (PanelTab::Terminal, "Terminal"),
         ] {
-            if ui.menu_item(label).checked(panel_visible && active_panel_tab == tab).clicked() {
-                action = ChromeContextAction::SelectPanelTab(tab);
-            }
+            routes.push((
+                menu.item(label).checked(panel_visible && active_panel_tab == tab).id(),
+                ChromeContextAction::SelectPanelTab(tab),
+            ));
         }
     });
-    action
+    pick_route(chosen, routes).unwrap_or(ChromeContextAction::None)
 }
 
 /// Zone 8: Activity Bar bottom-left Manage Gear menu (with `Themes` submenu).
 ///
-/// Opens on both left-click (`dropdown_menu`) and right-click (`context_menu`).
+/// Opens on both left-click (`vsc_dropdown_menu`) and right-click (`vsc_context_menu`).
 pub fn render_manage_gear_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
     keymap: &KeychordMachine,
     ctx: WhenContext,
 ) -> ManageGearAction {
-    let draw_items = |ui: &mut Ui<'_>, action: &mut ManageGearAction| {
-        if menu_item_for_cmd(ui, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true).clicked() {
-            *action = ManageGearAction::CommandPalette;
-        }
-        ui.menu_separator();
+    let build = |menu: &mut VscMenuBuilder, routes: &mut Vec<(usize, ManageGearAction)>| {
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Command Palette...", Some(CommandId::SHOW_COMMANDS), keymap, ctx, true),
+            ManageGearAction::CommandPalette,
+        ));
+        menu.separator();
         for (label, cmd, act) in [
             ("Settings", CommandId::OPEN_SETTINGS, ManageGearAction::Settings),
             ("Keyboard Shortcuts", CommandId::OPEN_GLOBAL_KEYBINDINGS, ManageGearAction::KeyboardShortcuts),
             ("Extensions", CommandId::VIEW_EXTENSIONS, ManageGearAction::Extensions),
         ] {
-            if menu_item_for_cmd(ui, label, Some(cmd), keymap, ctx, true).clicked() {
-                *action = act;
-            }
+            routes.push((
+                vsc_menu_item_for_cmd(menu, label, Some(cmd), keymap, ctx, true),
+                act,
+            ));
         }
-        ui.menu_separator();
-        ui.submenu("Themes").children(|ui| {
-            if menu_item_for_cmd(ui, "Color Theme", Some(CommandId::SELECT_THEME), keymap, ctx, true).clicked() {
-                *action = ManageGearAction::ColorTheme;
-            }
-            if ui.menu_item("File Icon Theme").clicked() {
-                *action = ManageGearAction::FileIconTheme;
-            }
+        menu.separator();
+        menu.submenu("Themes", |sub| {
+            routes.push((
+                vsc_menu_item_for_cmd(sub, "Color Theme", Some(CommandId::SELECT_THEME), keymap, ctx, true),
+                ManageGearAction::ColorTheme,
+            ));
+            routes.push((
+                sub.item("File Icon Theme").id(),
+                ManageGearAction::FileIconTheme,
+            ));
         });
     };
-    let mut action = ManageGearAction::None;
-    ui.dropdown_menu(resp).children(|ui| draw_items(ui, &mut action));
-    if action == ManageGearAction::None {
-        ui.context_menu(resp).children(|ui| draw_items(ui, &mut action));
+
+    let mut routes: Vec<(usize, ManageGearAction)> = Vec::new();
+    let mut chosen = vsc_dropdown_menu(ui, resp, |menu| build(menu, &mut routes));
+    if chosen.is_none() {
+        routes.clear();
+        chosen = vsc_context_menu(ui, resp, |menu| build(menu, &mut routes));
     }
-    action
+    pick_route(chosen, routes).unwrap_or(ManageGearAction::None)
+}
+
+fn pick_route<T>(chosen: Option<usize>, routes: Vec<(usize, T)>) -> Option<T> {
+    let target = chosen?;
+    routes.into_iter().find_map(|(id, act)| (id == target).then_some(act))
 }

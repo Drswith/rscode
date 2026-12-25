@@ -13,8 +13,9 @@ use rscode_workspace::{CommandId, FlatTreeRow, GitFileStatus, KeychordMachine, W
 use crate::editor_groups::ExplorerNode;
 use crate::extensions::ExtensionsState;
 use crate::menus::builders::render_explorer_blank_menu;
-use crate::menus::ext_menus::render_ext_menu_section;
-use crate::menus::{ExplorerBlankAction, menu_item_for_cmd};
+use crate::menus::ext_menus::append_ext_menu_section;
+use crate::menus::{ExplorerBlankAction, vsc_menu_item_for_cmd};
+use crate::vsc_ui::vsc_context_menu;
 use crate::tooltip::workbench_tooltip_owned;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
@@ -506,59 +507,71 @@ fn render_single_row(
         }
     }
 
-    ui.context_menu(&row_resp).children(|ui| {
+    let mut routes: Vec<(usize, ExplorerAction)> = Vec::new();
+    let chosen = vsc_context_menu(ui, &row_resp, |menu| {
         if !is_dir {
-            if ui.menu_item("Open to the Side").clicked() {
-                action = ExplorerAction::OpenToSide {
+            routes.push((
+                menu.item("Open to the Side").id(),
+                ExplorerAction::OpenToSide {
                     rel_path: rel_path.to_path_buf(),
-                };
-            }
-            ui.menu_separator();
+                },
+            ));
+            menu.separator();
         }
-        if menu_item_for_cmd(ui, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true).clicked() {
-            action = ExplorerAction::BeginCreateFile {
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true),
+            ExplorerAction::BeginCreateFile {
                 parent_dir: parent_dir_for_row(rel_path, is_dir),
-            };
-        }
-        if menu_item_for_cmd(ui, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true).clicked() {
-            action = ExplorerAction::BeginCreateFolder {
+            },
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true),
+            ExplorerAction::BeginCreateFolder {
                 parent_dir: parent_dir_for_row(rel_path, is_dir),
-            };
-        }
-        if ui.menu_item("Reveal in File Manager").clicked() {
-            action = ExplorerAction::RevealInFileManager {
+            },
+        ));
+        routes.push((
+            menu.item("Reveal in File Manager").id(),
+            ExplorerAction::RevealInFileManager {
                 rel_path: rel_path.to_path_buf(),
-            };
-        }
-        if ui.menu_item("Open in Integrated Terminal").clicked() {
-            action = ExplorerAction::OpenInTerminal {
+            },
+        ));
+        routes.push((
+            menu.item("Open in Integrated Terminal").id(),
+            ExplorerAction::OpenInTerminal {
                 rel_path: rel_path.to_path_buf(),
-            };
-        }
-        ui.menu_separator();
-        if menu_item_for_cmd(ui, "Rename...", Some(CommandId::RENAME_FILE), keymap, when_ctx, true).clicked() {
-            action = ExplorerAction::BeginRename {
+            },
+        ));
+        menu.separator();
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Rename...", Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
+            ExplorerAction::BeginRename {
                 rel_path: rel_path.to_path_buf(),
                 current_name: name.to_owned(),
-            };
-        }
-        if menu_item_for_cmd(ui, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true).clicked() {
-            action = ExplorerAction::CopyRelativePath {
+            },
+        ));
+        routes.push((
+            vsc_menu_item_for_cmd(menu, "Copy Relative Path", Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
+            ExplorerAction::CopyRelativePath {
                 rel_path: rel_path.to_path_buf(),
-            };
-        }
-        ui.menu_separator();
-        if ui.menu_item("Move to Trash").danger().clicked() {
-            action = ExplorerAction::MoveToTrash {
+            },
+        ));
+        menu.separator();
+        routes.push((
+            menu.item("Move to Trash").danger().id(),
+            ExplorerAction::MoveToTrash {
                 rel_path: rel_path.to_path_buf(),
-            };
-        }
-        if let Some(cmd) =
-            render_ext_menu_section(ui, extensions, MenuLocation::ExplorerContext, when_ctx)
-        {
-            action = ExplorerAction::ExtensionCommand(cmd);
+            },
+        ));
+        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, when_ctx) {
+            routes.push((id, ExplorerAction::ExtensionCommand(cmd)));
         }
     });
+    if let Some(target_id) = chosen
+        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
+    {
+        action = act;
+    }
 
     action
 }

@@ -42,6 +42,7 @@ pub mod terminal_panel;
 pub mod tooltip;
 pub mod view_containers;
 mod view_host;
+pub mod vsc_ui;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -346,41 +347,7 @@ pub(crate) fn transparent() -> Color {
 /// single-frame theme switching.
 #[must_use]
 pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> Theme {
-    let base = if is_dark {
-        Theme::dark()
-    } else {
-        Theme::light()
-    };
-    let accent = to_cpui_color(colors.activity_bar_active_border);
-    let bg = to_cpui_color(colors.editor_bg);
-    let surface = to_cpui_color(colors.side_bar_bg);
-    let fg = to_cpui_color(colors.editor_fg);
-    let muted_fg = to_cpui_color(colors.tab_inactive_fg);
-    let border = to_cpui_color(colors.side_bar_border);
-    let hover = to_cpui_color(colors.list_hover_bg);
-    let sel = to_cpui_color(colors.quick_input_list_focus_bg);
-
-    Theme {
-        background: bg,
-        foreground: fg,
-        surface,
-        muted: hover,
-        muted_foreground: muted_fg,
-        border,
-        border_strong: to_cpui_color(colors.focus_border),
-        accent,
-        accent_hover: accent,
-        accent_active: accent,
-        accent_foreground: Color::hex(0xFFFFFF),
-        secondary: hover,
-        secondary_foreground: fg,
-        selection: sel,
-        ring: to_cpui_color(colors.focus_border).alpha(0.4),
-        tooltip: to_cpui_color(colors.quick_input_bg),
-        tooltip_foreground: to_cpui_color(colors.quick_input_fg),
-        motion: 0.0,
-        ..base
-    }
+    vsc_ui::cpui_theme_from_workbench(colors, is_dark)
 }
 
 /// Converts a platform-neutral `KeyStroke` into a `cpui::Shortcut`.
@@ -793,6 +760,8 @@ pub struct WorkbenchApp {
     pub last_settings_error: Option<String>,
     /// Cached flag requesting `ui.set_theme(...)` on the next render frame.
     theme_dirty: bool,
+    /// Last `cpui::Theme` pushed via `ui.set_theme(...)` (skips redundant updates on steady frames).
+    synced_cpui_theme: Option<Theme>,
     /// Buffered clipboard text mirrored inside `WorkbenchApp` for seamless headless copy/cut/paste.
     clipboard_mirror: Option<String>,
     /// True when the keychord engine consumed this frame's keystroke (suppresses stray IME text).
@@ -1384,6 +1353,7 @@ impl WorkbenchApp {
             last_command: None,
             last_settings_error: None,
             theme_dirty: true,
+            synced_cpui_theme: None,
             clipboard_mirror: None,
             chord_consumed_text_this_frame: false,
             settings: loaded_settings,
@@ -5279,8 +5249,12 @@ impl App for WorkbenchApp {
             self.window_size = (win_w.round() as u32, win_h.round() as u32);
         }
 
-        if self.theme_dirty {
-            ui.set_theme(cpui_theme_from_workbench(&self.colors, self.is_dark_theme));
+        if self.theme_dirty || self.synced_cpui_theme.is_none() {
+            let mapped = vsc_ui::cpui_theme_from_workbench(&self.colors, self.is_dark_theme);
+            if self.synced_cpui_theme != Some(mapped) {
+                ui.set_theme(mapped);
+                self.synced_cpui_theme = Some(mapped);
+            }
             self.theme_dirty = false;
         }
 
