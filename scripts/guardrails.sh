@@ -168,6 +168,13 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                 f"{rel}:{idx}: forbidden `IsolatedWidgetApp` mock harness (must drive real `WorkbenchApp` per ADR-0008 Decision A)"
             )
 
+        # ADR-0008 Decision D: statically ban smear-masking helpers across crates/.
+        for banned_mask in ("glyph_interior_mask", "apply_local_bg_fill"):
+            if banned_mask in code_only:
+                errors.append(
+                    f"{rel}:{idx}: forbidden smear-masking helper `{banned_mask}` (unmasked dual audit required per ADR-0008 Decision D)"
+                )
+
     # Multiline regex ban catches line-wrapped `ui\n    .scroll(` etc.
     if not is_test_file and rel.startswith("crates/rscode-workbench/src/"):
         is_text_input_prim = rel == "crates/rscode-workbench/src/vsc_ui/text_input.rs"
@@ -455,6 +462,33 @@ else:
             errors.append(
                 f"specs/vscode-1.151.1-ui-pairs.json: expected 126 verified golden PNGs (3x42), got {verified_pair_pngs}"
             )
+
+# 4c. ADR-0008 Decision D: 126 committed rscode-baseline PNG SHA-256 anti-tamper guard
+rscode_bl_manifest = root / "specs" / "ui-pairs" / "rscode-baseline-manifest.json"
+if not rscode_bl_manifest.is_file():
+    errors.append("Missing required rscode-baseline manifest: specs/ui-pairs/rscode-baseline-manifest.json")
+else:
+    try:
+        bl_data = json.loads(rscode_bl_manifest.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"Invalid JSON in specs/ui-pairs/rscode-baseline-manifest.json: {exc}")
+        bl_data = None
+    if isinstance(bl_data, dict):
+        bl_files = bl_data.get("files") or {}
+        if len(bl_files) != 126:
+            errors.append(
+                f"specs/ui-pairs/rscode-baseline-manifest.json: expected 126 baseline entries, found {len(bl_files)}"
+            )
+        for rel_png, expected_sha in sorted(bl_files.items()):
+            png_abs = root / rel_png
+            if not png_abs.is_file():
+                errors.append(f"Missing rscode-baseline PNG: {rel_png}")
+                continue
+            disk_sha = hashlib.sha256(png_abs.read_bytes()).hexdigest()
+            if disk_sha != expected_sha:
+                errors.append(
+                    f"rscode-baseline PNG SHA-256 mismatch for {rel_png}: disk={disk_sha} manifest={expected_sha}"
+                )
 
 # 5. Required root compliance & architecture files
 for req in (

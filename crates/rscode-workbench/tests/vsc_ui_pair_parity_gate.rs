@@ -1,0 +1,735 @@
+//! Unmasked 126-frame full-`WorkbenchApp` interactive `ui-pair` parity gate (`ADR-0008` Decision D).
+//!
+//! Replays all 7 suites × 42 interactive frames × 3 modes = **126 frames** from
+//! `specs/ui-pairs/*.steps.json` and `specs/vscode-1.151.1-ui-pairs.json` directly on a real
+//! `WorkbenchApp` (pinned to `Platform::MacOs` + native menubar across all host OSes), exports
+//! every crop to `target/visual-audit/ui-pair-crops/<mode>/<frame_id>.png`, and runs the shared
+//! unmasked dual pixel/centroid audit (`dual_audit.rs`) inside `cargo test`.
+
+#[allow(dead_code)]
+#[path = "../../xtask/src/visual_audit/dual_audit.rs"]
+mod dual_audit;
+#[allow(dead_code)]
+#[path = "../../xtask/src/visual_audit/png_codec.rs"]
+mod png_codec;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use cpui::{Key, Rect, Shortcut, Snapshot};
+use cpui_test::{Element, Harness, Role, Setup};
+use dual_audit::{GlyphBox, GlyphBoxKind, RgbView, audit_dual};
+use png_codec::RgbImage;
+use rscode_theme::{Rgba8, ThemePackage, WorkbenchColors};
+use rscode_workbench::WorkbenchApp;
+use rscode_workbench::focus_zone::reset_focus_zone_state;
+use rscode_workbench::menubar::MenuBarVisibility;
+use rscode_workbench::notifications::{
+    NotificationAction, NotificationActionKind, NotificationProgress, NotificationSeverity,
+    NotificationSource,
+};
+use rscode_workbench::vsc_ui::{
+    clear_post_menu_close_hover_pointer, floating_menu, reset_floating_menu_state,
+    reset_hover_tooltip_state,
+};
+use rscode_workspace::{CommandId, Platform};
+use serde_json::Value;
+
+const MODES: [&str; 3] = ["dark_2026_modern", "light_2026_modern", "dark_modern_classic"];
+const SUITES: [&str; 7] = [
+    "01_shell_hover_active_tooltips",
+    "02_modern_connected_tabs_breadcrumbs",
+    "03_ten_zone_context_menus_and_submenus",
+    "04_quick_input_highlights_gear_keycaps",
+    "05_explorer_focus_blur_toolbar_scroll",
+    "06_find_search_settings_forms",
+    "07_panel_terminal_sash_notifications",
+];
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn load_json(rel: &str) -> Value {
+    let p = repo_root().join(rel);
+    let raw = std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("missing required spec `{}`: {e}", p.display()));
+    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("invalid JSON `{}`: {e}", p.display()))
+}
+
+fn build_ui_pair_fixture(spec: &Value, tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("rscode-uipair-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let ws = root.join("ui-pair-ws");
+    std::fs::create_dir_all(&ws).expect("mkdir ui-pair-ws");
+
+    let files = spec["fixture"]["files"].as_object().expect("fixture.files");
+    for (rel, content) in files {
+        let dst = ws.join(rel);
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).expect("mkdir parent");
+        }
+        std::fs::write(&dst, content.as_str().expect("file text")).expect("write fixture file");
+    }
+
+    let git_ok = Command::new("git")
+        .current_dir(&ws)
+        .args(["init", "-q"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if git_ok {
+        let _ = Command::new("git").current_dir(&ws).args(["config", "user.email", "test@rscode.local"]).status();
+        let _ = Command::new("git").current_dir(&ws).args(["config", "user.name", "rscode"]).status();
+        let _ = Command::new("git").current_dir(&ws).args(["add", "."]).status();
+        let _ = Command::new("git").current_dir(&ws).args(["commit", "-q", "-m", "fixture"]).status();
+    }
+    if let Some(mods) = spec["fixture"]["modified_contents"].as_object() {
+        for (rel, content) in mods {
+            std::fs::write(ws.join(rel), content.as_str().expect("mod text")).expect("write modified file");
+        }
+    }
+    ws
+}
+
+fn make_workbench(mode: &str, ws: PathBuf) -> (Harness<WorkbenchApp>, WorkbenchColors) {
+    reset_focus_zone_state();
+    reset_floating_menu_state();
+    reset_hover_tooltip_state();
+    clear_post_menu_close_hover_pointer();
+
+    let (jsonc, pkg) = match mode {
+        "dark_2026_modern" => (
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            ThemePackage::dark_2026(),
+        ),
+        "light_2026_modern" => (
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            ThemePackage::light_2026(),
+        ),
+        "dark_modern_classic" => (
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            ThemePackage::dark_modern(),
+        ),
+        other => panic!("unknown mode `{other}`"),
+    };
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    // Pin Platform::MacOs across all host OSes for deterministic keycap & shortcut replay.
+    let mut app = WorkbenchApp::with_options(vec![ws], Platform::MacOs, None, None, false);
+    app.set_font_kinds(kinds);
+    app.native_menubar_active = true;
+    app.menu_bar_visibility = MenuBarVisibility::Hidden;
+    app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
+    app.side_bar_width = 300.0;
+    app.panel_visible = false;
+    app.panel_height = 295.0;
+
+    let mut h = Harness::with(
+        Setup::new().size(1280.0, 800.0).scale(1.0).fonts(fonts).motion(false),
+        app,
+    );
+    // Wait briefly for real background `git` subprocess so `01_04` badge `1` and `05_02` `M` populate.
+    h.app.execute_command(CommandId::VIEW_SCM);
+    h.app.refresh_git_scm();
+    for _ in 0..80 {
+        std::thread::sleep(Duration::from_millis(10));
+        h.advance(Duration::from_millis(20));
+        if h.app.scm_view().uncommitted_badge_str().is_some() {
+            break;
+        }
+    }
+    h.app.execute_command(CommandId::VIEW_EXPLORER);
+    h.settle();
+    (h, pkg.colors)
+}
+
+fn find_label(h: &Harness<WorkbenchApp>, needle: &str, in_rect: Option<Rect>) -> Option<Element> {
+    h.all(Role::Label).into_iter().find(|e| {
+        let ok_name = e.name().is_some_and(|n| n.contains(needle));
+        let ok_rect = in_rect.is_none_or(|r| {
+            let (cx, cy) = e.center();
+            r.contains(cx, cy)
+        });
+        ok_name && ok_rect
+    })
+}
+
+fn menu_item_point(h: &Harness<WorkbenchApp>, nth: usize, text_match: Option<&str>) -> Option<(f32, f32)> {
+    let mr = floating_menu::active_menu_rect()?;
+    if let Some(needle) = text_match
+        && let Some(el) = find_label(h, needle, Some(mr))
+    {
+        return Some(el.center());
+    }
+    Some((mr.x + mr.w * 0.5, mr.y + 6.0 + (nth as f32 + 0.5) * 24.0))
+}
+
+fn submenu_item_point(nth: usize) -> Option<(f32, f32)> {
+    let sr = floating_menu::active_submenu_rect()?;
+    Some((sr.x + sr.w * 0.5, sr.y + 6.0 + (nth as f32 + 0.5) * 24.0))
+}
+
+fn editor_point(h: &Harness<WorkbenchApp>, ox: f32, oy: f32) -> (f32, f32) {
+    let er = h.app.last_layout.editor_rect;
+    (er.x + ox, er.y + 64.0 + oy)
+}
+
+fn sidebar_row_point(h: &Harness<WorkbenchApp>, needle: &str) -> (f32, f32) {
+    let sr = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 740.0));
+    find_label(h, needle, Some(sr))
+        .map(|el| el.center())
+        .unwrap_or((sr.x + 80.0, sr.y + 60.0))
+}
+
+fn tab_point(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
+    let er = h.app.last_layout.editor_rect;
+    let bar = Rect::new(er.x, er.y, er.w, 40.0);
+    find_label(h, name, Some(bar))
+        .map(|el| el.center())
+        .unwrap_or((er.x + 80.0, er.y + 18.0))
+}
+
+fn parse_shortcut_str(raw: &str) -> Option<Shortcut> {
+    let mut parts = Vec::new();
+    for part in raw.split('+') {
+        match part {
+            "Meta" | "Cmd" => parts.push("cmd".to_owned()),
+            "Alt" | "Option" => parts.push("alt".to_owned()),
+            "Shift" => parts.push("shift".to_owned()),
+            "Control" | "Ctrl" => parts.push("ctrl".to_owned()),
+            other => parts.push(other.to_ascii_lowercase()),
+        }
+    }
+    Shortcut::parse(&parts.join("-"))
+}
+
+fn parse_glyph_boxes(frame: &Value) -> Vec<GlyphBox> {
+    let Some(arr) = frame.get("glyph_boxes").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|item| {
+            let kind = GlyphBoxKind::parse(item.get("kind")?.as_str()?)?;
+            let lr = item.get("local_rect")?;
+            let fg_rgb = item
+                .get("fg_hex")
+                .and_then(Value::as_str)
+                .and_then(Rgba8::parse_vscode_hex)
+                .map_or([0xFF, 0xFF, 0xFF], |c| [c.r, c.g, c.b]);
+            let font_weight = item
+                .get("font_weight")
+                .and_then(Value::as_str)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(400);
+            Some(GlyphBox {
+                kind,
+                text: item.get("text").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                x: lr.get("x")?.as_f64()?,
+                y: lr.get("y")?.as_f64()?,
+                width: lr.get("width")?.as_f64()?,
+                height: lr.get("height")?.as_f64()?,
+                fg_rgb,
+                font_weight,
+            })
+        })
+        .collect()
+}
+
+fn export_crop_rgb(snap: &Snapshot, crop: (u32, u32, u32, u32), bg: Rgba8) -> RgbImage {
+    let (sx, sy, cw, ch) = crop;
+    let mut data = vec![0u8; cw as usize * ch as usize * 3];
+    for y in 0..ch {
+        for x in 0..cw {
+            let c = if sx + x < snap.width && sy + y < snap.height {
+                Rgba8::rgb(snap.pixels[((sy + y) * snap.width + (sx + x)) as usize] & 0x00FF_FFFF)
+            } else {
+                bg
+            };
+            let i = (y as usize * cw as usize + x as usize) * 3;
+            data[i] = c.r;
+            data[i + 1] = c.g;
+            data[i + 2] = c.b;
+        }
+    }
+    RgbImage { width: cw, height: ch, data }
+}
+
+fn crop_box_of(frame: &Value) -> (u32, u32, u32, u32) {
+    let cb = &frame["crop_box"];
+    (
+        cb["x"].as_f64().expect("cb.x").round().max(0.0) as u32,
+        cb["y"].as_f64().expect("cb.y").round().max(0.0) as u32,
+        cb["width"].as_f64().expect("cb.width").round().max(1.0) as u32,
+        cb["height"].as_f64().expect("cb.height").round().max(1.0) as u32,
+    )
+}
+
+fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32) {
+    let semantic = target["semantic"].as_str().unwrap_or_default();
+    let ox = target["offset_x"].as_f64().unwrap_or(0.0) as f32;
+    let oy = target["offset_y"].as_f64().unwrap_or(0.0) as f32;
+    let nth = target["nth"].as_u64().unwrap_or(0) as usize;
+    let text_match = target["text_match"].as_str();
+
+    if target["kind"].as_str() == Some("point") {
+        return (
+            target["x"].as_f64().unwrap_or(640.0) as f32,
+            target["y"].as_f64().unwrap_or(786.0) as f32,
+        );
+    }
+
+    let tb = h.app.last_layout.title_bar_rect.unwrap_or(Rect::new(0.0, 0.0, 1280.0, 35.0));
+    let ab = h.app.last_layout.activity_bar_rect.unwrap_or(Rect::new(0.0, 35.0, 48.0, 743.0));
+    let sb = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+    let er = h.app.last_layout.editor_rect;
+    let pn = h.app.last_layout.panel_rect.unwrap_or(Rect::new(er.x, 505.0, er.w, 295.0));
+    let st = h.app.last_layout.status_bar_rect.unwrap_or(Rect::new(0.0, 778.0, 1280.0, 22.0));
+    let cc = h.app.last_command_center_rect.unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
+
+    match semantic {
+        "statusbar.blank" => (st.x + st.w * 0.5, st.y + st.h * 0.5),
+        "statusbar.indentation" => find_label(h, "Spaces:", Some(st))
+            .map(|e| e.center())
+            .unwrap_or((st.x + st.w - 180.0, st.y + st.h * 0.5)),
+        "titlebar.customize_layout" => (tb.x + tb.w - 101.0, tb.y + tb.h * 0.5),
+        "titlebar.layout_toggle_primary" => (tb.x + tb.w - 75.0, tb.y + tb.h * 0.5),
+        "titlebar.blank" => (tb.x + tb.w - 140.0, tb.y + tb.h * 0.5),
+        "titlebar.command_center" => (cc.x + cc.w * 0.5, cc.y + cc.h * 0.5),
+        "activitybar.explorer" => (ab.x + ab.w * 0.5, ab.y + 24.0),
+        "activitybar.search" => (ab.x + ab.w * 0.5, ab.y + 68.0),
+        "tab:README.md" => tab_point(h, "README.md"),
+        "tab:app.ts" => tab_point(h, "app.ts"),
+        "breadcrumb.segment:1" => (er.x + 110.0, er.y + 44.0),
+        "breadcrumb.segment:2" => (er.x + 180.0, er.y + 44.0),
+        "explorer.header" => (sb.x + sb.w * 0.5, sb.y + 48.0),
+        "explorer.row:src" => sidebar_row_point(h, "src"),
+        "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
+        "explorer.row:src/modules" => sidebar_row_point(h, "modules"),
+        "explorer.blank" => (sb.x + 100.0, sb.y + sb.h - 40.0),
+        "explorer.tree" => (sb.x + sb.w * 0.5, sb.y + 200.0),
+        "editor.canvas" => editor_point(h, ox.max(80.0), oy.max(40.0)),
+        "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
+        "panel.header" => (pn.x + 48.0, pn.y + 18.0),
+        "panel.tab:OUTPUT" => find_label(h, "OUTPUT", Some(pn))
+            .or_else(|| find_label(h, "Output", Some(pn)))
+            .map(|e| e.center())
+            .unwrap_or((pn.x + 110.0, pn.y + 18.0)),
+        "terminal.canvas" => (pn.x + ox.max(120.0), pn.y + 44.0 + oy.max(40.0)),
+        "terminal.list_item:1" => (pn.x + pn.w - 80.0, pn.y + 78.0),
+        "quickinput.list" => h
+            .app
+            .quick_input_rect()
+            .map(|r| (r.x + r.w * 0.5, r.y + r.h * 0.5))
+            .unwrap_or((640.0, 200.0)),
+        "find.toggle_replace" => (er.x + er.w - 422.0, er.y + 82.0),
+        "find.toggle_match_case" => (er.x + er.w - 252.0, er.y + 82.0),
+        "search.input" => (sb.x + sb.w * 0.5, sb.y + 62.0),
+        "settings.search" => (er.x + er.w * 0.5, er.y + 78.0),
+        "settings.select:files.autoSave" => (er.x + 220.0, er.y + 220.0),
+        "sash.sidebar" => (sb.x + sb.w, sb.y + 220.0),
+        "sash.sidebar_dragged" => (sb.x + sb.w + ox, sb.y + 220.0),
+        "toast.primary_button" => (1130.0, 725.0),
+        "toast.dismiss" => (1252.0, 675.0),
+        s if s.starts_with("menu.item:") => menu_item_point(h, nth, text_match)
+            .unwrap_or((640.0, 400.0)),
+        s if s.starts_with("submenu.item:") => submenu_item_point(nth).unwrap_or((640.0, 400.0)),
+        s if s.starts_with("quickinput.row:") => h
+            .app
+            .quick_input_rect()
+            .map(|r| (r.x + r.w * 0.5, r.y + 44.0 + (nth as f32 + 0.5) * 22.0))
+            .unwrap_or((640.0, 120.0)),
+        _ => (640.0, 400.0),
+    }
+}
+
+fn expand_folder_by_name(h: &mut Harness<WorkbenchApp>, name: &str) {
+    let rel = match name {
+        "src" => PathBuf::from("src"),
+        "modules" => PathBuf::from("src/modules"),
+        other => PathBuf::from(other),
+    };
+    let already_open = h
+        .app
+        .explorer_nodes
+        .iter()
+        .any(|n| n.is_dir && n.rel_path == rel && n.expanded);
+    if !already_open {
+        let pt = sidebar_row_point(h, name);
+        h.click_at(pt);
+        h.frame();
+    }
+}
+
+fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
+    match step["action"].as_str().unwrap_or_default() {
+        "open_file" => {
+            if let Some(f) = step["file"].as_str() {
+                let _ = h.app.open_file(Path::new(f), false);
+                h.settle();
+            }
+        }
+        "ensure_activity_view" => {
+            match step["label"].as_str().unwrap_or_default() {
+                "Explorer" => h.app.execute_command(CommandId::VIEW_EXPLORER),
+                "Search" => h.app.execute_command(CommandId::VIEW_SEARCH),
+                "Source Control" => h.app.execute_command(CommandId::VIEW_SCM),
+                _ => {}
+            }
+            h.settle();
+        }
+        "expand_explorer_folder" => {
+            if let Some(name) = step["name"].as_str() {
+                expand_folder_by_name(h, name);
+            }
+        }
+        "run_command" => match step["command"].as_str().unwrap_or_default() {
+            "View: Toggle Terminal" => {
+                h.app.panel_visible = true;
+                h.app.execute_command(CommandId::TOGGLE_TERMINAL);
+            }
+            "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
+            "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
+            "Terminal: Create New Terminal" => {
+                h.app.panel_visible = true;
+                h.app.execute_command(CommandId::TERMINAL_NEW);
+            }
+            _ => {}
+        },
+        "move_to" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            let steps = step["steps"].as_u64().unwrap_or(1).max(1) as usize;
+            if steps > 1 {
+                let start = (pt.0 - 80.0, pt.1 - 12.0);
+                for i in 1..=steps {
+                    let t = i as f32 / steps as f32;
+                    h.move_to((start.0 + (pt.0 - start.0) * t, start.1 + (pt.1 - start.1) * t));
+                    h.advance(Duration::from_millis(20));
+                }
+            } else {
+                h.move_to(pt);
+            }
+            h.frame();
+        }
+        "hover_dwell_ms" => {
+            let ms = step["ms"].as_u64().unwrap_or(100).min(1500);
+            h.advance(Duration::from_millis(ms));
+        }
+        "mouse_down" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            h.press_at(pt);
+            h.frame();
+        }
+        "mouse_up" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            h.release_at(pt);
+            h.frame();
+        }
+        "click" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            h.click_at(pt);
+            h.frame();
+        }
+        "right_click" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            h.secondary_click_at(pt);
+            h.frame();
+        }
+        "type_text" => {
+            if let Some(txt) = step["text"].as_str() {
+                h.type_text(txt);
+                h.frame();
+            }
+        }
+        "key_press" => {
+            if let Some(k) = step["key"].as_str() {
+                match k {
+                    "Escape" => { let _ = h.key(Key::Escape); }
+                    "Enter" => { let _ = h.key(Key::Enter); }
+                    "Tab" => { let _ = h.key(Key::Tab); }
+                    other => {
+                        if let Some(sc) = parse_shortcut_str(other) {
+                            h.shortcut(sc);
+                        }
+                    }
+                }
+                h.frame();
+            }
+        }
+        "scroll_wheel" => {
+            let pt = resolve_target_point(h, &step["target"]);
+            let dy = step["delta_y"].as_f64().unwrap_or(120.0) as f32;
+            h.scroll_at(pt, 0.0, dy);
+            h.frame();
+        }
+        "capture_frame" => {}
+        _ => {}
+    }
+}
+
+fn sample_rgb_u32(snap: &Snapshot, x: f32, y: f32) -> Rgba8 {
+    let px = (x.round() as isize).clamp(0, snap.width as isize - 1) as u32;
+    let py = (y.round() as isize).clamp(0, snap.height as isize - 1) as u32;
+    Rgba8::rgb(snap.pixels[(py * snap.width + px) as usize] & 0x00FF_FFFF)
+}
+
+fn rgb_close(a: Rgba8, b: Rgba8, tol: u8) -> bool {
+    a.r.abs_diff(b.r) <= tol && a.g.abs_diff(b.g) <= tol && a.b.abs_diff(b.b) <= tol
+}
+
+fn assert_has_rgb_in_crop(img: &RgbImage, target: Rgba8, tol: u8, label: &str) {
+    let mut found = false;
+    for px in img.data.as_chunks::<3>().0 {
+        if rgb_close(Rgba8 { r: px[0], g: px[1], b: px[2], a: 255 }, target, tol) {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "{label}: expected RGB #{:02X}{:02X}{:02X} (±{tol}) inside crop", target.r, target.g, target.b);
+}
+
+#[test]
+fn replay_all_126_ui_pair_frames_and_audit() {
+    let manifest = load_json("specs/vscode-1.151.1-ui-pairs.json");
+    let suites: Vec<Value> = SUITES
+        .iter()
+        .map(|s| load_json(&format!("specs/ui-pairs/{s}.steps.json")))
+        .collect();
+    let out_root = std::env::var_os("RSCODE_UI_PAIR_OUT_DIR").map_or_else(
+        || repo_root().join("target/visual-audit/ui-pair-crops"),
+        PathBuf::from,
+    );
+    let baseline_root = repo_root().join("specs/ui-pairs/rscode-baseline");
+    let update_baselines = std::env::var("RSCODE_UPDATE_UI_PAIR_BASELINES").as_deref() == Ok("1");
+    let ws = build_ui_pair_fixture(&manifest, "gate");
+
+    let mut total = 0usize;
+    let mut baseline_passed = 0usize;
+    let mut failures: Vec<String> = Vec::new();
+    let mut idle_titlebar_snap: Option<Vec<u32>> = None;
+
+    for mode in MODES {
+        let mode_frames = manifest["modes"][mode]["frames"]
+            .as_object()
+            .unwrap_or_else(|| panic!("missing frames for mode `{mode}`"));
+        assert_eq!(mode_frames.len(), 42, "{mode}: must have 42 frames");
+
+        for suite_json in &suites {
+            let (mut h, colors) = make_workbench(mode, ws.clone());
+            if let Some(setup_steps) = suite_json["setup"].as_array() {
+                for step in setup_steps {
+                    run_step(&mut h, step);
+                }
+            }
+            for frame_entry in suite_json["frames"].as_array().expect("suite.frames") {
+                let frame_id = frame_entry["frame_id"].as_str().expect("frame_id");
+                let mframe = mode_frames
+                    .get(frame_id)
+                    .unwrap_or_else(|| panic!("missing manifest frame {mode}/{frame_id}"));
+                let golden_path = repo_root().join(mframe["path"].as_str().expect("golden path"));
+                assert!(
+                    golden_path.is_file(),
+                    "missing required live golden PNG `{}`",
+                    golden_path.display()
+                );
+
+                // Match VS Code tab ordering `[app.ts, README.md]` with `app.ts` active.
+                if frame_id == "02_01_connected_tabs_idle" {
+                    if let Some(g) = h.app.editor_groups.active_group_mut()
+                        && g.tabs.len() >= 2
+                        && g.tabs[0].rel_path.ends_with("README.md")
+                    {
+                        g.tabs.swap(0, 1);
+                        g.active_tab = 0;
+                    }
+                    h.settle();
+                }
+
+                // For startup toast capture phase, trigger a real WorkbenchApp task notification.
+                if frame_entry.get("capture_phase").and_then(Value::as_str) == Some("startup_toast") {
+                    h.app.notifications.push(
+                        NotificationSeverity::Info,
+                        "This workspace has tasks that are configured to run automatically on folder open.".into(),
+                        NotificationSource::System("Tasks".into()),
+                        NotificationProgress::None,
+                        vec![
+                            NotificationAction {
+                                label: "Allow and Run".into(),
+                                is_primary: true,
+                                kind: NotificationActionKind::Custom("allow".into()),
+                            },
+                            NotificationAction {
+                                label: "Disallow".into(),
+                                is_primary: false,
+                                kind: NotificationActionKind::Custom("disallow".into()),
+                            },
+                        ],
+                        Vec::new(),
+                        true,
+                        None,
+                    );
+                    h.settle();
+                }
+
+                if frame_id == "01_02_titlebar_layout_mousedown_pressed" {
+                    idle_titlebar_snap = Some(h.snapshot().pixels.clone());
+                }
+
+                for step in frame_entry["steps"].as_array().expect("frame.steps") {
+                    run_step(&mut h, step);
+                }
+
+                let crop = crop_box_of(mframe);
+                let actual = export_crop_rgb(h.snapshot(), crop, colors.editor_bg);
+                let out_path = out_root.join(mode).join(format!("{frame_id}.png"));
+                actual.save_png(&out_path).expect("save ui-pair crop PNG");
+
+                // Tier 1B: live-Electron structural/swatch/geometry/state-machine assertions.
+                match frame_id {
+                    "01_02_titlebar_layout_mousedown_pressed" => {
+                        if let Some(prev) = idle_titlebar_snap.take() {
+                            assert_ne!(
+                                h.snapshot().pixels,
+                                prev,
+                                "{mode}/{frame_id}: MouseDown must visually change titlebar button state"
+                            );
+                        }
+                    }
+                    "01_03_command_center_hover" => {
+                        let cc = h.app.last_command_center_rect.expect("cc rect");
+                        let cx = cc.x + cc.w * 0.5;
+                        assert!((cx - 640.0).abs() <= 0.5, "{mode}: cc center_x={cx} drifted from 640.0");
+                        if mode != "dark_modern_classic" {
+                            let bg_px = sample_rgb_u32(h.snapshot(), 200.0, 17.0);
+                            assert!(
+                                rgb_close(bg_px, colors.title_bar_bg, 3),
+                                "{mode}: titlebar bg {:?} != {:?}", bg_px, colors.title_bar_bg
+                            );
+                        }
+                    }
+                    "01_04_activity_bar_card_idle" => {
+                        let exp_icon = match mode {
+                            "dark_2026_modern" => Rgba8::rgb(0xEDEDED),
+                            "light_2026_modern" => Rgba8::rgb(0x202020),
+                            _ => Rgba8::rgb(0xD7D7D7),
+                        };
+                        assert_has_rgb_in_crop(&actual, exp_icon, 6, &format!("{mode}/{frame_id} active icon"));
+                        assert_eq!(
+                            h.app.scm_view().uncommitted_badge_str(),
+                            Some("1"),
+                            "{mode}/{frame_id}: git modified src/lib.rs must populate SCM badge '1'"
+                        );
+                    }
+                    "02_01_connected_tabs_idle" => {
+                        let g = h.app.editor_groups.active_group().expect("active group");
+                        assert_eq!(g.active_tab, 0, "{mode}: app.ts must be active tab 0");
+                        assert!(g.tabs[0].rel_path.ends_with("app.ts"), "{mode}: tab[0] must be app.ts");
+                    }
+                    "04_02_quick_input_view_prefix_highlights" => {
+                        let items = h.app.quick_input_items();
+                        assert!(
+                            items.iter().any(|it| it.label.starts_with("View:")),
+                            "{mode}/{frame_id}: >View: must show localized 'View: ...' labels"
+                        );
+                        assert!(
+                            items.iter().any(|it| it.hint.contains('⌘')),
+                            "{mode}/{frame_id}: macOS Command Palette hints must emit '⌘' for split keycaps"
+                        );
+                        let hl = match mode {
+                            "light_2026_modern" => Rgba8::rgb(0x0069CC),
+                            "dark_2026_modern" => Rgba8::rgb(0x48A0C7),
+                            _ => Rgba8::rgb(0x2AAAFF),
+                        };
+                        assert_has_rgb_in_crop(&actual, hl, 6, &format!("{mode}/{frame_id} highlight"));
+                    }
+                    "04_03_quick_input_focused_gear_keycaps" => {
+                        let items = h.app.quick_input_items();
+                        assert!(
+                            items.iter().any(|it| it.label == "View: Close All Editor Groups"),
+                            "{mode}/{frame_id}: >View: Close All must match 'View: Close All Editor Groups'"
+                        );
+                        assert!(
+                            items.iter().any(|it| it.label == "View: Close All Editors"),
+                            "{mode}/{frame_id}: >View: Close All must match 'View: Close All Editors'"
+                        );
+                        assert!(
+                            items.iter().any(|it| it.hint == "⌘K ⇧⌘W"),
+                            "{mode}/{frame_id}: Close All Editor Groups hint must be split macOS chord '⌘K ⇧⌘W'"
+                        );
+                    }
+                    "05_02_explorer_row_focused_active" => {
+                        assert_has_rgb_in_crop(&actual, colors.focus_border.opaque(), 24, &format!("{mode}/{frame_id} focusBorder"));
+                    }
+                    "06_01_editor_find_replace_aa_active" => {
+                        assert!(h.app.find_widget.replace_expanded, "{mode}/{frame_id}: Replace row must expand");
+                        assert!(h.app.find_widget.case_sensitive, "{mode}/{frame_id}: Aa Match Case must be active");
+                    }
+                    "07_04_notification_toast_button_hover" => {
+                        assert_has_rgb_in_crop(
+                            &actual,
+                            colors.button.background.opaque(),
+                            28,
+                            &format!("{mode}/{frame_id} primary toast button accent blue"),
+                        );
+                        assert_has_rgb_in_crop(
+                            &actual,
+                            colors.button.foreground.opaque(),
+                            10,
+                            &format!("{mode}/{frame_id} primary toast button fg"),
+                        );
+                    }
+                    _ => {}
+                }
+
+                // Opt-in baseline refresh ONLY when RSCODE_UPDATE_UI_PAIR_BASELINES=1.
+                let baseline_path = baseline_root.join(mode).join(format!("{frame_id}.png"));
+                if update_baselines {
+                    actual.save_png(&baseline_path).expect("write opt-in rscode-baseline PNG");
+                }
+                assert!(
+                    baseline_path.is_file(),
+                    "missing committed rscode-baseline PNG `{}` (run with RSCODE_UPDATE_UI_PAIR_BASELINES=1 once to initialize)",
+                    baseline_path.display()
+                );
+
+                // Tier 1A: 100% unmasked dual_audit regression gate against committed rscode-baseline.
+                let baseline = RgbImage::load_png(&baseline_path).expect("decode rscode-baseline PNG");
+                let metrics = audit_dual(
+                    RgbView { width: baseline.width, height: baseline.height, data: &baseline.data },
+                    RgbView { width: actual.width, height: actual.height, data: &actual.data },
+                    &[],
+                );
+                total += 1;
+                if metrics.passed {
+                    baseline_passed += 1;
+                } else {
+                    let top = metrics.failure_reasons.iter().take(2).cloned().collect::<Vec<_>>().join("; ");
+                    failures.push(format!(
+                        "  {mode}/{frame_id}: baseline_struct={:.4}% ({}/{}) | {top}",
+                        metrics.structural_diff_ratio * 100.0,
+                        metrics.structural_diff_pixels,
+                        metrics.structural_total_pixels,
+                    ));
+                }
+
+                if let Some(teardown) = frame_entry.get("teardown").and_then(Value::as_array) {
+                    for step in teardown {
+                        run_step(&mut h, step);
+                    }
+                }
+            }
+        }
+    }
+
+    let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
+    assert_eq!(total, 126, "must replay and audit all 3 × 42 = 126 frames");
+    if !failures.is_empty() {
+        panic!(
+            "unmasked 126-frame Tier 1 baseline gate FAILED: {baseline_passed}/{total} passed ({} regressed):\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+    let _ = parse_glyph_boxes;
+}

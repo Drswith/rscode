@@ -38,10 +38,16 @@ impl WorkbenchApp {
                     .search_localized(&cmd_query, self.nls())
                     .into_iter()
                     .map(|desc| {
+                        let hint = self
+                            .keymap
+                            .chord_for(desc.id, self.when_context())
+                            .or_else(|| self.keymap.rule_for(desc.id).map(|r| r.chord))
+                            .map(|c| crate::tooltip::DisplayChord::new(c, self.keymap.platform()).to_string())
+                            .unwrap_or_default();
                         QuickInputItem::new(
                             self.commands.localized_palette_label(desc, self.nls()),
                             desc.id.0,
-                            self.keymap.display_binding_for(desc.id).unwrap_or_default(),
+                            hint,
                             QuickInputAction::RunCommand(desc.id),
                         )
                     })

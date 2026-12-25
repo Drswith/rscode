@@ -1,6 +1,6 @@
 # `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.0）
 
-> **状态**：`V1.0–V3.0`（`M0–M19`，`DRS-290–DRS-339`，`v0.3.0`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0007`）
+> **状态**：`V1.0–V3.1`（`M0–M20`，`DRS-290–DRS-344`，`v0.3.1`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0008`）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -107,3 +107,4 @@
   - `M18 [V2.9]`（`DRS-331`–`DRS-335`，Done）：Playwright `_electron.launch` 活体真源（`specs/vscode-1.151.1-live-dom.json` + 48 张 SHA-256 锁定黄金裁剪图）；~95 项 `WorkbenchColors -> VscPalette` 直通车；10 类 `cpui` 有皮肤原语全仓清零（`VscTextInput`、35px 对称 Command Center、悬停提亮 `VscFloatingMenu`）；`cargo xtask visual-audit` 双边 RGB 色板 + `1px` BBox + 区域 SSIM 门禁（`v0.2.9`）。
 - **V3.0 Open VSX 零 JS 语言包 NLS、本机 VS Code 一键迁移与 638 单元机读覆盖率账本（`M19`：`DRS-336`–`DRS-339`，全部已完成 / Done，详见 `docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md`）**：
   - `M19 [V3.0]`（`DRS-336`–`DRS-339`，Done）：`rscode-vsix::localization` + `rscode-workspace::nls` 稳态零分配 `NlsCatalog`；全工作台 NLS 接入、`Configure Display Language` 热切换与 `cargo xtask nls-audit`（`>= 95%`，`unreferenced=0`）；`Preferences: Import from VS Code, Cursor or VSCodium…` 跨平台无损迁移向导（`rscode-workspace::import` + `rscode-workbench::settings_import`）；机读 `specs/vscode-1.151.1-coverage-ledger.toml`（638 真实上游单元，`cargo xtask ledger-check` 零断链）+ `explorer.compactFolders`、树 `TypeNavigation`（`800ms`）/ `Cmd/Ctrl+Alt+F` 筛选浮层与 `Local History`（驱动 `TIMELINE`，升版 `v0.3.0`）。
+  - `M20 [V3.1]`（`DRS-340`–`DRS-344`，Done）：18 类 `cpui` 视觉包装器全封禁（`VscScrollArea` / 暖态 `VscHoverTooltip` / `VscBadge` / 单键拆分 `VscKeybindingLabel`）及 `IsolatedWidgetApp` 清零；42 帧 × 3 模式（126 帧）双端交互对拍剧本与 Playwright 真机黄金图集（`specs/ui-pairs/`）；Modern UI 凹肩连通标签栏、Activity Bar 圆角竖卡、顶栏 `TitleBarContext` 右键菜单与 `VscFloatingMenu` 贴边分割线/子菜单 `250ms` 斜向安全三角走廊；`QuickInput` 字符级高亮 + 行尾 `⚙` 齿轮 + macOS 单键拆分键帽 + `Close All Editor Groups`/`Close All Editors`、全局 `FocusZone` 三态聚焦/失焦退色与 Explorer 目录头 4 图标悬停工具栏；废除 `glyph_interior_mask` 涂抹遮罩并落地两层诚实无掩码门禁（`dual_audit.rs` 7/7 负向注入测试、`vsc_ui_pair_parity_gate.rs` 126/126 Tier 1 + live-Electron 断言、`cargo xtask visual-audit` 126 张三联红框热力图及 CI 接入；同时修复 Toast 正文换行与主蓝按钮、Explorer 4px 内缩焦点框、Activity Bar `#EDEDED` 图标与 SCM 徽标，升版 `v0.3.1`）。

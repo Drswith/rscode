@@ -318,7 +318,6 @@ impl WorkbenchApp {
                                                     ui.text(&item.detail)
                                                         .text_size(11)
                                                         .truncate()
-                                                        .w_fill()
                                                         .text_color(row_muted);
                                                 }
                                             });

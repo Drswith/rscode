@@ -222,7 +222,10 @@ pub fn render_explorer_tree_compact(
         .container(Style::column().fill())
         .children_with_response(|ui| {
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().children(|ui| {
+                ui.column()
+                    .w_fill()
+                    .px(if list_colors.row_radius > 0.0 { 4 } else { 0 })
+                    .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
                         && edit.kind != InlineEditKind::Rename
                         && edit.base_dir.as_os_str().is_empty()
