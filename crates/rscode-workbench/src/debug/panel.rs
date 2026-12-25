@@ -229,7 +229,7 @@ pub fn render_debug_sidebar(
             }
 
             // Scrollable collapsible sections.
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.container(Style::column().w_fill().gap(4).pb(8))
                     .children(|ui| {
                         // VARIABLES

@@ -319,7 +319,7 @@ pub fn render_output_panel(
                 });
             });
 
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().px(14).py(4).gap(1).children(|ui| {
                     for (idx, line) in state.output_lines.iter().enumerate() {
                         let color = match line.stream {

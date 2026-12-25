@@ -613,7 +613,7 @@ fn render_single_ext_tree(
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let view = ext_ui.tree_views.get(idx)?;
     let mut clicked = None;
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         for row in &view.rows {
             let indent = (row.depth as f32) * 12.0 + 8.0;
             let (_, r) = ui.container(Style::row().w_fill().h(22).pl(indent).pr(6).gap(6).items_center()).hover(|s| s.bg(hover_bg)).children_with_response(|ui| {

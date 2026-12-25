@@ -668,11 +668,10 @@ pub fn render_markdown_preview(
         Rgba8::rgb(0xEAECEF)
     });
 
-    let (_, scroll_resp) = ui
-        .scroll()
+    let (_, scroll_resp) = crate::vsc_ui::VscScrollArea::new()
         .fill()
         .bg(bg)
-        .children_with_response(|ui| {
+        .children_with_response(ui, |ui| {
             ui.container(Style::column().w_fill().px(20).py(16).gap(10))
                 .children(|ui| {
                     for block in &doc.blocks {

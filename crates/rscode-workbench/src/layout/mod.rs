@@ -66,18 +66,11 @@ impl WorkbenchApp {
         let layout = compute_workbench_rects(Rect::new(0.0, 0.0, win_w, win_h), config, metrics);
         self.last_layout = layout;
 
-        let is_modern = metrics.is_modern();
         let root_bg = if metrics.is_floating_cards() {
             to_cpui_color(self.colors.shell_bg)
         } else {
             to_cpui_color(self.colors.editor_bg)
         };
-
-        // Preserve byte-identical Classic default layout tree (`ui.resizable` 1px borders).
-        if !is_modern && config.is_default_classic_axes() {
-            self.render_classic_default_shell(ui, &layout, root_bg);
-            return;
-        }
 
         let side_bar_bg = to_cpui_color(self.colors.side_bar_bg);
         let editor_bg = to_cpui_color(self.colors.editor_bg);
@@ -229,64 +222,5 @@ impl WorkbenchApp {
                     );
                 }
             });
-    }
-
-    fn render_classic_default_shell(
-        &mut self,
-        ui: &mut Ui<'_>,
-        layout: &WorkbenchRects,
-        root_bg: cpui::Color,
-    ) {
-        let editor_w = layout.editor_content_rect.w;
-        let group_area_h = layout.editor_content_rect.h;
-        ui.container(Style::column().fill().bg(root_bg))
-            .children(|ui| {
-                if !self.zen_mode {
-                    self.render_title_bar(ui);
-                }
-                ui.container(Style::row().fill()).children(|ui| {
-                    if !self.zen_mode {
-                        self.render_activity_bar(ui);
-                    }
-                    if self.side_bar_visible && !self.zen_mode {
-                        let mut width = self.side_bar_width;
-                        ui.resizable(&mut width)
-                            .min(170)
-                            .max(520)
-                            .first(|ui| self.render_side_bar(ui))
-                            .second(|ui| {
-                                self.render_classic_editor_and_panel(ui, editor_w, group_area_h, layout);
-                            });
-                        self.side_bar_width = width;
-                    } else {
-                        self.render_classic_editor_and_panel(ui, editor_w, group_area_h, layout);
-                    }
-                });
-                if !self.zen_mode && self.status_bar_visible {
-                    self.render_status_bar(ui);
-                }
-            });
-    }
-
-    fn render_classic_editor_and_panel(
-        &mut self,
-        ui: &mut Ui<'_>,
-        editor_w: f32,
-        group_area_h: f32,
-        layout: &WorkbenchRects,
-    ) {
-        if self.panel_visible && !self.zen_mode {
-            let mut height = self.panel_height;
-            ui.resizable(&mut height)
-                .vertical()
-                .size_second()
-                .min(100)
-                .max(480)
-                .first(|ui| self.render_editor_groups_only(ui, editor_w, group_area_h, layout))
-                .second(|ui| self.render_panel(ui));
-            self.panel_height = height;
-        } else {
-            self.render_editor_groups_only(ui, editor_w, group_area_h, layout);
-        }
     }
 }

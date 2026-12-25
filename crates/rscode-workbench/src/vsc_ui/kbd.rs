@@ -1,8 +1,9 @@
-//! Skinless VS Code `1.151.1` 3D beveled keybinding keycap primitive (`ADR-0006` Hard Lock 3).
+//! Skinless VS Code `1.151.1` 3D beveled keybinding keycap primitive (`ADR-0008` Decision A).
 //!
 //! Renders `18px`-tall keycaps (`keybindingLabel.*`, `3px` radius, `1px` top/left/right `border`
 //! and `1px` `bottomBorder` bevel) matching `specs/vscode-1.151.1-live-dom.json` with zero heap
-//! allocations.
+//! allocations. Consecutive macOS modifier symbols (`⌃`, `⌥`, `⇧`, `⌘`) are split into individual
+//! single-key keycaps separated by `2px`, with `6px` gap between two-step chord strokes.
 
 use std::fmt::{self, Display, Write as _};
 
@@ -43,6 +44,29 @@ impl<const N: usize> fmt::Write for StackBuf<N> {
     }
 }
 
+#[inline]
+const fn is_mac_modifier_char(ch: char) -> bool {
+    matches!(ch, '⌃' | '⌥' | '⇧' | '⌘')
+}
+
+/// Calls `f` for each individual keycap slice inside a single non-space chord step.
+/// Splits consecutive leading macOS modifier symbols (`⌃`, `⌥`, `⇧`, `⌘`) into separate slices
+/// (e.g. `"⇧⌘W"` -> `["⇧", "⌘", "W"]`, `"⌘↩"` -> `["⌘", "↩"]`) with zero heap allocations.
+fn for_each_mac_or_plain_key<'a>(part: &'a str, mut f: impl FnMut(&'a str)) {
+    let mut rest = part;
+    while let Some(ch) = rest.chars().next() {
+        if !is_mac_modifier_char(ch) {
+            break;
+        }
+        let len = ch.len_utf8();
+        f(&rest[..len]);
+        rest = &rest[len..];
+    }
+    if !rest.is_empty() {
+        f(rest);
+    }
+}
+
 /// Locked skinless VS Code keyboard shortcut keycap label (`18px` height, `3px` radius, bevel).
 pub struct VscKeybindingLabel;
 
@@ -55,12 +79,14 @@ impl VscKeybindingLabel {
         Self::show(ui, buf.as_str())
     }
 
-    /// Renders a shortcut chord string (splitting on `' '` for two-step chords and `'+'` for
-    /// modifiers/keys) as crisp `18px` beveled keycaps with compact `+` joiners.
+    /// Renders a shortcut chord string as crisp `18px` beveled keycaps:
+    /// - Two-step chords separated by `' '` use a `6px` step gap.
+    /// - Consecutive macOS modifiers (`⌃`, `⌥`, `⇧`, `⌘`) split into individual `2px`-gapped caps.
+    /// - `'+'`-joined Windows/Linux chords render compact `+` joiners between keycaps.
     pub fn show(ui: &mut Ui<'_>, chord: &str) -> Response {
         let pal = VscPalette::current();
         let (_, resp) = ui
-            .container(Style::row().gap(4.0).items_center())
+            .container(Style::row().gap(6.0).items_center())
             .children_with_response(|ui| {
                 for step in chord.split(' ').filter(|s| !s.is_empty()) {
                     ui.row().gap(2.0).items_center().children(|ui| {
@@ -70,7 +96,9 @@ impl VscKeybindingLabel {
                                 ui.text("+").text_size(11.0).text_color(pal.muted_fg);
                             }
                             first = false;
-                            Self::show_keycap(ui, part);
+                            for_each_mac_or_plain_key(part, |cap| {
+                                Self::show_keycap(ui, cap);
+                            });
                         }
                     });
                 }

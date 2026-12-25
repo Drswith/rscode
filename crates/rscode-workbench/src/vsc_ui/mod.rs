@@ -4,6 +4,7 @@
 //! calling `cpui`'s native `ui.context_menu`, `ui.menu_bar`, `ui.tabs`, `ui.select`, or
 //! `ui.checkbox` directly (enforced statically by `scripts/guardrails.sh`).
 
+pub mod badge;
 pub mod breadcrumbs;
 pub mod button;
 pub mod chrome_items;
@@ -12,6 +13,7 @@ pub mod floating_menu;
 pub mod kbd;
 pub mod palette;
 pub mod pane_stack;
+pub mod scroll_area;
 pub mod tabs;
 pub mod text_input;
 pub mod tooltip;
@@ -19,6 +21,7 @@ pub mod tooltip;
 use cpui::{Color, Theme};
 use rscode_theme::{Rgba8, WorkbenchColors};
 
+pub use badge::{VscBadge, VscBadgeTone};
 pub use breadcrumbs::{VscBreadcrumbSegment, VscBreadcrumbs};
 pub use button::{VscButton, VscButtonKind};
 pub use chrome_items::{
@@ -41,9 +44,16 @@ pub use pane_stack::{
     MAX_PANE_STACK_ITEMS, PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack,
     VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
 };
+pub use scroll_area::{
+    SCROLLBAR_HIDE_DELAY, SCROLLBAR_MIN_THUMB_HEIGHT, SCROLLBAR_SHADOW_HEIGHT, VscScrollArea,
+    compute_thumb_geometry,
+};
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
 pub use text_input::{VscInputOptionToggle, VscTextInput};
-pub use tooltip::VscHoverTooltip;
+pub use tooltip::{
+    TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip, active_tooltip_id, is_tooltip_alt_locked,
+    reset_hover_tooltip_state,
+};
 
 // Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-live-dom.json`.
 
@@ -177,6 +187,22 @@ pub const SELECT_BOX_RADIUS: f32 = CORNER_RADIUS_SMALL;
 pub const SASH_SIZE: f32 = 4.0;
 /// Default vertical scrollbar width (`10px`).
 pub const SCROLLBAR_WIDTH: f32 = 10.0;
+
+/// Medium widget shadow blur radius (replaces `cpui` `.shadow_md()`).
+pub const SHADOW_MD_BLUR: f32 = 12.0;
+/// Medium widget shadow vertical offset (replaces `cpui` `.shadow_md()`).
+pub const SHADOW_MD_OFFSET: f32 = 2.0;
+/// Large widget shadow blur radius (replaces `cpui` `.shadow_lg()`).
+pub const SHADOW_LG_BLUR: f32 = 16.0;
+/// Large widget shadow vertical offset (replaces `cpui` `.shadow_lg()`).
+pub const SHADOW_LG_OFFSET: f32 = 4.0;
+
+/// Returns the active `--vscode-widget-shadow` color from [`VscPalette`].
+#[inline]
+#[must_use]
+pub fn vsc_widget_shadow() -> Color {
+    VscPalette::current().widget_shadow
+}
 
 /// Notification toast width (`420px`).
 pub const NOTIFICATION_TOAST_WIDTH: f32 = 420.0;

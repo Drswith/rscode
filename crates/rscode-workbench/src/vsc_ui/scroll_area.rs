@@ -1,0 +1,356 @@
+//! Skinless VS Code `1.151.1` flat rectangular overlay scroll area (`ADR-0008` Decision A).
+//!
+//! Sole whitelisted wrapper around `ui.scroll().scrollbar(Scrollbar::Never)` in `rscode-workbench`:
+//! suppresses `cpui`'s pill-rounded scrollbars completely and renders VS Code's standard `10px`
+//! flat rectangular (`0px` corner radius) edge-docked overlay thumb with:
+//! - Minimum thumb height `20px`
+//! - 3-state `scrollbarSlider.{background, hoverBackground, activeBackground}` colors
+//! - Thumb drag & track click page up/down
+//! - `500ms` fade/hide after leaving or stopping scrolling (one-shot `request_repaint_after`,
+//!   strictly zero repaints when settled/idle)
+//! - `3px` top `scrollbar.shadow` strip when `scroll_offset > 0`
+//! - Zero steady-frame heap allocations (`ui.local_mut` with `Copy` state)
+
+use std::time::Duration;
+
+use cpui::{Color, Rect, Response, Scrollbar, Style, Ui};
+
+use super::{SCROLLBAR_WIDTH, VscPalette};
+
+/// Minimum vertical scrollbar thumb height (`20px`).
+pub const SCROLLBAR_MIN_THUMB_HEIGHT: f32 = 20.0;
+/// Top scroll shadow strip height when scrolled (`3px`).
+pub const SCROLLBAR_SHADOW_HEIGHT: f32 = 3.0;
+/// Time the scrollbar remains visible after leaving/stopping scrolling (`500ms`).
+pub const SCROLLBAR_HIDE_DELAY: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct VscScrollBarState {
+    initialized: bool,
+    last_offset: f32,
+    active_until: Option<Duration>,
+    dragging: bool,
+    grab_offset: f32,
+}
+
+/// Computes the vertical thumb `(y, height)` relative to the viewport top for `metrics`.
+/// Returns `None` when the content fits inside the viewport.
+#[inline]
+#[must_use]
+pub fn compute_thumb_geometry(viewport_h: f32, extent_h: f32, offset: f32) -> Option<(f32, f32)> {
+    if extent_h <= viewport_h + 0.5 || viewport_h <= 0.0 {
+        return None;
+    }
+    let max_offset = (extent_h - viewport_h).max(1.0);
+    let thumb_h = (viewport_h * (viewport_h / extent_h))
+        .max(SCROLLBAR_MIN_THUMB_HEIGHT)
+        .min(viewport_h);
+    let max_travel = (viewport_h - thumb_h).max(0.0);
+    let thumb_y = max_travel * (offset / max_offset).clamp(0.0, 1.0);
+    Some((thumb_y, thumb_h))
+}
+
+/// Locked skinless VS Code scroll area backed by `ui.scroll().scrollbar(Scrollbar::Never)`.
+pub struct VscScrollArea {
+    fill: bool,
+    w_fill: bool,
+    h: Option<f32>,
+    max_h: Option<f32>,
+    pad_x: f32,
+    pad_y: f32,
+    bg: Option<Color>,
+}
+
+impl Default for VscScrollArea {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VscScrollArea {
+    /// Creates a new vertical VS Code scroll area (defaults to non-filling unless `.fill()` or
+    /// explicit sizing is requested).
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            fill: false,
+            w_fill: false,
+            h: None,
+            max_h: None,
+            pad_x: 0.0,
+            pad_y: 0.0,
+            bg: None,
+        }
+    }
+
+    /// Expands to fill the parent along both axes.
+    #[must_use]
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
+    /// Expands horizontally to fill the parent width.
+    #[must_use]
+    pub const fn w_fill(mut self) -> Self {
+        self.w_fill = true;
+        self
+    }
+
+    /// Sets an explicit viewport height in logical pixels.
+    #[must_use]
+    pub const fn h(mut self, height: f32) -> Self {
+        self.h = Some(height);
+        self
+    }
+
+    /// Sets a maximum viewport height in logical pixels.
+    #[must_use]
+    pub const fn max_h(mut self, max_height: f32) -> Self {
+        self.max_h = Some(max_height);
+        self
+    }
+
+    /// Sets horizontal inner content padding (keeping the overlay scrollbar flush to the edge).
+    #[must_use]
+    pub const fn px(mut self, px: f32) -> Self {
+        self.pad_x = px;
+        self
+    }
+
+    /// Sets vertical inner content padding (keeping the overlay scrollbar flush to the edge).
+    #[must_use]
+    pub const fn py(mut self, py: f32) -> Self {
+        self.pad_y = py;
+        self
+    }
+
+    /// Sets an optional background fill color on the scroll viewport.
+    #[must_use]
+    pub const fn bg(mut self, color: Color) -> Self {
+        self.bg = Some(color);
+        self
+    }
+
+    /// No-op compatibility marker: `VscScrollArea` always clips its viewport.
+    #[must_use]
+    pub const fn overflow_hidden(self) -> Self {
+        self
+    }
+
+    /// Renders the scrollable content with a flat rectangular VS Code overlay scrollbar.
+    pub fn children<R>(self, ui: &mut Ui<'_>, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
+        let (out, _) = self.children_with_response(ui, f);
+        out
+    }
+
+    /// Renders the scrollable content and returns `(closure_result, scroll_response)`.
+    pub fn children_with_response<R>(
+        self,
+        ui: &mut Ui<'_>,
+        f: impl FnOnce(&mut Ui<'_>) -> R,
+    ) -> (R, Response) {
+        let mut outer_style = Style::stack().overflow_hidden();
+        if self.fill {
+            outer_style = outer_style.fill();
+        } else if self.w_fill {
+            outer_style = outer_style.w_fill();
+        }
+        if let Some(h) = self.h {
+            outer_style = outer_style.h(h);
+        }
+        if let Some(mh) = self.max_h {
+            outer_style = outer_style.max_h(mh);
+        }
+        if let Some(bg) = self.bg {
+            outer_style = outer_style.bg(bg);
+        }
+
+        let mut inner_out: Option<(R, Response)> = None;
+        let pal = VscPalette::current();
+        let now = ui.elapsed();
+        let ptr = ui.input().pointer;
+        let pressed = ui.input().pressed;
+        let down = ui.input().down;
+        let cancel = ui.input().cancel;
+
+        ui.container(outer_style).children(|ui| {
+            let mut sc = ui.scroll().scrollbar(Scrollbar::Never);
+            if self.fill {
+                sc = sc.fill();
+            } else {
+                sc = sc.w_fill();
+                if let Some(h) = self.h {
+                    sc = sc.h(h);
+                }
+                if let Some(mh) = self.max_h {
+                    sc = sc.max_h(mh);
+                }
+            }
+            if self.pad_x > 0.0 {
+                sc = sc.px(self.pad_x);
+            }
+            if self.pad_y > 0.0 {
+                sc = sc.py(self.pad_y);
+            }
+            let (res, scroll_resp) = sc.children_with_response(f);
+            let metrics = ui.scroll_metrics(&scroll_resp).unwrap_or_default();
+            let rect = scroll_resp.rect();
+            let viewport_h = if rect.h > 0.0 {
+                rect.h
+            } else {
+                metrics.viewport
+            };
+            let track_x = (rect.x + rect.w - SCROLLBAR_WIDTH).max(rect.x);
+            let track_rect = Rect::new(track_x, rect.y, SCROLLBAR_WIDTH, viewport_h);
+            let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent, metrics.offset);
+
+            let (show_thumb, thumb_color, next_offset) = ui.local_mut(
+                scroll_resp.id(),
+                VscScrollBarState::default,
+                |state| {
+                    let offset_changed =
+                        state.initialized && (metrics.offset - state.last_offset).abs() > 0.25;
+                    state.initialized = true;
+                    state.last_offset = metrics.offset;
+
+                    let Some((thumb_y, thumb_h)) = thumb_geom else {
+                        state.dragging = false;
+                        state.active_until = None;
+                        return (false, pal.scrollbar_bg, None);
+                    };
+
+                    let thumb_rect = Rect::new(track_x, rect.y + thumb_y, SCROLLBAR_WIDTH, thumb_h);
+                    let area_hovered =
+                        ptr.is_some_and(|(px, py)| rect.contains(px, py)) || scroll_resp.hovered();
+                    let bar_hovered = ptr.is_some_and(|(px, py)| track_rect.contains(px, py));
+                    let thumb_hovered = ptr.is_some_and(|(px, py)| thumb_rect.contains(px, py));
+                    let mut requested_offset: Option<f32> = None;
+
+                    if pressed && bar_hovered {
+                        if let Some((_, py)) = ptr {
+                            if thumb_hovered {
+                                state.dragging = true;
+                                state.grab_offset = py - thumb_rect.y;
+                            } else {
+                                let max_off = metrics.max_offset();
+                                let page = (viewport_h * 0.85).max(20.0);
+                                let target = if py < thumb_rect.y {
+                                    (metrics.offset - page).max(0.0)
+                                } else {
+                                    (metrics.offset + page).min(max_off)
+                                };
+                                requested_offset = Some(target);
+                            }
+                        }
+                    } else if state.dragging {
+                        if !down || cancel {
+                            state.dragging = false;
+                            state.active_until = Some(now + SCROLLBAR_HIDE_DELAY);
+                        } else if let Some((_, py)) = ptr {
+                            let max_travel = (viewport_h - thumb_h).max(1.0);
+                            let t = ((py - state.grab_offset - rect.y) / max_travel).clamp(0.0, 1.0);
+                            requested_offset = Some(t * metrics.max_offset());
+                        }
+                    }
+
+                    if area_hovered || bar_hovered || state.dragging || offset_changed || requested_offset.is_some() {
+                        state.active_until = Some(now + SCROLLBAR_HIDE_DELAY);
+                    }
+
+                    let active_visible = if area_hovered || bar_hovered || state.dragging {
+                        true
+                    } else if let Some(until) = state.active_until {
+                        if now < until {
+                            true
+                        } else {
+                            state.active_until = None;
+                            false
+                        }
+                    } else {
+                        false
+                    };
+
+                    let color = if state.dragging {
+                        pal.scrollbar_active_bg
+                    } else if thumb_hovered || bar_hovered {
+                        pal.scrollbar_hover_bg
+                    } else {
+                        pal.scrollbar_bg
+                    };
+
+                    (active_visible, color, requested_offset)
+                },
+            );
+
+            if let Some(off) = next_offset {
+                ui.set_scroll_offset(&scroll_resp, off);
+            }
+
+            // One-shot repaint timer strictly inside the 500ms post-hover/post-scroll fade window.
+            let remaining = ui.local_mut(scroll_resp.id(), VscScrollBarState::default, |state| {
+                if state.dragging {
+                    return None;
+                }
+                let area_hovered = ptr.is_some_and(|(px, py)| rect.contains(px, py));
+                if area_hovered {
+                    return None;
+                }
+                state
+                    .active_until
+                    .and_then(|until| (now < until).then(|| until - now))
+            });
+            if let Some(wait) = remaining {
+                ui.request_repaint_after(wait);
+            }
+
+            // 3px top scrollbar.shadow strip whenever scrolled below the top edge.
+            if metrics.offset > 0.5 {
+                let shadow_color = Color::hex(0x000000).alpha(if pal.is_dark { 0.36 } else { 0.14 });
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .top(0.0)
+                        .h(SCROLLBAR_SHADOW_HEIGHT)
+                        .rounded(0.0)
+                        .bg(shadow_color),
+                )
+                .children(|_| {});
+            }
+
+            // Flat rectangular 10px edge-docked VS Code overlay scrollbar (0px corner radius).
+            if show_thumb
+                && let Some((thumb_y, thumb_h)) = thumb_geom
+            {
+                ui.container(
+                    Style::column()
+                        .absolute()
+                        .right(0.0)
+                        .top(0.0)
+                        .bottom(0.0)
+                        .w(SCROLLBAR_WIDTH)
+                        .rounded(0.0),
+                )
+                .children(|ui| {
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .top(thumb_y)
+                            .w(SCROLLBAR_WIDTH)
+                            .h(thumb_h)
+                            .rounded(0.0)
+                            .bg(thumb_color),
+                    )
+                    .children(|_| {});
+                });
+            }
+
+            inner_out = Some((res, scroll_resp));
+        });
+
+        inner_out.expect("scroll area closure executed once")
+    }
+}

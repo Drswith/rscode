@@ -234,7 +234,7 @@ impl FindWidgetState {
             .bg(bg)
             .border(1, border)
             .rounded(radius)
-            .shadow_md()
+            .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
             .p(4)
             .gap(2)
             .children(|ui| {

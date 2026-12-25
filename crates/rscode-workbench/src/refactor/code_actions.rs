@@ -210,7 +210,7 @@ pub fn render_code_action_menu(
         .bg(bg)
         .border(1, border)
         .rounded(4)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .py(3)
         .children(|ui| {
             for (idx, entry) in state.entries.iter().take(MAX_VISIBLE_ACTIONS).enumerate() {

@@ -123,7 +123,13 @@ pub fn render_notifications_center(
                             });
                             store.rects.clear_all_rect = Some(clear_r.rect());
                             let clear_tip = nls.lookup_plain(crate::nls::keys::NOTIF_CLEAR_ALL);
-                            let _ = ui.tooltip_with(&clear_r, clear_tip);
+                            let _ = crate::vsc_ui::VscHoverTooltip::show_attached(
+                                ui,
+                                &clear_r,
+                                clear_tip,
+                                None::<&str>,
+                                cpui::Side::Bottom,
+                            );
                             if clear_r.clicked() {
                                 actions.clear_all = true;
                             }
@@ -153,7 +159,13 @@ pub fn render_notifications_center(
                         } else {
                             nls.lookup_plain(crate::nls::keys::NOTIF_DND_ON)
                         };
-                        let _ = ui.tooltip_with(&dnd_r, dnd_tip);
+                        let _ = crate::vsc_ui::VscHoverTooltip::show_attached(
+                            ui,
+                            &dnd_r,
+                            dnd_tip,
+                            None::<&str>,
+                            cpui::Side::Bottom,
+                        );
                         if dnd_r.clicked() {
                             actions.toggle_dnd = true;
                         }
@@ -182,12 +194,12 @@ pub fn render_notifications_center(
 
             // Scrollable body with explicit `.max_h(...)` constraint.
             if !is_empty {
-                ui.scroll()
+                crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .max_h(max_list_h)
                     .h(content_h)
                     .overflow_hidden()
-                    .children(|ui| {
+                    .children(ui, |ui| {
                         ui.container(Style::column().w_fill()).children(|ui| {
                             for (pos, item) in store.items.iter().rev().enumerate() {
                                 if pos > 0 {

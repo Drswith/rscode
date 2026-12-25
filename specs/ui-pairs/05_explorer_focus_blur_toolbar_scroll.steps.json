@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "suite": "05_explorer_focus_blur_toolbar_scroll",
+  "description": "Explorer header hover revealing 4 action icons, active focused row with 1px focusBorder, blurred inactiveSelectionBackground, tree filter highlight, and long tree scroll + settled fade.",
+  "setup": [
+    { "action": "ensure_activity_view", "label": "Explorer" },
+    { "action": "open_file", "file": "src/app.ts" },
+    { "action": "expand_explorer_folder", "name": "src" }
+  ],
+  "frames": [
+    {
+      "frame_id": "05_01_explorer_header_hover_4_actions",
+      "description": "Hover Explorer workspace pane header revealing 4 action icons.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header", "text_match": "ui-pair-ws", "anchor": "center", "semantic": "explorer.header" }
+        },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_01_explorer_header_hover_4_actions",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header",
+            "text_match": "ui-pair-ws",
+            "pad": 6
+          },
+          "dom_probes": [
+            { "name": "header", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header", "text_match": "ui-pair-ws" },
+            { "name": "new_file_btn", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header .action-label.codicon-new-file" },
+            { "name": "new_folder_btn", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header .action-label.codicon-new-folder" },
+            { "name": "refresh_btn", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header .action-label.codicon-refresh" },
+            { "name": "collapse_btn", "selector": ".part.sidebar .monaco-pane-view .pane > .pane-header .action-label.codicon-collapse-all" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "05_02_explorer_row_focused_active",
+      "description": "Click app.ts file row in Explorer showing activeSelectionBackground and 1px focusBorder.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".explorer-folders-view .monaco-list-row", "text_match": "app.ts", "anchor": "left_center", "offset_x": 60, "semantic": "explorer.row:src/app.ts" }
+        },
+        { "action": "hover_dwell_ms", "ms": 220 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_02_explorer_row_focused_active",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 260,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "focused_row", "selector": ".explorer-folders-view .monaco-list-row.focused" },
+            { "name": "selected_row", "selector": ".explorer-folders-view .monaco-list-row.selected" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "05_03_explorer_row_blurred_inactive",
+      "description": "Click Editor canvas so Explorer row downgrades to inactiveSelectionBackground with no focusBorder.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".monaco-editor .view-lines", "anchor": "top_left", "offset_x": 80, "offset_y": 40, "semantic": "editor.canvas" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_03_explorer_row_blurred_inactive",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 260,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "selected_row", "selector": ".explorer-folders-view .monaco-list-row.selected" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "05_04_explorer_tree_filter_highlight",
+      "description": "Open Explorer tree filter via Cmd+Alt+F and type mod_ showing filter widget and match highlights.",
+      "steps": [
+        { "action": "expand_explorer_folder", "name": "modules" },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".explorer-folders-view .monaco-list-row", "text_match": "modules", "anchor": "left_center", "offset_x": 50, "semantic": "explorer.row:src/modules" }
+        },
+        { "action": "hover_dwell_ms", "ms": 150 },
+        { "action": "key_press", "key": "Meta+Alt+f" },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        { "action": "type_text", "text": "mod_" },
+        { "action": "hover_dwell_ms", "ms": 350 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_04_explorer_tree_filter_highlight",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 320,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "filter_widget", "selector": ".monaco-tree-type-filter" },
+            { "name": "highlight", "selector": ".explorer-folders-view .highlight", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 200 }
+      ]
+    },
+    {
+      "frame_id": "05_05_explorer_tree_scroll_active_scrollbar",
+      "description": "Scroll long directory tree down 220px showing visible flat 10px rectangular scrollbar slider.",
+      "steps": [
+        { "action": "expand_explorer_folder", "name": "src" },
+        { "action": "expand_explorer_folder", "name": "modules" },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        {
+          "action": "scroll_wheel",
+          "target": { "kind": "selector", "selector": ".explorer-folders-view", "anchor": "center", "semantic": "explorer.tree" },
+          "delta_y": 240
+        },
+        { "action": "hover_dwell_ms", "ms": 80 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_05_explorer_tree_scroll_active_scrollbar",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 420,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "scrollbar_slider", "selector": ".explorer-folders-view .scrollbar.vertical .slider" },
+            { "name": "scroll_shadow", "selector": ".explorer-folders-view .shadow.top" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "05_06_explorer_tree_scroll_settled_fade",
+      "description": "Park pointer away and dwell 1400ms so rectangular scrollbar slider fades out cleanly.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 1400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "05_06_explorer_tree_scroll_settled_fade",
+          "suite": "05_explorer_focus_blur_toolbar_scroll",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 420,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "scrollbar", "selector": ".explorer-folders-view .scrollbar.vertical" },
+            { "name": "scroll_shadow", "selector": ".explorer-folders-view .shadow.top" }
+          ]
+        }
+      ]
+    }
+  ]
+}

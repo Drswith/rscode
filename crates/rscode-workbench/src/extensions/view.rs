@@ -224,7 +224,7 @@ pub fn render_extensions_sidebar(
             let show_installed = !filter_builtin_only;
             let show_popular = !filter_installed_only && !filter_enabled_only && !filter_builtin_only;
 
-            ui.scroll().fill().overflow_hidden().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
                 ui.column().w_fill().gap(4).children(|ui| {
                     // Accordion 1: INSTALLED
                     if show_installed {

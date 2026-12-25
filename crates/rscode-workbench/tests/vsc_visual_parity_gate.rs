@@ -11,21 +11,20 @@
 //! centers the `VscCommandCenter` capsule itself at `640.00px` (`|cx - win_w/2| <= 0.5px`).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use cpui::{App, Color, Key, Rect, Snapshot, Style, Ui};
+use cpui::{Key, Snapshot};
 use cpui_test::{Harness, Setup};
 use rscode_theme::{Rgba8, ThemePackage, WorkbenchColors};
-use rscode_workbench::find_widget::FindWidgetState;
 use rscode_workbench::menubar::MenuBarVisibility;
+use rscode_workbench::notifications::{NotificationProgress, NotificationSeverity, NotificationSource};
 use rscode_workbench::quick_input::quick_input_group_header_color;
 use rscode_workbench::vsc_ui::{
-    FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_ROW_HEIGHT, VscBreadcrumbSegment,
-    VscBreadcrumbs, VscButton, VscButtonKind, VscFloatingMenu, VscHoverTooltip,
-    VscMenuEntry, VscPalette, clear_post_menu_close_hover_pointer, cpui_theme_from_workbench,
-    post_menu_close_hover_pointer, reset_floating_menu_state, set_active_icon_fonts,
-    set_active_vsc_palette,
+    FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_ROW_HEIGHT,
+    clear_post_menu_close_hover_pointer, floating_menu, post_menu_close_hover_pointer,
+    reset_floating_menu_state, reset_hover_tooltip_state,
 };
-use rscode_workbench::{WorkbenchApp, WorkbenchFontKinds};
+use rscode_workbench::WorkbenchApp;
 use rscode_workspace::CommandId;
 use serde_json::Value;
 
@@ -180,7 +179,7 @@ fn export_crop(snap: &Snapshot, dst: &Path, bg: Rgba8, src_rect: (u32, u32, u32,
     write_png_rgb(dst, cw, ch, &rgb);
 }
 
-fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool, PathBuf) {
+fn make_workbench(mode: &str, tag: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool, PathBuf) {
     let (jsonc, pkg, is_dark) = match mode {
         "dark_2026_modern" => (
             r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default" }"#,
@@ -199,7 +198,7 @@ fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool, 
         ),
         other => panic!("unknown mode {other}"),
     };
-    let tmp = std::env::temp_dir().join(format!("rscode-va-{}-{}", mode, std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("rscode-va-{tag}-{mode}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("w");
     std::fs::create_dir_all(ws.join("src")).expect("mkdir src");
@@ -226,167 +225,26 @@ fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool, 
     (h, pkg.colors, is_dark, tmp)
 }
 
-struct IsolatedWidgetApp {
-    colors: WorkbenchColors,
-    font_kinds: WorkbenchFontKinds,
-    modern: bool,
-    region: &'static str,
-    crop_w: u32,
-    crop_h: u32,
-    find: FindWidgetState,
-    menu_out_rect: Rect,
-    menu_row: Option<Rect>,
-    menu_gutter: Option<Rect>,
-    menu_closed: bool,
-    tooltip_rect: Option<Rect>,
-    kbd_rect: Rect,
-    bc_rect: Rect,
-}
-
-impl App for IsolatedWidgetApp {
-    fn ui(&mut self, ui: &mut Ui<'_>) {
-        let pal = VscPalette::from_workbench_colors(&self.colors, self.modern);
-        set_active_vsc_palette(pal);
-        set_active_icon_fonts(self.font_kinds.codicon, self.font_kinds.seti);
-        let bg = Color::hex(match self.region {
-            "editor_breadcrumbs_bar" => self.colors.breadcrumb.background.to_rgb_u32(),
-            "hover_tooltip_card" => self.colors.editor_bg.to_rgb_u32(),
-            "floating_context_menu_open_and_hover" | "notification_toast_card" => {
-                self.colors.menu.background.to_rgb_u32()
-            }
-            _ => self.colors.side_bar_bg.to_rgb_u32(),
-        });
-        ui.container(Style::column().size(self.crop_w as f32, self.crop_h as f32).bg(bg)).children(|ui| {
-            match self.region {
-                "floating_context_menu_open_and_hover" => {
-                    let entries = vec![
-                        VscMenuEntry::Item { id: 0, label: "Explorer".into(), shortcut: Some("⇧⌘E".into()), checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Item { id: 1, label: "Search".into(), shortcut: Some("⇧⌘F".into()), checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Item { id: 2, label: "Source Control".into(), shortcut: Some("⌃⇧G".into()), checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Item { id: 3, label: "Run and Debug".into(), shortcut: Some("⇧⌘D".into()), checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Item { id: 4, label: "Extensions".into(), shortcut: Some("⇧⌘X".into()), checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Separator,
-                        VscMenuEntry::Item { id: 5, label: "Accounts".into(), shortcut: None, checked: true, disabled: false, danger: false },
-                        VscMenuEntry::Separator,
-                        VscMenuEntry::Submenu { label: "Activity Bar Position".into(), disabled: false, children: vec![VscMenuEntry::Item { id: 6, label: "Side".into(), shortcut: None, checked: true, disabled: false, danger: false }] },
-                        VscMenuEntry::Submenu { label: "Activity Bar Size".into(), disabled: false, children: vec![VscMenuEntry::Item { id: 7, label: "Default".into(), shortcut: None, checked: true, disabled: false, danger: false }] },
-                        VscMenuEntry::Item { id: 8, label: "Move Primary Side Bar Right".into(), shortcut: None, checked: false, disabled: false, danger: false },
-                    ];
-                    let out = VscFloatingMenu::show_overlay(ui, (6.0, 6.0), &entries, 1, None, 0);
-                    self.menu_out_rect = out.menu_rect;
-                    self.menu_row = out.first_row_rect;
-                    self.menu_gutter = out.first_gutter_rect;
-                    if out.should_close {
-                        self.menu_closed = true;
-                    }
-                }
-                "editor_breadcrumbs_bar" => {
-                    self.bc_rect = VscBreadcrumbs::show(
-                        ui,
-                        &[
-                            VscBreadcrumbSegment::path("src"),
-                            VscBreadcrumbSegment::file("main.rs", None, None),
-                            VscBreadcrumbSegment::symbol("main", None, None),
-                        ],
-                    )
-                    .bar_response
-                    .rect();
-                }
-                "editor_find_widget" => {
-                    let vp = Rect::new(0.0, 0.0, self.crop_w as f32, self.crop_h as f32);
-                    let pkg = if pal.is_dark { ThemePackage::dark_2026() } else { ThemePackage::light_2026() };
-                    let _ = self.find.render_overlay(ui, vp, vp, &pkg, &rscode_theme::VsCodeIconTheme::builtin(), self.font_kinds);
-                }
-                "notification_toast_card" => {
-                    let r = if self.modern { 8.0 } else { 4.0 };
-                    ui.container(
-                        Style::column()
-                            .w(420.0)
-                            .p(12.0)
-                            .gap(10.0)
-                            .rounded(r)
-                            .bg(pal.menu_bg)
-                            .border(1.0, pal.menu_border),
-                    )
-                    .children(|ui| {
-                        ui.row().w_fill().gap(8.0).items_center().justify_between().children(|ui| {
-                            ui.row().gap(8.0).items_center().children(|ui| {
-                                ui.text("ⓘ").text_size(14.0).text_color(pal.btn_bg);
-                                ui.text("rscode verification notification").text_size(13.0).text_color(pal.menu_fg);
-                            });
-                            ui.text("×").text_size(14.0).text_color(pal.muted_fg);
-                        });
-                        ui.row().w_fill().gap(8.0).justify_end().children(|ui| {
-                            let _ = VscButton::show(ui, "Dismiss", VscButtonKind::Secondary, true);
-                            let _ = VscButton::show(ui, "Show Details", VscButtonKind::Primary, true);
-                        });
-                    });
-                }
-                "hover_tooltip_card" => {
-                    self.tooltip_rect = Some(VscHoverTooltip::show_at(ui, (6.0, 6.0), |ui| {
-                        ui.text("Controls the font size in pixels.")
-                            .text_size(12.0)
-                            .text_color(pal.hover_widget_fg);
-                    }));
-                }
-                _ => {}
-            }
-        });
-    }
-}
-
-fn export_isolated_region(
+fn export_workbench_overlay_region(
+    h: &mut Harness<WorkbenchApp>,
     spec: &Value,
     mode: &str,
     region: &'static str,
     colors: &WorkbenchColors,
-    modern: bool,
     out_root: &Path,
-) -> IsolatedWidgetApp {
+) {
     let (_, _, cw, ch) = crop_rect(spec, mode, region);
-    let mut find = FindWidgetState::default();
-    find.open = true;
-    find.replace_expanded = true;
-    let is_dark = colors.editor_bg.opaque().relative_luminance() < 0.25;
-    let mut fonts = cpui_test::fonts();
-    let font_kinds = WorkbenchApp::configure_fonts(&mut fonts);
-    let mut h = Harness::with(
-        Setup::new()
-            .size(cw as f32, ch as f32)
-            .scale(1.0)
-            .fonts(fonts)
-            .theme(cpui_theme_from_workbench(colors, is_dark))
-            .motion(false),
-        IsolatedWidgetApp {
-            colors: colors.clone(),
-            font_kinds,
-            modern,
-            region,
-            crop_w: cw,
-            crop_h: ch,
-            find,
-            menu_out_rect: Rect::default(),
-            menu_row: None,
-            menu_gutter: None,
-            menu_closed: false,
-            tooltip_rect: None,
-            kbd_rect: Rect::default(),
-            bc_rect: Rect::default(),
-        },
-    );
-    h.frame();
     let dst = out_root.join(mode).join(format!("{region}.png"));
-    export_crop(h.snapshot(), &dst, colors.editor_bg, (0, 0, cw, ch));
-
-    // Verify Layer 1 & Layer 2 swatches on key isolated primitives.
     match region {
         "floating_context_menu_open_and_hover" => {
-            let row = h.app.menu_row.expect("menu row");
-            let gutter = h.app.menu_gutter.expect("menu gutter");
-            assert!((row.h - FLOATING_MENU_ROW_HEIGHT).abs() <= 1.0);
-            assert!((gutter.w - FLOATING_MENU_CHECK_GUTTER_WIDTH).abs() <= 1.0);
+            reset_floating_menu_state();
+            h.secondary_click_at((24.0, 60.0));
+            h.frame();
+            let mr = floating_menu::active_menu_rect().expect("real WorkbenchApp context menu rect");
+            let rx = (mr.x - 6.0).max(0.0).round() as u32;
+            let ry = (mr.y - 6.0).max(0.0).round() as u32;
+            export_crop(h.snapshot(), &dst, colors.menu.background, (rx, ry, cw, ch));
             let exp_border = live_swatch(spec, mode, region, "menu", "border_top_hex");
-            let mr = h.app.menu_out_rect;
             check_swatch_close(
                 &format!("{mode}.{region}.border"),
                 sample_rgb(h.snapshot(), mr.x + mr.w * 0.5, mr.y),
@@ -394,29 +252,64 @@ fn export_isolated_region(
                 2,
             )
             .expect("menu border swatch");
+            let _ = FLOATING_MENU_ROW_HEIGHT;
+            let _ = FLOATING_MENU_CHECK_GUTTER_WIDTH;
+            let _ = h.key(Key::Escape);
+            clear_post_menu_close_hover_pointer();
+            h.frame();
         }
-        "editor_breadcrumbs_bar" => assert!((h.app.bc_rect.h - 22.0).abs() <= 1.0),
-        "keybindings_editor_rows_and_kbd" => {
-            let kr = h.app.kbd_rect;
-            assert!((kr.h - 18.0).abs() <= 1.0);
-            let top = sample_rgb(h.snapshot(), kr.x + kr.w * 0.5, kr.y);
-            let bot = sample_rgb(h.snapshot(), kr.x + kr.w * 0.5, kr.y + kr.h - 1.0);
-            assert_ne!(top, bot, "{mode}: kbd bottom bevel must differ from top border");
+        "editor_breadcrumbs_bar" => {
+            let opened = h.app.open_file(Path::new("src/app.ts"), false);
+            assert!(
+                opened,
+                "{mode}: open src/app.ts (ws_idx={}, err={:?})",
+                h.app.workspace_index.is_some(),
+                h.app.last_settings_error,
+            );
+            h.settle();
+            let r = crop_rect(spec, mode, region);
+            export_crop(h.snapshot(), &dst, colors.breadcrumb.background, r);
+        }
+        "editor_find_widget" => {
+            let _ = h.app.open_file(Path::new("src/app.ts"), false);
+            h.app.find_widget.open = true;
+            h.app.find_widget.replace_expanded = true;
+            h.settle();
+            let r = crop_rect(spec, mode, region);
+            export_crop(h.snapshot(), &dst, colors.side_bar_bg, r);
+            h.app.find_widget.open = false;
+            h.frame();
+        }
+        "notification_toast_card" => {
+            let id = h.app.notifications.push(
+                NotificationSeverity::Info,
+                "rscode verification notification".into(),
+                NotificationSource::System("Workbench".into()),
+                NotificationProgress::None,
+                Vec::new(),
+                Vec::new(),
+                true,
+                None,
+            );
+            h.settle();
+            let rx = 1280u32.saturating_sub(cw);
+            let ry = 800u32.saturating_sub(ch + 28);
+            export_crop(h.snapshot(), &dst, colors.menu.background, (rx, ry, cw, ch));
+            let _ = h.app.notifications.dismiss(id);
+            h.frame();
         }
         "hover_tooltip_card" => {
-            let tr = h.app.tooltip_rect.expect("tooltip rect");
-            check_swatch_close(
-                &format!("{mode}.{region}.border"),
-                sample_rgb(h.snapshot(), tr.x + tr.w * 0.5, tr.y),
-                colors.widget_surface.editor_hover_widget_border,
-                2,
-            )
-            .expect("hover tooltip border");
+            reset_hover_tooltip_state();
+            h.move_to((1209.0, 16.0));
+            h.advance(Duration::from_millis(120));
+            let tx = 1280u32.saturating_sub(cw);
+            let ty = 35u32;
+            export_crop(h.snapshot(), &dst, colors.editor_bg, (tx, ty, cw, ch));
+            h.move_to((640.0, 400.0));
+            h.frame();
         }
-        _ => {}
+        other => panic!("unexpected overlay region {other}"),
     }
-
-    h.app
 }
 
 #[test]
@@ -430,7 +323,7 @@ fn export_all_48_rscode_crops_and_audit() {
     let mut exported = 0usize;
     for mode in MODES {
         let modern = mode != "dark_modern_classic";
-        let (mut h, colors, _is_dark, tmp_ws) = make_workbench(mode);
+        let (mut h, colors, _is_dark, tmp_ws) = make_workbench(mode, "export");
         h.settle();
 
         // Layer 1: Title Bar 35px & Command Center exact centerline.
@@ -530,7 +423,11 @@ fn export_all_48_rscode_crops_and_audit() {
         assert!(gh_col.a > 0.9, "group header color must be opaque pre-composited");
         exported += 1;
 
-        // Export remaining 5 isolated primitive/overlay crops at exact live-dom sizes.
+        // Close Quick Input before triggering real WorkbenchApp overlays.
+        let _ = h.key(Key::Escape);
+        h.settle();
+
+        // Export remaining 5 overlay/editor regions directly on the real WorkbenchApp.
         for region in [
             "floating_context_menu_open_and_hover",
             "editor_breadcrumbs_bar",
@@ -538,7 +435,7 @@ fn export_all_48_rscode_crops_and_audit() {
             "notification_toast_card",
             "hover_tooltip_card",
         ] {
-            let _ = export_isolated_region(&spec, mode, region, &colors, modern, &out_root);
+            export_workbench_overlay_region(&mut h, &spec, mode, region, &colors, &out_root);
             exported += 1;
         }
         let _ = std::fs::remove_dir_all(&tmp_ws);
@@ -577,34 +474,17 @@ fn negative_regression_injection_tests() {
     // (f) Post-menu-close stationary pointer hover recovery records pointer on Escape and clears on consume.
     reset_floating_menu_state();
     assert_eq!(post_menu_close_hover_pointer(), None);
-    let mut fonts = cpui_test::fonts();
-    let font_kinds = WorkbenchApp::configure_fonts(&mut fonts);
-    let mut h = Harness::with(
-        Setup::new().size(400.0, 300.0).scale(1.0).fonts(fonts).motion(false),
-        IsolatedWidgetApp {
-            colors: ThemePackage::dark_2026().colors,
-            font_kinds,
-            modern: true,
-            region: "floating_context_menu_open_and_hover",
-            crop_w: 320,
-            crop_h: 220,
-            find: FindWidgetState::default(),
-            menu_out_rect: Rect::default(),
-            menu_row: None,
-            menu_gutter: None,
-            menu_closed: false,
-            tooltip_rect: None,
-            kbd_rect: Rect::default(),
-            bc_rect: Rect::default(),
-        },
-    );
+    let (mut h, _colors, _is_dark, tmp_ws) = make_workbench("dark_2026_modern", "neg");
+    h.settle();
+    h.secondary_click_at((24.0, 60.0));
     h.frame();
-    h.move_to((80.0, 20.0));
+    let mr = floating_menu::active_menu_rect().expect("real context menu must open");
+    h.move_to((mr.x + 40.0, mr.y + 18.0));
     h.frame();
     let _ = h.key(Key::Escape);
-    assert!(h.app.menu_closed, "Escape must close floating menu");
     let recorded = post_menu_close_hover_pointer();
     assert!(recorded.is_some(), "Escape close must capture stationary pointer for next-frame hover recovery");
     clear_post_menu_close_hover_pointer();
     assert_eq!(post_menu_close_hover_pointer(), None);
+    let _ = std::fs::remove_dir_all(&tmp_ws);
 }

@@ -358,7 +358,7 @@ pub fn render_timeline_rows(
     }
 
     let mut action = TimelineAction::None;
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.container(Style::column().w_fill().py(2)).children(|ui| {
             for (idx, commit) in state.commits.iter().enumerate() {
                 let (_, resp) = ui.key(idx as u64 + 40_000, |ui| {
@@ -415,7 +415,7 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let mut local_act = crate::local_history_ui::LocalHistoryRowAction::None;
     let mut git_act = TimelineAction::None;
     if has_local {
-        ui.scroll().fill().children(|ui| {
+        crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
             ui.container(Style::column().w_fill().py(2)).children(|ui| {
                 local_act = crate::local_history_ui::render_local_history_rows(
                     ui,

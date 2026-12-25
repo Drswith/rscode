@@ -181,18 +181,13 @@ pub fn workbench_tooltip_owned(
 ) {
     let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
     let platform = keymap.platform();
-    ui.tooltip_with(resp, &label).side(side).children(|ui| {
-        let fg = ui.theme().tooltip_foreground;
-        ui.row().gap(8).items_center().children(|ui| {
-            ui.text(&label).text_color(fg);
-            if let Some(ch) = chord {
-                crate::vsc_ui::VscKeybindingLabel::show_formatted(
-                    ui,
-                    DisplayChord::new(ch, platform),
-                );
-            }
-        });
-    });
+    let _ = crate::vsc_ui::VscHoverTooltip::show_attached(
+        ui,
+        resp,
+        label,
+        chord.map(|ch| DisplayChord::new(ch, platform)),
+        side,
+    );
 }
 
 /// Formats a command's active binding into a `String` using the platform convention.

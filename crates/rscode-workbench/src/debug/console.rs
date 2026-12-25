@@ -87,7 +87,7 @@ pub fn render_debug_console(
             ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
             // Scrollable output buffer.
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.container(Style::column().w_fill().px(10).py(6).gap(2))
                     .children(|ui| {
                         if output.is_empty() {

@@ -1,13 +1,13 @@
 //! Locked VS Code `1.151.1` form controls: `VscInputBox` (`1px` inset `focusBorder`),
 //! `VscCheckbox`, `VscSelect`, and flat edge-docked scrollbar helper (`ADR-0005` Decision A).
 
-use cpui::{Color, CursorIcon, Response, Scrollbar, Style, Ui};
+use cpui::{Color, CursorIcon, FontKind, Response, Scrollbar, Style, Ui};
 
 use super::floating_menu::vsc_dropdown_menu;
 use super::text_input::VscTextInput;
 use super::{
     CHECKBOX_RADIUS, CHECKBOX_SIZE, SELECT_BOX_HEIGHT, SELECT_BOX_RADIUS, STROKE_THICKNESS,
-    VscPalette,
+    VscPalette, active_codicon_font, codicon_glyph,
 };
 
 /// Returns the flat edge-docked scrollbar mode locked to VS Code `1.151.1` conventions.
@@ -71,7 +71,17 @@ impl VscCheckbox {
                 )
                 .children(|ui| {
                     if *checked {
-                        ui.text("✓").text_size(12).text_color(pal.fg);
+                        let codicon_font = active_codicon_font();
+                        if let Some(ch) = codicon_glyph("check")
+                            && codicon_font != FontKind::Ui
+                        {
+                            ui.text(ch)
+                                .font(codicon_font)
+                                .text_size(12.0)
+                                .text_color(pal.fg);
+                        } else {
+                            ui.text("x").text_size(12.0).text_color(pal.fg);
+                        }
                     }
                 });
                 if !label.is_empty() {
@@ -124,7 +134,17 @@ impl VscSelect {
                     .text_size(13)
                     .truncate()
                     .text_color(pal.input_fg);
-                ui.text("▾").text_size(11).text_color(pal.muted_fg);
+                let codicon_font = active_codicon_font();
+                if let Some(ch) = codicon_glyph("chevron-down")
+                    && codicon_font != FontKind::Ui
+                {
+                    ui.text(ch)
+                        .font(codicon_font)
+                        .text_size(12.0)
+                        .text_color(pal.muted_fg);
+                } else {
+                    ui.text("v").text_size(11.0).text_color(pal.muted_fg);
+                }
             });
         if trigger.hovered() {
             ui.set_cursor(CursorIcon::Pointer);

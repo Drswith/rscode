@@ -5,11 +5,11 @@ pub mod ext_menus;
 
 use std::path::{Path, PathBuf};
 
-use cpui::{Response, Ui};
+use cpui::Ui;
 use rscode_core::EditCommand;
-use rscode_workspace::{CommandId, KeyChord, KeychordMachine, WhenContext, WorkspaceIndex};
+use rscode_workspace::{CommandId, KeychordMachine, WhenContext, WorkspaceIndex};
 
-use crate::tooltip::{DisplayChord, key_stroke_to_cpui_shortcut, resolve_command_chord};
+use crate::tooltip::{DisplayChord, resolve_command_chord};
 use crate::vsc_ui::VscMenuBuilder;
 use crate::{PanelTab, QuickInputMode, WorkbenchApp};
 
@@ -189,36 +189,6 @@ pub enum ManageGearAction {
     ColorTheme,
     /// Open File Icon Theme command filter.
     FileIconTheme,
-}
-
-/// Declares a native `ui.menu_item` whose right-aligned shortcut is dynamically resolved from
-/// `keymap` under `when_ctx`.
-pub fn menu_item_for_cmd(
-    ui: &mut Ui<'_>,
-    label: &str,
-    cmd: Option<CommandId>,
-    keymap: &KeychordMachine,
-    when_ctx: WhenContext,
-    enabled: bool,
-) -> Response {
-    let mut item = ui.menu_item(label);
-    if let Some(command) = cmd
-        && let Some(chord) = resolve_command_chord(keymap, command, when_ctx)
-    {
-        match chord {
-            KeyChord::Single(stroke) => {
-                if let Some(sc) = key_stroke_to_cpui_shortcut(stroke) {
-                    item = item.shortcut(sc);
-                } else {
-                    item = item.description(DisplayChord::new(chord, keymap.platform()));
-                }
-            }
-            KeyChord::TwoStep(..) => {
-                item = item.description(DisplayChord::new(chord, keymap.platform()));
-            }
-        }
-    }
-    item.disabled(!enabled).response()
 }
 
 /// Appends a `VscFloatingMenu` item whose right-aligned shortcut is resolved from `keymap`
