@@ -59,6 +59,36 @@ impl CommandContribution {
             base.to_owned()
         }
     }
+
+    /// Substitutes `%key%` NLS placeholders in `title` and `category`.
+    pub fn substitute_nls(&mut self, replacer: &impl Fn(&str) -> String) {
+        self.title = replacer(&self.title);
+        if let Some(cat) = self.category.as_mut() {
+            *cat = replacer(cat);
+        }
+    }
+}
+
+/// Submenu definition declared under `contributes.submenus`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmenuContribution {
+    /// Submenu identifier referenced by `contributes.menus` entries.
+    #[serde(default)]
+    pub id: String,
+    /// Display label (supports `%key%` placeholders).
+    #[serde(default)]
+    pub label: String,
+    /// Optional Codicon or light/dark icon path object.
+    #[serde(default)]
+    pub icon: Option<serde_json::Value>,
+}
+
+impl SubmenuContribution {
+    /// Substitutes `%key%` NLS placeholders in `label`.
+    pub fn substitute_nls(&mut self, replacer: &impl Fn(&str) -> String) {
+        self.label = replacer(&self.label);
+    }
 }
 
 /// Single entry inside a `contributes.menus` array.
@@ -68,6 +98,9 @@ pub struct MenuItemContribution {
     /// Command identifier referenced in `contributes.commands` (or built-in command).
     #[serde(default)]
     pub command: String,
+    /// Optional submenu identifier referenced in `contributes.submenus`.
+    #[serde(default)]
+    pub submenu: Option<String>,
     /// Optional VS Code `when` context clause.
     #[serde(default)]
     pub when: Option<String>,
@@ -141,6 +174,23 @@ pub fn resolve_command_title(command_id: &str, commands: &[CommandContribution])
         .find(|c| c.command == command_id)
         .map(CommandContribution::display_title)
         .unwrap_or_else(|| command_id.to_owned())
+}
+
+/// Resolves the display label for `submenu_id` using `contributes.submenus` (falling back to the ID).
+#[must_use]
+pub fn resolve_submenu_label(submenu_id: &str, submenus: &[SubmenuContribution]) -> String {
+    submenus
+        .iter()
+        .find(|s| s.id == submenu_id)
+        .map(|s| {
+            let trimmed = s.label.trim();
+            if trimmed.is_empty() {
+                s.id.clone()
+            } else {
+                trimmed.to_owned()
+            }
+        })
+        .unwrap_or_else(|| submenu_id.to_owned())
 }
 
 #[cfg(test)]

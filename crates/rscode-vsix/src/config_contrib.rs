@@ -64,6 +64,18 @@ pub struct ConfigurationProperty {
     pub deprecation_message: Option<String>,
 }
 
+impl ConfigurationContribution {
+    /// Substitutes `%key%` NLS placeholders in the section title and all property descriptions.
+    pub fn substitute_nls(&mut self, replacer: &impl Fn(&str) -> String) {
+        if let Some(title) = self.title.as_mut() {
+            *title = replacer(title);
+        }
+        for prop in self.properties.values_mut() {
+            prop.substitute_nls(replacer);
+        }
+    }
+}
+
 impl ConfigurationProperty {
     /// Returns the preferred human-readable description (Markdown fallback to plain text).
     #[must_use]
@@ -78,6 +90,22 @@ impl ConfigurationProperty {
     #[must_use]
     pub fn primary_type(&self) -> Option<&str> {
         self.value_types.first().map(String::as_str)
+    }
+
+    /// Substitutes `%key%` NLS placeholders across description and deprecation text fields.
+    pub fn substitute_nls(&mut self, replacer: &impl Fn(&str) -> String) {
+        if let Some(desc) = self.description.as_mut() {
+            *desc = replacer(desc);
+        }
+        if let Some(md) = self.markdown_description.as_mut() {
+            *md = replacer(md);
+        }
+        for item in &mut self.enum_descriptions {
+            *item = replacer(item);
+        }
+        if let Some(msg) = self.deprecation_message.as_mut() {
+            *msg = replacer(msg);
+        }
     }
 }
 
@@ -140,7 +168,7 @@ where
 pub fn extract_configuration_contributions_jsonc(
     jsonc: &str,
 ) -> Result<Vec<ConfigurationContribution>, crate::VsixError> {
-    let stripped = rscode_theme::strip_jsonc(jsonc);
+    let stripped = crate::archive::strip_jsonc_utf8(jsonc);
     let root: Value = serde_json::from_str(&stripped)?;
     let Some(config) = root.get("contributes").and_then(|c| c.get("configuration")) else {
         return Ok(Vec::new());

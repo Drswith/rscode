@@ -4,7 +4,6 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 
-use rscode_theme::strip_jsonc;
 use serde::Deserialize;
 use zip::ZipArchive;
 
@@ -101,7 +100,7 @@ pub fn parse_extension_manifest_jsonc(
     jsonc: &str,
     install_dir: PathBuf,
 ) -> Result<InstalledVsixPackage, VsixError> {
-    let stripped = strip_jsonc(jsonc);
+    let stripped = strip_jsonc_utf8(jsonc);
     let raw: RawPackageJson = serde_json::from_str(&stripped)?;
     let publisher = raw.publisher.trim();
     let name = raw.name.trim();
@@ -145,6 +144,22 @@ pub fn parse_extension_manifest_jsonc(
         has_ignored_js_entrypoint,
         contributes: raw.contributes,
     })
+}
+
+/// Parses `extension/package.json` and substitutes `%key%` placeholders from
+/// `package.nls.<locale>.json` (falling back to `package.nls.json`) inside `install_dir`.
+pub fn parse_extension_manifest_jsonc_for_locale(
+    jsonc: &str,
+    install_dir: PathBuf,
+    locale: &str,
+) -> Result<InstalledVsixPackage, VsixError> {
+    let mut pkg = parse_extension_manifest_jsonc(jsonc, install_dir)?;
+    let bundle = crate::localization::PackageNlsBundle::load_for_locale(&pkg.install_dir, locale)?;
+    if !bundle.is_empty() {
+        pkg.display_name = bundle.substitute(&pkg.display_name);
+        crate::localization::apply_package_nls(&mut pkg.contributes, &bundle);
+    }
+    Ok(pkg)
 }
 
 /// Safely unpacks a `.vsix` file on disk into `dest_dir` using default [`ArchiveLimits`].
@@ -295,4 +310,90 @@ fn check_compression_ratio(
         )));
     }
     Ok(())
+}
+
+/// UTF-8-safe JSONC stripper removing `//` line comments, `/* ... */` block comments, and
+/// trailing commas before `}` or `]` while preserving all Unicode string contents verbatim.
+pub(crate) fn strip_jsonc_utf8(input: &str) -> String {
+    let mut no_comments = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    let mut in_string = false;
+
+    while let Some(ch) = chars.next() {
+        if in_string {
+            no_comments.push(ch);
+            if ch == '\\' {
+                if let Some(escaped) = chars.next() {
+                    no_comments.push(escaped);
+                }
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+            no_comments.push(ch);
+        } else if ch == '/' && chars.peek() == Some(&'/') {
+            let _ = chars.next();
+            for next in chars.by_ref() {
+                if next == '\n' {
+                    no_comments.push('\n');
+                    break;
+                }
+            }
+        } else if ch == '/' && chars.peek() == Some(&'*') {
+            let _ = chars.next();
+            let mut prev = '\0';
+            for next in chars.by_ref() {
+                if next == '\n' {
+                    no_comments.push('\n');
+                }
+                if prev == '*' && next == '/' {
+                    break;
+                }
+                prev = next;
+            }
+        } else {
+            no_comments.push(ch);
+        }
+    }
+
+    // Second pass: drop trailing commas before `}` or `]` outside string literals.
+    let chars: Vec<char> = no_comments.chars().collect();
+    let mut out = String::with_capacity(no_comments.len());
+    let mut i = 0;
+    let mut in_str = false;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_str {
+            out.push(c);
+            if c == '\\' && i + 1 < chars.len() {
+                out.push(chars[i + 1]);
+                i += 2;
+                continue;
+            }
+            if c == '"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == '"' {
+            in_str = true;
+            out.push(c);
+        } else if c == ',' {
+            let mut look = i + 1;
+            while look < chars.len() && chars[look].is_whitespace() {
+                look += 1;
+            }
+            if !(look < chars.len() && matches!(chars[look], '}' | ']')) {
+                out.push(c);
+            }
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
 }

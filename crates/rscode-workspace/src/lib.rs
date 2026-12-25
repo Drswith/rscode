@@ -8,6 +8,7 @@ pub mod git;
 pub mod index;
 pub mod keymap;
 pub mod multi_root;
+pub mod nls;
 pub mod search;
 pub mod settings;
 pub mod tasks;
@@ -35,6 +36,13 @@ pub use multi_root::{
     MultiRootWorkspace, RootId, RootIncludeScope, UntitledWorkspaceSession, WorkspaceFolderEntry,
     WorkspaceMode, WorkspaceRoot, lexical_normalize, normalize_folder_path_for_save,
     resolve_folder_path, resolve_root_include_scopes,
+};
+pub use nls::{
+    DEFAULT_LOCALE, LocaleSource, NlsCatalog, NlsCatalogBuilder, NlsKey, OfficialLanguagePack,
+    ResolvedLocale, default_argv_path, detect_os_locale, format_template, normalize_locale_tag,
+    official_language_packs, parse_mnemonic, read_argv_locale, read_argv_locale_str,
+    resolve_desktop_locale, resolve_headless_locale, resolve_locale_with_sources,
+    write_argv_locale, write_argv_locale_str,
 };
 pub use search::{
     BatchReplaceReport, FileSearchGroup, ProjectSearchQuery, ProjectSearchResults, SearchJobHandle,
