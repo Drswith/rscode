@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "suite": "03_ten_zone_context_menus_and_submenus",
+  "description": "Real right-click in all 10 workbench zones with row hover, full-bleed separators, focusBorder locking, submenu 250ms open + diagonal move, and Escape restore.",
+  "setup": [
+    { "action": "open_file", "file": "src/app.ts" },
+    { "action": "ensure_activity_view", "label": "Explorer" }
+  ],
+  "frames": [
+    {
+      "frame_id": "03_01_ctx_titlebar_blank",
+      "description": "Zone 1: Right-click Title Bar controls opening TitleBarContext menu with hovered row & full-bleed separator.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".titlebar-right .action-label.codicon", "nth": 0, "anchor": "center", "semantic": "titlebar.blank" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 2, "anchor": "center", "semantic": "menu.item:2" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_01_ctx_titlebar_blank",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": { "kind": "selector", "selector": ".monaco-menu", "pad": 8 },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 2 },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_02_ctx_command_center",
+      "description": "Zone 2: Right-click Command Center pill opening context menu.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 0, "anchor": "center", "semantic": "menu.item:0" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_02_ctx_command_center",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".command-center-quick-pick", "required": true },
+              { "kind": "selector", "selector": ".monaco-menu", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_03_ctx_activity_bar_icon",
+      "description": "Zone 3: Right-click Activity Bar icon showing checked rows, separator, and hovered submenu row.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".part.activitybar .composite-bar .action-item", "nth": 0, "anchor": "center", "semantic": "activitybar.explorer" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "text_match": "Activity Bar Position", "anchor": "center", "semantic": "menu.item:Activity Bar Position" }
+        },
+        { "action": "hover_dwell_ms", "ms": 380 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_03_ctx_activity_bar_icon",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": {
+            "kind": "selector_all_union",
+            "selector": ".monaco-menu",
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu", "nth": 0 },
+            { "name": "checked_row", "selector": ".monaco-menu .action-menu-item[aria-checked='true']" },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" },
+            { "name": "submenu", "selector": ".monaco-menu", "nth": 1 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_04_ctx_explorer_src_folder",
+      "description": "Zone 4: Right-click Explorer src folder row locking 1px focusBorder while context menu is open.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".explorer-folders-view .monaco-list-row", "text_match": "src", "anchor": "left_center", "offset_x": 40, "semantic": "explorer.row:src" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "text_match": "Find in Folder", "anchor": "center", "semantic": "menu.item:Find in Folder" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_04_ctx_explorer_src_folder",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".explorer-folders-view .monaco-list-row.focused", "required": true },
+              { "kind": "selector", "selector": ".monaco-menu", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "src_row", "selector": ".explorer-folders-view .monaco-list-row.focused" },
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_05_ctx_explorer_blank",
+      "description": "Zone 5: Right-click blank area inside Explorer view below rows.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".explorer-folders-view", "anchor": "bottom_center", "offset_y": -30, "semantic": "explorer.blank" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 1, "anchor": "center", "semantic": "menu.item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_05_ctx_explorer_blank",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": { "kind": "selector", "selector": ".monaco-menu", "pad": 8 },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 1 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_06_ctx_editor_tab_submenu",
+      "description": "Zone 6: Right-click active editor tab, hover Split & Move submenu 350ms, move diagonally into submenu row.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".tabs-container > .tab.active", "anchor": "center", "semantic": "tab:app.ts" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "text_match": "Split & Move", "anchor": "center", "semantic": "menu.item:Split & Move" }
+        },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu:not(.mouse-navigation) .action-menu-item", "nth": 0, "anchor": "center", "semantic": "submenu.item:0" },
+          "steps": 6
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_06_ctx_editor_tab_submenu",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": {
+            "kind": "selector_all_union",
+            "selector": ".monaco-menu",
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu", "nth": 0 },
+            { "name": "submenu", "selector": ".monaco-menu", "nth": 1 },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 120 },
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_07_ctx_editor_canvas_escape_restore",
+      "description": "Zone 7: Right-click code editor canvas showing keybinding labels and full-bleed separators; Escape restores pointer hover.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".monaco-editor .view-lines", "anchor": "top_left", "offset_x": 80, "offset_y": 40, "semantic": "editor.canvas" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".monaco-editor .view-lines", "anchor": "top_left", "offset_x": 80, "offset_y": 40, "semantic": "editor.canvas" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 2, "anchor": "center", "semantic": "menu.item:2" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_07_ctx_editor_canvas_escape_restore",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": { "kind": "selector", "selector": ".monaco-menu", "pad": 8 },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "keybinding", "selector": ".monaco-menu .keybinding", "nth": 0 },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_08_ctx_scm_modified_file",
+      "description": "Zone 8: Switch to Source Control view and right-click modified tracked file lib.rs.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Source Control" },
+        { "action": "hover_dwell_ms", "ms": 500 },
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".scm-view .monaco-list-row", "text_match": "lib.rs", "anchor": "left_center", "offset_x": 60, "semantic": "scm.row:src/lib.rs" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "text_match": "Stage Changes", "anchor": "center", "semantic": "menu.item:Stage Changes" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_08_ctx_scm_modified_file",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".scm-view .monaco-list-row.focused", "required": false },
+              { "kind": "selector", "selector": ".monaco-menu", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "scm_row", "selector": ".scm-view .monaco-list-row.focused" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "ensure_activity_view", "label": "Explorer" },
+        { "action": "hover_dwell_ms", "ms": 200 }
+      ]
+    },
+    {
+      "frame_id": "03_09_ctx_panel_header",
+      "description": "Zone 9: Open Bottom Panel and right-click Panel header tab bar.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Terminal" },
+        { "action": "hover_dwell_ms", "ms": 600 },
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".part.panel > .title .composite-bar .action-item", "nth": 0, "anchor": "center", "semantic": "panel.header" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 1, "anchor": "center", "semantic": "menu.item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_09_ctx_panel_header",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": { "kind": "selector", "selector": ".monaco-menu", "pad": 8 },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 1 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "03_10_ctx_terminal_canvas",
+      "description": "Zone 10: Right-click Terminal canvas inside Bottom Panel.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".part.panel .xterm-screen, .part.panel .terminal-wrapper", "anchor": "top_left", "offset_x": 120, "offset_y": 50, "semantic": "terminal.canvas" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 1, "anchor": "center", "semantic": "menu.item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "03_10_ctx_terminal_canvas",
+          "suite": "03_ten_zone_context_menus_and_submenus",
+          "crop_box": { "kind": "selector", "selector": ".monaco-menu", "pad": 8 },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 1 },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "run_command", "command": "View: Toggle Panel" },
+        { "action": "hover_dwell_ms", "ms": 200 }
+      ]
+    }
+  ]
+}

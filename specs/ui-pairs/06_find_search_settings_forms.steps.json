@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "suite": "06_find_search_settings_forms",
+  "description": "Find/Replace widget with active Aa toggle, Search sidebar single-layer 1px focusBorder, Settings Editor badge + checked checkbox, and open select dropdown.",
+  "setup": [
+    { "action": "open_file", "file": "src/app.ts" }
+  ],
+  "frames": [
+    {
+      "frame_id": "06_01_editor_find_replace_aa_active",
+      "description": "Open Find/Replace widget with Cmd+F, type greet, activate and hover Aa Match Case toggle.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".monaco-editor .view-lines", "anchor": "top_left", "offset_x": 80, "offset_y": 40, "semantic": "editor.canvas" }
+        },
+        { "action": "key_press", "key": "Meta+f" },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        { "action": "type_text", "text": "greet" },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".find-widget .button.toggle", "nth": 0, "anchor": "center", "semantic": "find.toggle_replace" }
+        },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".find-widget .monaco-custom-toggle", "nth": 0, "anchor": "center", "semantic": "find.toggle_match_case" }
+        },
+        { "action": "hover_dwell_ms", "ms": 220 },
+        {
+          "action": "capture_frame",
+          "frame_id": "06_01_editor_find_replace_aa_active",
+          "suite": "06_find_search_settings_forms",
+          "crop_box": { "kind": "selector", "selector": ".find-widget.visible", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".find-widget.visible" },
+            { "name": "input_box", "selector": ".find-widget .monaco-inputbox", "nth": 0 },
+            { "name": "aa_toggle", "selector": ".find-widget .monaco-custom-toggle", "nth": 0 },
+            { "name": "matches_count", "selector": ".find-widget .matchesCount" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 180 }
+      ]
+    },
+    {
+      "frame_id": "06_02_search_sidebar_input_focus",
+      "description": "Search sidebar input showing single-layer 1px focusBorder.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Search" },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".search-view .monaco-inputbox textarea, .search-view .monaco-inputbox input", "nth": 0, "anchor": "center", "semantic": "search.input" }
+        },
+        { "action": "type_text", "text": "greet" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "06_02_search_sidebar_input_focus",
+          "suite": "06_find_search_settings_forms",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.sidebar",
+            "max_height": 280,
+            "pad": 0
+          },
+          "dom_probes": [
+            { "name": "input_box", "selector": ".search-view .monaco-inputbox", "nth": 0 },
+            { "name": "match_case_toggle", "selector": ".search-view .monaco-custom-toggle", "nth": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "06_03_settings_editor_badge_checkbox",
+      "description": "Settings Editor showing count badge and checked boolean checkbox.",
+      "steps": [
+        { "action": "key_press", "key": "Meta+," },
+        { "action": "hover_dwell_ms", "ms": 600 },
+        { "action": "type_text", "text": "editor.minimap.enabled" },
+        { "action": "hover_dwell_ms", "ms": 500 },
+        {
+          "action": "capture_frame",
+          "frame_id": "06_03_settings_editor_badge_checkbox",
+          "suite": "06_find_search_settings_forms",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".settings-editor",
+            "max_height": 340,
+            "pad": 4
+          },
+          "dom_probes": [
+            { "name": "count_badge", "selector": ".settings-editor .monaco-count-badge" },
+            { "name": "checkbox", "selector": ".settings-editor .monaco-custom-toggle", "nth": 0 },
+            { "name": "search_input", "selector": ".settings-editor .monaco-inputbox", "nth": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "06_04_settings_select_dropdown_open",
+      "description": "Settings Editor select dropdown open showing options and selection highlight.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".settings-editor .suggest-input-container, .settings-editor .search-container .monaco-inputbox", "nth": 0, "anchor": "center", "semantic": "settings.search" }
+        },
+        { "action": "key_press", "key": "Meta+a" },
+        { "action": "type_text", "text": "files.autoSave" },
+        { "action": "hover_dwell_ms", "ms": 550 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".settings-editor .monaco-select-box", "nth": 0, "anchor": "center", "semantic": "settings.select:files.autoSave" }
+        },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        {
+          "action": "capture_frame",
+          "frame_id": "06_04_settings_select_dropdown_open",
+          "suite": "06_find_search_settings_forms",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".settings-editor .monaco-select-box", "nth": 0, "required": true },
+              { "kind": "selector", "selector": ".monaco-select-box-dropdown-container.visible", "required": true }
+            ],
+            "pad": 12
+          },
+          "dom_probes": [
+            { "name": "select_box", "selector": ".settings-editor .monaco-select-box", "nth": 0 },
+            { "name": "dropdown", "selector": ".monaco-select-box-dropdown-container.visible" },
+            { "name": "selected_option", "selector": ".monaco-select-box-dropdown-container.visible .monaco-list-row.focused" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 },
+        { "action": "key_press", "key": "Meta+w" },
+        { "action": "hover_dwell_ms", "ms": 200 }
+      ]
+    }
+  ]
+}
