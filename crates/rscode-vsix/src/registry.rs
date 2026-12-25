@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ArchiveLimits, ExtensionId, InstalledVsixPackage, VsixError, extract_vsix_file, parse_extension_manifest_jsonc};
+use crate::{
+    ArchiveLimits, ExtensionId, InstalledVsixPackage, LanguagePack, VsixError, extract_vsix_file,
+    load_language_pack, parse_extension_manifest_jsonc, parse_extension_manifest_jsonc_for_locale,
+};
 
 const REGISTRY_STATE_FILE: &str = "registry.json";
 
@@ -71,6 +74,59 @@ impl ExtensionRegistry {
 
     /// Lists all installed declarative packages in sorted directory order.
     pub fn list_installed(&self) -> Result<Vec<InstalledVsixPackage>, VsixError> {
+        self.list_installed_inner(None)
+    }
+
+    /// Lists all installed declarative packages with `%key%` placeholders localized for `locale`.
+    pub fn list_installed_for_locale(
+        &self,
+        locale: &str,
+    ) -> Result<Vec<InstalledVsixPackage>, VsixError> {
+        self.list_installed_inner(Some(locale))
+    }
+
+    /// Lists only enabled installed packages.
+    pub fn list_enabled(&self) -> Result<Vec<InstalledVsixPackage>, VsixError> {
+        let state = self.load_state();
+        let all = self.list_installed()?;
+        Ok(all
+            .into_iter()
+            .filter(|pkg| !state.disabled.contains(&pkg.id.dir_key()))
+            .collect())
+    }
+
+    /// Lists only enabled installed packages with `%key%` placeholders localized for `locale`.
+    pub fn list_enabled_for_locale(
+        &self,
+        locale: &str,
+    ) -> Result<Vec<InstalledVsixPackage>, VsixError> {
+        let state = self.load_state();
+        let all = self.list_installed_for_locale(locale)?;
+        Ok(all
+            .into_iter()
+            .filter(|pkg| !state.disabled.contains(&pkg.id.dir_key()))
+            .collect())
+    }
+
+    /// Finds and loads the first enabled language pack matching `locale`, if installed.
+    pub fn load_language_pack(&self, locale: &str) -> Result<Option<LanguagePack>, VsixError> {
+        let state = self.load_state();
+        for pkg in self.list_installed()? {
+            if state.disabled.contains(&pkg.id.dir_key()) || pkg.contributes.localizations.is_empty()
+            {
+                continue;
+            }
+            if let Some(pack) = load_language_pack(&pkg.install_dir, Some(locale))? {
+                return Ok(Some(pack));
+            }
+        }
+        Ok(None)
+    }
+
+    fn list_installed_inner(
+        &self,
+        locale: Option<&str>,
+    ) -> Result<Vec<InstalledVsixPackage>, VsixError> {
         if !self.root_dir.is_dir() {
             return Ok(Vec::new());
         }
@@ -93,23 +149,19 @@ impl ExtensionRegistry {
             if !manifest.is_file() {
                 continue;
             }
-            if let Ok(text) = fs::read_to_string(&manifest)
-                && let Ok(pkg) = parse_extension_manifest_jsonc(&text, dir)
-            {
+            let Ok(text) = fs::read_to_string(&manifest) else {
+                continue;
+            };
+            let parsed = match locale {
+                Some(loc) => parse_extension_manifest_jsonc_for_locale(&text, dir.clone(), loc)
+                    .or_else(|_| parse_extension_manifest_jsonc(&text, dir)),
+                None => parse_extension_manifest_jsonc(&text, dir),
+            };
+            if let Ok(pkg) = parsed {
                 packages.push(pkg);
             }
         }
         Ok(packages)
-    }
-
-    /// Lists only enabled installed packages.
-    pub fn list_enabled(&self) -> Result<Vec<InstalledVsixPackage>, VsixError> {
-        let state = self.load_state();
-        let all = self.list_installed()?;
-        Ok(all
-            .into_iter()
-            .filter(|pkg| !state.disabled.contains(&pkg.id.dir_key()))
-            .collect())
     }
 
     /// Returns `true` if `id` is currently marked disabled.
