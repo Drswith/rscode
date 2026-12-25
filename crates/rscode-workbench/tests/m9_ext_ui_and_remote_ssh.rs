@@ -537,7 +537,7 @@ fn remote_ssh_session_with_150ms_latency_never_blocks_ui_thread() {
         app.remote_session().connection_state,
         Some(RemoteConnectionState::Connected)
     );
-    assert_eq!(app.remote_session().server_version.as_deref(), Some("0.2.5"));
+    assert_eq!(app.remote_session().server_version.as_deref(), Some("0.2.6"));
     assert!(
         app.remote_session()
             .tree_entries

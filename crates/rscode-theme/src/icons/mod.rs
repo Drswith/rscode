@@ -122,6 +122,8 @@ struct RawIconTheme {
     folder_names: HashMap<String, String>,
     #[serde(default)]
     folder_names_expanded: HashMap<String, String>,
+    #[serde(default)]
+    hides_explorer_arrows: bool,
     light: Option<RawIconOverrides>,
 }
 
@@ -164,6 +166,7 @@ pub struct VsCodeIconTheme {
     language_ids: HashMap<String, String>,
     folder_names: HashMap<String, String>,
     folder_names_expanded: HashMap<String, String>,
+    hides_explorer_arrows: bool,
     is_dark: bool,
 }
 
@@ -307,6 +310,7 @@ impl VsCodeIconTheme {
             language_ids,
             folder_names,
             folder_names_expanded,
+            hides_explorer_arrows: raw.hides_explorer_arrows,
             is_dark,
         })
     }
@@ -410,44 +414,48 @@ impl IconThemeProvider for VsCodeIconTheme {
         })
     }
 
-    fn resolve_folder_icon(&self, folder_name: &str, expanded: bool) -> ResolvedFileIcon {
+    fn resolve_folder_icon(&self, folder_name: &str, expanded: bool) -> Option<ResolvedFileIcon> {
         with_ascii_lowercase(folder_name, |lower| {
             if expanded {
                 if let Some(def_id) = self.folder_names_expanded.get(lower)
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
                 if let Some(def_id) = &self.default_folder_expanded
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
                 if let Some(def_id) = self.folder_names.get(lower)
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
                 if let Some(def_id) = &self.default_folder
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
-                self.fallback_codicon("folder-opened")
+                None
             } else {
                 if let Some(def_id) = self.folder_names.get(lower)
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
                 if let Some(def_id) = &self.default_folder
                     && let Some(icon) = self.lookup_def(def_id)
                 {
-                    return icon;
+                    return Some(icon);
                 }
-                self.fallback_codicon("folder")
+                None
             }
         })
+    }
+
+    fn hides_explorer_arrows(&self) -> bool {
+        self.hides_explorer_arrows
     }
 }
 

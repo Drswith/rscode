@@ -117,6 +117,17 @@ impl WorkbenchApp {
                     )
                 })
                 .collect(),
+            QuickInputMode::CustomizeLayout => {
+                crate::quick_input::customize_layout::customize_layout_items(self)
+            }
+            mode @ (QuickInputMode::RemotePicker
+            | QuickInputMode::BranchPicker
+            | QuickInputMode::IndentationPicker
+            | QuickInputMode::EncodingPicker
+            | QuickInputMode::EolPicker
+            | QuickInputMode::LanguagePicker) => {
+                crate::status_bar::pickers::status_bar_picker_items(self, mode, &needle_lower)
+            }
         }
     }
 

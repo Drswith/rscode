@@ -10,6 +10,7 @@ use rscode_core::EditCommand;
 use rscode_workspace::{CommandId, KeyChord, KeychordMachine, WhenContext, WorkspaceIndex};
 
 use crate::tooltip::{DisplayChord, key_stroke_to_cpui_shortcut, resolve_command_chord};
+use crate::vsc_ui::VscMenuBuilder;
 use crate::{PanelTab, QuickInputMode, WorkbenchApp};
 
 /// Action emitted by Zone 1: Editor code canvas context menu.
@@ -218,6 +219,25 @@ pub fn menu_item_for_cmd(
         }
     }
     item.disabled(!enabled).response()
+}
+
+/// Appends a `VscFloatingMenu` item whose right-aligned shortcut is resolved from `keymap`
+/// under `when_ctx`. Returns the assigned numeric item ID.
+pub fn vsc_menu_item_for_cmd(
+    menu: &mut VscMenuBuilder,
+    label: &str,
+    cmd: Option<CommandId>,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    enabled: bool,
+) -> usize {
+    let mut handle = menu.item(label).disabled(!enabled);
+    if let Some(command) = cmd
+        && let Some(chord) = resolve_command_chord(keymap, command, when_ctx)
+    {
+        handle = handle.shortcut(DisplayChord::new(chord, keymap.platform()).to_string());
+    }
+    handle.id()
 }
 
 impl WorkbenchApp {

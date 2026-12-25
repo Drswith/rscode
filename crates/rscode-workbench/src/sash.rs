@@ -3,8 +3,11 @@
 //! Features:
 //! - Hit target stays comfortable (`>= 8px`) even when `panels.spacing == 0` (`Modern compact`).
 //! - Resting 3-dot grip rendered in `sash_grip_fg` (`40%` alpha) when spacing permits.
-//! - Hover and active drag highlight with the theme accent color.
+//! - After `300ms` hover (`workbench.sash.hoverDelay`) or while dragging, hides the 3 resting dots
+//!   and draws a `100%` full-length `sash.hoverBorder` line (single one-shot repaint timer, zero spin).
 //! - Double-click resets the controlled pane size back to its canonical default (`260` / `240`).
+
+use std::time::Duration;
 
 use cpui::{Color, CursorIcon, Style, Ui};
 
@@ -14,8 +17,10 @@ pub const DEFAULT_SIDE_BAR_WIDTH: f32 = 260.0;
 pub const DEFAULT_PANEL_HEIGHT: f32 = 240.0;
 /// Minimum interactive hit zone thickness even when visual gap is `0px`.
 pub const MIN_SASH_HIT_SIZE: f32 = 8.0;
+/// Hover activation delay matching VS Code `workbench.sash.hoverDelay` (`300ms`).
+pub const SASH_HOVER_DELAY: Duration = Duration::from_millis(300);
 
-/// Identifies which workbench sash is being dragged.
+/// Identifies which workbench sash is being dragged or hovered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SashId {
     /// Vertical divider between Primary Side Bar and its adjacent zone.
@@ -24,6 +29,8 @@ pub enum SashId {
     AuxiliaryBar,
     /// Divider between Editor Group area and Panel (horizontal or vertical).
     Panel,
+    /// Internal split divider between editor groups (`group_view`).
+    EditorSplit(u64),
 }
 
 /// Drag orientation for a `WorkbenchSash` overlay.
@@ -35,7 +42,7 @@ pub enum SashAxis {
     Horizontal,
 }
 
-/// Copyable drag state stored on `WorkbenchApp` (zero heap allocations).
+/// Copyable drag and hover-delay state stored on `WorkbenchApp` (zero heap allocations).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SashDragState {
     /// Currently active sash drag, if any.
@@ -44,6 +51,10 @@ pub struct SashDragState {
     pub start_pointer: f32,
     /// Controlled pane size when the press began.
     pub start_size: f32,
+    /// Sash currently hovered by the pointer, if any.
+    pub hovered_id: Option<SashId>,
+    /// `ui.elapsed()` timestamp when `hovered_id` was entered.
+    pub hover_started_at: Option<Duration>,
 }
 
 /// Result emitted by rendering a sash for one frame.
@@ -57,17 +68,26 @@ pub enum SashOutcome {
     Reset,
 }
 
-/// Visual styling bundle for [`render_sash_overlay`].
+/// Visual styling bundle for [`render_sash_overlay`] and [`render_sash_slot`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SashStyle {
     /// Visual card gap (`panels.spacing`).
     pub spacing: f32,
     /// Resting 3-dot grip color (`modernUI.sashGripForeground`, 40% alpha).
     pub grip_color: Color,
-    /// Highlight color drawn while hovered or dragging.
+    /// Highlight color drawn while hovered (`>= 300ms`) or dragging (`sash.hoverBorder`).
     pub accent_color: Color,
     /// Subtle hairline border color used when `spacing == 0` (`Modern compact`).
     pub border_color: Color,
+}
+
+/// Returns `true` when `id` has been hovered for at least [`SASH_HOVER_DELAY`] (`300ms`).
+#[must_use]
+pub fn is_sash_hover_active(drag: &SashDragState, id: SashId, now: Duration) -> bool {
+    drag.hovered_id == Some(id)
+        && drag
+            .hover_started_at
+            .is_some_and(|start| now.saturating_sub(start) >= SASH_HOVER_DELAY)
 }
 
 /// Pure drag-delta computation clamped to `[min, max]`.
@@ -85,11 +105,47 @@ pub fn compute_sash_drag(
     (start_size + signed).clamp(min, max)
 }
 
+fn update_hover_timer(
+    ui: &mut Ui<'_>,
+    drag: &mut SashDragState,
+    id: SashId,
+    hovered: bool,
+    is_dragging: bool,
+) -> bool {
+    if is_dragging {
+        return true;
+    }
+    let now = ui.elapsed();
+    if hovered {
+        if drag.hovered_id != Some(id) {
+            drag.hovered_id = Some(id);
+            drag.hover_started_at = Some(now);
+            ui.request_repaint_after(SASH_HOVER_DELAY);
+            false
+        } else if let Some(start) = drag.hover_started_at {
+            let elapsed = now.saturating_sub(start);
+            if elapsed >= SASH_HOVER_DELAY {
+                true
+            } else {
+                ui.request_repaint_after(SASH_HOVER_DELAY - elapsed);
+                false
+            }
+        } else {
+            drag.hover_started_at = Some(now);
+            ui.request_repaint_after(SASH_HOVER_DELAY);
+            false
+        }
+    } else {
+        if drag.hovered_id == Some(id) {
+            drag.hovered_id = None;
+            drag.hover_started_at = None;
+        }
+        false
+    }
+}
+
 /// Renders an absolutely-positioned interactive sash overlay centered on `seam_pos`
 /// inside the enclosing `Style::stack()` container.
-///
-/// The visual gap is owned by the caller's layout (`spacing` px wide/tall), while this overlay
-/// guarantees at least [`MIN_SASH_HIT_SIZE`] px of draggable surface even at `spacing == 0`.
 #[allow(clippy::too_many_arguments)]
 pub fn render_sash_overlay(
     ui: &mut Ui<'_>,
@@ -109,6 +165,7 @@ pub fn render_sash_overlay(
     let is_dragging = drag.active == Some(id);
     let show_resting_dots = style.spacing >= 3.0;
     let is_zero_gap = style.spacing < 0.5;
+    let show_full_line = is_dragging || is_sash_hover_active(drag, id, ui.elapsed());
 
     let hit_style = match axis {
         SashAxis::Vertical => Style::column()
@@ -128,47 +185,21 @@ pub fn render_sash_overlay(
     };
 
     let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
-        if is_zero_gap && !is_dragging {
+        if show_full_line {
+            render_accent_bar(ui, axis, style.accent_color);
+        } else if is_zero_gap {
             let line = match axis {
                 SashAxis::Vertical => Style::column().w(1).h_fill().bg(style.border_color),
                 SashAxis::Horizontal => Style::row().h(1).w_fill().bg(style.border_color),
             };
             ui.container(line).children(|_| {});
-        } else if is_dragging {
-            render_accent_bar(ui, axis, style.accent_color);
         } else if show_resting_dots {
             render_three_dots(ui, axis, style.grip_color);
         }
     });
 
     let hovered = resp.hovered();
-    if hovered && !is_dragging {
-        // Draw crisp hover accent pill directly centered over the seam.
-        let hover_style = match axis {
-            SashAxis::Vertical => Style::column()
-                .absolute()
-                .left((seam_pos + style.spacing * 0.5 - 1.0).max(0.0))
-                .top(0)
-                .bottom(0)
-                .w(2)
-                .center(),
-            SashAxis::Horizontal => Style::row()
-                .absolute()
-                .top((seam_pos + style.spacing * 0.5 - 1.0).max(0.0))
-                .left(0)
-                .right(0)
-                .h(2)
-                .center(),
-        };
-        ui.container(hover_style).children(|ui| {
-            let pill = match axis {
-                SashAxis::Vertical => Style::column().w(2).h(36).rounded(1).bg(style.accent_color),
-                SashAxis::Horizontal => Style::row().h(2).w(36).rounded(1).bg(style.accent_color),
-            };
-            ui.container(pill).children(|_| {});
-        });
-    }
-
+    let _ = update_hover_timer(ui, drag, id, hovered, is_dragging);
     if hovered || is_dragging {
         ui.set_cursor(match axis {
             SashAxis::Vertical => CursorIcon::ResizeColumn,
@@ -221,6 +252,7 @@ pub fn render_sash_slot(
     let is_dragging = drag.active == Some(slot.id);
     let show_resting_dots = slot.gap >= 3.0;
     let is_zero_gap = slot.gap < 0.5;
+    let show_full_line = is_dragging || is_sash_hover_active(drag, slot.id, ui.elapsed());
 
     let hit_style = match slot.axis {
         SashAxis::Vertical => Style::column()
@@ -240,46 +272,21 @@ pub fn render_sash_slot(
     };
 
     let (_, resp) = ui.container(hit_style).children_with_response(|ui| {
-        if is_zero_gap && !is_dragging {
+        if show_full_line {
+            render_accent_bar(ui, slot.axis, style.accent_color);
+        } else if is_zero_gap {
             let line = match slot.axis {
                 SashAxis::Vertical => Style::column().w(1).h_fill().bg(style.border_color),
                 SashAxis::Horizontal => Style::row().h(1).w_fill().bg(style.border_color),
             };
             ui.container(line).children(|_| {});
-        } else if is_dragging {
-            render_accent_bar(ui, slot.axis, style.accent_color);
         } else if show_resting_dots {
             render_three_dots(ui, slot.axis, style.grip_color);
         }
     });
 
     let hovered = resp.hovered();
-    if hovered && !is_dragging {
-        let hover_style = match slot.axis {
-            SashAxis::Vertical => Style::column()
-                .absolute()
-                .left((slot.x + slot.gap * 0.5 - 1.0).max(0.0))
-                .top(slot.y)
-                .w(2)
-                .h(slot.length)
-                .center(),
-            SashAxis::Horizontal => Style::row()
-                .absolute()
-                .left(slot.x)
-                .top((slot.y + slot.gap * 0.5 - 1.0).max(0.0))
-                .w(slot.length)
-                .h(2)
-                .center(),
-        };
-        ui.container(hover_style).children(|ui| {
-            let pill = match slot.axis {
-                SashAxis::Vertical => Style::column().w(2).h(36).rounded(1).bg(style.accent_color),
-                SashAxis::Horizontal => Style::row().h(2).w(36).rounded(1).bg(style.accent_color),
-            };
-            ui.container(pill).children(|_| {});
-        });
-    }
-
+    let _ = update_hover_timer(ui, drag, slot.id, hovered, is_dragging);
     if hovered || is_dragging {
         ui.set_cursor(match slot.axis {
             SashAxis::Vertical => CursorIcon::ResizeColumn,
@@ -352,13 +359,23 @@ mod tests {
 
     #[test]
     fn drag_math_clamps_and_inverts_for_bottom_panel() {
-        // Side bar drag right grows width.
         assert_eq!(compute_sash_drag(260.0, 310.0, 360.0, false, 170.0, 520.0), 310.0);
-        // Clamps to min/max.
         assert_eq!(compute_sash_drag(260.0, 310.0, 50.0, false, 170.0, 520.0), 170.0);
         assert_eq!(compute_sash_drag(260.0, 310.0, 900.0, false, 170.0, 520.0), 520.0);
-        // Bottom panel drag up (smaller y) grows height.
         assert_eq!(compute_sash_drag(240.0, 500.0, 440.0, true, 100.0, 480.0), 300.0);
         assert_eq!(compute_sash_drag(240.0, 500.0, 700.0, true, 100.0, 480.0), 100.0);
+    }
+
+    #[test]
+    fn hover_delay_activates_only_after_300ms() {
+        let mut drag = SashDragState {
+            hovered_id: Some(SashId::SideBar),
+            hover_started_at: Some(Duration::from_millis(100)),
+            ..SashDragState::default()
+        };
+        assert!(!is_sash_hover_active(&drag, SashId::SideBar, Duration::from_millis(399)));
+        assert!(is_sash_hover_active(&drag, SashId::SideBar, Duration::from_millis(400)));
+        drag.hovered_id = Some(SashId::Panel);
+        assert!(!is_sash_hover_active(&drag, SashId::SideBar, Duration::from_millis(500)));
     }
 }

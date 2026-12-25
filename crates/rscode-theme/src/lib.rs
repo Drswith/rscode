@@ -80,5 +80,13 @@ pub trait IconThemeProvider: Send + Sync {
     ) -> ResolvedFileIcon;
 
     /// Resolves the icon for a folder given its name and expansion state.
-    fn resolve_folder_icon(&self, folder_name: &str, expanded: bool) -> ResolvedFileIcon;
+    ///
+    /// Returns `None` when the active icon theme defines no folder icon mapping
+    /// (e.g. default `vs-seti-icon-theme.json`, where Explorer shows only `▸`/`▾` arrows).
+    fn resolve_folder_icon(&self, folder_name: &str, expanded: bool) -> Option<ResolvedFileIcon>;
+
+    /// Returns `true` when the active icon theme hides Explorer twistie arrows (`hidesExplorerArrows`).
+    fn hides_explorer_arrows(&self) -> bool {
+        false
+    }
 }

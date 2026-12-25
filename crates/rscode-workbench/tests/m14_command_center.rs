@@ -271,6 +271,12 @@ fn categorized_symbols_peek_scroll_and_escape_revert() {
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());
     app.set_font_kinds(kinds);
     let mut harness = Harness::with(setup, app);
+    // Let initial background tree-sitter parse settle so it cannot overwrite the synthetic
+    // symbols injected below (#259 flake fix).
+    for _ in 0..4 {
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     harness.frame();
 
     // Seed a long active buffer with categorized syntax symbols far down the file.
@@ -283,13 +289,7 @@ fn categorized_symbols_peek_scroll_and_escape_revert() {
         .unwrap()
         .clone();
     let tab_id = active_tab.id;
-    if let Some(entry) = harness.app.active_buffer_entry_mut() {
-        let mut content = String::new();
-        for i in 0..120 {
-            content.push_str(&format!("const C_{i}: usize = {i};\n"));
-        }
-        let buf_id = entry.buffer.id();
-        entry.buffer = rscode_core::TextBuffer::from_str(buf_id, &content);
+    let inject_symbols = |entry: &mut rscode_workbench::BufferEntry| {
         let mut snap = (*entry.syntax).clone();
         snap.symbols = vec![
             rscode_syntax::SymbolBreadcrumb {
@@ -304,6 +304,21 @@ fn categorized_symbols_peek_scroll_and_escape_revert() {
             },
         ];
         entry.syntax = std::sync::Arc::new(snap);
+    };
+    if let Some(entry) = harness.app.active_buffer_entry_mut() {
+        let mut content = String::new();
+        for i in 0..120 {
+            content.push_str(&format!("const C_{i}: usize = {i};\n"));
+        }
+        let buf_id = entry.buffer.id();
+        entry.buffer = rscode_core::TextBuffer::from_str(buf_id, &content);
+        inject_symbols(entry);
+    }
+    harness.frame();
+    // Re-poll & re-inject once in case a parse for the initial buffer landed mid-frame.
+    harness.app.poll_background_updates();
+    if let Some(entry) = harness.app.active_buffer_entry_mut() {
+        inject_symbols(entry);
     }
     harness.frame();
 

@@ -5,6 +5,7 @@ use rscode_vsix::{MenuLocation, parse_menu_group, resolve_command_title};
 use rscode_workspace::{WhenContext, WhenExpr};
 
 use crate::extensions::ExtensionsState;
+use crate::vsc_ui::VscMenuBuilder;
 
 /// Resolved extension menu entry ready for grouped rendering inside a context menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,6 +113,28 @@ pub fn render_ext_menu_section(
         }
     }
     chosen
+}
+
+/// Appends dynamically mounted extension menu contributions into a [`VscMenuBuilder`], returning
+/// `(item_id, command)` pairs for dispatch.
+pub fn append_ext_menu_section(
+    menu: &mut VscMenuBuilder,
+    extensions: Option<&ExtensionsState>,
+    location: MenuLocation,
+    ctx: WhenContext,
+) -> Vec<(usize, String)> {
+    let items = collect_ext_menu_items(extensions, location, ctx);
+    let mut mapping = Vec::with_capacity(items.len());
+    let mut prev_group: Option<String> = None;
+    for item in items {
+        if prev_group.as_deref() != Some(item.group_name.as_str()) {
+            menu.separator();
+            prev_group = Some(item.group_name);
+        }
+        let id = menu.item(item.title).id();
+        mapping.push((id, item.command));
+    }
+    mapping
 }
 
 #[cfg(test)]

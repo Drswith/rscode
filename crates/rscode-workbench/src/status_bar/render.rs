@@ -1,0 +1,276 @@
+//! Pure-CPU `22px` Status Bar renderer using `vsc_ui` locked item metrics (`ADR-0005` Decision C).
+//!
+//! Zero heap allocations on steady frames (stack buffers for cursor and indentation labels).
+
+use cpui::{Color, CursorIcon, Side, Style, Ui};
+use rscode_core::LineEnding;
+use rscode_workspace::CommandId;
+
+use super::{active_buffer_indentation, format_cursor_label, format_indentation_label};
+use crate::editor_groups::EditorGroup;
+use crate::ext_ui::render::render_extension_status_bar_items;
+use crate::menus::builders::render_chrome_visibility_menu;
+use crate::quick_input::QuickInputMode;
+use crate::tooltip::workbench_tooltip;
+use crate::vsc_ui::{
+    STATUS_BAR_HEIGHT, STATUS_BAR_ITEM_CLASSIC_HEIGHT, STATUS_BAR_ITEM_MODERN_HEIGHT,
+    STATUS_BAR_ITEM_RADIUS,
+};
+use crate::{WorkbenchApp, render_codicon, to_cpui_color};
+
+impl WorkbenchApp {
+    /// Renders the `22px` Status Bar with interactive QuickPick items and reserved bell slot.
+    pub(crate) fn render_status_bar(&mut self, ui: &mut Ui<'_>) {
+        let metrics = self.shell_metrics;
+        let is_modern = metrics.is_modern();
+        let hard_borders = metrics.has_hard_chrome_borders();
+        let bg = if metrics.is_floating_cards() {
+            to_cpui_color(self.colors.shell_bg)
+        } else {
+            to_cpui_color(self.colors.status_bar_bg)
+        };
+        let fg = to_cpui_color(self.colors.status_bar_fg);
+        let border = to_cpui_color(self.colors.status_bar_border);
+        let hover_bg = if self.is_dark_theme {
+            Color::hex(0xFFFFFF).alpha(0.12)
+        } else {
+            Color::hex(0x000000).alpha(0.12)
+        };
+        let item_h = if is_modern {
+            STATUS_BAR_ITEM_MODERN_HEIGHT
+        } else {
+            STATUS_BAR_ITEM_CLASSIC_HEIGHT
+        };
+
+        let (cursor_line, cursor_col, ending, lang) = self
+            .editor_groups
+            .active_group()
+            .and_then(EditorGroup::active_tab_ref)
+            .map_or(
+                (1, 1, self.active_line_ending, self.active_language),
+                |tab| (tab.cursor_line, tab.cursor_col, tab.line_ending, tab.language),
+            );
+        let ending_str = match ending {
+            LineEnding::Lf => "LF",
+            LineEnding::CrLf => "CRLF",
+        };
+        let sel_count = self
+            .active_buffer_entry()
+            .map_or(1, |e| e.buffer.selections().as_slice().len());
+        let encoding_name = self
+            .active_buffer_entry()
+            .map_or("UTF-8", |e| e.buffer.encoding().name());
+        let (insert_spaces, tab_size) = active_buffer_indentation(self);
+
+        let mut indent_buf = [0u8; 24];
+        let indent_label = format_indentation_label(insert_spaces, tab_size, &mut indent_buf);
+        let mut cursor_buf = [0u8; 48];
+        let cursor_label = format_cursor_label(cursor_line, cursor_col, sel_count, &mut cursor_buf);
+
+        let when_ctx = self.when_context();
+        let mut ext_cmd_clicked: Option<String> = None;
+        let mut open_picker: Option<(QuickInputMode, &'static str)> = None;
+        let mut show_problems = false;
+
+        let icons = if self.is_dark_theme {
+            &self.icon_theme_dark
+        } else {
+            &self.icon_theme_light
+        };
+        let font_kinds = self.font_kinds;
+
+        let (_, status_resp) = ui
+            .container(Style::column().w_fill().h(STATUS_BAR_HEIGHT).bg(bg))
+            .children_with_response(|ui| {
+                if hard_borders {
+                    ui.container(Style::row().w_fill().h(1).bg(border))
+                        .children(|_| {});
+                }
+                ui.container(
+                    Style::row()
+                        .w_fill()
+                        .h(if hard_borders { 21 } else { 22 })
+                        .px(if is_modern { 6 } else { 2 })
+                        .items_center()
+                        .justify_between(),
+                )
+                .children(|ui| {
+                    // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
+                    ui.row().gap(if is_modern { 4 } else { 6 }).items_center().children(|ui| {
+                        // 1. Remote / Window capsule
+                        let remote_badge = self.remote.status_badge();
+                        let (_, rem_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, fg);
+                            if let Some(badge) = remote_badge {
+                                ui.text(badge).text_size(12).font_semibold().text_color(fg);
+                            }
+                        });
+                        if rem_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &rem_resp, "Open a Remote Window", None, Side::Top, &self.keymap, when_ctx);
+                        if rem_resp.clicked() {
+                            open_picker = Some((QuickInputMode::RemotePicker, ""));
+                        }
+
+                        // 2. Git Branch & sync
+                        let branch_label = self
+                            .scm_view
+                            .status_branch_label()
+                            .or_else(|| {
+                                if self.workspace_index.is_some() {
+                                    self.git_branch.as_deref()
+                                } else {
+                                    Some("main")
+                                }
+                            });
+                        if let Some(branch) = branch_label {
+                            let (_, br_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                                render_codicon(ui, icons, font_kinds, "git-branch", "⎇", 12.0, fg);
+                                ui.text(branch).text_size(12).text_color(fg);
+                            });
+                            if br_resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            workbench_tooltip(ui, &br_resp, "Checkout Branch", None, Side::Top, &self.keymap, when_ctx);
+                            if br_resp.clicked() {
+                                open_picker = Some((QuickInputMode::BranchPicker, ""));
+                            }
+                        }
+
+                        // 3. Problems counter
+                        let (_, diag_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, fg);
+                            ui.text(self.diagnostics.error_count_str())
+                                .text_size(12)
+                                .text_color(fg);
+                            render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, fg);
+                            ui.text(self.diagnostics.warning_count_str())
+                                .text_size(12)
+                                .text_color(fg);
+                        });
+                        if diag_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(
+                            ui,
+                            &diag_resp,
+                            "Show Problems",
+                            Some(CommandId::VIEW_PROBLEMS),
+                            Side::Top,
+                            &self.keymap,
+                            when_ctx,
+                        );
+                        if diag_resp.clicked() {
+                            show_problems = true;
+                        }
+
+                        // 4. Active chord banner / LSP status message only (zero "Ready · Pure CPU").
+                        if let Some(banner) = &self.pending_chord_banner {
+                            ui.text(banner.as_str()).text_size(12).text_color(fg);
+                        } else if let Some(status) = &self.lsp_status_message {
+                            ui.text(status.as_str()).text_size(12).text_color(fg);
+                        }
+
+                        // 5. Extension-contributed Status Bar items.
+                        if let Some(cmd) = render_extension_status_bar_items(
+                            &self.ext_ui,
+                            ui,
+                            fg,
+                            hover_bg,
+                            &self.keymap,
+                            when_ctx,
+                        ) {
+                            ext_cmd_clicked = Some(cmd);
+                        }
+                    });
+
+                    // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
+                    ui.row().gap(if is_modern { 2 } else { 4 }).items_center().children(|ui| {
+                        let (_, cur_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            ui.text(cursor_label).text_size(12).text_color(fg);
+                        });
+                        if cur_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(
+                            ui,
+                            &cur_resp,
+                            "Go to Line/Column",
+                            Some(CommandId::GOTO_LINE),
+                            Side::Top,
+                            &self.keymap,
+                            when_ctx,
+                        );
+                        if cur_resp.clicked() {
+                            open_picker = Some((QuickInputMode::GotoLine, ":"));
+                        }
+
+                        for (label, tip, mode) in [
+                            (indent_label, "Select Indentation", QuickInputMode::IndentationPicker),
+                            (encoding_name, "Select Encoding", QuickInputMode::EncodingPicker),
+                            (ending_str, "Select End of Line Sequence", QuickInputMode::EolPicker),
+                            (lang.display_name(), "Select Language Mode", QuickInputMode::LanguagePicker),
+                        ] {
+                            let (_, r) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                                ui.text(label).text_size(12).text_color(fg);
+                            });
+                            if r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            workbench_tooltip(ui, &r, tip, None, Side::Top, &self.keymap, when_ctx);
+                            if r.clicked() {
+                                open_picker = Some((mode, ""));
+                            }
+                        }
+
+                        // Reserved rightmost Notifications Bell slot for DRS-327.
+                        let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            render_codicon(ui, icons, font_kinds, "bell", "🔔", 12.0, fg);
+                        });
+                        if bell_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &bell_resp, "Notifications", None, Side::Top, &self.keymap, when_ctx);
+                    });
+                });
+            });
+
+        if show_problems {
+            self.execute_command(CommandId::VIEW_PROBLEMS);
+        }
+        if let Some((mode, seed)) = open_picker {
+            self.open_quick_input(mode, seed.to_owned());
+        }
+
+        let chrome_action = render_chrome_visibility_menu(
+            ui,
+            &status_resp,
+            self.side_bar_visible,
+            self.panel_visible,
+            self.status_bar_visible,
+            self.panel_tab,
+        );
+        self.apply_chrome_context_action(chrome_action);
+
+        if let Some(cmd) = ext_cmd_clicked {
+            self.invoke_extension_command(&cmd);
+        }
+    }
+}
+
+fn status_item_box(
+    ui: &mut Ui<'_>,
+    item_h: f32,
+    is_modern: bool,
+    hover_bg: Color,
+    content: impl FnOnce(&mut Ui<'_>),
+) -> ((), cpui::Response) {
+    let mut style = Style::row().h(item_h).px(6).gap(4).items_center();
+    if is_modern {
+        style = style.rounded(STATUS_BAR_ITEM_RADIUS);
+    }
+    ui.container(style)
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(content)
+}

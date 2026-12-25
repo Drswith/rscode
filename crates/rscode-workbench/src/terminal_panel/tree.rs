@@ -24,7 +24,7 @@ pub const MAX_TERMINAL_TABS_WIDTH: f32 = 340.0;
 #[allow(clippy::too_many_arguments)]
 pub fn render_terminal_panel_actions(
     ui: &mut Ui<'_>,
-    panel_maximized: bool,
+    _panel_maximized: bool,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -149,26 +149,6 @@ pub fn render_terminal_panel_actions(
         }
         if kill_r.clicked() {
             action = TerminalPanelAction::KillActive;
-        }
-
-        // Maximize Panel Size
-        let (max_icon, max_fallback, max_tip) = if panel_maximized {
-            ("chevron-down", "⌄", "Restore Panel Size")
-        } else {
-            ("chevron-up", "⌃", "Maximize Panel Size")
-        };
-        let (_, max_r) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 13.0, muted);
-            });
-        workbench_tooltip(ui, &max_r, max_tip, None, Side::Top, keymap, when_ctx);
-        if max_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if max_r.clicked() {
-            action = TerminalPanelAction::ToggleMaximize;
         }
     });
 

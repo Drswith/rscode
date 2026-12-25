@@ -139,8 +139,8 @@ fn build_synthetic_elf64(interpreter: Option<&str>, ver_tags: &[&str]) -> Vec<u8
 fn parses_workspace_version_and_rejects_invalid_semver() {
     let root = workspace_root_from_env();
     let v = read_workspace_version(&root).expect("root VERSION must be valid");
-    assert_eq!(v.to_string(), "0.2.5");
-    assert_eq!(v.numeric_triple(), "0.2.5");
+    assert_eq!(v.to_string(), "0.2.6");
+    assert_eq!(v.numeric_triple(), "0.2.6");
 
     assert_eq!(
         strip_prerelease_numeric("0.2.0-nightly.20261224+abc").unwrap(),
@@ -334,7 +334,7 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     assert!(win_out.join("rscode.nsi").is_file());
     assert_eq!(win.assets.len(), 3);
     let zip_bytes =
-        fs::read(win_out.join("rscode-0.2.5-x86_64-pc-windows-msvc-portable.zip")).unwrap();
+        fs::read(win_out.join("rscode-0.2.6-x86_64-pc-windows-msvc-portable.zip")).unwrap();
     assert!(zip_bytes.starts_with(b"PK\x03\x04"), "portable.zip must be a valid ZIP");
     for asset in &win.assets {
         assert!(
@@ -359,7 +359,7 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     .expect("Linux skip-build staging succeeds");
     assert!(
         linux_out
-            .join("linux-stage/rscode-0.2.5-x86_64-unknown-linux-gnu/share/applications/rscode.desktop")
+            .join("linux-stage/rscode-0.2.6-x86_64-unknown-linux-gnu/share/applications/rscode.desktop")
             .is_file()
     );
     assert!(linux_out.join("linux-packagers.json").is_file());
@@ -388,11 +388,11 @@ fn stages_all_three_platforms_skip_build_and_verifies_sha256sums() {
     assert_eq!(musl.assets.len(), 1);
     assert_eq!(
         musl.assets[0].filename,
-        "rscode-server-v0.2.5-x86_64-unknown-linux-musl.tar.gz"
+        "rscode-server-v0.2.6-x86_64-unknown-linux-musl.tar.gz"
     );
     assert!(
         musl_out
-            .join("rscode-server-v0.2.5-x86_64-unknown-linux-musl.tar.gz")
+            .join("rscode-server-v0.2.6-x86_64-unknown-linux-musl.tar.gz")
             .is_file()
     );
     assert_eq!(verify_sha256sums(&musl_out, &musl.sha256sums).unwrap(), 1);

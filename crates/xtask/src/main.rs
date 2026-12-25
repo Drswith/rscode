@@ -8,10 +8,10 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use xtask::{
-    DistOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest, check_size_ceiling, decode_key_32,
-    default_host_target,
+    DistOptions, ExtractDomSpecOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
+    check_size_ceiling, decode_key_32, default_host_target,
     parity::{ParityReportOptions, run_parity_report},
-    run_dist, sign_manifest_file, verify_linux_static_musl_elf,
+    run_dist, run_extract_dom_spec, sign_manifest_file, verify_linux_static_musl_elf,
     verify_manifest_file, workspace_root_from_env, write_pkg_manifests,
 };
 
@@ -25,6 +25,7 @@ USAGE:
   cargo xtask verify-static-elf --binary <PATH> [--max-bytes <N>]
   cargo xtask generate-pkg-manifests --manifest <PATH> --out-dir <DIR>
   cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
+  cargo xtask extract-dom-spec [--verify] [--css <PATH>] [--out <PATH>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -50,6 +51,7 @@ fn main() -> Result<()> {
         "verify-static-elf" => cmd_verify_static_elf(&args[1..]),
         "generate-pkg-manifests" => cmd_generate_pkg_manifests(&args[1..]),
         "parity-report" => cmd_parity_report(&args[1..]),
+        "extract-dom-spec" => cmd_extract_dom_spec(&args[1..]),
         other => bail!("unknown xtask subcommand `{other}`\n\n{USAGE}"),
     }
 }
@@ -241,6 +243,40 @@ fn cmd_parity_report(args: &[String]) -> Result<()> {
         outcome.html_path.display(),
         outcome.rscode_found,
         outcome.vscode_found
+    );
+    Ok(())
+}
+
+fn cmd_extract_dom_spec(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let mut css_path = None;
+    let mut out_path = None;
+    let mut verify = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--verify" => verify = true,
+            "--css" => css_path = Some(PathBuf::from(next_val(args, &mut i, "--css")?)),
+            "--out" => out_path = Some(PathBuf::from(next_val(args, &mut i, "--out")?)),
+            other => bail!("unknown flag `{other}` for extract-dom-spec\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+
+    let outcome = run_extract_dom_spec(&ExtractDomSpecOptions {
+        workspace_root,
+        css_path,
+        out_path,
+        verify,
+    })?;
+    let verb = if verify { "verify" } else { "write" };
+    println!(
+        "xtask extract-dom-spec ({verb}) OK: {} ({} components, css_verified={}, probes_matched={})",
+        outcome.spec_path.display(),
+        outcome.component_count,
+        outcome.css_verified,
+        outcome.probes_matched
     );
     Ok(())
 }

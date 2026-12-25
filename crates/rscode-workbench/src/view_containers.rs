@@ -486,8 +486,8 @@ pub(crate) fn render_view_relocation_menu(
     resp: &Response,
     current_slot: ViewSlot,
 ) -> ViewRelocationAction {
-    let mut action = ViewRelocationAction::None;
-    ui.context_menu(resp).children(|ui| {
+    let mut routes: Vec<(usize, ViewRelocationAction)> = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
         for (target, label) in [
             (ViewSlot::PrimarySideBar, "Move View to Primary Side Bar"),
             (
@@ -496,20 +496,22 @@ pub(crate) fn render_view_relocation_menu(
             ),
             (ViewSlot::Panel, "Move View to Panel"),
         ] {
-            if ui
-                .menu_item(label)
-                .disabled(current_slot == target)
-                .clicked()
-            {
-                action = ViewRelocationAction::MoveTo(target);
-            }
+            let id = menu.item(label).disabled(current_slot == target).id();
+            routes.push((id, ViewRelocationAction::MoveTo(target)));
         }
-        ui.menu_separator();
-        if ui.menu_item("Reset View Locations").clicked() {
-            action = ViewRelocationAction::ResetLocations;
-        }
+        menu.separator();
+        routes.push((
+            menu.item("Reset View Locations").id(),
+            ViewRelocationAction::ResetLocations,
+        ));
     });
-    action
+    if let Some(target_id) = chosen
+        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
+    {
+        act
+    } else {
+        ViewRelocationAction::None
+    }
 }
 
 impl WorkbenchApp {

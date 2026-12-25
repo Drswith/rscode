@@ -77,6 +77,78 @@ fn slot_at_layout_point(layout: &crate::layout::WorkbenchRects, px: f32, py: f32
     }
 }
 
+/// Computes the translucent target drop rectangle when `view_drag.active` is `true`,
+/// including a `48px` auto-reveal strip along a collapsed opposite edge.
+#[must_use]
+pub(crate) fn compute_drop_overlay_rect(
+    layout: &crate::layout::WorkbenchRects,
+    px: f32,
+    py: f32,
+) -> Option<(ViewSlot, Rect)> {
+    let hit = |r: Rect| px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    if let Some(r) = layout.secondary_side_bar_rect
+        && hit(r)
+    {
+        return Some((ViewSlot::SecondarySideBar, r));
+    }
+    if let Some(r) = layout.side_bar_rect
+        && hit(r)
+    {
+        return Some((ViewSlot::PrimarySideBar, r));
+    }
+    if let Some(r) = layout.panel_rect
+        && hit(r)
+    {
+        return Some((ViewSlot::Panel, r));
+    }
+    let ed = layout.editor_rect;
+    let strip = 48.0_f32.min(ed.w * 0.25);
+    if layout.secondary_side_bar_rect.is_none() && px >= ed.x + ed.w - strip && px <= ed.x + ed.w && py >= ed.y && py <= ed.y + ed.h {
+        return Some((ViewSlot::SecondarySideBar, Rect::new(ed.x + ed.w - strip, ed.y, strip, ed.h)));
+    }
+    if layout.side_bar_rect.is_none() && px >= ed.x && px <= ed.x + strip && py >= ed.y && py <= ed.y + ed.h {
+        return Some((ViewSlot::PrimarySideBar, Rect::new(ed.x, ed.y, strip, ed.h)));
+    }
+    None
+}
+
+/// Renders the translucent `sideBar.dropBackground` / `panel.dropBorder` target overlay
+/// while dragging a view header or tab (`ADR-0005` Decision B).
+pub(crate) fn render_view_drag_drop_overlay(
+    ui: &mut Ui<'_>,
+    drag: &ViewDragState,
+    layout: &crate::layout::WorkbenchRects,
+    is_dark: bool,
+    border_color: cpui::Color,
+) {
+    if !drag.active {
+        return;
+    }
+    let Some((px, py)) = ui.pointer() else {
+        return;
+    };
+    let Some((_slot, rect)) = compute_drop_overlay_rect(layout, px, py) else {
+        return;
+    };
+    let fill = if is_dark {
+        cpui::Color::hex(0x53595D).alpha(0.50)
+    } else {
+        cpui::Color::hex(0x2677CB).alpha(0.18)
+    };
+    ui.container(
+        Style::row()
+            .absolute()
+            .left(rect.x)
+            .top(rect.y)
+            .w(rect.w)
+            .h(rect.h)
+            .bg(fill)
+            .border(1.0, border_color)
+            .rounded(4),
+    )
+    .children(|_| {});
+}
+
 impl WorkbenchApp {
     /// Returns which visible dock slot contains `(px, py)` (if any).
     #[must_use]

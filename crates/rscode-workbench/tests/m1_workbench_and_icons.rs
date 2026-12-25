@@ -58,7 +58,8 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
 
     // 1. Default idle state asks for zero continuous repaints.
     assert!(!harness.output().repaint, "idle workbench must not repaint");
-    assert!(harness.find(Role::Label, "Ready · Pure CPU").is_some());
+    assert!(harness.find(Role::Label, "Ready · Pure CPU").is_none());
+    assert!(harness.find(Role::Label, "UTF-8").is_some());
 
     // 2. Cmd/Ctrl+B toggles Primary Side Bar.
     harness.shortcut(Shortcut::command('b'));
@@ -240,7 +241,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     assert_eq!(rgb_at(dark_snap, 160, 400), 0x181818, "sideBar bg");
     assert_eq!(rgb_at(dark_snap, 900, 400), 0x1F1F1F, "editor bg");
     assert_eq!(rgb_at(dark_snap, 350, 33), 0x0078D4, "active tab top border");
-    assert_eq!(rgb_at(dark_snap, 1000, 790), 0x181818, "statusBar bg");
+    assert_eq!(rgb_at(dark_snap, 500, 790), 0x181818, "statusBar bg");
 
     assert!(
         region_has_non_uniform_pixels(dark_snap, 8, 40, 42, 76),
@@ -274,7 +275,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     assert_eq!(rgb_at(light_snap, 200, 12), 0xF8F8F8, "light titleBar bg");
     assert_eq!(rgb_at(light_snap, 1, 56), 0x005FB8, "light activityBar active border");
     assert_eq!(rgb_at(light_snap, 1150, 480), 0xFFFFFF, "light editor bg");
-    assert_eq!(rgb_at(light_snap, 1000, 790), 0xF8F8F8, "light statusBar bg");
+    assert_eq!(rgb_at(light_snap, 500, 790), 0xF8F8F8, "light statusBar bg");
 
     // 3. Warm single-frame Dark Modern <-> Light Modern theme switch benchmark (< 2 ms).
     // Warm up caches first.

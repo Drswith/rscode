@@ -1,11 +1,9 @@
 //! Title Bar and Status Bar chrome extracted from `lib.rs` to keep the monolith shrinking.
 
 use cpui::{Color, CursorIcon, Side, Style, Ui};
-use rscode_core::LineEnding;
 use rscode_workspace::CommandId;
 
 use crate::editor_groups::EditorGroup;
-use crate::ext_ui::render::render_extension_status_bar_items;
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{
@@ -214,37 +212,61 @@ impl WorkbenchApp {
                         }
                     }
 
-                    ui.row().items_center().gap(6).children(|ui| {
+                    ui.row().items_center().gap(4).children(|ui| {
                         let mut clicked_cmd = None;
-                        for (icon_name, fallback, tip, cmd) in [
-                            (
-                                "layout-sidebar-left",
-                                "◧",
-                                "Toggle Side Bar",
-                                CommandId::TOGGLE_SIDEBAR,
-                            ),
-                            (
-                                "split-horizontal",
-                                "◫",
-                                "Split Editor Right",
-                                CommandId::SPLIT_EDITOR,
-                            ),
-                            ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                            (
-                                "layout-sidebar-right",
-                                "◨",
-                                "Toggle Secondary Side Bar",
-                                CommandId::TOGGLE_AUXILIARY_BAR,
-                            ),
-                            (
-                                "layout",
-                                "⊞",
-                                "Customize Layout",
-                                CommandId::CUSTOMIZE_LAYOUT,
-                            ),
-                        ] {
+                        let sb_right = matches!(
+                            self.side_bar_location,
+                            crate::layout::SideBarLocation::Right
+                        );
+                        // Exact 4 upstream `MenuId.LayoutControlMenu` items (no Split Editor Right).
+                        let layout_buttons = if sb_right {
+                            [
+                                (
+                                    "layout-sidebar-left",
+                                    "◧",
+                                    "Toggle Secondary Side Bar",
+                                    CommandId::TOGGLE_AUXILIARY_BAR,
+                                ),
+                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                                (
+                                    "layout-sidebar-right",
+                                    "◨",
+                                    "Toggle Primary Side Bar",
+                                    CommandId::TOGGLE_SIDEBAR,
+                                ),
+                                (
+                                    "layout",
+                                    "⊞",
+                                    "Customize Layout",
+                                    CommandId::CUSTOMIZE_LAYOUT,
+                                ),
+                            ]
+                        } else {
+                            [
+                                (
+                                    "layout-sidebar-left",
+                                    "◧",
+                                    "Toggle Primary Side Bar",
+                                    CommandId::TOGGLE_SIDEBAR,
+                                ),
+                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                                (
+                                    "layout-sidebar-right",
+                                    "◨",
+                                    "Toggle Secondary Side Bar",
+                                    CommandId::TOGGLE_AUXILIARY_BAR,
+                                ),
+                                (
+                                    "layout",
+                                    "⊞",
+                                    "Customize Layout",
+                                    CommandId::CUSTOMIZE_LAYOUT,
+                                ),
+                            ]
+                        };
+                        for (icon_name, fallback, tip, cmd) in layout_buttons {
                             let (_, r) = ui
-                                .container(Style::row().size(24, 22).rounded(4).center())
+                                .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
@@ -261,9 +283,6 @@ impl WorkbenchApp {
                                         fg,
                                     );
                                 });
-                            if cmd == CommandId::CUSTOMIZE_LAYOUT {
-                                self.layout_popover.anchor_rect = Some(r.rect());
-                            }
                             workbench_tooltip(
                                 ui,
                                 &r,
@@ -291,237 +310,6 @@ impl WorkbenchApp {
                         .children(|_| {});
                 }
             });
-    }
-
-    pub(crate) fn render_status_bar(&mut self, ui: &mut Ui<'_>) {
-        let metrics = self.shell_metrics;
-        let hard_borders = metrics.has_hard_chrome_borders();
-        let bg = if metrics.is_floating_cards() {
-            to_cpui_color(self.colors.shell_bg)
-        } else {
-            to_cpui_color(self.colors.status_bar_bg)
-        };
-        let fg = to_cpui_color(self.colors.status_bar_fg);
-        let border = to_cpui_color(self.colors.status_bar_border);
-        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
-        let (cursor_line, cursor_col, ending, lang) = self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .map_or(
-                (1, 1, self.active_line_ending, self.active_language),
-                |tab| (tab.cursor_line, tab.cursor_col, tab.line_ending, tab.language),
-            );
-        let ending_str = match ending {
-            LineEnding::Lf => "LF",
-            LineEnding::CrLf => "CRLF",
-        };
-        let sel_count = self
-            .active_buffer_entry()
-            .map_or(1, |e| e.buffer.selections().as_slice().len());
-        let encoding_name = self
-            .active_buffer_entry()
-            .map_or("UTF-8", |e| e.buffer.encoding().name());
-        let mut ext_cmd_clicked: Option<String> = None;
-        let when_ctx = self.when_context();
-
-        let (_, status_resp) = ui
-            .container(Style::column().w_fill().h(22).bg(bg))
-            .children_with_response(|ui| {
-                if hard_borders {
-                    ui.container(Style::row().w_fill().h(1).bg(border))
-                        .children(|_| {});
-                }
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .h(if hard_borders { 21 } else { 22 })
-                        .px(10)
-                        .items_center()
-                        .justify_between(),
-                )
-                .children(|ui| {
-                    ui.row().gap(12).items_center().children(|ui| {
-                        // Remote SSH badge (invisible when local so M1–M5 snapshots stay exact).
-                        if let Some(badge) = self.remote.status_badge() {
-                            ui.row().gap(4).items_center().children(|ui| {
-                                render_codicon(
-                                    ui,
-                                    if self.is_dark_theme {
-                                        &self.icon_theme_dark
-                                    } else {
-                                        &self.icon_theme_light
-                                    },
-                                    self.font_kinds,
-                                    "remote",
-                                    "⇄",
-                                    12.0,
-                                    fg,
-                                );
-                                ui.text(badge).text_size(11).font_semibold().text_color(fg);
-                            });
-                        }
-
-                        let branch_label = self
-                            .scm_view
-                            .status_branch_label()
-                            .or_else(|| {
-                                if self.workspace_index.is_some() {
-                                    self.git_branch.as_deref()
-                                } else {
-                                    Some("main")
-                                }
-                            });
-                        if let Some(branch) = branch_label {
-                            ui.row().gap(4).items_center().children(|ui| {
-                                render_codicon(
-                                    ui,
-                                    if self.is_dark_theme {
-                                        &self.icon_theme_dark
-                                    } else {
-                                        &self.icon_theme_light
-                                    },
-                                    self.font_kinds,
-                                    "git-branch",
-                                    "⎇",
-                                    12.0,
-                                    fg,
-                                );
-                                ui.text(branch).text_size(11).text_color(fg);
-                            });
-                        }
-                        let (_, diag_resp) = ui
-                            .container(Style::row().gap(4).items_center())
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(
-                                    ui,
-                                    if self.is_dark_theme {
-                                        &self.icon_theme_dark
-                                    } else {
-                                        &self.icon_theme_light
-                                    },
-                                    self.font_kinds,
-                                    "error",
-                                    "⊗",
-                                    12.0,
-                                    fg,
-                                );
-                                ui.text(self.diagnostics.error_count_str())
-                                    .text_size(11)
-                                    .text_color(fg);
-                                render_codicon(
-                                    ui,
-                                    if self.is_dark_theme {
-                                        &self.icon_theme_dark
-                                    } else {
-                                        &self.icon_theme_light
-                                    },
-                                    self.font_kinds,
-                                    "warning",
-                                    "△",
-                                    12.0,
-                                    fg,
-                                );
-                                ui.text(self.diagnostics.warning_count_str())
-                                    .text_size(11)
-                                    .text_color(fg);
-                            });
-                        if diag_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        workbench_tooltip(
-                            ui,
-                            &diag_resp,
-                            "Show Problems",
-                            Some(CommandId::VIEW_PROBLEMS),
-                            Side::Top,
-                            &self.keymap,
-                            when_ctx,
-                        );
-                        if diag_resp.clicked() {
-                            self.execute_command(CommandId::VIEW_PROBLEMS);
-                        }
-                        if let Some(banner) = &self.pending_chord_banner {
-                            ui.text(banner.as_str()).text_size(11).text_color(fg);
-                        } else if let Some(status) = &self.lsp_status_message {
-                            ui.text(status.as_str()).text_size(11).text_color(fg);
-                        } else if let Some(cmd) = self.last_command {
-                            ui.text(format_args!("Ready · Last: {}", cmd.0))
-                                .text_size(11)
-                                .text_color(fg);
-                        } else {
-                            ui.text("Ready · Pure CPU").text_size(11).text_color(fg);
-                        }
-
-                        // Extension-contributed Status Bar items (hidden when empty).
-                        if let Some(cmd) = render_extension_status_bar_items(
-                            &self.ext_ui,
-                            ui,
-                            fg,
-                            hover_bg,
-                            &self.keymap,
-                            when_ctx,
-                        ) {
-                            ext_cmd_clicked = Some(cmd);
-                        }
-                    });
-
-                    ui.row().gap(12).items_center().children(|ui| {
-                        let (_, cursor_resp) = ui
-                            .container(Style::row().h(21).items_center())
-                            .children_with_response(|ui| {
-                                if sel_count > 1 {
-                                    ui.text(format_args!(
-                                        "Ln {cursor_line}, Col {cursor_col} ({sel_count} selected)"
-                                    ))
-                                    .text_size(11)
-                                    .text_color(fg);
-                                } else {
-                                    ui.text(format_args!("Ln {cursor_line}, Col {cursor_col}"))
-                                        .text_size(11)
-                                        .text_color(fg);
-                                }
-                            });
-                        workbench_tooltip(
-                            ui,
-                            &cursor_resp,
-                            "Go to Line/Column",
-                            Some(CommandId::GOTO_LINE),
-                            Side::Top,
-                            &self.keymap,
-                            when_ctx,
-                        );
-                        for (label, tip) in [
-                            ("Spaces: 4", "Select Indentation"),
-                            (encoding_name, "Select Encoding"),
-                            (ending_str, "Select End of Line Sequence"),
-                            (lang.display_name(), "Select Language Mode"),
-                        ] {
-                            let (_, r) = ui
-                                .container(Style::row().h(21).items_center())
-                                .children_with_response(|ui| {
-                                    ui.text(label).text_size(11).text_color(fg);
-                                });
-                            workbench_tooltip(ui, &r, tip, None, Side::Top, &self.keymap, when_ctx);
-                        }
-                    });
-                });
-            });
-
-        let chrome_action = render_chrome_visibility_menu(
-            ui,
-            &status_resp,
-            self.side_bar_visible,
-            self.panel_visible,
-            self.status_bar_visible,
-            self.panel_tab,
-        );
-        self.apply_chrome_context_action(chrome_action);
-
-        if let Some(cmd) = ext_cmd_clicked {
-            self.invoke_extension_command(&cmd);
-        }
     }
 
     pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
@@ -569,24 +357,42 @@ impl WorkbenchApp {
                         .items_center(),
                 )
                 .children(|ui| {
+                    let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+                    let pointer = ui.pointer();
+                    let ab_rect = self.last_layout.activity_bar_rect;
                     ui.column().w_fill().gap(2).items_center().children(|ui| {
                         let icons = if self.is_dark_theme {
                             &self.icon_theme_dark
                         } else {
                             &self.icon_theme_light
                         };
+                        let mut slot_ordinal = 0_usize;
                         for (idx, id) in self.view_containers.primary.iter().enumerate() {
                             if !id.show_in_activity_bar() {
                                 continue;
                             }
                             let is_active = self.side_bar_visible && active_primary_id == Some(id);
-                            let icon_color = if is_active { active_fg } else { inactive_fg };
+                            let slot_hovered = ab_rect.is_some_and(|ab| {
+                                let step_h = item_h + if is_modern { 2.0 } else { 0.0 };
+                                let sy = ab.y + 4.0 + (slot_ordinal as f32) * step_h;
+                                pointer.is_some_and(|(px, py)| {
+                                    px >= ab.x && px <= ab.x + ab.w && py >= sy && py < sy + item_h
+                                })
+                            });
+                            slot_ordinal += 1;
+                            let icon_color = if is_active || slot_hovered {
+                                active_fg
+                            } else {
+                                inactive_fg
+                            };
                             let show_scm_badge = *id == ViewContainerId::SourceControl;
                             let (_, resp) = if is_modern {
                                 ui.container(Style::row().w(inner_w).h(item_h).center())
                                     .children_with_response(|ui| {
                                         let chip_bg = if is_active {
                                             active_chip_bg
+                                        } else if slot_hovered {
+                                            hover_bg
                                         } else {
                                             transparent()
                                         };
@@ -646,7 +452,7 @@ impl WorkbenchApp {
                                     })
                             };
                             workbench_tooltip(ui, &resp, id.tooltip_label(), id.focus_command(), Side::Right, &self.keymap, when_ctx);
-                            if resp.hovered() {
+                            if resp.hovered() || slot_hovered {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if resp.clicked() {
@@ -659,6 +465,13 @@ impl WorkbenchApp {
                         }
                     });
 
+                    let gear_hovered = ab_rect.is_some_and(|ab| {
+                        let gy = ab.y + ab.h - 4.0 - gear_h;
+                        pointer.is_some_and(|(px, py)| {
+                            px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
+                        })
+                    });
+                    let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
                     let (_, gear_resp) = ui
                         .container(Style::row().w(inner_w).h(gear_h).center())
                         .children_with_response(|ui| {
@@ -667,9 +480,18 @@ impl WorkbenchApp {
                             } else {
                                 &self.icon_theme_light
                             };
-                            render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, inactive_fg);
+                            ui.container(
+                                Style::row()
+                                    .size(chip_size, chip_size)
+                                    .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                    .bg(if is_modern && gear_hovered { hover_bg } else { transparent() })
+                                    .center(),
+                            )
+                            .children(|ui| {
+                                render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
+                            });
                         });
-                    if gear_resp.hovered() {
+                    if gear_resp.hovered() || gear_hovered {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
                     workbench_tooltip(ui, &gear_resp, "Manage", None, Side::Right, &self.keymap, when_ctx);

@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use cpui::{Mods, Shortcut};
 use cpui_test::{Harness, Setup};
 use rscode_workbench::{
-    DEFAULT_AUXILIARY_BAR_WIDTH, LayoutPopoverAction, PanelAlignment, ShellMode, SideBarLocation,
-    ViewContainerId, ViewSlot, WorkbenchApp, WorkbenchFontKinds,
+    CustomizeLayoutAction, DEFAULT_AUXILIARY_BAR_WIDTH, PanelAlignment, QuickInputMode, ShellMode,
+    SideBarLocation, ViewContainerId, ViewSlot, WorkbenchApp, WorkbenchFontKinds,
 };
 use rscode_workspace::{CommandId, Platform};
 
@@ -216,38 +216,43 @@ fn customize_layout_popover_reflows_and_persists_lossless_jsonc_via_worker() {
     harness.app.panel_visible = true;
     harness.frame();
 
-    // Open Customize Layout popover via command.
+    // Open Customize Layout centered scrollable QuickInput via command.
     harness.app.execute_command(CommandId::CUSTOMIZE_LAYOUT);
     harness.frame();
     harness.frame();
-    assert!(harness.app.layout_popover.open);
-    let pop_rect = harness.app.layout_popover_rect().expect("popover rect");
-    assert!(pop_rect.w > 200.0 && pop_rect.h > 250.0);
+    assert!(harness.app.quick_input_open);
+    assert_eq!(harness.app.quick_input_mode, QuickInputMode::CustomizeLayout);
+    let pop_rect = harness.app.quick_input_rect().expect("quick input rect");
+    assert!(pop_rect.w > 300.0 && pop_rect.h > 200.0);
+    // Must be horizontally centered!
+    assert!(((pop_rect.x + pop_rect.w * 0.5) - 720.0).abs() <= 2.0);
 
-    // 1. Primary Side Bar Position = Right
-    let right_btn = harness
-        .app
-        .layout_popover
-        .item_rect(LayoutPopoverAction::SideBarRight)
-        .expect("SideBarRight rect");
-    assert!(right_btn.w > 10.0 && right_btn.h > 10.0, "bad SideBarRight rect: {right_btn:?}");
-    harness.click_at((right_btn.x + right_btn.w * 0.5, right_btn.y + right_btn.h * 0.5));
-    harness.frame();
-    assert_eq!(harness.app.side_bar_location, SideBarLocation::Right, "click at {right_btn:?} in pop {pop_rect:?}");
+    // 1. Primary Side Bar Position = Right (index 6 in customize_layout_items)
+    let select_action = |h: &mut Harness<WorkbenchApp>, target: CustomizeLayoutAction| {
+        let items = h.app.quick_input_items();
+        let idx = items
+            .iter()
+            .position(|it| {
+                matches!(
+                    it.action,
+                    rscode_workbench::QuickInputAction::CustomizeLayout(a) if a == target
+                )
+            })
+            .expect("action present in Customize Layout QuickInput");
+        h.app.quick_input_selected = idx;
+        h.frame();
+        h.shortcut(Shortcut::new(cpui::Key::Enter));
+        h.frame();
+    };
+
+    select_action(&mut harness, CustomizeLayoutAction::SideBarRight);
+    assert!(harness.app.quick_input_open, "keep_open_on_select must keep Customize Layout open");
+    assert_eq!(harness.app.side_bar_location, SideBarLocation::Right);
     let sb = harness.app.last_layout.side_bar_rect.expect("sb right");
     assert!(sb.x > harness.app.last_layout.editor_content_rect.x);
 
     // 2. Panel Alignment = Justify
-    let justify_btn = harness
-        .app
-        .layout_popover
-        .item_rect(LayoutPopoverAction::PanelAlignJustify)
-        .expect("PanelAlignJustify rect");
-    harness.click_at((
-        justify_btn.x + justify_btn.w * 0.5,
-        justify_btn.y + justify_btn.h * 0.5,
-    ));
-    harness.frame();
+    select_action(&mut harness, CustomizeLayoutAction::PanelAlignJustify);
     assert_eq!(harness.app.panel_alignment, PanelAlignment::Justify);
     let panel = harness.app.last_layout.panel_rect.expect("panel rect");
     let sb_after = harness.app.last_layout.side_bar_rect.expect("sb rect");
@@ -257,16 +262,7 @@ fn customize_layout_popover_reflows_and_persists_lossless_jsonc_via_worker() {
     );
 
     // 3. Window Layout Density = Compact
-    let compact_btn = harness
-        .app
-        .layout_popover
-        .item_rect(LayoutPopoverAction::DensityCompact)
-        .expect("DensityCompact rect");
-    harness.click_at((
-        compact_btn.x + compact_btn.w * 0.5,
-        compact_btn.y + compact_btn.h * 0.5,
-    ));
-    harness.frame();
+    select_action(&mut harness, CustomizeLayoutAction::DensityCompact);
     assert_eq!(harness.app.shell_metrics().mode, ShellMode::ModernCompact);
     assert_eq!(harness.app.last_layout.gap, 0.0);
 
@@ -277,10 +273,10 @@ fn customize_layout_popover_reflows_and_persists_lossless_jsonc_via_worker() {
     assert!(saved.contains("\"workbench.sideBar.location\": \"right\""), "missing sideBar.location:\n{saved}");
     assert!(saved.contains("\"workbench.panel.alignment\": \"justify\""), "missing panel.alignment:\n{saved}");
 
-    // Escape closes Customize Layout popover.
+    // Escape closes Customize Layout QuickInput.
     harness.shortcut(Shortcut::new(cpui::Key::Escape));
     harness.frame();
-    assert!(!harness.app.layout_popover.open);
+    assert!(!harness.app.quick_input_open);
 
     let _ = fs::remove_dir_all(&dir);
 }

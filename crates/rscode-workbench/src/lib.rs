@@ -20,7 +20,7 @@ pub mod group_view;
 pub mod hover_card;
 pub mod keybindings_editor;
 pub mod layout;
-pub mod layout_popover;
+pub mod status_bar;
 pub mod menus;
 pub mod nav_history;
 pub mod outline_view;
@@ -42,6 +42,7 @@ pub mod terminal_panel;
 pub mod tooltip;
 pub mod view_containers;
 mod view_host;
+pub mod vsc_ui;
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -129,7 +130,7 @@ pub use layout::{
     DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation,
     WorkbenchRects, compute_workbench_rects,
 };
-pub use layout_popover::{LayoutPopoverAction, LayoutPopoverState};
+pub use quick_input::CustomizeLayoutAction;
 pub use view_containers::{
     ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot,
 };
@@ -262,6 +263,8 @@ pub struct BufferEntry {
     breadcrumbs_cache: Vec<String>,
     /// Pending external on-disk modification conflict (`(disk_bytes, disk_mtime)`).
     external_conflict: Option<(Vec<u8>, Option<std::time::SystemTime>)>,
+    /// Optional per-buffer indentation override `(insert_spaces, tab_size)` from Status Bar picker.
+    pub(crate) indent_override: Option<(bool, u32)>,
 }
 
 impl BufferEntry {
@@ -278,6 +281,7 @@ impl BufferEntry {
             breadcrumbs_cache_key: None,
             breadcrumbs_cache: Vec::new(),
             external_conflict: None,
+            indent_override: None,
         }
     }
 
@@ -346,41 +350,7 @@ pub(crate) fn transparent() -> Color {
 /// single-frame theme switching.
 #[must_use]
 pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> Theme {
-    let base = if is_dark {
-        Theme::dark()
-    } else {
-        Theme::light()
-    };
-    let accent = to_cpui_color(colors.activity_bar_active_border);
-    let bg = to_cpui_color(colors.editor_bg);
-    let surface = to_cpui_color(colors.side_bar_bg);
-    let fg = to_cpui_color(colors.editor_fg);
-    let muted_fg = to_cpui_color(colors.tab_inactive_fg);
-    let border = to_cpui_color(colors.side_bar_border);
-    let hover = to_cpui_color(colors.list_hover_bg);
-    let sel = to_cpui_color(colors.quick_input_list_focus_bg);
-
-    Theme {
-        background: bg,
-        foreground: fg,
-        surface,
-        muted: hover,
-        muted_foreground: muted_fg,
-        border,
-        border_strong: to_cpui_color(colors.focus_border),
-        accent,
-        accent_hover: accent,
-        accent_active: accent,
-        accent_foreground: Color::hex(0xFFFFFF),
-        secondary: hover,
-        secondary_foreground: fg,
-        selection: sel,
-        ring: to_cpui_color(colors.focus_border).alpha(0.4),
-        tooltip: to_cpui_color(colors.quick_input_bg),
-        tooltip_foreground: to_cpui_color(colors.quick_input_fg),
-        motion: 0.0,
-        ..base
-    }
+    vsc_ui::cpui_theme_from_workbench(colors, is_dark)
 }
 
 /// Converts a platform-neutral `KeyStroke` into a `cpui::Shortcut`.
@@ -793,6 +763,8 @@ pub struct WorkbenchApp {
     pub last_settings_error: Option<String>,
     /// Cached flag requesting `ui.set_theme(...)` on the next render frame.
     theme_dirty: bool,
+    /// Last `cpui::Theme` pushed via `ui.set_theme(...)` (skips redundant updates on steady frames).
+    synced_cpui_theme: Option<Theme>,
     /// Buffered clipboard text mirrored inside `WorkbenchApp` for seamless headless copy/cut/paste.
     clipboard_mirror: Option<String>,
     /// True when the keychord engine consumed this frame's keystroke (suppresses stray IME text).
@@ -955,8 +927,12 @@ pub struct WorkbenchApp {
     pub view_containers: ViewContainerRegistry,
     /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
     pub view_drag: ViewDragState,
-    /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
-    pub layout_popover: LayoutPopoverState,
+    /// Whether Quick Input is vertically centered instead of top-centered (`Customize Layout`).
+    pub quick_input_centered: bool,
+    /// Last rendered Quick Input bounding rect (when open).
+    last_quick_input_rect: Option<Rect>,
+    /// Off-thread Git branch picker cache and bounded event channel (`DRS-325`).
+    pub(crate) branch_picker: status_bar::BranchPickerState,
 }
 
 impl Default for WorkbenchApp {
@@ -1384,6 +1360,7 @@ impl WorkbenchApp {
             last_command: None,
             last_settings_error: None,
             theme_dirty: true,
+            synced_cpui_theme: None,
             clipboard_mirror: None,
             chord_consumed_text_this_frame: false,
             settings: loaded_settings,
@@ -1468,7 +1445,9 @@ impl WorkbenchApp {
             keybindings_io_worker: None,
             view_containers,
             view_drag: ViewDragState::default(),
-            layout_popover: LayoutPopoverState::default(),
+            quick_input_centered: false,
+            last_quick_input_rect: None,
+            branch_picker: status_bar::BranchPickerState::new(),
         };
 
         // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
@@ -1627,14 +1606,8 @@ impl WorkbenchApp {
 
     /// Creates a new wake callback connected to `shared_waker`.
     pub(crate) fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
-        let wake_slot = Arc::clone(&self.shared_waker);
-        Box::new(move || {
-            if let Ok(guard) = wake_slot.lock()
-                && let Some(w) = guard.as_ref()
-            {
-                w.wake();
-            }
-        })
+        let ws = Arc::clone(&self.shared_waker);
+        Box::new(move || { if let Ok(g) = ws.lock() && let Some(w) = g.as_ref() { w.wake(); } })
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -2788,6 +2761,7 @@ impl WorkbenchApp {
         let _ = self.cursor_blink.poll();
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
+        status_bar::pickers::poll_branch_picker_updates(self);
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {
@@ -4432,25 +4406,17 @@ impl WorkbenchApp {
                     let _ = self.import_vscode_settings();
                 }
             }
-            CommandId::TOGGLE_ZEN_MODE => {
-                self.zen_mode = !self.zen_mode;
-            }
-            CommandId::TOGGLE_AUXILIARY_BAR => {
-                self.auxiliary_bar_visible = !self.auxiliary_bar_visible;
-            }
+            CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
+            CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {
-                if self.layout_popover.open {
-                    self.layout_popover.close();
+                if self.quick_input_open && self.quick_input_mode == QuickInputMode::CustomizeLayout {
+                    self.close_quick_input(true);
                 } else {
-                    self.layout_popover.open = true;
+                    self.open_quick_input(QuickInputMode::CustomizeLayout, String::new());
                 }
             }
-            CommandId::RESET_VIEW_LOCATIONS => {
-                self.reset_view_locations();
-            }
-            CommandId::CENTERED_LAYOUT => {
-                self.centered_layout = !self.centered_layout;
-            }
+            CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
+            CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
                 let all = self.theme_registry.all();
@@ -5036,10 +5002,6 @@ impl WorkbenchApp {
                 self.pending_chord_banner = None;
                 return;
             }
-            if self.layout_popover.open {
-                self.layout_popover.close();
-                return;
-            }
             if self.quick_input_open {
                 self.close_quick_input(true);
                 return;
@@ -5279,8 +5241,12 @@ impl App for WorkbenchApp {
             self.window_size = (win_w.round() as u32, win_h.round() as u32);
         }
 
-        if self.theme_dirty {
-            ui.set_theme(cpui_theme_from_workbench(&self.colors, self.is_dark_theme));
+        if self.theme_dirty || self.synced_cpui_theme.is_none() {
+            let mapped = vsc_ui::cpui_theme_from_workbench(&self.colors, self.is_dark_theme);
+            if self.synced_cpui_theme != Some(mapped) {
+                ui.set_theme(mapped);
+                self.synced_cpui_theme = Some(mapped);
+            }
             self.theme_dirty = false;
         }
 
@@ -5295,9 +5261,6 @@ impl App for WorkbenchApp {
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
-
-        // Floating Title Bar `Customize Layout` popover (`DRS-319`).
-        self.render_layout_popover(ui);
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

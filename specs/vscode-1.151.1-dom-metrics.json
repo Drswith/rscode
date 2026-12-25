@@ -1,0 +1,1667 @@
+{
+  "schema_version": 1,
+  "source_baseline": "Code - OSS 1.151.1 (MIT)",
+  "extracted_from": "workbench.desktop.main.css",
+  "tokens": {
+    "corner_radius_small_px": 4.0,
+    "corner_radius_medium_px": 6.0,
+    "corner_radius_large_px": 8.0,
+    "stroke_thickness_px": 1.0,
+    "sash_size_px": 4.0,
+    "pane_header_size_px": 22.0,
+    "floating_card_spacing_px": 4.0
+  },
+  "css_probes": [
+    {
+      "name": "title_bar",
+      "needle": ".part.titlebar",
+      "matched": true
+    },
+    {
+      "name": "command_center",
+      "needle": ".command-center-center",
+      "matched": true
+    },
+    {
+      "name": "menu_bar_compact",
+      "needle": ".menubar.compact>.menubar-menu-button",
+      "matched": true
+    },
+    {
+      "name": "floating_menu",
+      "needle": ".monaco-menu",
+      "matched": true
+    },
+    {
+      "name": "activity_bar",
+      "needle": ".part.activitybar",
+      "matched": true
+    },
+    {
+      "name": "explorer_tree_row",
+      "needle": ".monaco-list-row",
+      "matched": true
+    },
+    {
+      "name": "pane_header",
+      "needle": "--pane-header-size: 22px",
+      "matched": true
+    },
+    {
+      "name": "editor_tab",
+      "needle": ".tabs-container>.tab",
+      "matched": true
+    },
+    {
+      "name": "modern_ui_connected_tabs",
+      "needle": ".modern-ui-connected-editor-tabs",
+      "matched": true
+    },
+    {
+      "name": "breadcrumbs",
+      "needle": ".breadcrumbs-control",
+      "matched": true
+    },
+    {
+      "name": "status_bar",
+      "needle": ".part.statusbar",
+      "matched": true
+    },
+    {
+      "name": "quick_input",
+      "needle": ".quick-input-widget",
+      "matched": true
+    },
+    {
+      "name": "input_box_inset_focus",
+      "needle": ".monaco-inputbox.synthetic-focus",
+      "matched": true
+    },
+    {
+      "name": "sash_size",
+      "needle": "--vscode-sash-size: 4px",
+      "matched": true
+    },
+    {
+      "name": "drop_overlay",
+      "needle": ".dnd-target",
+      "matched": true
+    },
+    {
+      "name": "notification_toast",
+      "needle": ".notification-toast-container",
+      "matched": true
+    },
+    {
+      "name": "notifications_center",
+      "needle": ".notifications-center",
+      "matched": true
+    },
+    {
+      "name": "settings_editor",
+      "needle": ".settings-editor",
+      "matched": true
+    },
+    {
+      "name": "scrollbar",
+      "needle": ".monaco-scrollable-element .scrollbar.vertical",
+      "matched": true
+    },
+    {
+      "name": "checkbox",
+      "needle": ".monaco-checkbox",
+      "matched": true
+    },
+    {
+      "name": "select_box",
+      "needle": ".monaco-select-box",
+      "matched": true
+    },
+    {
+      "name": "corner_radius_small",
+      "needle": "--vscode-cornerRadius-small",
+      "matched": true
+    },
+    {
+      "name": "corner_radius_medium",
+      "needle": "--vscode-cornerRadius-medium",
+      "matched": true
+    },
+    {
+      "name": "corner_radius_large",
+      "needle": "--vscode-cornerRadius-large",
+      "matched": true
+    }
+  ],
+  "components": {
+    "activity_bar": {
+      "selector": ".part.activitybar",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": 48.0,
+          "min_width_px": 36.0,
+          "max_width_px": 48.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 4.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": 48.0,
+          "min_width_px": 36.0,
+          "max_width_px": 48.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": 48.0,
+          "min_width_px": 48.0,
+          "max_width_px": 48.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-activityBar-background",
+        "border": "--vscode-activityBar-border",
+        "fg": "--vscode-activityBar-foreground",
+        "inactive_fg": "--vscode-activityBar-inactiveForeground"
+      }
+    },
+    "activity_bar_item": {
+      "selector": ".part.activitybar .composite-bar .action-item",
+      "modes": {
+        "modern_default": {
+          "height_px": 36.0,
+          "width_px": 36.0,
+          "min_width_px": 36.0,
+          "max_width_px": 36.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 6.0,
+          "border_px": 0.0,
+          "font_size_px": 20.0
+        },
+        "modern_compact": {
+          "height_px": 36.0,
+          "width_px": 36.0,
+          "min_width_px": 36.0,
+          "max_width_px": 36.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 6.0,
+          "border_px": 0.0,
+          "font_size_px": 20.0
+        },
+        "classic": {
+          "height_px": 48.0,
+          "width_px": 48.0,
+          "min_width_px": 48.0,
+          "max_width_px": 48.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 22.0
+        }
+      },
+      "color_tokens": {
+        "active_bg": "--vscode-modernActivityBarItem-activeBackground",
+        "active_border": "--vscode-activityBar-activeBorder",
+        "fg": "--vscode-activityBar-foreground",
+        "hover_bg": "--vscode-toolbar-hoverBackground",
+        "inactive_fg": "--vscode-activityBar-inactiveForeground"
+      }
+    },
+    "breadcrumbs": {
+      "selector": ".breadcrumbs-control",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-breadcrumb-background",
+        "fg": "--vscode-breadcrumb-foreground",
+        "focus_fg": "--vscode-breadcrumb-focusForeground"
+      }
+    },
+    "checkbox": {
+      "selector": ".monaco-checkbox",
+      "modes": {
+        "modern_default": {
+          "height_px": 18.0,
+          "width_px": 18.0,
+          "min_width_px": 18.0,
+          "max_width_px": 18.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 3.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 18.0,
+          "width_px": 18.0,
+          "min_width_px": 18.0,
+          "max_width_px": 18.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 3.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 18.0,
+          "width_px": 18.0,
+          "min_width_px": 18.0,
+          "max_width_px": 18.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 3.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-checkbox-background",
+        "border": "--vscode-checkbox-border",
+        "fg": "--vscode-checkbox-foreground",
+        "focus_border": "--vscode-focusBorder"
+      }
+    },
+    "command_center": {
+      "selector": ".command-center-center .action-item.command-center-quick-pick",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-commandCenter-background",
+        "border": "--vscode-commandCenter-border",
+        "fg": "--vscode-commandCenter-foreground",
+        "hover_bg": "--vscode-commandCenter-activeBackground"
+      }
+    },
+    "drop_overlay": {
+      "selector": ".dnd-target",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": null
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": null
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": null
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-sideBar-dropBackground",
+        "border": "--vscode-focusBorder",
+        "editor_bg": "--vscode-editorGroup-dropBackground"
+      }
+    },
+    "editor_group_header": {
+      "selector": ".tabs-and-actions-container",
+      "modes": {
+        "modern_default": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 4.0,
+          "padding_y_px": 0.0,
+          "gap_px": 2.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 4.0,
+          "padding_y_px": 0.0,
+          "gap_px": 2.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-editorGroupHeader-tabsBackground",
+        "border": "--vscode-tab-border",
+        "connected_bg": "--vscode-editorGroupHeader-connectedTabsBackground"
+      }
+    },
+    "editor_tab_classic": {
+      "selector": ".tabs-container>.tab",
+      "modes": {
+        "modern_default": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": 72.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": 72.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": 72.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "active_bg": "--vscode-tab-activeBackground",
+        "active_border_top": "--vscode-tab-activeBorderTop",
+        "active_fg": "--vscode-tab-activeForeground",
+        "border": "--vscode-tab-border",
+        "inactive_bg": "--vscode-tab-inactiveBackground",
+        "inactive_fg": "--vscode-tab-inactiveForeground"
+      }
+    },
+    "editor_tab_connected": {
+      "selector": ".modern-ui-connected-editor-tabs .tabs-container>.tab",
+      "modes": {
+        "modern_default": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "active_bg": "--vscode-tab-activeBackground",
+        "active_fg": "--vscode-tab-activeForeground",
+        "border": "--vscode-tab-border",
+        "inactive_fg": "--vscode-tab-inactiveForeground"
+      }
+    },
+    "editor_tab_pill": {
+      "selector": ".modern-ui-tabs .tabs-container>.tab.active",
+      "modes": {
+        "modern_default": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": 64.0,
+          "max_width_px": 240.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 0.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "active_bg": "--vscode-tab-activeBackground",
+        "active_fg": "--vscode-tab-activeForeground",
+        "border": "--vscode-tab-border",
+        "inactive_fg": "--vscode-tab-inactiveForeground"
+      }
+    },
+    "explorer_tree_row": {
+      "selector": ".explorer-folders-view .monaco-list-row",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "active_bg": "--vscode-list-activeSelectionBackground",
+        "fg": "--vscode-sideBar-foreground",
+        "hover_bg": "--vscode-list-hoverBackground"
+      }
+    },
+    "floating_menu": {
+      "selector": ".monaco-menu",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 4.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 4.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": null,
+          "min_width_px": 180.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 4.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 6.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-menu-background",
+        "border": "--vscode-menu-border",
+        "fg": "--vscode-menu-foreground",
+        "shadow": "--vscode-widget-shadow"
+      }
+    },
+    "floating_menu_check_gutter": {
+      "selector": ".monaco-menu .menu-item-check",
+      "modes": {
+        "modern_default": {
+          "height_px": 26.0,
+          "width_px": 20.0,
+          "min_width_px": 20.0,
+          "max_width_px": 20.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "modern_compact": {
+          "height_px": 26.0,
+          "width_px": 20.0,
+          "min_width_px": 20.0,
+          "max_width_px": 20.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "classic": {
+          "height_px": 26.0,
+          "width_px": 20.0,
+          "min_width_px": 20.0,
+          "max_width_px": 20.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-menu-foreground",
+        "hover_fg": "--vscode-menu-selectionForeground"
+      }
+    },
+    "floating_menu_row": {
+      "selector": ".monaco-menu .monaco-action-bar.vertical .action-item",
+      "modes": {
+        "modern_default": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 172.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 172.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 172.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-menu-foreground",
+        "hover_bg": "--vscode-menu-selectionBackground",
+        "hover_fg": "--vscode-menu-selectionForeground"
+      }
+    },
+    "floating_menu_separator": {
+      "selector": ".monaco-menu .action-label.separator",
+      "modes": {
+        "modern_default": {
+          "height_px": 1.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "modern_compact": {
+          "height_px": 1.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "classic": {
+          "height_px": 1.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 4.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-menu-separatorBackground"
+      }
+    },
+    "input_box": {
+      "selector": ".monaco-inputbox",
+      "modes": {
+        "modern_default": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-input-background",
+        "border": "--vscode-input-border",
+        "fg": "--vscode-input-foreground",
+        "focus_border": "--vscode-focusBorder",
+        "placeholder": "--vscode-input-placeholderForeground"
+      }
+    },
+    "layout_controls": {
+      "selector": ".part.titlebar .action-label.codicon",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-titleBar-activeForeground",
+        "hover_bg": "--vscode-toolbar-hoverBackground"
+      }
+    },
+    "menu_bar_classic": {
+      "selector": ".part.titlebar .menubar>.menubar-menu-button",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-titleBar-activeForeground",
+        "hover_bg": "--vscode-menubar-selectionBackground",
+        "hover_fg": "--vscode-menubar-selectionForeground"
+      }
+    },
+    "menu_bar_compact": {
+      "selector": ".part.titlebar .menubar.compact>.menubar-menu-button",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": 22.0,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 14.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-titleBar-activeForeground",
+        "hover_bg": "--vscode-menubar-selectionBackground"
+      }
+    },
+    "notification_toast": {
+      "selector": ".notifications-toasts .notification-toast",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 280.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 8.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 280.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 8.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 280.0,
+          "max_width_px": 420.0,
+          "padding_x_px": 10.0,
+          "padding_y_px": 8.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-notifications-background",
+        "border": "--vscode-notifications-border",
+        "fg": "--vscode-notifications-foreground"
+      }
+    },
+    "notifications_center": {
+      "selector": ".notifications-center",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 320.0,
+          "max_width_px": 450.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 320.0,
+          "max_width_px": 450.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": 420.0,
+          "min_width_px": 320.0,
+          "max_width_px": 450.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-notifications-background",
+        "border": "--vscode-notifications-border",
+        "fg": "--vscode-notifications-foreground",
+        "header_bg": "--vscode-notificationCenterHeader-background"
+      }
+    },
+    "pane_header": {
+      "selector": ".monaco-pane-view .pane>.pane-header",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 11.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-sideBarSectionHeader-background",
+        "border": "--vscode-sideBarSectionHeader-border",
+        "fg": "--vscode-sideBarSectionHeader-foreground"
+      }
+    },
+    "pane_stack_header": {
+      "selector": ".monaco-pane-view .pane>.pane-header",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 11.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-sideBarSectionHeader-background",
+        "border": "--vscode-sideBarSectionHeader-border",
+        "fg": "--vscode-sideBarSectionHeader-foreground"
+      }
+    },
+    "panel_composite_tab": {
+      "selector": ".part.panel .composite-bar .action-item",
+      "modes": {
+        "modern_default": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "modern_compact": {
+          "height_px": 24.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "classic": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 11.0
+        }
+      },
+      "color_tokens": {
+        "active_border": "--vscode-panelTitle-activeBorder",
+        "active_fg": "--vscode-panelTitle-activeForeground",
+        "hover_bg": "--vscode-toolbar-hoverBackground",
+        "inactive_fg": "--vscode-panelTitle-inactiveForeground"
+      }
+    },
+    "panel_header": {
+      "selector": ".part.panel>.title",
+      "modes": {
+        "modern_default": {
+          "height_px": 32.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "modern_compact": {
+          "height_px": 32.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 11.0
+        },
+        "classic": {
+          "height_px": 35.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 11.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-panel-background",
+        "border": "--vscode-panel-border",
+        "fg": "--vscode-panelTitle-activeForeground"
+      }
+    },
+    "quick_input": {
+      "selector": ".quick-input-widget",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": 600.0,
+          "min_width_px": 320.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 6.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": 600.0,
+          "min_width_px": 320.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 6.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": 600.0,
+          "min_width_px": 320.0,
+          "max_width_px": 600.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 6.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 8.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-quickInput-background",
+        "border": "--vscode-widget-border",
+        "fg": "--vscode-quickInput-foreground",
+        "focus_bg": "--vscode-quickInputList-focusBackground",
+        "focus_fg": "--vscode-quickInputList-focusForeground"
+      }
+    },
+    "sash": {
+      "selector": ".monaco-sash",
+      "modes": {
+        "modern_default": {
+          "height_px": 4.0,
+          "width_px": 4.0,
+          "min_width_px": 4.0,
+          "max_width_px": 4.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "modern_compact": {
+          "height_px": 4.0,
+          "width_px": 4.0,
+          "min_width_px": 4.0,
+          "max_width_px": 4.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "classic": {
+          "height_px": 4.0,
+          "width_px": 4.0,
+          "min_width_px": 4.0,
+          "max_width_px": 4.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        }
+      },
+      "color_tokens": {
+        "hover_border": "--vscode-sash-hoverBorder"
+      }
+    },
+    "scrollbar": {
+      "selector": ".monaco-scrollable-element .scrollbar.vertical",
+      "modes": {
+        "modern_default": {
+          "height_px": null,
+          "width_px": 10.0,
+          "min_width_px": 6.0,
+          "max_width_px": 14.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "modern_compact": {
+          "height_px": null,
+          "width_px": 10.0,
+          "min_width_px": 6.0,
+          "max_width_px": 14.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        },
+        "classic": {
+          "height_px": null,
+          "width_px": 10.0,
+          "min_width_px": 6.0,
+          "max_width_px": 14.0,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": null
+        }
+      },
+      "color_tokens": {
+        "slider_active_bg": "--vscode-scrollbarSlider-activeBackground",
+        "slider_bg": "--vscode-scrollbarSlider-background",
+        "slider_hover_bg": "--vscode-scrollbarSlider-hoverBackground"
+      }
+    },
+    "select_box": {
+      "selector": ".monaco-select-box",
+      "modes": {
+        "modern_default": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 8.0,
+          "padding_y_px": 2.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-dropdown-background",
+        "border": "--vscode-dropdown-border",
+        "fg": "--vscode-dropdown-foreground",
+        "focus_border": "--vscode-focusBorder"
+      }
+    },
+    "settings_control": {
+      "selector": ".settings-editor .setting-item-control",
+      "modes": {
+        "modern_default": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "modern_compact": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        },
+        "classic": {
+          "height_px": 26.0,
+          "width_px": null,
+          "min_width_px": 100.0,
+          "max_width_px": 320.0,
+          "padding_x_px": 6.0,
+          "padding_y_px": 2.0,
+          "gap_px": 6.0,
+          "corner_radius_px": 4.0,
+          "border_px": 1.0,
+          "font_size_px": 13.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-settings-textInputBackground",
+        "border": "--vscode-settings-textInputBorder",
+        "fg": "--vscode-settings-textInputForeground",
+        "focus_border": "--vscode-focusBorder"
+      }
+    },
+    "status_bar": {
+      "selector": ".part.statusbar",
+      "modes": {
+        "modern_default": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 0.0,
+          "padding_y_px": 0.0,
+          "gap_px": 0.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-statusBar-background",
+        "border": "--vscode-statusBar-border",
+        "fg": "--vscode-statusBar-foreground"
+      }
+    },
+    "status_bar_item": {
+      "selector": ".part.statusbar .statusbar-item",
+      "modes": {
+        "modern_default": {
+          "height_px": 20.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": 20.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 4.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": 22.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 6.0,
+          "padding_y_px": 0.0,
+          "gap_px": 4.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "fg": "--vscode-statusBar-foreground",
+        "hover_bg": "--vscode-statusBarItem-hoverBackground"
+      }
+    },
+    "title_bar": {
+      "selector": ".part.titlebar .titlebar-container",
+      "modes": {
+        "modern_default": {
+          "height_px": 32.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 8.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "modern_compact": {
+          "height_px": 32.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 8.0,
+          "corner_radius_px": 0.0,
+          "border_px": 0.0,
+          "font_size_px": 12.0
+        },
+        "classic": {
+          "height_px": 32.0,
+          "width_px": null,
+          "min_width_px": null,
+          "max_width_px": null,
+          "padding_x_px": 8.0,
+          "padding_y_px": 0.0,
+          "gap_px": 8.0,
+          "corner_radius_px": 0.0,
+          "border_px": 1.0,
+          "font_size_px": 12.0
+        }
+      },
+      "color_tokens": {
+        "bg": "--vscode-titleBar-activeBackground",
+        "border": "--vscode-titleBar-border",
+        "fg": "--vscode-titleBar-activeForeground"
+      }
+    }
+  }
+}

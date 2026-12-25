@@ -8,7 +8,8 @@ use rscode_workspace::CommandId;
 #[test]
 fn pure_cpu_harness_routes_single_shortcuts_and_two_key_chords() {
     let mut harness = Harness::new(WorkbenchApp::default());
-    assert!(harness.find(Role::Label, "Ready · Pure CPU").is_some());
+    assert!(harness.find(Role::Label, "Ready · Pure CPU").is_none());
+    assert!(harness.find(Role::Label, "UTF-8").is_some());
     assert!(harness.app.side_bar_visible);
 
     // 1. Cmd/Ctrl+B toggles Primary Side Bar visibility

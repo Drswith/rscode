@@ -39,12 +39,45 @@ fn all_text_labels(h: &Harness<WorkbenchApp>) -> Vec<String> {
         .collect()
 }
 
+fn find_menu_label(
+    h: &Harness<WorkbenchApp>,
+    name: &str,
+) -> Option<cpui_test::Element> {
+    let menu_rect = rscode_workbench::vsc_ui::floating_menu::active_menu_rect()?;
+    h.all(Role::Label).into_iter().find(|e| {
+        e.name() == Some(name) && {
+            let (cx, cy) = e.center();
+            menu_rect.contains(cx, cy) || cy >= menu_rect.y - 2.0
+        }
+    })
+}
+
 fn has_menu_item(h: &Harness<WorkbenchApp>, name: &str) -> bool {
-    h.find(Role::MenuItem, name).is_some()
+    let Some(menu_rect) = rscode_workbench::vsc_ui::floating_menu::active_menu_rect() else {
+        return false;
+    };
+    let inside_root = h.all(Role::Label).into_iter().any(|e| {
+        e.name() == Some(name) && {
+            let (cx, cy) = e.center();
+            menu_rect.contains(cx, cy)
+        }
+    });
+    if inside_root {
+        return true;
+    }
+    if let Some(sub_rect) = rscode_workbench::vsc_ui::floating_menu::active_submenu_rect() {
+        return h.all(Role::Label).into_iter().any(|e| {
+            e.name() == Some(name) && {
+                let (cx, cy) = e.center();
+                sub_rect.contains(cx, cy)
+            }
+        });
+    }
+    false
 }
 
 fn has_menu_checkbox(h: &Harness<WorkbenchApp>, name: &str) -> bool {
-    h.find(Role::MenuItemCheckBox, name).is_some()
+    has_menu_item(h, name)
 }
 
 fn seed_demo_ext_menus(app: &mut WorkbenchApp) {
@@ -108,11 +141,12 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
 
     let mut h = make_harness(app);
 
-    // Title bar right-hand buttons sit around y=16 (right-aligned, 24px wide, 6px gap, 10px pad):
-    // Toggle Side Bar (~x=1138), Split Editor Right (~x=1168), Toggle Panel (~x=1198),
-    // Toggle Secondary Side Bar (~x=1228), Customize Layout (~x=1258)
-    let toggle_sb_pos = (1138.0, 16.0);
-    let split_pos = (1168.0, 16.0);
+    // Title bar right-hand buttons sit around y=16 (4 upstream LayoutControlMenu icons,
+    // 22px wide, 4px gap, 10px right pad):
+    // Toggle Primary Side Bar (~x=1181), Toggle Panel (~x=1207),
+    // Toggle Secondary Side Bar (~x=1233), Customize Layout (~x=1259)
+    let toggle_sb_pos = (1181.0, 16.0);
+    let toggle_panel_pos = (1207.0, 16.0);
     h.move_to(toggle_sb_pos);
     // Before 100ms delay, tooltip should NOT yet be open.
     h.advance(Duration::from_millis(40));
@@ -125,8 +159,8 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     h.advance(Duration::from_millis(90));
     let labels = all_text_labels(&h);
     assert!(
-        labels.iter().any(|l| l.contains("Toggle Side Bar")),
-        "expected Toggle Side Bar tooltip, got: {labels:?}"
+        labels.iter().any(|l| l.contains("Toggle Primary Side Bar")),
+        "expected Toggle Primary Side Bar tooltip, got: {labels:?}"
     );
     let expected_badge = if Platform::host() == Platform::MacOs {
         "⇧⌘L"
@@ -139,12 +173,12 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     );
 
     // Warm 500ms handoff: moving immediately to neighbor button shows its tooltip WITHOUT waiting 100ms!
-    h.move_to(split_pos);
+    h.move_to(toggle_panel_pos);
     h.frame();
     let warm_labels = all_text_labels(&h);
     assert!(
-        warm_labels.iter().any(|l| l.contains("Split Editor Right")),
-        "expected immediate warm handoff to Split Editor Right tooltip, got: {warm_labels:?}"
+        warm_labels.iter().any(|l| l.contains("Toggle Panel")),
+        "expected immediate warm handoff to Toggle Panel tooltip, got: {warm_labels:?}"
     );
 
     // Activity Bar Explorer icon tooltip (left rail x=24, y=60).
@@ -350,7 +384,7 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     assert!(has_menu_checkbox(&h, "Primary Side Bar"), "Zone 7 missing Primary Side Bar");
     assert!(has_menu_checkbox(&h, "Panel"), "Zone 7 missing Panel");
     assert!(has_menu_checkbox(&h, "Status Bar"), "Zone 7 missing Status Bar");
-    let sb_center = h.find(Role::MenuItemCheckBox, "Status Bar").unwrap().center();
+    let sb_center = find_menu_label(&h, "Status Bar").unwrap().center();
     h.click_at(sb_center);
     h.settle();
     assert!(!h.app.status_bar_visible, "Zone 7 clicking Status Bar should toggle visibility");
@@ -368,7 +402,7 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     ] {
         assert!(has_menu_item(&h, expected), "Zone 8 missing {expected}");
     }
-    let themes_pos = h.find(Role::MenuItem, "Themes").unwrap().center();
+    let themes_pos = find_menu_label(&h, "Themes").unwrap().center();
     h.click_at(themes_pos);
     h.settle();
     assert!(has_menu_item(&h, "Color Theme"), "Zone 8 Themes submenu missing Color Theme");
@@ -487,9 +521,9 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
     let scm_pos = h.find(Role::Label, "modified.rs").unwrap().center();
     h.secondary_click_at(scm_pos);
     for expected in ["Open Changes", "Open File", "Stage Changes", "Discard Changes...", "Acme SCM Run"] {
-        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4a missing {expected}");
+        assert!(h.find(Role::Label, expected).is_some(), "Zone 4a missing {expected}");
     }
-    let stage_pos = h.find(Role::MenuItem, "Stage Changes").unwrap().center();
+    let stage_pos = h.find(Role::Label, "Stage Changes").unwrap().center();
     h.click_at(stage_pos);
     h.settle();
     assert_eq!(h.app.last_scm, ScmRowContextAction::Stage);
@@ -498,7 +532,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
     let diff_pos = h.find(Role::Label, "diff canvas").unwrap().center();
     h.secondary_click_at(diff_pos);
     for expected in ["Open File", "Previous Change", "Next Change", "Toggle Inline View", "Command Palette..."] {
-        assert!(h.find(Role::MenuItem, expected).is_some(), "Zone 4b missing {expected}");
+        assert!(h.find(Role::Label, expected).is_some(), "Zone 4b missing {expected}");
     }
     h.key(Key::Escape);
     h.settle();

@@ -1,0 +1,198 @@
+//! Locked VS Code `1.151.1` editor tab and panel composite tab primitives (`ADR-0005` Decision A).
+
+use cpui::{Color, CursorIcon, Response, Style, Ui};
+
+use super::{
+    EDITOR_TAB_CLASSIC_HEIGHT, EDITOR_TAB_CONNECTED_HEIGHT, EDITOR_TAB_CONNECTED_RADIUS,
+    EDITOR_TAB_PILL_HEIGHT, EDITOR_TAB_PILL_RADIUS, PANEL_TAB_CLASSIC_HEIGHT,
+    PANEL_TAB_MODERN_HEIGHT, PANEL_TAB_RADIUS, STROKE_THICKNESS,
+};
+
+/// Visual tab style locked to `specs/vscode-1.151.1-dom-metrics.json`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VscEditorTabStyle {
+    /// Modern UI connected tab (`24px`, `4px` radius, `1px` border, zero `2px` top blue bar).
+    #[default]
+    Connected,
+    /// Modern UI pill tab (`24px`, `6px` radius, zero `2px` top blue bar).
+    Pill,
+    /// Legacy Classic tab (`35px`, `0px` radius, optional `2px` top accent bar).
+    Classic,
+}
+
+/// Visual color set for [`VscEditorTab`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VscTabColors {
+    /// Background when active.
+    pub active_bg: Color,
+    /// Text color when active.
+    pub active_fg: Color,
+    /// Background when inactive.
+    pub inactive_bg: Color,
+    /// Text color when inactive.
+    pub inactive_fg: Color,
+    /// Hover background for inactive tabs.
+    pub hover_bg: Color,
+    /// Border stroke color (`1px`).
+    pub border: Color,
+    /// Top accent bar color (only drawn in `Classic` mode).
+    pub accent: Color,
+}
+
+/// Locked VS Code editor tab primitive (`Connected`, `Pill`, or `Classic`).
+pub struct VscEditorTab;
+
+impl VscEditorTab {
+    /// Expected logical height for the given tab style.
+    #[must_use]
+    pub const fn height(style: VscEditorTabStyle) -> f32 {
+        match style {
+            VscEditorTabStyle::Connected => EDITOR_TAB_CONNECTED_HEIGHT,
+            VscEditorTabStyle::Pill => EDITOR_TAB_PILL_HEIGHT,
+            VscEditorTabStyle::Classic => EDITOR_TAB_CLASSIC_HEIGHT,
+        }
+    }
+
+    /// Expected corner radius for the given tab style.
+    #[must_use]
+    pub const fn radius(style: VscEditorTabStyle) -> f32 {
+        match style {
+            VscEditorTabStyle::Connected => EDITOR_TAB_CONNECTED_RADIUS,
+            VscEditorTabStyle::Pill => EDITOR_TAB_PILL_RADIUS,
+            VscEditorTabStyle::Classic => 0.0,
+        }
+    }
+
+    /// Renders a single editor tab and returns its interaction [`Response`].
+    pub fn show(
+        ui: &mut Ui<'_>,
+        label: &str,
+        style: VscEditorTabStyle,
+        active: bool,
+        colors: VscTabColors,
+    ) -> Response {
+        let h = Self::height(style);
+        let r = Self::radius(style);
+        let bg = if active { colors.active_bg } else { colors.inactive_bg };
+        let fg = if active { colors.active_fg } else { colors.inactive_fg };
+        let mut s = Style::row()
+            .h(h)
+            .min_w(if matches!(style, VscEditorTabStyle::Classic) {
+                72.0
+            } else {
+                64.0
+            })
+            .max_w(240.0)
+            .px(10.0)
+            .gap(6.0)
+            .items_center()
+            .bg(bg);
+        if r > 0.0 {
+            s = s.rounded(r);
+        }
+        if active && matches!(style, VscEditorTabStyle::Connected | VscEditorTabStyle::Pill) {
+            s = s.border(STROKE_THICKNESS, colors.border);
+        }
+        let (_, resp) = ui
+            .container(s)
+            .hover(|st| if active { st } else { st.bg(colors.hover_bg) })
+            .children_with_response(|ui| {
+                if active && matches!(style, VscEditorTabStyle::Classic) {
+                    ui.container(Style::column().h_fill().justify_between()).children(|ui| {
+                        ui.container(Style::row().w_fill().h(2.0).bg(colors.accent));
+                        ui.text(label).text_size(13).truncate().text_color(fg);
+                        ui.container(Style::row().w_fill().h(1.0));
+                    });
+                } else {
+                    ui.text(label).text_size(13).truncate().text_color(fg);
+                }
+            });
+        if resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        resp
+    }
+}
+
+/// Locked VS Code panel composite tab primitive (Problems / Output / Debug Console / Terminal).
+pub struct VscPanelTab;
+
+impl VscPanelTab {
+    /// Expected logical height (`24px` modern pill, `35px` classic).
+    #[must_use]
+    pub const fn height(is_modern: bool) -> f32 {
+        if is_modern {
+            PANEL_TAB_MODERN_HEIGHT
+        } else {
+            PANEL_TAB_CLASSIC_HEIGHT
+        }
+    }
+
+    /// Renders a panel composite tab with optional diagnostic badge count.
+    pub fn show(
+        ui: &mut Ui<'_>,
+        label: &str,
+        is_modern: bool,
+        active: bool,
+        badge_count: Option<u32>,
+        colors: VscTabColors,
+    ) -> Response {
+        let h = Self::height(is_modern);
+        let fg = if active { colors.active_fg } else { colors.inactive_fg };
+        let mut s = Style::row().h(h).px(8.0).gap(4.0).items_center();
+        if is_modern {
+            s = s.rounded(PANEL_TAB_RADIUS);
+            if active {
+                s = s.bg(colors.active_bg);
+            }
+        }
+        let (_, resp) = ui
+            .container(s)
+            .hover(|st| if active { st } else { st.bg(colors.hover_bg) })
+            .children_with_response(|ui| {
+                ui.container(Style::column().h_fill().justify_between()).children(|ui| {
+                    ui.container(Style::row().gap(4.0).items_center().h(h - 2.0)).children(|ui| {
+                        ui.text(label).text_size(11).text_color(fg);
+                        if let Some(count) = badge_count
+                            && count > 0
+                        {
+                            let mut buf = [0u8; 16];
+                            let text = format_u32_stack(count, &mut buf);
+                            ui.container(
+                                Style::row()
+                                    .h(16.0)
+                                    .min_w(16.0)
+                                    .px(4.0)
+                                    .rounded(8.0)
+                                    .bg(colors.hover_bg)
+                                    .center(),
+                            )
+                            .children(|ui| {
+                                ui.text(text).text_size(10).text_color(colors.active_fg);
+                            });
+                        }
+                    });
+                    if !is_modern && active {
+                        ui.container(Style::row().w_fill().h(STROKE_THICKNESS).bg(colors.accent));
+                    }
+                });
+            });
+        if resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        resp
+    }
+}
+
+fn format_u32_stack(mut val: u32, buf: &mut [u8; 16]) -> &str {
+    if val == 0 {
+        return "0";
+    }
+    let mut i = buf.len();
+    while val > 0 {
+        i -= 1;
+        buf[i] = b'0' + (val % 10) as u8;
+        val /= 10;
+    }
+    std::str::from_utf8(&buf[i..]).unwrap_or("0")
+}
