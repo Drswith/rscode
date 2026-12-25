@@ -28,7 +28,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **B1** | `github.com/DEEIX-AI/cpui` | `v0.4.3` (`1ae45c625a4f63c00e7c4814a406711393dda7bc`) | `Apache-2.0` (`cpui-test` 含 `OFL-1.1`) | 直接 Cargo 依赖：`cpui`、`cpui-render`、`cpui-desktop` 与测试期 `cpui-test`；跳过 `cpui-icons`，禁止回退至 `0.4.1`/`0.4.2`。 |
 | **B2** | `github.com/DEEIX-AI/Winc` | `v0.1.970` (`b16b8282d8cbdbe6b7a2ec3e5e1d893231bf9fdf`) | `Apache-2.0` | 仅限无头层（`winc-core`、`winc-pty`、`winc-search`、`winc-watch`、`winc-editor` 无头模块与 `xtask` 跨平台打包思路）；上限不超 `d92e169e`，严禁触碰 `0.2.0+` GPL 代码，弃用 `winc-app`/`winc-render`/`winc-syntax`。 |
-| **B3** | `github.com/rokartur/rscode` | `v1.151.0.5` (`2026-12-21`) | `Apache-2.0` | 仅架构理念对标（零代码复制）：借鉴无头 Crate 解耦、中央 `CommandId` 总线与主线程非阻塞契约；剔除 `gpui-fast`、WebView、Bun/Node、Zig 与 Wasmtime。 |
+| **B3** | `github.com/rokartur/rscode` | `v1.151.0.5` (`2026-12-21`) | `Apache-2.0` | 架构与工程资产对标（坚守纯 CPU 红线）：借鉴无头解耦、中央 `CommandId` 总线、Open VSX 官方语言包静态 NLS 映射（`ADR-0007`）、442 模块覆盖率账本、`--force-color-profile=srgb` 双边像素比对防坑细节（`ADR-0006`）与本机 VS Code 配置迁移体验；严禁引入 `gpui`、WebView、Bun/Node、Zig、C `onig` 与 Wasmtime。 |
 | **B4** | `Code - OSS` (`github.com/microsoft/vscode`) | `1.151.1` (`5333c1d`, `2026-12-19`) | `MIT` | 提取 `extensions/theme-defaults/themes/`（`Dark/Light Modern` 继承链）、`extensions/theme-seti` 默认文件图标及六区布局/默认快捷键规范；严禁使用微软官方品牌 Logo 与官方 Marketplace API。 |
 | **B5** | `github.com/microsoft/vscode-codicons` | `v0.0.46-61` (`05cd078`, `2026-12-14`) | 字体 `CC-BY-4.0` + 代码 `MIT` | 内嵌 `dist/codicon.ttf`（含 `#546` 轮廓绕向修正）与 `mapping.json`，在 `NOTICE` 中保留 `CC-BY-4.0` 署名。 |
 | **B6** | `github.com/catppuccin/vscode-icons` 等 | Catppuccin `v1.26.0` / Material `v5.41.0` | `MIT` | 标准 `*-icon-theme.json` 兼容验证集，SVG 路径经 `zeno` 纯 CPU 光栅化后缓存于内存位图池。 |

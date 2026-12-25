@@ -254,6 +254,7 @@ for req in (
     "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md",
     "docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md",
     "docs/ADR-0006-v2-9-anti-cheat-live-electron-truth-zero-cpui-skin-and-visual-diff-gate.md",
+    "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")
