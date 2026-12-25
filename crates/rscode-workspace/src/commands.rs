@@ -182,6 +182,16 @@ impl CommandId {
     pub const RESET_VIEW_LOCATIONS: Self = Self("workbench.action.resetViewLocations");
     /// `workbench.action.toggleCenteredLayout` (V2.4 M13)
     pub const CENTERED_LAYOUT: Self = Self("workbench.action.toggleCenteredLayout");
+    /// `workbench.action.addRootFolder` (V2.8 M17)
+    pub const ADD_ROOT_FOLDER: Self = Self("workbench.action.addRootFolder");
+    /// `workbench.action.removeRootFolder` (V2.8 M17)
+    pub const REMOVE_ROOT_FOLDER: Self = Self("workbench.action.removeRootFolder");
+    /// `workbench.action.openWorkspace` (V2.8 M17)
+    pub const OPEN_WORKSPACE: Self = Self("workbench.action.openWorkspace");
+    /// `workbench.action.saveWorkspaceAs` (V2.8 M17)
+    pub const SAVE_WORKSPACE_AS: Self = Self("workbench.action.saveWorkspaceAs");
+    /// `workbench.action.openWorkspaceConfigFile` (V2.8 M17)
+    pub const OPEN_WORKSPACE_CONFIG_FILE: Self = Self("workbench.action.openWorkspaceConfigFile");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -660,6 +670,31 @@ impl CommandRegistry {
                 id: CommandId::CENTERED_LAYOUT,
                 category: "View",
                 title: "Toggle Centered Layout",
+            },
+            CommandDescriptor {
+                id: CommandId::ADD_ROOT_FOLDER,
+                category: "File",
+                title: "Add Folder to Workspace...",
+            },
+            CommandDescriptor {
+                id: CommandId::REMOVE_ROOT_FOLDER,
+                category: "Workspaces",
+                title: "Remove Folder from Workspace",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_WORKSPACE,
+                category: "File",
+                title: "Open Workspace from File...",
+            },
+            CommandDescriptor {
+                id: CommandId::SAVE_WORKSPACE_AS,
+                category: "File",
+                title: "Save Workspace As...",
+            },
+            CommandDescriptor {
+                id: CommandId::OPEN_WORKSPACE_CONFIG_FILE,
+                category: "Workspaces",
+                title: "Open Workspace Configuration File",
             },
         ] {
             reg.register(desc);
