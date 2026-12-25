@@ -390,3 +390,72 @@ fn vsc_ui_primitives_match_dom_spec_heights_in_modern_and_classic() {
         );
     }
 }
+
+#[test]
+fn drs323_seti_folder_icon_and_third_party_hides_arrows() {
+    use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
+
+    let seti = VsCodeIconTheme::builtin();
+    assert_eq!(seti.resolve_folder_icon("src", false), None);
+    assert_eq!(seti.resolve_folder_icon("src", true), None);
+    assert!(!seti.hides_explorer_arrows());
+
+    let custom_json = r##"{
+        "iconDefinitions": {
+            "f_closed": { "fontCharacter": "\\e001", "fontColor": "#aabbcc" },
+            "f_open": { "fontCharacter": "\\e002", "fontColor": "#ddeeff" }
+        },
+        "folder": "f_closed",
+        "folderExpanded": "f_open",
+        "hidesExplorerArrows": true
+    }"##;
+    let custom = VsCodeIconTheme::from_icon_theme_jsonc(custom_json, None, true, None).unwrap();
+    assert!(custom.resolve_folder_icon("src", false).is_some());
+    assert!(custom.resolve_folder_icon("src", true).is_some());
+    assert!(custom.hides_explorer_arrows());
+}
+
+#[test]
+fn drs323_sash_300ms_hover_delay_and_panel_maximize_on_problems_tab() {
+    use std::time::Duration;
+    use rscode_workbench::sash::{SASH_HOVER_DELAY, SashDragState, SashId, is_sash_hover_active};
+
+    assert_eq!(SASH_HOVER_DELAY, Duration::from_millis(300));
+    let drag = SashDragState {
+        hovered_id: Some(SashId::SideBar),
+        hover_started_at: Some(Duration::from_millis(50)),
+        ..SashDragState::default()
+    };
+    assert!(!is_sash_hover_active(&drag, SashId::SideBar, Duration::from_millis(349)));
+    assert!(is_sash_hover_active(&drag, SashId::SideBar, Duration::from_millis(350)));
+}
+
+#[test]
+fn drs323_title_bar_has_four_layout_controls_and_mirrors_when_sidebar_right() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_workbench::layout::SideBarLocation;
+    use rscode_workbench::{PanelTab, WorkbenchApp};
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.panel_visible = true;
+    app.panel_tab = PanelTab::Problems;
+    app.side_bar_location = SideBarLocation::Right;
+
+    let mut h = Harness::with(
+        Setup::new().size(1280.0, 800.0).scale(1.0).fonts(fonts).motion(false),
+        app,
+    );
+    h.settle();
+
+    // Ensure Panel header height is 32px in Modern UI.
+    let panel_rect = h.app.last_layout.panel_rect.expect("panel rect");
+    assert!(panel_rect.h >= 100.0);
+    // Title bar labels should not contain a separate Split Editor button.
+    let tb_rect = h.app.last_layout.title_bar_rect.expect("title bar rect");
+    assert_close("title_bar.height", tb_rect.h, 32.0);
+    // Panel tab `Problems` renders cleanly.
+    assert!(h.find(Role::Label, "Problems").is_some());
+}

@@ -449,22 +449,25 @@ fn render_single_row(
                             });
                     }
                     if is_dir {
-                        let chevron = if is_expanded {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        };
-                        render_codicon(
-                            ui,
-                            icons,
-                            font_kinds,
-                            chevron,
-                            if is_expanded { "▾" } else { "▸" },
-                            14.0,
-                            muted,
-                        );
-                        let folder_icon = icons.resolve_folder_icon(name, is_expanded);
-                        render_resolved_icon(ui, folder_icon, font_kinds, icon_bitmaps, 14.0);
+                        if !icons.hides_explorer_arrows() {
+                            let chevron = if is_expanded {
+                                "chevron-down"
+                            } else {
+                                "chevron-right"
+                            };
+                            render_codicon(
+                                ui,
+                                icons,
+                                font_kinds,
+                                chevron,
+                                if is_expanded { "▾" } else { "▸" },
+                                14.0,
+                                muted,
+                            );
+                        }
+                        if let Some(folder_icon) = icons.resolve_folder_icon(name, is_expanded) {
+                            render_resolved_icon(ui, folder_icon, font_kinds, icon_bitmaps, 14.0);
+                        }
                     } else {
                         let lang = LanguageId::from_path(rel_path);
                         let file_icon = file_icon_for_path(icons, rel_path, lang);

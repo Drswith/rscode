@@ -141,11 +141,12 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
 
     let mut h = make_harness(app);
 
-    // Title bar right-hand buttons sit around y=16 (right-aligned, 24px wide, 6px gap, 10px pad):
-    // Toggle Side Bar (~x=1138), Split Editor Right (~x=1168), Toggle Panel (~x=1198),
-    // Toggle Secondary Side Bar (~x=1228), Customize Layout (~x=1258)
-    let toggle_sb_pos = (1138.0, 16.0);
-    let split_pos = (1168.0, 16.0);
+    // Title bar right-hand buttons sit around y=16 (4 upstream LayoutControlMenu icons,
+    // 22px wide, 4px gap, 10px right pad):
+    // Toggle Primary Side Bar (~x=1181), Toggle Panel (~x=1207),
+    // Toggle Secondary Side Bar (~x=1233), Customize Layout (~x=1259)
+    let toggle_sb_pos = (1181.0, 16.0);
+    let toggle_panel_pos = (1207.0, 16.0);
     h.move_to(toggle_sb_pos);
     // Before 100ms delay, tooltip should NOT yet be open.
     h.advance(Duration::from_millis(40));
@@ -158,8 +159,8 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     h.advance(Duration::from_millis(90));
     let labels = all_text_labels(&h);
     assert!(
-        labels.iter().any(|l| l.contains("Toggle Side Bar")),
-        "expected Toggle Side Bar tooltip, got: {labels:?}"
+        labels.iter().any(|l| l.contains("Toggle Primary Side Bar")),
+        "expected Toggle Primary Side Bar tooltip, got: {labels:?}"
     );
     let expected_badge = if Platform::host() == Platform::MacOs {
         "⇧⌘L"
@@ -172,12 +173,12 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     );
 
     // Warm 500ms handoff: moving immediately to neighbor button shows its tooltip WITHOUT waiting 100ms!
-    h.move_to(split_pos);
+    h.move_to(toggle_panel_pos);
     h.frame();
     let warm_labels = all_text_labels(&h);
     assert!(
-        warm_labels.iter().any(|l| l.contains("Split Editor Right")),
-        "expected immediate warm handoff to Split Editor Right tooltip, got: {warm_labels:?}"
+        warm_labels.iter().any(|l| l.contains("Toggle Panel")),
+        "expected immediate warm handoff to Toggle Panel tooltip, got: {warm_labels:?}"
     );
 
     // Activity Bar Explorer icon tooltip (left rail x=24, y=60).

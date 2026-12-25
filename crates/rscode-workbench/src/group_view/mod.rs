@@ -1,0 +1,281 @@
+//! Editor group split tree rendering decomposed into focused submodules
+//! (`ADR-0005` Decision B, `DRS-323`).
+
+mod content;
+mod tabs;
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cpui::{Bitmap, Rect, Style, Ui};
+use rscode_core::BufferId;
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
+
+use crate::diff_editor::{DiffHeaderAction, DiffTabState};
+use crate::editor_groups::{EditorGroup, EditorGroupNode, SplitAxis};
+use crate::extensions::{ExtensionsAction, ExtensionsState, detail as ext_detail};
+pub use crate::group_modal::{DirtyGroupCloseAction, PendingGroupClose};
+use crate::keybindings_editor::{KeybindingsEditorAction, KeybindingsEditorState};
+use crate::menus::TabContextAction;
+use crate::preview::PreviewState;
+use crate::sash::{self, SashAxis, SashDragState, SashId, SashStyle};
+use crate::settings_editor::{SettingsEditorAction, SettingsEditorState};
+use crate::shell_metrics::ShellMetrics;
+use crate::{ConflictBannerAction, TabViewState, WorkbenchFontKinds, to_cpui_color};
+
+thread_local! {
+    static SPLIT_SASH_STATE: RefCell<SashDragState> = RefCell::new(SashDragState::default());
+}
+
+/// Per-frame interaction events collected while rendering the editor group tree.
+pub(crate) struct GroupEvents {
+    pub(crate) focus_group: Option<u64>,
+    pub(crate) select_tab: Option<(u64, usize)>,
+    pub(crate) pin_tab: Option<(u64, usize)>,
+    pub(crate) close_tab: Option<(u64, usize)>,
+    pub(crate) split_group: Option<u64>,
+    pub(crate) close_group: Option<u64>,
+    pub(crate) toggle_more_menu: Option<u64>,
+    pub(crate) more_menu_command: Option<(u64, CommandId)>,
+    pub(crate) tab_context_action: Option<(u64, usize, TabContextAction)>,
+    pub(crate) settings_editor_action: SettingsEditorAction,
+    pub(crate) keybindings_editor_action: KeybindingsEditorAction,
+    pub(crate) extension_detail_action: ExtensionsAction,
+    pub(crate) hovered_tab: Option<u64>,
+}
+
+impl GroupEvents {
+    pub(crate) fn new() -> Self {
+        Self {
+            focus_group: None,
+            select_tab: None,
+            pin_tab: None,
+            close_tab: None,
+            split_group: None,
+            close_group: None,
+            toggle_more_menu: None,
+            more_menu_command: None,
+            tab_context_action: None,
+            settings_editor_action: SettingsEditorAction::None,
+            keybindings_editor_action: KeybindingsEditorAction::None,
+            extension_detail_action: ExtensionsAction::None,
+            hovered_tab: None,
+        }
+    }
+}
+
+/// Immutable per-frame context passed through `render_group_node` recursion.
+pub(crate) struct GroupRenderCtx<'a> {
+    pub(crate) active_group_id: u64,
+    pub(crate) leaf_count: usize,
+    pub(crate) theme: &'a ThemePackage,
+    pub(crate) icons: &'a VsCodeIconTheme,
+    pub(crate) icon_bitmaps: &'a HashMap<u32, Bitmap>,
+    pub(crate) font_kinds: WorkbenchFontKinds,
+    pub(crate) buffers: &'a HashMap<BufferId, crate::BufferEntry>,
+    pub(crate) path_to_buffer: &'a HashMap<PathBuf, BufferId>,
+    pub(crate) tab_views: &'a HashMap<u64, TabViewState>,
+    pub(crate) diff_tabs: &'a HashMap<u64, DiffTabState>,
+    pub(crate) empty_folds: &'a BTreeSet<u32>,
+    pub(crate) diagnostics_revision: u64,
+    pub(crate) inlay_hints_revision: u64,
+    pub(crate) debug_gutter_revision: u64,
+    pub(crate) settings_revision: u64,
+    pub(crate) workspace_root: Option<&'a Path>,
+    pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
+    pub(crate) active_find_match: usize,
+    pub(crate) focus_editor_pending: bool,
+    pub(crate) editor_focused: bool,
+    pub(crate) focus_diff_pending: bool,
+    pub(crate) diff_focused: bool,
+    pub(crate) blink_visible: bool,
+    pub(crate) group_more_menu_open: Option<u64>,
+    pub(crate) win_size: (f32, f32),
+    pub(crate) keymap: &'a KeychordMachine,
+    pub(crate) when_ctx: WhenContext,
+    pub(crate) extensions: Option<&'a ExtensionsState>,
+    pub(crate) commands: &'a rscode_workspace::CommandRegistry,
+    pub(crate) shell_metrics: ShellMetrics,
+    pub(crate) hovered_tab: Option<u64>,
+}
+
+fn node_stable_id(node: &EditorGroupNode) -> u64 {
+    match node {
+        EditorGroupNode::Leaf(g) => g.id,
+        EditorGroupNode::Split { first, .. } => node_stable_id(first),
+    }
+}
+
+/// Recursively renders the binary split tree of editor groups using pure-CPU `WorkbenchSash`
+/// dividers (zero bare `ui.resizable`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_group_node(
+    ui: &mut Ui<'_>,
+    node: &mut EditorGroupNode,
+    ctx: &GroupRenderCtx<'_>,
+    preview: &mut PreviewState,
+    settings_editor: &mut SettingsEditorState,
+    keybindings_editor: &mut KeybindingsEditorState,
+    ext_detail_tabs: &mut HashMap<u64, ext_detail::ExtensionDetailState>,
+    ext_empty_images: &HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
+    avail_w: f32,
+    avail_h: f32,
+    events: &mut GroupEvents,
+    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
+    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
+    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
+    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
+    group_close_rects: &mut Vec<(u64, Rect)>,
+    group_more_rects: &mut Vec<(u64, Rect)>,
+) {
+    match node {
+        EditorGroupNode::Leaf(group) => render_leaf_group(
+            ui, group, ctx, preview, settings_editor, keybindings_editor,
+            ext_detail_tabs, ext_empty_images, events, canvas_responses,
+            diff_canvas_responses, diff_header_actions, conflict_banner_actions,
+            group_close_rects, group_more_rects,
+        ),
+        EditorGroupNode::Split { axis, ratio, first, second } => {
+            let split_id = node_stable_id(first);
+            let total = match axis {
+                SplitAxis::Horizontal => avail_w.max(200.0),
+                SplitAxis::Vertical => avail_h.max(160.0),
+            };
+            let first_leaves = first.leaf_count().max(1) as f32;
+            let second_leaves = second.leaf_count().max(1) as f32;
+            let min_per_leaf = match axis {
+                SplitAxis::Horizontal => 80.0_f32,
+                SplitAxis::Vertical => 60.0_f32,
+            };
+            let unit_min = min_per_leaf.min(total / (first_leaves + second_leaves));
+            let min_px = first_leaves * unit_min;
+            let max_px = (total - second_leaves * unit_min).max(min_px);
+            let seam_gap = if ctx.shell_metrics.is_modern() {
+                ctx.shell_metrics.spacing.max(1.0)
+            } else {
+                1.0
+            };
+            let usable = (total - seam_gap).max(1.0);
+            let mut first_px = (*ratio * usable).clamp(min_px, max_px.min(usable));
+            let second_px = (usable - first_px).max(0.0);
+            let sash_axis = match axis {
+                SplitAxis::Horizontal => SashAxis::Vertical,
+                SplitAxis::Vertical => SashAxis::Horizontal,
+            };
+            let sash_style = SashStyle {
+                spacing: seam_gap,
+                grip_color: to_cpui_color(ctx.theme.colors.sash_grip_fg),
+                accent_color: to_cpui_color(ctx.theme.colors.focus_border),
+                border_color: to_cpui_color(ctx.theme.colors.tab_border),
+            };
+            let (fw, fh, sx, sy, sw, sh) = match axis {
+                SplitAxis::Horizontal => (first_px, avail_h, first_px + seam_gap, 0.0, second_px, avail_h),
+                SplitAxis::Vertical => (avail_w, first_px, 0.0, first_px + seam_gap, avail_w, second_px),
+            };
+
+            ui.container(Style::stack().fill()).children(|ui| {
+                ui.container(Style::column().absolute().left(0.0).top(0.0).w(fw).h(fh))
+                    .children(|ui| {
+                        render_group_node(
+                            ui, first, ctx, preview, settings_editor, keybindings_editor,
+                            ext_detail_tabs, ext_empty_images, fw, fh, events,
+                            canvas_responses, diff_canvas_responses, diff_header_actions,
+                            conflict_banner_actions, group_close_rects, group_more_rects,
+                        );
+                    });
+                ui.container(Style::column().absolute().left(sx).top(sy).w(sw).h(sh))
+                    .children(|ui| {
+                        render_group_node(
+                            ui, second, ctx, preview, settings_editor, keybindings_editor,
+                            ext_detail_tabs, ext_empty_images, sw, sh, events,
+                            canvas_responses, diff_canvas_responses, diff_header_actions,
+                            conflict_banner_actions, group_close_rects, group_more_rects,
+                        );
+                    });
+                SPLIT_SASH_STATE.with(|cell| {
+                    let mut drag = cell.borrow_mut();
+                    sash::render_sash_overlay(
+                        ui,
+                        SashId::EditorSplit(split_id),
+                        sash_axis,
+                        first_px,
+                        &mut first_px,
+                        usable * 0.5,
+                        min_px,
+                        max_px.min(usable),
+                        false,
+                        &mut drag,
+                        sash_style,
+                    );
+                });
+            });
+
+            let lo = (min_px / usable).clamp(0.05, 0.95);
+            let hi = (max_px.min(usable) / usable).clamp(lo, 0.95);
+            *ratio = (first_px / usable).clamp(lo, hi);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_leaf_group(
+    ui: &mut Ui<'_>,
+    group: &EditorGroup,
+    ctx: &GroupRenderCtx<'_>,
+    preview: &mut PreviewState,
+    settings_editor: &mut SettingsEditorState,
+    keybindings_editor: &mut KeybindingsEditorState,
+    ext_detail_tabs: &mut HashMap<u64, ext_detail::ExtensionDetailState>,
+    ext_empty_images: &HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
+    events: &mut GroupEvents,
+    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
+    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
+    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
+    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
+    group_close_rects: &mut Vec<(u64, Rect)>,
+    group_more_rects: &mut Vec<(u64, Rect)>,
+) {
+    let editor_bg = to_cpui_color(ctx.theme.colors.editor_bg);
+    let is_group_active = group.id == ctx.active_group_id;
+
+    ui.key(group.id, |ui| {
+        let (_, group_resp) = ui
+            .container(Style::column().fill().bg(editor_bg).overflow_hidden())
+            .children_with_response(|ui| {
+                tabs::render_group_tab_bar(
+                    ui,
+                    group,
+                    is_group_active,
+                    ctx,
+                    events,
+                    group_close_rects,
+                    group_more_rects,
+                );
+                content::render_breadcrumbs(ui, group, ctx);
+                content::render_group_body(
+                    ui,
+                    group,
+                    is_group_active,
+                    ctx,
+                    preview,
+                    settings_editor,
+                    keybindings_editor,
+                    ext_detail_tabs,
+                    ext_empty_images,
+                    events,
+                    canvas_responses,
+                    diff_canvas_responses,
+                    diff_header_actions,
+                    conflict_banner_actions,
+                );
+            });
+
+        if group_resp.clicked() {
+            events.focus_group = Some(group.id);
+        }
+    });
+}

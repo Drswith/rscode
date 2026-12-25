@@ -214,37 +214,61 @@ impl WorkbenchApp {
                         }
                     }
 
-                    ui.row().items_center().gap(6).children(|ui| {
+                    ui.row().items_center().gap(4).children(|ui| {
                         let mut clicked_cmd = None;
-                        for (icon_name, fallback, tip, cmd) in [
-                            (
-                                "layout-sidebar-left",
-                                "◧",
-                                "Toggle Side Bar",
-                                CommandId::TOGGLE_SIDEBAR,
-                            ),
-                            (
-                                "split-horizontal",
-                                "◫",
-                                "Split Editor Right",
-                                CommandId::SPLIT_EDITOR,
-                            ),
-                            ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                            (
-                                "layout-sidebar-right",
-                                "◨",
-                                "Toggle Secondary Side Bar",
-                                CommandId::TOGGLE_AUXILIARY_BAR,
-                            ),
-                            (
-                                "layout",
-                                "⊞",
-                                "Customize Layout",
-                                CommandId::CUSTOMIZE_LAYOUT,
-                            ),
-                        ] {
+                        let sb_right = matches!(
+                            self.side_bar_location,
+                            crate::layout::SideBarLocation::Right
+                        );
+                        // Exact 4 upstream `MenuId.LayoutControlMenu` items (no Split Editor Right).
+                        let layout_buttons = if sb_right {
+                            [
+                                (
+                                    "layout-sidebar-left",
+                                    "◧",
+                                    "Toggle Secondary Side Bar",
+                                    CommandId::TOGGLE_AUXILIARY_BAR,
+                                ),
+                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                                (
+                                    "layout-sidebar-right",
+                                    "◨",
+                                    "Toggle Primary Side Bar",
+                                    CommandId::TOGGLE_SIDEBAR,
+                                ),
+                                (
+                                    "layout",
+                                    "⊞",
+                                    "Customize Layout",
+                                    CommandId::CUSTOMIZE_LAYOUT,
+                                ),
+                            ]
+                        } else {
+                            [
+                                (
+                                    "layout-sidebar-left",
+                                    "◧",
+                                    "Toggle Primary Side Bar",
+                                    CommandId::TOGGLE_SIDEBAR,
+                                ),
+                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                                (
+                                    "layout-sidebar-right",
+                                    "◨",
+                                    "Toggle Secondary Side Bar",
+                                    CommandId::TOGGLE_AUXILIARY_BAR,
+                                ),
+                                (
+                                    "layout",
+                                    "⊞",
+                                    "Customize Layout",
+                                    CommandId::CUSTOMIZE_LAYOUT,
+                                ),
+                            ]
+                        };
+                        for (icon_name, fallback, tip, cmd) in layout_buttons {
                             let (_, r) = ui
-                                .container(Style::row().size(24, 22).rounded(4).center())
+                                .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
@@ -569,24 +593,42 @@ impl WorkbenchApp {
                         .items_center(),
                 )
                 .children(|ui| {
+                    let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+                    let pointer = ui.pointer();
+                    let ab_rect = self.last_layout.activity_bar_rect;
                     ui.column().w_fill().gap(2).items_center().children(|ui| {
                         let icons = if self.is_dark_theme {
                             &self.icon_theme_dark
                         } else {
                             &self.icon_theme_light
                         };
+                        let mut slot_ordinal = 0_usize;
                         for (idx, id) in self.view_containers.primary.iter().enumerate() {
                             if !id.show_in_activity_bar() {
                                 continue;
                             }
                             let is_active = self.side_bar_visible && active_primary_id == Some(id);
-                            let icon_color = if is_active { active_fg } else { inactive_fg };
+                            let slot_hovered = ab_rect.is_some_and(|ab| {
+                                let step_h = item_h + if is_modern { 2.0 } else { 0.0 };
+                                let sy = ab.y + 4.0 + (slot_ordinal as f32) * step_h;
+                                pointer.is_some_and(|(px, py)| {
+                                    px >= ab.x && px <= ab.x + ab.w && py >= sy && py < sy + item_h
+                                })
+                            });
+                            slot_ordinal += 1;
+                            let icon_color = if is_active || slot_hovered {
+                                active_fg
+                            } else {
+                                inactive_fg
+                            };
                             let show_scm_badge = *id == ViewContainerId::SourceControl;
                             let (_, resp) = if is_modern {
                                 ui.container(Style::row().w(inner_w).h(item_h).center())
                                     .children_with_response(|ui| {
                                         let chip_bg = if is_active {
                                             active_chip_bg
+                                        } else if slot_hovered {
+                                            hover_bg
                                         } else {
                                             transparent()
                                         };
@@ -646,7 +688,7 @@ impl WorkbenchApp {
                                     })
                             };
                             workbench_tooltip(ui, &resp, id.tooltip_label(), id.focus_command(), Side::Right, &self.keymap, when_ctx);
-                            if resp.hovered() {
+                            if resp.hovered() || slot_hovered {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if resp.clicked() {
@@ -659,6 +701,13 @@ impl WorkbenchApp {
                         }
                     });
 
+                    let gear_hovered = ab_rect.is_some_and(|ab| {
+                        let gy = ab.y + ab.h - 4.0 - gear_h;
+                        pointer.is_some_and(|(px, py)| {
+                            px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
+                        })
+                    });
+                    let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
                     let (_, gear_resp) = ui
                         .container(Style::row().w(inner_w).h(gear_h).center())
                         .children_with_response(|ui| {
@@ -667,9 +716,18 @@ impl WorkbenchApp {
                             } else {
                                 &self.icon_theme_light
                             };
-                            render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, inactive_fg);
+                            ui.container(
+                                Style::row()
+                                    .size(chip_size, chip_size)
+                                    .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                    .bg(if is_modern && gear_hovered { hover_bg } else { transparent() })
+                                    .center(),
+                            )
+                            .children(|ui| {
+                                render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
+                            });
                         });
-                    if gear_resp.hovered() {
+                    if gear_resp.hovered() || gear_hovered {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
                     workbench_tooltip(ui, &gear_resp, "Manage", None, Side::Right, &self.keymap, when_ctx);

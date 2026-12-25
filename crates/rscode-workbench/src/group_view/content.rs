@@ -1,0 +1,256 @@
+//! Editor group breadcrumbs strip, active tab viewport dispatch, and external conflict banner.
+
+use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+
+use cpui::{Rect, Sizing, Style, Ui};
+use rscode_core::BufferId;
+
+use super::{GroupEvents, GroupRenderCtx};
+use crate::diff_editor::{self, DiffHeaderAction};
+use crate::editor_groups::{EditorGroup, TabKind};
+use crate::extensions::{ExtensionsAction, detail as ext_detail};
+use crate::keybindings_editor::{
+    KeybindingsEditorAction, KeybindingsEditorState, render as keybindings_render,
+};
+use crate::preview::PreviewState;
+use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, render as settings_render};
+use crate::{
+    ConflictBannerAction, DIFF_CANVAS_TAG_BASE, hash_editor_revision, render_codicon, to_cpui_color,
+};
+
+pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
+    let is_modern = ctx.shell_metrics.is_modern();
+    let editor_bg = to_cpui_color(ctx.theme.colors.editor_bg);
+    let border = to_cpui_color(ctx.theme.colors.tab_border);
+    let tab_inactive_fg = to_cpui_color(ctx.theme.colors.tab_inactive_fg);
+
+    ui.container(Style::column().w_fill().h(22).bg(editor_bg).overflow_hidden())
+        .children(|ui| {
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(if is_modern { 22 } else { 21 })
+                    .px(12)
+                    .items_center()
+                    .overflow_hidden(),
+            )
+            .children(|ui| {
+                if let Some(tab) = group.active_tab_ref() {
+                    let len = tab.breadcrumbs.len();
+                    ui.breadcrumb().children(|path| {
+                        for (i, seg) in tab.breadcrumbs.iter().enumerate() {
+                            if i + 1 == len {
+                                path.current(seg);
+                            } else {
+                                path.item(seg);
+                            }
+                        }
+                    });
+                } else {
+                    ui.text("No open editor")
+                        .text_size(11)
+                        .truncate()
+                        .w_fill()
+                        .text_color(tab_inactive_fg);
+                }
+            });
+            if !is_modern {
+                ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+            }
+        });
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_group_body(
+    ui: &mut Ui<'_>,
+    group: &EditorGroup,
+    is_group_active: bool,
+    ctx: &GroupRenderCtx<'_>,
+    preview: &mut PreviewState,
+    settings_editor: &mut SettingsEditorState,
+    keybindings_editor: &mut KeybindingsEditorState,
+    ext_detail_tabs: &mut HashMap<u64, ext_detail::ExtensionDetailState>,
+    ext_empty_images: &HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
+    events: &mut GroupEvents,
+    canvas_responses: &mut Vec<(u64, u64, cpui::Response)>,
+    diff_canvas_responses: &mut Vec<(u64, u64, u64, cpui::Response)>,
+    diff_header_actions: &mut Vec<(u64, DiffHeaderAction)>,
+    conflict_banner_actions: &mut Vec<(BufferId, ConflictBannerAction)>,
+) {
+    let tab_inactive_fg = to_cpui_color(ctx.theme.colors.tab_inactive_fg);
+    if let Some(tab) = group.active_tab_ref()
+        && tab.kind == TabKind::SettingsEditor
+    {
+        let act = settings_render::render_settings_editor(
+            ui, settings_editor, ctx.theme, ctx.icons, ctx.font_kinds, ctx.keymap, ctx.when_ctx,
+        );
+        if act != SettingsEditorAction::None {
+            events.settings_editor_action = act;
+        }
+    } else if let Some(tab) = group.active_tab_ref()
+        && tab.kind == TabKind::KeybindingsEditor
+    {
+        let act = keybindings_render::render_keybindings_editor(
+            ui, keybindings_editor, ctx.keymap, ctx.commands, ctx.theme, ctx.icons, ctx.font_kinds,
+        );
+        if act != KeybindingsEditorAction::None {
+            events.keybindings_editor_action = act;
+        }
+    } else if let Some(tab) = group.active_tab_ref()
+        && let TabKind::ExtensionDetail { detail_id } = tab.kind
+        && let Some(detail_state) = ext_detail_tabs.get_mut(&detail_id)
+    {
+        let act = ext_detail::render_extension_detail_tab(
+            ui, detail_state, ext_empty_images, ctx.theme, ctx.icons, ctx.font_kinds,
+        );
+        if act != ExtensionsAction::None {
+            events.extension_detail_action = act;
+        }
+    } else if let Some(tab) = group.active_tab_ref()
+        && matches!(tab.kind, TabKind::MarkdownPreview | TabKind::SvgPreview)
+    {
+        preview.render_tab(ui, &tab.rel_path, tab.kind, ctx.workspace_root, ctx.theme);
+    } else if let Some(tab) = group.active_tab_ref()
+        && let TabKind::Diff { diff_id } = tab.kind
+        && let Some(diff_state) = ctx.diff_tabs.get(&diff_id)
+    {
+        let h_act = diff_editor::render_diff_header(ui, diff_state, ctx.theme, ctx.icons, ctx.font_kinds);
+        if h_act != DiffHeaderAction::None {
+            diff_header_actions.push((diff_id, h_act));
+        }
+        let (right_ver, right_caret_head) = ctx
+            .path_to_buffer
+            .get(&diff_state.rel_path)
+            .and_then(|id| ctx.buffers.get(id))
+            .map_or((0, 0), |e| (e.buffer.version(), e.buffer.selections().primary().head));
+        let mut h = DefaultHasher::new();
+        diff_state.id.hash(&mut h);
+        diff_state.left_version.hash(&mut h);
+        diff_state.right_override_version.hash(&mut h);
+        right_ver.hash(&mut h);
+        right_caret_head.hash(&mut h);
+        diff_state.inline_mode.hash(&mut h);
+        diff_state.active_hunk.hash(&mut h);
+        diff_state.aligned.rows.len().hash(&mut h);
+        diff_state.scroll_x.to_bits().hash(&mut h);
+        diff_state.scroll_y.to_bits().hash(&mut h);
+        (ctx.diff_focused || ctx.focus_diff_pending).hash(&mut h);
+        ctx.theme.id.hash(&mut h);
+        diff_state.last_rect.w.to_bits().hash(&mut h);
+        diff_state.last_rect.h.to_bits().hash(&mut h);
+        ctx.settings_revision.hash(&mut h);
+        if ctx.diff_focused {
+            ctx.blink_visible.hash(&mut h);
+        }
+        let resp = ui
+            .custom_area(DIFF_CANVAS_TAG_BASE + group.id as u32, Sizing::FILL, Sizing::FILL)
+            .opaque()
+            .revision(h.finish())
+            .track_pointer()
+            .response();
+        diff_canvas_responses.push((group.id, tab.id, diff_id, resp));
+    } else if let Some(tab) = group.active_tab_ref()
+        && let Some(&buf_id) = ctx.path_to_buffer.get(&tab.rel_path)
+        && let Some(entry) = ctx.buffers.get(&buf_id)
+    {
+        if entry.external_conflict.is_some() {
+            render_external_conflict_banner(ui, buf_id, ctx, conflict_banner_actions);
+        }
+        let view = ctx.tab_views.get(&tab.id);
+        let (scroll_x, scroll_y, last_rect) =
+            view.map_or((0.0, 0.0, Rect::default()), |v| (v.scroll_x, v.scroll_y, v.last_rect));
+        let folded = view.map_or(ctx.empty_folds, |v| &v.folded_lines);
+        let input_preedit = ui.input().preedit.as_str();
+        let input_preedit_cursor = ui.input().preedit_cursor.filter(|&(s, e)| {
+            s <= e && input_preedit.is_char_boundary(s) && input_preedit.is_char_boundary(e)
+        });
+        let rev = hash_editor_revision(
+            entry,
+            is_group_active,
+            ctx.editor_focused || ctx.focus_editor_pending,
+            if is_group_active { ctx.blink_visible } else { true },
+            scroll_x,
+            scroll_y,
+            input_preedit,
+            input_preedit_cursor,
+            ctx.find_matches.map(|m| m.len()),
+            ctx.active_find_match,
+            folded,
+            ctx.diagnostics_revision,
+            ctx.inlay_hints_revision,
+            ctx.debug_gutter_revision,
+            ctx.settings_revision,
+            &ctx.theme.id,
+            last_rect.w,
+            last_rect.h,
+        );
+        let resp = ui
+            .custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
+            .opaque()
+            .revision(rev)
+            .ime()
+            .track_pointer()
+            .response();
+        canvas_responses.push((group.id, tab.id, resp));
+    } else {
+        ui.container(Style::column().fill().center().gap(8).overflow_hidden())
+            .children(|ui| {
+                ui.text("rscode")
+                    .text_size(24)
+                    .font_semibold()
+                    .truncate()
+                    .text_color(tab_inactive_fg);
+                ui.text("Press Cmd+P to open a file")
+                    .text_sm()
+                    .truncate()
+                    .text_color(tab_inactive_fg);
+                if ctx.leaf_count > 1 && ui.button("Close Group").ghost().small().clicked() {
+                    events.close_group = Some(group.id);
+                }
+            });
+    }
+}
+
+fn render_external_conflict_banner(
+    ui: &mut Ui<'_>,
+    buf_id: BufferId,
+    ctx: &GroupRenderCtx<'_>,
+    actions: &mut Vec<(BufferId, ConflictBannerAction)>,
+) {
+    let warn_fg = to_cpui_color(ctx.theme.colors.editor_warning_fg);
+    let fg = to_cpui_color(ctx.theme.colors.editor_fg);
+    ui.container(
+        Style::row()
+            .w_fill()
+            .h(30)
+            .px(12)
+            .gap(8)
+            .items_center()
+            .justify_between()
+            .bg(warn_fg.alpha(0.16))
+            .border(1, warn_fg.alpha(0.45)),
+    )
+    .children(|ui| {
+        ui.row().gap(6).items_center().children(|ui| {
+            render_codicon(ui, ctx.icons, ctx.font_kinds, "warning", "⚠", 13.0, warn_fg);
+            ui.text("File changed on disk.")
+                .text_size(11)
+                .font_semibold()
+                .text_color(fg);
+        });
+        ui.row().gap(6).items_center().children(|ui| {
+            if ui.button("Compare Diff").ghost().small().clicked() {
+                actions.push((buf_id, ConflictBannerAction::CompareDiff));
+            }
+            if ui.button("Overwrite (Save)").ghost().small().clicked() {
+                actions.push((buf_id, ConflictBannerAction::OverwriteSave));
+            }
+            if ui.button("Reload from Disk").ghost().small().clicked() {
+                actions.push((buf_id, ConflictBannerAction::ReloadFromDisk));
+            }
+        });
+    });
+}

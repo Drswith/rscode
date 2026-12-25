@@ -218,6 +218,16 @@ impl WorkbenchApp {
                     ui.container(Style::column().absolute().left(r.x).top(r.y).w(r.w).h(r.h))
                         .children(|ui| self.render_status_bar(ui));
                 }
+
+                if self.view_drag.active {
+                    crate::view_host::render_view_drag_drop_overlay(
+                        ui,
+                        &self.view_drag,
+                        &layout,
+                        self.is_dark_theme,
+                        to_cpui_color(self.colors.focus_border),
+                    );
+                }
             });
     }
 

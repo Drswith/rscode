@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rscode_syntax::LanguageId;
 use rscode_theme::{
-    CODICON_FONT_FAMILY, CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
+    CODICON_TTF_BYTES, IconThemeProvider, ResolvedFileIcon, Rgba8,
     SETI_FONT_FAMILY, SETI_TTF_BYTES, SvgIconCache, SyntaxCapture, ThemeError, ThemeLoader,
     ThemePackage, ThemeRegistry, VsCodeIconTheme, WorkbenchColors, strip_jsonc,
 };
@@ -626,23 +626,10 @@ fn seti_and_codicon_fonts_rasterize_key_glyphs_via_skrifa_and_zeno() {
         }
     }
 
-    // Folder fallback to Codicons when Seti omits folder icons.
-    assert_eq!(
-        icons.resolve_folder_icon("src", false),
-        ResolvedFileIcon::FontGlyph {
-            font_family: CODICON_FONT_FAMILY,
-            codepoint: icons.codicon_char("folder").unwrap(),
-            color: Rgba8::rgb(0xC5C5C5),
-        }
-    );
-    assert_eq!(
-        icons.resolve_folder_icon("src", true),
-        ResolvedFileIcon::FontGlyph {
-            font_family: CODICON_FONT_FAMILY,
-            codepoint: icons.codicon_char("folder-opened").unwrap(),
-            color: Rgba8::rgb(0xC5C5C5),
-        }
-    );
+    // Default vs-seti-icon-theme.json defines no folder icon mapping; Explorer renders twistie arrows only.
+    assert_eq!(icons.resolve_folder_icon("src", false), None);
+    assert_eq!(icons.resolve_folder_icon("src", true), None);
+    assert!(!icons.hides_explorer_arrows());
 }
 
 #[test]
