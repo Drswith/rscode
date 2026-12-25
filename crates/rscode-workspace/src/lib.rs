@@ -7,6 +7,7 @@ pub mod fuzzy;
 pub mod git;
 pub mod index;
 pub mod keymap;
+pub mod multi_root;
 pub mod search;
 pub mod settings;
 pub mod tasks;
@@ -28,17 +29,25 @@ pub use keymap::{
     WhenContext, WhenExpr, default_user_keybindings_path, mutate_keybindings_jsonc,
     parse_keybindings_jsonc, read_vscode_user_keybindings, vscode_user_keybindings_path,
 };
+pub use multi_root::{
+    CodeWorkspaceFile, GitRepoState, MultiRootError, MultiRootGitAggregator,
+    MultiRootQuickOpenCandidate, MultiRootSearchJobHandle, MultiRootSearchMatch,
+    MultiRootWorkspace, RootId, RootIncludeScope, UntitledWorkspaceSession, WorkspaceFolderEntry,
+    WorkspaceMode, WorkspaceRoot, lexical_normalize, normalize_folder_path_for_save,
+    resolve_folder_path, resolve_root_include_scopes,
+};
 pub use search::{
     BatchReplaceReport, FileSearchGroup, ProjectSearchQuery, ProjectSearchResults, SearchJobHandle,
     SearchMatch, apply_project_batch_replace,
 };
 pub use settings::{
-    ExtensionConfigProperty, ExtensionConfigSchema, MergedSettingDescriptor, ResolvedSettings,
-    SETTING_DESCRIPTORS, SecurityWarning, SettingDescriptor, SettingScope, SettingSupportTier,
-    SettingValueType, SettingsError, SettingsLayer, SettingsWatchEvent, SettingsWatcher,
-    TypedSettingValue, default_user_settings_path, find_descriptor, is_application_scoped,
-    merge_extension_configs, mutate_jsonc_setting, parse_jsonc_object, read_jsonc_setting,
-    read_vscode_user_settings, search_descriptors, tier_counts, vscode_user_settings_path,
+    ExtensionConfigProperty, ExtensionConfigSchema, MergedSettingDescriptor, MultiRootSettings,
+    ResolvedSettings, SETTING_DESCRIPTORS, SecurityWarning, SettingDescriptor, SettingScope,
+    SettingSupportTier, SettingValueType, SettingsError, SettingsLayer, SettingsWatchEvent,
+    SettingsWatcher, TypedSettingValue, default_user_settings_path, find_descriptor,
+    is_application_scoped, is_window_scoped, merge_extension_configs, mutate_jsonc_setting,
+    parse_jsonc_object, read_jsonc_setting, read_vscode_user_settings, search_descriptors,
+    tier_counts, vscode_user_settings_path,
 };
 pub use tasks::{
     ProblemMatcherKind, ProblemMatcherState, TaskDefinition, TaskDiagnostic,
