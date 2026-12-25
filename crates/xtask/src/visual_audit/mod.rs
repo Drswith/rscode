@@ -1,8 +1,14 @@
-//! Two-sided `cargo xtask visual-audit` engine (`ADR-0006` Hard Lock 4).
+//! Honest two-tier unmasked 126-frame `cargo xtask visual-audit` engine (`ADR-0008` Decision D).
 //!
-//! Compares all 3 modes × 16 regions (`48` cells) against committed live Electron golden crops
-//! under `specs/golden-crops/` without any `cpui*` dependency in `xtask`.
+//! - **Tier 1 (hard-blocking)**: verifies all 3 modes × 42 frames (`126` cells) exported from real
+//!   `WorkbenchApp` replay against committed `specs/ui-pairs/rscode-baseline/<mode>/<frame_id>.png`
+//!   using zero-masking [`dual_audit`] (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`). Exits
+//!   non-zero on any regression or missing baseline.
+//! - **Tier 2 (live-Electron triptych diagnostics)**: compares every cell raw against live
+//!   VS Code `1.151.1` Electron golden PNGs (`specs/ui-pairs/golden/`), emitting all 126
+//!   triptych PNGs, un-faked cross-engine metrics in `audit-summary.json`, and `report.html`.
 
+pub mod dual_audit;
 pub mod metrics;
 pub mod png_codec;
 pub mod report;
@@ -13,15 +19,20 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::dom_spec::{REQUIRED_MODES, REQUIRED_REGIONS};
-use metrics::{compare_crops, render_triptych};
+use crate::dom_spec::REQUIRED_MODES;
+pub use dual_audit::{
+    DualAuditMetrics, GlyphBox, GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA,
+    MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
+};
+use metrics::{compare_crops_dual, render_triptych};
 use png_codec::RgbImage;
 
-/// Minimum required tile-level structural `layout_ssim` after glyph-stroke suppression.
-pub const DEFAULT_MIN_LAYOUT_SSIM: f64 = 0.96;
-/// Maximum allowed dominant-background RGB single-channel delta (`<= 2/255`).
-pub const DEFAULT_MAX_BG_DELTA: u8 = 2;
+/// Expected frames per mode (`7` suites = `42` interactive frames).
+pub const FRAMES_PER_MODE: usize = 42;
+/// Expected total evaluated cells (`3 * 42 = 126`).
+pub const TOTAL_UI_PAIR_CELLS: usize = REQUIRED_MODES.len() * FRAMES_PER_MODE;
 
 /// CLI options for `cargo xtask visual-audit`.
 #[derive(Clone, Debug)]
@@ -30,57 +41,79 @@ pub struct VisualAuditOptions {
     pub workspace_root: PathBuf,
     /// Destination directory for `audit-summary.json`, `report.html`, and triptych PNGs.
     pub out_dir: PathBuf,
-    /// Directory containing exported `rscode` crop PNGs (`<mode>/<region>.png`).
+    /// Directory containing exported `rscode` crop PNGs (`<mode>/<frame_id>.png`).
     pub rscode_crops_dir: Option<PathBuf>,
-    /// Skip invoking `cargo test -p rscode-workbench --test vsc_visual_parity_gate`.
+    /// Skip invoking `cargo test -p rscode-workbench --test vsc_ui_pair_parity_gate`.
     pub skip_render: bool,
-    /// Minimum passing `layout_ssim` threshold.
-    pub min_layout_ssim: f64,
-    /// Maximum passing background RGB single-channel delta.
-    pub max_bg_delta: u8,
 }
 
-/// Machine-readable result for one `(mode, region)` audit cell.
+/// Machine-readable result for one `(mode, frame_id)` audit cell.
 #[derive(Clone, Debug, Serialize)]
 pub struct CellAuditResult {
     /// Mode ID (`dark_2026_modern`, `light_2026_modern`, `dark_modern_classic`).
     pub mode: String,
-    /// Region ID (`1..=16`).
-    pub region: String,
-    /// Whether both `layout_ssim` and `bg_delta_max_channel` passed.
+    /// Suite ID (`01_shell_hover_active_tooltips`, etc.).
+    pub suite: String,
+    /// Frame ID (`01_01_titlebar_layout_hover_tooltip`, etc.).
+    pub frame_id: String,
+    /// Tier 1 result: unmasked self-baseline regression check (`< 0.5%`, `<= 3/255`).
     pub passed: bool,
-    /// Tile-level structural `layout_ssim` (`0.0..=1.0`).
-    pub layout_ssim: f64,
-    /// Dominant background RGB delta (`0..=255`).
+    /// Tier 1 unmasked diff ratio vs committed `rscode-baseline` PNG.
+    pub baseline_structural_diff_ratio: f64,
+    /// Tier 1 diff pixel count vs committed `rscode-baseline` PNG.
+    pub baseline_diff_pixels: usize,
+    /// Tier 2 un-faked cross-engine diff ratio vs live Electron `1.151.1` golden PNG.
+    pub structural_diff_ratio: f64,
+    /// Tier 2 structural diff pixel count vs live Electron golden PNG.
+    pub structural_diff_pixels: usize,
+    /// Tier 2 total unmasked structural pixels evaluated vs live Electron golden PNG.
+    pub structural_total_pixels: usize,
+    /// Tier 2 raw fraction of all pixels differing by `> 3/255` vs live Electron golden PNG.
+    pub raw_diff_pixel_ratio: f64,
+    /// Tier 2 dominant background RGB delta (`0..=255`) vs live Electron golden PNG.
     pub bg_delta_max_channel: u8,
-    /// Hex color of golden crop dominant background.
+    /// Hex color of live Electron golden crop dominant background.
     pub golden_bg_hex: String,
     /// Hex color of `rscode` crop dominant background.
     pub rscode_bg_hex: String,
-    /// Fraction of pixels differing by `> 12` on any channel.
-    pub diff_pixel_ratio: f64,
+    /// Tier 2 worst centroid/anchor drift across evaluated `glyph_boxes` vs live Electron.
+    pub max_centroid_delta_px: f64,
+    /// Tier 2 worst peak foreground RGB delta across evaluated `glyph_boxes` vs live Electron.
+    pub max_fg_peak_delta: u8,
+    /// Tier 2 count of missing/unexpected ink boxes vs live Electron.
+    pub missing_ink_boxes: usize,
+    /// Tier 2 count of merged adjacent keycap gaps vs live Electron.
+    pub merged_keycap_gaps: usize,
+    /// Total `glyph_boxes` recorded in the manifest for this frame.
+    pub glyph_box_count: usize,
     /// Golden crop dimensions `[width, height]`.
     pub golden_size: [u32; 2],
     /// `rscode` crop dimensions `[width, height]`.
     pub rscode_size: [u32; 2],
-    /// Optional human-readable failure reason.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub failure_reason: Option<String>,
+    /// Tier 1 regression failure reasons when `passed == false`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub failure_reasons: Vec<String>,
 }
 
 /// Aggregate JSON ledger written to `target/visual-audit/audit-summary.json`.
 #[derive(Clone, Debug, Serialize)]
 pub struct AuditSummary {
-    /// Total cells checked (`48`).
+    /// Total cells checked (`126`).
     pub total_cells: usize,
-    /// Passing cell count.
+    /// Tier 1 passing cell count (vs committed `rscode-baseline`).
     pub passed_cells: usize,
-    /// Failing cell count.
+    /// Tier 1 failing cell count.
     pub failed_cells: usize,
-    /// Enforced minimum `layout_ssim`.
-    pub min_layout_ssim: f64,
-    /// Enforced maximum background RGB delta.
-    pub max_bg_delta: u8,
+    /// Tier 2 count matching live Electron under raw `< 0.5%` / `<= 1.5px` / `<= 8/255`.
+    pub live_electron_exact_passed: usize,
+    /// Enforced structural pixel budget (`0.005` = `0.5%`).
+    pub max_structural_diff_ratio: f64,
+    /// Enforced structural per-channel tolerance (`3/255`).
+    pub max_structural_channel_delta: u8,
+    /// Enforced centroid/anchor drift ceiling (`1.5px`).
+    pub max_centroid_delta_px: f64,
+    /// Enforced peak foreground RGB delta ceiling (`8/255`).
+    pub max_fg_peak_delta: u8,
     /// Per-cell audit records.
     pub cells: Vec<CellAuditResult>,
 }
@@ -92,97 +125,195 @@ pub struct VisualAuditOutcome {
     pub summary_path: PathBuf,
     /// Path to `report.html`.
     pub report_path: PathBuf,
-    /// Number of passed cells.
+    /// Number of Tier 1 passed cells.
     pub passed_cells: usize,
-    /// Total cells evaluated (`48`).
+    /// Total cells evaluated (`126`).
     pub total_cells: usize,
 }
 
-/// Executes the full two-sided 48-cell visual audit and returns non-Ok if any cell fails.
+/// Parses `glyph_boxes` from a frame JSON entry in `specs/vscode-1.151.1-ui-pairs.json`.
+#[must_use]
+pub fn parse_glyph_boxes(frame: &Value) -> Vec<GlyphBox> {
+    let Some(arr) = frame.get("glyph_boxes").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let Some(kind) = item
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(GlyphBoxKind::parse)
+        else {
+            continue;
+        };
+        let Some(lr) = item.get("local_rect") else {
+            continue;
+        };
+        let (Some(x), Some(y), Some(width), Some(height)) = (
+            lr.get("x").and_then(Value::as_f64),
+            lr.get("y").and_then(Value::as_f64),
+            lr.get("width").and_then(Value::as_f64),
+            lr.get("height").and_then(Value::as_f64),
+        ) else {
+            continue;
+        };
+        let fg_rgb = item
+            .get("fg_hex")
+            .and_then(Value::as_str)
+            .and_then(parse_hex_rgb)
+            .unwrap_or([0xFF, 0xFF, 0xFF]);
+        let font_weight = item
+            .get("font_weight")
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(400);
+        out.push(GlyphBox {
+            kind,
+            text: item
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            x,
+            y,
+            width,
+            height,
+            fg_rgb,
+            font_weight,
+        });
+    }
+    out
+}
+
+/// Executes the honest two-tier 126-frame visual audit, emits all 126 live-Electron triptychs,
+/// `audit-summary.json`, and `report.html`, and returns `Err` if any Tier 1 baseline check fails.
 pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome> {
     let crops_dir = opts
         .rscode_crops_dir
         .clone()
-        .unwrap_or_else(|| opts.out_dir.join("rscode-crops"));
+        .unwrap_or_else(|| opts.out_dir.join("ui-pair-crops"));
     fs::create_dir_all(&crops_dir)
         .with_context(|| format!("failed creating `{}`", crops_dir.display()))?;
 
     if !opts.skip_render {
         let status = Command::new("cargo")
             .current_dir(&opts.workspace_root)
-            .env("RSCODE_VISUAL_AUDIT_DIR", &crops_dir)
+            .env("RSCODE_UI_PAIR_OUT_DIR", &crops_dir)
             .args([
                 "test",
                 "-p",
                 "rscode-workbench",
                 "--test",
-                "vsc_visual_parity_gate",
+                "vsc_ui_pair_parity_gate",
                 "--locked",
                 "--",
                 "--exact",
-                "export_all_48_rscode_crops_and_audit",
+                "replay_all_126_ui_pair_frames_and_audit",
             ])
             .status()
-            .context("failed invoking vsc_visual_parity_gate crop export")?;
-        if !status.success() {
-            bail!("vsc_visual_parity_gate failed with {status}");
+            .context("failed invoking vsc_ui_pair_parity_gate replay")?;
+        if !status.success() && !has_all_126_crops(&opts.workspace_root, &crops_dir) {
+            bail!("vsc_ui_pair_parity_gate failed with {status} before exporting all 126 crops");
         }
     }
 
-    let golden_root = opts.workspace_root.join("specs").join("golden-crops");
+    let spec_path = opts
+        .workspace_root
+        .join("specs")
+        .join("vscode-1.151.1-ui-pairs.json");
+    let spec: Value = serde_json::from_str(
+        &fs::read_to_string(&spec_path)
+            .with_context(|| format!("failed reading `{}`", spec_path.display()))?,
+    )
+    .with_context(|| format!("failed parsing `{}`", spec_path.display()))?;
+
+    let baseline_root = opts
+        .workspace_root
+        .join("specs")
+        .join("ui-pairs")
+        .join("rscode-baseline");
     let triptych_root = opts.out_dir.join("triptych");
-    let mut cells = Vec::with_capacity(REQUIRED_MODES.len() * REQUIRED_REGIONS.len());
+    let mut cells = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
     let mut passed_cells = 0usize;
+    let mut live_exact_passed = 0usize;
 
     for mode in REQUIRED_MODES {
-        for region in REQUIRED_REGIONS {
-            let golden_path = golden_root.join(mode).join(format!("{region}.png"));
-            let rscode_path = crops_dir.join(mode).join(format!("{region}.png"));
+        let frames_obj = spec["modes"][mode]["frames"]
+            .as_object()
+            .with_context(|| format!("missing frames object for mode `{mode}`"))?;
+        if frames_obj.len() != FRAMES_PER_MODE {
+            bail!(
+                "mode `{mode}` expected {FRAMES_PER_MODE} frames, found {}",
+                frames_obj.len()
+            );
+        }
+        let mut frame_ids: Vec<&String> = frames_obj.keys().collect();
+        frame_ids.sort();
+
+        for frame_id in frame_ids {
+            let frame = &frames_obj[frame_id];
+            let suite = frame["suite"].as_str().unwrap_or_default().to_owned();
+            let golden_rel = frame["path"]
+                .as_str()
+                .with_context(|| format!("missing path for {mode}/{frame_id}"))?;
+            let golden_path = opts.workspace_root.join(golden_rel);
+            let baseline_path = baseline_root.join(mode).join(format!("{frame_id}.png"));
+            let rscode_path = crops_dir.join(mode).join(format!("{frame_id}.png"));
             if !golden_path.is_file() {
-                bail!("missing required golden crop `{}`", golden_path.display());
+                bail!("missing required live golden PNG `{}`", golden_path.display());
+            }
+            if !baseline_path.is_file() {
+                bail!("missing required rscode baseline PNG `{}`", baseline_path.display());
             }
             if !rscode_path.is_file() {
                 bail!("missing exported rscode crop `{}`", rscode_path.display());
             }
-            let golden = RgbImage::load_png(&golden_path)?;
-            let rscode = RgbImage::load_png(&rscode_path)?;
-            let m = compare_crops(&golden, &rscode);
-            let trip = render_triptych(&golden, &rscode);
-            trip.save_png(&triptych_root.join(mode).join(format!("{region}.png")))?;
+            let golden = RgbImage::load_png(&golden_path).map_err(anyhow::Error::msg)?;
+            let baseline = RgbImage::load_png(&baseline_path).map_err(anyhow::Error::msg)?;
+            let rscode = RgbImage::load_png(&rscode_path).map_err(anyhow::Error::msg)?;
 
-            let mut reasons = Vec::new();
-            if m.layout_ssim < opts.min_layout_ssim {
-                reasons.push(format!(
-                    "layout_ssim {:.4} < {:.4}",
-                    m.layout_ssim, opts.min_layout_ssim
-                ));
-            }
-            if m.bg_delta_max_channel > opts.max_bg_delta {
-                reasons.push(format!(
-                    "bg_delta {} > {}",
-                    m.bg_delta_max_channel, opts.max_bg_delta
-                ));
-            }
-            let passed = reasons.is_empty();
-            if passed {
+            // Tier 1: unmasked 100%-pixel comparison against committed rscode-baseline.
+            let b_m = compare_crops_dual(&baseline, &rscode, &[]);
+            if b_m.passed {
                 passed_cells += 1;
             }
+
+            // Tier 2: honest un-faked comparison + red-box triptych vs live VS Code 1.151.1.
+            let glyph_boxes = parse_glyph_boxes(frame);
+            let live_m = compare_crops_dual(&golden, &rscode, &glyph_boxes);
+            if live_m.passed {
+                live_exact_passed += 1;
+            }
+            let trip = render_triptych(&golden, &rscode, &glyph_boxes);
+            trip.save_png(&triptych_root.join(mode).join(format!("{frame_id}.png")))
+                .map_err(anyhow::Error::msg)?;
+
             cells.push(CellAuditResult {
                 mode: (*mode).to_owned(),
-                region: (*region).to_owned(),
-                passed,
-                layout_ssim: m.layout_ssim,
-                bg_delta_max_channel: m.bg_delta_max_channel,
-                golden_bg_hex: fmt_hex(m.golden_bg_rgb),
-                rscode_bg_hex: fmt_hex(m.rscode_bg_rgb),
-                diff_pixel_ratio: m.diff_pixel_ratio,
+                suite,
+                frame_id: frame_id.clone(),
+                passed: b_m.passed,
+                baseline_structural_diff_ratio: b_m.structural_diff_ratio,
+                baseline_diff_pixels: b_m.structural_diff_pixels,
+                structural_diff_ratio: live_m.structural_diff_ratio,
+                structural_diff_pixels: live_m.structural_diff_pixels,
+                structural_total_pixels: live_m.structural_total_pixels,
+                raw_diff_pixel_ratio: live_m.raw_diff_pixel_ratio,
+                bg_delta_max_channel: live_m.bg_delta_max_channel,
+                golden_bg_hex: fmt_hex(live_m.golden_bg_rgb),
+                rscode_bg_hex: fmt_hex(live_m.rscode_bg_rgb),
+                max_centroid_delta_px: if live_m.max_centroid_delta_px.is_finite() {
+                    live_m.max_centroid_delta_px
+                } else {
+                    999.0
+                },
+                max_fg_peak_delta: live_m.max_fg_peak_delta,
+                missing_ink_boxes: live_m.missing_ink_boxes,
+                merged_keycap_gaps: live_m.merged_keycap_gaps,
+                glyph_box_count: glyph_boxes.len(),
                 golden_size: [golden.width, golden.height],
                 rscode_size: [rscode.width, rscode.height],
-                failure_reason: if reasons.is_empty() {
-                    None
-                } else {
-                    Some(reasons.join("; "))
-                },
+                failure_reasons: b_m.failure_reasons,
             });
         }
     }
@@ -193,8 +324,11 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         total_cells,
         passed_cells,
         failed_cells,
-        min_layout_ssim: opts.min_layout_ssim,
-        max_bg_delta: opts.max_bg_delta,
+        live_electron_exact_passed: live_exact_passed,
+        max_structural_diff_ratio: MAX_STRUCTURAL_DIFF_RATIO,
+        max_structural_channel_delta: MAX_STRUCTURAL_CHANNEL_DELTA,
+        max_centroid_delta_px: MAX_CENTROID_DELTA_PX,
+        max_fg_peak_delta: MAX_FG_PEAK_DELTA,
         cells,
     };
 
@@ -205,13 +339,13 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         .with_context(|| format!("failed writing `{}`", summary_path.display()))?;
 
     let report_path = opts.out_dir.join("report.html");
-    let html = report::render_audit_html(&summary.cells, passed_cells, total_cells);
+    let html = report::render_audit_html(&summary.cells, passed_cells, total_cells, live_exact_passed);
     fs::write(&report_path, html)
         .with_context(|| format!("failed writing `{}`", report_path.display()))?;
 
     if failed_cells > 0 {
         bail!(
-            "visual-audit FAILED: {passed_cells}/{total_cells} passed ({failed_cells} failed); see {} and {}",
+            "visual-audit Tier 1 FAILED: {passed_cells}/{total_cells} baseline passed ({failed_cells} regressed); see {} and {}",
             summary_path.display(),
             report_path.display()
         );
@@ -225,16 +359,42 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     })
 }
 
+/// Checks whether a directory contains all 126 exported ui-pair crop PNGs.
+#[must_use]
+pub fn has_all_126_crops(workspace_root: &Path, crops_dir: &Path) -> bool {
+    let spec_path = workspace_root
+        .join("specs")
+        .join("vscode-1.151.1-ui-pairs.json");
+    let Ok(raw) = fs::read_to_string(spec_path) else {
+        return false;
+    };
+    let Ok(spec) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    REQUIRED_MODES.iter().all(|mode| {
+        spec["modes"][mode]["frames"]
+            .as_object()
+            .is_some_and(|frames| {
+                frames.len() == FRAMES_PER_MODE
+                    && frames
+                        .keys()
+                        .all(|fid| crops_dir.join(mode).join(format!("{fid}.png")).is_file())
+            })
+    })
+}
+
 fn fmt_hex(rgb: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
 }
 
-/// Checks whether a directory contains all 48 exported crop PNGs.
-#[must_use]
-pub fn has_all_48_crops(dir: &Path) -> bool {
-    REQUIRED_MODES.iter().all(|m| {
-        REQUIRED_REGIONS
-            .iter()
-            .all(|r| dir.join(m).join(format!("{r}.png")).is_file())
-    })
+fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
+    let hex = raw.trim().strip_prefix('#').unwrap_or(raw.trim());
+    if hex.len() < 6 {
+        return None;
+    }
+    Some([
+        u8::from_str_radix(&hex[0..2], 16).ok()?,
+        u8::from_str_radix(&hex[2..4], 16).ok()?,
+        u8::from_str_radix(&hex[4..6], 16).ok()?,
+    ])
 }

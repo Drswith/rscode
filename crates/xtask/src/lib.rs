@@ -74,6 +74,8 @@ pub use updater::{
     verify_update_payload,
 };
 pub use visual_audit::{
-    AuditSummary, CellAuditResult, DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM,
-    VisualAuditOptions, VisualAuditOutcome, has_all_48_crops, run_visual_audit,
+    AuditSummary, CellAuditResult, DualAuditMetrics, FRAMES_PER_MODE, GlyphBox, GlyphBoxKind,
+    MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA, MAX_STRUCTURAL_CHANNEL_DELTA,
+    MAX_STRUCTURAL_DIFF_RATIO, TOTAL_UI_PAIR_CELLS, VisualAuditOptions, VisualAuditOutcome,
+    has_all_126_crops, parse_glyph_boxes, run_visual_audit,
 };

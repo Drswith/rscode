@@ -97,6 +97,8 @@ impl KeychordMachine {
             ("mod+k z", CommandId::TOGGLE_ZEN_MODE, ""),
             ("mod+k v", CommandId::PREVIEW_MARKDOWN_SIDE, ""),
             ("mod+k w", CommandId::CLOSE_EDITOR_GROUP, ""),
+            ("mod+k mod+w", CommandId::CLOSE_ALL_EDITORS, ""),
+            ("mod+k mod+shift+w", CommandId::CLOSE_ALL_GROUPS, ""),
             ("mod+k u", CommandId::CLOSE_SAVED_EDITORS, ""),
             ("mod+k mod+i", CommandId::SHOW_HOVER, "editorTextFocus"),
         ];

@@ -4,7 +4,13 @@
 //! with RFC 1951 DEFLATE decompression (stored, fixed Huffman, and dynamic Huffman blocks) and
 //! PNG unfiltering (`0..=4`), plus lossless uncompressed-zlib PNG encoding with CRC32/Adler32.
 
-use anyhow::{Context, Result, bail};
+type Result<T> = std::result::Result<T, String>;
+
+macro_rules! bail {
+    ($($arg:tt)*) => {
+        return Err(format!($($arg)*))
+    };
+}
 
 const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -52,19 +58,20 @@ impl RgbImage {
     /// Decodes a PNG file from disk into packed RGB.
     pub fn load_png(path: &std::path::Path) -> Result<Self> {
         let bytes = std::fs::read(path)
-            .with_context(|| format!("failed reading PNG `{}`", path.display()))?;
-        decode_png(&bytes).with_context(|| format!("failed decoding PNG `{}`", path.display()))
+            .map_err(|e| format!("failed reading PNG `{}`: {e}", path.display()))?;
+        decode_png(&bytes)
+            .map_err(|e| format!("failed decoding PNG `{}`: {e}", path.display()))
     }
 
     /// Encodes this RGB image as a valid lossless PNG and writes it to `path`.
     pub fn save_png(&self, path: &std::path::Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
-                .with_context(|| format!("failed creating `{}`", parent.display()))?;
+                .map_err(|e| format!("failed creating `{}`: {e}", parent.display()))?;
         }
         let encoded = encode_png(self)?;
         std::fs::write(path, encoded)
-            .with_context(|| format!("failed writing PNG `{}`", path.display()))
+            .map_err(|e| format!("failed writing PNG `{}`: {e}", path.display()))
     }
 }
 
@@ -427,7 +434,7 @@ fn read_dynamic_tables(br: &mut BitReader<'_>) -> Result<(HuffTable, HuffTable)>
         match sym {
             0..=15 => lens.push(sym as u8),
             16 => {
-                let prev = *lens.last().ok_or_else(|| anyhow::anyhow!("repeat without prev"))?;
+                let prev = *lens.last().ok_or_else(|| "repeat without prev".to_owned())?;
                 let rep = br.read_bits(2)? as usize + 3;
                 for _ in 0..rep { lens.push(prev); }
             }

@@ -1,6 +1,6 @@
 //! Title Bar and Status Bar chrome extracted from `lib.rs` to keep the monolith shrinking.
 
-use cpui::{Color, CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
 use crate::editor_groups::EditorGroup;
@@ -389,6 +389,8 @@ impl WorkbenchApp {
         let active_fg = to_cpui_color(self.colors.activity_bar_fg);
         let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);
+        let badge_bg = to_cpui_color(self.colors.button.background);
+        let badge_fg = to_cpui_color(self.colors.button.foreground);
         let active_chip_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
         let border = to_cpui_color(self.colors.side_bar_border);
         let when_ctx = self.when_context();
@@ -442,7 +444,13 @@ impl WorkbenchApp {
                                 })
                             });
                             slot_ordinal += 1;
-                            let icon_color = if is_active || slot_hovered {
+                            let icon_color = if is_active {
+                                if is_modern && self.is_dark_theme {
+                                    to_cpui_color(rscode_theme::Rgba8::rgb(0xEDEDED))
+                                } else {
+                                    active_fg
+                                }
+                            } else if slot_hovered {
                                 active_fg
                             } else {
                                 inactive_fg
@@ -474,8 +482,8 @@ impl WorkbenchApp {
                                                         render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
                                                     });
                                                     ui.container(Style::row().size(chip_size, chip_size).items_end().justify_end()).children(|ui| {
-                                                        ui.container(Style::row().min_w(14).h(14).px(3).rounded(7).bg(active_border).center()).children(|ui| {
-                                                            ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                                        ui.container(Style::row().min_w(14).h(14).px(3).rounded(7).bg(badge_bg).center()).children(|ui| {
+                                                            ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
                                                         });
                                                     });
                                                 });
@@ -502,8 +510,8 @@ impl WorkbenchApp {
                                                         render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
                                                     });
                                                     ui.container(Style::row().size(32, 32).items_end().justify_end()).children(|ui| {
-                                                        ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(active_border).center()).children(|ui| {
-                                                            ui.text(badge).text_size(9).font_semibold().text_color(Color::hex(0xFFFFFF));
+                                                        ui.container(Style::row().min_w(15).h(15).px(3).rounded(8).bg(badge_bg).center()).children(|ui| {
+                                                            ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
                                                         });
                                                     });
                                                 });

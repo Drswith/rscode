@@ -1,127 +1,69 @@
-//! Two-sided structural `layout_ssim`, dominant background swatch delta, and triptych renderer.
+//! Unmasked dual pixel/centroid comparison metrics and red-box triptych renderer (`ADR-0008`).
 //!
-//! Uses true morphological glyph-interior masking: isolated 2D high-gradient stroke pixels
-//! (text characters and small icon strokes) that are NOT part of continuous `>= 12px` straight
-//! horizontal or vertical edges (borders, separators, box envelopes, hover bars) are replaced
-//! with their local `9×9` background luminance before `8×8` tile SSIM. This removes cross-OS
-//! font hinting / advance differences while staying strictly sensitive to shifted capsules,
-//! missing hover bars, wrong border colors, and wrong surface fills.
+//! All morphological smear masking has been physically deleted. Structural comparisons run raw
+//! (`max_channel_diff <= 3/255`, `< 0.5%` budget) everywhere outside tight glyph/icon ink pixels
+//! + `1px` AA ring inside `glyph_boxes`, while every glyph box is verified by ink-projection
+//!   centroid (`<= 1.5px`) and peak foreground RGB delta (`<= 8/255`).
 
+use super::dual_audit::{
+    DualAuditMetrics, GlyphBox, RgbView, audit_dual, build_tight_ink_exclusion, channel_diff,
+    MAX_STRUCTURAL_CHANNEL_DELTA,
+};
 use super::png_codec::RgbImage;
 
-const EDGE_RANGE_THRESHOLD: f64 = 18.0;
-const MIN_STRAIGHT_EDGE_RUN: usize = 12;
-
-/// Quantitative comparison metrics between a golden Electron crop and an `rscode` crop.
-#[derive(Clone, Copy, Debug)]
-pub struct CropAuditMetrics {
-    /// Structural layout similarity over `8×8` luminance tiles after morphological
-    /// glyph-interior masking (`0.0..=1.0`, pass threshold `>= 0.96`).
-    pub layout_ssim: f64,
-    /// Maximum single-channel delta between dominant background RGB of both crops.
-    pub bg_delta_max_channel: u8,
-    /// Dominant background RGB of the golden crop.
-    pub golden_bg_rgb: [u8; 3],
-    /// Dominant background RGB of the `rscode` crop.
-    pub rscode_bg_rgb: [u8; 3],
-    /// Fraction of raw pixels whose max channel delta exceeds `12` (`0.0..=1.0`).
-    pub diff_pixel_ratio: f64,
-}
-
-/// Evaluates honest two-sided structural similarity and background RGB delta between
-/// `golden` (live Electron crop) and `actual` (`rscode` offscreen crop).
+/// Runs the unmasked dual audit comparing `golden` (live Electron PNG) vs `actual` (`rscode` PNG).
 #[must_use]
-pub fn compare_crops(golden: &RgbImage, actual: &RgbImage) -> CropAuditMetrics {
-    let w = golden.width.min(actual.width);
-    let h = golden.height.min(actual.height);
-    if w == 0 || h == 0 {
-        return CropAuditMetrics {
-            layout_ssim: 0.0,
-            bg_delta_max_channel: 255,
-            golden_bg_rgb: [0, 0, 0],
-            rscode_bg_rgb: [255, 255, 255],
-            diff_pixel_ratio: 1.0,
-        };
-    }
-
-    let (wu, hu) = (w as usize, h as usize);
-    let g_lum = luminance_map(golden, w, h);
-    let a_lum = luminance_map(actual, w, h);
-
-    // Build union glyph mask: pixels with high local 5x5 contrast that do NOT lie on a
-    // continuous >=12px straight horizontal or vertical edge (borders, separators, box sides).
-    let g_glyph = glyph_interior_mask(&g_lum, wu, hu);
-    let a_glyph = glyph_interior_mask(&a_lum, wu, hu);
-    let mut union_glyph = vec![false; wu * hu];
-    for i in 0..wu * hu {
-        union_glyph[i] = g_glyph[i] || a_glyph[i];
-    }
-
-    let g_masked = apply_local_bg_fill(&g_lum, &union_glyph, wu, hu);
-    let a_masked = apply_local_bg_fill(&a_lum, &union_glyph, wu, hu);
-
-    let layout_ssim = tile_ssim(&g_masked, &a_masked, wu, hu);
-    let golden_bg_rgb = dominant_bg_rgb(golden, w, h);
-    let rscode_bg_rgb = dominant_bg_rgb(actual, w, h);
-    let bg_delta_max_channel = (0..3)
-        .map(|c| golden_bg_rgb[c].abs_diff(rscode_bg_rgb[c]))
-        .max()
-        .unwrap_or(0);
-
-    let mut diff_px = 0usize;
-    let total_px = wu * hu;
-    for y in 0..h {
-        for x in 0..w {
-            let gp = golden.pixel(x, y);
-            let ap = actual.pixel(x, y);
-            let d = gp[0].abs_diff(ap[0]).max(gp[1].abs_diff(ap[1])).max(gp[2].abs_diff(ap[2]));
-            if d > 12 {
-                diff_px += 1;
-            }
-        }
-    }
-
-    CropAuditMetrics {
-        layout_ssim,
-        bg_delta_max_channel,
-        golden_bg_rgb,
-        rscode_bg_rgb,
-        diff_pixel_ratio: diff_px as f64 / total_px as f64,
-    }
+pub fn compare_crops_dual(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    glyph_boxes: &[GlyphBox],
+) -> DualAuditMetrics {
+    audit_dual(as_view(golden), as_view(actual), glyph_boxes)
 }
 
 /// Renders a 3-panel triptych image:
-/// `VS Code 1.151.1 Golden | rscode Offscreen | Red-Box Diff Overlay`.
+/// `VS Code 1.151.1 Live | rscode WorkbenchApp | Unmasked Red-Box Diff Heatmap`.
+///
+/// Highlights structural diff pixels (`> 3/255` outside tight glyph ink) in bright red, and
+/// dims glyph-only AA differences in faint amber so reviewers instantly spot real defects.
 #[must_use]
-pub fn render_triptych(golden: &RgbImage, actual: &RgbImage) -> RgbImage {
+pub fn render_triptych(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    glyph_boxes: &[GlyphBox],
+) -> RgbImage {
     let w = golden.width.max(actual.width);
     let h = golden.height.max(actual.height);
     let gap = 4u32;
     let out_w = w * 3 + gap * 2;
     let mut out = RgbImage::filled(out_w, h, [0x2A, 0x2B, 0x2C]);
 
+    let exclude = build_tight_ink_exclusion(as_view(golden), as_view(actual), w, h, glyph_boxes);
+    let wu = w as usize;
+
     for y in 0..h {
         for x in 0..w {
-            let gp = if x < golden.width && y < golden.height {
-                golden.pixel(x, y)
-            } else {
-                [0x10, 0x10, 0x10]
-            };
-            let ap = if x < actual.width && y < actual.height {
-                actual.pixel(x, y)
-            } else {
-                [0x10, 0x10, 0x10]
-            };
+            let in_g = x < golden.width && y < golden.height;
+            let in_a = x < actual.width && y < actual.height;
+            let gp = if in_g { golden.pixel(x, y) } else { [0x10, 0x10, 0x10] };
+            let ap = if in_a { actual.pixel(x, y) } else { [0x10, 0x10, 0x10] };
             out.set_pixel(x, y, gp);
             out.set_pixel(w + gap + x, y, ap);
 
-            let d = gp[0].abs_diff(ap[0]).max(gp[1].abs_diff(ap[1])).max(gp[2].abs_diff(ap[2]));
-            let overlay = if d > 12 {
-                let t = (f32::from(d) / 64.0).clamp(0.45, 1.0);
+            let d = if in_g && in_a { channel_diff(gp, ap) } else { 255 };
+            let is_excl = exclude[y as usize * wu + x as usize];
+            let overlay = if d > MAX_STRUCTURAL_CHANNEL_DELTA && !is_excl {
+                let t = (f32::from(d) / 48.0).clamp(0.60, 1.0);
                 [
                     (f32::from(ap[0]) * (1.0 - t) + 255.0 * t) as u8,
-                    (f32::from(ap[1]) * (1.0 - t) + 48.0 * t) as u8,
-                    (f32::from(ap[2]) * (1.0 - t) + 48.0 * t) as u8,
+                    (f32::from(ap[1]) * (1.0 - t) + 32.0 * t) as u8,
+                    (f32::from(ap[2]) * (1.0 - t) + 32.0 * t) as u8,
+                ]
+            } else if d > MAX_STRUCTURAL_CHANNEL_DELTA && is_excl {
+                [
+                    (u16::from(ap[0]) / 2 + 80).min(255) as u8,
+                    (u16::from(ap[1]) / 2 + 60).min(255) as u8,
+                    ap[2] / 2,
                 ]
             } else {
                 [ap[0] / 2, ap[1] / 2, ap[2] / 2]
@@ -129,230 +71,55 @@ pub fn render_triptych(golden: &RgbImage, actual: &RgbImage) -> RgbImage {
             out.set_pixel(w * 2 + gap * 2 + x, y, overlay);
         }
     }
-    out
-}
 
-fn luminance_map(img: &RgbImage, w: u32, h: u32) -> Vec<f64> {
-    let mut lum = Vec::with_capacity(w as usize * h as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let p = img.pixel(x, y);
-            lum.push(0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]));
+    // Draw 1px amber outlines around failed glyph_boxes on the diff panel.
+    let m = compare_crops_dual(golden, actual, glyph_boxes);
+    let ox = w * 2 + gap * 2;
+    for chk in &m.glyph_checks {
+        if chk.passed {
+            continue;
         }
-    }
-    lum
-}
-
-/// Identifies isolated 2D glyph/icon stroke interiors while preserving straight `>= 12px`
-/// horizontal/vertical structural borders, box edges, separators, and hover bar outlines.
-fn glyph_interior_mask(lum: &[f64], w: usize, h: usize) -> Vec<bool> {
-    let n = w * h;
-    let mut high_grad = vec![false; n];
-    for y in 0..h {
-        let y0 = y.saturating_sub(2);
-        let y1 = (y + 2).min(h - 1);
-        for x in 0..w {
-            let x0 = x.saturating_sub(2);
-            let x1 = (x + 2).min(w - 1);
-            let mut mn = f64::MAX;
-            let mut mx = f64::MIN;
-            for yy in y0..=y1 {
-                for xx in x0..=x1 {
-                    let v = lum[yy * w + xx];
-                    if v < mn { mn = v; }
-                    if v > mx { mx = v; }
-                }
-            }
-            if mx - mn > EDGE_RANGE_THRESHOLD {
-                high_grad[y * w + x] = true;
+        let x0 = chk.x.floor().max(0.0) as u32;
+        let y0 = chk.y.floor().max(0.0) as u32;
+        let x1 = (chk.x + chk.width).ceil().min(f64::from(w)).max(0.0) as u32;
+        let y1 = (chk.y + chk.height).ceil().min(f64::from(h)).max(0.0) as u32;
+        for x in x0..x1 {
+            out.set_pixel(ox + x, y0, [0xFF, 0xCC, 0x00]);
+            if y1 > 0 {
+                out.set_pixel(ox + x, y1 - 1, [0xFF, 0xCC, 0x00]);
             }
         }
-    }
-
-    // Preserve pixels that belong to continuous >= 12px straight horizontal or vertical edge runs
-    // (1px borders, separators, active tab indicators, command-center/input outlines).
-    let mut straight_edge = vec![false; n];
-    // Horizontal runs
-    for y in 0..h {
-        let mut x = 0;
-        while x < w {
-            if !is_h_edge_px(lum, w, h, x, y) {
-                x += 1;
-                continue;
+        for y in y0..y1 {
+            out.set_pixel(ox + x0, y, [0xFF, 0xCC, 0x00]);
+            if x1 > 0 {
+                out.set_pixel(ox + x1 - 1, y, [0xFF, 0xCC, 0x00]);
             }
-            let start = x;
-            while x < w && is_h_edge_px(lum, w, h, x, y) {
-                x += 1;
-            }
-            if x - start >= MIN_STRAIGHT_EDGE_RUN {
-                for xx in start..x {
-                    straight_edge[y * w + xx] = true;
-                }
-            }
-        }
-    }
-    // Vertical runs
-    for x in 0..w {
-        let mut y = 0;
-        while y < h {
-            if !is_v_edge_px(lum, w, h, x, y) {
-                y += 1;
-                continue;
-            }
-            let start = y;
-            while y < h && is_v_edge_px(lum, w, h, x, y) {
-                y += 1;
-            }
-            if y - start >= MIN_STRAIGHT_EDGE_RUN {
-                for yy in start..y {
-                    straight_edge[yy * w + x] = true;
-                }
-            }
-        }
-    }
-
-    let mut mask = vec![false; n];
-    for i in 0..n {
-        mask[i] = high_grad[i] && !straight_edge[i];
-    }
-    mask
-}
-
-#[inline]
-fn is_h_edge_px(lum: &[f64], w: usize, h: usize, x: usize, y: usize) -> bool {
-    let v = lum[y * w + x];
-    let up = if y > 0 { lum[(y - 1) * w + x] } else { v };
-    let dn = if y + 1 < h { lum[(y + 1) * w + x] } else { v };
-    (v - up).abs() > 6.0 || (v - dn).abs() > 6.0
-}
-
-#[inline]
-fn is_v_edge_px(lum: &[f64], w: usize, _h: usize, x: usize, y: usize) -> bool {
-    let v = lum[y * w + x];
-    let lt = if x > 0 { lum[y * w + (x - 1)] } else { v };
-    let rt = if x + 1 < w { lum[y * w + (x + 1)] } else { v };
-    (v - lt).abs() > 6.0 || (v - rt).abs() > 6.0
-}
-
-/// Replaces masked glyph-interior pixels with their local `9×9` background mode luminance
-/// (sampled preferentially from unmasked neighboring pixels).
-fn apply_local_bg_fill(lum: &[f64], glyph: &[bool], w: usize, h: usize) -> Vec<f64> {
-    let mut out = lum.to_vec();
-    let mut samples = [0.0f64; 81];
-    for y in 0..h {
-        let y0 = y.saturating_sub(4);
-        let y1 = (y + 4).min(h - 1);
-        for x in 0..w {
-            let idx = y * w + x;
-            if !glyph[idx] {
-                continue;
-            }
-            let x0 = x.saturating_sub(4);
-            let x1 = (x + 4).min(w - 1);
-            let mut k = 0usize;
-            for yy in y0..=y1 {
-                for xx in x0..=x1 {
-                    let ni = yy * w + xx;
-                    if !glyph[ni] && k < samples.len() {
-                        samples[k] = lum[ni];
-                        k += 1;
-                    }
-                }
-            }
-            if k == 0 {
-                // Fully enclosed icon interior: fall back to full 9x9 median.
-                for yy in y0..=y1 {
-                    for xx in x0..=x1 {
-                        if k < samples.len() {
-                            samples[k] = lum[yy * w + xx];
-                            k += 1;
-                        }
-                    }
-                }
-            }
-            samples[..k].sort_by(f64::total_cmp);
-            out[idx] = samples[k / 2];
         }
     }
     out
 }
 
-fn tile_ssim(g: &[f64], a: &[f64], w: usize, h: usize) -> f64 {
-    const TILE: usize = 8;
-    const C1: f64 = 6.5025;
-    const C2: f64 = 58.5225;
-
-    let mut sum_ssim = 0.0f64;
-    let mut count = 0usize;
-
-    let mut ty = 0;
-    while ty < h {
-        let bh = (h - ty).min(TILE);
-        let mut tx = 0;
-        while tx < w {
-            let bw = (w - tx).min(TILE);
-            let n = (bw * bh) as f64;
-            let (mut mu_g, mut mu_a) = (0.0, 0.0);
-            for dy in 0..bh {
-                for dx in 0..bw {
-                    let i = (ty + dy) * w + (tx + dx);
-                    mu_g += g[i];
-                    mu_a += a[i];
-                }
-            }
-            mu_g /= n;
-            mu_a /= n;
-
-            let (mut var_g, mut var_a, mut cov) = (0.0, 0.0, 0.0);
-            for dy in 0..bh {
-                for dx in 0..bw {
-                    let i = (ty + dy) * w + (tx + dx);
-                    let dg = g[i] - mu_g;
-                    let da = a[i] - mu_a;
-                    var_g += dg * dg;
-                    var_a += da * da;
-                    cov += dg * da;
-                }
-            }
-            var_g /= n;
-            var_a /= n;
-            cov /= n;
-
-            let num = (2.0 * mu_g * mu_a + C1) * (2.0 * cov + C2);
-            let den = (mu_g * mu_g + mu_a * mu_a + C1) * (var_g + var_a + C2);
-            sum_ssim += (num / den).clamp(0.0, 1.0);
-            count += 1;
-            tx += TILE;
-        }
-        ty += TILE;
+#[inline]
+fn as_view(img: &RgbImage) -> RgbView<'_> {
+    RgbView {
+        width: img.width,
+        height: img.height,
+        data: &img.data,
     }
-
-    if count == 0 { 0.0 } else { sum_ssim / count as f64 }
-}
-
-fn dominant_bg_rgb(img: &RgbImage, w: u32, h: u32) -> [u8; 3] {
-    use std::collections::HashMap;
-    let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
-    let step_x = (w / 64).max(1);
-    let step_y = (h / 32).max(1);
-    let mut y = 0;
-    while y < h {
-        let mut x = 0;
-        while x < w {
-            *counts.entry(img.pixel(x, y)).or_insert(0) += 1;
-            x += step_x;
-        }
-        y += step_y;
-    }
-    counts
-        .into_iter()
-        .max_by_key(|&(_, c)| c)
-        .map_or([0, 0, 0], |(rgb, _)| rgb)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::dual_audit::GlyphBoxKind;
     use super::*;
+
+    fn fill_rect(img: &mut RgbImage, x0: u32, y0: u32, w: u32, h: u32, rgb: [u8; 3]) {
+        for y in y0..(y0 + h).min(img.height) {
+            for x in x0..(x0 + w).min(img.width) {
+                img.set_pixel(x, y, rgb);
+            }
+        }
+    }
 
     fn draw_box(img: &mut RgbImage, x0: u32, y0: u32, w: u32, h: u32, border: [u8; 3], fill: [u8; 3]) {
         for y in y0..y0 + h {
@@ -363,59 +130,179 @@ mod tests {
         }
     }
 
+    fn draw_stroke_glyph(img: &mut RgbImage, x: u32, y: u32, w: u32, h: u32, fg: [u8; 3]) {
+        fill_rect(img, x, y, 2, h, fg);
+        fill_rect(img, x + w.saturating_sub(2), y, 2, h, fg);
+        fill_rect(img, x, y + h / 2, w, 2, fg);
+    }
+
     #[test]
-    fn differing_text_inside_identical_box_passes_above_096() {
-        let mut g = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        let mut a = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        draw_box(&mut g, 16, 6, 96, 24, [0x33, 0x35, 0x36], [0x20, 0x21, 0x22]);
-        draw_box(&mut a, 16, 6, 96, 24, [0x33, 0x35, 0x36], [0x20, 0x21, 0x22]);
-        // Paint different short glyph-like strokes inside the two boxes.
-        for x in [28u32, 30, 35, 38] {
-            for y in 14..22 { g.set_pixel(x, y, [0xBF, 0xBF, 0xBF]); }
+    fn identical_crop_with_1lsb_noise_passes_dual_audit() {
+        let mut g = RgbImage::filled(128, 36, [0x19, 0x1A, 0x1B]);
+        let mut a = RgbImage::filled(128, 36, [0x1A, 0x1A, 0x1C]);
+        draw_box(&mut g, 12, 6, 104, 24, [0x33, 0x35, 0x36], [0x20, 0x21, 0x22]);
+        draw_box(&mut a, 12, 6, 104, 24, [0x34, 0x35, 0x36], [0x20, 0x22, 0x22]);
+        draw_stroke_glyph(&mut g, 24, 12, 10, 12, [0xBF, 0xBF, 0xBF]);
+        draw_stroke_glyph(&mut a, 24, 12, 10, 12, [0xC1, 0xBF, 0xBE]);
+        let boxes = vec![GlyphBox {
+            kind: GlyphBoxKind::Icon,
+            text: "codicon-search".into(),
+            x: 22.0,
+            y: 10.0,
+            width: 14.0,
+            height: 16.0,
+            fg_rgb: [0xBF, 0xBF, 0xBF],
+            font_weight: 400,
+        }];
+        let m = compare_crops_dual(&g, &a, &boxes);
+        assert!(m.passed, "expected pass, got {:?}", m.failure_reasons);
+        assert_eq!(m.structural_diff_pixels, 0);
+    }
+
+    #[test]
+    fn neg_1_wrong_text_fails() {
+        let mut g = RgbImage::filled(140, 32, [0x19, 0x1A, 0x1B]);
+        let mut a = RgbImage::filled(140, 32, [0x19, 0x1A, 0x1B]);
+        // Golden has "OK" glyph centered near x=36; actual draws a longer bar shifted right to x=62.
+        draw_stroke_glyph(&mut g, 30, 10, 12, 12, [0xBF, 0xBF, 0xBF]);
+        draw_stroke_glyph(&mut a, 58, 10, 12, 12, [0xBF, 0xBF, 0xBF]);
+        let boxes = vec![GlyphBox {
+            kind: GlyphBoxKind::Text,
+            text: "Save".into(),
+            x: 20.0,
+            y: 8.0,
+            width: 80.0,
+            height: 16.0,
+            fg_rgb: [0xBF, 0xBF, 0xBF],
+            font_weight: 400,
+        }];
+        let m = compare_crops_dual(&g, &a, &boxes);
+        assert!(!m.passed, "wrong_text must fail dual audit");
+        assert!(m.max_centroid_delta_px > 1.5);
+    }
+
+    #[test]
+    fn neg_2_missing_icon_fails() {
+        let mut g = RgbImage::filled(80, 32, [0x19, 0x1A, 0x1B]);
+        let a = RgbImage::filled(80, 32, [0x19, 0x1A, 0x1B]);
+        draw_stroke_glyph(&mut g, 32, 8, 14, 14, [0x8C, 0x8C, 0x8C]);
+        let boxes = vec![GlyphBox {
+            kind: GlyphBoxKind::Icon,
+            text: "codicon-settings-gear".into(),
+            x: 28.0,
+            y: 6.0,
+            width: 22.0,
+            height: 20.0,
+            fg_rgb: [0x8C, 0x8C, 0x8C],
+            font_weight: 400,
+        }];
+        let m = compare_crops_dual(&g, &a, &boxes);
+        assert!(!m.passed, "missing_icon must fail dual audit");
+        assert_eq!(m.missing_ink_boxes, 1);
+    }
+
+    #[test]
+    fn neg_3_merged_keycaps_fails() {
+        let mut g = RgbImage::filled(96, 32, [0x12, 0x13, 0x14]);
+        let mut a = RgbImage::filled(96, 32, [0x12, 0x13, 0x14]);
+        // Two separated keycaps with 4px gap (x=10..34 and x=38..62).
+        draw_box(&mut g, 10, 7, 24, 18, [0x50, 0x52, 0x54], [0x26, 0x27, 0x28]);
+        draw_box(&mut g, 38, 7, 24, 18, [0x50, 0x52, 0x54], [0x26, 0x27, 0x28]);
+        draw_stroke_glyph(&mut g, 18, 11, 8, 10, [0xFF, 0xFF, 0xFF]);
+        draw_stroke_glyph(&mut g, 46, 11, 8, 10, [0xFF, 0xFF, 0xFF]);
+        // Actual merges them together across the 4px gap!
+        draw_box(&mut a, 10, 7, 52, 18, [0x50, 0x52, 0x54], [0x26, 0x27, 0x28]);
+        draw_stroke_glyph(&mut a, 18, 11, 8, 10, [0xFF, 0xFF, 0xFF]);
+        draw_stroke_glyph(&mut a, 46, 11, 8, 10, [0xFF, 0xFF, 0xFF]);
+        let boxes = vec![
+            GlyphBox {
+                kind: GlyphBoxKind::Keycap,
+                text: "⌘".into(),
+                x: 10.0,
+                y: 7.0,
+                width: 24.0,
+                height: 18.0,
+                fg_rgb: [0xFF, 0xFF, 0xFF],
+                font_weight: 400,
+            },
+            GlyphBox {
+                kind: GlyphBoxKind::Keycap,
+                text: "K".into(),
+                x: 38.0,
+                y: 7.0,
+                width: 24.0,
+                height: 18.0,
+                fg_rgb: [0xFF, 0xFF, 0xFF],
+                font_weight: 400,
+            },
+        ];
+        let m = compare_crops_dual(&g, &a, &boxes);
+        assert!(!m.passed, "merged_keycaps must fail dual audit");
+        assert_eq!(m.merged_keycap_gaps, 1);
+        assert!(m.structural_diff_ratio >= 0.005);
+    }
+
+    #[test]
+    fn neg_4_reversed_concave_shoulder_fails() {
+        let mut g = RgbImage::filled(120, 44, [0x19, 0x1A, 0x1B]);
+        let mut a = RgbImage::filled(120, 44, [0x19, 0x1A, 0x1B]);
+        // Active tab body bottom-connected to #121314 editor card.
+        fill_rect(&mut g, 20, 8, 80, 36, [0x12, 0x13, 0x14]);
+        fill_rect(&mut a, 20, 8, 80, 36, [0x12, 0x13, 0x14]);
+        // Concave shoulder flares outward at y=28..34 in golden, inward (reversed!) in actual.
+        for dy in 0..6u32 {
+            let flare = dy + 1;
+            fill_rect(&mut g, 20 - flare, 28 + dy, flare, 1, [0x12, 0x13, 0x14]);
+            fill_rect(&mut a, 20, 28 + dy, flare, 1, [0x19, 0x1A, 0x1B]);
         }
-        for x in [50u32, 52, 56, 60, 62] {
-            for y in 14..22 { a.set_pixel(x, y, [0xBF, 0xBF, 0xBF]); }
-        }
-        let m = compare_crops(&g, &a);
-        assert!(m.layout_ssim >= 0.96, "expected >=0.96, got {}", m.layout_ssim);
-        assert_eq!(m.bg_delta_max_channel, 0);
+        let m = compare_crops_dual(&g, &a, &[]);
+        assert!(!m.passed, "reversed_concave_shoulder must fail dual audit");
+        assert!(m.structural_diff_ratio >= 0.005);
     }
 
     #[test]
-    fn shifted_capsule_4px_fails_below_096() {
-        let mut g = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        let mut a = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        draw_box(&mut g, 16, 6, 96, 24, [0x50, 0x52, 0x54], [0x20, 0x21, 0x22]);
-        draw_box(&mut a, 20, 6, 96, 24, [0x50, 0x52, 0x54], [0x20, 0x21, 0x22]);
-        let m = compare_crops(&g, &a);
-        assert!(m.layout_ssim < 0.96, "shifted capsule must fail, got {}", m.layout_ssim);
+    fn neg_5_pill_scrollbar_fails() {
+        let mut g = RgbImage::filled(64, 120, [0x19, 0x1A, 0x1B]);
+        let mut a = RgbImage::filled(64, 120, [0x19, 0x1A, 0x1B]);
+        // Golden: flat rectangular 10px edge-flush scrollbar slider.
+        fill_rect(&mut g, 54, 20, 10, 60, [0x3E, 0x40, 0x42]);
+        // Actual: rounded inset pill scrollbar (6px wide with corner cutouts).
+        fill_rect(&mut a, 56, 22, 6, 56, [0x3E, 0x40, 0x42]);
+        let m = compare_crops_dual(&g, &a, &[]);
+        assert!(!m.passed, "pill_scrollbar must fail dual audit");
+        assert!(m.structural_diff_ratio >= 0.005);
     }
 
     #[test]
-    fn missing_hover_highlight_bar_fails_below_096() {
-        let mut g = RgbImage::filled(128, 48, [0x20, 0x21, 0x22]);
-        let a = RgbImage::filled(128, 48, [0x20, 0x21, 0x22]);
-        draw_box(&mut g, 4, 8, 120, 24, [0x00, 0x78, 0xD4], [0x00, 0x78, 0xD4]);
-        let m = compare_crops(&g, &a);
-        assert!(m.layout_ssim < 0.96, "missing hover bar must fail, got {}", m.layout_ssim);
+    fn neg_6_missing_highlight_slice_fails() {
+        let mut g = RgbImage::filled(128, 32, [0x20, 0x21, 0x22]);
+        let mut a = RgbImage::filled(128, 32, [0x20, 0x21, 0x22]);
+        // Golden highlights "View:" in bright #48A0C7; actual renders dim un-highlighted #BFBFBF.
+        draw_stroke_glyph(&mut g, 24, 9, 28, 14, [0x48, 0xA0, 0xC7]);
+        draw_stroke_glyph(&mut a, 24, 9, 28, 14, [0xBF, 0xBF, 0xBF]);
+        let boxes = vec![GlyphBox {
+            kind: GlyphBoxKind::Highlight,
+            text: "View:".into(),
+            x: 22.0,
+            y: 7.0,
+            width: 34.0,
+            height: 18.0,
+            fg_rgb: [0x48, 0xA0, 0xC7],
+            font_weight: 700,
+        }];
+        let m = compare_crops_dual(&g, &a, &boxes);
+        assert!(!m.passed, "missing_highlight_slice must fail dual audit");
+        assert!(m.max_fg_peak_delta > 8);
     }
 
     #[test]
-    fn wrong_border_color_fails_below_096() {
-        let mut g = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        let mut a = RgbImage::filled(128, 35, [0x19, 0x1A, 0x1B]);
-        draw_box(&mut g, 16, 6, 96, 24, [0x2A, 0x2B, 0x2C], [0x20, 0x21, 0x22]);
-        draw_box(&mut a, 16, 6, 96, 24, [0xA0, 0xA0, 0xA0], [0x20, 0x21, 0x22]);
-        let m = compare_crops(&g, &a);
-        assert!(m.layout_ssim < 0.96, "wrong border color must fail, got {}", m.layout_ssim);
-    }
-
-    #[test]
-    fn wrong_surface_fill_fails_below_096() {
-        let g = RgbImage::filled(64, 32, [0x19, 0x1A, 0x1B]);
-        let a = RgbImage::filled(64, 32, [0x0D, 0x0E, 0x0E]);
-        let m = compare_crops(&g, &a);
-        assert!(m.layout_ssim < 0.96, "wrong fill must fail, got {}", m.layout_ssim);
-        assert!(m.bg_delta_max_channel > 2);
+    fn neg_7_shifted_border_2px_fails() {
+        let mut g = RgbImage::filled(128, 40, [0x19, 0x1A, 0x1B]);
+        let mut a = RgbImage::filled(128, 40, [0x19, 0x1A, 0x1B]);
+        draw_box(&mut g, 16, 6, 96, 28, [0x44, 0x46, 0x48], [0x20, 0x21, 0x22]);
+        draw_box(&mut a, 18, 6, 96, 28, [0x44, 0x46, 0x48], [0x20, 0x21, 0x22]);
+        let m = compare_crops_dual(&g, &a, &[]);
+        assert!(!m.passed, "shifted_border_2px must fail dual audit");
+        assert!(m.structural_diff_ratio >= 0.005);
     }
 }
