@@ -392,6 +392,70 @@ else:
                         f"Golden crop SHA-256 mismatch for {crop_rel}: disk={digest} spec={reg.get('crop_sha256')}"
                     )
 
+# 4b. ADR-0008 Decision B: 126-frame interactive ui-pair manifest & PNG SHA-256 anti-cheat guard
+ui_pairs_spec_path = root / "specs" / "vscode-1.151.1-ui-pairs.json"
+ui_pairs_script_path = root / "scripts" / "capture-vscode-ui-pairs.mjs"
+if not ui_pairs_spec_path.is_file():
+    errors.append("Missing required ui-pair manifest: specs/vscode-1.151.1-ui-pairs.json")
+elif not ui_pairs_script_path.is_file():
+    errors.append("Missing required ui-pair recorder: scripts/capture-vscode-ui-pairs.mjs")
+else:
+    try:
+        ui_spec = json.loads(ui_pairs_spec_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"Invalid JSON in specs/vscode-1.151.1-ui-pairs.json: {exc}")
+        ui_spec = None
+    if isinstance(ui_spec, dict):
+        if ui_spec.get("capture_engine") != "playwright-electron-ui-pair":
+            errors.append(
+                "specs/vscode-1.151.1-ui-pairs.json: capture_engine must be 'playwright-electron-ui-pair'"
+            )
+        script_digest = hashlib.sha256(ui_pairs_script_path.read_bytes()).hexdigest()
+        if script_digest != ui_spec.get("script_sha256"):
+            errors.append(
+                f"specs/vscode-1.151.1-ui-pairs.json: script_sha256 mismatch (disk={script_digest} spec={ui_spec.get('script_sha256')})"
+            )
+        ui_modes = ui_spec.get("modes") or {}
+        verified_pair_pngs = 0
+        for mode_id in REQUIRED_MODES:
+            mode_obj = ui_modes.get(mode_id)
+            if not isinstance(mode_obj, dict):
+                errors.append(f"specs/vscode-1.151.1-ui-pairs.json: missing mode '{mode_id}'")
+                continue
+            frames = mode_obj.get("frames") or {}
+            if not isinstance(frames, dict) or len(frames) != 42:
+                errors.append(
+                    f"specs/vscode-1.151.1-ui-pairs.json: mode '{mode_id}' must contain exactly 42 frames (found {len(frames) if isinstance(frames, dict) else 'invalid'})"
+                )
+                continue
+            for frame_id, frame in frames.items():
+                if not isinstance(frame, dict):
+                    errors.append(
+                        f"specs/vscode-1.151.1-ui-pairs.json: invalid frame entry '{mode_id}/{frame_id}'"
+                    )
+                    continue
+                png_rel = frame.get("path", "")
+                if not png_rel.startswith(f"specs/ui-pairs/golden/{mode_id}/") or not png_rel.endswith(".png"):
+                    errors.append(
+                        f"specs/vscode-1.151.1-ui-pairs.json: unexpected PNG path '{png_rel}' for '{mode_id}/{frame_id}'"
+                    )
+                    continue
+                png_abs = root / png_rel
+                if not png_abs.is_file():
+                    errors.append(f"Missing ui-pair golden PNG: {png_rel}")
+                    continue
+                png_digest = hashlib.sha256(png_abs.read_bytes()).hexdigest()
+                if png_digest != frame.get("sha256"):
+                    errors.append(
+                        f"ui-pair golden PNG SHA-256 mismatch for {png_rel}: disk={png_digest} spec={frame.get('sha256')}"
+                    )
+                    continue
+                verified_pair_pngs += 1
+        if verified_pair_pngs != 126:
+            errors.append(
+                f"specs/vscode-1.151.1-ui-pairs.json: expected 126 verified golden PNGs (3x42), got {verified_pair_pngs}"
+            )
+
 # 5. Required root compliance & architecture files
 for req in (
     "LICENSE",
