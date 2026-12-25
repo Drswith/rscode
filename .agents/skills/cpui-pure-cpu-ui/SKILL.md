@@ -35,3 +35,8 @@ Use this skill whenever working on `crates/rscode-workbench` or `crates/rscode`.
 
 - `crates/rscode-workbench/src/lib.rs` is a grandfathered exception in `scripts/file-size-exceptions.txt`.
 - Never dump new feature subsystems directly into `lib.rs`; place new views/state machines (`enum State` + `step(&mut State, Event) -> Effects`) in focused submodules (`<= 600` target / `<= 1,200` max non-test lines) and run `./scripts/guardrails.sh --update-exceptions` whenever `lib.rs` shrinks.
+
+## 5. Zero `cpui`-Skinned Widget Rule & Live-DOM Truth (`ADR-0006`)
+
+- **Never** use opinionated `cpui` skinned widgets (`ui.context_menu`, `ui.menu_bar`, `ui.tabs`, `ui.select`, `ui.checkbox`, `ui.text_input`, `ui.button`, `ui.breadcrumb`, `ui.kbd`, `ui.tooltip`) in workbench views; always render through `crates/rscode-workbench/src/vsc_ui/` primitives backed directly by `rscode-theme::WorkbenchColors` (`VscPalette::from_workbench_colors`, never reverse-derived from `cpui::Theme` or hardcoded hex fallbacks).
+- **Never** hand-author or synthesize guessed geometry/color numbers in `specs/`; all layout bounds (`<= 1.0px`) and surface/border/hover RGBA swatches (`<= 2/255`) must match live Playwright `_electron.launch` captures in `specs/vscode-1.151.1-live-dom.json` and `specs/golden-crops/`.
