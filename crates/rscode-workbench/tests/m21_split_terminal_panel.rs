@@ -1,0 +1,286 @@
+//! M21 Wave 1C (`DRS-349`) integration tests:
+//! - True side-by-side multi-canvas `TerminalSplitGroup` + `1px` vertical draggable sash
+//! - Independent per-pane `(cols, rows)` resize and `┌ / ├ / └` tree connectors
+//! - Modern bottom panel concave-shoulder connected tabs + `screen-full` maximize button
+//! - `Problems` 2-level collapsible tree + `Filter` input
+//! - `Output` & `Debug Console` channel dropdown + filter + scroll-lock/clear actions
+
+use std::path::PathBuf;
+
+use cpui_test::{Harness, Role, Setup};
+use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
+use rscode_workbench::debug::{DebugOutputKind, DebugOutputLine};
+use rscode_workbench::terminal_panel::TerminalSplitGroup;
+use rscode_workbench::{PanelTab, WorkbenchApp};
+
+fn make_harness() -> Harness<WorkbenchApp> {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let setup = Setup::new().size(1280, 800).scale(1.0).fonts(fonts);
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.panel_visible = true;
+    app.panel_tab = PanelTab::Terminal;
+    let mut harness = Harness::with(setup, app);
+    harness.frame();
+    harness.frame();
+    harness
+}
+
+fn has_label(h: &Harness<WorkbenchApp>, text: &str) -> bool {
+    h.find(Role::Label, text).is_some()
+}
+
+#[test]
+fn side_by_side_split_terminal_renders_disjoint_multi_canvas_viewports() {
+    let mut h = make_harness();
+    assert_eq!(h.app.last_terminal_pane_count(), 1);
+    let single_snap = h
+        .app
+        .terminal_pane_snapshot(0)
+        .expect("single terminal snapshot");
+    let single_w = single_snap.last_rect.w;
+    assert!(
+        single_w > 500.0,
+        "expected full-width terminal, got {single_w}"
+    );
+
+    // Split into 2 side-by-side panes inside the same group.
+    h.app.split_terminal(None);
+    h.frame();
+    h.frame();
+    h.frame();
+
+    assert_eq!(h.app.last_terminal_pane_count(), 2);
+    assert_eq!(h.app.terminal_split_pairs().len(), 1);
+    let group = h
+        .app
+        .active_terminal_group()
+        .expect("active split group")
+        .clone();
+    assert_eq!(group.len(), 2);
+    assert!((group.ratios[0] - 0.5).abs() < 1e-4);
+    assert!((group.ratios[1] - 0.5).abs() < 1e-4);
+
+    let s0 = h.app.terminal_pane_snapshot(0).expect("pane 0 snapshot");
+    let s1 = h.app.terminal_pane_snapshot(1).expect("pane 1 snapshot");
+    assert!(
+        s1.last_rect.x >= s0.last_rect.x + s0.last_rect.w - 0.5,
+        "split panes must sit physically side-by-side: pane0={:?} pane1={:?}",
+        s0.last_rect,
+        s1.last_rect
+    );
+    assert!(
+        (s0.last_rect.y - s1.last_rect.y).abs() < 1.0,
+        "split panes must share top y edge"
+    );
+    assert!(
+        s0.last_rect.w < single_w * 0.65 && s1.last_rect.w < single_w * 0.65,
+        "each split pane must be narrower than single unsplit pane"
+    );
+
+    // Split pane 0 again -> 3 panes in same group with `┌ / ├ / └` connectors.
+    h.app.split_terminal(Some(0));
+    h.frame();
+    h.frame();
+    h.frame();
+    assert_eq!(h.app.last_terminal_pane_count(), 3);
+    assert_eq!(TerminalSplitGroup::tree_connector(0, 3), Some("┌"));
+    assert_eq!(TerminalSplitGroup::tree_connector(1, 3), Some("├"));
+    assert_eq!(TerminalSplitGroup::tree_connector(2, 3), Some("└"));
+    assert!(has_label(&h, "┌"));
+    assert!(has_label(&h, "├"));
+    assert!(has_label(&h, "└"));
+
+    // Drag sash 0 to widen pane 0 and narrow pane 1, verifying independent pixel widths.
+    let before_0 = h.app.terminal_pane_snapshot(0).unwrap().last_rect.w;
+    let before_1 = h.app.terminal_pane_snapshot(1).unwrap().last_rect.w;
+    assert!(h.app.drag_terminal_split_sash(0, 0, 0.15));
+    h.frame();
+    h.frame();
+    let after_0 = h.app.terminal_pane_snapshot(0).unwrap().last_rect.w;
+    let after_1 = h.app.terminal_pane_snapshot(1).unwrap().last_rect.w;
+    assert!(
+        after_0 > before_0 + 40.0,
+        "pane 0 must widen after sash drag: before={before_0} after={after_0}"
+    );
+    assert!(
+        after_1 < before_1 - 40.0,
+        "pane 1 must narrow after sash drag: before={before_1} after={after_1}"
+    );
+
+    // Reset ratios to equal 1/3 widths.
+    h.app.reset_terminal_split_ratios(0);
+    let eq_group = h.app.active_terminal_group().unwrap();
+    for r in &eq_group.ratios {
+        assert!((*r - 1.0 / 3.0).abs() < 1e-4);
+    }
+
+    // Kill one pane -> 2 panes remain and ratios still sum to 1.0.
+    h.app.kill_terminal_at(1);
+    h.frame();
+    h.frame();
+    assert_eq!(h.app.last_terminal_pane_count(), 2);
+    let sum: f32 = h.app.active_terminal_group().unwrap().ratios.iter().sum();
+    assert!((sum - 1.0).abs() < 1e-4);
+}
+
+#[test]
+fn terminal_sash_pointer_drag_resizes_panes_interactively() {
+    let mut h = make_harness();
+    h.app.split_terminal(None);
+    h.frame();
+    h.frame();
+    h.frame();
+
+    let s0 = h.app.terminal_pane_snapshot(0).expect("pane 0");
+    let s1 = h.app.terminal_pane_snapshot(1).expect("pane 1");
+    let sash_x = s0.last_rect.x + s0.last_rect.w + 0.5;
+    let sash_y = s0.last_rect.y + s0.last_rect.h * 0.5;
+    let start_w0 = s0.last_rect.w;
+    let start_w1 = s1.last_rect.w;
+
+    // Press on the 1px vertical sash, drag right by 80px, release.
+    h.press_at((sash_x, sash_y));
+    h.frame();
+    h.move_to((sash_x + 80.0, sash_y));
+    h.frame();
+    h.release_at((sash_x + 80.0, sash_y));
+    h.frame();
+    h.frame();
+
+    let end_w0 = h.app.terminal_pane_snapshot(0).unwrap().last_rect.w;
+    let end_w1 = h.app.terminal_pane_snapshot(1).unwrap().last_rect.w;
+    assert!(
+        end_w0 > start_w0 + 50.0,
+        "pointer drag on terminal sash must widen left pane: {start_w0} -> {end_w0}"
+    );
+    assert!(
+        end_w1 < start_w1 - 50.0,
+        "pointer drag on terminal sash must narrow right pane: {start_w1} -> {end_w1}"
+    );
+}
+
+#[test]
+fn canvas_right_click_split_terminal_creates_real_split_group() {
+    let mut h = make_harness();
+    let s0 = h.app.terminal_pane_snapshot(0).expect("pane 0");
+    let cx = s0.last_rect.x + 80.0;
+    let cy = s0.last_rect.y + 40.0;
+
+    h.secondary_click_at((cx, cy));
+    h.frame();
+    assert!(
+        has_label(&h, "Split Terminal"),
+        "context menu must show Split Terminal"
+    );
+    h.click(Role::Label, "Split Terminal");
+    h.frame();
+    h.frame();
+    h.frame();
+
+    assert_eq!(
+        h.app.terminal_split_pairs().len(),
+        1,
+        "canvas right-click Split Terminal must create split relationship, not standalone new_terminal()"
+    );
+    assert_eq!(
+        h.app.active_terminal_group().map(TerminalSplitGroup::len),
+        Some(2),
+        "canvas right-click Split Terminal must add sibling into same TerminalSplitGroup"
+    );
+    assert_eq!(h.app.last_terminal_pane_count(), 2);
+}
+
+#[test]
+fn modern_panel_tabs_and_problems_output_debug_console_upgrades() {
+    let mut h = make_harness();
+    assert!(h.app.shell_metrics().is_modern());
+
+    // Populate Problems diagnostics across 2 files.
+    let root = PathBuf::from("workspace");
+    h.app.diagnostics_mut_for_test().set_diagnostics(
+        root.join("src/alpha.rs"),
+        Some(&root),
+        vec![
+            Diagnostic {
+                range: Range::new(Position::new(1, 2), Position::new(1, 5)),
+                severity: Some(DiagnosticSeverity::ERROR),
+                message: "alpha boom".into(),
+                ..Default::default()
+            },
+            Diagnostic {
+                range: Range::new(Position::new(4, 0), Position::new(4, 3)),
+                severity: Some(DiagnosticSeverity::WARNING),
+                message: "alpha warn".into(),
+                ..Default::default()
+            },
+        ],
+    );
+    h.app.diagnostics_mut_for_test().set_diagnostics(
+        root.join("src/beta.rs"),
+        Some(&root),
+        vec![Diagnostic {
+            range: Range::new(Position::new(9, 1), Position::new(9, 4)),
+            severity: Some(DiagnosticSeverity::ERROR),
+            message: "beta failure".into(),
+            ..Default::default()
+        }],
+    );
+
+    assert_eq!(h.app.diagnostics().file_groups().len(), 2);
+    assert_eq!(h.app.diagnostics().file_groups()[0].count_label, "2");
+    assert_eq!(h.app.diagnostics().file_groups()[1].count_label, "1");
+
+    // Switch to Problems tab -> verify 2-level tree renders file headers + messages.
+    h.app.panel_tab = PanelTab::Problems;
+    h.frame();
+    h.frame();
+    assert!(has_label(&h, "alpha.rs"));
+    assert!(has_label(&h, "beta.rs"));
+    assert!(has_label(&h, "alpha boom"));
+    assert!(has_label(&h, "beta failure"));
+
+    // Collapse alpha.rs -> hides its child diagnostic rows while keeping file header.
+    h.app
+        .diagnostics_mut_for_test()
+        .toggle_file_collapsed("src/alpha.rs");
+    h.frame();
+    assert!(has_label(&h, "alpha.rs"));
+    assert!(!has_label(&h, "alpha boom"));
+    assert!(has_label(&h, "beta failure"));
+
+    // Filter to "boom" after expanding.
+    h.app.diagnostics_mut_for_test().expand_all_files();
+    h.app.diagnostics_mut_for_test().set_filter_text("boom");
+    h.frame();
+    assert!(has_label(&h, "alpha boom"));
+    assert!(!has_label(&h, "beta failure"));
+
+    // Switch to Output tab -> verify channel selector & Filter toolbar render cleanly.
+    h.app.panel_tab = PanelTab::Output;
+    h.frame();
+    h.frame();
+    assert!(has_label(&h, "Tasks"));
+
+    // Switch to Debug Console tab -> verify channel dropdown, filter, and REPL render cleanly.
+    h.app.debug.console_output.push(DebugOutputLine {
+        kind: DebugOutputKind::Stdout,
+        text: "hello stdout".into(),
+    });
+    h.app.debug.console_output.push(DebugOutputLine {
+        kind: DebugOutputKind::Stderr,
+        text: "oops stderr".into(),
+    });
+    h.app.panel_tab = PanelTab::DebugConsole;
+    h.frame();
+    h.frame();
+    assert!(has_label(&h, "All Output"));
+    assert!(has_label(&h, "hello stdout"));
+    assert!(has_label(&h, "oops stderr"));
+
+    h.app.debug.console_ui.active_channel = "Stderr".into();
+    h.frame();
+    assert!(!has_label(&h, "hello stdout"));
+    assert!(has_label(&h, "oops stderr"));
+}

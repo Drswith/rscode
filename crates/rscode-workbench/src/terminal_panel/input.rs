@@ -8,9 +8,9 @@ use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession};
 use crate::{PanelTab, TerminalSize, WorkbenchApp};
 
 use super::{
-    TERMINAL_LINE_HEIGHT, TerminalSelection, compute_terminal_grid_size_with_line_height,
-    encode_cpui_terminal_key, encode_ctrl_shortcut, hit_test_terminal_cell,
-    seed_headless_terminal,
+    TERMINAL_LINE_HEIGHT, TerminalSelection, TerminalSplitGroup,
+    compute_terminal_grid_size_with_line_height, encode_cpui_terminal_key, encode_ctrl_shortcut,
+    hit_test_terminal_cell, seed_headless_terminal,
 };
 
 impl WorkbenchApp {
@@ -45,7 +45,50 @@ impl WorkbenchApp {
         &self.terminal_split_pairs
     }
 
+    /// Returns all side-by-side horizontal terminal split groups.
+    #[must_use]
+    pub fn terminal_split_groups(&self) -> &[TerminalSplitGroup] {
+        &self.terminal_split.groups
+    }
+
+    /// Returns the split group hosting the active terminal session, if any.
+    #[must_use]
+    pub fn active_terminal_group(&self) -> Option<&TerminalSplitGroup> {
+        let idx = self
+            .terminal_split
+            .active_group_index(&self.terminals, self.active_terminal_idx)?;
+        self.terminal_split.groups.get(idx)
+    }
+
+    /// Adjusts the normalized width ratio of a sash between two side-by-side terminal panes.
+    pub fn drag_terminal_split_sash(&mut self, group_idx: usize, sash_idx: usize, delta_ratio: f32) -> bool {
+        self.terminal_split
+            .groups
+            .get_mut(group_idx)
+            .is_some_and(|g| g.drag_sash(sash_idx, delta_ratio))
+    }
+
+    /// Resets all sibling pane widths in `group_idx` to equal ratios (`1 / n`).
+    pub fn reset_terminal_split_ratios(&mut self, group_idx: usize) {
+        if let Some(g) = self.terminal_split.groups.get_mut(group_idx) {
+            g.reset_equal();
+        }
+    }
+
+    /// Returns the number of side-by-side terminal canvases painted in the latest frame.
+    #[must_use]
+    pub fn last_terminal_pane_count(&self) -> usize {
+        self.terminal_split.last_pane_count
+    }
+
+    /// Returns the latest captured paint snapshot for terminal canvas slot `slot`.
+    #[must_use]
+    pub fn terminal_pane_snapshot(&self, slot: usize) -> Option<super::TerminalPaintSnapshot> {
+        self.terminal_split.pane_snapshots.get(slot).and_then(|s| *s)
+    }
+
     fn spawn_terminal_internal(&mut self, parent_id: Option<u64>) {
+        self.terminal_split.sync_with_sessions(&self.terminals);
         let id = self.next_terminal_id;
         self.next_terminal_id += 1;
         let palette = TerminalPalette::from_workbench_colors(&self.colors);
@@ -80,6 +123,9 @@ impl WorkbenchApp {
         };
         if let Some(pid) = parent_id {
             self.terminal_split_pairs.push((pid, id));
+            self.terminal_split.record_split(pid, id);
+        } else {
+            self.terminal_split.record_new_standalone(id);
         }
         self.terminals.push(sess);
         self.active_terminal_idx = self.terminals.len() - 1;
@@ -105,6 +151,7 @@ impl WorkbenchApp {
         removed.shutdown();
         self.terminal_split_pairs
             .retain(|&(parent, child)| parent != removed_id && child != removed_id);
+        self.terminal_split.remove_session(removed_id);
         self.terminal_selection = None;
         if self.terminals.is_empty() {
             self.active_terminal_idx = 0;
@@ -130,27 +177,39 @@ impl WorkbenchApp {
         }
     }
 
-    pub(crate) fn handle_terminal_input(&mut self, ui: &mut Ui<'_>, resp: &Response) {
+    pub(crate) fn handle_terminal_pane_input(
+        &mut self,
+        ui: &mut Ui<'_>,
+        resp: &Response,
+        session_idx: usize,
+        pane_slot: usize,
+    ) {
         let rect = resp.rect();
-        if self.terminals.is_empty() {
+        if session_idx >= self.terminals.len() {
             return;
         }
-        let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
+        let cell_w = self
+            .terminal_split
+            .cell_width_for_slot(pane_slot, self.terminal_cell_width);
 
-        // Dynamic resize when live PTY is attached and canvas rect changed.
-        if rect.w >= 16.0 && rect.h >= 16.0 && self.terminals[idx].child_pid().is_some() {
+        // Each side-by-side pane independently computes its own (cols, rows) and resizes its PTY
+        // (and updates headless grid cols/rows when width changes meaningfully for layout parity).
+        if rect.w >= 16.0 && rect.h >= 16.0 {
             let (cols, rows) = compute_terminal_grid_size_with_line_height(
                 rect,
-                self.terminal_cell_width,
+                cell_w,
                 self.terminal_settings.line_height,
             );
-            if cols != self.terminals[idx].cols || rows != self.terminals[idx].rows {
-                let _ = self.terminals[idx].resize(cols, rows);
-                self.terminal_size = TerminalSize { cols, rows };
+            if cols != self.terminals[session_idx].cols || rows != self.terminals[session_idx].rows
+            {
+                let _ = self.terminals[session_idx].resize(cols, rows);
+                if session_idx == self.active_terminal_idx {
+                    self.terminal_size = TerminalSize { cols, rows };
+                }
             }
         }
 
-        // Mouse wheel scrolls display history.
+        // Mouse wheel scrolls display history of whichever pane is hovered.
         if resp.hovered() && ui.input().scroll != 0.0 {
             let lines = (ui.input().scroll / TERMINAL_LINE_HEIGHT).round() as i32;
             let delta = if lines == 0 {
@@ -158,10 +217,11 @@ impl WorkbenchApp {
             } else {
                 -lines
             };
-            self.terminals[idx].scroll_display(delta);
+            self.terminals[session_idx].scroll_display(delta);
         }
 
-        // Mouse click/drag cell selection.
+        // Mouse click/drag cell selection & focus transfer to clicked split pane.
+        let mut clicked_this_pane = false;
         if let Some((px, py)) = ui.pointer()
             && rect.contains(px, py)
         {
@@ -169,19 +229,27 @@ impl WorkbenchApp {
                 ui.set_cursor(CursorIcon::Text);
             }
             let cell = hit_test_terminal_cell(
-                &self.terminals[idx],
+                &self.terminals[session_idx],
                 px - rect.x,
                 py - rect.y,
-                self.terminal_cell_width,
+                cell_w,
             );
             if ui.input().pressed && resp.hovered() {
+                clicked_this_pane = true;
+                let switched = self.active_terminal_idx != session_idx;
+                self.active_terminal_idx = session_idx;
                 self.terminal_focused = true;
+                ui.focus(resp);
+                if switched {
+                    self.terminal_selection = None;
+                }
                 self.terminal_selection = Some(TerminalSelection {
                     start: cell,
                     end: cell,
                     dragging: true,
                 });
             } else if ui.input().down
+                && session_idx == self.active_terminal_idx
                 && let Some(sel) = self.terminal_selection.as_mut()
                 && sel.dragging
             {
@@ -189,6 +257,7 @@ impl WorkbenchApp {
             }
         }
         if ui.input().released
+            && session_idx == self.active_terminal_idx
             && let Some(sel) = self.terminal_selection.as_mut()
         {
             sel.dragging = false;
@@ -197,11 +266,18 @@ impl WorkbenchApp {
             }
         }
 
-        if self.focus_terminal_pending && !self.text_input_owns_focus() {
+        if self.focus_terminal_pending
+            && session_idx == self.active_terminal_idx
+            && !self.text_input_owns_focus()
+        {
             ui.focus(resp);
             self.focus_terminal_pending = false;
         }
 
+        // Keyboard shortcuts & text input go only to the active pane.
+        if session_idx != self.active_terminal_idx && !clicked_this_pane {
+            return;
+        }
         if !(resp.focused() || self.terminal_focused)
             || self.text_input_owns_focus()
             || self.chord_consumed_text_this_frame
@@ -209,10 +285,13 @@ impl WorkbenchApp {
             return;
         }
 
+        let idx = session_idx;
         let app_cursor = self.terminals[idx].application_cursor_keys();
         let bracketed = self.terminals[idx].bracketed_paste();
 
-        // Handle Ctrl/Cmd+C (copy non-empty selection or SIGINT `\x03`) and paste.
+        // Handle Split Terminal (`Cmd+\` on macOS, `Ctrl+Shift+5` on Win/Linux),
+        // Ctrl/Cmd+C (copy non-empty selection or SIGINT `\x03`), and paste.
+        let mut split_requested = false;
         let mut copy_text: Option<String> = None;
         let mut paste_requested = false;
         let mut ctrl_bytes: Vec<u8> = Vec::new();
@@ -222,6 +301,21 @@ impl WorkbenchApp {
             } else {
                 s.mods.ctrl
             };
+            if (cfg!(target_os = "macos")
+                && s.mods.cmd
+                && !s.mods.ctrl
+                && !s.mods.alt
+                && !s.mods.shift
+                && s.key == KeyCode::Char('\\'))
+                || (!cfg!(target_os = "macos")
+                    && s.mods.ctrl
+                    && s.mods.shift
+                    && !s.mods.alt
+                    && matches!(s.key, KeyCode::Char('5') | KeyCode::Char('%')))
+            {
+                split_requested = true;
+                continue;
+            }
             if is_cmd_or_ctrl && !s.mods.alt && !s.mods.shift {
                 if s.key == KeyCode::Char('c') {
                     if let Some(sel) = self.terminal_selection
@@ -259,6 +353,10 @@ impl WorkbenchApp {
                     ctrl_bytes.extend_from_slice(&bytes);
                 }
             }
+        }
+        if split_requested {
+            self.split_terminal(Some(idx));
+            return;
         }
         if let Some(text) = copy_text {
             ui.copy_text(&text);

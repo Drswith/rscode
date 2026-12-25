@@ -10,10 +10,12 @@ use crate::view_containers::{
     ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
 };
 use crate::vsc_ui::{
-    CORNER_RADIUS_SMALL, PANEL_HEADER_CLASSIC_HEIGHT, PANEL_HEADER_MODERN_HEIGHT,
+    PANEL_HEADER_CLASSIC_HEIGHT, PANEL_HEADER_MODERN_HEIGHT,
     PANEL_TAB_CLASSIC_HEIGHT, PANEL_TAB_MODERN_HEIGHT,
 };
 use crate::{PanelTab, ShellMetrics, WorkbenchApp, render_codicon, to_cpui_color, transparent};
+
+const PANEL_SHOULDER_RADIUS: f32 = 6.0;
 
 impl WorkbenchApp {
     /// Returns the active copyable [`ShellMetrics`] geometry snapshot.
@@ -182,7 +184,9 @@ impl WorkbenchApp {
         let accent = to_cpui_color(self.colors.panel_title_active_border);
         let badge_bg = to_cpui_color(self.colors.badge_bg);
         let badge_fg = to_cpui_color(self.colors.badge_fg);
-        let active_tab_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
+        let rail_bg = to_cpui_color(self.colors.connected_tabs_bg);
+        let card_border = to_cpui_color(self.colors.card_border);
+        let tab_divider = to_cpui_color(self.colors.tab_divider);
 
         let when_ctx = self.when_context();
         let is_modern = self.shell_metrics.is_modern();
@@ -236,7 +240,7 @@ impl WorkbenchApp {
             PANEL_TAB_CLASSIC_HEIGHT - 1.0
         };
 
-        ui.container(Style::column().w_fill().h(hdr_total_h).bg(bg)).children(|ui| {
+        ui.container(Style::column().w_fill().h(hdr_total_h).bg(if is_modern { rail_bg } else { bg })).children(|ui| {
             if !is_modern {
                 ui.container(Style::row().w_fill().h(1).bg(border))
                     .children(|_| {});
@@ -246,103 +250,182 @@ impl WorkbenchApp {
                     Style::row()
                         .w_fill()
                         .h(hdr_inner_h)
-                        .px(8)
+                        .pl(if is_modern { 0 } else { 8 })
+                        .pr(if is_modern { 4 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
                 .children_with_response(|ui| {
-                    ui.row().h_fill().gap(if is_modern { 4 } else { 14 }).items_center().children(|ui| {
-                        for (idx, id) in panel_ids.iter().enumerate() {
-                            if *id == ViewContainerId::Problems && !problems_visibility {
-                                continue;
-                            }
-                            let label = if nls.is_empty() {
-                                shell_metrics.header_label(id.title_upper(), id.title())
-                            } else {
-                                id.localized_title(nls.as_ref())
-                            };
-                            let active = *id == active_panel_id;
-                            let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
-                            let (_, resp) = if is_modern {
-                                let mut tab_style = Style::row()
-                                    .h(tab_h)
-                                    .px(8)
-                                    .gap(4)
-                                    .rounded(CORNER_RADIUS_SMALL)
-                                    .items_center();
-                                if active {
-                                    tab_style = tab_style.bg(active_tab_bg);
-                                }
-                                ui.container(tab_style)
-                                    .hover(|s| if active { s } else { s.bg(hover_bg) })
-                                    .children_with_response(|ui| {
-                                        ui.text(label)
-                                            .text_size(11)
-                                            .font_medium()
-                                            .text_color(if active { active_fg } else { inactive_fg });
-                                        if show_badge {
-                                            render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-                                        }
-                                    })
-                            } else {
-                                ui.container(Style::column().h(tab_h).justify_between().items_center())
-                                    .children_with_response(|ui| {
-                                        ui.container(Style::row().h(1)).children(|_| {});
-                                        ui.row().gap(4).items_center().children(|ui| {
-                                            ui.text(label)
-                                                .text_size(11)
-                                                .font_semibold()
-                                                .text_color(if active { active_fg } else { inactive_fg });
-                                            if show_badge {
-                                                render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-                                            }
-                                        });
-                                        ui.container(Style::row().w_fill().h(1).bg(if active {
-                                            accent
-                                        } else {
-                                            transparent()
-                                        }))
-                                        .children(|_| {});
-                                    })
-                            };
-                            let tip_label = if nls.is_empty() {
-                                id.tooltip_label()
-                            } else {
-                                id.localized_title(nls.as_ref())
-                            };
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &resp,
-                                tip_label,
-                                id.focus_command(),
-                                Side::Top,
-                                keymap,
-                                when_ctx,
-                            );
-                            if resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if resp.clicked() {
-                                clicked_idx = Some(idx);
-                            }
-                            if let Some(target) = crate::view_host::track_view_drag_free(
-                                view_drag,
-                                last_layout,
-                                ui,
-                                id,
-                                &resp,
-                                ViewSlot::Panel,
-                            ) {
-                                pending_reloc = Some((idx, ViewRelocationAction::MoveTo(target)));
-                            }
-                            let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::Panel);
-                            if reloc != ViewRelocationAction::None {
-                                pending_reloc = Some((idx, reloc));
-                            }
-                        }
-                    });
+                    // Visible tab list index lookup so adjacent inactive tabs get `1px` `|` dividers
+                    // and the active Modern tab gets bottom-open concave shoulders (`ADR-0009` Decision C).
+                    let active_vis_pos = panel_ids
+                        .iter()
+                        .filter(|id| **id != ViewContainerId::Problems || problems_visibility)
+                        .position(|id| *id == active_panel_id);
+                    let visible_tab_count = panel_ids
+                        .iter()
+                        .filter(|id| **id != ViewContainerId::Problems || problems_visibility)
+                        .count();
 
-                    ui.row().gap(2).items_center().children(|ui| {
+                    ui.row()
+                        .h_fill()
+                        .fill()
+                        .gap(if is_modern { 0 } else { 14 })
+                        .items_center()
+                        .overflow_hidden()
+                        .children(|ui| {
+                            let mut vis_idx = 0usize;
+                            for (idx, id) in panel_ids.iter().enumerate() {
+                                if *id == ViewContainerId::Problems && !problems_visibility {
+                                    continue;
+                                }
+                                let my_vis = vis_idx;
+                                vis_idx += 1;
+                                let label = if nls.is_empty() {
+                                    shell_metrics.header_label(id.title_upper(), id.title())
+                                } else {
+                                    id.localized_title(nls.as_ref())
+                                };
+                                let active = *id == active_panel_id;
+                                let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
+                                let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
+                                let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
+                                let (_, resp) = if is_modern {
+                                    render_modern_connected_panel_tab(
+                                        ui,
+                                        label,
+                                        active,
+                                        my_vis == 0,
+                                        prev_is_active,
+                                        next_is_active,
+                                        tab_h,
+                                        bg,
+                                        rail_bg,
+                                        card_border,
+                                        hover_bg,
+                                        active_fg,
+                                        inactive_fg,
+                                        show_badge,
+                                        problems_total,
+                                        badge_bg,
+                                        badge_fg,
+                                    )
+                                } else {
+                                    ui.container(Style::column().h(tab_h).justify_between().items_center())
+                                        .children_with_response(|ui| {
+                                            ui.container(Style::row().h(1)).children(|_| {});
+                                            ui.row().gap(4).items_center().children(|ui| {
+                                                ui.text(label)
+                                                    .text_size(11)
+                                                    .font_semibold()
+                                                    .text_color(if active { active_fg } else { inactive_fg });
+                                                if show_badge {
+                                                    render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
+                                                }
+                                            });
+                                            ui.container(Style::row().w_fill().h(1).bg(if active {
+                                                accent
+                                            } else {
+                                                transparent()
+                                            }))
+                                            .children(|_| {});
+                                        })
+                                };
+                                let tip_label = if nls.is_empty() {
+                                    id.tooltip_label()
+                                } else {
+                                    id.localized_title(nls.as_ref())
+                                };
+                                tooltip::workbench_tooltip(
+                                    ui,
+                                    &resp,
+                                    tip_label,
+                                    id.focus_command(),
+                                    Side::Top,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if resp.clicked() {
+                                    clicked_idx = Some(idx);
+                                }
+                                if let Some(target) = crate::view_host::track_view_drag_free(
+                                    view_drag,
+                                    last_layout,
+                                    ui,
+                                    id,
+                                    &resp,
+                                    ViewSlot::Panel,
+                                ) {
+                                    pending_reloc = Some((idx, ViewRelocationAction::MoveTo(target)));
+                                }
+                                let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::Panel);
+                                if reloc != ViewRelocationAction::None {
+                                    pending_reloc = Some((idx, reloc));
+                                }
+
+                                // Crisp 1px `|` vertical divider between adjacent inactive Modern panel tabs.
+                                if is_modern && !active && !next_is_active && my_vis + 1 < visible_tab_count {
+                                    ui.container(Style::row().w(1).h(tab_h).bg(rail_bg).center())
+                                        .children(|ui| {
+                                            ui.container(
+                                                Style::row()
+                                                    .absolute()
+                                                    .left(0.0)
+                                                    .right(0.0)
+                                                    .bottom(0.0)
+                                                    .h(1.0)
+                                                    .bg(card_border),
+                                            );
+                                            ui.container(Style::row().w(1).h(14).bg(tab_divider))
+                                                .children(|_| {});
+                                        });
+                                }
+                            }
+
+                            // Trailing rail carrying bottom 1px border (and concave shoulder if last tab is active).
+                            if is_modern {
+                                let last_is_active =
+                                    active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
+                                ui.container(Style::row().w_fill().h(tab_h).bg(rail_bg))
+                                    .children(|ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .absolute()
+                                                .left(0.0)
+                                                .right(0.0)
+                                                .bottom(0.0)
+                                                .h(1.0)
+                                                .bg(card_border),
+                                        );
+                                        if last_is_active {
+                                            render_panel_concave_shoulder(ui, true, bg, rail_bg, card_border);
+                                        }
+                                    });
+                            }
+                        });
+
+                    ui.container(
+                        Style::row()
+                            .h(if is_modern { tab_h } else { hdr_inner_h })
+                            .gap(2)
+                            .items_center()
+                            .bg(if is_modern { rail_bg } else { transparent() }),
+                    )
+                    .children(|ui| {
+                        if is_modern {
+                            ui.container(
+                                Style::row()
+                                    .absolute()
+                                    .left(0.0)
+                                    .right(0.0)
+                                    .bottom(0.0)
+                                    .h(1.0)
+                                    .bg(card_border),
+                            );
+                        }
                         if active_panel_id == ViewContainerId::Terminal {
                             let ta = crate::terminal_panel::render_terminal_panel_actions(
                                 ui,
@@ -358,11 +441,11 @@ impl WorkbenchApp {
                             }
                         }
 
-                        // Global Maximize/Restore Panel Size button (available across all panel tabs).
+                        // Global Maximize/Restore Panel Size button (`screen-full` / `screen-normal`).
                         let (max_icon, max_fallback, max_tip) = if panel_maximized {
-                            ("chevron-down", "⌄", "Restore Panel Size")
+                            ("screen-normal", "⤡", "Restore Panel Size")
                         } else {
-                            ("chevron-up", "⌃", "Maximize Panel Size")
+                            ("screen-full", "⤢", "Maximize Panel Size")
                         };
                         let (_, max_resp) = ui
                             .container(Style::row().size(22, 22).rounded(4).center())
@@ -446,6 +529,203 @@ impl WorkbenchApp {
         }
         self.apply_chrome_context_action(chrome_action);
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_modern_connected_panel_tab(
+    ui: &mut Ui<'_>,
+    label: &str,
+    active: bool,
+    is_first: bool,
+    prev_is_active: bool,
+    next_is_active: bool,
+    slot_h: f32,
+    active_bg: cpui::Color,
+    inactive_bg: cpui::Color,
+    card_border: cpui::Color,
+    hover_bg: cpui::Color,
+    active_fg: cpui::Color,
+    inactive_fg: cpui::Color,
+    show_badge: bool,
+    problems_total: usize,
+    badge_bg: cpui::Color,
+    badge_fg: cpui::Color,
+) -> ((), cpui::Response) {
+    let r = PANEL_SHOULDER_RADIUS;
+    if active {
+        ui.container(Style::row().h(slot_h).bg(active_bg).items_center())
+            .children_with_response(|ui| {
+                if !is_first {
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .top(r)
+                            .bottom(r)
+                            .w(1.0)
+                            .bg(card_border),
+                    );
+                    render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
+                }
+                ui.container(Style::row().h_fill().px(10).gap(4).items_center())
+                    .children(|ui| {
+                        ui.text(label)
+                            .text_size(11)
+                            .font_medium()
+                            .text_color(active_fg);
+                        if show_badge {
+                            render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
+                        }
+                    });
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .right(0.0)
+                        .top(r)
+                        .bottom(r)
+                        .w(1.0)
+                        .bg(card_border),
+                );
+                render_panel_convex_top_corner(ui, false, active_bg, inactive_bg, card_border);
+            })
+    } else {
+        ui.container(
+            Style::row()
+                .h(slot_h)
+                .px(10)
+                .gap(4)
+                .bg(inactive_bg)
+                .rounded_t(r)
+                .items_center(),
+        )
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(|ui| {
+            ui.container(
+                Style::row()
+                    .absolute()
+                    .left(0.0)
+                    .right(0.0)
+                    .bottom(0.0)
+                    .h(1.0)
+                    .bg(card_border),
+            );
+            if prev_is_active {
+                render_panel_concave_shoulder(ui, true, active_bg, inactive_bg, card_border);
+            }
+            if next_is_active {
+                render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
+            }
+            ui.text(label)
+                .text_size(11)
+                .font_medium()
+                .text_color(inactive_fg);
+            if show_badge {
+                render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
+            }
+        })
+    }
+}
+
+fn render_panel_concave_shoulder(
+    ui: &mut Ui<'_>,
+    on_left_edge: bool,
+    active_bg: cpui::Color,
+    inactive_bg: cpui::Color,
+    card_border: cpui::Color,
+) {
+    let r = PANEL_SHOULDER_RADIUS;
+    let d = r * 2.0;
+    let (box_style, circle_style) = if on_left_edge {
+        (
+            Style::row()
+                .absolute()
+                .left(-1.0)
+                .bottom(0.0)
+                .size(r + 1.0, r)
+                .bg(active_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(-r)
+                .size(d, d)
+                .rounded(r)
+                .bg(inactive_bg)
+                .border(1.0, card_border),
+        )
+    } else {
+        (
+            Style::row()
+                .absolute()
+                .right(-1.0)
+                .bottom(0.0)
+                .size(r + 1.0, r)
+                .bg(active_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(-r + 1.0)
+                .top(-r)
+                .size(d, d)
+                .rounded(r)
+                .bg(inactive_bg)
+                .border(1.0, card_border),
+        )
+    };
+    ui.container(box_style).children(|ui| {
+        ui.container(circle_style);
+    });
+}
+
+fn render_panel_convex_top_corner(
+    ui: &mut Ui<'_>,
+    on_left: bool,
+    active_bg: cpui::Color,
+    inactive_bg: cpui::Color,
+    card_border: cpui::Color,
+) {
+    let r = PANEL_SHOULDER_RADIUS;
+    let d = r * 2.0;
+    let (box_style, circle_style) = if on_left {
+        (
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(0.0)
+                .size(r, r)
+                .bg(inactive_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(0.0)
+                .size(d, d)
+                .rounded(r)
+                .bg(active_bg)
+                .border(1.0, card_border),
+        )
+    } else {
+        (
+            Style::row()
+                .absolute()
+                .right(0.0)
+                .top(0.0)
+                .size(r, r)
+                .bg(inactive_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(-r)
+                .top(0.0)
+                .size(d, d)
+                .rounded(r)
+                .bg(active_bg)
+                .border(1.0, card_border),
+        )
+    };
+    ui.container(box_style).children(|ui| {
+        ui.container(circle_style);
+    });
 }
 
 fn render_problem_count_badge(

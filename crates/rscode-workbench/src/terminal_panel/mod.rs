@@ -3,6 +3,7 @@
 
 mod input;
 mod paint;
+mod split_group;
 mod tree;
 
 use cpui::{Key, KeyCode, Rect};
@@ -15,13 +16,18 @@ pub use paint::{
     hash_terminal_revision, paint_terminal_viewport, paint_terminal_viewport_with_metrics,
     seed_headless_terminal,
 };
+pub use split_group::{
+    MAX_SPLIT_TERMINAL_PANES, MIN_SPLIT_PANE_RATIO, TERMINAL_CANVAS_TAG_BASE,
+    TERMINAL_CANVAS_TAG_END, TERMINAL_SASH_HOVER_DELAY, TERMINAL_SPLIT_SASH_HIT_WIDTH,
+    TerminalSashDrag, TerminalSplitGroup, TerminalSplitState, paint_terminal_tag,
+};
 pub use tree::{
     DEFAULT_TERMINAL_TABS_WIDTH, MAX_TERMINAL_TABS_WIDTH, MIN_TERMINAL_TABS_WIDTH,
     render_terminal_panel_actions, render_terminal_tabs_list,
 };
 
-/// Unique `custom_area` paint tag reserved for the integrated terminal canvas.
-pub const TERMINAL_CANVAS_TAG: u32 = 0x5445_524D;
+/// Unique `custom_area` paint tag reserved for the primary integrated terminal canvas (slot 0).
+pub const TERMINAL_CANVAS_TAG: u32 = TERMINAL_CANVAS_TAG_BASE;
 /// Monospace font size used inside the pure-CPU terminal panel (logical pixels).
 pub const TERMINAL_FONT_SIZE: f32 = 13.0;
 /// Line height of every terminal row in logical pixels.
