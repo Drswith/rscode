@@ -42,3 +42,7 @@ This executes all four required workspace gates under the pinned `mise.toml` Rus
 - Before closing any `rscode-workbench` or `rscode-theme` UI task, verify two-sided parity against real `Code - OSS 1.151.1` golden crops (`specs/golden-crops/`) and live DOM computed styles (`specs/vscode-1.151.1-live-dom.json`) — never single-sided `--rscode-only` screenshots or self-authored spec constants:
   - `<= 1.0px` bounding-box & symmetry gate (e.g., Title Bar `35px`, Command Center `|center_x - win_w/2| <= 0.5px`).
   - `<= 2/255` per-channel RGB swatch audit across idle/border/hover/focus pixels and `layout_ssim >= 0.96` across all 16 golden UI regions (`cargo xtask visual-audit` + `vsc_visual_parity_gate`).
+
+## 5. Unmasked Interactive `ui-pair` Gate (`ADR-0008` — Replaces Masked Static SSIM)
+
+- Never mask out text, icons, or rounded corners with `glyph_interior_mask`. All `3 modes × 42 interactive frames = 126` full-`WorkbenchApp` `ui-pair` frames must pass unmasked structural pixel diff (`< 0.5%` outside `1px` glyph AA ring, channel tolerance `<= 3/255`) and glyph/icon bounding-box centroid projection (`<= 1.5px` position delta, `<= 8/255` foreground peak delta) directly inside `cargo test --workspace` (`mise run gate`).
