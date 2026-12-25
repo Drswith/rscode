@@ -15,6 +15,7 @@
 pub mod archive;
 pub mod checksum;
 pub mod dist;
+pub mod dom_spec;
 pub mod elf;
 pub mod glibc;
 pub mod linux;
@@ -31,6 +32,11 @@ pub use checksum::{
     verify_sha256sums,
 };
 pub use dist::{DistOptions, DistOutcome, DistPlan, plan_dist, run_dist, workspace_root_from_env};
+pub use dom_spec::{
+    DEFAULT_DOM_SPEC_REL_PATH, DEFAULT_VSCODE_CSS_PATH, DomMetricsSpec, ExtractDomSpecOptions,
+    ExtractDomSpecOutcome, REQUIRED_COMPONENTS, build_canonical_spec, load_dom_spec,
+    run_extract_dom_spec, validate_spec_completeness,
+};
 pub use elf::{
     REMOTE_SERVER_MAX_BYTES, StaticElfError, check_linux_static_musl_elf, check_size_ceiling,
     verify_linux_static_musl_elf,
