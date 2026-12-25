@@ -2,12 +2,16 @@
 
 pub mod builders;
 pub mod ext_menus;
+pub mod loader;
 pub mod registry;
+pub mod when_eval;
 
+pub use loader::{global_menu_registry, load_registry_with_fallbacks};
 pub use registry::{
     MenuId, MenuItemEntry, MenuRegistry, RefMenuContractReport, SubmenuId,
     load_registry_from_ref_menus, validate_ref_menus_json,
 };
+pub use when_eval::{MenuWhenEnv, eval_menu_when, is_filtered_internal_command};
 
 use std::path::{Path, PathBuf};
 
@@ -59,18 +63,48 @@ pub enum TabContextAction {
     CloseToRight,
     /// Close all unmodified tabs in the group.
     CloseSaved,
+    /// Close all tabs in the group.
+    CloseAll,
     /// Close the entire editor group.
     CloseGroup,
     /// Pin a preview tab so it stays open.
     KeepOpen,
+    /// Toggle pinned state on the tab (`Pin` / `Unpin`).
+    TogglePin,
     /// Split group horizontally (right).
     SplitRight,
     /// Split group vertically (down).
     SplitDown,
+    /// Split group up.
+    SplitUp,
+    /// Split group left.
+    SplitLeft,
+    /// Move active tab into adjacent left group.
+    MoveLeft,
+    /// Move active tab into adjacent right group.
+    MoveRight,
+    /// Move active tab into above group.
+    MoveAbove,
+    /// Move active tab into below group.
+    MoveBelow,
+    /// Split editor in group.
+    SplitInGroup,
+    /// Join side-by-side editor in group.
+    JoinInGroup,
     /// Copy absolute/full path.
     CopyPath,
     /// Copy workspace-relative path.
     CopyRelativePath,
+    /// Copy breadcrumbs path.
+    CopyBreadcrumbsPath,
+    /// Reveal file in OS file manager.
+    RevealInFinder,
+    /// Reveal file in Explorer view.
+    RevealInExplorerView,
+    /// Open file chosen via `BreadcrumbPickerOverlay`.
+    OpenBreadcrumbFile(PathBuf),
+    /// Jump cursor to 1-based line chosen via `BreadcrumbPickerOverlay`.
+    JumpBreadcrumbLine(u32),
     /// Run a mounted extension menu command.
     ExtensionCommand(String),
 }
@@ -291,16 +325,29 @@ impl WorkbenchApp {
                 self.execute_command(CommandId::CLOSE_EDITORS_TO_THE_RIGHT);
             }
             TabContextAction::CloseSaved => self.execute_command(CommandId::CLOSE_SAVED_EDITORS),
+            TabContextAction::CloseAll => self.execute_command(CommandId::CLOSE_ALL_EDITORS),
             TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
-            TabContextAction::KeepOpen => {
+            TabContextAction::KeepOpen | TabContextAction::TogglePin => {
                 if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
                     && let Some(tab) = group.tabs.get_mut(tab_idx)
                 {
                     tab.pin();
                 }
             }
-            TabContextAction::SplitRight => self.execute_command(CommandId::SPLIT_EDITOR),
-            TabContextAction::SplitDown => self.execute_command(CommandId::SPLIT_EDITOR_DOWN),
+            TabContextAction::SplitRight | TabContextAction::SplitLeft => {
+                self.execute_command(CommandId::SPLIT_EDITOR);
+            }
+            TabContextAction::SplitDown | TabContextAction::SplitUp => {
+                self.execute_command(CommandId::SPLIT_EDITOR_DOWN);
+            }
+            TabContextAction::MoveLeft | TabContextAction::MoveAbove => {
+                self.execute_command(CommandId::MOVE_EDITOR_LEFT_GROUP);
+            }
+            TabContextAction::MoveRight | TabContextAction::MoveBelow => {
+                self.execute_command(CommandId::MOVE_EDITOR_RIGHT_GROUP);
+            }
+            TabContextAction::SplitInGroup => self.execute_command(CommandId::SPLIT_EDITOR),
+            TabContextAction::JoinInGroup => self.execute_command(CommandId::JOIN_ALL_GROUPS),
             TabContextAction::CopyPath => {
                 if let Some(rel) = rel_path {
                     let full = self
@@ -320,6 +367,39 @@ impl WorkbenchApp {
                     self.clipboard_mirror = Some(text.clone());
                     self.last_copied_rel_path = Some(text);
                 }
+            }
+            TabContextAction::CopyBreadcrumbsPath => {
+                if let Some(crumbs) = self
+                    .editor_groups
+                    .root
+                    .find_group(group_id)
+                    .and_then(|g| g.tabs.get(tab_idx))
+                    .map(|t| t.breadcrumbs.join(" > "))
+                {
+                    ui.copy_text(&crumbs);
+                    self.clipboard_mirror = Some(crumbs.clone());
+                    self.last_copied_rel_path = Some(crumbs);
+                }
+            }
+            TabContextAction::RevealInFinder => {
+                if let Some(rel) = rel_path {
+                    self.reveal_rel_path_in_status(&rel);
+                }
+            }
+            TabContextAction::RevealInExplorerView => {
+                self.side_bar_visible = true;
+                self.activity_view = crate::ActivityView::Explorer;
+                if let Some(rel) = rel_path
+                    && let Some(idx) = &mut self.workspace_index
+                {
+                    idx.expand_ancestors(&rel);
+                }
+            }
+            TabContextAction::OpenBreadcrumbFile(rel) => {
+                let _ = self.open_file(&rel, false);
+            }
+            TabContextAction::JumpBreadcrumbLine(line_1) => {
+                self.goto_line_in_active_tab(line_1, Some(1));
             }
             TabContextAction::ExtensionCommand(cmd) => self.invoke_extension_command(&cmd),
         }
@@ -407,7 +487,7 @@ impl WorkbenchApp {
                 }
             }
             TerminalContextAction::Clear => self.clear_active_terminal(),
-            TerminalContextAction::SplitTerminal => self.new_terminal(),
+            TerminalContextAction::SplitTerminal => self.split_terminal(None),
             TerminalContextAction::KillTerminal => self.kill_active_terminal(),
         }
     }

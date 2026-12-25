@@ -1,0 +1,426 @@
+//! Zero-allocation VS Code `when` expression evaluator for `ref-menus.json` entries (`ADR-0009` Decision B).
+//!
+//! Supports `!`, `&&`, `||`, parentheses `(...)`, `==`, `!=`, string/bool literals, and dotted
+//! context keys (e.g. `He.writable`, `config.workbench.editor.enablePreview`, `pi.tabsSingularSelection`).
+//!
+//! All Copilot/Chat/internal debug keys (`re.enabled`, `randomOneOf`, `mcpGroupHeader`, `inlineChat*`,
+//! `keydown`, `sessionsViewPane.*`, etc.) strictly evaluate to `false` in pure-CPU `rscode`.
+
+use rscode_workspace::WhenContext;
+
+/// Context snapshot evaluated against `ref-menus.json` `when` expressions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuWhenEnv {
+    /// Base workbench focus/visibility flags.
+    pub base: WhenContext,
+    /// `true` on macOS (`Reveal in Finder`).
+    pub is_macos: bool,
+    /// Explorer target row is a directory (or blank workspace root area).
+    pub explorer_is_folder: bool,
+    /// Explorer target row is a workspace root folder (or blank workspace root area).
+    pub explorer_is_root: bool,
+    /// Explorer target row is backed by a resource path.
+    pub explorer_has_resource: bool,
+    /// A file has previously been marked via `Select for Compare`.
+    pub explorer_selected_for_compare: bool,
+    /// Explorer target supports moving to OS trash.
+    pub explorer_moveable_to_trash: bool,
+    /// Explorer target has alternate editor IDs (`Open With...`).
+    pub explorer_has_open_with: bool,
+    /// Resource belongs to a local filesystem scheme.
+    pub is_filesystem_resource: bool,
+    /// Multiple items are selected in a list (`Compare Selected`).
+    pub list_double_selection: bool,
+    /// Editor tab strip is visible.
+    pub editor_tabs_visible: bool,
+    /// Active editor tab is a preview tab (`Keep Open`).
+    pub editor_is_preview: bool,
+    /// Active editor tab is pinned (`Pin` vs `Unpin`).
+    pub editor_is_pinned: bool,
+    /// Active editor tab cannot be closed.
+    pub editor_cannot_close: bool,
+    /// Preview editors are enabled (`config.workbench.editor.enablePreview`).
+    pub editor_enable_preview: bool,
+    /// Default split orientation is vertical (`Split Down` vs `Split Right`).
+    pub split_vertically: bool,
+    /// Active editor is a side-by-side / diff editor (`Join in Group`).
+    pub side_by_side_active: bool,
+    /// Active editor supports `Split in Group`.
+    pub can_split_in_group: bool,
+    /// Breadcrumbs are available for the active editor.
+    pub breadcrumbs_possible: bool,
+    /// Breadcrumbs currently include at least one symbol segment.
+    pub breadcrumbs_has_symbols: bool,
+    /// Multiple editor tabs are selected in the group.
+    pub multiple_editors_selected: bool,
+    /// Active editor has alternate editor IDs (`Reopen Editor With...`).
+    pub editor_has_available_ids: bool,
+    /// Active editor document is writable.
+    pub editor_writable: bool,
+    /// Active editor document is read-only.
+    pub editor_read_only: bool,
+    /// Active editor holds text focus.
+    pub editor_text_focus: bool,
+    /// Terminal tab context refers to a single selected tab.
+    pub terminal_tabs_singular: bool,
+    /// Focused terminal tab is part of a split terminal group.
+    pub split_terminal_tab_focused: bool,
+    /// Active terminal runs a task.
+    pub task_terminal_active: bool,
+    /// Window is fullscreen.
+    pub is_fullscreen: bool,
+    /// Multi-root workspace mode is active.
+    pub is_multi_root_workspace: bool,
+}
+
+impl MenuWhenEnv {
+    /// Builds a default pure-CPU environment derived from `base` and host OS.
+    #[must_use]
+    pub fn from_when_context(base: WhenContext) -> Self {
+        let ro = base.contains(WhenContext::EDITOR_READONLY);
+        Self {
+            base,
+            is_macos: cfg!(target_os = "macos"),
+            explorer_is_folder: false,
+            explorer_is_root: false,
+            explorer_has_resource: true,
+            explorer_selected_for_compare: false,
+            explorer_moveable_to_trash: true,
+            explorer_has_open_with: true,
+            is_filesystem_resource: true,
+            list_double_selection: false,
+            editor_tabs_visible: true,
+            editor_is_preview: false,
+            editor_is_pinned: false,
+            editor_cannot_close: false,
+            editor_enable_preview: true,
+            split_vertically: false,
+            side_by_side_active: base.contains(WhenContext::DIFF_EDITOR_FOCUS),
+            can_split_in_group: true,
+            breadcrumbs_possible: true,
+            breadcrumbs_has_symbols: true,
+            multiple_editors_selected: false,
+            editor_has_available_ids: true,
+            editor_writable: !ro,
+            editor_read_only: ro,
+            editor_text_focus: base.contains(WhenContext::EDITOR_FOCUS),
+            terminal_tabs_singular: true,
+            split_terminal_tab_focused: false,
+            task_terminal_active: false,
+            is_fullscreen: false,
+            is_multi_root_workspace: false,
+        }
+    }
+
+    /// Configures this environment for an Explorer context menu target.
+    #[must_use]
+    pub fn for_explorer(
+        mut self,
+        is_folder: bool,
+        is_root: bool,
+        selected_for_compare: bool,
+    ) -> Self {
+        self.explorer_is_folder = is_folder;
+        self.explorer_is_root = is_root;
+        self.explorer_has_resource = !is_root || is_folder;
+        self.explorer_selected_for_compare = selected_for_compare;
+        self.explorer_moveable_to_trash = true;
+        self.explorer_has_open_with = !is_folder;
+        self.is_filesystem_resource = true;
+        self
+    }
+
+    /// Configures this environment for an Editor tab context menu (`EditorTitleContext`).
+    #[must_use]
+    pub fn for_editor_tab(mut self, is_preview: bool, is_pinned: bool, is_diff: bool) -> Self {
+        self.editor_is_preview = is_preview;
+        self.editor_is_pinned = is_pinned;
+        self.side_by_side_active = is_diff;
+        self.can_split_in_group = !is_diff;
+        self
+    }
+
+    /// Resolves a string-valued key for `==` / `!=` comparisons.
+    fn lookup_str(&self, key: &str) -> Option<&'static str> {
+        match key {
+            "resourceScheme" => Some("file"),
+            "workbenchState" => Some(if self.is_multi_root_workspace {
+                "workspace"
+            } else {
+                "folder"
+            }),
+            "workbenchMode" => Some("standard"),
+            "workspaceFolderCount" => Some(if self.is_multi_root_workspace { "2" } else { "1" }),
+            "config.workbench.editor.enablePreview" => {
+                Some(if self.editor_enable_preview { "true" } else { "false" })
+            }
+            "config.inlineChat.askInChat" => Some("false"),
+            "activeEditor" => Some("workbench.editors.files.textFileEditor"),
+            "debugState" => Some("inactive"),
+            "updateState" => Some("idle"),
+            _ => None,
+        }
+    }
+
+    /// Resolves a boolean context key against `self`.
+    /// Unknown keys (including Copilot/Chat/internal keys) strictly return `false`.
+    #[must_use]
+    pub fn lookup_bool(&self, key: &str) -> bool {
+        if let Some(v) = self.base.flag_by_name(key) {
+            return v;
+        }
+        match key {
+            "isMac" => self.is_macos,
+            "isWeb" => false,
+            "explorerResourceIsFolder" => self.explorer_is_folder,
+            "explorerResourceIsRoot" => self.explorer_is_root,
+            "resourceSet" => self.explorer_has_resource,
+            "resourceSelectedForCompare" => self.explorer_selected_for_compare,
+            "explorerResourceMoveableToTrash" => self.explorer_moveable_to_trash,
+            "explorerResourceAvailableEditorIds" => self.explorer_has_open_with,
+            "isFileSystemResource" => self.is_filesystem_resource,
+            "listDoubleSelection" => self.list_double_selection,
+            "enterMultiRootWorkspaceSupport" => false,
+            "editorTabsVisible" => self.editor_tabs_visible,
+            "activeEditorIsPinned" => self.editor_is_pinned,
+            "activeEditorCannotClose" => self.editor_cannot_close,
+            "activeEditorAvailableEditorIds" => self.editor_has_available_ids,
+            "config.workbench.editor.enablePreview" => self.editor_enable_preview,
+            "splitEditorsVertically" => self.split_vertically,
+            "sideBySideEditorActive" => self.side_by_side_active,
+            "activeEditorCanSplitInGroup" => self.can_split_in_group,
+            "breadcrumbsPossible" => self.breadcrumbs_possible,
+            "breadcrumbsHasSymbols" => self.breadcrumbs_has_symbols,
+            "multipleEditorsSelectedInGroup" => self.multiple_editors_selected,
+            "twoEditorsSelectedInGroup" => false,
+            "SelectedEditorsInGroupFileOrUntitledResourceContextKey" => false,
+            "He.writable" => self.editor_writable,
+            "He.readOnly" => self.editor_read_only,
+            "He.editorTextFocus" => self.editor_text_focus,
+            "He.inCompositeEditor" | "He.hasDocumentFormattingProvider" | "He.editorSimpleInput" => {
+                false
+            }
+            "pi.tabsSingularSelection" => self.terminal_tabs_singular,
+            "pi.splitTerminalTabFocused" => self.split_terminal_tab_focused,
+            "taskTerminalActive" => self.task_terminal_active,
+            "isFullscreen" => self.is_fullscreen,
+            // Explicitly blocked Chat/Copilot/internal keys
+            "re.enabled"
+            | "re.inChatSession"
+            | "re.speechToTextConfigured"
+            | "re.Setup.hidden"
+            | "re.Setup.disabledInWorkspace"
+            | "randomOneOf"
+            | "mcpGroupHeader"
+            | "keydown"
+            | "hasProfiles"
+            | "hasConflicts"
+            | "hasSpeechProvider"
+            | "sessionsViewPane.filter.showArchived"
+            | "inOutput"
+            | "notebookEditorFocused"
+            | "jumpToCursorSupported"
+            | "disassembleRequestSupported"
+            | "languageSupportsDisassembleRequest"
+            | "panelFocus" => false,
+            _ => false,
+        }
+    }
+}
+
+/// Returns `true` for Copilot / Chat / agent-debug commands that should never appear in pure-CPU `rscode`.
+#[must_use]
+pub fn is_filtered_internal_command(command_id: &str) -> bool {
+    command_id.starts_with("workbench.action.chat.")
+        || command_id.starts_with("inlineChat.")
+        || command_id.starts_with("chat.internal.")
+        || command_id.starts_with("agent-debug-log")
+        || command_id == "workbench.action.openImagesInCarousel"
+        || command_id == "workbench.action.editorDictation.start"
+        || command_id == "workbench.action.terminal.startVoice"
+        || command_id == "workbench.action.terminal.copySelectionAsHtml"
+        || command_id == "explorer.download"
+        || command_id == "explorer.upload"
+}
+
+/// Evaluates an optional VS Code `when` expression string against `env`.
+/// Empty/missing expressions evaluate to `true`.
+#[must_use]
+pub fn eval_menu_when(raw: Option<&str>, env: &MenuWhenEnv) -> bool {
+    let Some(clause) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    let mut parser = Parser { src: clause, pos: 0, env };
+    parser.parse_or()
+}
+
+struct Parser<'a> {
+    src: &'a str,
+    pos: usize,
+    env: &'a MenuWhenEnv,
+}
+
+impl<'a> Parser<'a> {
+    fn skip_ws(&mut self) {
+        let bytes = self.src.as_bytes();
+        while self.pos < bytes.len() && bytes[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn consume_str(&mut self, token: &str) -> bool {
+        self.skip_ws();
+        if self.src[self.pos..].starts_with(token) {
+            self.pos += token.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse_or(&mut self) -> bool {
+        let mut lhs = self.parse_and();
+        while self.consume_str("||") {
+            let rhs = self.parse_and();
+            lhs = lhs || rhs;
+        }
+        lhs
+    }
+
+    fn parse_and(&mut self) -> bool {
+        let mut lhs = self.parse_not();
+        while self.consume_str("&&") {
+            let rhs = self.parse_not();
+            lhs = lhs && rhs;
+        }
+        lhs
+    }
+
+    fn parse_not(&mut self) -> bool {
+        self.skip_ws();
+        if self.src[self.pos..].starts_with('!') && !self.src[self.pos..].starts_with("!=") {
+            self.pos += 1;
+            return !self.parse_not();
+        }
+        self.parse_primary()
+    }
+
+    fn parse_primary(&mut self) -> bool {
+        self.skip_ws();
+        if self.consume_str("(") {
+            let val = self.parse_or();
+            let _ = self.consume_str(")");
+            return val;
+        }
+        let ident = self.read_token();
+        if ident.is_empty() {
+            return false;
+        }
+        self.skip_ws();
+        if self.consume_str("==") {
+            let rhs = self.read_value();
+            return self.compare_eq(ident, rhs);
+        }
+        if self.consume_str("!=") {
+            let rhs = self.read_value();
+            return !self.compare_eq(ident, rhs);
+        }
+        self.env.lookup_bool(ident)
+    }
+
+    fn compare_eq(&self, key: &str, rhs: &str) -> bool {
+        if let Some(actual) = self.env.lookup_str(key) {
+            return actual == rhs;
+        }
+        match rhs {
+            "true" => self.env.lookup_bool(key),
+            "false" => !self.env.lookup_bool(key),
+            _ => false,
+        }
+    }
+
+    fn read_value(&mut self) -> &'a str {
+        self.skip_ws();
+        let bytes = self.src.as_bytes();
+        if self.pos < bytes.len() && (bytes[self.pos] == b'\'' || bytes[self.pos] == b'"') {
+            let quote = bytes[self.pos];
+            self.pos += 1;
+            let start = self.pos;
+            while self.pos < bytes.len() && bytes[self.pos] != quote {
+                self.pos += 1;
+            }
+            let val = &self.src[start..self.pos];
+            if self.pos < bytes.len() {
+                self.pos += 1;
+            }
+            return val;
+        }
+        self.read_token()
+    }
+
+    fn read_token(&mut self) -> &'a str {
+        self.skip_ws();
+        let start = self.pos;
+        let bytes = self.src.as_bytes();
+        while self.pos < bytes.len() {
+            let b = bytes[self.pos];
+            if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b':') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        &self.src[start..self.pos]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluates_explorer_file_vs_folder_and_blocks_chat_keys() {
+        let base = WhenContext::EXPLORER_FOCUS;
+        let file_env = MenuWhenEnv::from_when_context(base).for_explorer(false, false, false);
+        let folder_env = MenuWhenEnv::from_when_context(base).for_explorer(true, false, false);
+        let root_env = MenuWhenEnv::from_when_context(base).for_explorer(true, true, false);
+
+        assert!(!eval_menu_when(Some("explorerResourceIsFolder"), &file_env));
+        assert!(eval_menu_when(Some("explorerResourceIsFolder"), &folder_env));
+        assert!(eval_menu_when(Some("explorerResourceIsFolder"), &root_env));
+
+        assert!(eval_menu_when(
+            Some("!explorerResourceIsFolder && resourceSet && !listDoubleSelection"),
+            &file_env
+        ));
+        assert!(!eval_menu_when(
+            Some("!explorerResourceIsFolder && resourceSet && !listDoubleSelection"),
+            &folder_env
+        ));
+        assert!(eval_menu_when(Some("!explorerResourceIsRoot"), &file_env));
+        assert!(!eval_menu_when(Some("!explorerResourceIsRoot"), &root_env));
+
+        // Chat / Copilot / internal debug keys must stay strictly false.
+        assert!(!eval_menu_when(
+            Some("re.enabled && !explorerResourceIsFolder && (resourceScheme == 'file' || resourceScheme == 'vscode-remote')"),
+            &file_env
+        ));
+        assert!(!eval_menu_when(Some("randomOneOf"), &file_env));
+        assert!(!eval_menu_when(Some("mcpGroupHeader"), &file_env));
+        assert!(!eval_menu_when(Some("workbenchMode != 'agents' && re.enabled"), &file_env));
+    }
+
+    #[test]
+    fn evaluates_parentheses_and_equality() {
+        let env = MenuWhenEnv::from_when_context(WhenContext::EDITOR_FOCUS);
+        assert!(eval_menu_when(
+            Some("(resourceScheme == 'file' || resourceScheme == 'vscode-remote') && He.writable"),
+            &env
+        ));
+        assert!(eval_menu_when(
+            Some("config.workbench.editor.enablePreview == true"),
+            &env
+        ));
+        assert!(!eval_menu_when(Some("resourceScheme != 'file'"), &env));
+    }
+}

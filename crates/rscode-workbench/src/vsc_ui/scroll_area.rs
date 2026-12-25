@@ -1,8 +1,11 @@
-//! Skinless VS Code `1.151.1` flat rectangular overlay scroll area (`ADR-0008` Decision A).
+//! Skinless VS Code `1.151.1` dual-mode edge-flush overlay scroll area (`ADR-0008` Decision A,
+//! `ADR-0009` Decision A).
 //!
 //! Sole whitelisted wrapper around `ui.scroll().scrollbar(Scrollbar::Never)` in `rscode-workbench`:
-//! suppresses `cpui`'s pill-rounded scrollbars completely and renders VS Code's standard `10px`
-//! flat rectangular (`0px` corner radius) edge-docked overlay thumb with:
+//! suppresses `cpui`'s built-in scrollbars completely and renders VS Code's `0px` edge-flush
+//! overlay thumb differentiating `ShellMode`:
+//! - `Classic`: `10px` square (`0px` corner radius) edge-flush thumb
+//! - `Modern`: `6px` thin rounded (`3px` corner radius) edge-flush thumb
 //! - Minimum thumb height `20px`
 //! - 3-state `scrollbarSlider.{background, hoverBackground, activeBackground}` colors
 //! - Thumb drag & track click page up/down
@@ -15,14 +18,30 @@ use std::time::Duration;
 
 use cpui::{Color, Rect, Response, Scrollbar, Style, Ui};
 
-use super::{SCROLLBAR_WIDTH, VscPalette};
+use super::{SCROLLBAR_MODERN_WIDTH, SCROLLBAR_WIDTH, VscPalette};
 
+/// Modern UI scrollbar thumb corner radius (`3px` pill end-caps on `6px` width).
+pub const SCROLLBAR_MODERN_RADIUS: f32 = 3.0;
 /// Minimum vertical scrollbar thumb height (`20px`).
 pub const SCROLLBAR_MIN_THUMB_HEIGHT: f32 = 20.0;
 /// Top scroll shadow strip height when scrolled (`3px`).
 pub const SCROLLBAR_SHADOW_HEIGHT: f32 = 3.0;
 /// Time the scrollbar remains visible after leaving/stopping scrolling (`500ms`).
 pub const SCROLLBAR_HIDE_DELAY: Duration = Duration::from_millis(500);
+
+/// Returns `(thumb_width, corner_radius)` for the active [`ShellMode`](crate::ShellMode).
+///
+/// - `Classic` (`modern_ui == false`): `(10.0, 0.0)` square edge-flush thumb
+/// - `Modern` (`modern_ui == true`): `(6.0, 3.0)` thin rounded edge-flush thumb
+#[inline]
+#[must_use]
+pub const fn scrollbar_geometry(modern_ui: bool) -> (f32, f32) {
+    if modern_ui {
+        (SCROLLBAR_MODERN_WIDTH, SCROLLBAR_MODERN_RADIUS)
+    } else {
+        (SCROLLBAR_WIDTH, 0.0)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 struct VscScrollBarState {
@@ -201,8 +220,9 @@ impl VscScrollArea {
             } else {
                 metrics.viewport
             };
-            let track_x = (rect.x + rect.w - SCROLLBAR_WIDTH).max(rect.x);
-            let track_rect = Rect::new(track_x, rect.y, SCROLLBAR_WIDTH, viewport_h);
+            let (bar_w, bar_radius) = scrollbar_geometry(pal.modern_ui);
+            let track_x = (rect.x + rect.w - bar_w).max(rect.x);
+            let track_rect = Rect::new(track_x, rect.y, bar_w, viewport_h);
             let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent, metrics.offset);
 
             let (show_thumb, thumb_color, next_offset) = ui.local_mut(
@@ -220,7 +240,7 @@ impl VscScrollArea {
                         return (false, pal.scrollbar_bg, None);
                     };
 
-                    let thumb_rect = Rect::new(track_x, rect.y + thumb_y, SCROLLBAR_WIDTH, thumb_h);
+                    let thumb_rect = Rect::new(track_x, rect.y + thumb_y, bar_w, thumb_h);
                     let area_hovered =
                         ptr.is_some_and(|(px, py)| rect.contains(px, py)) || scroll_resp.hovered();
                     let bar_hovered = ptr.is_some_and(|(px, py)| track_rect.contains(px, py));
@@ -320,7 +340,7 @@ impl VscScrollArea {
                 .children(|_| {});
             }
 
-            // Flat rectangular 10px edge-docked VS Code overlay scrollbar (0px corner radius).
+            // 0px edge-flush VS Code overlay scrollbar (Classic: 10px square; Modern: 6px rounded).
             if show_thumb
                 && let Some((thumb_y, thumb_h)) = thumb_geom
             {
@@ -330,7 +350,7 @@ impl VscScrollArea {
                         .right(0.0)
                         .top(0.0)
                         .bottom(0.0)
-                        .w(SCROLLBAR_WIDTH)
+                        .w(bar_w)
                         .rounded(0.0),
                 )
                 .children(|ui| {
@@ -339,9 +359,9 @@ impl VscScrollArea {
                             .absolute()
                             .left(0.0)
                             .top(thumb_y)
-                            .w(SCROLLBAR_WIDTH)
+                            .w(bar_w)
                             .h(thumb_h)
-                            .rounded(0.0)
+                            .rounded(bar_radius)
                             .bg(thumb_color),
                     )
                     .children(|_| {});

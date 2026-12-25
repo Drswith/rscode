@@ -4,7 +4,32 @@ use cpui::{CursorIcon, Key, Style, Ui};
 use rscode_theme::{Rgba8, ThemePackage};
 
 use crate::debug::DebugOutputKind;
+use crate::vsc_ui::{VscTextInput, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+
+/// Selectable channel filters displayed in the `DEBUG CONSOLE` top dropdown.
+pub const DEBUG_CONSOLE_CHANNELS: &[&str] = &["All Output", "Console", "Stdout", "Stderr", "REPL"];
+
+/// View state for the `DEBUG CONSOLE` toolbar (channel selector, filter text, scroll lock).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DebugConsoleViewState {
+    /// Selected channel label from [`DEBUG_CONSOLE_CHANNELS`].
+    pub active_channel: String,
+    /// Case-insensitive substring filter applied to console output lines.
+    pub filter_text: String,
+    /// Whether auto-scroll is locked in the `DEBUG CONSOLE`.
+    pub scroll_locked: bool,
+}
+
+impl Default for DebugConsoleViewState {
+    fn default() -> Self {
+        Self {
+            active_channel: DEBUG_CONSOLE_CHANNELS[0].to_owned(),
+            filter_text: String::new(),
+            scroll_locked: false,
+        }
+    }
+}
 
 /// Single formatted line stored in the `DEBUG CONSOLE` output ring.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,7 +51,8 @@ pub enum DebugConsoleAction {
     Clear,
 }
 
-/// Renders the `DEBUG CONSOLE` output log and interactive REPL input bar.
+/// Renders the `DEBUG CONSOLE` output log, top channel dropdown / filter / scroll-lock / clear
+/// toolbar, and interactive REPL input bar (`ADR-0009` Decision C).
 #[allow(clippy::too_many_arguments)]
 pub fn render_debug_console(
     ui: &mut Ui<'_>,
@@ -34,6 +60,7 @@ pub fn render_debug_console(
     input: &mut String,
     input_focused: &mut bool,
     focus_input_pending: &mut bool,
+    view_state: &mut DebugConsoleViewState,
     theme: &ThemePackage,
     icons: &rscode_theme::VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -42,6 +69,8 @@ pub fn render_debug_console(
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let border = to_cpui_color(theme.colors.panel_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let input_bg = to_cpui_color(theme.colors.input_bg);
+    let input_border = to_cpui_color(theme.colors.input_border);
     let err_fg = to_cpui_color(theme.colors.editor_error_fg);
     let accent = to_cpui_color(theme.colors.activity_bar_active_border);
     let eval_fg = to_cpui_color(if theme.is_dark {
@@ -55,36 +84,107 @@ pub fn render_debug_console(
         Rgba8::rgb(0x005FB8)
     });
 
+    let selected = if view_state.active_channel.is_empty() {
+        DEBUG_CONSOLE_CHANNELS[0]
+    } else {
+        view_state.active_channel.as_str()
+    };
     let mut action = DebugConsoleAction::None;
+    let mut next_channel: Option<&'static str> = None;
+    let mut toggle_lock = false;
 
     ui.container(Style::column().fill().overflow_hidden())
         .children(|ui| {
-            // Subtle header strip with Clear Console button.
+            // Toolbar: channel dropdown + filter input + scroll-lock + clear console button.
             ui.container(
                 Style::row()
                     .w_fill()
-                    .h(24)
+                    .h(32)
                     .px(10)
+                    .gap(8)
                     .items_center()
                     .justify_between()
                     .overflow_hidden(),
             )
             .children(|ui| {
-                ui.text("DAP Debug Console").text_size(11).text_color(muted);
-                let (_, clear_resp) = ui
-                    .container(Style::row().size(20, 20).rounded(3).center())
+                let (_, ch_resp) = ui
+                    .container(
+                        Style::row()
+                            .h(22)
+                            .min_w(108)
+                            .px(8)
+                            .gap(6)
+                            .rounded(4)
+                            .bg(input_bg)
+                            .border(1.0, input_border)
+                            .items_center()
+                            .justify_between(),
+                    )
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
+                        ui.text(selected).text_size(11).truncate().text_color(fg);
+                        render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 10.0, muted);
                     });
-                if clear_resp.hovered() {
+                if ch_resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                if clear_resp.clicked() {
-                    action = DebugConsoleAction::Clear;
+                if let Some(id) = vsc_dropdown_menu(ui, &ch_resp, |menu| {
+                    for &ch in DEBUG_CONSOLE_CHANNELS {
+                        menu.item(ch).checked(ch == selected);
+                    }
+                }) {
+                    next_channel = DEBUG_CONSOLE_CHANNELS.get(id).copied();
                 }
+
+                ui.row().gap(4).items_center().children(|ui| {
+                    ui.container(Style::row().w(180).items_center()).children(|ui| {
+                        let _ = VscTextInput::show(
+                            ui,
+                            &mut view_state.filter_text,
+                            "Filter",
+                            180.0,
+                            false,
+                        );
+                    });
+                    let (lock_icon, lock_fallback, lock_color) = if view_state.scroll_locked {
+                        ("lock", "🔒", fg)
+                    } else {
+                        ("unlock", "🔓", muted)
+                    };
+                    let (_, lock_resp) = ui
+                        .container(Style::row().size(22, 22).rounded(4).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, lock_icon, lock_fallback, 13.0, lock_color);
+                        });
+                    if lock_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if lock_resp.clicked() {
+                        toggle_lock = true;
+                    }
+                    let (_, clear_resp) = ui
+                        .container(Style::row().size(22, 22).rounded(4).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
+                        });
+                    if clear_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if clear_resp.clicked() {
+                        action = DebugConsoleAction::Clear;
+                    }
+                });
             });
             ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+
+            let q_trim = view_state.filter_text.trim();
+            let q_lower = if q_trim.is_empty() {
+                None
+            } else {
+                Some(q_trim.to_ascii_lowercase())
+            };
 
             // Scrollable output buffer.
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
@@ -96,6 +196,21 @@ pub fn render_debug_console(
                                 .text_color(muted);
                         } else {
                             for (idx, line) in output.iter().enumerate() {
+                                let ch_ok = match selected {
+                                    "Console" => matches!(line.kind, DebugOutputKind::Console),
+                                    "Stdout" => matches!(line.kind, DebugOutputKind::Stdout),
+                                    "Stderr" => matches!(line.kind, DebugOutputKind::Stderr | DebugOutputKind::Error),
+                                    "REPL" => matches!(line.kind, DebugOutputKind::EvalPrompt | DebugOutputKind::EvalResult),
+                                    _ => true,
+                                };
+                                if !ch_ok {
+                                    continue;
+                                }
+                                if let Some(q) = &q_lower
+                                    && !line.text.to_ascii_lowercase().contains(q)
+                                {
+                                    continue;
+                                }
                                 let color = match line.kind {
                                     DebugOutputKind::Stdout => fg,
                                     DebugOutputKind::Stderr | DebugOutputKind::Error => err_fg,
@@ -130,7 +245,7 @@ pub fn render_debug_console(
                 ui.text(">").mono().text_size(12).font_semibold().text_color(accent);
                 let focus_now = *focus_input_pending;
                 *focus_input_pending = false;
-                let resp = crate::vsc_ui::VscTextInput::show(
+                let resp = VscTextInput::show(
                     ui,
                     input,
                     "Evaluate expression in active frame...",
@@ -148,6 +263,13 @@ pub fn render_debug_console(
                 }
             });
         });
+
+    if let Some(ch) = next_channel {
+        view_state.active_channel = ch.to_owned();
+    }
+    if toggle_lock {
+        view_state.scroll_locked = !view_state.scroll_locked;
+    }
 
     action
 }

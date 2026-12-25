@@ -39,6 +39,7 @@ impl KeychordMachine {
             ("mod+shift+f", CommandId::VIEW_SEARCH, ""),
             ("mod+shift+h", CommandId::REPLACE_IN_FILES, ""),
             ("ctrl+shift+`", CommandId::TERMINAL_NEW, ""),
+            ("ctrl+shift+5", CommandId::TERMINAL_SPLIT, "terminalFocus"),
             ("ctrl+shift+g", CommandId::VIEW_SCM, ""),
             ("mod+shift+x", CommandId::VIEW_EXTENSIONS, ""),
             ("mod+shift+d", CommandId::VIEW_DEBUG, ""),
@@ -123,6 +124,7 @@ impl KeychordMachine {
                 ),
                 ("ctrl+-", CommandId::NAVIGATE_BACK, ""),
                 ("ctrl+shift+-", CommandId::NAVIGATE_FORWARD, ""),
+                ("cmd+\\", CommandId::TERMINAL_SPLIT, "terminalFocus"),
             ];
             for &(chord_str, command, when_str) in macos_extras {
                 machine.push_system_rule(chord_str, command, when_str);

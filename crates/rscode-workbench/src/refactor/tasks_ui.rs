@@ -3,18 +3,22 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use cpui::{Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{
     TaskDefinition, TaskDiagnostic, TaskDiagnosticSeverity, TaskEvent, TaskHandle, TaskStream,
     detect_workspace_tasks,
 };
 
 use crate::problems_panel::DiagnosticsStore;
-use crate::to_cpui_color;
+use crate::vsc_ui::{VscTextInput, vsc_dropdown_menu};
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 const MAX_OUTPUT_LINES: usize = 2000;
+
+/// Built-in selectable channels displayed in the `OUTPUT` panel channel dropdown.
+pub const DEFAULT_OUTPUT_CHANNELS: &[&str] = &["Tasks", "Workbench", "Language Server", "Git"];
 
 /// Single streamed output line displayed in the `OUTPUT` bottom panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +46,12 @@ pub struct TasksUiState {
     pub pending_error_alert: Option<(String, String)>,
     /// Streamed output lines shown in `PanelTab::Output`.
     pub output_lines: Vec<TaskOutputEntry>,
+    /// Active selected channel name in the `OUTPUT` panel dropdown.
+    pub active_channel: String,
+    /// Substring filter applied to `OUTPUT` lines.
+    pub filter_text: String,
+    /// Whether auto-scroll is locked in the `OUTPUT` panel.
+    pub scroll_locked: bool,
     /// Diagnostics extracted by the Problem Matcher during the current task run.
     pub diagnostics: Vec<TaskDiagnostic>,
     /// Files previously populated into `DiagnosticsStore` by tasks (cleared on clean rebuild).
@@ -56,7 +66,20 @@ impl TasksUiState {
     /// Creates an empty tasks UI state.
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            active_channel: DEFAULT_OUTPUT_CHANNELS[0].to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// Returns the currently selected `OUTPUT` channel label.
+    #[must_use]
+    pub fn selected_channel(&self) -> &str {
+        if self.active_channel.is_empty() {
+            DEFAULT_OUTPUT_CHANNELS[0]
+        } else {
+            &self.active_channel
+        }
     }
 
     /// Re-scans `workspace_root` for `.vscode/tasks.json`, `Cargo.toml`, `package.json`, and `Makefile`.
@@ -241,16 +264,23 @@ pub fn feed_task_diagnostics_into_store(
     touched
 }
 
-/// Renders the pure-CPU `OUTPUT` bottom panel (preserving the M1-M5 theme line when idle).
+/// Renders the pure-CPU `OUTPUT` bottom panel with a top channel dropdown selector,
+/// `Filter` input box, and scroll-lock / clear / cancel action buttons (`ADR-0009` Decision C).
 pub fn render_output_panel(
     ui: &mut Ui<'_>,
     state: &mut TasksUiState,
     theme_label: &str,
     syntax_slots: usize,
     theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
 ) {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let border = to_cpui_color(theme.colors.panel_border);
+    let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let input_bg = to_cpui_color(theme.colors.input_bg);
+    let input_border = to_cpui_color(theme.colors.input_border);
     let err_fg = to_cpui_color(theme.colors.editor_error_fg);
     let ok_fg = to_cpui_color(if theme.is_dark {
         Rgba8::rgb(0x89D185)
@@ -258,34 +288,59 @@ pub fn render_output_panel(
         Rgba8::rgb(0x388A34)
     });
 
-    if state.output_lines.is_empty() && state.active_label.is_none() {
-        ui.container(Style::column().fill().px(14).py(8).gap(4))
-            .children(|ui| {
-                ui.text(format_args!(
-                    "[workbench] Theme active: {theme_label} ({syntax_slots} syntax slots)."
-                ))
-                .mono()
-                .text_sm()
-                .text_color(muted);
-            });
-        return;
-    }
-
+    let selected = if state.active_channel.is_empty() {
+        DEFAULT_OUTPUT_CHANNELS[0]
+    } else {
+        state.active_channel.as_str()
+    };
     let mut clear_clicked = false;
     let mut cancel_clicked = false;
+    let mut toggle_lock = false;
+    let mut next_channel: Option<&'static str> = None;
+
     ui.container(Style::column().fill().overflow_hidden())
         .children(|ui| {
+            // Top toolbar: channel dropdown + Filter box + scroll-lock / clear / cancel actions.
             ui.container(
                 Style::row()
                     .w_fill()
-                    .h(24)
-                    .px(14)
-                    .gap(10)
+                    .h(32)
+                    .px(10)
+                    .gap(8)
                     .items_center()
                     .justify_between(),
             )
             .children(|ui| {
                 ui.row().gap(8).items_center().children(|ui| {
+                    let (_, ch_resp) = ui
+                        .container(
+                            Style::row()
+                                .h(22)
+                                .min_w(116)
+                                .px(8)
+                                .gap(6)
+                                .rounded(4)
+                                .bg(input_bg)
+                                .border(1.0, input_border)
+                                .items_center()
+                                .justify_between(),
+                        )
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            ui.text(selected).text_size(11).truncate().text_color(fg);
+                            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 10.0, muted);
+                        });
+                    if ch_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if let Some(id) = vsc_dropdown_menu(ui, &ch_resp, |menu| {
+                        for &ch in DEFAULT_OUTPUT_CHANNELS {
+                            menu.item(ch).checked(ch == selected);
+                        }
+                    }) {
+                        next_channel = DEFAULT_OUTPUT_CHANNELS.get(id).copied();
+                    }
+
                     if let Some(label) = &state.active_label {
                         ui.text(format_args!("Task: {label}"))
                             .text_size(11)
@@ -293,9 +348,7 @@ pub fn render_output_panel(
                             .text_color(fg);
                     }
                     if state.running {
-                        ui.text("Running...")
-                            .text_size(11)
-                            .text_color(muted);
+                        ui.text("Running...").text_size(11).text_color(muted);
                     } else if let Some(summary) = &state.exit_summary {
                         let is_ok = summary.starts_with("Succeeded");
                         ui.text(summary.as_str())
@@ -303,42 +356,124 @@ pub fn render_output_panel(
                             .text_color(if is_ok { ok_fg } else { err_fg });
                     }
                 });
-                ui.row().gap(8).items_center().children(|ui| {
-                    use crate::vsc_ui::{VscButton, VscButtonKind};
+
+                ui.row().gap(4).items_center().children(|ui| {
+                    ui.container(Style::row().w(180).items_center()).children(|ui| {
+                        let _ = VscTextInput::show(
+                            ui,
+                            &mut state.filter_text,
+                            "Filter",
+                            180.0,
+                            false,
+                        );
+                    });
+                    let (lock_icon, lock_fallback, lock_color) = if state.scroll_locked {
+                        ("lock", "🔒", fg)
+                    } else {
+                        ("unlock", "🔓", muted)
+                    };
+                    let (_, lock_resp) = ui
+                        .container(Style::row().size(22, 22).rounded(4).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, lock_icon, lock_fallback, 13.0, lock_color);
+                        });
+                    if lock_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if lock_resp.clicked() {
+                        toggle_lock = true;
+                    }
                     if state.running {
-                        let resp =
-                            VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true);
-                        if resp.clicked() {
+                        let (_, stop_resp) = ui
+                            .container(Style::row().size(22, 22).rounded(4).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, "debug-stop", "■", 13.0, err_fg);
+                            });
+                        if stop_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if stop_resp.clicked() {
                             cancel_clicked = true;
                         }
                     }
-                    let resp = VscButton::show(ui, "Clear", VscButtonKind::Secondary, true);
-                    if resp.clicked() {
+                    let (_, clear_resp) = ui
+                        .container(Style::row().size(22, 22).rounded(4).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
+                        });
+                    if clear_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if clear_resp.clicked() {
                         clear_clicked = true;
                     }
                 });
             });
+            ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
-            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().px(14).py(4).gap(1).children(|ui| {
-                    for (idx, line) in state.output_lines.iter().enumerate() {
-                        let color = match line.stream {
-                            TaskStream::Stdout => fg,
-                            TaskStream::Stderr => err_fg,
-                        };
-                        ui.key(idx as u64, |ui| {
-                            ui.text(line.text.as_str())
-                                .mono()
-                                .text_size(12)
-                                .truncate()
-                                .w_fill()
-                                .text_color(color);
-                        });
-                    }
+            let q_trim = state.filter_text.trim();
+            let q_lower = if q_trim.is_empty() {
+                None
+            } else {
+                Some(q_trim.to_ascii_lowercase())
+            };
+
+            if selected == "Workbench"
+                || (selected == "Tasks" && state.output_lines.is_empty() && state.active_label.is_none())
+            {
+                ui.container(Style::column().fill().px(14).py(8).gap(4))
+                    .children(|ui| {
+                        ui.text(format_args!(
+                            "[workbench] Theme active: {theme_label} ({syntax_slots} syntax slots)."
+                        ))
+                        .mono()
+                        .text_sm()
+                        .text_color(muted);
+                    });
+            } else if selected != "Tasks" {
+                ui.container(Style::column().fill().px(14).py(8).gap(4))
+                    .children(|ui| {
+                        ui.text(format_args!("[{selected}] No output recorded yet."))
+                            .mono()
+                            .text_sm()
+                            .text_color(muted);
+                    });
+            } else {
+                crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+                    ui.column().w_fill().px(14).py(4).gap(1).children(|ui| {
+                        for (idx, line) in state.output_lines.iter().enumerate() {
+                            if let Some(q) = &q_lower
+                                && !line.text.to_ascii_lowercase().contains(q)
+                            {
+                                continue;
+                            }
+                            let color = match line.stream {
+                                TaskStream::Stdout => fg,
+                                TaskStream::Stderr => err_fg,
+                            };
+                            ui.key(idx as u64, |ui| {
+                                ui.text(line.text.as_str())
+                                    .mono()
+                                    .text_size(12)
+                                    .truncate()
+                                    .w_fill()
+                                    .text_color(color);
+                            });
+                        }
+                    });
                 });
-            });
+            }
         });
 
+    if let Some(ch) = next_channel {
+        state.active_channel = ch.to_owned();
+    }
+    if toggle_lock {
+        state.scroll_locked = !state.scroll_locked;
+    }
     if cancel_clicked {
         state.cancel_active();
     }

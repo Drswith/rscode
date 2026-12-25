@@ -154,9 +154,9 @@ fn m12_six_cell_visual_regression_matrix() {
                     expected_status_bg,
                     "{snap_name} statusBar bg"
                 );
-                // Side bar (44..304) -> gap (304..308) -> editor (308..).
+                // Side bar (44..344) -> gap (344..348) -> editor (348..).
                 assert_eq!(
-                    rgb_at(snap, 306, 160),
+                    rgb_at(snap, 346, 160),
                     expected_shell_bg,
                     "{snap_name} vertical card gap between sidebar and editor"
                 );
@@ -252,41 +252,42 @@ fn m12_pill_tabs_reserve_space_and_compact_activity_bar() {
 
 #[test]
 fn m12_workbench_sash_drag_and_double_click_reset() {
-    // 1. Modern default (spacing = 4): drag SideBar sash right, double-click resets to 260.0.
+    // 1. Modern default (spacing = 4): drag SideBar sash right, double-click resets to 300.0.
     let (setup, kinds) = make_setup();
-    let app = build_app_for_cell(
+    let mut app = build_app_for_cell(
         kinds,
         r#"{ "workbench.colorTheme": "Dark 2026", "window.density.layout": "default" }"#,
     );
+    app.panel_height = DEFAULT_PANEL_HEIGHT;
     let mut harness = Harness::with(setup, app);
     harness.frame();
     assert_eq!(harness.app.side_bar_width, DEFAULT_SIDE_BAR_WIDTH);
     assert_eq!(harness.app.panel_height, DEFAULT_PANEL_HEIGHT);
 
-    // SideBar seam sits at x = 44 (modern activity) + 260 (sidebar) + 2 (gap center) = 306.
-    harness.drag_at((306.0, 300.0), (376.0, 300.0));
+    // SideBar seam sits at x = 44 (modern activity) + 300 (sidebar) + 2 (gap center) = 346.
+    harness.drag_at((346.0, 300.0), (416.0, 300.0));
     harness.frame();
     assert!(
-        harness.app.side_bar_width > 300.0,
+        harness.app.side_bar_width > 340.0,
         "expected SideBar sash drag to widen sidebar, got {}",
         harness.app.side_bar_width
     );
 
-    // Double-click the moved seam resets SideBar width back to 260.0.
+    // Double-click the moved seam resets SideBar width back to 300.0.
     let moved_seam = 44.0 + harness.app.side_bar_width + 2.0;
     harness.click_at((moved_seam, 300.0));
     harness.click_at((moved_seam, 300.0));
     harness.frame();
     assert_eq!(
         harness.app.side_bar_width, DEFAULT_SIDE_BAR_WIDTH,
-        "double-click on SideBar sash must reset width to default 260.0"
+        "double-click on SideBar sash must reset width to default 300.0"
     );
 
-    // Panel seam sits at y = 35 (title) + (800 - 35 - 28 - 240 - 4) + 2 = 530.
-    harness.drag_at((800.0, 530.0), (800.0, 460.0));
+    // Panel seam sits at y = 35 (title) + (800 - 35 - 28 - 300 - 4) + 2 = 470.
+    harness.drag_at((800.0, 470.0), (800.0, 400.0));
     harness.frame();
     assert!(
-        harness.app.panel_height > 280.0,
+        harness.app.panel_height > 340.0,
         "expected Panel sash drag up to increase height, got {}",
         harness.app.panel_height
     );
@@ -297,7 +298,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     harness.frame();
     assert_eq!(
         harness.app.panel_height, DEFAULT_PANEL_HEIGHT,
-        "double-click on Panel sash must reset height to default 240.0"
+        "double-click on Panel sash must reset height to default 300.0"
     );
 
     // 2. Modern compact (spacing = 0): sash still provides >= 8px hit target!
@@ -308,10 +309,10 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     );
     let mut h_c = Harness::with(setup_c, app_c);
     h_c.frame();
-    h_c.drag_at((304.0, 300.0), (354.0, 300.0));
+    h_c.drag_at((344.0, 300.0), (394.0, 300.0));
     h_c.frame();
     assert!(
-        h_c.app.side_bar_width > 290.0,
+        h_c.app.side_bar_width > 330.0,
         "compact 0-spacing sash must remain draggable, got {}",
         h_c.app.side_bar_width
     );

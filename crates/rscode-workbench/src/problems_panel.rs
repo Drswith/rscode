@@ -1,6 +1,6 @@
 //! Workspace diagnostics store and pure-CPU `PROBLEMS` bottom panel (`M4-AC3`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use cpui::{CursorIcon, Style, Ui};
@@ -10,6 +10,7 @@ use rscode_workspace::{KeychordMachine, WhenContext};
 
 use crate::menus::ProblemContextAction;
 use crate::menus::builders::render_problem_context_menu;
+use crate::vsc_ui::{VscBadge, VscBadgeTone, VscTextInput};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 /// Cached workspace-wide counts by diagnostic severity (zero per-frame allocations).
@@ -57,13 +58,34 @@ pub struct ProblemJumpTarget {
     pub col_utf16: u32,
 }
 
-/// Workspace-wide diagnostics index keyed by filesystem path with cached counts and Explorer tint map.
+/// Pre-grouped file header entry for the 2-level collapsible `PROBLEMS` tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProblemFileGroup {
+    /// Display path matching `ProblemRow::display_path` (grouping key).
+    pub display_path: String,
+    /// Basename rendered prominently on the file header row.
+    pub file_name: String,
+    /// Muted parent directory path (empty for root-level files).
+    pub parent_dir: String,
+    /// Pre-formatted diagnostic count badge string (`"3"`).
+    pub count_label: String,
+    /// Highest severity among diagnostics in this file.
+    pub max_severity: DiagnosticSeverity,
+    /// Indices into `DiagnosticsStore::rows` belonging to this file (pre-sorted).
+    pub row_indices: Vec<usize>,
+}
+
+/// Workspace-wide diagnostics index keyed by filesystem path with cached counts,
+/// pre-grouped 2-level tree, filter state, and Explorer tint map.
 #[derive(Clone, Debug, Default)]
 pub struct DiagnosticsStore {
     by_abs_path: HashMap<PathBuf, Vec<Diagnostic>>,
     by_rel_path: HashMap<PathBuf, DiagnosticSeverity>,
     counts: DiagnosticSeverityCounts,
     rows: Vec<ProblemRow>,
+    file_groups: Vec<ProblemFileGroup>,
+    filter_text: String,
+    collapsed_files: HashSet<String>,
     revision: u64,
     error_count_buf: String,
     warning_count_buf: String,
@@ -132,6 +154,60 @@ impl DiagnosticsStore {
     #[must_use]
     pub fn rows(&self) -> &[ProblemRow] {
         &self.rows
+    }
+
+    /// Returns pre-grouped file entries for the 2-level collapsible `PROBLEMS` tree.
+    #[must_use]
+    pub fn file_groups(&self) -> &[ProblemFileGroup] {
+        &self.file_groups
+    }
+
+    /// Returns the active filter string for the `PROBLEMS` panel.
+    #[must_use]
+    pub fn filter_text(&self) -> &str {
+        &self.filter_text
+    }
+
+    /// Updates the `PROBLEMS` panel filter query.
+    pub fn set_filter_text(&mut self, filter: impl Into<String>) {
+        self.filter_text = filter.into();
+    }
+
+    /// Returns whether file group `display_path` is collapsed.
+    #[must_use]
+    pub fn is_file_collapsed(&self, display_path: &str) -> bool {
+        self.collapsed_files.contains(display_path)
+    }
+
+    /// Toggles collapsed state for file group `display_path`.
+    pub fn toggle_file_collapsed(&mut self, display_path: &str) {
+        if !self.collapsed_files.remove(display_path) {
+            self.collapsed_files.insert(display_path.to_owned());
+        }
+    }
+
+    /// Collapses every file group in the `PROBLEMS` panel.
+    pub fn collapse_all_files(&mut self) {
+        for g in &self.file_groups {
+            self.collapsed_files.insert(g.display_path.clone());
+        }
+    }
+
+    /// Expands every file group in the `PROBLEMS` panel.
+    pub fn expand_all_files(&mut self) {
+        self.collapsed_files.clear();
+    }
+
+    /// Returns `true` when `row` matches the current case-insensitive filter query.
+    #[must_use]
+    pub fn row_matches_filter(&self, row: &ProblemRow) -> bool {
+        let q = self.filter_text.trim();
+        if q.is_empty() {
+            return true;
+        }
+        let q_lower = q.to_ascii_lowercase();
+        row.message.to_ascii_lowercase().contains(&q_lower)
+            || row.display_path.to_ascii_lowercase().contains(&q_lower)
     }
 
     /// Returns diagnostics for an open buffer given its absolute or relative path.
@@ -231,10 +307,49 @@ impl DiagnosticsStore {
                 .then_with(|| a.line_0.cmp(&b.line_0))
                 .then_with(|| a.col_utf16.cmp(&b.col_utf16))
         });
+
+        // Pre-group sorted rows by file for the 2-level collapsible tree.
+        self.file_groups.clear();
+        for (idx, row) in self.rows.iter().enumerate() {
+            if let Some(last) = self.file_groups.last_mut()
+                && last.display_path == row.display_path
+            {
+                last.row_indices.push(idx);
+                last.max_severity = higher_severity(last.max_severity, row.severity);
+                continue;
+            }
+            let p = Path::new(&row.display_path);
+            let file_name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&row.display_path)
+                .to_owned();
+            let parent_dir = p
+                .parent()
+                .and_then(|d| d.to_str())
+                .filter(|d| !d.is_empty())
+                .unwrap_or("")
+                .to_owned();
+            self.file_groups.push(ProblemFileGroup {
+                display_path: row.display_path.clone(),
+                file_name,
+                parent_dir,
+                count_label: String::new(),
+                max_severity: row.severity,
+                row_indices: vec![idx],
+            });
+        }
+        use std::fmt::Write;
+        for g in &mut self.file_groups {
+            g.count_label.clear();
+            let _ = write!(&mut g.count_label, "{}", g.row_indices.len());
+        }
+        self.collapsed_files
+            .retain(|k| self.file_groups.iter().any(|g| &g.display_path == k));
+
         self.counts = counts;
         self.error_count_buf.clear();
         self.warning_count_buf.clear();
-        use std::fmt::Write;
         let _ = write!(&mut self.error_count_buf, "{}", counts.errors);
         let _ = write!(&mut self.warning_count_buf, "{}", counts.warnings);
     }
@@ -320,11 +435,12 @@ pub fn severity_style(
     }
 }
 
-/// Renders the pure-CPU `PROBLEMS` bottom panel list with context menu support.
+/// Renders the pure-CPU `PROBLEMS` bottom panel with a top `Filter` box and a 2-level
+/// collapsible tree grouped by file (file header w/ count `VscBadge` + indented diagnostic rows).
 #[allow(clippy::too_many_arguments)]
 pub fn render_problems_panel(
     ui: &mut Ui<'_>,
-    store: &DiagnosticsStore,
+    store: &mut DiagnosticsStore,
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -334,83 +450,283 @@ pub fn render_problems_panel(
 ) -> (Option<ProblemJumpTarget>, Option<(usize, ProblemContextAction)>) {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let border = to_cpui_color(theme.colors.panel_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-
-    if store.rows().is_empty() {
-        ui.container(Style::column().fill().px(14).py(8).gap(4))
-            .children(|ui| {
-                ui.text("No problems have been detected in the workspace.")
-                    .text_sm()
-                    .text_color(muted);
-            });
-        return (None, None);
-    }
 
     let mut jump = None;
     let mut ctx_action = None;
-    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().py(4).children(|ui| {
-            for (idx, row) in store.rows().iter().enumerate() {
-                let (icon_name, fallback, color) = severity_style(row.severity, theme);
-                let (_, resp) = ui.key(idx as u64, |ui| {
-                    ui.container(
-                        Style::row()
-                            .w_fill()
-                            .h(22)
-                            .px(14)
-                            .gap(8)
-                            .items_center()
-                            .justify_between()
-                            .overflow_hidden()
-                            .bg(transparent()),
-                    )
+    let mut toggle_group: Option<String> = None;
+    let mut collapse_all_clicked = false;
+    let mut expand_all_clicked = false;
+    let has_groups = !store.file_groups.is_empty();
+    let all_collapsed =
+        has_groups && store.collapsed_files.len() >= store.file_groups.len();
+
+    ui.container(Style::column().fill().overflow_hidden()).children(|ui| {
+        // Top Filter input bar + Collapse/Expand All action (`ADR-0009` Decision C).
+        ui.container(
+            Style::row()
+                .w_fill()
+                .h(32)
+                .px(10)
+                .gap(6)
+                .items_center()
+                .justify_between(),
+        )
+        .children(|ui| {
+            ui.container(Style::row().fill().items_center()).children(|ui| {
+                let _ = VscTextInput::show(
+                    ui,
+                    &mut store.filter_text,
+                    "Filter (e.g. text, **/*.rs)",
+                    0.0,
+                    false,
+                );
+            });
+            ui.row().gap(4).items_center().children(|ui| {
+                if !store.filter_text.trim().is_empty() {
+                    let q_lower = store.filter_text.trim().to_ascii_lowercase();
+                    let matched = store
+                        .rows
+                        .iter()
+                        .filter(|r| {
+                            r.message.to_ascii_lowercase().contains(&q_lower)
+                                || r.display_path.to_ascii_lowercase().contains(&q_lower)
+                        })
+                        .count();
+                    let mut buf = [0u8; 20];
+                    let txt = fmt_usize(matched, &mut buf);
+                    let _ = VscBadge::new(txt).tone(VscBadgeTone::Neutral).show(ui);
+                }
+                let (icon, fallback) = if all_collapsed {
+                    ("expand-all", "⊞")
+                } else {
+                    ("collapse-all", "⊟")
+                };
+                let (_, btn_resp) = ui
+                    .container(Style::row().size(22, 22).rounded(4).center())
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        ui.container(Style::row().w_fill().gap(6).items_center().overflow_hidden())
+                        render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
+                    });
+                if btn_resp.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if btn_resp.clicked() && has_groups {
+                    if all_collapsed {
+                        expand_all_clicked = true;
+                    } else {
+                        collapse_all_clicked = true;
+                    }
+                }
+            });
+        });
+        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
+
+        if store.rows.is_empty() {
+            ui.container(Style::column().fill().px(14).py(8).gap(4))
+                .children(|ui| {
+                    ui.text("No problems have been detected in the workspace.")
+                        .text_sm()
+                        .text_color(muted);
+                });
+            return;
+        }
+
+        let q_trim = store.filter_text.trim();
+        let q_lower = if q_trim.is_empty() {
+            None
+        } else {
+            Some(q_trim.to_ascii_lowercase())
+        };
+        let mut any_visible = false;
+
+        crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+            ui.column().w_fill().py(4).children(|ui| {
+                for (g_idx, group) in store.file_groups.iter().enumerate() {
+                    let group_match = q_lower.as_ref().is_none_or(|q| {
+                        group.display_path.to_ascii_lowercase().contains(q)
+                            || group.row_indices.iter().any(|&ri| {
+                                store.rows[ri].message.to_ascii_lowercase().contains(q)
+                            })
+                    });
+                    if !group_match {
+                        continue;
+                    }
+                    any_visible = true;
+                    let collapsed = store.collapsed_files.contains(&group.display_path);
+                    let (sev_icon, sev_fallback, sev_color) =
+                        severity_style(group.max_severity, theme);
+                    let file_key = 0x5000_0000_u64 + g_idx as u64;
+
+                    // Level 1: collapsible file header row with count VscBadge.
+                    let (_, hdr_resp) = ui.key(file_key, |ui| {
+                        ui.container(
+                            Style::row()
+                                .w_fill()
+                                .h(22)
+                                .px(8)
+                                .gap(6)
+                                .items_center()
+                                .justify_between()
+                                .overflow_hidden()
+                                .bg(transparent()),
+                        )
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            ui.container(
+                                Style::row().fill().gap(5).items_center().overflow_hidden(),
+                            )
                             .children(|ui| {
                                 render_codicon(
                                     ui,
                                     icons,
                                     font_kinds,
-                                    icon_name,
-                                    fallback,
-                                    13.0,
-                                    to_cpui_color(color),
+                                    if collapsed {
+                                        "chevron-right"
+                                    } else {
+                                        "chevron-down"
+                                    },
+                                    if collapsed { "▸" } else { "▾" },
+                                    12.0,
+                                    muted,
                                 );
-                                ui.text(row.message.as_str())
+                                render_codicon(
+                                    ui,
+                                    icons,
+                                    font_kinds,
+                                    sev_icon,
+                                    sev_fallback,
+                                    13.0,
+                                    to_cpui_color(sev_color),
+                                );
+                                ui.text(group.file_name.as_str())
                                     .text_sm()
-                                    .truncate()
-                                    .w_fill()
+                                    .font_medium()
                                     .text_color(fg);
+                                if !group.parent_dir.is_empty() {
+                                    ui.text(group.parent_dir.as_str())
+                                        .text_size(11)
+                                        .truncate()
+                                        .text_color(muted);
+                                }
                             });
-                        ui.text(format_args!(
-                            "{} [{}:{}]",
-                            row.display_path, row.line_1, row.col_1
-                        ))
-                        .text_size(11)
-                        .truncate()
-                        .text_color(muted);
-                    })
-                });
-                if resp.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
+                            let _ = VscBadge::new(group.count_label.as_str())
+                                .tone(VscBadgeTone::Neutral)
+                                .show(ui);
+                        })
+                    });
+                    if hdr_resp.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if hdr_resp.clicked() {
+                        toggle_group = Some(group.display_path.clone());
+                    }
+
+                    if collapsed {
+                        continue;
+                    }
+
+                    // Level 2: indented diagnostic rows.
+                    for &idx in &group.row_indices {
+                        let row = &store.rows[idx];
+                        if let Some(q) = &q_lower
+                            && !row.message.to_ascii_lowercase().contains(q)
+                            && !group.display_path.to_ascii_lowercase().contains(q)
+                        {
+                            continue;
+                        }
+                        let (icon_name, fallback, color) = severity_style(row.severity, theme);
+                        let (_, resp) = ui.key(idx as u64, |ui| {
+                            ui.container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(22)
+                                    .pl(28)
+                                    .pr(12)
+                                    .gap(8)
+                                    .items_center()
+                                    .justify_between()
+                                    .overflow_hidden()
+                                    .bg(transparent()),
+                            )
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row().fill().gap(6).items_center().overflow_hidden(),
+                                )
+                                .children(|ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        icon_name,
+                                        fallback,
+                                        13.0,
+                                        to_cpui_color(color),
+                                    );
+                                    ui.text(row.message.as_str())
+                                        .text_sm()
+                                        .truncate()
+                                        .w_fill()
+                                        .text_color(fg);
+                                });
+                                ui.text(format_args!("[{}, {}]", row.line_1, row.col_1))
+                                    .text_size(11)
+                                    .text_color(muted);
+                            })
+                        });
+                        if resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if resp.clicked() {
+                            jump = Some(ProblemJumpTarget {
+                                path: row.open_path.clone(),
+                                line_0: row.line_0,
+                                col_utf16: row.col_utf16,
+                            });
+                        }
+                        let menu_act =
+                            render_problem_context_menu(ui, &resp, keymap, when_ctx, nls);
+                        if menu_act != ProblemContextAction::None {
+                            ctx_action = Some((idx, menu_act));
+                        }
+                    }
                 }
-                if resp.clicked() {
-                    jump = Some(ProblemJumpTarget {
-                        path: row.open_path.clone(),
-                        line_0: row.line_0,
-                        col_utf16: row.col_utf16,
+                if !any_visible {
+                    ui.container(Style::column().w_fill().px(14).py(8)).children(|ui| {
+                        ui.text("No results found with provided filter criteria.")
+                            .text_sm()
+                            .text_color(muted);
                     });
                 }
-                let menu_act = render_problem_context_menu(ui, &resp, keymap, when_ctx, nls);
-                if menu_act != ProblemContextAction::None {
-                    ctx_action = Some((idx, menu_act));
-                }
-            }
+            });
         });
     });
 
+    if let Some(path) = toggle_group {
+        store.toggle_file_collapsed(&path);
+    }
+    if collapse_all_clicked {
+        store.collapse_all_files();
+    } else if expand_all_clicked {
+        store.expand_all_files();
+    }
+
     (jump, ctx_action)
+}
+
+fn fmt_usize(mut val: usize, buf: &mut [u8; 20]) -> &str {
+    if val == 0 {
+        return "0";
+    }
+    let mut i = buf.len();
+    while val > 0 {
+        i -= 1;
+        buf[i] = b'0' + (val % 10) as u8;
+        val /= 10;
+    }
+    std::str::from_utf8(&buf[i..]).unwrap_or("0")
 }
 
 #[cfg(test)]

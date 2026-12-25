@@ -120,6 +120,8 @@ pub struct DebugState {
     pub console_input_focused: bool,
     /// One-shot autofocus request for the `DEBUG CONSOLE` REPL input.
     pub focus_console_pending: bool,
+    /// Toolbar state for the `DEBUG CONSOLE` channel dropdown, filter, and scroll lock.
+    pub console_ui: console::DebugConsoleViewState,
     /// Editable input buffer for adding a Watch expression.
     pub watch_input: String,
     /// Whether the Watch expression input currently owns focus.
@@ -175,6 +177,7 @@ impl DebugState {
             console_input: String::new(),
             console_input_focused: false,
             focus_console_pending: false,
+            console_ui: console::DebugConsoleViewState::default(),
             watch_input: String::new(),
             watch_input_focused: false,
             last_error: None,

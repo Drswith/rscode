@@ -15,8 +15,8 @@ pub const STATUS_BAR_HEIGHT: f32 = 22.0;
 pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
 /// Horizontal Activity Bar strip height when docked `top` or `bottom` inside Primary Side Bar.
 pub const ACTIVITY_BAR_ROW_HEIGHT: f32 = 36.0;
-/// Default Secondary/Auxiliary Side Bar width in logical pixels.
-pub const DEFAULT_AUXILIARY_BAR_WIDTH: f32 = 260.0;
+/// Default Secondary/Auxiliary Side Bar width in logical pixels (`ref-core-settings.json`).
+pub const DEFAULT_AUXILIARY_BAR_WIDTH: f32 = 300.0;
 /// Default side Panel width when docked `left` or `right`.
 pub const DEFAULT_PANEL_WIDTH: f32 = 280.0;
 /// Minimum Primary/Auxiliary Side Bar width in logical pixels.

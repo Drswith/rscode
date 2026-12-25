@@ -251,7 +251,7 @@ pub(super) fn build_terminal_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<Menub
     let t = |k| ctx.nls.lookup_plain(k);
     vec![
         cmd_item(ctx, t(nk::MI_NEW_TERMINAL), CommandId::TERMINAL_NEW, false, true),
-        cmd_item(ctx, t(nk::MI_SPLIT_TERMINAL), CommandId::TERMINAL_NEW, false, true),
+        cmd_item(ctx, t(nk::MI_SPLIT_TERMINAL), CommandId::TERMINAL_SPLIT, false, true),
         MenubarItem::Separator,
         cmd_item(ctx, t(nk::MI_RUN_TASK), CommandId::RUN_TASK, false, true),
         cmd_item(ctx, t(nk::MI_RUN_BUILD_TASK), CommandId::RUN_BUILD_TASK, false, true),

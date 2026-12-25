@@ -124,7 +124,11 @@ pub use search_view::{SearchViewAction, SearchViewState};
 pub use session::{CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession, default_session_path, load_session, parse_cli_target, save_session};
 use session::{read_git_branch, relativize_display_path, relativize_path};
 pub use settings::{LspServerOverride, WorkbenchSettings};
-pub use terminal_panel::{TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot, TerminalPanelAction, TerminalSelection};
+pub use terminal_panel::{
+    MAX_SPLIT_TERMINAL_PANES, TERMINAL_CANVAS_TAG, TERMINAL_CANVAS_TAG_BASE,
+    TERMINAL_CANVAS_TAG_END, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
+    TerminalPanelAction, TerminalSelection, TerminalSplitGroup, TerminalSplitState,
+};
 use ropey::Rope;
 use rscode_core::{
     BufferId, CursorMotion, EditCommand, EditDelta, ExternalChangeAction, LineDiffMark, LineEnding,
@@ -669,6 +673,7 @@ pub struct WorkbenchApp {
     terminal_tabs_width: f32,
     /// Split parent-child relationships `(parent_session_id, child_session_id)`.
     terminal_split_pairs: Vec<(u64, u64)>,
+    terminal_split: TerminalSplitState,
     /// Cached reusable editor canvas responses vec (zero steady-frame alloc).
     canvas_responses: Vec<(u64, u64, cpui::Response)>,
     /// Reusable visible-line scratch buffer for `paint_editor_viewport_with_buf`.
@@ -1196,12 +1201,12 @@ impl WorkbenchApp {
             (
                 (1280, 800),
                 true,
-                260.0,
+                DEFAULT_SIDE_BAR_WIDTH,
                 false,
                 DEFAULT_AUXILIARY_BAR_WIDTH,
                 ActivityView::Explorer,
                 false,
-                240.0,
+                DEFAULT_PANEL_HEIGHT,
                 PanelTab::Terminal,
                 false,
                 ViewContainerRegistry::vscode_defaults(),
@@ -1299,6 +1304,7 @@ impl WorkbenchApp {
             terminal_panel_maximized: false,
             terminal_tabs_width: DEFAULT_TERMINAL_TABS_WIDTH,
             terminal_split_pairs: Vec::new(),
+            terminal_split: TerminalSplitState::new(),
             canvas_responses: Vec::with_capacity(8),
             editor_visible_lines_buf: Vec::with_capacity(64),
             editor_hidden_ranges_buf: Vec::with_capacity(16),
@@ -4078,6 +4084,7 @@ impl WorkbenchApp {
             CommandId::TERMINAL_NEW => {
                 self.new_terminal();
             }
+            CommandId::TERMINAL_SPLIT => self.split_terminal(None),
             CommandId::TERMINAL_KILL => {
                 self.kill_active_terminal();
             }
@@ -4860,10 +4867,7 @@ impl WorkbenchApp {
                 self.pending_chord_banner = None;
                 return;
             }
-            if self.quick_input_open {
-                self.close_quick_input(true);
-                return;
-            }
+            if self.quick_input_open { self.close_quick_input(true); return; }
             if self.pending_close_group.is_some() {
                 self.resolve_pending_group_close(DirtyGroupCloseAction::Cancel);
                 return;
@@ -5107,7 +5111,9 @@ impl App for WorkbenchApp {
         self.sync_theme_and_palette(ui);
 
         self.in_ui_frame = true;
-        if !self.poll_menubar_keys(ui) {
+        if self.notifications.center_open && ui.take_key(Key::Escape) {
+            self.notifications.close_center();
+        } else if !self.poll_menubar_keys(ui) {
             if !self.quick_input_open {
                 self.poll_shortcuts(ui);
             } else {
@@ -5165,26 +5171,7 @@ impl App for WorkbenchApp {
     }
 
     fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
-        if tag == TERMINAL_CANVAS_TAG {
-            if let Some(snap) = self.terminal_paint_snapshot
-                && let Some(sess) = self.terminals.get(snap.session_index)
-            {
-                let cell_w = terminal_panel::paint_terminal_viewport_with_metrics(
-                    frame,
-                    rect,
-                    sess,
-                    snap.palette,
-                    snap.focused,
-                    snap.blink_visible,
-                    snap.selection,
-                    snap.selection_bg,
-                    snap.font_size,
-                    snap.line_height,
-                    snap.cursor_style,
-                    &mut self.terminal_ascii_buf,
-                );
-                self.terminal_cell_width = cell_w;
-            }
+        if terminal_panel::paint_terminal_tag(self, tag, frame, rect) {
             return;
         }
         if tag >= DIFF_CANVAS_TAG_BASE {

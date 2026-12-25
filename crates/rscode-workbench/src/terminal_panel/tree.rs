@@ -9,7 +9,7 @@ use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
-use super::TerminalPanelAction;
+use super::{TerminalPanelAction, TerminalSplitGroup};
 
 /// Default width of the vertical terminal instance tree list (logical pixels).
 pub const DEFAULT_TERMINAL_TABS_WIDTH: f32 = 156.0;
@@ -157,14 +157,16 @@ pub fn render_terminal_panel_actions(
 
 /// Renders the vertical multi-terminal instance tree list (shown only when `sessions.len() >= 2`).
 ///
-/// Each row displays a shell icon, instance name, optional vertical split connector cue for
-/// split-linked pairs, and hover `Split` / `Trash` action icons.
+/// Each row displays a shell icon, instance name, optional vertical split connector cue
+/// (`┌` / `├` / `└`) derived from `split_groups` / `split_children`, and hover `Split` / `Trash`
+/// action icons.
 #[allow(clippy::too_many_arguments)]
 pub fn render_terminal_tabs_list(
     ui: &mut Ui<'_>,
     sessions: &[TerminalSession],
     active_idx: usize,
     split_children: &[(u64, u64)],
+    split_groups: &[TerminalSplitGroup],
     width: f32,
     border_on_left: bool,
     theme: &ThemePackage,
@@ -190,133 +192,45 @@ pub fn render_terminal_tabs_list(
         crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
             ui.container(Style::column().w_fill().py(4).gap(1))
                 .children(|ui| {
+                    // Emit split-group siblings contiguously so `┌ / ├ / └` connectors line up
+                    // visually even when standalone terminals exist between them.
+                    for (slot_ord, g) in split_groups.iter().enumerate() {
+                        let _ = slot_ord;
+                        for (pos, &sid) in g.session_ids.iter().enumerate() {
+                            let Some(idx) = sessions.iter().position(|s| s.id == sid) else {
+                                continue;
+                            };
+                            let sess = &sessions[idx];
+                            let is_active = idx == active_idx;
+                            let connector_cue = TerminalSplitGroup::tree_connector(pos, g.len());
+                            let row_act = render_terminal_tab_row(
+                                ui, sess, idx, is_active, connector_cue,
+                                fg, muted, hover_bg, active_bg, accent,
+                                icons, font_kinds, keymap, when_ctx,
+                            );
+                            if row_act != TerminalPanelAction::None {
+                                action = row_act;
+                            }
+                        }
+                    }
+                    // Fallback for any session not tracked inside `split_groups`.
                     for (idx, sess) in sessions.iter().enumerate() {
+                        if split_groups.iter().any(|g| g.contains(sess.id)) {
+                            continue;
+                        }
                         let is_active = idx == active_idx;
-                        let is_split_child = split_children.iter().any(|&(_, child)| child == sess.id);
-                        let is_split_parent = split_children.iter().any(|&(parent, _)| parent == sess.id);
-                        let row_act = ui.key(sess.id, |ui| {
-                            let mut local = TerminalPanelAction::None;
-                            let (_, row_resp) = ui
-                                .container(
-                                    Style::row()
-                                        .w_fill()
-                                        .h(22)
-                                        .px(6)
-                                        .gap(4)
-                                        .items_center()
-                                        .justify_between()
-                                        .bg(if is_active { active_bg } else { transparent() }),
-                                )
-                                .hover(|s| if is_active { s } else { s.bg(hover_bg) })
-                                .children_with_response(|ui| {
-                                    ui.container(
-                                        Style::row().fill().gap(4).items_center().overflow_hidden(),
-                                    )
-                                    .children(|ui| {
-                                        // Split connector cue (matches VS Code tree branch glyph).
-                                        if is_split_child || is_split_parent {
-                                            ui.container(
-                                                Style::column()
-                                                    .w(6)
-                                                    .h(18)
-                                                    .items_center()
-                                                    .justify_center(),
-                                            )
-                                            .children(|ui| {
-                                                let cue = if is_split_child { "└" } else { "┌" };
-                                                ui.text(cue)
-                                                    .mono()
-                                                    .text_size(10)
-                                                    .text_color(if is_active { accent } else { muted });
-                                            });
-                                        }
-                                        render_codicon(
-                                            ui,
-                                            icons,
-                                            font_kinds,
-                                            "terminal",
-                                            "$",
-                                            12.0,
-                                            if is_active { fg } else { muted },
-                                        );
-                                        ui.text(sess.title.as_str())
-                                            .text_size(11)
-                                            .truncate()
-                                            .w_fill()
-                                            .text_color(if is_active { fg } else { muted });
-                                    });
-
-                                    // Hover Split / Trash actions (always clickable when hovered or active).
-                                    ui.row().gap(2).items_center().children(|ui| {
-                                        let (_, sp_r) = ui
-                                            .container(Style::row().size(16, 16).rounded(3).center())
-                                            .hover(|s| s.bg(hover_bg))
-                                            .children_with_response(|ui| {
-                                                render_codicon(
-                                                    ui,
-                                                    icons,
-                                                    font_kinds,
-                                                    "split-horizontal",
-                                                    "◫",
-                                                    10.0,
-                                                    muted,
-                                                );
-                                            });
-                                        workbench_tooltip(
-                                            ui,
-                                            &sp_r,
-                                            "Split Terminal",
-                                            None,
-                                            Side::Top,
-                                            keymap,
-                                            when_ctx,
-                                        );
-                                        if sp_r.hovered() {
-                                            ui.set_cursor(CursorIcon::Pointer);
-                                        }
-                                        if sp_r.clicked() {
-                                            local = TerminalPanelAction::SplitTerminal(Some(idx));
-                                        }
-
-                                        let (_, tr_r) = ui
-                                            .container(Style::row().size(16, 16).rounded(3).center())
-                                            .hover(|s| s.bg(hover_bg))
-                                            .children_with_response(|ui| {
-                                                render_codicon(
-                                                    ui,
-                                                    icons,
-                                                    font_kinds,
-                                                    "trash",
-                                                    "×",
-                                                    10.0,
-                                                    muted,
-                                                );
-                                            });
-                                        workbench_tooltip(
-                                            ui,
-                                            &tr_r,
-                                            "Kill Terminal",
-                                            Some(CommandId::TERMINAL_KILL),
-                                            Side::Top,
-                                            keymap,
-                                            when_ctx,
-                                        );
-                                        if tr_r.hovered() {
-                                            ui.set_cursor(CursorIcon::Pointer);
-                                        }
-                                        if tr_r.clicked() {
-                                            local = TerminalPanelAction::KillSession(idx);
-                                        }
-                                    });
-                                });
-                            if row_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if row_resp.clicked() && local == TerminalPanelAction::None {
-                                local = TerminalPanelAction::SelectSession(idx);
-                            }
-                            local
-                        });
+                        let connector_cue = if split_children.iter().any(|&(_, child)| child == sess.id) {
+                            Some("└")
+                        } else if split_children.iter().any(|&(parent, _)| parent == sess.id) {
+                            Some("┌")
+                        } else {
+                            None
+                        };
+                        let row_act = render_terminal_tab_row(
+                            ui, sess, idx, is_active, connector_cue,
+                            fg, muted, hover_bg, active_bg, accent,
+                            icons, font_kinds, keymap, when_ctx,
+                        );
                         if row_act != TerminalPanelAction::None {
                             action = row_act;
                         }
@@ -330,4 +244,123 @@ pub fn render_terminal_tabs_list(
     });
 
     action
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_terminal_tab_row(
+    ui: &mut Ui<'_>,
+    sess: &TerminalSession,
+    idx: usize,
+    is_active: bool,
+    connector_cue: Option<&'static str>,
+    fg: cpui::Color,
+    muted: cpui::Color,
+    hover_bg: cpui::Color,
+    active_bg: cpui::Color,
+    accent: cpui::Color,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) -> TerminalPanelAction {
+    ui.key(sess.id, |ui| {
+        let mut local = TerminalPanelAction::None;
+        let (_, row_resp) = ui
+            .container(
+                Style::row()
+                    .w_fill()
+                    .h(22)
+                    .px(6)
+                    .gap(4)
+                    .items_center()
+                    .justify_between()
+                    .bg(if is_active { active_bg } else { transparent() }),
+            )
+            .hover(|s| if is_active { s } else { s.bg(hover_bg) })
+            .children_with_response(|ui| {
+                ui.container(Style::row().fill().gap(4).items_center().overflow_hidden())
+                    .children(|ui| {
+                        if let Some(cue) = connector_cue {
+                            ui.container(
+                                Style::column().w(8).h(18).items_center().justify_center(),
+                            )
+                            .children(|ui| {
+                                ui.text(cue)
+                                    .mono()
+                                    .text_size(10)
+                                    .text_color(if is_active { accent } else { muted });
+                            });
+                        }
+                        render_codicon(
+                            ui,
+                            icons,
+                            font_kinds,
+                            "terminal",
+                            "$",
+                            12.0,
+                            if is_active { fg } else { muted },
+                        );
+                        ui.text(sess.title.as_str())
+                            .text_size(11)
+                            .truncate()
+                            .w_fill()
+                            .text_color(if is_active { fg } else { muted });
+                    });
+
+                ui.row().gap(2).items_center().children(|ui| {
+                    let (_, sp_r) = ui
+                        .container(Style::row().size(16, 16).rounded(3).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(
+                                ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
+                            );
+                        });
+                    workbench_tooltip(
+                        ui,
+                        &sp_r,
+                        "Split Terminal",
+                        None,
+                        Side::Top,
+                        keymap,
+                        when_ctx,
+                    );
+                    if sp_r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if sp_r.clicked() {
+                        local = TerminalPanelAction::SplitTerminal(Some(idx));
+                    }
+
+                    let (_, tr_r) = ui
+                        .container(Style::row().size(16, 16).rounded(3).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
+                        });
+                    workbench_tooltip(
+                        ui,
+                        &tr_r,
+                        "Kill Terminal",
+                        Some(CommandId::TERMINAL_KILL),
+                        Side::Top,
+                        keymap,
+                        when_ctx,
+                    );
+                    if tr_r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if tr_r.clicked() {
+                        local = TerminalPanelAction::KillSession(idx);
+                    }
+                });
+            });
+        if row_resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if row_resp.clicked() && local == TerminalPanelAction::None {
+            local = TerminalPanelAction::SelectSession(idx);
+        }
+        local
+    })
 }

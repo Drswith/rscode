@@ -314,43 +314,73 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
         "Close to the Right",
         "Close Saved",
         "Keep Open",
-        "Split Right",
-        "Split Down",
+        "Split & Move",
         "Copy Path",
         "Copy Relative Path",
         "Acme Tab Tool",
     ] {
         assert!(has_menu_item(&h, expected), "Zone 2 missing {expected}");
     }
+    let split_move_pos = find_menu_label(&h, "Split & Move").unwrap().center();
+    h.click_at(split_move_pos);
+    h.settle();
+    assert!(has_menu_item(&h, "Split Right"), "Zone 2 Split & Move submenu missing Split Right");
+    assert!(has_menu_item(&h, "Split Down"), "Zone 2 Split & Move submenu missing Split Down");
     h.key(Key::Escape);
     h.settle();
 
-    // --- Zone 3: Explorer row & blank area ---
+    // --- Zone 3: Explorer file row, folder row & blank area (ref-menus.json) ---
     h.app.activity_view = ActivityView::Explorer;
     h.settle();
-    let row_el = h
+    let file_row_el = h
         .all(Role::Label)
         .into_iter()
         .find(|e| {
-            e.rect().x > 48.0
+            e.name() == Some("lib.rs")
+                && e.rect().x > 48.0
+                && e.rect().x < 250.0
+                && e.rect().y > 85.0
+                && e.rect().y < 260.0
+        })
+        .expect("explorer regular file row lib.rs");
+    h.secondary_click_at(file_row_el.center());
+    assert!(
+        !has_menu_item(&h, "New File..."),
+        "Zone 3a regular file must hide New File... per ref-menus.json"
+    );
+    assert!(
+        !has_menu_item(&h, "New Folder..."),
+        "Zone 3a regular file must hide New Folder... per ref-menus.json"
+    );
+    for expected in [
+        "Open With...",
+        "Select for Compare",
+        "Copy Path",
+        "Copy Relative Path",
+        "Rename...",
+        "Delete",
+        "Acme Explorer Tool",
+    ] {
+        assert!(has_menu_item(&h, expected), "Zone 3a(file) missing {expected}");
+    }
+    h.key(Key::Escape);
+    h.settle();
+
+    // Explorer folder row (`crates`) includes New File... / New Folder...
+    let folder_row_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| {
+            e.name() == Some("crates")
+                && e.rect().x > 48.0
                 && e.rect().x < 250.0
                 && e.rect().y > 85.0
                 && e.rect().y < 200.0
-                && !matches!(e.name(), Some("FOLDERS" | "OUTLINE" | "TIMELINE" | "OPEN EDITORS"))
         })
-        .expect("explorer row");
-    h.secondary_click_at(row_el.center());
-    for expected in [
-        "New File...",
-        "New Folder...",
-        "Reveal in File Manager",
-        "Open in Integrated Terminal",
-        "Rename...",
-        "Copy Relative Path",
-        "Move to Trash",
-        "Acme Explorer Tool",
-    ] {
-        assert!(has_menu_item(&h, expected), "Zone 3a missing {expected}");
+        .expect("explorer folder row crates");
+    h.secondary_click_at(folder_row_el.center());
+    for expected in ["New File...", "New Folder...", "Rename...", "Delete", "Acme Explorer Tool"] {
+        assert!(has_menu_item(&h, expected), "Zone 3a(folder) missing {expected}");
     }
     h.key(Key::Escape);
     h.settle();
@@ -359,7 +389,6 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     h.secondary_click_at((140.0, 620.0));
     assert!(has_menu_item(&h, "New File..."), "Zone 3b missing New File...");
     assert!(has_menu_item(&h, "New Folder..."), "Zone 3b missing New Folder...");
-    assert!(has_menu_item(&h, "Open in Integrated Terminal"), "Zone 3b missing Open in Terminal");
     h.key(Key::Escape);
     h.settle();
 

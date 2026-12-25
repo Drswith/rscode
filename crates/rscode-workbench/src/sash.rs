@@ -5,16 +5,16 @@
 //! - Resting 3-dot grip rendered in `sash_grip_fg` (`40%` alpha) when spacing permits.
 //! - After `300ms` hover (`workbench.sash.hoverDelay`) or while dragging, hides the 3 resting dots
 //!   and draws a `100%` full-length `sash.hoverBorder` line (single one-shot repaint timer, zero spin).
-//! - Double-click resets the controlled pane size back to its canonical default (`260` / `240`).
+//! - Double-click resets the controlled pane size back to its canonical default (`300` / `300`).
 
 use std::time::Duration;
 
 use cpui::{Color, CursorIcon, Style, Ui};
 
-/// Default Primary Side Bar width restored on sash double-click.
-pub const DEFAULT_SIDE_BAR_WIDTH: f32 = 260.0;
-/// Default Bottom Panel height restored on sash double-click.
-pub const DEFAULT_PANEL_HEIGHT: f32 = 240.0;
+/// Default Primary Side Bar width restored on sash double-click (`ref-core-settings.json`).
+pub const DEFAULT_SIDE_BAR_WIDTH: f32 = 300.0;
+/// Default Bottom Panel height restored on sash double-click (`ref-core-settings.json`).
+pub const DEFAULT_PANEL_HEIGHT: f32 = 300.0;
 /// Minimum interactive hit zone thickness even when visual gap is `0px`.
 pub const MIN_SASH_HIT_SIZE: f32 = 8.0;
 /// Hover activation delay matching VS Code `workbench.sash.hoverDelay` (`300ms`).

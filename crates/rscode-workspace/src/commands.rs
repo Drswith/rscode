@@ -97,6 +97,8 @@ impl CommandId {
     pub const REPLACE_IN_FILES: Self = Self("workbench.action.replaceInFiles");
     /// `workbench.action.terminal.new` (`` Ctrl+Shift+` ``)
     pub const TERMINAL_NEW: Self = Self("workbench.action.terminal.new");
+    /// `workbench.action.terminal.split` (`Cmd+\` on macOS / `Ctrl+Shift+5` on Win/Linux)
+    pub const TERMINAL_SPLIT: Self = Self("workbench.action.terminal.split");
     /// `workbench.action.terminal.kill`
     pub const TERMINAL_KILL: Self = Self("workbench.action.terminal.kill");
     /// `workbench.action.terminal.clear`
@@ -466,6 +468,11 @@ impl CommandRegistry {
                 id: CommandId::TERMINAL_NEW,
                 category: "Terminal",
                 title: "Create New Terminal",
+            },
+            CommandDescriptor {
+                id: CommandId::TERMINAL_SPLIT,
+                category: "Terminal",
+                title: "Split Terminal",
             },
             CommandDescriptor {
                 id: CommandId::TERMINAL_KILL,

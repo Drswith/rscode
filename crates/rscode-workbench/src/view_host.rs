@@ -16,8 +16,9 @@ use crate::refactor;
 use crate::scm_view::ScmAction;
 use crate::search_view::SearchViewAction;
 use crate::terminal_panel::{
-    self, TERMINAL_CANVAS_TAG, TerminalPaintSnapshot, TerminalPanelAction, TerminalSelection,
-    hash_terminal_revision,
+    self, MAX_SPLIT_TERMINAL_PANES, TERMINAL_CANVAS_TAG_BASE, TERMINAL_SASH_HOVER_DELAY,
+    TERMINAL_SPLIT_SASH_HIT_WIDTH, TerminalPaintSnapshot, TerminalPanelAction, TerminalSashDrag,
+    TerminalSelection, TerminalSplitGroup, hash_terminal_revision,
 };
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{
@@ -361,18 +362,19 @@ impl WorkbenchApp {
             }
             ViewContainerId::Problems => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let (pj, pca) = problems_panel::render_problems_panel(ui, &self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                let (pj, pca) = problems_panel::render_problems_panel(ui, &mut self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                 if let Some(target) = pj {
                     self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
                 }
                 self.apply_problem_context_pair(ui, pca);
             }
             ViewContainerId::Output => {
-                refactor::render_output_panel(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme);
+                let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
+                refactor::render_output_panel(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme, icons, self.font_kinds);
             }
             ViewContainerId::DebugConsole => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let act = debug::console::render_debug_console(ui, &self.debug.console_output, &mut self.debug.console_input, &mut self.debug.console_input_focused, &mut self.debug.focus_console_pending, &self.active_theme, icons, self.font_kinds);
+                let act = debug::console::render_debug_console(ui, &self.debug.console_output, &mut self.debug.console_input, &mut self.debug.console_input_focused, &mut self.debug.focus_console_pending, &mut self.debug.console_ui, &self.active_theme, icons, self.font_kinds);
                 match act {
                     DebugConsoleAction::None => {}
                     DebugConsoleAction::Evaluate(expr) => self.debug_evaluate_console(expr),
@@ -465,7 +467,14 @@ impl WorkbenchApp {
 
     fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
+        let border_color = to_cpui_color(self.colors.panel_border);
+        let focus_border = to_cpui_color(self.colors.focus_border);
+        let sash_accent = to_cpui_color(self.colors.widget_surface.sash_hover_border);
         let when_ctx = self.when_context();
+
+        // Keep split groups in sync with live terminals (zero-alloc on steady frames).
+        self.terminal_split.sync_with_sessions(&self.terminals);
+
         let show_tabs_tree = self.terminals.len() >= 2;
         let tabs_on_left = self.terminal_settings.tabs_location
             == crate::settings::runtime::TerminalTabsLocation::Left;
@@ -475,8 +484,66 @@ impl WorkbenchApp {
                 terminal_panel::MIN_TERMINAL_TABS_WIDTH,
                 terminal_panel::MAX_TERMINAL_TABS_WIDTH,
             );
+        let active_group_idx = self
+            .terminal_split
+            .active_group_index(&self.terminals, self.active_terminal_idx);
+        let group_pane_count = active_group_idx
+            .and_then(|gi| self.terminal_split.groups.get(gi))
+            .map_or(0, TerminalSplitGroup::len)
+            .min(MAX_SPLIT_TERMINAL_PANES);
+        let is_multi_pane = group_pane_count >= 2;
+
+        // Resolve stack-only pane session indices & widths (zero per-frame heap allocations).
+        let mut pane_sess_indices = [0_usize; MAX_SPLIT_TERMINAL_PANES];
+        let mut pane_ratios = [1.0_f32; MAX_SPLIT_TERMINAL_PANES];
+        if let Some(gi) = active_group_idx
+            && let Some(group) = self.terminal_split.groups.get(gi)
+        {
+            for (slot, &sid) in group.session_ids.iter().take(MAX_SPLIT_TERMINAL_PANES).enumerate() {
+                if let Some(sidx) = self.terminals.iter().position(|s| s.id == sid) {
+                    pane_sess_indices[slot] = sidx;
+                }
+                pane_ratios[slot] = group.ratios.get(slot).copied().unwrap_or(1.0 / group_pane_count.max(1) as f32);
+            }
+        }
+
+        // Compute group container pixel width from cached rect or layout estimate.
+        let panel_w = self
+            .last_layout
+            .panel_rect
+            .map_or(self.last_layout.editor_rect.w, |r| r.w);
+        let fallback_group_w = (panel_w - if show_tabs_tree { tabs_width } else { 0.0 }).max(80.0);
+        let container_w = if self.terminal_split.last_group_width >= 32.0 {
+            self.terminal_split.last_group_width
+        } else {
+            fallback_group_w
+        };
+        let divider_count = group_pane_count.saturating_sub(1);
+        let usable_w = (container_w - divider_count as f32).max(group_pane_count.max(1) as f32);
+        let mut pane_widths = [0.0_f32; MAX_SPLIT_TERMINAL_PANES];
+        let mut used_w = 0.0_f32;
+        for slot in 0..group_pane_count {
+            if slot + 1 == group_pane_count {
+                pane_widths[slot] = (usable_w - used_w).max(1.0);
+            } else {
+                let w = (usable_w * pane_ratios[slot]).round().max(1.0);
+                pane_widths[slot] = w;
+                used_w += w;
+            }
+        }
+
         let mut tree_action = TerminalPanelAction::None;
-        let mut term_canvas_resp: Option<Response> = None;
+        let mut pane_resps: [Option<(usize, usize, Response)>; MAX_SPLIT_TERMINAL_PANES] =
+            [const { None }; MAX_SPLIT_TERMINAL_PANES];
+        let mut group_container_resp: Option<Response> = None;
+        let mut sash_drag_update: Option<(usize, usize, f32, f32, f32, f32)> = None;
+        let mut sash_reset_group: Option<usize> = None;
+        let mut sash_release = false;
+        let mut sash_hovered_this_frame: Option<(usize, usize)> = None;
+        let now = ui.elapsed();
+        let drag_snapshot = self.terminal_split.sash_drag;
+        let active_sash_hover = self.terminal_split.sash_hover;
+        let active_sash_hover_start = self.terminal_split.sash_hover_started_at;
 
         ui.container(Style::row().fill().overflow_hidden()).children(|ui| {
             if show_tabs_tree && tabs_on_left {
@@ -490,6 +557,7 @@ impl WorkbenchApp {
                     &self.terminals,
                     self.active_terminal_idx,
                     &self.terminal_split_pairs,
+                    &self.terminal_split.groups,
                     tabs_width,
                     false,
                     &self.active_theme,
@@ -500,38 +568,149 @@ impl WorkbenchApp {
                 );
             }
 
-            if let Some(sess) = self.terminals.get(self.active_terminal_idx) {
-                let sel_norm = self
-                    .terminal_selection
-                    .filter(|s| s.is_non_empty())
-                    .map(TerminalSelection::normalized);
-                let last_rect = self
-                    .terminal_paint_snapshot
-                    .map_or(Rect::default(), |s| s.last_rect);
-                let rev = hash_terminal_revision(
-                    sess,
-                    self.terminal_focused,
-                    self.cursor_blink.terminal_cursor_visible(),
-                    sel_norm,
-                    &self.active_theme_id,
-                    self.settings_revision,
-                    last_rect.w,
-                    last_rect.h,
-                );
-                term_canvas_resp = Some(
-                    ui.custom_area(TERMINAL_CANVAS_TAG, Sizing::FILL, Sizing::FILL)
-                        .opaque()
-                        .revision(rev)
-                        .ime()
-                        .track_pointer()
-                        .response(),
-                );
-            } else {
+            if group_pane_count == 0 {
                 ui.container(Style::column().fill().center()).children(|ui| {
                     ui.text("No active terminal. Click + to open a shell.")
                         .text_sm()
                         .text_color(inactive_fg);
                 });
+            } else {
+                let gi = active_group_idx.unwrap_or(0);
+                let (_, g_resp) = ui
+                    .container(Style::stack().fill().overflow_hidden())
+                    .children_with_response(|ui| {
+                        let mut x_cursor = 0.0_f32;
+                        for slot in 0..group_pane_count {
+                            let sidx = pane_sess_indices[slot];
+                            let Some(sess) = self.terminals.get(sidx) else {
+                                continue;
+                            };
+                            let is_active_pane = sidx == self.active_terminal_idx;
+                            let sel_norm = if is_active_pane {
+                                self.terminal_selection
+                                    .filter(|s| s.is_non_empty())
+                                    .map(TerminalSelection::normalized)
+                            } else {
+                                None
+                            };
+                            let last_rect = self
+                                .terminal_split
+                                .pane_snapshots[slot]
+                                .map_or(Rect::default(), |s| s.last_rect);
+                            let rev = hash_terminal_revision(
+                                sess,
+                                self.terminal_focused && is_active_pane,
+                                if is_active_pane {
+                                    self.cursor_blink.terminal_cursor_visible()
+                                } else {
+                                    true
+                                },
+                                sel_norm,
+                                &self.active_theme_id,
+                                self.settings_revision,
+                                last_rect.w,
+                                last_rect.h,
+                            );
+                            let pw = pane_widths[slot];
+                            let pane_style = if is_multi_pane {
+                                Style::row()
+                                    .absolute()
+                                    .left(x_cursor)
+                                    .top(0)
+                                    .bottom(0)
+                                    .w(pw)
+                                    .overflow_hidden()
+                            } else {
+                                Style::row().fill().overflow_hidden()
+                            };
+                            let pane_border = if is_multi_pane && is_active_pane && self.terminal_focused {
+                                focus_border
+                            } else {
+                                transparent()
+                            };
+                            let resp = ui.key(sess.id, |ui| {
+                                let (canvas_resp, _) = ui
+                                    .container(pane_style.border(
+                                        if is_multi_pane { 1.0 } else { 0.0 },
+                                        pane_border,
+                                    ))
+                                    .children_with_response(|ui| {
+                                        let tag = TERMINAL_CANVAS_TAG_BASE + slot as u32;
+                                        ui.custom_area(tag, Sizing::FILL, Sizing::FILL)
+                                            .opaque()
+                                            .revision(rev)
+                                            .ime()
+                                            .track_pointer()
+                                            .response()
+                                    });
+                                canvas_resp
+                            });
+                            pane_resps[slot] = Some((slot, sidx, resp));
+                            x_cursor += pw;
+
+                            // 1px vertical divider + draggable WorkbenchSash overlay between siblings.
+                            if is_multi_pane && slot + 1 < group_pane_count {
+                                let seam_x = x_cursor;
+                                let is_dragging = drag_snapshot
+                                    .is_some_and(|d| d.group_idx == gi && d.sash_idx == slot);
+                                let is_hover_active = active_sash_hover == Some((gi, slot))
+                                    && active_sash_hover_start.is_some_and(|st| {
+                                        now.saturating_sub(st) >= TERMINAL_SASH_HOVER_DELAY
+                                    });
+                                let show_accent = is_dragging || is_hover_active;
+                                let hit_w = TERMINAL_SPLIT_SASH_HIT_WIDTH;
+                                let hit_left = (seam_x - (hit_w - 1.0) * 0.5).max(0.0);
+
+                                let (_, s_resp) = ui
+                                    .container(
+                                        Style::column()
+                                            .absolute()
+                                            .left(hit_left)
+                                            .top(0)
+                                            .bottom(0)
+                                            .w(hit_w)
+                                            .center(),
+                                    )
+                                    .children_with_response(|ui| {
+                                        let line_w = if show_accent { 2.0 } else { 1.0 };
+                                        let line_color = if show_accent {
+                                            sash_accent
+                                        } else {
+                                            border_color
+                                        };
+                                        ui.container(
+                                            Style::column().w(line_w).h_fill().bg(line_color),
+                                        )
+                                        .children(|_| {});
+                                    });
+
+                                if s_resp.hovered() || is_dragging {
+                                    ui.set_cursor(CursorIcon::ResizeColumn);
+                                }
+                                if s_resp.hovered() {
+                                    sash_hovered_this_frame = Some((gi, slot));
+                                }
+                                if s_resp.double_clicked() {
+                                    sash_reset_group = Some(gi);
+                                } else if s_resp.pressed() {
+                                    if let Some((px, _)) = ui.pointer() {
+                                        sash_drag_update = Some((
+                                            gi,
+                                            slot,
+                                            px,
+                                            pane_ratios[slot],
+                                            pane_ratios[slot + 1],
+                                            usable_w,
+                                        ));
+                                    }
+                                } else if is_dragging {
+                                    sash_release = true;
+                                }
+                                x_cursor += 1.0;
+                            }
+                        }
+                    });
+                group_container_resp = Some(g_resp);
             }
 
             if show_tabs_tree && !tabs_on_left {
@@ -545,6 +724,7 @@ impl WorkbenchApp {
                     &self.terminals,
                     self.active_terminal_idx,
                     &self.terminal_split_pairs,
+                    &self.terminal_split.groups,
                     tabs_width,
                     true,
                     &self.active_theme,
@@ -559,11 +739,71 @@ impl WorkbenchApp {
             }
         });
 
-        self.apply_terminal_panel_action(tree_action);
+        // Update cached group container size for next frame's exact side-by-side layout.
+        if let Some(g_resp) = &group_container_resp {
+            let gr = g_resp.rect();
+            if gr.w >= 16.0 && gr.h >= 16.0 {
+                self.terminal_split.last_group_width = gr.w;
+                self.terminal_split.last_group_height = gr.h;
+            }
+        }
 
-        if let Some(resp) = term_canvas_resp {
-            self.handle_terminal_input(ui, &resp);
-            let has_term_sel = self.terminal_selection.is_some_and(|s| s.is_non_empty());
+        // Update sash hover timer, double-click reset, or drag ratio delta.
+        if let Some(gi) = sash_reset_group {
+            self.terminal_split.sash_drag = None;
+            self.reset_terminal_split_ratios(gi);
+        } else if let Some((gi, slot, px, left_r, right_r, uw)) = sash_drag_update {
+            if let Some(existing) = self.terminal_split.sash_drag
+                && existing.group_idx == gi
+                && existing.sash_idx == slot
+            {
+                let delta_px = px - existing.start_x;
+                if let Some(group) = self.terminal_split.groups.get_mut(gi) {
+                    group.drag_sash_from_start(
+                        slot,
+                        existing.start_left_ratio,
+                        existing.start_right_ratio,
+                        delta_px,
+                        existing.usable_width,
+                    );
+                }
+            } else {
+                self.terminal_split.sash_drag = Some(TerminalSashDrag {
+                    group_idx: gi,
+                    sash_idx: slot,
+                    start_x: px,
+                    start_left_ratio: left_r,
+                    start_right_ratio: right_r,
+                    usable_width: uw,
+                });
+            }
+        } else if sash_release {
+            self.terminal_split.sash_drag = None;
+        }
+        if let Some(pair) = sash_hovered_this_frame {
+            if self.terminal_split.sash_hover != Some(pair) {
+                self.terminal_split.sash_hover = Some(pair);
+                self.terminal_split.sash_hover_started_at = Some(now);
+                ui.request_repaint_after(TERMINAL_SASH_HOVER_DELAY);
+            } else if let Some(st) = self.terminal_split.sash_hover_started_at {
+                let elapsed = now.saturating_sub(st);
+                if elapsed < TERMINAL_SASH_HOVER_DELAY {
+                    ui.request_repaint_after(TERMINAL_SASH_HOVER_DELAY - elapsed);
+                }
+            }
+        } else if self.terminal_split.sash_hover.is_some() {
+            self.terminal_split.sash_hover = None;
+            self.terminal_split.sash_hover_started_at = None;
+        }
+
+        // Capture per-pane snapshots & handle independent input/context menus.
+        self.terminal_split.clear_snapshots();
+        let mut pending_split_from_ctx: Option<usize> = None;
+        for entry in pane_resps.into_iter().flatten() {
+            let (slot, sidx, resp) = entry;
+            self.handle_terminal_pane_input(ui, &resp, sidx, slot);
+            let is_active_pane = sidx == self.active_terminal_idx;
+            let has_term_sel = is_active_pane && self.terminal_selection.is_some_and(|s| s.is_non_empty());
             let act = menus::builders::render_terminal_context_menu(
                 ui,
                 &resp,
@@ -572,31 +812,51 @@ impl WorkbenchApp {
                 when_ctx,
                 self.nls_catalog.as_ref(),
             );
-            self.apply_terminal_context_action(ui, act);
-            if !self.terminals.is_empty() {
-                let idx = self.active_terminal_idx.min(self.terminals.len() - 1);
-                let sel_norm = self
-                    .terminal_selection
-                    .filter(|s| s.is_non_empty())
-                    .map(TerminalSelection::normalized);
-                self.terminal_paint_snapshot = Some(TerminalPaintSnapshot {
-                    session_index: idx,
+            // Fix ADR-0009 Decision C: canvas right-click `Split Terminal` splits the right-clicked pane.
+            if act == menus::TerminalContextAction::SplitTerminal {
+                pending_split_from_ctx = Some(sidx);
+            } else if act != menus::TerminalContextAction::None {
+                self.active_terminal_idx = sidx;
+                self.apply_terminal_context_action(ui, act);
+            }
+            if sidx < self.terminals.len() {
+                let sel_norm = if is_active_pane {
+                    self.terminal_selection
+                        .filter(|s| s.is_non_empty())
+                        .map(TerminalSelection::normalized)
+                } else {
+                    None
+                };
+                let snap = TerminalPaintSnapshot {
+                    session_index: sidx,
                     palette: TerminalPalette::from_workbench_colors(&self.colors),
-                    focused: self.terminal_focused && resp.focused(),
-                    blink_visible: self.cursor_blink.terminal_cursor_visible(),
+                    focused: self.terminal_focused && is_active_pane && resp.focused(),
+                    blink_visible: if is_active_pane {
+                        self.cursor_blink.terminal_cursor_visible()
+                    } else {
+                        true
+                    },
                     font_size: self.terminal_settings.font_size,
                     line_height: self.terminal_settings.line_height,
                     cursor_style: self.terminal_settings.cursor_style,
                     selection: sel_norm,
                     selection_bg: to_cpui_color(self.colors.editor_selection_bg),
                     last_rect: resp.rect(),
-                });
-            } else {
-                self.terminal_paint_snapshot = None;
+                };
+                self.terminal_split.set_snapshot(slot, snap);
+                if is_active_pane || slot == 0 {
+                    self.terminal_paint_snapshot = Some(snap);
+                }
             }
-        } else {
+        }
+        if group_pane_count == 0 {
             self.terminal_paint_snapshot = None;
         }
+        if let Some(parent_idx) = pending_split_from_ctx {
+            self.split_terminal(Some(parent_idx));
+        }
+
+        self.apply_terminal_panel_action(tree_action);
     }
 }
 

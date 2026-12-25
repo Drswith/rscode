@@ -4,9 +4,14 @@
 pub mod git_worker;
 pub mod pickers;
 mod render;
+pub mod visibility;
 
 pub use git_worker::{BranchPickerState, BranchWorkerEvent};
 pub(crate) use render::status_item_box;
+pub use visibility::{
+    StatusBarItemId, StatusBarItemVisibility, reset_status_bar_item_visibility,
+    status_bar_item_visibility, toggle_status_bar_item,
+};
 
 use crate::WorkbenchApp;
 

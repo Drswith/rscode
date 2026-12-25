@@ -151,6 +151,7 @@ const DEFAULT_COMMAND_NLS: &[(CommandId, Option<NlsKey>, Option<NlsKey>)] = &[
     (CommandId::NAVIGATE_FORWARD, Some(CAT_GO), k("vs/workbench/browser/parts/editor/editorActions", "miForward", "Forward")),
     (CommandId::GOTO_WORKSPACE_SYMBOL, Some(CAT_GO), k("vs/workbench/contrib/search/browser/searchActionsSymbol", "miGotoSymbolInWorkspace", "Go to Symbol in Workspace...")),
     (CommandId::TERMINAL_NEW, Some(CAT_TERMINAL), k("vs/workbench/contrib/terminal/browser/terminalMenus", "miNewTerminal", "Create New Terminal")),
+    (CommandId::TERMINAL_SPLIT, Some(CAT_TERMINAL), k("vs/workbench/contrib/terminal/browser/terminalMenus", "miSplitTerminal", "Split Terminal")),
     (CommandId::TERMINAL_CLEAR, Some(CAT_TERMINAL), k("vs/workbench/contrib/terminal/browser/terminalActions", "workbench.action.terminal.clear", "Clear")),
     (CommandId::TERMINAL_KILL, Some(CAT_TERMINAL), k("vs/workbench/contrib/terminal/browser/terminalActions", "workbench.action.terminal.kill", "Kill the Active Terminal Instance")),
     (CommandId::RUN_TASK, Some(CAT_TASKS), k("vs/workbench/contrib/tasks/browser/task.contribution", "miRunTask", "Run Task")),
