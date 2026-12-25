@@ -4,7 +4,10 @@ use cpui::{Color, CursorIcon, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
 use crate::editor_groups::EditorGroup;
-use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
+use crate::menus::builders::{
+    TitleBarContextAction, render_chrome_visibility_menu, render_manage_gear_menu,
+    render_title_bar_context_menu,
+};
 use crate::menubar::MenuBarVisibility;
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{
@@ -54,6 +57,7 @@ impl WorkbenchApp {
         let fg = to_cpui_color(self.colors.title_bar_fg);
         let border = to_cpui_color(self.colors.title_bar_border);
         let hover_bg = self.vsc_palette.toolbar_hover_bg;
+        let active_bg = self.vsc_palette.toolbar_active_bg;
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let insets = ui.title_bar_insets();
         let left_pad = insets.left.max(12.0);
@@ -65,7 +69,17 @@ impl WorkbenchApp {
             TITLE_BAR_HEIGHT
         };
 
-        let right_content_w = LAYOUT_CONTROL_SIZE * 4.0 + 4.0 * 3.0;
+        let (_, state_anchor) = ui
+            .container(Style::row().absolute().left(0.0).top(0.0).size(0.0, 0.0))
+            .children_with_response(|_| {});
+        let tb_state_id = state_anchor.id();
+        let layout_controls_visible = ui.local_mut(tb_state_id, || true, |v| *v);
+
+        let right_content_w = if layout_controls_visible {
+            LAYOUT_CONTROL_SIZE * 4.0 + 4.0 * 3.0
+        } else {
+            0.0
+        };
         let right_w = right_content_w + right_pad;
         let nav_group_w = 22.0 + 4.0 + 22.0 + 6.0;
         const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
@@ -95,9 +109,11 @@ impl WorkbenchApp {
 
         let when_ctx = self.when_context();
         self.last_command_center_rect = None;
+        let mut child_secondary_clicked = false;
 
-        ui.container(Style::column().w_fill().h(TITLE_BAR_HEIGHT).bg(bg))
-            .children(|ui| {
+        let (_, tb_resp) = ui
+            .container(Style::column().w_fill().h(TITLE_BAR_HEIGHT).bg(bg))
+            .children_with_response(|ui| {
                 ui.container(
                     Style::row()
                         .w_fill()
@@ -155,6 +171,7 @@ impl WorkbenchApp {
                                     let (_, nav_resp) = ui
                                         .container(nav_style)
                                         .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+                                        .active(|s| if enabled { s.bg(active_bg) } else { s })
                                         .children_with_response(|ui| {
                                             render_codicon(
                                                 ui,
@@ -168,6 +185,9 @@ impl WorkbenchApp {
                                         });
                                     if enabled && nav_resp.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if nav_resp.secondary_clicked() {
+                                        child_secondary_clicked = true;
                                     }
                                     workbench_tooltip(
                                         ui,
@@ -186,6 +206,9 @@ impl WorkbenchApp {
 
                             let capsule_resp = VscCommandCenter::show_palette(ui, title, capsule_w);
                             capsule_rect = Some(capsule_resp.rect());
+                            if capsule_resp.secondary_clicked() {
+                                child_secondary_clicked = true;
+                            }
                             workbench_tooltip(
                                 ui,
                                 &capsule_resp,
@@ -219,74 +242,80 @@ impl WorkbenchApp {
                     }
 
                     // Zone 3 (Right): exact 4 `22x22` upstream `MenuId.LayoutControlMenu` items.
-                    ui.row().items_center().gap(4).children(|ui| {
-                        let mut clicked_cmd = None;
-                        let sb_right = matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
-                        let (l_tip, l_cmd, r_tip, r_cmd) = if sb_right {
-                            ("Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR, "Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR)
-                        } else {
-                            ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR, "Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR)
-                        };
-                        let (l_vis, r_vis) = if sb_right {
-                            (self.auxiliary_bar_visible, self.side_bar_visible)
-                        } else {
-                            (self.side_bar_visible, self.auxiliary_bar_visible)
-                        };
-                        let l_icon = if l_vis { "layout-sidebar-left" } else { "layout-sidebar-left-off" };
-                        let p_icon = if self.panel_visible { "layout-panel" } else { "layout-panel-off" };
-                        let r_icon = if r_vis { "layout-sidebar-right" } else { "layout-sidebar-right-off" };
-                        // Live Electron `1.151.1` `MenuId.LayoutControlMenu` order (`titlebar_layout_controls.png`):
-                        // Customize Layout sits leftmost, followed by Primary Side Bar, Panel, Secondary Side Bar.
-                        let layout_buttons = [
-                            ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
-                            (l_icon, "◧", l_tip, l_cmd),
-                            (p_icon, "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                            (r_icon, "◨", r_tip, r_cmd),
-                        ];
-                        for (icon_name, fallback, tip, cmd) in layout_buttons {
-                            let (_, r) = ui
-                                .container(
-                                    Style::row()
-                                        .size(LAYOUT_CONTROL_SIZE, LAYOUT_CONTROL_SIZE)
-                                        .rounded(LAYOUT_CONTROL_RADIUS)
-                                        .center(),
-                                )
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        if self.is_dark_theme {
-                                            &self.icon_theme_dark
-                                        } else {
-                                            &self.icon_theme_light
-                                        },
-                                        self.font_kinds,
-                                        icon_name,
-                                        fallback,
-                                        15.0,
-                                        fg,
-                                    );
-                                });
-                            workbench_tooltip(
-                                ui,
-                                &r,
-                                tip,
-                                Some(cmd),
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
-                            );
-                            if r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
+                    if layout_controls_visible {
+                        ui.row().items_center().gap(4).children(|ui| {
+                            let mut clicked_cmd = None;
+                            let sb_right = matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
+                            let (l_tip, l_cmd, r_tip, r_cmd) = if sb_right {
+                                ("Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR, "Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR)
+                            } else {
+                                ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR, "Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR)
+                            };
+                            let (l_vis, r_vis) = if sb_right {
+                                (self.auxiliary_bar_visible, self.side_bar_visible)
+                            } else {
+                                (self.side_bar_visible, self.auxiliary_bar_visible)
+                            };
+                            let l_icon = if l_vis { "layout-sidebar-left" } else { "layout-sidebar-left-off" };
+                            let p_icon = if self.panel_visible { "layout-panel" } else { "layout-panel-off" };
+                            let r_icon = if r_vis { "layout-sidebar-right" } else { "layout-sidebar-right-off" };
+                            // Live Electron `1.151.1` `MenuId.LayoutControlMenu` order (`titlebar_layout_controls.png`):
+                            // Customize Layout sits leftmost, followed by Primary Side Bar, Panel, Secondary Side Bar.
+                            let layout_buttons = [
+                                ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
+                                (l_icon, "◧", l_tip, l_cmd),
+                                (p_icon, "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                                (r_icon, "◨", r_tip, r_cmd),
+                            ];
+                            for (icon_name, fallback, tip, cmd) in layout_buttons {
+                                let (_, r) = ui
+                                    .container(
+                                        Style::row()
+                                            .size(LAYOUT_CONTROL_SIZE, LAYOUT_CONTROL_SIZE)
+                                            .rounded(LAYOUT_CONTROL_RADIUS)
+                                            .center(),
+                                    )
+                                    .hover(|s| s.bg(hover_bg))
+                                    .active(|s| s.bg(active_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(
+                                            ui,
+                                            if self.is_dark_theme {
+                                                &self.icon_theme_dark
+                                            } else {
+                                                &self.icon_theme_light
+                                            },
+                                            self.font_kinds,
+                                            icon_name,
+                                            fallback,
+                                            15.0,
+                                            fg,
+                                        );
+                                    });
+                                if r.secondary_clicked() {
+                                    child_secondary_clicked = true;
+                                }
+                                workbench_tooltip(
+                                    ui,
+                                    &r,
+                                    tip,
+                                    Some(cmd),
+                                    Side::Bottom,
+                                    &self.keymap,
+                                    when_ctx,
+                                );
+                                if r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if r.clicked() {
+                                    clicked_cmd = Some(cmd);
+                                }
                             }
-                            if r.clicked() {
-                                clicked_cmd = Some(cmd);
+                            if let Some(cmd) = clicked_cmd {
+                                self.execute_command(cmd);
                             }
-                        }
-                        if let Some(cmd) = clicked_cmd {
-                            self.execute_command(cmd);
-                        }
-                    });
+                        });
+                    }
                 });
 
                 if hard_borders {
@@ -294,6 +323,36 @@ impl WorkbenchApp {
                         .children(|_| {});
                 }
             });
+
+        let menu_bar_visible = self.menu_bar_visibility != MenuBarVisibility::Hidden;
+        let tb_secondary = child_secondary_clicked
+            || (ui.input().secondary
+                && ui.pointer().is_some_and(|(px, py)| tb_resp.rect().contains(px, py)));
+        let tb_ctx_action = render_title_bar_context_menu(
+            ui,
+            &tb_resp,
+            tb_secondary,
+            self.window_command_center,
+            layout_controls_visible,
+            menu_bar_visible,
+            self.nls_catalog.as_ref(),
+        );
+        match tb_ctx_action {
+            TitleBarContextAction::None => {}
+            TitleBarContextAction::ToggleCommandCenter => {
+                self.window_command_center = !self.window_command_center;
+            }
+            TitleBarContextAction::ToggleLayoutControls => {
+                ui.local_mut(tb_state_id, || true, |v| *v = !*v);
+            }
+            TitleBarContextAction::ToggleMenuBar => {
+                self.menu_bar_visibility = if menu_bar_visible {
+                    MenuBarVisibility::Hidden
+                } else {
+                    MenuBarVisibility::Classic
+                };
+            }
+        }
 
         if (self.menubar_state.rendered_width - expected_menubar_w).abs() > 0.5 {
             ui.request_repaint();
@@ -305,7 +364,13 @@ impl WorkbenchApp {
         let is_modern = metrics.is_modern();
         let is_compact = is_modern && metrics.activity_bar_compact;
         let bar_w = metrics.activity_bar_width();
-        let inner_w = if is_modern { bar_w } else { 47.0 };
+        let inner_w = if metrics.is_floating_cards() {
+            (bar_w - 2.0).max(0.0)
+        } else if is_modern {
+            bar_w
+        } else {
+            47.0
+        };
         let item_h = if is_compact {
             36.0
         } else if is_modern {
@@ -334,8 +399,13 @@ impl WorkbenchApp {
         let mut clicked_view_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
+        let ab_inner_bg = if metrics.is_floating_cards() {
+            transparent()
+        } else {
+            bg
+        };
         let (_, ab_resp) = ui
-            .container(Style::row().w(bar_w).h_fill().bg(bg))
+            .container(Style::row().w_fill().h_fill().bg(ab_inner_bg))
             .children_with_response(|ui| {
                 if border_on_left {
                     ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});

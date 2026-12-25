@@ -10,12 +10,44 @@
 mod render;
 
 use std::cell::RefCell;
+use std::time::Duration;
 
 use cpui::{Id, Key, Rect, Response, Ui};
 
 pub use render::{VscFloatingMenu, VscFloatingMenuOutput};
+pub(crate) use render::MenuRenderTelemetry;
 
 use super::{FLOATING_MENU_ROW_PAD_X, FLOATING_MENU_CHECK_GUTTER_WIDTH};
+
+/// Submenu hover open delay and safe-triangle grace period (`250ms`, `ADR-0008` Decision C).
+pub const SUBMENU_HOVER_DELAY: Duration = Duration::from_millis(250);
+
+/// Returns `true` when pointer `p` lies inside the triangular Safe-Triangle diagonal corridor
+/// formed by `apex` (the previous pointer position) and the facing vertical edge of `sub_rect`.
+#[inline]
+#[must_use]
+pub fn point_in_safe_triangle(p: (f32, f32), apex: (f32, f32), sub_rect: Rect) -> bool {
+    let (v1, v2) = if sub_rect.x >= apex.0 {
+        ((sub_rect.x, sub_rect.y), (sub_rect.x, sub_rect.y + sub_rect.h))
+    } else if sub_rect.x + sub_rect.w <= apex.0 {
+        (
+            (sub_rect.x + sub_rect.w, sub_rect.y),
+            (sub_rect.x + sub_rect.w, sub_rect.y + sub_rect.h),
+        )
+    } else {
+        return false;
+    };
+    let sign = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| -> f32 {
+        (a.0 - c.0) * (b.1 - c.1) - (b.0 - c.0) * (a.1 - c.1)
+    };
+    let d1 = sign(p, apex, v1);
+    let d2 = sign(p, v1, v2);
+    let d3 = sign(p, v2, apex);
+    let eps = 0.5;
+    let has_neg = (d1 < -eps) || (d2 < -eps) || (d3 < -eps);
+    let has_pos = (d1 > eps) || (d2 > eps) || (d3 > eps);
+    !(has_neg && has_pos)
+}
 
 /// Single entry inside a [`VscFloatingMenu`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +106,11 @@ struct FloatingMenuState {
     open_submenu_idx: Option<usize>,
     submenu_focused_idx: usize,
     in_submenu: bool,
+    submenu_pending_idx: Option<usize>,
+    submenu_pending_since: Option<Duration>,
+    submenu_close_since: Option<Duration>,
+    prev_pointer: Option<(f32, f32)>,
+    last_trigger_rect: Option<Rect>,
     last_menu_rect: Option<Rect>,
     last_submenu_rect: Option<Rect>,
     /// Stationary pointer position recorded when a menu closes, consumed on the next frame
@@ -257,12 +294,25 @@ pub fn vsc_context_menu(
     target: &Response,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
+    vsc_context_menu_with_extra_trigger(ui, target, false, build)
+}
+
+/// Renders a right-click context menu attached to `target` or an additional secondary-click
+/// trigger (used by `TitleBarContext` across blank area, Command Center, and layout controls).
+///
+/// `build` is **only invoked while the menu is open**, guaranteeing zero steady-frame allocations.
+pub fn vsc_context_menu_with_extra_trigger(
+    ui: &mut Ui<'_>,
+    target: &Response,
+    extra_secondary_click: bool,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
     let key = MenuKey {
         id: target.id(),
         is_dropdown: false,
     };
     let mut opened_now = false;
-    if target.secondary_clicked() {
+    if target.secondary_clicked() || extra_secondary_click {
         let anchor = ui
             .pointer()
             .unwrap_or((target.rect().x, target.rect().y + target.rect().h));
@@ -307,6 +357,11 @@ fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
             open_submenu_idx: None,
             submenu_focused_idx: 0,
             in_submenu: false,
+            submenu_pending_idx: None,
+            submenu_pending_since: None,
+            submenu_close_since: None,
+            prev_pointer: Some(anchor),
+            last_trigger_rect: None,
             last_menu_rect: None,
             last_submenu_rect: None,
             post_close_hover_pointer: None,
@@ -353,13 +408,16 @@ fn drive_open_menu(
         return early_exit;
     }
 
-    let out = VscFloatingMenu::show_overlay(
+    let pointer = ui.pointer();
+    let now = ui.elapsed();
+    let (out, tel) = VscFloatingMenu::show_overlay_stateful(
         ui,
         state.anchor,
         &entries,
         state.focused_idx,
         state.open_submenu_idx,
         state.submenu_focused_idx,
+        state.in_submenu,
     );
     state.last_menu_rect = Some(out.menu_rect);
     state.last_submenu_rect = out.submenu_rect;
@@ -368,8 +426,134 @@ fn drive_open_menu(
         close_menu_with_hover_refresh(ui);
         return out.activated_id;
     }
+
+    update_submenu_hover_state(ui, &entries, &mut state, &tel, pointer, now);
+    state.prev_pointer = pointer;
     MENU_STATE.with(|s| *s.borrow_mut() = state);
     None
+}
+
+fn update_submenu_hover_state(
+    ui: &mut Ui<'_>,
+    entries: &[VscMenuEntry],
+    state: &mut FloatingMenuState,
+    tel: &MenuRenderTelemetry,
+    pointer: Option<(f32, f32)>,
+    now: Duration,
+) {
+    let mut repaint_after: Option<Duration> = None;
+
+    if tel.pointer_in_submenu {
+        state.in_submenu = true;
+        state.submenu_pending_idx = None;
+        state.submenu_pending_since = None;
+        state.submenu_close_since = None;
+        return;
+    }
+
+    if let Some(sub_idx) = tel.clicked_submenu_idx {
+        state.open_submenu_idx = Some(sub_idx);
+        state.submenu_focused_idx = entries
+            .get(sub_idx)
+            .and_then(|e| match e {
+                VscMenuEntry::Submenu { children, .. } => first_enabled_index(children),
+                _ => None,
+            })
+            .unwrap_or(0);
+        state.in_submenu = false;
+        state.submenu_pending_idx = None;
+        state.submenu_pending_since = None;
+        state.submenu_close_since = None;
+        state.last_trigger_rect = tel.hovered_row_rect;
+        ui.request_repaint();
+        return;
+    }
+
+    let hovered_sub = tel.hovered_idx.filter(|&idx| {
+        matches!(entries.get(idx), Some(VscMenuEntry::Submenu { disabled: false, .. }))
+    });
+
+    if let Some(sub_idx) = hovered_sub {
+        state.submenu_close_since = None;
+        if state.open_submenu_idx == Some(sub_idx) {
+            state.submenu_pending_idx = None;
+            state.submenu_pending_since = None;
+            state.last_trigger_rect = tel.hovered_row_rect;
+        } else if state.submenu_pending_idx == Some(sub_idx) {
+            let since = state.submenu_pending_since.unwrap_or(now);
+            let elapsed = now.saturating_sub(since);
+            if elapsed >= SUBMENU_HOVER_DELAY {
+                state.open_submenu_idx = Some(sub_idx);
+                state.submenu_focused_idx = entries
+                    .get(sub_idx)
+                    .and_then(|e| match e {
+                        VscMenuEntry::Submenu { children, .. } => first_enabled_index(children),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                state.in_submenu = false;
+                state.submenu_pending_idx = None;
+                state.submenu_pending_since = None;
+                state.last_trigger_rect = tel.hovered_row_rect;
+                ui.request_repaint();
+            } else {
+                repaint_after = Some(SUBMENU_HOVER_DELAY - elapsed);
+            }
+        } else {
+            state.submenu_pending_idx = Some(sub_idx);
+            state.submenu_pending_since = Some(now);
+            repaint_after = Some(SUBMENU_HOVER_DELAY);
+        }
+    } else if state.open_submenu_idx.is_some() {
+        let in_corridor = match (pointer, state.last_submenu_rect) {
+            (Some(cur), Some(sub_rect)) => {
+                let from_prev = state
+                    .prev_pointer
+                    .is_some_and(|prev| point_in_safe_triangle(cur, prev, sub_rect));
+                let from_trigger = state.last_trigger_rect.is_some_and(|tr| {
+                    let apex = if sub_rect.x >= tr.x {
+                        (tr.x, tr.y + tr.h * 0.5)
+                    } else {
+                        (tr.x + tr.w, tr.y + tr.h * 0.5)
+                    };
+                    point_in_safe_triangle(cur, apex, sub_rect)
+                });
+                from_prev || from_trigger
+            }
+            _ => false,
+        };
+        if in_corridor {
+            state.submenu_pending_idx = None;
+            state.submenu_pending_since = None;
+            let since = state.submenu_close_since.get_or_insert(now);
+            let elapsed = now.saturating_sub(*since);
+            if elapsed >= SUBMENU_HOVER_DELAY {
+                state.open_submenu_idx = None;
+                state.in_submenu = false;
+                state.submenu_close_since = None;
+                state.last_trigger_rect = None;
+                ui.request_repaint();
+            } else {
+                repaint_after = Some(SUBMENU_HOVER_DELAY - elapsed);
+            }
+        } else if pointer.is_some() {
+            state.open_submenu_idx = None;
+            state.in_submenu = false;
+            state.submenu_pending_idx = None;
+            state.submenu_pending_since = None;
+            state.submenu_close_since = None;
+            state.last_trigger_rect = None;
+            ui.request_repaint();
+        }
+    } else {
+        state.submenu_pending_idx = None;
+        state.submenu_pending_since = None;
+        state.submenu_close_since = None;
+    }
+
+    if let Some(delay) = repaint_after {
+        ui.request_repaint_after(delay);
+    }
 }
 
 fn handle_menu_keys(

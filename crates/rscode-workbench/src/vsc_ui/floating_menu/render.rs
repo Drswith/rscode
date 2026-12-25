@@ -36,6 +36,14 @@ pub struct VscFloatingMenuOutput {
 }
 
 const SEPARATOR_BLOCK_HEIGHT: f32 = 9.0;
+const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X;
+
+pub(crate) struct MenuRenderTelemetry {
+    pub(crate) hovered_idx: Option<usize>,
+    pub(crate) hovered_row_rect: Option<Rect>,
+    pub(crate) clicked_submenu_idx: Option<usize>,
+    pub(crate) pointer_in_submenu: bool,
+}
 
 impl VscFloatingMenu {
     /// Renders an open floating menu at `anchor` inside `ui.overlay`.
@@ -47,6 +55,53 @@ impl VscFloatingMenu {
         open_submenu_idx: Option<usize>,
         submenu_focused_idx: usize,
     ) -> VscFloatingMenuOutput {
+        Self::show_overlay_impl(
+            ui,
+            anchor,
+            entries,
+            focused_idx,
+            open_submenu_idx,
+            submenu_focused_idx,
+            false,
+            true,
+        )
+        .0
+    }
+
+    /// Stateful variant used by [`super::vsc_context_menu`] and [`super::vsc_dropdown_menu`]
+    /// to drive `250ms` submenu hover delay and Safe-Triangle corridor tracking.
+    pub(crate) fn show_overlay_stateful(
+        ui: &mut Ui<'_>,
+        anchor: (f32, f32),
+        entries: &[VscMenuEntry],
+        focused_idx: usize,
+        open_submenu_idx: Option<usize>,
+        submenu_focused_idx: usize,
+        in_submenu: bool,
+    ) -> (VscFloatingMenuOutput, MenuRenderTelemetry) {
+        Self::show_overlay_impl(
+            ui,
+            anchor,
+            entries,
+            focused_idx,
+            open_submenu_idx,
+            submenu_focused_idx,
+            in_submenu,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn show_overlay_impl(
+        ui: &mut Ui<'_>,
+        anchor: (f32, f32),
+        entries: &[VscMenuEntry],
+        focused_idx: usize,
+        open_submenu_idx: Option<usize>,
+        submenu_focused_idx: usize,
+        in_submenu: bool,
+        immediate_submenu_hover: bool,
+    ) -> (VscFloatingMenuOutput, MenuRenderTelemetry) {
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
         let est_w = estimate_menu_width(entries);
@@ -54,8 +109,8 @@ impl VscFloatingMenu {
         let x = anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0));
         let y = anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0));
         let pointer = ui.pointer();
-        let row_w = (est_w - 2.0 * (STROKE_THICKNESS + FLOATING_MENU_PADDING)).max(0.0);
-        let row_x = x + STROKE_THICKNESS + FLOATING_MENU_PADDING;
+        let row_w = (est_w - 2.0 * (STROKE_THICKNESS + ROW_OUTER_INSET_X)).max(0.0);
+        let row_x = x + STROKE_THICKNESS + ROW_OUTER_INSET_X;
         let esc_pressed = ui.take_key(Key::Escape);
 
         let mut activated_id = None;
@@ -64,11 +119,16 @@ impl VscFloatingMenu {
         let mut first_row_highlighted = false;
         let mut submenu_anchor: Option<(usize, (f32, f32))> = None;
         let mut submenu_rect: Option<Rect> = None;
+        let mut hovered_idx: Option<usize> = None;
+        let mut hovered_row_rect: Option<Rect> = None;
+        let mut clicked_submenu_idx: Option<usize> = None;
+        let mut pointer_in_submenu = false;
 
         let (_, menu_resp) = ui
             .overlay(Place::At(x, y))
             .w(est_w)
-            .p(FLOATING_MENU_PADDING)
+            .py(FLOATING_MENU_PADDING)
+            .px(0.0)
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(FLOATING_MENU_OUTER_RADIUS)
@@ -77,13 +137,28 @@ impl VscFloatingMenu {
                 let mut cur_y = y + STROKE_THICKNESS + FLOATING_MENU_PADDING;
                 for (idx, entry) in entries.iter().enumerate() {
                     let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
-                    let row_out =
-                        render_menu_entry(ui, entry, idx == focused_idx, est_row, pointer, &pal);
+                    let parent_sub_locked = in_submenu && open_submenu_idx == Some(idx);
+                    let row_out = render_menu_entry(
+                        ui,
+                        entry,
+                        idx == focused_idx && !in_submenu,
+                        parent_sub_locked,
+                        est_row,
+                        pointer,
+                        &pal,
+                    );
                     cur_y += if matches!(entry, VscMenuEntry::Separator) {
                         SEPARATOR_BLOCK_HEIGHT
                     } else {
                         FLOATING_MENU_ROW_HEIGHT
                     };
+                    if row_out.hovered {
+                        hovered_idx = Some(idx);
+                        hovered_row_rect = row_out.row_rect;
+                    }
+                    if row_out.clicked_submenu {
+                        clicked_submenu_idx = Some(idx);
+                    }
                     if first_row_rect.is_none() && matches!(entry, VscMenuEntry::Item { .. }) {
                         first_row_rect = row_out.row_rect;
                         first_gutter_rect = row_out.gutter_rect;
@@ -92,12 +167,14 @@ impl VscFloatingMenu {
                     if let Some(id) = row_out.activated_id {
                         activated_id = Some(id);
                     }
-                    let wants_sub = row_out.hovered
+                    let wants_sub = immediate_submenu_hover
+                        && row_out.hovered
                         && matches!(entry, VscMenuEntry::Submenu { disabled: false, .. });
                     if (wants_sub || (open_submenu_idx == Some(idx) && submenu_anchor.is_none()))
                         && let Some(r) = row_out.row_rect
                     {
-                        submenu_anchor = Some((idx, (r.x + r.w + 2.0, r.y - FLOATING_MENU_PADDING)));
+                        submenu_anchor =
+                            Some((idx, (r.x + r.w + ROW_OUTER_INSET_X + 2.0, r.y - FLOATING_MENU_PADDING)));
                     }
                 }
             });
@@ -114,12 +191,13 @@ impl VscFloatingMenu {
                 sub_pos.0
             };
             let sy = sub_pos.1.clamp(2.0, (win_h - sub_h - 2.0).max(2.0));
-            let sub_row_x = sx + STROKE_THICKNESS + FLOATING_MENU_PADDING;
-            let sub_row_w = (sub_w - 2.0 * (STROKE_THICKNESS + FLOATING_MENU_PADDING)).max(0.0);
+            let sub_row_x = sx + STROKE_THICKNESS + ROW_OUTER_INSET_X;
+            let sub_row_w = (sub_w - 2.0 * (STROKE_THICKNESS + ROW_OUTER_INSET_X)).max(0.0);
             let (_, sub_resp) = ui
                 .overlay(Place::At(sx, sy))
                 .w(sub_w)
-                .p(FLOATING_MENU_PADDING)
+                .py(FLOATING_MENU_PADDING)
+                .px(0.0)
                 .bg(pal.menu_bg)
                 .border(STROKE_THICKNESS, pal.menu_border)
                 .rounded(FLOATING_MENU_OUTER_RADIUS)
@@ -132,6 +210,7 @@ impl VscFloatingMenu {
                             ui,
                             child,
                             c_idx == submenu_focused_idx,
+                            false,
                             est_row,
                             pointer,
                             &pal,
@@ -146,7 +225,9 @@ impl VscFloatingMenu {
                         }
                     }
                 });
-            submenu_rect = Some(sub_resp.rect());
+            let sr = sub_resp.rect();
+            pointer_in_submenu = pointer.is_some_and(|(px, py)| sr.contains(px, py));
+            submenu_rect = Some(sr);
         }
 
         let should_close = activated_id.is_some() || esc_pressed;
@@ -154,15 +235,23 @@ impl VscFloatingMenu {
             super::record_close_hover_pointer(pointer);
             ui.request_repaint();
         }
-        VscFloatingMenuOutput {
-            activated_id,
-            menu_rect: menu_resp.rect(),
-            submenu_rect,
-            first_row_rect,
-            first_gutter_rect,
-            first_row_highlighted,
-            should_close,
-        }
+        (
+            VscFloatingMenuOutput {
+                activated_id,
+                menu_rect: menu_resp.rect(),
+                submenu_rect,
+                first_row_rect,
+                first_gutter_rect,
+                first_row_highlighted,
+                should_close,
+            },
+            MenuRenderTelemetry {
+                hovered_idx,
+                hovered_row_rect,
+                clicked_submenu_idx,
+                pointer_in_submenu,
+            },
+        )
     }
 }
 
@@ -171,6 +260,7 @@ struct RowRenderOutcome {
     row_rect: Option<Rect>,
     gutter_rect: Option<Rect>,
     hovered: bool,
+    clicked_submenu: bool,
     highlighted: bool,
 }
 
@@ -195,13 +285,15 @@ fn render_menu_entry(
     ui: &mut Ui<'_>,
     entry: &VscMenuEntry,
     keyboard_focused: bool,
+    parent_sub_locked: bool,
     prehit_rect: Rect,
     pointer: Option<(f32, f32)>,
     pal: &VscPalette,
 ) -> RowRenderOutcome {
     match entry {
         VscMenuEntry::Separator => {
-            ui.container(Style::row().w_fill().py(4).items_center())
+            // Full-bleed 1px separator spanning edge-to-edge inside the 1px outer border (menu_w - 2px).
+            ui.container(Style::row().w_fill().py(4).px(0.0).items_center())
                 .children(|ui| {
                     ui.container(
                         Style::row()
@@ -215,6 +307,7 @@ fn render_menu_entry(
                 row_rect: None,
                 gutter_rect: None,
                 hovered: false,
+                clicked_submenu: false,
                 highlighted: false,
             }
         }
@@ -260,6 +353,7 @@ fn render_menu_entry(
             };
 
             let mut gutter_rect = None;
+            let mut inner_resp = None;
             let base = Style::row()
                 .w_fill()
                 .h(FLOATING_MENU_ROW_HEIGHT)
@@ -271,40 +365,45 @@ fn render_menu_entry(
             } else {
                 base
             };
-            let (_, resp) = ui
-                .container(styled)
-                .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
-                .children_with_response(|ui| {
-                    let (_, g_resp) = ui
-                        .container(
-                            Style::row()
-                                .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
-                                .h(FLOATING_MENU_ROW_HEIGHT)
-                                .center(),
-                        )
+            ui.container(Style::row().w_fill().px(ROW_OUTER_INSET_X))
+                .children(|ui| {
+                    let (_, resp) = ui
+                        .container(styled)
+                        .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                         .children_with_response(|ui| {
-                            if *checked {
-                                render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
+                            let (_, g_resp) = ui
+                                .container(
+                                    Style::row()
+                                        .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
+                                        .h(FLOATING_MENU_ROW_HEIGHT)
+                                        .center(),
+                                )
+                                .children_with_response(|ui| {
+                                    if *checked {
+                                        render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
+                                    }
+                                });
+                            gutter_rect = Some(g_resp.rect());
+
+                            ui.container(Style::row().w_fill().items_center())
+                                .children(|ui| {
+                                    ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
+                                });
+                            if let Some(sc) = shortcut.as_deref() {
+                                ui.container(
+                                    Style::row()
+                                        .pl(FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP)
+                                        .pr(FLOATING_MENU_ROW_PAD_X)
+                                        .items_center(),
+                                )
+                                .children(|ui| {
+                                    ui.text(sc).text_size(12).text_color(sc_fg);
+                                });
                             }
                         });
-                    gutter_rect = Some(g_resp.rect());
-
-                    ui.container(Style::row().w_fill().items_center())
-                        .children(|ui| {
-                            ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
-                        });
-                    if let Some(sc) = shortcut.as_deref() {
-                        ui.container(
-                            Style::row()
-                                .pl(FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP)
-                                .pr(FLOATING_MENU_ROW_PAD_X)
-                                .items_center(),
-                        )
-                        .children(|ui| {
-                            ui.text(sc).text_size(12).text_color(sc_fg);
-                        });
-                    }
+                    inner_resp = Some(resp);
                 });
+            let resp = inner_resp.expect("row rendered once");
             let hovered = row_pointer_hovered
                 || resp.hovered()
                 || pointer.is_some_and(|(px, py)| resp.rect().contains(px, py));
@@ -321,6 +420,7 @@ fn render_menu_entry(
                 row_rect: Some(resp.rect()),
                 gutter_rect,
                 hovered,
+                clicked_submenu: false,
                 highlighted: !*disabled && (keyboard_focused || hovered),
             }
         }
@@ -330,7 +430,7 @@ fn render_menu_entry(
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
             let fg = if *disabled {
                 pal.muted_fg
-            } else if is_highlighted {
+            } else if is_highlighted || parent_sub_locked {
                 pal.menu_sel_fg
             } else {
                 pal.menu_fg
@@ -351,34 +451,43 @@ fn render_menu_entry(
             } else {
                 pal.menu_sel_bg
             };
-            let styled = if is_highlighted {
+            let mut styled = if is_highlighted {
                 base.bg(row_hl_bg)
             } else {
                 base
             };
-            let (_, resp) = ui
-                .container(styled)
-                .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
-                .children_with_response(|ui| {
-                    ui.container(
-                        Style::row()
-                            .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
-                            .h(FLOATING_MENU_ROW_HEIGHT),
-                    );
-                    ui.container(Style::row().w_fill().items_center())
-                        .children(|ui| {
-                            ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
+            if parent_sub_locked && !*disabled {
+                styled = styled.border(STROKE_THICKNESS, pal.focus_border);
+            }
+            let mut inner_resp = None;
+            ui.container(Style::row().w_fill().px(ROW_OUTER_INSET_X))
+                .children(|ui| {
+                    let (_, resp) = ui
+                        .container(styled)
+                        .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
+                        .children_with_response(|ui| {
+                            ui.container(
+                                Style::row()
+                                    .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
+                                    .h(FLOATING_MENU_ROW_HEIGHT),
+                            );
+                            ui.container(Style::row().w_fill().items_center())
+                                .children(|ui| {
+                                    ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
+                                });
+                            ui.container(
+                                Style::row()
+                                    .w(FLOATING_MENU_SUBMENU_GUTTER_WIDTH)
+                                    .h(FLOATING_MENU_ROW_HEIGHT)
+                                    .center(),
+                            )
+                            .children(|ui| {
+                                render_codicon_or_fallback(ui, "chevron-right", "›", 13.0, fg);
+                            });
                         });
-                    ui.container(
-                        Style::row()
-                            .w(FLOATING_MENU_SUBMENU_GUTTER_WIDTH)
-                            .h(FLOATING_MENU_ROW_HEIGHT)
-                            .center(),
-                    )
-                    .children(|ui| {
-                        render_codicon_or_fallback(ui, "chevron-right", "›", 13.0, fg);
-                    });
+                    inner_resp = Some(resp);
                 });
+            let resp = inner_resp.expect("submenu row rendered once");
             let hovered = row_pointer_hovered
                 || resp.hovered()
                 || pointer.is_some_and(|(px, py)| resp.rect().contains(px, py));
@@ -390,6 +499,7 @@ fn render_menu_entry(
                 row_rect: Some(resp.rect()),
                 gutter_rect: None,
                 hovered,
+                clicked_submenu: !*disabled && resp.clicked(),
                 highlighted: !*disabled && (keyboard_focused || hovered),
             }
         }

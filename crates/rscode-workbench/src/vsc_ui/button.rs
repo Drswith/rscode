@@ -78,9 +78,16 @@ impl VscButton {
             style = style.opacity(0.45);
         }
 
+        let active_bg = match kind {
+            VscButtonKind::Primary => pal.btn_hover_bg,
+            VscButtonKind::Secondary => pal.toolbar_active_bg,
+            VscButtonKind::Danger => pal.danger_fg.alpha(if pal.is_dark { 0.42 } else { 0.30 }),
+            VscButtonKind::IconAction => pal.toolbar_active_bg,
+        };
         let (_, resp) = ui
             .container(style)
             .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+            .active(|s| if enabled { s.bg(active_bg) } else { s })
             .children_with_response(|ui| {
                 ui.text(label).text_size(12).text_color(fg);
             });
@@ -126,6 +133,7 @@ impl VscButton {
                     s.bg(pal.toolbar_hover_bg)
                 }
             })
+            .active(|s| if enabled { s.bg(pal.toolbar_active_bg) } else { s })
             .children_with_response(|ui| {
                 content(ui, fg);
             });

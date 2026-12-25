@@ -97,7 +97,12 @@ impl WorkbenchApp {
                 if matches!(config.activity_bar_location, ActivityBarLocation::Default)
                     && let Some(r) = layout.activity_bar_rect
                 {
-                    ui.container(Style::row().absolute().left(r.x).top(r.y).w(r.w).h(r.h))
+                    let ab_style = metrics.apply_card_style(
+                        Style::row().absolute().left(r.x).top(r.y).w(r.w).h(r.h),
+                        to_cpui_color(self.colors.activity_bar_bg),
+                        card_border,
+                    );
+                    ui.container(ab_style)
                         .children(|ui| self.render_activity_bar(ui));
                 }
 

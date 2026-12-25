@@ -18,7 +18,59 @@ use crate::menus::{
     TerminalContextAction, vsc_menu_item_for_cmd,
 };
 use crate::nls::keys as nk;
-use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu, vsc_dropdown_menu};
+use crate::vsc_ui::{
+    VscMenuBuilder, vsc_context_menu, vsc_context_menu_with_extra_trigger, vsc_dropdown_menu,
+};
+
+/// Action emitted by `MenuId.TitleBarContext` (`DRS-342`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleBarContextAction {
+    /// No action chosen.
+    None,
+    /// Toggle Command Center visibility (`window.commandCenter`).
+    ToggleCommandCenter,
+    /// Toggle right-side Layout Controls visibility.
+    ToggleLayoutControls,
+    /// Toggle Menu Bar visibility (`Classic` <-> `Hidden`).
+    ToggleMenuBar,
+}
+
+/// Title Bar right-click context menu (`MenuId.TitleBarContext`, `ADR-0008` Decision C).
+#[allow(clippy::too_many_arguments)]
+pub fn render_title_bar_context_menu(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    extra_secondary_click: bool,
+    command_center_visible: bool,
+    layout_controls_visible: bool,
+    menu_bar_visible: bool,
+    nls: &NlsCatalog,
+) -> TitleBarContextAction {
+    let t = |k| nls.lookup_plain(k);
+    let mut routes: Vec<(usize, TitleBarContextAction)> = Vec::new();
+    let chosen = vsc_context_menu_with_extra_trigger(ui, resp, extra_secondary_click, |menu| {
+        routes.push((
+            menu.item(t(nk::TITLE_COMMAND_CENTER))
+                .checked(command_center_visible)
+                .id(),
+            TitleBarContextAction::ToggleCommandCenter,
+        ));
+        routes.push((
+            menu.item(t(nk::TITLE_LAYOUT_CONTROLS))
+                .checked(layout_controls_visible)
+                .id(),
+            TitleBarContextAction::ToggleLayoutControls,
+        ));
+        menu.separator();
+        routes.push((
+            menu.item(t(nk::MI_MENU_BAR))
+                .checked(menu_bar_visible)
+                .id(),
+            TitleBarContextAction::ToggleMenuBar,
+        ));
+    });
+    pick_route(chosen, routes).unwrap_or(TitleBarContextAction::None)
+}
 
 fn shortcut_text(platform: Platform, key: char) -> String {
     let upper = key.to_ascii_uppercase();
