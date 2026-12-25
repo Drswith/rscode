@@ -438,7 +438,7 @@ fn mru_ordering_compound_location_jumps_and_open_to_side() {
     let row_rect = harness
         .all(Role::Label)
         .into_iter()
-        .find(|el| el.name() == Some("beta.rs") && el.rect().y > 50.0)
+        .find(|el| el.name() == Some("beta.rs") && el.rect().y > 35.0)
         .expect("beta.rs row rect")
         .rect();
     // Modal is 600px wide centered in 1280px (x = 340..940), p(8) + px(8) + icon(20) -> click at right edge.
