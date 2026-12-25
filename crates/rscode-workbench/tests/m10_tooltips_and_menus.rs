@@ -167,8 +167,11 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     } else {
         "Cmd+Shift+L"
     };
+    // `VscKeybindingLabel` renders each `+`-separated keycap as its own `Label` node on
+    // Windows/Linux (`["Cmd", "+", "Shift", "+", "L"]`), and a single `"⇧⌘L"` node on macOS.
+    let joined_labels = labels.concat();
     assert!(
-        labels.iter().any(|l| l.contains(expected_badge)),
+        joined_labels.contains(expected_badge),
         "expected rebound shortcut badge {expected_badge} in tooltip, got: {labels:?}"
     );
 
