@@ -418,6 +418,7 @@ impl SearchViewState {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
                         if file_resp.clicked() && action == SearchViewAction::None {
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Search);
                             action = SearchViewAction::ToggleFile {
                                 rel_path: group.rel_path.clone(),
                             };
@@ -480,6 +481,7 @@ impl SearchViewState {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if m_resp.clicked() && action == SearchViewAction::None {
+                                crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Search);
                                 action = SearchViewAction::OpenMatch {
                                     rel_path: m.rel_path.clone(),
                                     line: m.line,

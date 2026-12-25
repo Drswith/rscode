@@ -1,13 +1,28 @@
 //! Floating Quick Input modal renderer with group headers, `Open to the Side` row icons,
 //! and scrollable `hide_input` `Customize Layout...` mode (`DRS-320`, `DRS-325`).
 
+use std::cell::Cell;
+
 use cpui::{CursorIcon, Place, Side, Style, Ui};
 
+use crate::focus_zone::list_focus_colors_for_theme;
 use crate::quick_input::{
-    QuickInputAction, QuickInputMode, customize_layout, mode_for_query, strip_mode_prefix,
+    QuickInputAction, QuickInputMode, customize_layout, highlight, mode_for_query,
+    strip_mode_prefix,
 };
 use crate::tooltip::workbench_tooltip;
+use crate::vsc_ui::VscPalette;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
+
+thread_local! {
+    static QUICK_INPUT_HOVERED_ROW: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Resets Quick Input hover tracking state (useful in deterministic tests).
+#[allow(dead_code)]
+pub(crate) fn reset_quick_input_hover() {
+    QUICK_INPUT_HOVERED_ROW.with(|c| c.set(None));
+}
 
 /// Resolves the `QuickInput` group header color per upstream `quickInput.css` specificity:
 /// `descriptionForeground` (not `pickerGroup.foreground`).
@@ -41,12 +56,18 @@ impl WorkbenchApp {
         let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
         let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+        let list_colors = list_focus_colors_for_theme(&self.active_theme);
+        let toolbar_active_bg = VscPalette::current().toolbar_active_bg;
+        let stripped_query = strip_mode_prefix(&self.quick_input_query).to_owned();
+        let prev_hovered_row = QUICK_INPUT_HOVERED_ROW.with(Cell::get);
+        let mut next_hovered_row: Option<usize> = None;
         let when_ctx = self.when_context();
 
         let (win_w, win_h) = ui.window_size();
         let modal_w = 600.0_f32.min((win_w - 40.0).max(300.0));
         let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
         let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
+        let show_match_highlights = !is_customize_layout && !stripped_query.trim().is_empty();
 
         let items = self.quick_input_items();
         if self.quick_input_selected >= items.len() {
@@ -96,6 +117,7 @@ impl WorkbenchApp {
         }
 
         let mut clicked_action: Option<QuickInputAction> = None;
+        let mut gear_clicked_cmd: Option<rscode_workspace::CommandId> = None;
         let mut restore_defaults_clicked = false;
         let mut close_btn_clicked = false;
         let mut ws_symbol_query: Option<String> = None;
@@ -232,9 +254,30 @@ impl WorkbenchApp {
                                 last_group = item.group;
 
                                 let is_selected = idx == self.quick_input_selected;
+                                let is_hovered_row = prev_hovered_row == Some(idx);
                                 let row_fg = if is_selected { focus_fg } else { fg };
                                 let row_muted = if is_selected { focus_fg } else { muted };
+                                let row_highlight_fg = if is_selected {
+                                    list_colors.focus_highlight_fg
+                                } else {
+                                    list_colors.highlight_fg
+                                };
+                                let match_mask = if show_match_highlights {
+                                    highlight::compute_match_mask(&item.label, &stripped_query)
+                                } else {
+                                    highlight::MatchMask::EMPTY
+                                };
+                                let gear_cmd = match item.action {
+                                    QuickInputAction::RunCommand(cmd_id)
+                                        if is_selected || is_hovered_row =>
+                                    {
+                                        Some(cmd_id)
+                                    }
+                                    _ => None,
+                                };
                                 let mut side_clicked = false;
+                                let mut row_gear_clicked = false;
+                                let pressed_now = ui.input().pressed || ui.input().down;
                                 let resp = ui.key(idx, |ui| {
                                     let (_, r) = ui
                                         .container(
@@ -243,7 +286,7 @@ impl WorkbenchApp {
                                                 .h(row_h)
                                                 .px(8)
                                                 .gap(8)
-                                                .rounded(4)
+                                                .rounded(list_colors.row_radius)
                                                 .items_center()
                                                 .justify_between()
                                                 .overflow_hidden()
@@ -263,10 +306,14 @@ impl WorkbenchApp {
                                                     .overflow_hidden(),
                                             )
                                             .children(|ui| {
-                                                ui.text(&item.label)
-                                                    .text_sm()
-                                                    .truncate()
-                                                    .text_color(row_fg);
+                                                highlight::render_highlighted_label(
+                                                    ui,
+                                                    &item.label,
+                                                    match_mask,
+                                                    row_fg,
+                                                    row_highlight_fg,
+                                                    12.0,
+                                                );
                                                 if !item.detail.is_empty() {
                                                     ui.text(&item.detail)
                                                         .text_size(11)
@@ -281,6 +328,53 @@ impl WorkbenchApp {
                                                         ui,
                                                         &item.hint,
                                                     );
+                                                }
+                                                if gear_cmd.is_some() {
+                                                    let (_, gear_resp) = ui
+                                                        .container(
+                                                            Style::row()
+                                                                .size(20, 20)
+                                                                .rounded(3)
+                                                                .center(),
+                                                        )
+                                                        .hover(|s| {
+                                                            s.bg(if pressed_now {
+                                                                toolbar_active_bg
+                                                            } else {
+                                                                hover_bg
+                                                            })
+                                                        })
+                                                        .children_with_response(|ui| {
+                                                            let icons = if is_dark {
+                                                                &self.icon_theme_dark
+                                                            } else {
+                                                                &self.icon_theme_light
+                                                            };
+                                                            render_codicon(
+                                                                ui,
+                                                                icons,
+                                                                font_kinds,
+                                                                "settings-gear",
+                                                                "⚙",
+                                                                13.0,
+                                                                row_muted,
+                                                            );
+                                                        });
+                                                    if gear_resp.hovered() {
+                                                        ui.set_cursor(CursorIcon::Pointer);
+                                                    }
+                                                    workbench_tooltip(
+                                                        ui,
+                                                        &gear_resp,
+                                                        "Configure Keybinding",
+                                                        None,
+                                                        Side::Left,
+                                                        &self.keymap,
+                                                        when_ctx,
+                                                    );
+                                                    if gear_resp.clicked() {
+                                                        row_gear_clicked = true;
+                                                    }
                                                 }
                                                 if item.supports_open_to_side {
                                                     let (_, side_resp) = ui
@@ -328,9 +422,12 @@ impl WorkbenchApp {
                                     ui.scroll_into_view(&resp);
                                 }
                                 if resp.hovered() {
+                                    next_hovered_row = Some(idx);
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
-                                if side_clicked {
+                                if row_gear_clicked && let Some(cmd_id) = gear_cmd {
+                                    gear_clicked_cmd = Some(cmd_id);
+                                } else if side_clicked {
                                     clicked_action = Some(item.action.clone().into_open_to_side());
                                 } else if resp.clicked() {
                                     clicked_action = Some(item.action.clone());
@@ -340,8 +437,20 @@ impl WorkbenchApp {
                     });
             });
 
+        if prev_hovered_row != next_hovered_row {
+            QUICK_INPUT_HOVERED_ROW.with(|c| c.set(next_hovered_row));
+            ui.request_repaint();
+        }
         self.last_quick_input_rect = Some(modal_resp.rect());
 
+        if let Some(cmd_id) = gear_clicked_cmd {
+            self.close_quick_input(false);
+            self.open_keybindings_editor();
+            self.keybindings_editor.query = cmd_id.0.to_owned();
+            self.keybindings_editor.mark_dirty();
+            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
+            return;
+        }
         if restore_defaults_clicked {
             customize_layout::restore_default_layout(self);
         }

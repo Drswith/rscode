@@ -26,19 +26,27 @@ impl WorkbenchApp {
         let needle_lower = needle.to_ascii_lowercase();
         match self.quick_input_mode {
             QuickInputMode::Files => self.quick_input_file_items(),
-            QuickInputMode::Commands => self
-                .commands
-                .search_localized(&needle_lower, self.nls())
-                .into_iter()
-                .map(|desc| {
-                    QuickInputItem::new(
-                        self.commands.localized_palette_label(desc, self.nls()),
-                        desc.id.0,
-                        self.keymap.display_binding_for(desc.id).unwrap_or_default(),
-                        QuickInputAction::RunCommand(desc.id),
-                    )
-                })
-                .collect(),
+            QuickInputMode::Commands => {
+                // VS Code displays commands as `Category: Title`, so accept `>` queries containing
+                // colons (e.g. `>View:` or `>View: Close All`) by treating `:` as a token separator.
+                let cmd_query = if needle_lower.contains(':') {
+                    needle_lower.replace(':', " ")
+                } else {
+                    needle_lower
+                };
+                self.commands
+                    .search_localized(&cmd_query, self.nls())
+                    .into_iter()
+                    .map(|desc| {
+                        QuickInputItem::new(
+                            self.commands.localized_palette_label(desc, self.nls()),
+                            desc.id.0,
+                            self.keymap.display_binding_for(desc.id).unwrap_or_default(),
+                            QuickInputAction::RunCommand(desc.id),
+                        )
+                    })
+                    .collect()
+            }
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
             QuickInputMode::CategorizedSymbols => {
                 self.quick_input_symbol_items(&needle_lower, true)
