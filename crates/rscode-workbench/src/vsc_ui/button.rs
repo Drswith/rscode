@@ -21,12 +21,94 @@ pub enum VscButtonKind {
     IconAction,
 }
 
+/// Per-button `Copy` pointer press tracking state (zero steady-frame allocations).
+#[derive(Clone, Copy, Debug, Default)]
+struct VscButtonPressState {
+    pressed_inside: bool,
+}
+
+/// Pure activation guard ensuring a pointer click both began and ended inside bounds without
+/// cancellation (`ADR-0009` Decision A).
+#[inline]
+#[must_use]
+pub const fn evaluate_click_inside(
+    enabled: bool,
+    cancel: bool,
+    pressed_inside: bool,
+    released_inside: bool,
+) -> bool {
+    enabled && !cancel && pressed_inside && released_inside
+}
+
 /// Locked skinless VS Code button primitive.
 pub struct VscButton;
 
 impl VscButton {
     /// Standard text button height (`26px`, matching live Electron notification/dialog buttons).
     pub const HEIGHT: f32 = 26.0;
+
+    /// Unified drag-out cancel guard verifying `MouseDown in-bounds && MouseUp in-bounds`
+    /// (pressing inside and dragging out before release cancels activation; pressing outside
+    /// and dragging in also cancels activation).
+    pub fn clicked_inside(ui: &mut Ui<'_>, resp: &Response, enabled: bool) -> bool {
+        let rect = resp.rect();
+        let inp = ui.input();
+        let ptr_in = inp.pointer.is_some_and(|(px, py)| rect.contains(px, py));
+        let pressed = inp.pressed;
+        let released = inp.released;
+        let down = inp.down;
+        let cancel = inp.cancel;
+        let has_ptr = inp.pointer.is_some();
+
+        ui.local_mut(resp.id(), VscButtonPressState::default, |state| {
+            if cancel {
+                state.pressed_inside = false;
+                return false;
+            }
+            if pressed {
+                state.pressed_inside = enabled && ptr_in;
+                if !released {
+                    return false;
+                }
+            }
+            if released {
+                let fired = evaluate_click_inside(enabled, false, state.pressed_inside, ptr_in)
+                    && resp.clicked();
+                state.pressed_inside = false;
+                return fired;
+            }
+            if !down {
+                state.pressed_inside = false;
+            }
+            // Preserve keyboard / accessibility activation when no pointer is involved.
+            enabled && !has_ptr && resp.clicked()
+        })
+    }
+
+    /// Renders a text button and returns `(response, clicked)` protected by [`Self::clicked_inside`].
+    pub fn show_clicked(
+        ui: &mut Ui<'_>,
+        label: &str,
+        kind: VscButtonKind,
+        enabled: bool,
+    ) -> (Response, bool) {
+        let resp = Self::show(ui, label, kind, enabled);
+        let clicked = Self::clicked_inside(ui, &resp, enabled);
+        (resp, clicked)
+    }
+
+    /// Renders a `22x22` icon action button and returns `(response, clicked)` protected by
+    /// [`Self::clicked_inside`].
+    pub fn icon_action_clicked(
+        ui: &mut Ui<'_>,
+        active: bool,
+        enabled: bool,
+        content: impl FnOnce(&mut Ui<'_>, Color),
+    ) -> (Response, bool) {
+        let resp = Self::icon_action(ui, active, enabled, content);
+        let clicked = Self::clicked_inside(ui, &resp, enabled);
+        (resp, clicked)
+    }
 
     /// Renders a text button (`Primary`, `Secondary`, or `Danger`).
     pub fn show(

@@ -23,7 +23,7 @@ use rscode_theme::{Rgba8, WorkbenchColors};
 
 pub use badge::{VscBadge, VscBadgeTone};
 pub use breadcrumbs::{VscBreadcrumbSegment, VscBreadcrumbs};
-pub use button::{VscButton, VscButtonKind};
+pub use button::{VscButton, VscButtonKind, evaluate_click_inside};
 pub use chrome_items::{
     VscActivityBarItem, VscCommandCenter, VscIconButton, VscStatusBarItem,
 };
@@ -46,14 +46,14 @@ pub use pane_stack::{
     VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
 };
 pub use scroll_area::{
-    SCROLLBAR_HIDE_DELAY, SCROLLBAR_MIN_THUMB_HEIGHT, SCROLLBAR_SHADOW_HEIGHT, VscScrollArea,
-    compute_thumb_geometry,
+    SCROLLBAR_HIDE_DELAY, SCROLLBAR_MIN_THUMB_HEIGHT, SCROLLBAR_MODERN_RADIUS,
+    SCROLLBAR_SHADOW_HEIGHT, VscScrollArea, compute_thumb_geometry, scrollbar_geometry,
 };
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
 pub use text_input::{VscInputOptionToggle, VscTextInput};
 pub use tooltip::{
-    TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip, active_tooltip_id, is_tooltip_alt_locked,
-    reset_hover_tooltip_state,
+    TOOLTIP_CARET_SIZE, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip, active_tooltip_id,
+    is_tooltip_alt_locked, reset_hover_tooltip_state,
 };
 
 // Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-live-dom.json`.
@@ -186,8 +186,10 @@ pub const SELECT_BOX_RADIUS: f32 = CORNER_RADIUS_SMALL;
 
 /// Sash thickness (`4px`, `--vscode-sash-size`).
 pub const SASH_SIZE: f32 = 4.0;
-/// Default vertical scrollbar width (`10px`).
+/// Default Classic vertical scrollbar width (`10px`, square `0px` radius).
 pub const SCROLLBAR_WIDTH: f32 = 10.0;
+/// Modern UI vertical scrollbar width (`6px`, rounded `3px` radius).
+pub const SCROLLBAR_MODERN_WIDTH: f32 = 6.0;
 
 /// Medium widget shadow blur radius (replaces `cpui` `.shadow_md()`).
 pub const SHADOW_MD_BLUR: f32 = 12.0;

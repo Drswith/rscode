@@ -230,7 +230,8 @@ struct ScrollTestApp {
 
 impl App for ScrollTestApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
-        set_active_vsc_palette(VscPalette::from_workbench_colors(&self.colors, true));
+        // Test Classic mode (10px flat rectangular 0px-radius thumb).
+        set_active_vsc_palette(VscPalette::from_workbench_colors(&self.colors, false));
         ui.container(
             Style::column()
                 .fill()

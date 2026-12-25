@@ -1196,12 +1196,12 @@ impl WorkbenchApp {
             (
                 (1280, 800),
                 true,
-                260.0,
+                DEFAULT_SIDE_BAR_WIDTH,
                 false,
                 DEFAULT_AUXILIARY_BAR_WIDTH,
                 ActivityView::Explorer,
                 false,
-                240.0,
+                DEFAULT_PANEL_HEIGHT,
                 PanelTab::Terminal,
                 false,
                 ViewContainerRegistry::vscode_defaults(),
@@ -4860,10 +4860,7 @@ impl WorkbenchApp {
                 self.pending_chord_banner = None;
                 return;
             }
-            if self.quick_input_open {
-                self.close_quick_input(true);
-                return;
-            }
+            if self.quick_input_open { self.close_quick_input(true); return; }
             if self.pending_close_group.is_some() {
                 self.resolve_pending_group_close(DirtyGroupCloseAction::Cancel);
                 return;
@@ -5107,7 +5104,9 @@ impl App for WorkbenchApp {
         self.sync_theme_and_palette(ui);
 
         self.in_ui_frame = true;
-        if !self.poll_menubar_keys(ui) {
+        if self.notifications.center_open && ui.take_key(Key::Escape) {
+            self.notifications.close_center();
+        } else if !self.poll_menubar_keys(ui) {
             if !self.quick_input_open {
                 self.poll_shortcuts(ui);
             } else {

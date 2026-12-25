@@ -149,7 +149,7 @@ fn default_side_bar_visible() -> bool {
 }
 
 fn default_side_bar_width() -> f32 {
-    260.0
+    crate::sash::DEFAULT_SIDE_BAR_WIDTH
 }
 
 fn default_auxiliary_bar_width() -> f32 {
@@ -157,7 +157,7 @@ fn default_auxiliary_bar_width() -> f32 {
 }
 
 fn default_panel_height() -> f32 {
-    240.0
+    crate::sash::DEFAULT_PANEL_HEIGHT
 }
 
 fn default_activity_view() -> String {

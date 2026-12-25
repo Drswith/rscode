@@ -318,6 +318,16 @@ impl NotificationsStore {
         self.center_open = false;
     }
 
+    /// Closes the `NOTIFICATIONS` Center popover if it is currently open, returning `true` when consumed.
+    pub fn close_center_if_open(&mut self) -> bool {
+        if self.center_open {
+            self.center_open = false;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Toggles the `NOTIFICATIONS` Center popover.
     pub fn toggle_center(&mut self) {
         self.center_open = !self.center_open;

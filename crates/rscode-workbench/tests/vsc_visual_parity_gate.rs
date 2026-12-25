@@ -215,7 +215,6 @@ fn make_workbench(mode: &str, tag: &str) -> (Harness<WorkbenchApp>, WorkbenchCol
     app.native_menubar_active = true;
     app.menu_bar_visibility = MenuBarVisibility::Hidden;
     app.apply_settings_jsonc(Some(jsonc), None).unwrap();
-    app.side_bar_width = 300.0;
     app.panel_visible = false;
     app.panel_height = 295.0;
     let h = Harness::with(

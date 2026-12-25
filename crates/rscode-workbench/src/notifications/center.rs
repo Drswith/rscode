@@ -1,8 +1,8 @@
 //! Scrollable `NOTIFICATIONS` Center popover (`DRS-327`, `ADR-0005` Decision E).
 //!
-//! Bottom-right `420px` popover with explicit `.max_h(...)` `ui.scroll()`,
-//! Clear All / DND toggle / Collapse chevron header, `"NO NEW NOTIFICATIONS"`
-//! empty state, and newest-first notification rows.
+//! Bottom-right `420px` popover with explicit `.max_h(...)` `VscScrollArea`,
+//! Clear All / DND toggle / Collapse chevron header, single-line `35px`
+//! `"NO NEW NOTIFICATIONS"` empty state, and newest-first notification rows.
 
 use cpui::{Color, CursorIcon, Place, Style, Ui};
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
@@ -19,7 +19,6 @@ use crate::vsc_ui::{
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 const CENTER_HEADER_HEIGHT: f32 = 35.0;
-const CENTER_EMPTY_HEIGHT: f32 = 42.0;
 
 /// Renders the bottom-right scrollable `NOTIFICATIONS` Center popover when open.
 #[allow(clippy::too_many_arguments)]
@@ -44,7 +43,7 @@ pub fn render_notifications_center(
     let max_total_h = (win_h - STATUS_BAR_HEIGHT - 48.0).max(120.0);
     let max_list_h = (max_total_h - CENTER_HEADER_HEIGHT).max(42.0);
     let content_h = if store.items.is_empty() {
-        CENTER_EMPTY_HEIGHT
+        0.0
     } else {
         let sum: f32 = store
             .items
@@ -92,6 +91,7 @@ pub fn render_notifications_center(
                     .justify_between(),
             )
             .children(|ui| {
+                let modern_ui = crate::vsc_ui::VscPalette::current().modern_ui;
                 ui.text(if is_empty {
                     if nls.is_empty() {
                         "NO NEW NOTIFICATIONS"
@@ -99,7 +99,11 @@ pub fn render_notifications_center(
                         nls.lookup_plain(crate::nls::keys::NOTIF_EMPTY)
                     }
                 } else if nls.is_empty() {
-                    "NOTIFICATIONS"
+                    if modern_ui {
+                        "Notifications"
+                    } else {
+                        "NOTIFICATIONS"
+                    }
                 } else {
                     nls.lookup_plain(crate::nls::keys::NOTIF_TITLE)
                 })
@@ -188,12 +192,11 @@ pub fn render_notifications_center(
                     });
             });
 
-            // 1px header separator.
-            ui.container(Style::row().w_fill().h(1.0).bg(border))
-                .children(|_| {});
-
-            // Scrollable body with explicit `.max_h(...)` constraint.
+            // Empty state renders ONLY the single-line 35px header (no divider, no placeholder row).
             if !is_empty {
+                ui.container(Style::row().w_fill().h(1.0).bg(border))
+                    .children(|_| {});
+
                 crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .max_h(max_list_h)
@@ -221,19 +224,6 @@ pub fn render_notifications_center(
                             }
                         });
                     });
-            } else {
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .h(CENTER_EMPTY_HEIGHT)
-                        .px(12.0)
-                        .items_center(),
-                )
-                .children(|ui| {
-                    ui.text("All caught up.")
-                        .text_size(12)
-                        .text_color(muted);
-                });
             }
         });
     store.rects.center_rect = Some(center_resp.rect());

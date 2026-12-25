@@ -1,8 +1,10 @@
-//! Skinless VS Code `1.151.1` stateful warm-delay hover tooltip primitive (`ADR-0008` Decision A).
+//! Skinless VS Code `1.151.1` compact directional hover tooltip primitive (`ADR-0008` Decision A,
+//! `ADR-0009` Decision A).
 //!
-//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `8px`/`4px` padding
-//! with split single-keycap `VscKeybindingLabel`, backed by a deterministic zero-steady-alloc hover
-//! controller using `ui.elapsed()`:
+//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `4px` (Modern) /
+//! `3px` (Classic) corner radius + `5px` directional caret triangle pointing toward the anchor +
+//! inline parenthesized plain text `Label (⌘B)` (zero 3D keycap badges, zero `8px` pill), backed
+//! by a deterministic zero-steady-alloc hover controller using `ui.elapsed()`:
 //! - `100ms` initial hover delay (`request_repaint_after` only while pending)
 //! - `500ms` warm neighbor instant handoff (`0ms` switch, zero perpetual repaints when idle)
 //! - `Alt` modifier locks the currently visible tooltip open until `Escape` or click
@@ -13,14 +15,16 @@ use std::time::Duration;
 
 use cpui::{Color, Id, Key, Place, Rect, Response, Side, Ui};
 
-use super::{
-    CORNER_RADIUS_LARGE, CORNER_RADIUS_SMALL, STROKE_THICKNESS, VscKeybindingLabel, VscPalette,
-};
+use super::{CORNER_RADIUS_SMALL, STROKE_THICKNESS, VscPalette};
 
 /// Cold initial hover delay before showing a tooltip (`100ms`).
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(100);
 /// Warm neighbor handoff window after a tooltip was shown (`500ms`).
 pub const TOOLTIP_WARM_WINDOW: Duration = Duration::from_millis(500);
+/// Directional pointer caret height pointing toward the anchor element (`5px`).
+pub const TOOLTIP_CARET_SIZE: f32 = 5.0;
+/// Classic hover tooltip corner radius (`3px`, matching `ref-dom-boxes.json`).
+const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct HoverTooltipState {
@@ -57,13 +61,13 @@ pub fn is_tooltip_alt_locked() -> bool {
 pub struct VscHoverTooltip;
 
 impl VscHoverTooltip {
-    /// Outer corner radius (`8px` Modern per live Electron `1.151.1`, `4px` Classic).
+    /// Outer corner radius (`4px` Modern, `3px` Classic per `ADR-0009` Decision A & `ref-dom-boxes.json`).
     #[must_use]
     pub const fn corner_radius(modern_ui: bool) -> f32 {
         if modern_ui {
-            CORNER_RADIUS_LARGE
-        } else {
             CORNER_RADIUS_SMALL
+        } else {
+            TOOLTIP_RADIUS_CLASSIC
         }
     }
 
@@ -188,28 +192,150 @@ impl VscHoverTooltip {
         show
     }
 
-    /// Computes a viewport-clamped anchor origin relative to `anchor` and `side`.
-    fn anchor_pos(ui: &Ui<'_>, anchor: &Response, side: Side, est_w: f32, est_h: f32) -> (f32, f32) {
+    /// Computes a viewport-clamped anchor origin and resolved facing side relative to `anchor`.
+    fn anchor_pos(
+        ui: &Ui<'_>,
+        anchor: &Response,
+        side: Side,
+        est_w: f32,
+        est_h: f32,
+    ) -> ((f32, f32), Side) {
         let ar = anchor.rect();
         let (win_w, win_h) = ui.window_size();
+        let gap = TOOLTIP_CARET_SIZE + 1.0;
         let (raw_x, raw_y) = match side {
-            Side::Top => (ar.x, ar.y - est_h - 4.0),
-            Side::Bottom => (ar.x, ar.y + ar.h + 4.0),
-            Side::Left => (ar.x - est_w - 4.0, ar.y),
-            Side::Right => (ar.x + ar.w + 4.0, ar.y),
+            Side::Top => (ar.x, ar.y - est_h - gap),
+            Side::Bottom => (ar.x, ar.y + ar.h + gap),
+            Side::Left => (ar.x - est_w - gap, ar.y),
+            Side::Right => (ar.x + ar.w + gap, ar.y),
         };
         let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
-        let y = if raw_y + est_h <= win_h - 4.0 && raw_y >= 4.0 {
-            raw_y
-        } else if ar.y + ar.h + 4.0 + est_h <= win_h - 4.0 {
-            ar.y + ar.h + 4.0
-        } else {
-            (ar.y - est_h - 4.0).max(4.0)
+        let (y, resolved_side) = match side {
+            Side::Left | Side::Right => {
+                let yy = raw_y.clamp(4.0, (win_h - est_h - 4.0).max(4.0));
+                (yy, side)
+            }
+            Side::Top | Side::Bottom => {
+                if raw_y + est_h <= win_h - 4.0 && raw_y >= 4.0 {
+                    (raw_y, side)
+                } else if ar.y + ar.h + gap + est_h <= win_h - 4.0 {
+                    (ar.y + ar.h + gap, Side::Bottom)
+                } else {
+                    ((ar.y - est_h - gap).max(4.0), Side::Top)
+                }
+            }
         };
-        (x, y)
+        ((x, y), resolved_side)
     }
 
-    /// Renders a positioned hover tooltip card inside `ui.overlay`.
+    /// Renders a `5px` directional caret triangle bridging the tooltip card border toward `anchor`.
+    fn render_caret(
+        ui: &mut Ui<'_>,
+        card: Rect,
+        anchor: Rect,
+        side: Side,
+        bg: Color,
+        border: Color,
+    ) {
+        if card.w <= 0.0 || card.h <= 0.0 {
+            return;
+        }
+        let anchor_cx = anchor.x + anchor.w * 0.5;
+        let anchor_cy = anchor.y + anchor.h * 0.5;
+        let span = TOOLTIP_CARET_SIZE * 2.0 + 1.0; // 11px wide base for symmetric 5px peak
+        let depth = TOOLTIP_CARET_SIZE + 1.0; // 6px (5px peak + 1px seam cover)
+
+        match side {
+            Side::Bottom => {
+                let cx = (anchor_cx - span * 0.5)
+                    .clamp(card.x + 5.0, (card.x + card.w - span - 5.0).max(card.x + 5.0));
+                let cy = card.y - TOOLTIP_CARET_SIZE;
+                ui.overlay(Place::At(cx, cy)).children(|ui| {
+                    ui.canvas(span, depth).paint(|p| {
+                        for r in 0..5_usize {
+                            let rf = r as f32;
+                            let outer_w = rf * 2.0 + 1.0;
+                            let outer_x = (span - outer_w) * 0.5;
+                            p.rect(Rect::new(outer_x, rf, outer_w, 1.0), border);
+                            if r >= 1 {
+                                let inner_w = (r - 1) as f32 * 2.0 + 1.0;
+                                let inner_x = (span - inner_w) * 0.5;
+                                p.rect(Rect::new(inner_x, rf, inner_w, 1.0), bg);
+                            }
+                        }
+                        p.rect(Rect::new(1.0, TOOLTIP_CARET_SIZE, span - 2.0, 1.0), bg);
+                    });
+                });
+            }
+            Side::Top => {
+                let cx = (anchor_cx - span * 0.5)
+                    .clamp(card.x + 5.0, (card.x + card.w - span - 5.0).max(card.x + 5.0));
+                let cy = card.y + card.h - 1.0;
+                ui.overlay(Place::At(cx, cy)).children(|ui| {
+                    ui.canvas(span, depth).paint(|p| {
+                        p.rect(Rect::new(1.0, 0.0, span - 2.0, 1.0), bg);
+                        for r in 0..5_usize {
+                            let inv = 4 - r;
+                            let rf = (r + 1) as f32;
+                            let outer_w = inv as f32 * 2.0 + 1.0;
+                            let outer_x = (span - outer_w) * 0.5;
+                            p.rect(Rect::new(outer_x, rf, outer_w, 1.0), border);
+                            if inv >= 1 {
+                                let inner_w = (inv - 1) as f32 * 2.0 + 1.0;
+                                let inner_x = (span - inner_w) * 0.5;
+                                p.rect(Rect::new(inner_x, rf, inner_w, 1.0), bg);
+                            }
+                        }
+                    });
+                });
+            }
+            Side::Right => {
+                let cx = card.x - TOOLTIP_CARET_SIZE;
+                let cy = (anchor_cy - span * 0.5)
+                    .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
+                ui.overlay(Place::At(cx, cy)).children(|ui| {
+                    ui.canvas(depth, span).paint(|p| {
+                        for c in 0..5_usize {
+                            let cf = c as f32;
+                            let outer_h = cf * 2.0 + 1.0;
+                            let outer_y = (span - outer_h) * 0.5;
+                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
+                            if c >= 1 {
+                                let inner_h = (c - 1) as f32 * 2.0 + 1.0;
+                                let inner_y = (span - inner_h) * 0.5;
+                                p.rect(Rect::new(cf, inner_y, 1.0, inner_h), bg);
+                            }
+                        }
+                        p.rect(Rect::new(TOOLTIP_CARET_SIZE, 1.0, 1.0, span - 2.0), bg);
+                    });
+                });
+            }
+            Side::Left => {
+                let cx = card.x + card.w - 1.0;
+                let cy = (anchor_cy - span * 0.5)
+                    .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
+                ui.overlay(Place::At(cx, cy)).children(|ui| {
+                    ui.canvas(depth, span).paint(|p| {
+                        p.rect(Rect::new(0.0, 1.0, 1.0, span - 2.0), bg);
+                        for c in 0..5_usize {
+                            let inv = 4 - c;
+                            let cf = (c + 1) as f32;
+                            let outer_h = inv as f32 * 2.0 + 1.0;
+                            let outer_y = (span - outer_h) * 0.5;
+                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
+                            if inv >= 1 {
+                                let inner_h = (inv - 1) as f32 * 2.0 + 1.0;
+                                let inner_y = (span - inner_h) * 0.5;
+                                p.rect(Rect::new(cf, inner_y, 1.0, inner_h), bg);
+                            }
+                        }
+                    });
+                });
+            }
+        }
+    }
+
+    /// Renders a positioned compact hover tooltip card inside `ui.overlay`.
     pub fn show_at(
         ui: &mut Ui<'_>,
         pos: (f32, f32),
@@ -227,16 +353,30 @@ impl VscHoverTooltip {
             .bg(pal.hover_widget_bg)
             .border(STROKE_THICKNESS, pal.hover_widget_border)
             .rounded(radius)
-            .shadow(10, 2, shadow_color)
-            .px(8.0)
-            .py(4.0)
+            .shadow(8, 2, shadow_color)
+            .px(6.0)
+            .py(2.0)
             .children_with_response(content);
         resp.rect()
     }
 
-    /// Attaches a stateful warm-delay tooltip displaying `label` and an optional [`Display`]
-    /// shortcut formatted as split single-keycap beveled [`VscKeybindingLabel`] badges.
-    /// Zero allocations when hidden.
+    /// Renders a compact hover tooltip card with a `5px` directional caret pointing toward `anchor`.
+    pub fn show_at_with_caret(
+        ui: &mut Ui<'_>,
+        pos: (f32, f32),
+        anchor: Rect,
+        side: Side,
+        content: impl FnOnce(&mut Ui<'_>),
+    ) -> Rect {
+        let pal = VscPalette::current();
+        let card_rect = Self::show_at(ui, pos, content);
+        Self::render_caret(ui, card_rect, anchor, side, pal.hover_widget_bg, pal.hover_widget_border);
+        card_rect
+    }
+
+    /// Attaches a stateful warm-delay compact tooltip displaying inline plain text `Label (⌘B)`
+    /// with a `5px` directional caret pointing toward `anchor` (zero 3D keycap badges, zero
+    /// allocations when hidden).
     pub fn show_attached(
         ui: &mut Ui<'_>,
         anchor: &Response,
@@ -247,22 +387,24 @@ impl VscHoverTooltip {
         if !Self::should_show(ui, anchor) {
             return None;
         }
-        let pos = Self::anchor_pos(ui, anchor, side, 220.0, 28.0);
+        let (pos, resolved_side) = Self::anchor_pos(ui, anchor, side, 220.0, 25.0);
         let pal = VscPalette::current();
-        let rect = Self::show_at(ui, pos, |ui| {
-            ui.row().gap(8.0).items_center().children(|ui| {
+        let rect = Self::show_at_with_caret(ui, pos, anchor.rect(), resolved_side, |ui| {
+            ui.row().gap(0.0).items_center().children(|ui| {
                 ui.text(label)
                     .text_size(12.0)
                     .text_color(pal.hover_widget_fg);
                 if let Some(sc) = shortcut {
-                    VscKeybindingLabel::show_formatted(ui, sc);
+                    ui.text(format_args!(" ({sc})"))
+                        .text_size(12.0)
+                        .text_color(pal.hover_widget_fg);
                 }
             });
         });
         Some(rect)
     }
 
-    /// Renders a compact single-line label + optional beveled keybinding badge card anchored
+    /// Renders a compact single-line `Label (⌘B)` tooltip with a `5px` directional caret anchored
     /// relative to `anchor` when `visible` is `true` (zero allocations when hidden).
     pub fn show_label_near(
         ui: &mut Ui<'_>,
@@ -274,15 +416,17 @@ impl VscHoverTooltip {
         if !visible {
             return None;
         }
-        let pos = Self::anchor_pos(ui, anchor, Side::Bottom, 220.0, 28.0);
+        let (pos, resolved_side) = Self::anchor_pos(ui, anchor, Side::Bottom, 220.0, 25.0);
         let pal = VscPalette::current();
-        let rect = Self::show_at(ui, pos, |ui| {
-            ui.row().gap(8.0).items_center().children(|ui| {
+        let rect = Self::show_at_with_caret(ui, pos, anchor.rect(), resolved_side, |ui| {
+            ui.row().gap(0.0).items_center().children(|ui| {
                 ui.text(label)
                     .text_size(12.0)
                     .text_color(pal.hover_widget_fg);
                 if let Some(sc) = shortcut {
-                    VscKeybindingLabel::show(ui, sc);
+                    ui.text(format_args!(" ({sc})"))
+                        .text_size(12.0)
+                        .text_color(pal.hover_widget_fg);
                 }
             });
         });
