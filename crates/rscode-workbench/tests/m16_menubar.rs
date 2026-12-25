@@ -291,7 +291,7 @@ fn hidden_mode_and_native_menubar_active_suppress_title_bar_menus() {
     assert_eq!(h_native.app.menubar_state.rendered_mode, None);
     assert!(h_native.find(Role::Label, "Selection").is_none());
     let tb = h_native.app.last_layout.title_bar_rect.expect("title bar rect");
-    assert!((tb.h - 32.0).abs() <= 1.0);
+    assert!((tb.h - 35.0).abs() <= 1.0);
 }
 
 #[test]

@@ -32,7 +32,7 @@ impl VscInputBox {
         width: f32,
         focused: bool,
     ) -> Response {
-        let pal = VscPalette::from_ui(ui);
+        let pal = VscPalette::current();
         let border = if focused {
             pal.focus_border
         } else {
@@ -68,7 +68,7 @@ pub struct VscCheckbox;
 impl VscCheckbox {
     /// Renders a checkbox toggling `checked` and returns `true` when changed this frame.
     pub fn show(ui: &mut Ui<'_>, checked: &mut bool, label: &str) -> bool {
-        let pal = VscPalette::from_ui(ui);
+        let pal = VscPalette::current();
         let box_bg = if *checked {
             pal.input_bg
         } else {
@@ -122,7 +122,7 @@ impl VscSelect {
         options: &[(T, &str)],
         width: f32,
     ) -> bool {
-        let pal = VscPalette::from_ui(ui);
+        let pal = VscPalette::current();
         let current_label = options
             .get(*selected)
             .map_or("", |&(_, label)| label);

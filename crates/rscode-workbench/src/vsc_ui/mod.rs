@@ -4,15 +4,23 @@
 //! calling `cpui`'s native `ui.context_menu`, `ui.menu_bar`, `ui.tabs`, `ui.select`, or
 //! `ui.checkbox` directly (enforced statically by `scripts/guardrails.sh`).
 
+pub mod breadcrumbs;
+pub mod button;
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
+pub mod kbd;
+pub mod palette;
 pub mod pane_stack;
 pub mod tabs;
+pub mod text_input;
+pub mod tooltip;
 
-use cpui::{Color, Theme, Ui};
+use cpui::{Color, Theme};
 use rscode_theme::{Rgba8, WorkbenchColors};
 
+pub use breadcrumbs::{VscBreadcrumbSegment, VscBreadcrumbs};
+pub use button::{VscButton, VscButtonKind};
 pub use chrome_items::{
     VscActivityBarItem, VscCommandCenter, VscIconButton, VscStatusBarItem,
 };
@@ -23,13 +31,20 @@ pub use floating_menu::{
     VscFloatingMenu, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect,
     reset_floating_menu_state, vsc_context_menu, vsc_dropdown_menu,
 };
+pub use kbd::VscKeybindingLabel;
+pub use palette::{
+    VscPalette, active_codicon_font, active_seti_font, codicon_glyph, set_active_icon_fonts,
+    set_active_vsc_palette,
+};
 pub use pane_stack::{
     MAX_PANE_STACK_ITEMS, PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack,
     VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
 };
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
+pub use text_input::{VscInputOptionToggle, VscTextInput};
+pub use tooltip::VscHoverTooltip;
 
-// Typed pixel metrics synchronized with `specs/vscode-1.151.1-dom-metrics.json`.
+// Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-live-dom.json`.
 
 /// `--vscode-cornerRadius-small` (`4px`).
 pub const CORNER_RADIUS_SMALL: f32 = 4.0;
@@ -40,10 +55,10 @@ pub const CORNER_RADIUS_LARGE: f32 = 8.0;
 /// `--vscode-strokeThickness` (`1px`).
 pub const STROKE_THICKNESS: f32 = 1.0;
 
-/// Title bar fixed height (`32px`).
-pub const TITLE_BAR_HEIGHT: f32 = 32.0;
-/// Command Center capsule height (`22px`).
-pub const COMMAND_CENTER_HEIGHT: f32 = 22.0;
+/// Title bar fixed height (`35px` in all modes per live Electron `1.151.1`).
+pub const TITLE_BAR_HEIGHT: f32 = 35.0;
+/// Command Center capsule height (`24px` in all modes per live Electron `1.151.1`).
+pub const COMMAND_CENTER_HEIGHT: f32 = 24.0;
 /// Command Center capsule corner radius (`6px`).
 pub const COMMAND_CENTER_RADIUS: f32 = CORNER_RADIUS_MEDIUM;
 /// Title bar layout control button size (`22px`).
@@ -55,23 +70,29 @@ pub const LAYOUT_CONTROL_RADIUS: f32 = CORNER_RADIUS_SMALL;
 pub const FLOATING_MENU_MIN_WIDTH: f32 = 180.0;
 /// Floating menu maximum width (`420px`).
 pub const FLOATING_MENU_MAX_WIDTH: f32 = 420.0;
-/// Floating menu row height (`26px`).
-pub const FLOATING_MENU_ROW_HEIGHT: f32 = 26.0;
-/// Floating menu left check/icon gutter width (`20px`).
-pub const FLOATING_MENU_CHECK_GUTTER_WIDTH: f32 = 20.0;
-/// Floating menu outer corner radius (`6px`).
-pub const FLOATING_MENU_OUTER_RADIUS: f32 = CORNER_RADIUS_MEDIUM;
+/// Floating menu row height (`24px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_ROW_HEIGHT: f32 = 24.0;
+/// Floating menu left check/icon gutter width (`26px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_CHECK_GUTTER_WIDTH: f32 = 26.0;
+/// Floating menu right submenu chevron gutter width (`20px`).
+pub const FLOATING_MENU_SUBMENU_GUTTER_WIDTH: f32 = 20.0;
+/// Minimum horizontal breathing gap between menu label and right shortcut (`28px`).
+pub const FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP: f32 = 28.0;
+/// Floating menu outer corner radius (`8px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_OUTER_RADIUS: f32 = CORNER_RADIUS_LARGE;
 /// Floating menu inner row highlight radius (`4px`).
 pub const FLOATING_MENU_INNER_RADIUS: f32 = CORNER_RADIUS_SMALL;
 /// Floating menu outer padding (`4px`).
 pub const FLOATING_MENU_PADDING: f32 = 4.0;
-/// Floating menu horizontal row padding (`6px`).
-pub const FLOATING_MENU_ROW_PAD_X: f32 = 6.0;
+/// Floating menu horizontal row inset (`4px`).
+pub const FLOATING_MENU_ROW_PAD_X: f32 = 4.0;
 /// Floating menu separator height (`1px`).
 pub const FLOATING_MENU_SEPARATOR_HEIGHT: f32 = 1.0;
 
-/// Default Activity Bar width (`48px`).
+/// Default Classic Activity Bar width (`48px`).
 pub const ACTIVITY_BAR_WIDTH: f32 = 48.0;
+/// Modern UI Activity Bar width (`44px` per live Electron `1.151.1`).
+pub const ACTIVITY_BAR_MODERN_WIDTH: f32 = 44.0;
 /// Compact Activity Bar width (`36px`).
 pub const ACTIVITY_BAR_COMPACT_WIDTH: f32 = 36.0;
 /// Modern UI Activity Bar item square size (`36px`).
@@ -83,15 +104,19 @@ pub const ACTIVITY_BAR_ITEM_RADIUS: f32 = CORNER_RADIUS_MEDIUM;
 
 /// Explorer/tree row height (`22px`).
 pub const EXPLORER_TREE_ROW_HEIGHT: f32 = 22.0;
-/// Pane/accordion header height (`22px`, `--pane-header-size`).
+/// Classic pane/accordion header height (`22px`, `--pane-header-size`).
 pub const PANE_HEADER_HEIGHT: f32 = 22.0;
+/// Modern pane/accordion header height (`28px` per live Electron `1.151.1`).
+pub const PANE_HEADER_MODERN_HEIGHT: f32 = 28.0;
 
-/// Editor group header / tab bar container height (`35px`).
+/// Classic editor group header / tab bar container height (`35px`).
 pub const EDITOR_GROUP_HEADER_HEIGHT: f32 = 35.0;
-/// Modern connected editor tab height (`24px`).
-pub const EDITOR_TAB_CONNECTED_HEIGHT: f32 = 24.0;
-/// Modern pill editor tab height (`24px`).
-pub const EDITOR_TAB_PILL_HEIGHT: f32 = 24.0;
+/// Modern editor group header / tab bar container height (`32px`).
+pub const EDITOR_GROUP_HEADER_MODERN_HEIGHT: f32 = 32.0;
+/// Modern connected editor tab height (`31px` per live Electron `1.151.1`).
+pub const EDITOR_TAB_CONNECTED_HEIGHT: f32 = 31.0;
+/// Modern pill editor tab height (`31px` per live Electron `1.151.1`).
+pub const EDITOR_TAB_PILL_HEIGHT: f32 = 31.0;
 /// Classic editor tab height (`35px`).
 pub const EDITOR_TAB_CLASSIC_HEIGHT: f32 = 35.0;
 /// Connected editor tab corner radius (`4px`).
@@ -106,21 +131,28 @@ pub const BREADCRUMBS_HEIGHT: f32 = 22.0;
 pub const PANEL_HEADER_MODERN_HEIGHT: f32 = 32.0;
 /// Classic panel header height (`35px`).
 pub const PANEL_HEADER_CLASSIC_HEIGHT: f32 = 35.0;
-/// Modern panel composite tab height (`24px`).
-pub const PANEL_TAB_MODERN_HEIGHT: f32 = 24.0;
+/// Modern panel composite tab height (`32px` per live Electron `1.151.1`).
+pub const PANEL_TAB_MODERN_HEIGHT: f32 = 32.0;
 /// Classic panel composite tab height (`35px`).
 pub const PANEL_TAB_CLASSIC_HEIGHT: f32 = 35.0;
 /// Modern panel composite tab corner radius (`4px`).
 pub const PANEL_TAB_RADIUS: f32 = CORNER_RADIUS_SMALL;
 
-/// Status bar height (`22px`).
+/// Classic status bar height (`22px`).
 pub const STATUS_BAR_HEIGHT: f32 = 22.0;
-/// Modern status bar item height (`20px`).
-pub const STATUS_BAR_ITEM_MODERN_HEIGHT: f32 = 20.0;
+/// Modern status bar height (`28px` per live Electron `1.151.1`).
+pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
+/// Modern status bar item height (`24px` per live Electron `1.151.1`).
+pub const STATUS_BAR_ITEM_MODERN_HEIGHT: f32 = 24.0;
 /// Classic status bar item height (`22px`).
 pub const STATUS_BAR_ITEM_CLASSIC_HEIGHT: f32 = 22.0;
 /// Modern status bar item corner radius (`4px`).
 pub const STATUS_BAR_ITEM_RADIUS: f32 = CORNER_RADIUS_SMALL;
+
+/// Keybinding label keycap height (`18px` per live Electron `1.151.1`).
+pub const KEYBINDING_LABEL_HEIGHT: f32 = 18.0;
+/// Keybinding label corner radius (`3px`).
+pub const KEYBINDING_LABEL_RADIUS: f32 = 3.0;
 
 /// Quick Input width (`600px`).
 pub const QUICK_INPUT_WIDTH: f32 = 600.0;
@@ -206,82 +238,5 @@ pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> The
         spacing: 4.0,
         motion: 0.0,
         ..base
-    }
-}
-
-/// Copyable color palette consumed by `vsc_ui` primitives derived directly from `Ui::theme()`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct VscPalette {
-    /// `--vscode-menu-background`
-    pub menu_bg: Color,
-    /// `--vscode-menu-foreground`
-    pub menu_fg: Color,
-    /// `--vscode-menu-border`
-    pub menu_border: Color,
-    /// `--vscode-menu-selectionBackground`
-    pub menu_sel_bg: Color,
-    /// `--vscode-menu-selectionForeground`
-    pub menu_sel_fg: Color,
-    /// `--vscode-menu-separatorBackground`
-    pub menu_sep: Color,
-    /// `--vscode-focusBorder`
-    pub focus_border: Color,
-    /// `--vscode-toolbar-hoverBackground` / `list.hoverBackground`
-    pub hover_bg: Color,
-    /// `--vscode-input-background`
-    pub input_bg: Color,
-    /// `--vscode-input-foreground`
-    pub input_fg: Color,
-    /// `--vscode-input-border`
-    pub input_border: Color,
-    /// Secondary / shortcut / disabled text
-    pub muted_fg: Color,
-    /// Destructive action foreground
-    pub danger_fg: Color,
-    /// Active foreground
-    pub fg: Color,
-}
-
-impl VscPalette {
-    /// Derives a VS Code-aligned palette from the currently synced `cpui::Theme`.
-    #[must_use]
-    pub fn from_ui(ui: &Ui<'_>) -> Self {
-        let t = ui.theme();
-        let is_dark = t.is_dark();
-        let menu_bg = t.tooltip;
-        let menu_fg = t.tooltip_foreground;
-        let menu_border = if is_dark {
-            Color::hex(0x454545)
-        } else {
-            Color::hex(0xCECECE)
-        };
-        let menu_sep = if is_dark {
-            Color::hex(0x454545)
-        } else {
-            Color::hex(0xD4D4D4)
-        };
-        let menu_sel_bg = t.selection;
-        let menu_sel_fg = Color::hex(0xFFFFFF);
-        let focus_border = t.border_strong;
-        Self {
-            menu_bg,
-            menu_fg,
-            menu_border,
-            menu_sel_bg,
-            menu_sel_fg,
-            menu_sep,
-            focus_border,
-            hover_bg: t.muted,
-            input_bg: if is_dark {
-                t.background.mix(Color::hex(0xFFFFFF), 0.06)
-            } else {
-                Color::hex(0xFFFFFF)
-            },
-            input_fg: t.foreground,
-            input_border: menu_border,
-            muted_fg: t.muted_foreground,
-            danger_fg: t.danger,
-            fg: t.foreground,
-        }
     }
 }

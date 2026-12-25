@@ -8,13 +8,13 @@ use super::{
     PANEL_TAB_MODERN_HEIGHT, PANEL_TAB_RADIUS, STROKE_THICKNESS,
 };
 
-/// Visual tab style locked to `specs/vscode-1.151.1-dom-metrics.json`.
+/// Visual tab style locked to `specs/vscode-1.151.1-live-dom.json`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VscEditorTabStyle {
-    /// Modern UI connected tab (`24px`, `4px` radius, `1px` border, zero `2px` top blue bar).
+    /// Modern UI connected tab (`31px`, `4px` radius, `1px` border, zero `2px` top blue bar).
     #[default]
     Connected,
-    /// Modern UI pill tab (`24px`, `6px` radius, zero `2px` top blue bar).
+    /// Modern UI pill tab (`31px`, `6px` radius, zero `2px` top blue bar).
     Pill,
     /// Legacy Classic tab (`35px`, `0px` radius, optional `2px` top accent bar).
     Classic,
@@ -118,7 +118,7 @@ impl VscEditorTab {
 pub struct VscPanelTab;
 
 impl VscPanelTab {
-    /// Expected logical height (`24px` modern pill, `35px` classic).
+    /// Expected logical height (`32px` modern, `35px` classic).
     #[must_use]
     pub const fn height(is_modern: bool) -> f32 {
         if is_modern {

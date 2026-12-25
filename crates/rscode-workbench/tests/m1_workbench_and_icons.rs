@@ -240,7 +240,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     assert_eq!(rgb_at(dark_snap, 1, 56), 0x0078D4, "activityBar active border");
     assert_eq!(rgb_at(dark_snap, 160, 400), 0x181818, "sideBar bg");
     assert_eq!(rgb_at(dark_snap, 900, 400), 0x1F1F1F, "editor bg");
-    assert_eq!(rgb_at(dark_snap, 350, 33), 0x0078D4, "active tab top border");
+    assert_eq!(rgb_at(dark_snap, 350, 36), 0x0078D4, "active tab top border");
     assert_eq!(rgb_at(dark_snap, 500, 790), 0x181818, "statusBar bg");
 
     assert!(

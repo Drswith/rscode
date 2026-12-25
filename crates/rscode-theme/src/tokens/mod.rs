@@ -1,6 +1,20 @@
-//! Typed VS Code workbench color tokens, syntax highlight style, and Modern UI contrast fallback derivation.
+//! Typed VS Code workbench color tokens, syntax highlight style, fine-grained UI sub-palettes,
+//! and Modern UI contrast fallback derivation.
+
+mod derive;
+mod modern;
+mod subpalettes;
 
 use crate::Rgba8;
+
+pub use derive::FallbackSources;
+pub(crate) use derive::derive_ui_subpalettes;
+pub(crate) use subpalettes::ExplicitSubpaletteFlags;
+pub use modern::{ModernUiInputs, derive_modern_ui_tokens};
+pub use subpalettes::{
+    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, InputTokens,
+    KeybindingLabelTokens, MenuTokens, WidgetAndSurfaceTokens,
+};
 
 /// Resolved per-token typography & color style indexed by `CaptureStyleId`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,33 +29,9 @@ pub struct HighlightStyle {
     pub underline: bool,
 }
 
-/// Optional explicit Modern UI and supporting colors collected from a theme JSON or overlay.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ModernUiInputs {
-    /// Whether the base theme is dark.
-    pub is_dark: bool,
-    /// Global `"foreground"` color if declared.
-    pub base_fg: Option<Rgba8>,
-    /// `"activityBar.activeBackground"` if declared.
-    pub activity_bar_active_bg: Option<Rgba8>,
-    /// `"surface.border"` if declared.
-    pub surface_border: Option<Rgba8>,
-    /// `"modernUI.shellBackground"` if explicitly declared.
-    pub shell_bg: Option<Rgba8>,
-    /// `"editorGroupHeader.connectedTabsBackground"` if explicitly declared.
-    pub connected_tabs_bg: Option<Rgba8>,
-    /// `"tab.divider"` if explicitly declared.
-    pub tab_divider: Option<Rgba8>,
-    /// `"modernActivityBarItem.activeBackground"` if explicitly declared.
-    pub modern_activity_bar_active_bg: Option<Rgba8>,
-    /// Explicit card border override (e.g. from `colorCustomizations`).
-    pub card_border: Option<Rgba8>,
-    /// Explicit sash grip foreground override (e.g. from `colorCustomizations`).
-    pub sash_grip_fg: Option<Rgba8>,
-}
-
 /// Typed color palette covering all 6 VS Code Workbench zones, Editor/Diff canvas,
-/// Modern UI floating shell tokens, chrome controls, and ANSI 16 colors.
+/// Modern UI floating shell tokens, 7 fine-grained UI sub-palettes (~95+ UI tokens),
+/// and ANSI 16 terminal colors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchColors {
     /// `titleBar.activeBackground`
@@ -158,6 +148,20 @@ pub struct WorkbenchColors {
     pub card_border: Rgba8,
     /// Sash grip indicator foreground (`foreground` at 40% alpha / `0x66`).
     pub sash_grip_fg: Rgba8,
+    /// Title bar Command Center capsule tokens (`commandCenter.*`).
+    pub command_center: CommandCenterTokens,
+    /// Floating menu and menubar tokens (`menu.*`, `menubar.*`).
+    pub menu: MenuTokens,
+    /// Input box and inline option toggle tokens (`input.*`, `inputOption.*`).
+    pub input: InputTokens,
+    /// Primary/secondary button and toolbar icon button tokens (`button.*`, `toolbar.*`).
+    pub button: ButtonAndToolbarTokens,
+    /// Breadcrumb bar tokens (`breadcrumb.*`).
+    pub breadcrumb: BreadcrumbTokens,
+    /// Keybinding shortcut keycap tokens (`keybindingLabel.*`).
+    pub keybinding_label: KeybindingLabelTokens,
+    /// Surface, widget, hover card, badge, scrollbar, sash, and drop tokens.
+    pub widget_surface: WidgetAndSurfaceTokens,
     /// `terminal.ansi*` 16-color table.
     pub terminal_ansi: [Rgba8; 16],
 }
@@ -236,6 +240,13 @@ impl WorkbenchColors {
             modern_activity_bar_active_bg: Rgba8::rgb(0x313131),
             card_border: Rgba8::rgb(0x2B2B2B),
             sash_grip_fg: Rgba8::rgba(0xCCCCCC66),
+            command_center: CommandCenterTokens::dark_modern(),
+            menu: MenuTokens::dark_modern(),
+            input: InputTokens::dark_modern(),
+            button: ButtonAndToolbarTokens::dark_modern(),
+            breadcrumb: BreadcrumbTokens::dark_modern(),
+            keybinding_label: KeybindingLabelTokens::dark_modern(),
+            widget_surface: WidgetAndSurfaceTokens::dark_modern(),
             terminal_ansi: [
                 Rgba8::rgb(0x000000),
                 Rgba8::rgb(0xCD3131),
@@ -318,6 +329,13 @@ impl WorkbenchColors {
             modern_activity_bar_active_bg: Rgba8::rgb(0xD6D6D6),
             card_border: Rgba8::rgb(0xE5E5E5),
             sash_grip_fg: Rgba8::rgba(0x3B3B3B66),
+            command_center: CommandCenterTokens::light_modern(),
+            menu: MenuTokens::light_modern(),
+            input: InputTokens::light_modern(),
+            button: ButtonAndToolbarTokens::light_modern(),
+            breadcrumb: BreadcrumbTokens::light_modern(),
+            keybinding_label: KeybindingLabelTokens::light_modern(),
+            widget_surface: WidgetAndSurfaceTokens::light_modern(),
             terminal_ansi: [
                 Rgba8::rgb(0x000000),
                 Rgba8::rgb(0xCD3131),
@@ -340,20 +358,41 @@ impl WorkbenchColors {
     }
 }
 
-/// Applies a single VS Code workbench color key onto `colors` and captures any Modern UI metadata.
+/// Applies a single VS Code workbench color key onto `colors` and captures metadata flags.
 ///
 /// Shared by both `ThemeLoader` and runtime `workbench.colorCustomizations` overlays.
 pub(crate) fn apply_color_key(
     colors: &mut WorkbenchColors,
     modern: &mut ModernUiInputs,
+    explicit: &mut ExplicitSubpaletteFlags,
+    sources: &mut FallbackSources,
     key: &str,
     value: Rgba8,
 ) {
+    if subpalettes::apply_subpalette_key(colors, explicit, key, value) {
+        if key == "surface.border" {
+            modern.surface_border = Some(value);
+        }
+        return;
+    }
+
     match key {
         "foreground" => modern.base_fg = Some(value),
         "titleBar.activeBackground" => colors.title_bar_bg = value,
         "titleBar.activeForeground" => colors.title_bar_fg = value,
+        "titleBar.inactiveForeground" => {
+            sources.title_bar_inactive_fg = Some(value);
+            explicit.title_bar_inactive_fg = true;
+        }
         "titleBar.border" => colors.title_bar_border = value,
+        "dropdown.background" => {
+            sources.dropdown_bg = Some(value);
+            explicit.dropdown_bg = true;
+        }
+        "dropdown.foreground" => {
+            sources.dropdown_fg = Some(value);
+            explicit.dropdown_fg = true;
+        }
         "activityBar.background" => colors.activity_bar_bg = value,
         "activityBar.foreground" => colors.activity_bar_fg = value,
         "activityBar.inactiveForeground" => colors.activity_bar_inactive_fg = value,
@@ -363,7 +402,19 @@ pub(crate) fn apply_color_key(
         "sideBar.foreground" => colors.side_bar_fg = value,
         "sideBar.border" => colors.side_bar_border = value,
         "list.activeSelectionBackground" => colors.list_active_selection_bg = value,
+        "list.activeSelectionForeground" => {
+            sources.list_active_selection_fg = Some(value);
+            explicit.list_active_selection_fg = true;
+        }
+        "list.dropBackground" => {
+            sources.list_drop_bg = Some(value);
+            explicit.list_drop_bg = true;
+        }
         "list.hoverBackground" => colors.list_hover_bg = value,
+        "widget.border" => {
+            sources.widget_border = Some(value);
+            explicit.widget_border = true;
+        }
         "editorGroupHeader.tabsBackground" => colors.tab_bar_bg = value,
         "editorGroupHeader.connectedTabsBackground" => {
             modern.connected_tabs_bg = Some(value);
@@ -404,13 +455,6 @@ pub(crate) fn apply_color_key(
         "quickInput.foreground" => colors.quick_input_fg = value,
         "quickInputList.focusBackground" => colors.quick_input_list_focus_bg = value,
         "quickInputList.focusForeground" => colors.quick_input_list_focus_fg = value,
-        "input.background" => colors.input_bg = value,
-        "input.foreground" => colors.input_fg = value,
-        "input.border" => colors.input_border = value,
-        "input.placeholderForeground" => colors.input_placeholder_fg = value,
-        "focusBorder" => colors.focus_border = value,
-        "badge.background" => colors.badge_bg = value,
-        "badge.foreground" => colors.badge_fg = value,
         "modernUI.shellBackground" => {
             modern.shell_bg = Some(value);
             colors.shell_bg = value;
@@ -418,10 +462,6 @@ pub(crate) fn apply_color_key(
         "modernActivityBarItem.activeBackground" => {
             modern.modern_activity_bar_active_bg = Some(value);
             colors.modern_activity_bar_active_bg = value;
-        }
-        "surface.border" => {
-            modern.surface_border = Some(value);
-            colors.card_border = value;
         }
         "modernUI.cardBorder" => {
             modern.card_border = Some(value);
@@ -455,131 +495,4 @@ pub(crate) fn apply_color_key(
             }
         }
     }
-}
-
-/// Derives contrast-safe Modern UI tokens for any theme omitting 2026 semantic keys.
-///
-/// Explicit values provided in `inputs` are always preserved verbatim. Missing fields
-/// (`shell_bg`, `connected_tabs_bg`, `tab_divider`, `modern_activity_bar_active_bg`,
-/// `card_border`, `sash_grip_fg`) are synthesized from `title_bar_bg`, `side_bar_bg`,
-/// `editor_bg`, and `foreground` so floating cards remain legible across dark,
-/// high-contrast black, and light legacy `.vsix` palettes without harsh borders or flat blobs.
-pub fn derive_modern_ui_tokens(colors: &mut WorkbenchColors, inputs: &ModernUiInputs) {
-    let base_fg = inputs.base_fg.unwrap_or(colors.editor_fg).opaque();
-    let editor_bg = colors.editor_bg.opaque();
-    let side_bar_bg = colors.side_bar_bg.opaque();
-    let title_bar_bg = colors.title_bar_bg.opaque();
-
-    let darkest_surface = [title_bar_bg, side_bar_bg, editor_bg]
-        .into_iter()
-        .min_by(|a, b| a.relative_luminance().total_cmp(&b.relative_luminance()))
-        .unwrap_or(side_bar_bg);
-
-    // Determine effective lightness polarity from actual surface luminance so mislabeled themes stay safe.
-    let treat_dark = inputs.is_dark || editor_bg.relative_luminance() < 0.25;
-
-    colors.shell_bg = inputs.shell_bg.unwrap_or_else(|| {
-        if treat_dark {
-            if darkest_surface.relative_luminance() <= 0.002 {
-                // Ultra-dark / high-contrast black: nudge subtly lighter so cards never merge into void.
-                darkest_surface.mix(base_fg, 0.07).opaque()
-            } else {
-                let candidate = darkest_surface.mix(Rgba8::rgb(0x000000), 0.28).opaque();
-                if candidate == darkest_surface {
-                    darkest_surface.mix(base_fg, 0.06).opaque()
-                } else {
-                    candidate
-                }
-            }
-        } else {
-            let candidate = darkest_surface.mix(Rgba8::rgb(0x000000), 0.055).opaque();
-            if candidate == darkest_surface {
-                darkest_surface.mix(base_fg, 0.06).opaque()
-            } else {
-                candidate
-            }
-        }
-    });
-
-    colors.connected_tabs_bg = inputs.connected_tabs_bg.unwrap_or_else(|| {
-        let base_tab_bg = colors.tab_bar_bg.opaque();
-        if treat_dark {
-            let candidate = base_tab_bg.mix(base_fg, 0.065).opaque();
-            if candidate == base_tab_bg {
-                base_tab_bg.mix(Rgba8::rgb(0xFFFFFF), 0.08).opaque()
-            } else {
-                candidate
-            }
-        } else {
-            let candidate = editor_bg.mix(Rgba8::rgb(0x000000), 0.05).opaque();
-            if candidate == editor_bg {
-                editor_bg.mix(base_fg, 0.06).opaque()
-            } else {
-                candidate
-            }
-        }
-    });
-
-    colors.tab_divider = inputs.tab_divider.unwrap_or_else(|| {
-        let well = colors.connected_tabs_bg.opaque();
-        ensure_separation(well, well.mix(base_fg, 0.20).opaque(), base_fg, 1.15)
-    });
-
-    colors.modern_activity_bar_active_bg = inputs
-        .modern_activity_bar_active_bg
-        .or(inputs.activity_bar_active_bg)
-        .unwrap_or_else(|| {
-            let ab_bg = colors.activity_bar_bg.opaque();
-            let ratio = if treat_dark { 0.14 } else { 0.12 };
-            ensure_separation(ab_bg, ab_bg.mix(base_fg, ratio).opaque(), base_fg, 1.12)
-        });
-
-    colors.card_border = inputs
-        .card_border
-        .or(inputs.surface_border)
-        .unwrap_or_else(|| {
-            let sb_border = colors.side_bar_border.blend_over(side_bar_bg);
-            let vs_side = sb_border.contrast_ratio(side_bar_bg);
-            let vs_shell = sb_border.contrast_ratio(colors.shell_bg.opaque());
-            if vs_side >= 1.12 && vs_shell >= 1.12 && vs_side <= 3.5 {
-                sb_border
-            } else if treat_dark {
-                let ratio = if side_bar_bg.relative_luminance() <= 0.002 {
-                    0.22
-                } else {
-                    0.16
-                };
-                ensure_separation(
-                    side_bar_bg,
-                    side_bar_bg.mix(base_fg, ratio).opaque(),
-                    base_fg,
-                    1.15,
-                )
-            } else {
-                ensure_separation(
-                    side_bar_bg,
-                    side_bar_bg.mix(base_fg, 0.12).opaque(),
-                    base_fg,
-                    1.12,
-                )
-            }
-        });
-
-    colors.sash_grip_fg = inputs
-        .sash_grip_fg
-        .unwrap_or_else(|| base_fg.with_alpha(0x66));
-}
-
-fn ensure_separation(bg: Rgba8, initial: Rgba8, toward: Rgba8, min_ratio: f32) -> Rgba8 {
-    if initial.contrast_ratio(bg) >= min_ratio {
-        return initial;
-    }
-    for step in 1..=8 {
-        let t = (step as f32) * 0.06 + 0.15;
-        let candidate = bg.mix(toward, t).opaque();
-        if candidate.contrast_ratio(bg) >= min_ratio {
-            return candidate;
-        }
-    }
-    initial
 }

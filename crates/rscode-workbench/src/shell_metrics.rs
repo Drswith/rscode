@@ -32,10 +32,16 @@ pub enum EditorTabStyle {
 pub const DEFAULT_CARD_RADIUS: f32 = 6.0;
 /// Default spacing gap (logical px) between floating Modern UI cards.
 pub const DEFAULT_CARD_SPACING: f32 = 4.0;
-/// Standard Activity Bar width in logical pixels.
+/// Standard Classic Activity Bar width in logical pixels.
 pub const ACTIVITY_BAR_WIDTH: f32 = 48.0;
+/// Modern UI Activity Bar width in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+pub const ACTIVITY_BAR_MODERN_WIDTH: f32 = 44.0;
 /// Compact Activity Bar width in logical pixels (`workbench.activityBar.compact = true`).
 pub const COMPACT_ACTIVITY_BAR_WIDTH: f32 = 36.0;
+/// Classic Status Bar height in logical pixels.
+pub const STATUS_BAR_CLASSIC_HEIGHT: f32 = 22.0;
+/// Modern UI Status Bar height in logical pixels (`specs/vscode-1.151.1-live-dom.json`).
+pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
 
 /// Copyable shell geometry and chrome configuration snapshot consumed on every frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,14 +169,56 @@ impl ShellMetrics {
         matches!(self.mode, ShellMode::Classic)
     }
 
-    /// Returns the effective Activity Bar width in logical pixels.
+    /// Returns the effective Activity Bar width in logical pixels (`44px` Modern, `36px` compact, `48px` Classic).
     #[must_use]
     pub const fn activity_bar_width(&self) -> f32 {
         if self.is_modern() && self.activity_bar_compact {
             COMPACT_ACTIVITY_BAR_WIDTH
+        } else if self.is_modern() {
+            ACTIVITY_BAR_MODERN_WIDTH
         } else {
             ACTIVITY_BAR_WIDTH
         }
+    }
+
+    /// Returns the effective Status Bar height (`28px` Modern, `22px` Classic).
+    #[must_use]
+    pub const fn status_bar_height(&self) -> f32 {
+        if self.is_modern() {
+            STATUS_BAR_MODERN_HEIGHT
+        } else {
+            STATUS_BAR_CLASSIC_HEIGHT
+        }
+    }
+
+    /// Returns the effective Status Bar item height (`24px` Modern, `22px` Classic).
+    #[must_use]
+    pub const fn status_bar_item_height(&self) -> f32 {
+        if self.is_modern() { 24.0 } else { 22.0 }
+    }
+
+    /// Returns the effective Pane/Accordion header height (`28px` Modern, `22px` Classic).
+    #[must_use]
+    pub const fn pane_header_height(&self) -> f32 {
+        if self.is_modern() { 28.0 } else { 22.0 }
+    }
+
+    /// Returns the effective Editor Tab Bar height (`32px` Modern, `35px` Classic).
+    #[must_use]
+    pub const fn editor_tab_bar_height(&self) -> f32 {
+        if self.is_modern() { 32.0 } else { 35.0 }
+    }
+
+    /// Returns the effective Editor Tab height (`31px` Modern, `35px` Classic).
+    #[must_use]
+    pub const fn editor_tab_height(&self) -> f32 {
+        if self.is_modern() { 31.0 } else { 35.0 }
+    }
+
+    /// Returns the effective Panel Header / Tab height (`32px` Modern, `35px` Classic).
+    #[must_use]
+    pub const fn panel_header_height(&self) -> f32 {
+        if self.is_modern() { 32.0 } else { 35.0 }
     }
 
     /// Selects between uppercase (`Classic` or explicit opt-in) and sentence-case view headers.
@@ -233,7 +281,10 @@ mod tests {
         assert!(!m_def.uppercase_view_headers);
         assert!(!m_def.tab_action_reserve_space);
         assert!(!m_def.activity_bar_compact);
-        assert_eq!(m_def.activity_bar_width(), 48.0);
+        assert_eq!(m_def.activity_bar_width(), 44.0);
+        assert_eq!(m_def.status_bar_height(), 28.0);
+        assert_eq!(m_def.pane_header_height(), 28.0);
+        assert_eq!(m_def.editor_tab_height(), 31.0);
         assert_eq!(m_def.header_label("EXPLORER", "Explorer"), "Explorer");
 
         let custom = ResolvedSettings::from_jsonc_layers(
@@ -290,5 +341,9 @@ mod tests {
         assert!(m_cls.has_hard_chrome_borders());
         assert!(m_cls.uppercase_view_headers);
         assert_eq!(m_cls.header_label("PROBLEMS", "Problems"), "PROBLEMS");
+        assert_eq!(m_cls.activity_bar_width(), 48.0);
+        assert_eq!(m_cls.status_bar_height(), 22.0);
+        assert_eq!(m_cls.pane_header_height(), 22.0);
+        assert_eq!(m_cls.editor_tab_height(), 35.0);
     }
 }

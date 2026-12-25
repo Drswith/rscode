@@ -25,7 +25,7 @@ USAGE:
   cargo xtask verify-static-elf --binary <PATH> [--max-bytes <N>]
   cargo xtask generate-pkg-manifests --manifest <PATH> --out-dir <DIR>
   cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
-  cargo xtask extract-dom-spec [--verify] [--css <PATH>] [--out <PATH>]
+  cargo xtask extract-dom-spec --verify [--spec <PATH>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -249,16 +249,14 @@ fn cmd_parity_report(args: &[String]) -> Result<()> {
 
 fn cmd_extract_dom_spec(args: &[String]) -> Result<()> {
     let workspace_root = workspace_root_from_env();
-    let mut css_path = None;
-    let mut out_path = None;
+    let mut spec_path = None;
     let mut verify = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--verify" => verify = true,
-            "--css" => css_path = Some(PathBuf::from(next_val(args, &mut i, "--css")?)),
-            "--out" => out_path = Some(PathBuf::from(next_val(args, &mut i, "--out")?)),
+            "--spec" => spec_path = Some(PathBuf::from(next_val(args, &mut i, "--spec")?)),
             other => bail!("unknown flag `{other}` for extract-dom-spec\n\n{USAGE}"),
         }
         i += 1;
@@ -266,17 +264,16 @@ fn cmd_extract_dom_spec(args: &[String]) -> Result<()> {
 
     let outcome = run_extract_dom_spec(&ExtractDomSpecOptions {
         workspace_root,
-        css_path,
-        out_path,
+        spec_path,
         verify,
     })?;
-    let verb = if verify { "verify" } else { "write" };
     println!(
-        "xtask extract-dom-spec ({verb}) OK: {} ({} components, css_verified={}, probes_matched={})",
+        "xtask extract-dom-spec (--verify) OK: {} (vscode={}, electron={}, {} modes, {} crops SHA-256 verified)",
         outcome.spec_path.display(),
-        outcome.component_count,
-        outcome.css_verified,
-        outcome.probes_matched
+        outcome.vscode_version,
+        outcome.electron_version,
+        outcome.mode_count,
+        outcome.crop_count,
     );
     Ok(())
 }

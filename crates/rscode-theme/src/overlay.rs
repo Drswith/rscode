@@ -5,7 +5,10 @@
 use serde_json::Value;
 
 use crate::syntax::{RawTokenColorRule, SyntaxCapture, apply_textmate_settings};
-use crate::tokens::{ModernUiInputs, apply_color_key, derive_modern_ui_tokens};
+use crate::tokens::{
+    ExplicitSubpaletteFlags, FallbackSources, ModernUiInputs, apply_color_key,
+    derive_modern_ui_tokens, derive_ui_subpalettes,
+};
 use crate::{HighlightStyle, Rgba8, ThemePackage};
 
 impl ThemePackage {
@@ -49,6 +52,8 @@ impl ThemePackage {
         let mut base_surface_changed = false;
         let mut fg_changed = false;
         let mut explicit_modern = ExplicitModernFlags::default();
+        let mut explicit_sub = ExplicitSubpaletteFlags::all_explicit();
+        let mut sources = FallbackSources::default();
 
         // Pass 1: global keys.
         for (key, value) in root {
@@ -62,7 +67,14 @@ impl ThemePackage {
                     &mut fg_changed,
                     &mut explicit_modern,
                 );
-                apply_color_key(&mut next.colors, &mut modern, key, hex);
+                apply_color_key(
+                    &mut next.colors,
+                    &mut modern,
+                    &mut explicit_sub,
+                    &mut sources,
+                    key,
+                    hex,
+                );
             }
         }
 
@@ -85,7 +97,14 @@ impl ThemePackage {
                         &mut fg_changed,
                         &mut explicit_modern,
                     );
-                    apply_color_key(&mut next.colors, &mut modern, skey, hex);
+                    apply_color_key(
+                        &mut next.colors,
+                        &mut modern,
+                        &mut explicit_sub,
+                        &mut sources,
+                        skey,
+                        hex,
+                    );
                 }
             }
         }
@@ -113,6 +132,7 @@ impl ThemePackage {
                 modern.sash_grip_fg = None;
             }
             derive_modern_ui_tokens(&mut next.colors, &modern);
+            derive_ui_subpalettes(&mut next.colors, &modern, &explicit_sub, &sources);
         }
 
         next

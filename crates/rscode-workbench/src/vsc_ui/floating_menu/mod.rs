@@ -311,12 +311,14 @@ fn drive_open_menu(
         });
         if !inside {
             MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+            ui.request_repaint();
             return None;
         }
     }
 
     if let Some(early_exit) = handle_menu_keys(ui, &entries, &mut state) {
         MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+        ui.request_repaint();
         return early_exit;
     }
 
@@ -333,6 +335,7 @@ fn drive_open_menu(
 
     if out.activated_id.is_some() || out.should_close {
         MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+        ui.request_repaint();
         return out.activated_id;
     }
     MENU_STATE.with(|s| *s.borrow_mut() = state);

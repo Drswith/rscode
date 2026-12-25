@@ -63,22 +63,18 @@ fn command_center_dynamic_title_and_nav_history_buttons() {
         harness
             .all(Role::Label)
             .into_iter()
-            .any(|el| el.name() == Some(expected_folder) && el.rect().y < 32.0),
+            .any(|el| el.name() == Some(expected_folder) && el.rect().y < 35.0),
         "Command Center must render dynamic folder title `{expected_folder}` in Title Bar"
     );
 
-    // Anchor `←` / `→` clicks relative to the centered 380px Command Center capsule.
-    let title_rect = harness
-        .all(Role::Label)
-        .into_iter()
-        .find(|el| el.name() == Some(expected_folder) && el.rect().y < 32.0)
-        .expect("title text rect")
-        .rect();
-    let capsule_center_x = title_rect.x + title_rect.w * 0.5 - 9.0;
-    let capsule_left = capsule_center_x - 190.0;
-    let nav_y = title_rect.y + title_rect.h * 0.5;
-    let fwd_pt = (capsule_left - 15.0, nav_y);
-    let back_pt = (capsule_left - 41.0, nav_y);
+    // Anchor `←` / `→` clicks relative to the centered VscCommandCenter capsule.
+    let cc_rect = harness
+        .app
+        .last_command_center_rect
+        .expect("command center rect");
+    let nav_y = cc_rect.y + cc_rect.h * 0.5;
+    let fwd_pt = (cc_rect.x - 17.0, nav_y);
+    let back_pt = (cc_rect.x - 43.0, nav_y);
 
     // Disabled initially: clicking `←` / `→` does nothing.
     assert_eq!(harness.app.nav_back_len(), 0);
@@ -125,7 +121,7 @@ fn command_center_dynamic_title_and_nav_history_buttons() {
     assert_eq!(active_after_fwd, PathBuf::from("src/beta.rs"));
 
     // Clicking the Command Center capsule opens Quick Input with top mode guides.
-    harness.click_at((capsule_center_x, nav_y));
+    harness.click_at((cc_rect.x + cc_rect.w * 0.5, nav_y));
     harness.frame();
     assert!(harness.app.quick_input_open);
     assert!(harness.app.quick_input_from_command_center);

@@ -98,7 +98,7 @@ fn default_explorer_accordion_outline_jump_follow_sort_and_filter() {
     assert!(harness.app.explorer_panes.is_visible(ExplorerPaneId::Outline));
     assert!(harness.app.explorer_panes.is_visible(ExplorerPaneId::Timeline));
 
-    // All three headers are exactly 22px high (matching specs/vscode-1.151.1-dom-metrics.json).
+    // All three headers are exactly 22px high (PANE_HEADER_HEIGHT; Modern pane stack migration in DRS-334/335).
     let folders_hdr = harness.app.explorer_panes.stack.header_rects[0];
     let outline_hdr = harness.app.explorer_panes.stack.header_rects[1];
     let timeline_hdr = harness.app.explorer_panes.stack.header_rects[2];

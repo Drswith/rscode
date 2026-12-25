@@ -12,10 +12,7 @@ use crate::ext_ui::render::render_extension_status_bar_items;
 use crate::menus::builders::render_chrome_visibility_menu;
 use crate::quick_input::QuickInputMode;
 use crate::tooltip::workbench_tooltip;
-use crate::vsc_ui::{
-    STATUS_BAR_HEIGHT, STATUS_BAR_ITEM_CLASSIC_HEIGHT, STATUS_BAR_ITEM_MODERN_HEIGHT,
-    STATUS_BAR_ITEM_RADIUS,
-};
+use crate::vsc_ui::STATUS_BAR_ITEM_RADIUS;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
 impl WorkbenchApp {
@@ -36,11 +33,8 @@ impl WorkbenchApp {
         } else {
             Color::hex(0x000000).alpha(0.12)
         };
-        let item_h = if is_modern {
-            STATUS_BAR_ITEM_MODERN_HEIGHT
-        } else {
-            STATUS_BAR_ITEM_CLASSIC_HEIGHT
-        };
+        let bar_h = metrics.status_bar_height();
+        let item_h = metrics.status_bar_item_height();
 
         let (cursor_line, cursor_col, ending, lang) = self
             .editor_groups
@@ -81,7 +75,7 @@ impl WorkbenchApp {
         let font_kinds = self.font_kinds;
 
         let (_, status_resp) = ui
-            .container(Style::column().w_fill().h(STATUS_BAR_HEIGHT).bg(bg))
+            .container(Style::column().w_fill().h(bar_h).bg(bg))
             .children_with_response(|ui| {
                 if hard_borders {
                     ui.container(Style::row().w_fill().h(1).bg(border))
@@ -90,7 +84,7 @@ impl WorkbenchApp {
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(if hard_borders { 21 } else { 22 })
+                        .h(if hard_borders { bar_h - 1.0 } else { bar_h })
                         .px(if is_modern { 6 } else { 2 })
                         .items_center()
                         .justify_between(),

@@ -230,8 +230,8 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
     let sb = c.side_bar_rect.unwrap();
     let aux = c.secondary_side_bar_rect.unwrap();
     let p = c.panel_rect.unwrap();
-    assert_eq!(sb.h, 800.0 - 32.0 - 22.0);
-    assert_eq!(aux.h, 800.0 - 32.0 - 22.0);
+    assert_eq!(sb.h, 800.0 - 35.0 - 28.0);
+    assert_eq!(aux.h, 800.0 - 35.0 - 28.0);
     assert_eq!(p.x, sb.x + sb.w);
     assert_eq!(p.x + p.w, aux.x);
 
@@ -258,7 +258,7 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
     let sb = l.side_bar_rect.unwrap();
     let aux = l.secondary_side_bar_rect.unwrap();
     let p = l.panel_rect.unwrap();
-    assert_eq!(aux.h, 800.0 - 32.0 - 22.0);
+    assert_eq!(aux.h, 800.0 - 35.0 - 28.0);
     assert_eq!(p.x, 0.0);
     assert_eq!(p.x + p.w, aux.x);
     assert_eq!(sb.y + sb.h, p.y);
@@ -272,7 +272,7 @@ fn strict_four_order_panel_alignment_slicing_geometry() {
     let sb = r.side_bar_rect.unwrap();
     let aux = r.secondary_side_bar_rect.unwrap();
     let p = r.panel_rect.unwrap();
-    assert_eq!(sb.h, 800.0 - 32.0 - 22.0);
+    assert_eq!(sb.h, 800.0 - 35.0 - 28.0);
     assert_eq!(p.x, sb.x + sb.w);
     assert_eq!(p.x + p.w, 1280.0);
     assert_eq!(aux.y + aux.h, p.y);
@@ -345,7 +345,7 @@ fn cpui_overlay_anchors_track_relocated_editor_rect_across_axes() {
                 let sb = layout.side_bar_rect.unwrap();
                 let p = layout.panel_rect.unwrap();
                 assert_eq!(ab.h, ACTIVITY_BAR_ROW_HEIGHT);
-                assert_eq!(ab.y, 32.0);
+                assert_eq!(ab.y, 35.0);
                 assert_eq!(sb.y, ab.y + ab.h);
                 assert!(p.y < er.y, "{name}: top panel must sit above editor");
             }

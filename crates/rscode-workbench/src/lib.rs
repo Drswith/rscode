@@ -602,6 +602,8 @@ pub struct WorkbenchApp {
     pub active_theme_id: String,
     /// Current active theme palette (`Dark 2026` by default).
     pub colors: WorkbenchColors,
+    /// Lossless copyable palette derived directly from `colors` for `vsc_ui` primitives.
+    pub vsc_palette: vsc_ui::VscPalette,
     /// Copyable 3-state Modern UI shell geometry (`ModernDefault` by default).
     shell_metrics: ShellMetrics,
     /// Copyable zero-alloc drag state for `WorkbenchSash` dividers.
@@ -652,6 +654,8 @@ pub struct WorkbenchApp {
     pub centered_layout: bool,
     /// Exact zone rectangles captured from the most recent layout pass (dynamic overlay anchor).
     pub last_layout: WorkbenchRects,
+    /// Rendered Command Center capsule rect captured on the most recent frame.
+    pub last_command_center_rect: Option<Rect>,
     /// Floating Quick Input / Command Palette open flag (`Cmd/Ctrl+P` / `Cmd/Ctrl+Shift+P`).
     pub quick_input_open: bool,
     /// Active Quick Input mode (`Files`, `Commands`, `Symbols`, `GotoLine`, `ThemePicker`).
@@ -1281,6 +1285,7 @@ impl WorkbenchApp {
             committed_theme_id: active_theme.id.clone(),
             active_theme_id: active_theme.id.clone(),
             colors: active_theme.colors.clone(),
+            vsc_palette: vsc_ui::VscPalette::from_workbench_colors(&active_theme.colors, true),
             shell_metrics: ShellMetrics::default(),
             sash_drag: SashDragState::default(),
             hovered_tab: None,
@@ -1317,6 +1322,7 @@ impl WorkbenchApp {
             zen_mode,
             centered_layout: false,
             last_layout: WorkbenchRects::default(),
+            last_command_center_rect: None,
             quick_input_open: false,
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),
@@ -5169,14 +5175,7 @@ impl App for WorkbenchApp {
             self.window_size = (win_w.round() as u32, win_h.round() as u32);
         }
 
-        if self.theme_dirty || self.synced_cpui_theme.is_none() {
-            let mapped = vsc_ui::cpui_theme_from_workbench(&self.colors, self.is_dark_theme);
-            if self.synced_cpui_theme != Some(mapped) {
-                ui.set_theme(mapped);
-                self.synced_cpui_theme = Some(mapped);
-            }
-            self.theme_dirty = false;
-        }
+        self.sync_theme_and_palette(ui);
 
         self.in_ui_frame = true;
         if !self.poll_menubar_keys(ui) {

@@ -240,7 +240,79 @@ for manifest_path in sorted(crates_dir.glob("*/Cargo.toml")):
                     if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", rs_text) or "allow(unsafe_code)" in rs_text:
                         errors.append(f"{rs_rel}: `unsafe` in {crate_name} must stay isolated inside `{allowed_subdir.strip('/')}`")
 
-# 4. Required root compliance & architecture files
+# 4. ADR-0006 Hard Lock 1: live Electron DOM truth & anti-cheat checks
+import hashlib
+import json
+
+xtask_src = root / "crates" / "xtask" / "src"
+for rs_file in sorted(xtask_src.rglob("*.rs")):
+    rs_rel = rs_file.relative_to(root).as_posix()
+    for idx, line in enumerate(rs_file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        code_only = line.split("//", 1)[0]
+        if "build_canonical_spec" in code_only:
+            errors.append(
+                f"{rs_rel}:{idx}: forbidden synthetic `build_canonical_spec` inside crates/xtask/src/ (ADR-0006 Hard Lock 1)"
+            )
+
+live_spec_path = root / "specs" / "vscode-1.151.1-live-dom.json"
+REQUIRED_MODES = ("dark_2026_modern", "light_2026_modern", "dark_modern_classic")
+REQUIRED_REGIONS = (
+    "titlebar_command_center_idle",
+    "titlebar_command_center_hover",
+    "titlebar_layout_controls",
+    "activity_bar_idle_and_hover",
+    "floating_context_menu_open_and_hover",
+    "quick_input_command_palette",
+    "explorer_tree_and_pane_headers",
+    "editor_tabs_modern_and_classic",
+    "editor_breadcrumbs_bar",
+    "editor_find_widget",
+    "panel_tab_bar_and_terminal_list",
+    "search_and_extensions_sidebar_inputs",
+    "status_bar_idle_and_hover",
+    "keybindings_editor_rows_and_kbd",
+    "notification_toast_card",
+    "hover_tooltip_card",
+)
+if not live_spec_path.is_file():
+    errors.append("Missing required live Electron DOM spec: specs/vscode-1.151.1-live-dom.json")
+else:
+    try:
+        spec = json.loads(live_spec_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"Invalid JSON in specs/vscode-1.151.1-live-dom.json: {exc}")
+        spec = None
+    if isinstance(spec, dict):
+        if spec.get("capture_engine") != "playwright-electron-live":
+            errors.append("specs/vscode-1.151.1-live-dom.json: capture_engine must be 'playwright-electron-live'")
+        if spec.get("vscode_version") != "1.151.1":
+            errors.append("specs/vscode-1.151.1-live-dom.json: vscode_version must be '1.151.1'")
+        if not str(spec.get("electron_version", "")).strip():
+            errors.append("specs/vscode-1.151.1-live-dom.json: electron_version must be non-empty")
+        modes = spec.get("modes") or {}
+        for mode_id in REQUIRED_MODES:
+            mode_obj = modes.get(mode_id)
+            if not isinstance(mode_obj, dict):
+                errors.append(f"specs/vscode-1.151.1-live-dom.json: missing mode '{mode_id}'")
+                continue
+            regions = mode_obj.get("regions") or {}
+            for region_id in REQUIRED_REGIONS:
+                reg = regions.get(region_id)
+                if not isinstance(reg, dict):
+                    errors.append(f"specs/vscode-1.151.1-live-dom.json: missing region '{mode_id}/{region_id}'")
+                    continue
+                crop_rel = f"specs/golden-crops/{mode_id}/{region_id}.png"
+                crop_abs = root / crop_rel
+                if not crop_abs.is_file():
+                    errors.append(f"Missing golden crop PNG: {crop_rel}")
+                    continue
+                digest = hashlib.sha256(crop_abs.read_bytes()).hexdigest()
+                if digest != reg.get("crop_sha256"):
+                    errors.append(
+                        f"Golden crop SHA-256 mismatch for {crop_rel}: disk={digest} spec={reg.get('crop_sha256')}"
+                    )
+
+# 5. Required root compliance & architecture files
 for req in (
     "LICENSE",
     "NOTICE",

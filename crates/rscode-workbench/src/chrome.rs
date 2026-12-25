@@ -5,10 +5,12 @@ use rscode_workspace::CommandId;
 
 use crate::editor_groups::EditorGroup;
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
+use crate::menubar::MenuBarVisibility;
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{
     ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
 };
+use crate::vsc_ui::{LAYOUT_CONTROL_RADIUS, LAYOUT_CONTROL_SIZE, TITLE_BAR_HEIGHT, VscCommandCenter};
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
@@ -48,61 +50,73 @@ impl WorkbenchApp {
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
         let metrics = self.shell_metrics;
         let hard_borders = metrics.has_hard_chrome_borders();
-        let bg = if metrics.is_floating_cards() {
-            to_cpui_color(self.colors.shell_bg)
-        } else {
-            to_cpui_color(self.colors.title_bar_bg)
-        };
+        let bg = to_cpui_color(self.colors.title_bar_bg);
         let fg = to_cpui_color(self.colors.title_bar_fg);
         let border = to_cpui_color(self.colors.title_bar_border);
-        let capsule_border = if metrics.is_modern() {
-            to_cpui_color(self.colors.card_border)
-        } else {
-            border
-        };
-        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
-        let capsule_bg = to_cpui_color(self.colors.editor_bg);
+        let hover_bg = self.vsc_palette.toolbar_hover_bg;
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let insets = ui.title_bar_insets();
         let left_pad = insets.left.max(12.0);
         let right_pad = insets.right.max(10.0);
+        let (win_w, _) = ui.window_size();
+        let row_h = if hard_borders {
+            TITLE_BAR_HEIGHT - 1.0
+        } else {
+            TITLE_BAR_HEIGHT
+        };
+
+        let right_content_w = LAYOUT_CONTROL_SIZE * 4.0 + 4.0 * 3.0;
+        let right_w = right_content_w + right_pad;
+        let nav_group_w = 22.0 + 4.0 + 22.0 + 6.0;
+        const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
+        let expected_menubar_w = if self.native_menubar_active {
+            0.0
+        } else {
+            match self.menu_bar_visibility {
+                MenuBarVisibility::Hidden => 0.0,
+                MenuBarVisibility::Toggle if !self.menubar_state.toggle_revealed => 0.0,
+                MenuBarVisibility::Compact => 22.0,
+                MenuBarVisibility::Classic | MenuBarVisibility::Toggle => {
+                    if self.menubar_state.rendered_width > 0.0 {
+                        self.menubar_state.rendered_width
+                    } else {
+                        CLASSIC_MENUBAR_EST_W
+                    }
+                }
+            }
+        };
+        let left_w = left_pad + expected_menubar_w;
+        let desired_capsule_w = VscCommandCenter::desired_width(win_w);
+        let side_clearance = (left_w + nav_group_w + 8.0).max(right_w + 8.0);
+        let max_capsule_w = (win_w - side_clearance * 2.0).max(0.0);
+        let capsule_w = desired_capsule_w.min(max_capsule_w);
+        let left_spacer = (win_w * 0.5 - capsule_w * 0.5 - nav_group_w - left_w).max(0.0);
+        let right_spacer = (win_w * 0.5 - capsule_w * 0.5 - right_w).max(0.0);
 
         let when_ctx = self.when_context();
+        self.last_command_center_rect = None;
 
-        ui.container(Style::column().w_fill().h(32).bg(bg))
+        ui.container(Style::column().w_fill().h(TITLE_BAR_HEIGHT).bg(bg))
             .children(|ui| {
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(if hard_borders { 31 } else { 32 })
+                        .h(row_h)
                         .pl(left_pad)
                         .pr(right_pad)
-                        .items_center()
-                        .justify_between(),
+                        .items_center(),
                 )
                 .drag_window()
                 .children(|ui| {
-                    ui.row().items_center().gap(8).children(|ui| {
-                        ui.row().items_center().gap(6).children(|ui| {
-                            render_codicon(
-                                ui,
-                                if self.is_dark_theme {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                },
-                                self.font_kinds,
-                                "code",
-                                "<>",
-                                14.0,
-                                to_cpui_color(self.colors.activity_bar_active_border),
-                            );
-                            ui.text("rscode").text_sm().font_semibold().text_color(fg);
-                        });
-                        self.render_title_bar_menubar(ui);
-                    });
+                    // Zone 1 (Left): custom menubar on Win/Linux or when enabled (zero fake brand on macOS).
+                    self.render_title_bar_menubar(ui);
 
-                    if self.window_command_center {
+                    if self.window_command_center && capsule_w >= 80.0 {
+                        if left_spacer > 0.0 {
+                            ui.container(Style::row().w(left_spacer).h(row_h));
+                        }
+
+                        // Zone 2 (Center): `←`/`→` nav arrows flanking the window-centered VscCommandCenter.
                         let can_back = self.nav_history.can_go_back();
                         let can_fwd = self.nav_history.can_go_forward();
                         let title = self.command_center_title();
@@ -113,88 +127,65 @@ impl WorkbenchApp {
                         };
                         let mut nav_cmd: Option<CommandId> = None;
                         let mut capsule_clicked = false;
-                        ui.row().items_center().gap(4).children(|ui| {
-                            for (enabled, icon_name, fallback, tip, cmd) in [
-                                (
-                                    can_back,
-                                    "arrow-left",
-                                    "←",
-                                    "Go Back",
-                                    CommandId::NAVIGATE_BACK,
-                                ),
-                                (
-                                    can_fwd,
-                                    "arrow-right",
-                                    "→",
-                                    "Go Forward",
-                                    CommandId::NAVIGATE_FORWARD,
-                                ),
-                            ] {
-                                let icon_color = if enabled { fg } else { muted };
-                                let mut nav_style = Style::row().size(22, 22).rounded(4).center();
-                                if !enabled {
-                                    nav_style = nav_style.opacity(0.45);
-                                }
-                                let (_, nav_resp) = ui
-                                    .container(nav_style)
-                                    .hover(|s| if enabled { s.bg(hover_bg) } else { s })
-                                    .children_with_response(|ui| {
-                                        render_codicon(
-                                            ui,
-                                            icons,
-                                            self.font_kinds,
-                                            icon_name,
-                                            fallback,
-                                            14.0,
-                                            icon_color,
-                                        );
-                                    });
-                                if enabled && nav_resp.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                workbench_tooltip(
-                                    ui,
-                                    &nav_resp,
-                                    tip,
-                                    Some(cmd),
-                                    Side::Bottom,
-                                    &self.keymap,
-                                    when_ctx,
-                                );
-                                if enabled && nav_resp.clicked() {
-                                    nav_cmd = Some(cmd);
-                                }
-                            }
-
-                            let (_, capsule_resp) = ui
-                                .container(
-                                    Style::row()
-                                        .w(380)
-                                        .h(22)
-                                        .px(10)
-                                        .gap(6)
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(capsule_bg)
-                                        .border(1, capsule_border)
-                                        .rounded(if metrics.is_modern() { 6 } else { 5 }),
-                                )
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
+                        let mut capsule_rect: Option<cpui::Rect> = None;
+                        ui.row().items_center().children(|ui| {
+                            ui.row().items_center().gap(4).pr(6).children(|ui| {
+                                for (enabled, icon_name, fallback, tip, cmd) in [
+                                    (
+                                        can_back,
+                                        "arrow-left",
+                                        "←",
+                                        "Go Back",
+                                        CommandId::NAVIGATE_BACK,
+                                    ),
+                                    (
+                                        can_fwd,
+                                        "arrow-right",
+                                        "→",
+                                        "Go Forward",
+                                        CommandId::NAVIGATE_FORWARD,
+                                    ),
+                                ] {
+                                    let icon_color = if enabled { fg } else { muted };
+                                    let mut nav_style =
+                                        Style::row().size(22, 22).rounded(LAYOUT_CONTROL_RADIUS).center();
+                                    if !enabled {
+                                        nav_style = nav_style.opacity(0.45);
+                                    }
+                                    let (_, nav_resp) = ui
+                                        .container(nav_style)
+                                        .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+                                        .children_with_response(|ui| {
+                                            render_codicon(
+                                                ui,
+                                                icons,
+                                                self.font_kinds,
+                                                icon_name,
+                                                fallback,
+                                                14.0,
+                                                icon_color,
+                                            );
+                                        });
+                                    if enabled && nav_resp.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    workbench_tooltip(
                                         ui,
-                                        icons,
-                                        self.font_kinds,
-                                        "search",
-                                        "Q",
-                                        12.0,
-                                        muted,
+                                        &nav_resp,
+                                        tip,
+                                        Some(cmd),
+                                        Side::Bottom,
+                                        &self.keymap,
+                                        when_ctx,
                                     );
-                                    ui.text(title).text_sm().truncate().text_color(muted);
-                                });
-                            if capsule_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
+                                    if enabled && nav_resp.clicked() {
+                                        nav_cmd = Some(cmd);
+                                    }
+                                }
+                            });
+
+                            let capsule_resp = VscCommandCenter::show_palette(ui, title, capsule_w);
+                            capsule_rect = Some(capsule_resp.rect());
                             workbench_tooltip(
                                 ui,
                                 &capsule_resp,
@@ -208,68 +199,48 @@ impl WorkbenchApp {
                                 capsule_clicked = true;
                             }
                         });
+
+                        if right_spacer > 0.0 {
+                            ui.container(Style::row().w(right_spacer).h(row_h));
+                        }
+
+                        self.last_command_center_rect = capsule_rect;
+
                         if let Some(cmd) = nav_cmd {
                             self.execute_command(cmd);
                         } else if capsule_clicked {
                             self.open_quick_input_from_command_center();
                         }
+                    } else {
+                        let fill_w = (win_w - left_w - right_w).max(0.0);
+                        if fill_w > 0.0 {
+                            ui.container(Style::row().w(fill_w).h(row_h));
+                        }
                     }
 
+                    // Zone 3 (Right): exact 4 `22x22` upstream `MenuId.LayoutControlMenu` items.
                     ui.row().items_center().gap(4).children(|ui| {
                         let mut clicked_cmd = None;
-                        let sb_right = matches!(
-                            self.side_bar_location,
-                            crate::layout::SideBarLocation::Right
-                        );
-                        // Exact 4 upstream `MenuId.LayoutControlMenu` items (no Split Editor Right).
-                        let layout_buttons = if sb_right {
-                            [
-                                (
-                                    "layout-sidebar-left",
-                                    "◧",
-                                    "Toggle Secondary Side Bar",
-                                    CommandId::TOGGLE_AUXILIARY_BAR,
-                                ),
-                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                                (
-                                    "layout-sidebar-right",
-                                    "◨",
-                                    "Toggle Primary Side Bar",
-                                    CommandId::TOGGLE_SIDEBAR,
-                                ),
-                                (
-                                    "layout",
-                                    "⊞",
-                                    "Customize Layout",
-                                    CommandId::CUSTOMIZE_LAYOUT,
-                                ),
-                            ]
+                        let sb_right = matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
+                        let (l_tip, l_cmd, r_tip, r_cmd) = if sb_right {
+                            ("Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR, "Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR)
                         } else {
-                            [
-                                (
-                                    "layout-sidebar-left",
-                                    "◧",
-                                    "Toggle Primary Side Bar",
-                                    CommandId::TOGGLE_SIDEBAR,
-                                ),
-                                ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                                (
-                                    "layout-sidebar-right",
-                                    "◨",
-                                    "Toggle Secondary Side Bar",
-                                    CommandId::TOGGLE_AUXILIARY_BAR,
-                                ),
-                                (
-                                    "layout",
-                                    "⊞",
-                                    "Customize Layout",
-                                    CommandId::CUSTOMIZE_LAYOUT,
-                                ),
-                            ]
+                            ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR, "Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR)
                         };
+                        let layout_buttons = [
+                            ("layout-sidebar-left", "◧", l_tip, l_cmd),
+                            ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                            ("layout-sidebar-right", "◨", r_tip, r_cmd),
+                            ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
+                        ];
                         for (icon_name, fallback, tip, cmd) in layout_buttons {
                             let (_, r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .container(
+                                    Style::row()
+                                        .size(LAYOUT_CONTROL_SIZE, LAYOUT_CONTROL_SIZE)
+                                        .rounded(LAYOUT_CONTROL_RADIUS)
+                                        .center(),
+                                )
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
@@ -313,6 +284,10 @@ impl WorkbenchApp {
                         .children(|_| {});
                 }
             });
+
+        if (self.menubar_state.rendered_width - expected_menubar_w).abs() > 0.5 {
+            ui.request_repaint();
+        }
     }
 
     pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
