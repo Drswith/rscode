@@ -504,17 +504,16 @@ impl ScmViewState {
                 }
             });
 
-            let mut msg_input = ui
-                .text_input(&mut self.commit_message)
-                .multiline(3)
-                .placeholder("Message (Cmd+Enter to commit)")
-                .w_fill()
-                .small();
-            if self.focus_commit_pending {
-                msg_input = msg_input.autofocus();
-                self.focus_commit_pending = false;
-            }
-            let msg_resp = msg_input.response();
+            let focus_commit = self.focus_commit_pending;
+            self.focus_commit_pending = false;
+            let msg_resp = crate::vsc_ui::VscTextInput::show_multiline(
+                ui,
+                &mut self.commit_message,
+                "Message (Cmd+Enter to commit)",
+                3,
+                focus_commit,
+            )
+            .response;
             if msg_resp.focused() {
                 commit_focused = true;
                 if ui.input().command && ui.take_key(Key::Enter) {
@@ -548,8 +547,9 @@ impl ScmViewState {
                 ui.container(Style::column().w_fill().p(8).gap(6).rounded(4).bg(warn_bg).border(1, warn_fg.alpha(0.55))).children(|ui| {
                     ui.text(self.pending_discard_prompt.as_str()).text_size(11).font_semibold().truncate().w_fill().text_color(fg);
                     ui.row().w_fill().gap(6).justify_end().children(|ui| {
-                        if ui.button("Cancel").ghost().small().clicked() { action = ScmAction::CancelDiscard; }
-                        if ui.button("Discard").danger().small().clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
+                        use crate::vsc_ui::{VscButton, VscButtonKind};
+                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() { action = ScmAction::CancelDiscard; }
+                        if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
                     });
                 });
             }

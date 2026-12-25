@@ -4,16 +4,57 @@
 //! and `1px` `bottomBorder` bevel) matching `specs/vscode-1.151.1-live-dom.json` with zero heap
 //! allocations.
 
+use std::fmt::{self, Display, Write as _};
+
 use cpui::{Response, Style, Ui};
 
 use super::{
     KEYBINDING_LABEL_HEIGHT, KEYBINDING_LABEL_RADIUS, STROKE_THICKNESS, VscPalette,
 };
 
+struct StackBuf<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> StackBuf<N> {
+    const fn new() -> Self {
+        Self {
+            buf: [0; N],
+            len: 0,
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+}
+
+impl<const N: usize> fmt::Write for StackBuf<N> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let bytes = s.as_bytes();
+        let avail = N.saturating_sub(self.len);
+        if bytes.len() > avail {
+            return Err(fmt::Error);
+        }
+        self.buf[self.len..self.len + bytes.len()].copy_from_slice(bytes);
+        self.len += bytes.len();
+        Ok(())
+    }
+}
+
 /// Locked skinless VS Code keyboard shortcut keycap label (`18px` height, `3px` radius, bevel).
 pub struct VscKeybindingLabel;
 
 impl VscKeybindingLabel {
+    /// Zero-allocation helper formatting any [`Display`] chord (such as `DisplayChord`) into
+    /// beveled keycaps via a fixed stack buffer.
+    pub fn show_formatted(ui: &mut Ui<'_>, display: impl Display) -> Response {
+        let mut buf = StackBuf::<64>::new();
+        let _ = write!(&mut buf, "{display}");
+        Self::show(ui, buf.as_str())
+    }
+
     /// Renders a shortcut chord string (splitting on `' '` for two-step chords and `'+'` for
     /// modifiers/keys) as crisp `18px` beveled keycaps with compact `+` joiners.
     pub fn show(ui: &mut Ui<'_>, chord: &str) -> Response {

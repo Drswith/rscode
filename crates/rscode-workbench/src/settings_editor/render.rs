@@ -51,16 +51,16 @@ pub fn render_settings_editor(
             .children(|ui| {
                 ui.container(Style::row().w_fill().gap(8).items_center())
                     .children(|ui| {
-                        let search = ui
-                            .text_input(&mut state.query)
-                            .placeholder("Search settings (@modified, @ext:, @lang:, @unsupported)")
-                            .clearable();
-                        let search_resp = if state.focus_search_pending {
-                            state.focus_search_pending = false;
-                            search.autofocus().response()
-                        } else {
-                            search.response()
-                        };
+                        let focus_search = state.focus_search_pending;
+                        state.focus_search_pending = false;
+                        let search_resp = crate::vsc_ui::VscTextInput::show_clearable(
+                            ui,
+                            &mut state.query,
+                            "Search settings (@modified, @ext:, @lang:, @unsupported)",
+                            0.0,
+                            focus_search,
+                        )
+                        .response;
                         if search_resp.focused() {
                             any_input_focused = true;
                         }
@@ -87,7 +87,14 @@ pub fn render_settings_editor(
                             action = SettingsEditorAction::OpenSettingsJson(state.scope_tab);
                         }
 
-                        if ui.button("Import VS Code").ghost().small().clicked() {
+                        if crate::vsc_ui::VscButton::show(
+                            ui,
+                            "Import VS Code",
+                            crate::vsc_ui::VscButtonKind::Secondary,
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = SettingsEditorAction::ImportVsCodeSettings;
                         }
                     });
@@ -371,7 +378,13 @@ fn render_setting_row(
                             && !row.blocked_application_scope
                             && !row.blocked_folder_scope
                             && row.tier == SettingSupportTier::WiredAndTested
-                            && ui.button("Reset Setting").ghost().small().clicked()
+                            && crate::vsc_ui::VscButton::show(
+                                ui,
+                                "Reset Setting",
+                                crate::vsc_ui::VscButtonKind::Secondary,
+                                true,
+                            )
+                            .clicked()
                         {
                             action = SettingsEditorAction::ResetSetting {
                                 scope,
@@ -406,7 +419,14 @@ fn render_setting_row(
                         ui.text("Application-scoped setting — ignored in Workspace for security.")
                             .text_size(11)
                             .text_color(warn_fg);
-                        if ui.button("Open in User Settings").ghost().small().clicked() {
+                        if crate::vsc_ui::VscButton::show(
+                            ui,
+                            "Open in User Settings",
+                            crate::vsc_ui::VscButtonKind::Secondary,
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = SettingsEditorAction::OpenInUserSettings(row.key.clone());
                         }
                     });

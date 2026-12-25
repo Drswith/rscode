@@ -8,10 +8,11 @@
 //! - Zero `3px` outer glow halo (focus uses `.focus_within(|s| s.border(1.0, pal.focus_border))`)
 //! - Optional trailing `20x20` [`VscInputOptionToggle`] buttons (`Aa`, `ab`, `.*`)
 
-use cpui::{Color, CursorIcon, Response, Style, Ui};
+use cpui::{Color, CursorIcon, FontKind, Response, Style, Ui};
 
 use super::{
-    CORNER_RADIUS_SMALL, INPUT_BOX_HEIGHT, STROKE_THICKNESS, VscPalette,
+    CORNER_RADIUS_SMALL, INPUT_BOX_HEIGHT, STROKE_THICKNESS, VscPalette, active_codicon_font,
+    codicon_glyph,
 };
 
 /// Single-line input option toggle button (`Aa` match case, `ab` whole word, `.*` regex).
@@ -117,6 +118,93 @@ impl VscTextInput {
         Self::show_with_options(ui, value, placeholder, width, autofocus, &[])
     }
 
+    /// Renders a single-line text input with an explicit forced border highlight (no focus steal).
+    pub fn show_bordered(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        force_focus_border: bool,
+    ) -> VscTextInputOutput {
+        Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            INPUT_BOX_HEIGHT,
+            false,
+            force_focus_border,
+            &[],
+            |_, _| {},
+        )
+    }
+
+    /// Renders a compact or custom-height single-line text input (e.g. `22px` inline tree rename).
+    pub fn show_sized(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        height: f32,
+        autofocus: bool,
+    ) -> VscTextInputOutput {
+        Self::show_inner(ui, value, placeholder, width, height, autofocus, false, &[], |_, _| {})
+    }
+
+    /// Renders a single-line text input with an inline `20x20` clear (`codicon-close`) button
+    /// shown whenever `value` is non-empty.
+    pub fn show_clearable(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        autofocus: bool,
+    ) -> VscTextInputOutput {
+        let mut do_clear = false;
+        let has_value = !value.is_empty();
+        let out = Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            INPUT_BOX_HEIGHT,
+            autofocus,
+            false,
+            &[],
+            |ui, pal| {
+                if has_value {
+                    let codicon_font = active_codicon_font();
+                    let close_glyph = codicon_glyph("close");
+                    let (_, clr_r) = ui
+                        .container(Style::row().size(20.0, 20.0).rounded(3.0).center())
+                        .hover(|s| s.bg(pal.input_opt_hover_bg))
+                        .children_with_response(|ui| {
+                            if let Some(ch) = close_glyph
+                                && codicon_font != FontKind::Ui
+                            {
+                                ui.text(ch)
+                                    .font(codicon_font)
+                                    .text_size(12.0)
+                                    .text_color(pal.muted_fg);
+                            } else {
+                                ui.text("×").text_size(12.0).text_color(pal.muted_fg);
+                            }
+                        });
+                    if clr_r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if clr_r.clicked() {
+                        do_clear = true;
+                    }
+                }
+            },
+        );
+        if do_clear {
+            value.clear();
+        }
+        out
+    }
+
     /// Renders a single-line text input with trailing `20x20` [`VscInputOptionToggle`] buttons.
     ///
     /// Note: pass `width <= 0.0` to fill the parent row width (`w_fill()`).
@@ -128,19 +216,113 @@ impl VscTextInput {
         autofocus: bool,
         options: &[VscInputOptionToggle<'_>],
     ) -> VscTextInputOutput {
+        Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            INPUT_BOX_HEIGHT,
+            autofocus,
+            false,
+            options,
+            |_, _| {},
+        )
+    }
+
+    /// Renders a single-line text input with custom trailing inline controls (e.g. clear + filter).
+    pub fn show_with_trailing(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        autofocus: bool,
+        trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
+    ) -> VscTextInputOutput {
+        Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            INPUT_BOX_HEIGHT,
+            autofocus,
+            false,
+            &[],
+            trailing,
+        )
+    }
+
+    /// Renders a multi-line unframed text input inside a single `1px`-bordered container
+    /// (e.g. Source Control commit message box).
+    pub fn show_multiline(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        rows: u32,
+        autofocus: bool,
+    ) -> VscTextInputOutput {
+        let pal = VscPalette::current();
+        let radius = Self::corner_radius(pal.modern_ui);
+        let mut inner_resp = None;
+        let outer_style = Style::row()
+            .w_fill()
+            .px(6.0)
+            .py(4.0)
+            .rounded(radius)
+            .bg(pal.input_bg)
+            .border(STROKE_THICKNESS, pal.input_border)
+            .overflow_hidden();
+
+        let (_, outer_resp) = ui
+            .container(outer_style)
+            .focus_within(|s| s.border(STROKE_THICKNESS, pal.focus_border))
+            .children_with_response(|ui| {
+                inner_resp = Some(Self::render_core(
+                    ui,
+                    value,
+                    placeholder,
+                    0.0,
+                    Some(rows),
+                    autofocus,
+                ));
+            });
+
+        VscTextInputOutput {
+            response: inner_resp.expect("VscTextInput multiline response"),
+            outer_rect: outer_resp.rect(),
+            toggled_option: None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn show_inner(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        height: f32,
+        autofocus: bool,
+        force_focus_border: bool,
+        options: &[VscInputOptionToggle<'_>],
+        trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
+    ) -> VscTextInputOutput {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
         let mut inner_resp = None;
         let mut toggled_option = None;
+        let border = if force_focus_border {
+            pal.focus_border
+        } else {
+            pal.input_border
+        };
 
         let mut outer_style = Style::row()
-            .h(INPUT_BOX_HEIGHT)
+            .h(height)
             .pl(6.0)
-            .pr(if options.is_empty() { 6.0 } else { 3.0 })
+            .pr(3.0)
             .gap(2.0)
             .rounded(radius)
             .bg(pal.input_bg)
-            .border(STROKE_THICKNESS, pal.input_border)
+            .border(STROKE_THICKNESS, border)
             .items_center()
             .overflow_hidden();
         outer_style = if width > 0.0 {
@@ -149,21 +331,19 @@ impl VscTextInput {
             outer_style.w_fill()
         };
 
+        let inner_h = (height - STROKE_THICKNESS * 2.0).max(16.0);
         let (_, outer_resp) = ui
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, pal.focus_border))
             .children_with_response(|ui| {
-                // Single unframed editing core: zero inner border, zero background, zero focus ring.
-                let mut input = ui
-                    .text_input(value)
-                    .unframed()
-                    .placeholder(placeholder)
-                    .w_fill()
-                    .h(INPUT_BOX_HEIGHT - STROKE_THICKNESS * 2.0);
-                if autofocus {
-                    input = input.autofocus();
-                }
-                inner_resp = Some(input.response());
+                inner_resp = Some(Self::render_core(
+                    ui,
+                    value,
+                    placeholder,
+                    inner_h,
+                    None,
+                    autofocus,
+                ));
 
                 if !options.is_empty() {
                     ui.row().gap(2.0).items_center().children(|ui| {
@@ -174,6 +354,7 @@ impl VscTextInput {
                         }
                     });
                 }
+                trailing(ui, &pal);
             });
 
         VscTextInputOutput {
@@ -181,5 +362,30 @@ impl VscTextInput {
             outer_rect: outer_resp.rect(),
             toggled_option,
         }
+    }
+
+    /// Single-point encapsulation of `cpui`'s unframed text editing core (`ADR-0006` Hard Lock 3B).
+    fn render_core(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        height: f32,
+        multiline_rows: Option<u32>,
+        autofocus: bool,
+    ) -> Response {
+        let mut input = ui
+            .text_input(value)
+            .unframed()
+            .placeholder(placeholder)
+            .w_fill();
+        if let Some(rows) = multiline_rows {
+            input = input.multiline(rows);
+        } else if height > 0.0 {
+            input = input.h(height);
+        }
+        if autofocus {
+            input = input.autofocus();
+        }
+        input.response()
     }
 }

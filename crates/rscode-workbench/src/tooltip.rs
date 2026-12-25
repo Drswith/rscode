@@ -186,7 +186,10 @@ pub fn workbench_tooltip_owned(
         ui.row().gap(8).items_center().children(|ui| {
             ui.text(&label).text_color(fg);
             if let Some(ch) = chord {
-                ui.kbd(DisplayChord::new(ch, platform));
+                crate::vsc_ui::VscKeybindingLabel::show_formatted(
+                    ui,
+                    DisplayChord::new(ch, platform),
+                );
             }
         });
     });

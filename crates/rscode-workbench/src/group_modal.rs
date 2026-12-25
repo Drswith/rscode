@@ -144,13 +144,16 @@ pub(crate) fn render_dirty_group_close_modal(
                     });
 
                     ui.row().w_fill().gap(8).justify_end().children(|ui| {
-                        if ui.button("Cancel").ghost().small().clicked() {
+                        use crate::vsc_ui::{VscButton, VscButtonKind};
+                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() {
                             action = DirtyGroupCloseAction::Cancel;
                         }
-                        if ui.button("Don't Save").danger().small().clicked() {
+                        if VscButton::show(ui, "Don't Save", VscButtonKind::Danger, true).clicked() {
                             action = DirtyGroupCloseAction::DontSave;
                         }
-                        if ui.button("Save All & Close").primary().small().clicked() {
+                        if VscButton::show(ui, "Save All & Close", VscButtonKind::Primary, true)
+                            .clicked()
+                        {
                             action = DirtyGroupCloseAction::SaveAllAndClose;
                         }
                     });
@@ -275,34 +278,18 @@ pub(crate) fn render_untitled_workspace_close_modal(
                             .text_color(muted);
                     });
                     ui.row().w_fill().gap(6).justify_end().children(|ui| {
-                        if ui.button("Cancel").ghost().small().clicked() {
+                        use crate::vsc_ui::{VscButton, VscButtonKind};
+                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() {
                             act = UntitledCloseAction::Cancel;
                         }
-                        if ui.button("Discard").danger().small().clicked() {
+                        if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() {
                             act = UntitledCloseAction::DiscardAndClose;
                         }
-                        if ui.button("Keep").ghost().small().clicked() {
+                        if VscButton::show(ui, "Keep", VscButtonKind::Secondary, true).clicked() {
                             act = UntitledCloseAction::KeepForNextSession;
                         }
-                        let (_, save_r) = ui
-                            .container(
-                                Style::row()
-                                    .h(26)
-                                    .px(10)
-                                    .rounded(4)
-                                    .bg(to_cpui_color(app.colors.activity_bar_active_border))
-                                    .center(),
-                            )
-                            .children_with_response(|ui| {
-                                ui.text("Save As...")
-                                    .text_size(11)
-                                    .font_semibold()
-                                    .text_color(Color::hex(0xFFFFFF));
-                            });
-                        if save_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if save_r.clicked() {
+                        if VscButton::show(ui, "Save As...", VscButtonKind::Primary, true).clicked()
+                        {
                             act = UntitledCloseAction::SaveWorkspaceAs;
                         }
                     });

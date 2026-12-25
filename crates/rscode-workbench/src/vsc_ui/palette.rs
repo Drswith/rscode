@@ -208,6 +208,8 @@ pub fn active_seti_font() -> FontKind {
 pub fn codicon_glyph(name: &str) -> Option<char> {
     match name {
         "search" => char::from_u32(60013),
+        "close" => char::from_u32(60022),
+        "symbol-method" => char::from_u32(60044),
         "arrow-left" => char::from_u32(60059),
         "arrow-right" => char::from_u32(60060),
         "check" => char::from_u32(60082),

@@ -163,12 +163,14 @@ impl WorkbenchApp {
                             });
                         });
                 } else {
-                    let input_resp = ui
-                        .text_input(&mut self.quick_input_query)
-                        .placeholder(placeholder)
-                        .w_fill()
-                        .autofocus()
-                        .response();
+                    let input_out = crate::vsc_ui::VscTextInput::show(
+                        ui,
+                        &mut self.quick_input_query,
+                        placeholder,
+                        0.0,
+                        true,
+                    );
+                    let input_resp = input_out.response;
                     if input_resp.changed() {
                         let next_mode =
                             mode_for_query(self.quick_input_mode, &self.quick_input_query);

@@ -363,16 +363,17 @@ fn render_inline_input(
     let mut act = ExplorerAction::None;
     ui.container(Style::row().w_fill().h(24).pl(indent).pr(8).items_center())
         .children(|ui| {
-            let mut input = ui
-                .text_input(&mut edit.input)
-                .placeholder(placeholder)
-                .w_fill()
-                .small();
-            if edit.autofocus_pending {
-                input = input.autofocus();
-                edit.autofocus_pending = false;
-            }
-            let resp = input.response();
+            let autofocus = edit.autofocus_pending;
+            edit.autofocus_pending = false;
+            let resp = crate::vsc_ui::VscTextInput::show_sized(
+                ui,
+                &mut edit.input,
+                placeholder,
+                0.0,
+                22.0,
+                autofocus,
+            )
+            .response;
             edit.focused = resp.focused();
             if resp.focused() {
                 if ui.take_key(Key::Enter) {

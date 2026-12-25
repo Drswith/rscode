@@ -4,7 +4,7 @@ use cpui::{Style, Ui};
 use serde_json::Value;
 
 use super::{RowWidgetState, SettingsEditorAction, SettingsScopeTab};
-use crate::vsc_ui::{VscCheckbox, VscSelect};
+use crate::vsc_ui::{VscButton, VscButtonKind, VscCheckbox, VscSelect, VscTextInput};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_interactive_widget(
@@ -53,11 +53,13 @@ pub(super) fn render_interactive_widget(
             let mut commit = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = ui.text_input(draft).w(140).response();
+                    let resp = VscTextInput::show(ui, draft, "", 140.0, false).response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }
-                    if resp.submitted() || ui.button("Apply").ghost().small().clicked() {
+                    if resp.submitted()
+                        || VscButton::show(ui, "Apply", VscButtonKind::Secondary, true).clicked()
+                    {
                         commit = true;
                     }
                 });
@@ -93,11 +95,13 @@ pub(super) fn render_interactive_widget(
             let mut commit = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = ui.text_input(draft).w(140).response();
+                    let resp = VscTextInput::show(ui, draft, "", 140.0, false).response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }
-                    if resp.submitted() || ui.button("Apply").ghost().small().clicked() {
+                    if resp.submitted()
+                        || VscButton::show(ui, "Apply", VscButtonKind::Secondary, true).clicked()
+                    {
                         commit = true;
                     }
                 });
@@ -134,11 +138,13 @@ pub(super) fn render_interactive_widget(
             let mut commit = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = ui.text_input(draft).w(320).response();
+                    let resp = VscTextInput::show(ui, draft, "", 320.0, false).response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }
-                    if resp.submitted() || ui.button("Apply").ghost().small().clicked() {
+                    if resp.submitted()
+                        || VscButton::show(ui, "Apply", VscButtonKind::Secondary, true).clicked()
+                    {
                         commit = true;
                     }
                 });
@@ -166,15 +172,14 @@ pub(super) fn render_interactive_widget(
             let mut add_item = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = ui
-                        .text_input(add_draft)
-                        .placeholder("Add item...")
-                        .w(200)
-                        .response();
+                    let resp = VscTextInput::show(ui, add_draft, "Add item...", 200.0, false)
+                        .response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }
-                    if resp.submitted() || ui.button("Add").ghost().small().clicked() {
+                    if resp.submitted()
+                        || VscButton::show(ui, "Add", VscButtonKind::Secondary, true).clicked()
+                    {
                         add_item = true;
                     }
                 });
@@ -210,7 +215,14 @@ pub(super) fn render_interactive_widget(
                         .text_size(11)
                         .truncate()
                         .text_color(muted);
-                    if ui.button("Edit in settings.json").ghost().small().clicked() {
+                    if VscButton::show(
+                        ui,
+                        "Edit in settings.json",
+                        VscButtonKind::Secondary,
+                        true,
+                    )
+                    .clicked()
+                    {
                         open_json = true;
                     }
                 });

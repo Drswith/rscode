@@ -79,18 +79,16 @@ pub fn render_keybindings_editor(
             .children(|ui| {
                 ui.container(Style::row().w_fill().items_center().gap(8))
                     .children(|ui| {
-                        let search = ui
-                            .text_input(&mut state.query)
-                            .placeholder(
-                                "Type to search in keybindings (e.g. @source:user or \"cmd+k\")",
-                            )
-                            .clearable();
-                        let resp = if state.focus_search_pending {
-                            state.focus_search_pending = false;
-                            search.autofocus().response()
-                        } else {
-                            search.response()
-                        };
+                        let focus_search = state.focus_search_pending;
+                        state.focus_search_pending = false;
+                        let resp = crate::vsc_ui::VscTextInput::show_clearable(
+                            ui,
+                            &mut state.query,
+                            "Type to search in keybindings (e.g. @source:user or \"cmd+k\")",
+                            0.0,
+                            focus_search,
+                        )
+                        .response;
                         state.search_focused = resp.focused();
 
                         let (_, json_resp) = ui
@@ -151,7 +149,10 @@ pub fn render_keybindings_editor(
                                     .text_size(11)
                                     .text_color(muted);
                                 } else {
-                                    ui.kbd(&rec.captured_display);
+                                    crate::vsc_ui::VscKeybindingLabel::show(
+                                        ui,
+                                        &rec.captured_display,
+                                    );
                                     ui.text("Enter to save · Escape to cancel")
                                         .text_size(11)
                                         .text_color(muted);
@@ -186,11 +187,14 @@ pub fn render_keybindings_editor(
                     ui.container(Style::row().w_fill().items_center().gap(8))
                         .children(|ui| {
                             ui.text(ew.command.0).text_size(11).text_color(fg);
-                            let w_resp = ui
-                                .text_input(&mut ew.draft)
-                                .placeholder("e.g. editorTextFocus && !inQuickOpen")
-                                .autofocus()
-                                .response();
+                            let w_resp = crate::vsc_ui::VscTextInput::show(
+                                ui,
+                                &mut ew.draft,
+                                "e.g. editorTextFocus && !inQuickOpen",
+                                0.0,
+                                true,
+                            )
+                            .response;
                             if w_resp.submitted() {
                                 commit_when = true;
                             }
@@ -372,7 +376,7 @@ fn render_row(
             ui.container(Style::row().w(180).gap(4).items_center())
                 .children(|ui| {
                     if !row.key_display.is_empty() {
-                        ui.kbd(&row.key_display);
+                        crate::vsc_ui::VscKeybindingLabel::show(ui, &row.key_display);
                     }
                 });
             ui.container(Style::row().w_fill().items_center().overflow_hidden())

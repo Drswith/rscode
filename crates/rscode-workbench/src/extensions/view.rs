@@ -51,83 +51,74 @@ pub fn render_extensions_sidebar(
     ui.container(Style::column().fill().px(8).gap(5).overflow_hidden())
         .children(|ui| {
             // Search input box with embedded Clear (`×`) and Filter Extensions funnel button.
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .h(26)
-                    .pl(2)
-                    .pr(3)
-                    .gap(2)
-                    .rounded(4)
-                    .items_center()
-                    .bg(input_bg)
-                    .border(1, card_border),
-            )
-            .children(|ui| {
-                let mut input = ui
-                    .text_input(&mut state.search_query)
-                    .placeholder("Search Extensions in Open VSX")
-                    .w_fill()
-                    .small();
-                if state.focus_search_pending {
-                    input = input.autofocus();
-                    state.focus_search_pending = false;
-                }
-                let resp = input.response();
-                if resp.changed() || (resp.focused() && ui.take_key(Key::Enter)) {
-                    let q = state.search_query.clone();
-                    if !q.trim_start().starts_with('@') {
-                        action = ExtensionsAction::Search(q);
+            let focus_search = state.focus_search_pending;
+            state.focus_search_pending = false;
+            let has_query = !state.search_query.is_empty();
+            let mut clear_clicked = false;
+            let resp = crate::vsc_ui::VscTextInput::show_with_trailing(
+                ui,
+                &mut state.search_query,
+                "Search Extensions in Open VSX",
+                0.0,
+                focus_search,
+                |ui, _| {
+                    if has_query {
+                        let (_, clr_r) = ui
+                            .container(Style::row().size(18, 18).rounded(3).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, "close", "×", 11.0, muted);
+                            });
+                        if clr_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if clr_r.clicked() {
+                            clear_clicked = true;
+                        }
                     }
-                }
 
-                if !state.search_query.is_empty() {
-                    let (_, clr_r) = ui
-                        .container(Style::row().size(18, 18).rounded(3).center())
+                    let (_, funnel_r) = ui
+                        .container(
+                            Style::row()
+                                .size(20, 20)
+                                .rounded(3)
+                                .center()
+                                .bg(if state.filter_menu_open {
+                                    accent_bg.alpha(0.28)
+                                } else {
+                                    transparent()
+                                }),
+                        )
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "close", "×", 11.0, muted);
+                            render_codicon(
+                                ui,
+                                icons,
+                                font_kinds,
+                                "filter",
+                                "▽",
+                                11.0,
+                                if state.filter_menu_open { fg } else { muted },
+                            );
                         });
-                    if clr_r.hovered() {
+                    if funnel_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if clr_r.clicked() {
-                        state.search_query.clear();
-                        action = ExtensionsAction::Search(String::new());
+                    if funnel_r.clicked() {
+                        state.filter_menu_open = !state.filter_menu_open;
                     }
+                },
+            )
+            .response;
+            if clear_clicked {
+                state.search_query.clear();
+                action = ExtensionsAction::Search(String::new());
+            } else if resp.changed() || (resp.focused() && ui.take_key(Key::Enter)) {
+                let q = state.search_query.clone();
+                if !q.trim_start().starts_with('@') {
+                    action = ExtensionsAction::Search(q);
                 }
-
-                let (_, funnel_r) = ui
-                    .container(
-                        Style::row()
-                            .size(20, 20)
-                            .rounded(3)
-                            .center()
-                            .bg(if state.filter_menu_open {
-                                accent_bg.alpha(0.28)
-                            } else {
-                                transparent()
-                            }),
-                    )
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(
-                            ui,
-                            icons,
-                            font_kinds,
-                            "filter",
-                            "▽",
-                            11.0,
-                            if state.filter_menu_open { fg } else { muted },
-                        );
-                    });
-                if funnel_r.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if funnel_r.clicked() {
-                    state.filter_menu_open = !state.filter_menu_open;
-                }
-            });
+            }
 
             // Filter Extensions preset dropdown menu.
             if state.filter_menu_open {

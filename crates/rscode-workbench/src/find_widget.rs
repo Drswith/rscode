@@ -207,8 +207,6 @@ impl FindWidgetState {
         let muted = to_cpui_color(colors.tab_inactive_fg);
         let border = to_cpui_color(colors.side_bar_border);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
-        let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.32);
-        let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
 
         let widget_w = 408.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         let widget_h = if self.replace_expanded { 74.0 } else { 40.0 };
@@ -262,16 +260,43 @@ impl FindWidgetState {
                         self.replace_expanded = !self.replace_expanded;
                     }
 
-                    let mut find_input = ui
-                        .text_input(&mut self.query)
-                        .placeholder("Find")
-                        .w(156)
-                        .small();
-                    if self.focus_find_pending {
-                        find_input = find_input.autofocus();
-                        self.focus_find_pending = false;
+                    let focus_find = self.focus_find_pending;
+                    self.focus_find_pending = false;
+                    let find_opts = [
+                        crate::vsc_ui::VscInputOptionToggle::new(
+                            "Aa",
+                            "Match Case",
+                            self.case_sensitive,
+                        ),
+                        crate::vsc_ui::VscInputOptionToggle::new(
+                            "ab",
+                            "Match Whole Word",
+                            self.whole_word,
+                        ),
+                        crate::vsc_ui::VscInputOptionToggle::new(
+                            ".*",
+                            "Use Regular Expression",
+                            self.is_regex,
+                        ),
+                    ];
+                    let find_out = crate::vsc_ui::VscTextInput::show_with_options(
+                        ui,
+                        &mut self.query,
+                        "Find",
+                        224.0,
+                        focus_find,
+                        &find_opts,
+                    );
+                    if let Some(opt_idx) = find_out.toggled_option {
+                        match opt_idx {
+                            0 => self.case_sensitive = !self.case_sensitive,
+                            1 => self.whole_word = !self.whole_word,
+                            2 => self.is_regex = !self.is_regex,
+                            _ => {}
+                        }
+                        self.dirty = true;
                     }
-                    let find_resp = find_input.response();
+                    let find_resp = find_out.response;
                     if find_resp.changed() {
                         self.dirty = true;
                         self.active_match = 0;
@@ -286,48 +311,6 @@ impl FindWidgetState {
                             };
                         } else if ui.take_key(Key::Escape) {
                             action = FindWidgetAction::Close;
-                        }
-                    }
-
-                    // Aa / ab / .* option toggles.
-                    for (label, flag) in [
-                        ("Aa", &mut self.case_sensitive),
-                        ("ab", &mut self.whole_word),
-                        (".*", &mut self.is_regex),
-                    ] {
-                        let active = *flag;
-                        let (_, r) = ui
-                            .container(
-                                Style::row()
-                                    .size(22, 22)
-                                    .rounded(3)
-                                    .center()
-                                    .bg(if active {
-                                        active_toggle_bg
-                                    } else {
-                                        to_cpui_color(colors.quick_input_bg)
-                                    })
-                                    .border(
-                                        1,
-                                        if active {
-                                            active_toggle_border
-                                        } else {
-                                            to_cpui_color(colors.quick_input_bg)
-                                        },
-                                    ),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                ui.text(label)
-                                    .text_size(11)
-                                    .text_color(if active { fg } else { muted });
-                            });
-                        if r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if r.clicked() {
-                            *flag = !*flag;
-                            self.dirty = true;
                         }
                     }
 
@@ -378,16 +361,16 @@ impl FindWidgetState {
                 if self.replace_expanded {
                     ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
                         ui.container(Style::row().w(18)).children(|_| {});
-                        let mut rep_input = ui
-                            .text_input(&mut self.replace_text)
-                            .placeholder("Replace")
-                            .w(218)
-                            .small();
-                        if self.focus_replace_pending {
-                            rep_input = rep_input.autofocus();
-                            self.focus_replace_pending = false;
-                        }
-                        let rep_resp = rep_input.response();
+                        let focus_rep = self.focus_replace_pending;
+                        self.focus_replace_pending = false;
+                        let rep_resp = crate::vsc_ui::VscTextInput::show(
+                            ui,
+                            &mut self.replace_text,
+                            "Replace",
+                            218.0,
+                            focus_rep,
+                        )
+                        .response;
                         if rep_resp.focused() {
                             any_focused = true;
                             if ui.take_key(Key::Enter) {
@@ -397,10 +380,24 @@ impl FindWidgetState {
                             }
                         }
 
-                        if ui.button("Replace").ghost().small().clicked() {
+                        if crate::vsc_ui::VscButton::show(
+                            ui,
+                            "Replace",
+                            crate::vsc_ui::VscButtonKind::Secondary,
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = FindWidgetAction::ReplaceCurrent;
                         }
-                        if ui.button("All").ghost().small().clicked() {
+                        if crate::vsc_ui::VscButton::show(
+                            ui,
+                            "All",
+                            crate::vsc_ui::VscButtonKind::Secondary,
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = FindWidgetAction::ReplaceAll;
                         }
                     });
