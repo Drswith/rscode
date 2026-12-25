@@ -338,6 +338,30 @@ pub struct RefMenuContractReport {
     pub present_canonical_menus: Vec<&'static str>,
 }
 
+fn is_suspicious_minified_command_id(id: &str) -> bool {
+    if matches!(id, "cut" | "copy" | "paste" | "undo" | "redo" | "noop") {
+        return false;
+    }
+    if id.contains('.') || id.contains(':') || id.contains('_') {
+        return false;
+    }
+    id.len() <= 4
+}
+
+fn has_js_ast_when_artifact(when: &str) -> bool {
+    when.contains(".toNegated(")
+        || when.contains(".negate(")
+        || when.contains("A.and(")
+        || when.contains("A.or(")
+        || when.contains("A.not(")
+        || when.contains("A.equals(")
+        || when.contains("A.notEquals(")
+        || when.contains("A.has(")
+        || when.contains("A.in(")
+        || when.contains(".isEqualTo(")
+        || when.contains(".notEqualsTo(")
+}
+
 /// Parses and validates `specs/vscode-1.151.1-ref/ref-menus.json` schema and entry invariants.
 pub fn validate_ref_menus_json(val: &Value) -> Result<RefMenuContractReport, String> {
     let schema = val
@@ -377,9 +401,23 @@ pub fn validate_ref_menus_json(val: &Value) -> Result<RefMenuContractReport, Str
             if !item.get("order").is_some_and(Value::is_number) {
                 return Err(format!("{menu_name}[{idx}]: missing numeric order"));
             }
-            let has_cmd = item.get("command_id").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-            let has_sub = item.get("submenu_id").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-            if !has_cmd && !has_sub {
+            let cmd_opt = item.get("command_id").and_then(Value::as_str).filter(|s| !s.is_empty());
+            let sub_opt = item.get("submenu_id").and_then(Value::as_str).filter(|s| !s.is_empty());
+            if let Some(cmd) = cmd_opt
+                && is_suspicious_minified_command_id(cmd)
+            {
+                return Err(format!(
+                    "{menu_name}[{idx}]: minified command_id `{cmd}` leaked into ref-menus.json"
+                ));
+            }
+            if let Some(when_str) = item.get("when").and_then(Value::as_str)
+                && has_js_ast_when_artifact(when_str)
+            {
+                return Err(format!(
+                    "{menu_name}[{idx}]: unserialized JS AST `when` expression `{when_str}`"
+                ));
+            }
+            if cmd_opt.is_none() && sub_opt.is_none() {
                 unresolved_dynamic_entries += 1;
             }
             let item_src = item.get("source").and_then(Value::as_str).unwrap_or("");
@@ -549,10 +587,9 @@ mod tests {
         assert_eq!(report.vscode_version, "1.151.1");
         assert!(report.total_menu_ids >= 100, "expected >= 100 MenuIds, got {}", report.total_menu_ids);
         assert!(report.total_entries >= 500, "expected >= 500 menu entries, got {}", report.total_entries);
-        assert!(
-            report.unresolved_dynamic_entries <= 10,
-            "unexpected unresolved dynamic spread menu entries: {}",
-            report.unresolved_dynamic_entries
+        assert_eq!(
+            report.unresolved_dynamic_entries, 0,
+            "ref-menus.json must contain zero unresolved empty entries"
         );
         for required in [
             "ExplorerContext",
@@ -560,6 +597,9 @@ mod tests {
             "EditorSplitMoveSubmenu",
             "EditorContext",
             "TitleBarContext",
+            "StatusBarContext",
+            "ActivityBarContext",
+            "PanelTitleContext",
             "PanelTitle",
             "TerminalInstanceContext",
             "TerminalTabContext",
@@ -586,10 +626,32 @@ mod tests {
     fn ref_commands_and_core_settings_contracts_are_valid() {
         let cmds = load_ref_json("ref-commands-and-keys.json");
         assert_eq!(cmds["vscode_version"].as_str(), Some("1.151.1"));
-        assert!(
-            cmds["commands"].as_array().is_some_and(|a| a.len() >= 1000),
-            "expected >= 1000 commands in ref-commands-and-keys.json"
-        );
+        let cmd_arr = cmds["commands"].as_array().expect("commands array");
+        assert!(cmd_arr.len() >= 1000, "expected >= 1000 commands, got {}", cmd_arr.len());
+        let kb_arr = cmds["keybinding_rules"].as_array().expect("keybinding_rules array");
+        assert!(kb_arr.len() >= 500, "expected >= 500 keybinding rules, got {}", kb_arr.len());
+
+        for required_cmd in [
+            "workbench.action.terminal.toggleTerminal",
+            "workbench.action.terminal.split",
+            "workbench.action.openGlobalKeybindings",
+            "workbench.action.openSettings",
+            "editor.action.clipboardCopyAction",
+            "selectForCompare",
+            "copyFilePath",
+            "workbench.action.showCommands",
+            "workbench.action.quickOpen",
+            "workbench.action.togglePanel",
+        ] {
+            let found = cmd_arr
+                .iter()
+                .find(|c| c.get("id").and_then(Value::as_str) == Some(required_cmd))
+                .unwrap_or_else(|| panic!("ref-commands-and-keys.json missing `{required_cmd}`"));
+            assert!(
+                found.get("title").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()),
+                "core command `{required_cmd}` must have a non-empty title"
+            );
+        }
 
         let settings = load_ref_json("ref-core-settings.json");
         assert_eq!(settings["vscode_version"].as_str(), Some("1.151.1"));

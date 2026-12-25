@@ -20,13 +20,23 @@ import { dumpBundleMetadata } from "./dump-bundle-metadata.mjs";
 import { dumpDomBoxes } from "./dump-dom-boxes.mjs";
 
 const meta = readVscodeMetadata();
-console.log(`[ref-dump] Dumping bundle metadata from VS Code ${meta.vscode_version} (${meta.commit})...`);
-const bundleRes = dumpBundleMetadata();
-console.log(`[ref-dump] Bundle dump complete:`, JSON.stringify(bundleRes));
-
-console.log(`[ref-dump] Dumping live DOM boxes & context menus via Playwright _electron.launch...`);
+console.log(`[ref-dump] Dumping live DOM boxes, context menus & default keybindings via Playwright _electron.launch...`);
 const domRes = await dumpDomBoxes();
-console.log(`[ref-dump] Live DOM dump complete:`, JSON.stringify(domRes));
+console.log(`[ref-dump] Live DOM dump complete:`, JSON.stringify({
+  sha256: domRes.sha256,
+  total_states: domRes.total_states,
+  total_live_menus: domRes.total_live_menus,
+  side_bar_width: domRes.side_bar_width,
+  live_keybinding_count: domRes.live_keybinding_count,
+  versions: domRes.versions,
+}));
+
+console.log(`[ref-dump] Dumping bundle metadata from VS Code ${meta.vscode_version} (${meta.commit}) merged with live menus & keybindings...`);
+const bundleRes = dumpBundleMetadata({
+  liveMenus: domRes.live_menus,
+  liveKeybindings: domRes.live_keybindings,
+});
+console.log(`[ref-dump] Bundle dump complete:`, JSON.stringify(bundleRes));
 
 // Cross-check live sideBarWidth against bundle default
 if (domRes.side_bar_width !== null && Math.round(domRes.side_bar_width) !== bundleRes.settings.layout_defaults.sideBarWidth) {

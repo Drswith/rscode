@@ -77,8 +77,21 @@ async function installProbe(win) {
       return out;
     }
 
+    function findMenuDeep(root) {
+      if (!root) return null;
+      const direct = root.querySelector(".monaco-menu");
+      if (direct && direct.getBoundingClientRect().height > 0) return direct;
+      for (const host of root.querySelectorAll(".shadow-root-host")) {
+        if (host.shadowRoot) {
+          const inner = findMenuDeep(host.shadowRoot);
+          if (inner) return inner;
+        }
+      }
+      return null;
+    }
+
     function snapVisibleMenu() {
-      const menu = document.querySelector(".monaco-menu");
+      const menu = findMenuDeep(document);
       if (!menu) return null;
       const items = [...menu.querySelectorAll(".action-item")]
         .filter((el) => el.getBoundingClientRect().height > 0)
@@ -171,6 +184,7 @@ export async function dumpDomBoxes() {
   const states = {};
   const liveMenus = {};
   let versions = null;
+  let liveKeybindings = null;
 
   // Main live capture session (Dark 2026 Modern UI, no startup toast)
   const session = await launchIsolatedVscode(playwright, {
@@ -397,11 +411,30 @@ export async function dumpDomBoxes() {
       ),
     };
     if (firstKbRow) {
-      await win.mouse.dblclick(firstKbRow.x, firstKbRow.y);
-      await win.waitForSelector(".defineKeybindingWidget", { timeout: 3000 }).catch(() => {});
-      await win.waitForTimeout(250);
+      await win.mouse.move(firstKbRow.x, firstKbRow.y);
+      await win.waitForTimeout(200);
+      const editBtn = win.locator(".keybindings-body .monaco-list-row .action-label.codicon-edit").first();
+      let opened = false;
+      if (await editBtn.count()) {
+        await editBtn.click().catch(() => {});
+        opened = await win
+          .waitForSelector(".defineKeybindingWidget", { timeout: 2500 })
+          .then(() => true)
+          .catch(() => false);
+      }
+      if (!opened) {
+        await win.mouse.click(firstKbRow.x, firstKbRow.y);
+        await win.waitForTimeout(150);
+        await win.keyboard.press("Enter");
+        opened = await win
+          .waitForSelector(".defineKeybindingWidget", { timeout: 2000 })
+          .then(() => true)
+          .catch(() => false);
+      }
+      await win.waitForTimeout(200);
       states.keybindings_modal_recorder = {
         source: "live_dom",
+        opened,
         nodes: await win.evaluate(() =>
           window.__refDump.snapAll({
             modal: ".defineKeybindingWidget",
@@ -413,6 +446,54 @@ export async function dumpDomBoxes() {
       await win.keyboard.press("Escape");
       await win.waitForTimeout(150);
     }
+
+    // 10b. Dump resolved live Default Keyboard Shortcuts (JSON) directly from VS Code
+    await runCommand(win, "Preferences: Open Default Keyboard Shortcuts (JSON)");
+    await win.waitForTimeout(800);
+    liveKeybindings = await win.evaluate(() => {
+      const models = window.monaco?.editor?.getModels?.();
+      if (models) {
+        for (const m of models) {
+          const uri = m.uri?.toString?.() || "";
+          if (uri.includes("keybindings.json") || uri.includes("defaultsettings")) {
+            return m.getValue();
+          }
+        }
+      }
+      return null;
+    });
+    if (!liveKeybindings) {
+      // Fallback: select-all & read clipboard via navigator/execCommand copy
+      const edBox = await win.evaluate(() => {
+        const el = document.querySelector(".monaco-editor .view-lines");
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x + 100, y: r.y + 80 };
+      });
+      if (edBox) {
+        await win.mouse.click(edBox.x, edBox.y);
+        await win.waitForTimeout(150);
+        await win.keyboard.press("Meta+a");
+        await win.waitForTimeout(100);
+        await win.keyboard.press("Meta+c");
+        await win.waitForTimeout(250);
+        liveKeybindings = await session.app.evaluate(({ clipboard }) => clipboard.readText()).catch(() => null);
+      }
+    }
+    if (typeof liveKeybindings === "string") {
+      try {
+        const stripped = liveKeybindings
+          .split(/\r?\n/)
+          .filter((l) => !l.trimStart().startsWith("//"))
+          .join("\n");
+        const parsed = JSON.parse(stripped);
+        liveKeybindings = Array.isArray(parsed) ? parsed : null;
+      } catch {
+        liveKeybindings = null;
+      }
+    }
+    await win.keyboard.press("Meta+w");
+    await win.waitForTimeout(200);
 
     // 11. Hover Tooltip card (measured titlebar layout toggle)
     const layoutBtnPt = await win.evaluate(() => {
@@ -593,6 +674,9 @@ export async function dumpDomBoxes() {
     total_live_menus: domPayload.total_live_menus,
     side_bar_width: states.initial?.nodes?.sidebar?.rect?.width ?? null,
     versions,
+    live_menus: liveMenus,
+    live_keybindings: liveKeybindings,
+    live_keybinding_count: Array.isArray(liveKeybindings) ? liveKeybindings.length : 0,
   };
 }
 

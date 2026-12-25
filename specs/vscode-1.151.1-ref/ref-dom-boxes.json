@@ -2225,6 +2225,7 @@
     },
     "keybindings_modal_recorder": {
       "source": "live_dom",
+      "opened": false,
       "nodes": {}
     },
     "hover_tooltip": {
@@ -2534,7 +2535,7 @@
         "rect": {
           "x": 381,
           "y": 19,
-          "width": 244.21,
+          "width": 244.22,
           "height": 141
         },
         "style": {
@@ -2607,9 +2608,9 @@
         "class_name": "monaco-menu",
         "rect": {
           "x": 640,
-          "y": 504,
-          "width": 255.31,
-          "height": 285
+          "y": 504.01,
+          "width": 255.3,
+          "height": 284.99
         },
         "style": {
           "display": "block",
@@ -2829,8 +2830,8 @@
         "rect": {
           "x": 400,
           "y": 53,
-          "width": 288.17,
-          "height": 518.99
+          "width": 288.16,
+          "height": 518.98
         },
         "style": {
           "display": "block",
@@ -3011,9 +3012,9 @@
         "class_name": "monaco-menu",
         "rect": {
           "x": 129,
-          "y": 304.01,
+          "y": 304.02,
           "width": 306.74,
-          "height": 376.99
+          "height": 376.98
         },
         "style": {
           "display": "block",
@@ -3154,7 +3155,7 @@
         "rect": {
           "x": 133,
           "y": 219,
-          "width": 281.93,
+          "width": 281.92,
           "height": 411.98
         },
         "style": {
@@ -3298,8 +3299,177 @@
     },
     "EditorContext": {
       "name": "EditorContext",
-      "captured": false,
-      "source": "live_dom"
+      "captured": true,
+      "source": "live_dom",
+      "box": {
+        "tag": "div",
+        "class_name": "monaco-menu",
+        "rect": {
+          "x": 542,
+          "y": 132,
+          "width": 287.44,
+          "height": 485.98
+        },
+        "style": {
+          "display": "block",
+          "padding": "0px",
+          "margin": "0px",
+          "border": "1px solid rgb(42, 43, 44)",
+          "borderTopWidth": "1px",
+          "borderBottomWidth": "1px",
+          "borderLeftWidth": "1px",
+          "borderRightWidth": "1px",
+          "borderRadius": "8px",
+          "fontSize": "13px",
+          "fontWeight": "400",
+          "fontFamily": "-apple-system, \"system-ui\", sans-serif",
+          "lineHeight": "normal",
+          "color": "rgb(191, 191, 191)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "gap": "normal"
+        }
+      },
+      "item_count": 18,
+      "items": [
+        {
+          "kind": "item",
+          "label": "Go to Definition",
+          "keybinding": "F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Type Definition",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Source Definition",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to Implementations",
+          "keybinding": "⌘F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Go to References",
+          "keybinding": "⇧F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "submenu",
+          "label": "Peek",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Find All References",
+          "keybinding": "⇧⌥F12",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Find All Implementations",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Show Call Hierarchy",
+          "keybinding": "⇧⌥H",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Rename Symbol",
+          "keybinding": "F2",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Change All Occurrences",
+          "keybinding": "⌘F2",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Format Document",
+          "keybinding": "⇧⌥F",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Refactor...",
+          "keybinding": "⌃⇧R",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Source Action...",
+          "keybinding": null,
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Cut",
+          "keybinding": "⌘X",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Copy",
+          "keybinding": "⌘C",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "item",
+          "label": "Paste",
+          "keybinding": "⌘V",
+          "checked": false,
+          "disabled": false
+        },
+        {
+          "kind": "separator"
+        },
+        {
+          "kind": "item",
+          "label": "Command Palette...",
+          "keybinding": "⇧⌘P",
+          "checked": false,
+          "disabled": false
+        }
+      ]
     },
     "PanelTitleContext": {
       "name": "PanelTitleContext",
@@ -3448,7 +3618,7 @@
           "x": 473,
           "y": 130,
           "width": 311.96,
-          "height": 211
+          "height": 210.99
         },
         "style": {
           "display": "block",

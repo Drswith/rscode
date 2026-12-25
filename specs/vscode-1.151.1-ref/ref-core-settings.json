@@ -19001,8 +19001,8 @@
       "type": "string",
       "default": "gdn",
       "enum": null,
-      "description": null,
-      "nls_key": null,
+      "description": "Markdown formatting is supported.",
+      "nls_key": "vs/workbench/contrib/issue/browser/issueReporterOverlay::markdownSupported",
       "scope": null,
       "source": "bundle_ast"
     },

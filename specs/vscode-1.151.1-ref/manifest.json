@@ -8,15 +8,15 @@
   "node_version": "24.22.3",
   "scripts": {
     "scripts/ref-dump/common.mjs": "c8784e682a1031cd044fd5781facae5d833286de81e6b1a167da62c4607a6f95",
-    "scripts/ref-dump/dump-bundle-metadata.mjs": "165b5515f2a91e6e295892039c44671b5c058eae38b8eaf519e0153599c31fe6",
-    "scripts/ref-dump/dump-dom-boxes.mjs": "b51b1073361198ef34e25964a9ba33a6456929464a044fc9d19d39f9ee271098",
-    "scripts/ref-dump/run-all.mjs": "08ecfe93d7a06980e2cad7ac8dd1bc9d2b4784daf4f461ffa123ac3553c9df70"
+    "scripts/ref-dump/dump-bundle-metadata.mjs": "08d6708c76fed9f2fb00e03487bac325bac18a6f7cf09ed9edcf8c1442900e9f",
+    "scripts/ref-dump/dump-dom-boxes.mjs": "4f0bddec86d6bc84281b245d4d86b721d0f8e64d511761bae83f6ccd507517b5",
+    "scripts/ref-dump/run-all.mjs": "c70c075dd0c13d11304773b0c4693195d23b97b2d7fa00921a5b239e7598080d"
   },
   "files": {
-    "specs/vscode-1.151.1-ref/ref-dom-boxes.json": "95822dcfce9fdc4bd1559a3c14d497f8e57ea73e3926c8ed08956885bda631ec",
-    "specs/vscode-1.151.1-ref/ref-menus.json": "1babdce8cc390c89511b75c971e48a09d951c3bf9303ce07f60896f7f0e08902",
-    "specs/vscode-1.151.1-ref/ref-commands-and-keys.json": "cc8d72c03f5a35f703de269cc79415f5bc758cf7803638d173494367b5d90ed1",
-    "specs/vscode-1.151.1-ref/ref-core-settings.json": "373b9beb9953dc8ecf84429f769f9bb98c7f6a5dd599ae7aea0c0097a559c714"
+    "specs/vscode-1.151.1-ref/ref-dom-boxes.json": "a309e6dfa3d464eb5d694e75a6ec04f57bd1ab97fb14c78b6c133a1e1a83913e",
+    "specs/vscode-1.151.1-ref/ref-menus.json": "eae8a5ee55af3bb383487fd34358d9b48070e682f737bf49d6fffdc78bd3e347",
+    "specs/vscode-1.151.1-ref/ref-commands-and-keys.json": "2181b95a54921814a1ae6c86383958227e496669608a8de47febdd8a91440a6e",
+    "specs/vscode-1.151.1-ref/ref-core-settings.json": "5b086b142b78bcfd480d7588e9eed9680cb28f26e171036037167567853aad8d"
   },
   "summary": {
     "ref_dom_boxes": {
@@ -31,8 +31,8 @@
         "bundle_ast",
         "builtin_extension"
       ],
-      "total_menu_ids": 243,
-      "total_entries": 2014
+      "total_menu_ids": 254,
+      "total_entries": 2123
     },
     "ref_commands_and_keys": {
       "source": "bundle_ast",
@@ -40,8 +40,8 @@
         "bundle_ast",
         "builtin_extension"
       ],
-      "total_commands": 1916,
-      "total_keybinding_rules": 220
+      "total_commands": 2858,
+      "total_keybinding_rules": 2146
     },
     "ref_core_settings": {
       "source": "bundle_ast",
