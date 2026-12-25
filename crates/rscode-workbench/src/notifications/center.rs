@@ -26,6 +26,7 @@ const CENTER_EMPTY_HEIGHT: f32 = 42.0;
 pub fn render_notifications_center(
     ui: &mut Ui<'_>,
     store: &mut NotificationsStore,
+    nls: &rscode_workspace::nls::NlsCatalog,
     win_w: f32,
     win_h: f32,
     theme: &ThemePackage,
@@ -92,9 +93,15 @@ pub fn render_notifications_center(
             )
             .children(|ui| {
                 ui.text(if is_empty {
-                    "NO NEW NOTIFICATIONS"
-                } else {
+                    if nls.is_empty() {
+                        "NO NEW NOTIFICATIONS"
+                    } else {
+                        nls.lookup_plain(crate::nls::keys::NOTIF_EMPTY)
+                    }
+                } else if nls.is_empty() {
                     "NOTIFICATIONS"
+                } else {
+                    nls.lookup_plain(crate::nls::keys::NOTIF_TITLE)
                 })
                 .text_size(11)
                 .font_semibold()

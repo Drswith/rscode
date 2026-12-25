@@ -238,20 +238,20 @@ impl Rgba8 {
 }
 
 /// Strips JSONC `//` line comments, `/* ... */` block comments, and trailing commas before `}` or `]`
-/// while preserving string literals verbatim.
+/// while preserving UTF-8 string literals verbatim.
 #[must_use]
 pub fn strip_jsonc(input: &str) -> String {
     let bytes = input.as_bytes();
-    let mut no_comments = String::with_capacity(input.len());
+    let mut no_comments = Vec::with_capacity(bytes.len());
     let mut i = 0;
     let mut in_string = false;
 
     while i < bytes.len() {
         let b = bytes[i];
         if in_string {
-            no_comments.push(b as char);
+            no_comments.push(b);
             if b == b'\\' && i + 1 < bytes.len() {
-                no_comments.push(bytes[i + 1] as char);
+                no_comments.push(bytes[i + 1]);
                 i += 2;
                 continue;
             }
@@ -264,7 +264,7 @@ pub fn strip_jsonc(input: &str) -> String {
 
         if b == b'"' {
             in_string = true;
-            no_comments.push('"');
+            no_comments.push(b'"');
             i += 1;
         } else if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
             i += 2;
@@ -275,17 +275,20 @@ pub fn strip_jsonc(input: &str) -> String {
             i += 2;
             while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
                 if bytes[i] == b'\n' {
-                    no_comments.push('\n');
+                    no_comments.push(b'\n');
                 }
                 i += 1;
             }
             i = (i + 2).min(bytes.len());
         } else {
-            let ch = input[i..].chars().next().unwrap_or('\0');
-            no_comments.push(ch);
-            i += ch.len_utf8();
+            no_comments.push(b);
+            i += 1;
         }
     }
+
+    // `no_comments` only removes ASCII comment tokens outside string literals, so UTF-8 stays valid.
+    let no_comments = String::from_utf8(no_comments)
+        .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned());
 
     // Second pass: remove trailing commas outside string literals.
     let chars: Vec<char> = no_comments.chars().collect();
@@ -327,4 +330,25 @@ pub fn strip_jsonc(input: &str) -> String {
         idx += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_jsonc;
+
+    #[test]
+    fn strip_jsonc_preserves_utf8_cjk_strings() {
+        let input = r#"{
+  // 注释: 简体中文主题
+  "name": "简体中文主题 (Dark)",
+  "comment": "保留 /* 注释 */ 与 // 斜杠, 日本語, 한국어",
+  "escaped": "引号\"与反斜杠\\", /* trailing */
+}"#;
+        let stripped = strip_jsonc(input);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&stripped).expect("stripped JSONC must stay valid UTF-8 JSON");
+        assert_eq!(parsed["name"], "简体中文主题 (Dark)");
+        assert_eq!(parsed["comment"], "保留 /* 注释 */ 与 // 斜杠, 日本語, 한국어");
+        assert_eq!(parsed["escaped"], "引号\"与反斜杠\\");
+    }
 }

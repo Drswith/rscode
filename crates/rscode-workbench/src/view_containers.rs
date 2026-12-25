@@ -74,6 +74,37 @@ impl ViewContainerId {
         }
     }
 
+    /// Compile-time upstream [`rscode_workspace::nls::NlsKey`] for this view container.
+    #[must_use]
+    pub const fn nls_key(&self) -> Option<rscode_workspace::nls::NlsKey> {
+        use crate::nls::keys as nk;
+        match self {
+            Self::Explorer => Some(nk::VIEW_EXPLORER),
+            Self::Search => Some(nk::VIEW_SEARCH),
+            Self::SourceControl => Some(nk::VIEW_SCM),
+            Self::RunAndDebug => Some(nk::VIEW_DEBUG),
+            Self::Extensions => Some(nk::VIEW_EXTENSIONS),
+            Self::Outline => Some(nk::EXPLORER_OUTLINE),
+            Self::Timeline => Some(nk::EXPLORER_TIMELINE),
+            Self::Problems => Some(nk::PANEL_PROBLEMS),
+            Self::Output => Some(nk::PANEL_OUTPUT),
+            Self::DebugConsole => Some(nk::PANEL_DEBUG_CONSOLE),
+            Self::Terminal => Some(nk::PANEL_TERMINAL),
+            Self::Preview | Self::ExtensionTree(_) => None,
+        }
+    }
+
+    /// Zero-allocation localized title borrowed from `catalog` (English fallback when `en`).
+    #[must_use]
+    pub fn localized_title<'a>(&'a self, catalog: &'a rscode_workspace::nls::NlsCatalog) -> &'a str {
+        if !catalog.is_empty()
+            && let Some(key) = self.nls_key()
+        {
+            return catalog.lookup_plain(key);
+        }
+        self.title()
+    }
+
     /// Sentence-case title shown in headers and tabs.
     #[must_use]
     pub fn title(&self) -> &str {

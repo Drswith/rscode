@@ -33,9 +33,13 @@ impl WorkbenchApp {
             .active_view(ViewSlot::PrimarySideBar)
             .cloned()
             .unwrap_or_else(|| ViewContainerId::from_activity_view(self.activity_view));
-        let header = self
-            .shell_metrics
-            .header_label(active_id.title_upper(), active_id.title());
+        let nls = self.nls_catalog.as_ref();
+        let header = if nls.is_empty() {
+            self.shell_metrics
+                .header_label(active_id.title_upper(), active_id.title())
+        } else {
+            active_id.localized_title(nls)
+        };
         let is_explorer = active_id == ViewContainerId::Explorer;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let font_kinds = self.font_kinds;
@@ -194,6 +198,7 @@ impl WorkbenchApp {
         let mut maximize_clicked = false;
         let mut term_bar_action = crate::terminal_panel::TerminalPanelAction::None;
         let panel_maximized = self.terminal_panel_maximized;
+        let nls = std::sync::Arc::clone(&self.nls_catalog);
         let active_theme = &self.active_theme;
         let panel_ids = &self.view_containers.panel;
         let view_drag = &mut self.view_drag;
@@ -251,7 +256,11 @@ impl WorkbenchApp {
                             if *id == ViewContainerId::Problems && !problems_visibility {
                                 continue;
                             }
-                            let label = shell_metrics.header_label(id.title_upper(), id.title());
+                            let label = if nls.is_empty() {
+                                shell_metrics.header_label(id.title_upper(), id.title())
+                            } else {
+                                id.localized_title(nls.as_ref())
+                            };
                             let active = *id == active_panel_id;
                             let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
                             let (_, resp) = if is_modern {
@@ -296,10 +305,15 @@ impl WorkbenchApp {
                                         .children(|_| {});
                                     })
                             };
+                            let tip_label = if nls.is_empty() {
+                                id.tooltip_label()
+                            } else {
+                                id.localized_title(nls.as_ref())
+                            };
                             tooltip::workbench_tooltip(
                                 ui,
                                 &resp,
-                                id.tooltip_label(),
+                                tip_label,
                                 id.focus_command(),
                                 Side::Top,
                                 keymap,

@@ -10,7 +10,7 @@
 mod archive;
 mod config_contrib;
 mod lang_config;
-mod localization;
+pub mod localization;
 mod menu_contrib;
 mod openvsx;
 mod registry;

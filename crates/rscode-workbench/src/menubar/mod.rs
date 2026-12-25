@@ -258,6 +258,7 @@ impl WorkbenchApp {
         let leaf_count = self.editor_groups.leaf_count();
 
         let snap = MenubarSnapshotContext {
+            nls: self.nls(),
             when_ctx,
             keymap: &self.keymap,
             side_bar_visible: self.side_bar_visible,
@@ -314,6 +315,8 @@ impl WorkbenchApp {
         (!matches!(self.auto_save_mode(), AutoSaveMode::Off)).hash(&mut h);
         self.extensions.installed.len().hash(&mut h);
         self.menubar_state.ext_contributions.len().hash(&mut h);
+        self.nls_catalog.locale().hash(&mut h);
+        self.nls_catalog.entry_count().hash(&mut h);
         h.finish()
     }
 

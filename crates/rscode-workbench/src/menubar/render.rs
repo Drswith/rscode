@@ -80,7 +80,9 @@ impl WorkbenchApp {
                     .container(styled)
                     .hover(|s| if is_open { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
-                        ui.text(menu_id.label()).text_size(13).text_color(label_fg);
+                        ui.text(self.nls_catalog.lookup_plain(menu_id.nls_key()))
+                            .text_size(13)
+                            .text_color(label_fg);
                     });
                 let rect = resp.rect();
                 rects[idx] = rect;

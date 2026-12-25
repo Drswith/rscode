@@ -21,6 +21,7 @@ pub mod hover_card;
 pub mod keybindings_editor;
 pub mod layout;
 pub mod menubar;
+pub mod nls;
 pub mod status_bar;
 pub mod menus;
 pub mod multi_root;
@@ -48,11 +49,9 @@ pub mod view_containers;
 mod view_host;
 pub mod vsc_ui;
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -509,60 +508,7 @@ fn ts_edit_to_input_edit(delta: &rscode_core::TreeSitterEditDelta) -> rscode_syn
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn hash_editor_revision(
-    entry: &BufferEntry,
-    is_group_active: bool,
-    is_editor_focused: bool,
-    blink_visible: bool,
-    scroll_x: f32,
-    scroll_y: f32,
-    preedit: &str,
-    preedit_cursor: Option<(usize, usize)>,
-    find_matches_len: Option<usize>,
-    active_find_match: usize,
-    folded: &BTreeSet<u32>,
-    diagnostics_revision: u64,
-    inlay_hints_revision: u64,
-    debug_gutter_revision: u64,
-    settings_revision: u64,
-    theme_id: &str,
-    rect_w: f32,
-    rect_h: f32,
-) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    entry.buffer.id().hash(&mut hasher);
-    entry.buffer.version().hash(&mut hasher);
-    entry.syntax.version.hash(&mut hasher);
-    entry.syntax.line_highlights.len().hash(&mut hasher);
-    diagnostics_revision.hash(&mut hasher);
-    inlay_hints_revision.hash(&mut hasher);
-    debug_gutter_revision.hash(&mut hasher);
-    settings_revision.hash(&mut hasher);
-    entry.syntax.folds.len().hash(&mut hasher);
-    for sel in entry.buffer.selections().as_slice() {
-        sel.anchor.hash(&mut hasher);
-        sel.head.hash(&mut hasher);
-    }
-    scroll_x.to_bits().hash(&mut hasher);
-    scroll_y.to_bits().hash(&mut hasher);
-    is_group_active.hash(&mut hasher);
-    is_editor_focused.hash(&mut hasher);
-    blink_visible.hash(&mut hasher);
-    preedit.hash(&mut hasher);
-    preedit_cursor.hash(&mut hasher);
-    if let Some(len) = find_matches_len {
-        len.hash(&mut hasher);
-        active_find_match.hash(&mut hasher);
-    }
-    for f in folded {
-        f.hash(&mut hasher);
-    }
-    theme_id.hash(&mut hasher);
-    rect_w.to_bits().hash(&mut hasher);
-    rect_h.to_bits().hash(&mut hasher);
-    hasher.finish()
-}
+pub(crate) use editor_canvas::hash_editor_revision;
 
 /// Top-level pure-CPU VS Code Workbench application state.
 pub struct WorkbenchApp {
@@ -822,6 +768,14 @@ pub struct WorkbenchApp {
     editor_squiggle_path: RenderPath,
     /// Cached `format_on_save` re-entry guard preventing save -> format -> save loops.
     saving_after_format: bool,
+    /// Immutable zero-allocation NLS catalog (`ADR-0007` Decision A).
+    nls_catalog: Arc<rscode_workspace::nls::NlsCatalog>,
+    /// Injectable `argv.json` path (`None` disables writes in headless tests).
+    argv_path: Option<PathBuf>,
+    /// Background Open VSX language pack worker (spawned lazily on install).
+    locale_worker: Option<nls::LocaleWorker>,
+    /// Optional HTTP transport override for `Configure Display Language` tests.
+    locale_transport: Option<Arc<dyn rscode_vsix::HttpTransport>>,
     /// Active editor window-space rect from the most recent frame (for overlay clamping).
     last_editor_win_size: (f32, f32),
     /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
@@ -1406,6 +1360,10 @@ impl WorkbenchApp {
             last_completion_latency_ms: None,
             editor_squiggle_path: RenderPath::new(),
             saving_after_format: false,
+            nls_catalog: rscode_workspace::nls::NlsCatalog::english_arc(),
+            argv_path: live_pty_enabled.then(rscode_workspace::nls::default_argv_path).flatten(),
+            locale_worker: None,
+            locale_transport: None,
             last_editor_win_size: (1280.0, 800.0),
             prev_panel_visible: panel_visible,
             scm_view: ScmViewState::default(),
@@ -2831,6 +2789,7 @@ impl WorkbenchApp {
         let _ = self.cursor_blink.poll();
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
+        self.poll_locale_worker();
         status_bar::pickers::poll_branch_picker_updates(self);
         self.poll_timeline_updates();
         if let Some(watcher) = &self.settings_watcher
@@ -4328,6 +4287,7 @@ impl WorkbenchApp {
                     let _ = self.import_vscode_settings();
                 }
             }
+            CommandId::CONFIGURE_LOCALE => self.open_configure_locale_picker(),
             CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
             CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {

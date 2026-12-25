@@ -28,11 +28,11 @@ impl WorkbenchApp {
             QuickInputMode::Files => self.quick_input_file_items(),
             QuickInputMode::Commands => self
                 .commands
-                .search(&needle_lower)
+                .search_localized(&needle_lower, self.nls())
                 .into_iter()
                 .map(|desc| {
                     QuickInputItem::new(
-                        desc.palette_label(),
+                        self.commands.localized_palette_label(desc, self.nls()),
                         desc.id.0,
                         self.keymap.display_binding_for(desc.id).unwrap_or_default(),
                         QuickInputAction::RunCommand(desc.id),
@@ -119,6 +119,9 @@ impl WorkbenchApp {
                 .collect(),
             QuickInputMode::CustomizeLayout => {
                 crate::quick_input::customize_layout::customize_layout_items(self)
+            }
+            QuickInputMode::ConfigureLocale => {
+                crate::nls::picker::configure_locale_items(self, &needle_lower)
             }
             mode @ (QuickInputMode::RemotePicker
             | QuickInputMode::BranchPicker

@@ -53,6 +53,7 @@ impl WorkbenchApp {
             self.quick_input_selected = 0;
         }
 
+        let nls = std::sync::Arc::clone(&self.nls_catalog);
         let placeholder = match self.quick_input_mode {
             QuickInputMode::Files => {
                 "Search files by name (type > commands, @ symbols, @: category, : line, ? help)"
@@ -71,6 +72,7 @@ impl WorkbenchApp {
             QuickInputMode::Extensions => "Filter installed extensions (ext )...",
             QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
             QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
+            QuickInputMode::ConfigureLocale => nls.lookup_plain(crate::nls::keys::LOCALE_PICKER_TITLE),
             QuickInputMode::CustomizeLayout => "",
             QuickInputMode::RemotePicker => "Select a remote window action...",
             QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",

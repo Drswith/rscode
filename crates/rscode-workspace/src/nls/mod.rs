@@ -3,6 +3,7 @@
 
 pub mod argv;
 pub mod catalog;
+pub(crate) mod command_bindings;
 pub mod locale;
 
 pub use argv::{

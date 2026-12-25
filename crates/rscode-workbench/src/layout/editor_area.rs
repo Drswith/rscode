@@ -76,6 +76,7 @@ impl WorkbenchApp {
             active_group_id,
             leaf_count,
             theme: &self.active_theme,
+            nls: self.nls_catalog.as_ref(),
             icons: if self.is_dark_theme {
                 &self.icon_theme_dark
             } else {

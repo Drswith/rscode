@@ -58,14 +58,16 @@ fn mark(on: bool) -> &'static str {
 /// Builds all 6 upstream sections of `Customize Layout...`.
 #[must_use]
 pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> {
+    use crate::nls::keys as nk;
+    let t = |k| app.tr(k);
     let ab_vis = !matches!(app.activity_bar_location, ActivityBarLocation::Hidden);
     let is_compact = matches!(app.shell_metrics.mode, ShellMode::ModernCompact);
     vec![
         // 1. Visibility
-        QuickInputItem::new("Primary Side Bar", "", mark(app.side_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePrimarySideBar)).with_group("Visibility"),
-        QuickInputItem::new("Secondary Side Bar", "", mark(app.auxiliary_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleSecondarySideBar)).with_group("Visibility"),
-        QuickInputItem::new("Panel", "", mark(app.panel_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePanel)).with_group("Visibility"),
-        QuickInputItem::new("Status Bar", "", mark(app.status_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleStatusBar)).with_group("Visibility"),
+        QuickInputItem::new(t(nk::MI_PRIMARY_SIDE_BAR), "", mark(app.side_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePrimarySideBar)).with_group("Visibility"),
+        QuickInputItem::new(t(nk::MI_SECONDARY_SIDE_BAR), "", mark(app.auxiliary_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleSecondarySideBar)).with_group("Visibility"),
+        QuickInputItem::new(t(nk::MI_PANEL), "", mark(app.panel_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePanel)).with_group("Visibility"),
+        QuickInputItem::new(t(nk::MI_STATUS_BAR), "", mark(app.status_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleStatusBar)).with_group("Visibility"),
         QuickInputItem::new("Activity Bar", "", mark(ab_vis), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleActivityBar)).with_group("Visibility"),
         // 2. Primary Side Bar Position
         QuickInputItem::new("Left", "", mark(app.side_bar_location == SideBarLocation::Left), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::SideBarLeft)).with_group("Primary Side Bar Position"),
@@ -82,8 +84,8 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
         QuickInputItem::new("Default", "", mark(!is_compact), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityDefault)).with_group("Layout Density"),
         QuickInputItem::new("Compact", "", mark(is_compact), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityCompact)).with_group("Layout Density"),
         // 6. Modes
-        QuickInputItem::new("Zen Mode", "Full focus mode", mark(app.zen_mode), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode)).with_group("Modes"),
-        QuickInputItem::new("Centered Layout", "Center editor column", mark(app.centered_layout), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleCenteredLayout)).with_group("Modes"),
+        QuickInputItem::new(t(nk::MI_ZEN_MODE), "Full focus mode", mark(app.zen_mode), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode)).with_group("Modes"),
+        QuickInputItem::new(t(nk::MI_CENTERED_LAYOUT), "Center editor column", mark(app.centered_layout), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleCenteredLayout)).with_group("Modes"),
         QuickInputItem::new("Reset View Locations", "Restore default slot layout", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ResetViewLocations)).with_group("Modes"),
     ]
 }

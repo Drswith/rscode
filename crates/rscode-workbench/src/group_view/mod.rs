@@ -73,6 +73,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) active_group_id: u64,
     pub(crate) leaf_count: usize,
     pub(crate) theme: &'a ThemePackage,
+    pub(crate) nls: &'a rscode_workspace::nls::NlsCatalog,
     pub(crate) icons: &'a VsCodeIconTheme,
     pub(crate) icon_bitmaps: &'a HashMap<u32, Bitmap>,
     pub(crate) font_kinds: WorkbenchFontKinds,

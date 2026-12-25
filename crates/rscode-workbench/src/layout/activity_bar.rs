@@ -27,6 +27,7 @@ impl WorkbenchApp {
         };
         let when_ctx = self.when_context();
         let tip_side = if is_bottom { Side::Top } else { Side::Bottom };
+        let nls = std::sync::Arc::clone(&self.nls_catalog);
         let mut gear_action = crate::menus::ManageGearAction::None;
 
         ui.container(Style::column().w_fill().h(ACTIVITY_BAR_ROW_HEIGHT).bg(bg))
@@ -45,13 +46,15 @@ impl WorkbenchApp {
                 )
                 .children(|ui| {
                     ui.row().gap(2).items_center().children(|ui| {
-                        for (view, codicon_name, fallback, tip, cmd) in [
-                            (ActivityView::Explorer, "files", "E", "Explorer", CommandId::VIEW_EXPLORER),
-                            (ActivityView::Search, "search", "S", "Search", CommandId::VIEW_SEARCH),
-                            (ActivityView::SourceControl, "source-control", "G", "Source Control", CommandId::VIEW_SCM),
-                            (ActivityView::Debug, "debug-alt", "D", "Run and Debug", CommandId::VIEW_DEBUG),
-                            (ActivityView::Extensions, "extensions", "X", "Extensions", CommandId::VIEW_EXTENSIONS),
+                        use crate::nls::keys as nk;
+                        for (view, codicon_name, fallback, tip_key, cmd) in [
+                            (ActivityView::Explorer, "files", "E", nk::VIEW_EXPLORER, CommandId::VIEW_EXPLORER),
+                            (ActivityView::Search, "search", "S", nk::VIEW_SEARCH, CommandId::VIEW_SEARCH),
+                            (ActivityView::SourceControl, "source-control", "G", nk::VIEW_SCM, CommandId::VIEW_SCM),
+                            (ActivityView::Debug, "debug-alt", "D", nk::VIEW_DEBUG, CommandId::VIEW_DEBUG),
+                            (ActivityView::Extensions, "extensions", "X", nk::VIEW_EXTENSIONS, CommandId::VIEW_EXTENSIONS),
                         ] {
+                            let tip = nls.lookup_plain(tip_key);
                             let is_active = self.activity_view == view;
                             let icons = if self.is_dark_theme {
                                 &self.icon_theme_dark
@@ -127,7 +130,8 @@ impl WorkbenchApp {
                     if gear_resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    workbench_tooltip(ui, &gear_resp, "Manage", None, tip_side, &self.keymap, when_ctx);
+                    let manage_tip = nls.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE);
+                    workbench_tooltip(ui, &gear_resp, manage_tip, None, tip_side, &self.keymap, when_ctx);
                     gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
                 });
                 if !is_bottom {

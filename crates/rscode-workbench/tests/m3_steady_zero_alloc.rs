@@ -228,3 +228,78 @@ fn settled_multi_root_explorer_allocates_zero() {
         "expected 0 heap allocations across 16 multi-root Explorer steady frames, got {allocations}"
     );
 }
+
+#[test]
+fn settled_zh_cn_workbench_steady_frames_allocate_zero() {
+    let zh_json = r#"{
+      "version": "1.0.0",
+      "contents": {
+        "vs/workbench/browser/parts/titlebar/menubar.contribution": {
+          "mFile": "文件(&&F)",
+          "mEdit": "编辑(&&E)",
+          "mSelection": "选择(&&S)",
+          "mView": "查看(&&V)",
+          "mGoto": "转到(&&G)",
+          "mTerminal": "终端(&&T)",
+          "mHelp": "帮助(&&H)"
+        },
+        "vs/workbench/contrib/debug/browser/debug.contribution": {
+          "run": "运行(&&R)",
+          "run and debug": "运行和调试",
+          "debugPanel": "调试控制台"
+        },
+        "vs/workbench/contrib/files/browser/explorerViewlet": { "explore": "资源管理器" },
+        "vs/workbench/contrib/search/browser/search.contribution": { "search": "搜索" },
+        "vs/workbench/contrib/scm/browser/activity": { "status.scm": "源代码管理" },
+        "vs/workbench/contrib/extensions/browser/extensions.contribution": { "extensions": "扩展" },
+        "vs/workbench/contrib/markers/browser/markers.contribution": { "miMarker": "问题(&&P)" },
+        "vs/workbench/contrib/output/browser/output.contribution": { "output": "输出" },
+        "vs/workbench/contrib/terminal/browser/terminal.contribution": { "terminal": "终端" },
+        "vs/workbench/contrib/files/browser/views/openEditorsView": { "openEditors": "打开的编辑器" },
+        "vs/workbench/contrib/outline/browser/outline.contribution": { "name": "大纲" },
+        "vs/workbench/contrib/preferences/browser/settingsLayout": { "timeline": "时间线" }
+      }
+    }"#;
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
+
+    let mut ctx = Context::new(Theme::dark());
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    let catalog = rscode_workspace::nls::NlsCatalog::from_main_i18n_json("zh-cn", zh_json)
+        .expect("parse zh-cn catalog");
+    app.set_nls_catalog(std::sync::Arc::new(catalog));
+    app.side_bar_visible = true;
+    app.panel_visible = true;
+    app.execute_command(CommandId::SPLIT_EDITOR);
+
+    let mut last_out = ctx.frame(&mut renderer, &mut app);
+    for _ in 0..5 {
+        last_out = ctx.frame(&mut renderer, &mut app);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    for _ in 0..3 {
+        last_out = ctx.frame(&mut renderer, &mut app);
+    }
+    assert!(
+        !last_out.repaint,
+        "settled zh-cn workbench must request zero continuous repaints"
+    );
+
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        let out = ctx.frame(&mut renderer, &mut app);
+        assert!(!out.repaint);
+    }
+    COUNTING.with(|on| on.set(false));
+
+    let allocations = ALLOCATIONS.with(Cell::get);
+    eprintln!("BENCHMARK zh_cn_steady_frames=16 allocations={allocations}");
+    assert_eq!(
+        allocations, 0,
+        "expected 0 heap allocations across 16 settled zh-cn frames, got {allocations}"
+    );
+}

@@ -225,7 +225,7 @@ impl ExtensionsState {
         }
     }
 
-    fn effective_registry_dir(&self) -> PathBuf {
+    pub(crate) fn effective_registry_dir(&self) -> PathBuf {
         if let Some(dir) = &self.registry_dir {
             return dir.clone();
         }

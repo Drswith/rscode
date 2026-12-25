@@ -61,7 +61,7 @@ fn menubar_model_matches_vanilla_8_menus_and_submenus() {
     let app = WorkbenchApp::new(Vec::new());
     let model = app.build_menubar_model();
 
-    let labels: Vec<&str> = model.menus.iter().map(|m| m.label).collect();
+    let labels: Vec<&str> = model.menus.iter().map(|m| m.label.as_str()).collect();
     assert_eq!(
         labels,
         vec![

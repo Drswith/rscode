@@ -18,6 +18,7 @@ pub fn render_settings_editor(
     ui: &mut Ui<'_>,
     state: &mut SettingsEditorState,
     theme: &ThemePackage,
+    nls: &rscode_workspace::nls::NlsCatalog,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
@@ -53,10 +54,15 @@ pub fn render_settings_editor(
                     .children(|ui| {
                         let focus_search = state.focus_search_pending;
                         state.focus_search_pending = false;
+                        let placeholder = if nls.is_empty() {
+                            "Search settings (@modified, @ext:, @lang:, @unsupported)"
+                        } else {
+                            nls.lookup_plain(crate::nls::keys::SETTINGS_SEARCH_PLACEHOLDER)
+                        };
                         let search_resp = crate::vsc_ui::VscTextInput::show_clearable(
                             ui,
                             &mut state.query,
-                            "Search settings (@modified, @ext:, @lang:, @unsupported)",
+                            placeholder,
                             0.0,
                             focus_search,
                         )
