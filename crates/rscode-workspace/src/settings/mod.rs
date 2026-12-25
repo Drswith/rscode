@@ -14,14 +14,15 @@ pub mod schema;
 pub mod watcher;
 
 pub use cascade::{
-    ResolvedSettings, SecurityWarning, SettingsLayer, TypedSettingValue, default_user_settings_path,
-    read_vscode_user_settings, vscode_user_settings_path,
+    MultiRootSettings, ResolvedSettings, SecurityWarning, SettingsLayer, TypedSettingValue,
+    default_user_settings_path, read_vscode_user_settings, vscode_user_settings_path,
 };
 pub use cst::{mutate_jsonc_setting, parse_jsonc_object, read_jsonc_setting};
 pub use schema::{
     ExtensionConfigProperty, ExtensionConfigSchema, MergedSettingDescriptor, SETTING_DESCRIPTORS,
     SettingDescriptor, SettingScope, SettingSupportTier, SettingValueType, find_descriptor,
-    is_application_scoped, merge_extension_configs, search_descriptors, tier_counts,
+    is_application_scoped, is_window_scoped, merge_extension_configs, search_descriptors,
+    tier_counts,
 };
 pub use watcher::{SettingsWatchEvent, SettingsWatcher};
 

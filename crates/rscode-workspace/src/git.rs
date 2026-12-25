@@ -323,9 +323,10 @@ fn read_head_blob_inner(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitErro
         return Ok(Vec::new());
     }
     let spec = format!("HEAD:{}", format_git_path(rel_path));
+    let clean_root = crate::tasks::strip_windows_verbatim_prefix(root);
     let output = git_cmd()
         .arg("-C")
-        .arg(root)
+        .arg(&clean_root)
         .args(["show", &spec])
         .output()?;
     if output.status.success() {
@@ -385,9 +386,10 @@ pub fn unstage_all(root: &Path) -> Result<(), GitError> {
 pub fn discard_changes(root: &Path, rel_path: &Path) -> Result<(), GitError> {
     validate_rel_path(rel_path)?;
     let path_str = format_git_path(rel_path);
+    let clean_root = crate::tasks::strip_windows_verbatim_prefix(root);
     let is_tracked = git_cmd()
         .arg("-C")
-        .arg(root)
+        .arg(&clean_root)
         .args(["ls-files", "--error-unmatch", "--", &path_str])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -457,9 +459,10 @@ pub fn commit(root: &Path, message: &str) -> Result<(), GitError> {
 }
 
 fn has_head_commit(root: &Path) -> bool {
+    let clean_root = crate::tasks::strip_windows_verbatim_prefix(root);
     git_cmd()
         .arg("-C")
-        .arg(root)
+        .arg(&clean_root)
         .args(["rev-parse", "--verify", "HEAD"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -502,9 +505,10 @@ fn format_git_path(rel_path: &Path) -> String {
 }
 
 fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
+    let clean_root = crate::tasks::strip_windows_verbatim_prefix(root);
     let output = git_cmd()
         .arg("-C")
-        .arg(root)
+        .arg(&clean_root)
         .args(args)
         .output()?;
     if output.status.success() {
@@ -518,9 +522,10 @@ fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
 }
 
 fn run_git_with_stdin(root: &Path, args: &[&str], stdin_bytes: &[u8]) -> Result<Vec<u8>, GitError> {
+    let clean_root = crate::tasks::strip_windows_verbatim_prefix(root);
     let mut child = git_cmd()
         .arg("-C")
-        .arg(root)
+        .arg(&clean_root)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
