@@ -931,6 +931,8 @@ pub struct WorkbenchApp {
     pub quick_input_centered: bool,
     /// Last rendered Quick Input bounding rect (when open).
     last_quick_input_rect: Option<Rect>,
+    /// Off-thread Git branch picker cache and bounded event channel (`DRS-325`).
+    pub(crate) branch_picker: status_bar::BranchPickerState,
 }
 
 impl Default for WorkbenchApp {
@@ -1445,6 +1447,7 @@ impl WorkbenchApp {
             view_drag: ViewDragState::default(),
             quick_input_centered: false,
             last_quick_input_rect: None,
+            branch_picker: status_bar::BranchPickerState::new(),
         };
 
         // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
@@ -1603,14 +1606,8 @@ impl WorkbenchApp {
 
     /// Creates a new wake callback connected to `shared_waker`.
     pub(crate) fn make_wake_cb(&self) -> Box<dyn Fn() + Send + Sync> {
-        let wake_slot = Arc::clone(&self.shared_waker);
-        Box::new(move || {
-            if let Ok(guard) = wake_slot.lock()
-                && let Some(w) = guard.as_ref()
-            {
-                w.wake();
-            }
-        })
+        let ws = Arc::clone(&self.shared_waker);
+        Box::new(move || { if let Ok(g) = ws.lock() && let Some(w) = g.as_ref() { w.wake(); } })
     }
 
     fn restore_session_groups(&mut self, node: &SessionGroupNode, active_group_index: usize) {
@@ -2764,6 +2761,7 @@ impl WorkbenchApp {
         let _ = self.cursor_blink.poll();
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
+        status_bar::pickers::poll_branch_picker_updates(self);
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {

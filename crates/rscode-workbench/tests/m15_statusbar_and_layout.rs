@@ -163,21 +163,36 @@ fn status_bar_git_branch_picker_checks_out_real_branch() {
 
     let br_pos = label_center(&h, "main");
     h.click_at(br_pos);
-    h.settle();
-    assert_eq!(h.app.quick_input_mode, QuickInputMode::BranchPicker);
-    let feat_idx = h
-        .app
-        .quick_input_items()
-        .iter()
-        .position(|it| matches!(&it.action, QuickInputAction::CheckoutBranch(b) if b == "feat-test"))
-        .expect("feat-test branch in picker");
+    // Await off-thread `git for-each-ref` worker populating cached branches.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let feat_idx = loop {
+        h.app.poll_background_updates();
+        h.settle();
+        assert_eq!(h.app.quick_input_mode, QuickInputMode::BranchPicker);
+        if let Some(idx) = h
+            .app
+            .quick_input_items()
+            .iter()
+            .position(|it| matches!(&it.action, QuickInputAction::CheckoutBranch(b) if b == "feat-test"))
+        {
+            break idx;
+        }
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for off-thread branch list");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
     h.app.quick_input_selected = feat_idx;
     h.key(Key::Enter);
-    h.settle();
-    assert!(
-        h.find(Role::Label, "feat-test").is_some(),
-        "Status Bar must display checked-out branch feat-test"
-    );
+    // Await off-thread `git checkout` completion.
+    let co_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        h.app.poll_background_updates();
+        h.settle();
+        if h.find(Role::Label, "feat-test").is_some() {
+            break;
+        }
+        assert!(std::time::Instant::now() < co_deadline, "timed out waiting for off-thread git checkout");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 
     let _ = fs::remove_dir_all(&dir);
 }

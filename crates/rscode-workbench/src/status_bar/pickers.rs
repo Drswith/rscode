@@ -1,7 +1,5 @@
 //! QuickPick candidate providers and mutation handlers for every Status Bar item (`DRS-325`).
 
-use std::process::Command;
-
 use rscode_core::{EditCommand, LineEnding, Selection, SelectionSet};
 use rscode_syntax::LanguageId;
 use rscode_workspace::CommandId;
@@ -77,21 +75,33 @@ fn build_branch_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInputIt
         .status_branch_label()
         .or(app.git_branch.as_deref())
         .unwrap_or("main");
-    let branches = list_local_git_branches(app);
-    for b in branches {
-        if !query_lower.is_empty() && !b.to_ascii_lowercase().contains(query_lower) {
-            continue;
-        }
-        let hint = if b == current { "current" } else { "" };
+    let cached = app.branch_picker.cached_branches();
+    if cached.is_empty() {
         items.push(
             QuickInputItem::new(
-                b.clone(),
+                current.to_owned(),
                 "Local branch",
-                hint,
-                QuickInputAction::CheckoutBranch(b),
+                "current",
+                QuickInputAction::CheckoutBranch(current.to_owned()),
             )
             .with_group("Branches"),
         );
+    } else {
+        for b in cached {
+            if !query_lower.is_empty() && !b.to_ascii_lowercase().contains(query_lower) {
+                continue;
+            }
+            let hint = if b == current { "current" } else { "" };
+            items.push(
+                QuickInputItem::new(
+                    b.clone(),
+                    "Local branch",
+                    hint,
+                    QuickInputAction::CheckoutBranch(b.clone()),
+                )
+                .with_group("Branches"),
+            );
+        }
     }
     items
 }
@@ -311,65 +321,42 @@ pub(crate) fn apply_status_bar_picker_action(
     }
 }
 
-fn list_local_git_branches(app: &WorkbenchApp) -> Vec<String> {
-    if let Some(root) = app.workspace_index.as_ref().map(|i| i.root())
-        && let Ok(out) = Command::new("git")
-            .args(["for-each-ref", "--format=%(refname:short)", "refs/heads"])
-            .current_dir(root)
-            .output()
-        && out.status.success()
-    {
-        let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
-        if !names.is_empty() {
-            names.sort();
-            return names;
-        }
-    }
-    vec![
-        app.scm_view
-            .status_branch_label()
-            .or(app.git_branch.as_deref())
-            .unwrap_or("main")
-            .to_owned(),
-    ]
-}
-
 fn checkout_git_branch(app: &mut WorkbenchApp, branch: &str, create: bool) {
     let trimmed = branch.trim();
     if trimmed.is_empty() {
         return;
     }
     if let Some(root) = app.workspace_index.as_ref().map(|i| i.root().to_path_buf()) {
-        let mut cmd = Command::new("git");
-        cmd.arg("checkout");
-        if create {
-            cmd.arg("-b");
-        }
-        cmd.arg(trimmed).current_dir(&root);
-        match cmd.output() {
-            Ok(out) if out.status.success() => {
-                app.git_branch = Some(trimmed.to_owned());
-                app.scm_view.set_status_branch_label(trimmed);
-                app.lsp_status_message = Some(format!("Switched to branch {trimmed}"));
-            }
-            Ok(out) => {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-                app.lsp_status_message = Some(if err.is_empty() {
-                    format!("Branch checkout failed: {trimmed}")
-                } else {
-                    err
-                });
-            }
-            Err(e) => {
-                app.lsp_status_message = Some(format!("git checkout failed: {e}"));
-            }
-        }
+        app.branch_picker
+            .spawn_checkout(root, trimmed.to_owned(), create, app.make_wake_cb());
+        app.lsp_status_message = Some(format!("Switching to branch {trimmed}..."));
     } else {
         app.git_branch = Some(trimmed.to_owned());
+    }
+}
+
+/// Polls completed off-thread branch list/checkout events without blocking.
+pub(crate) fn poll_branch_picker_updates(app: &mut WorkbenchApp) {
+    let events = app.branch_picker.drain();
+    let mut need_scm_refresh = false;
+    for evt in events {
+        if let super::BranchWorkerEvent::CheckedOut { branch, ok, error } = evt {
+            if ok {
+                app.git_branch = Some(branch.clone());
+                app.scm_view.set_status_branch_label(&branch);
+                app.lsp_status_message = Some(format!("Switched to branch {branch}"));
+                need_scm_refresh = true;
+            } else {
+                app.lsp_status_message = Some(error);
+            }
+        }
+    }
+    if need_scm_refresh {
+        if let Some(worker) = &app.git_scm_worker {
+            worker.refresh();
+        }
+        if let Some(root) = app.workspace_index.as_ref().map(|i| i.root().to_path_buf()) {
+            app.branch_picker.spawn_list(root, app.make_wake_cb());
+        }
     }
 }

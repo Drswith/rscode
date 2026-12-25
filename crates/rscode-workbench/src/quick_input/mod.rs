@@ -243,6 +243,10 @@ impl WorkbenchApp {
         self.quick_input_peek = None;
         if mode == QuickInputMode::CategorizedSymbols {
             self.peek_selected_symbol();
+        } else if mode == QuickInputMode::BranchPicker
+            && let Some(root) = self.workspace_index.as_ref().map(|i| i.root().to_path_buf())
+        {
+            self.branch_picker.spawn_list(root, self.make_wake_cb());
         }
     }
 

@@ -1,8 +1,11 @@
 //! Status Bar (`22px`) module with zero-allocation stack formatting and full QuickPick
 //! picker loop (`ADR-0005` Decision C, `DRS-325`).
 
+pub mod git_worker;
 pub mod pickers;
 mod render;
+
+pub use git_worker::{BranchPickerState, BranchWorkerEvent};
 
 use crate::WorkbenchApp;
 
