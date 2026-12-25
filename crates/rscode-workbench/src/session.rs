@@ -232,6 +232,9 @@ pub struct WorkspaceSession {
     /// Explorer accordion pane visibility flags keyed by pane id (`ADR-0005` Decision F).
     #[serde(default)]
     pub pane_visible: BTreeMap<String, bool>,
+    /// Persisted untitled multi-root workspace snapshot (`ADR-0005` Decision G).
+    #[serde(default)]
+    pub untitled_workspace: Option<rscode_workspace::UntitledWorkspaceSession>,
 }
 
 impl Default for WorkspaceSession {
@@ -255,6 +258,7 @@ impl Default for WorkspaceSession {
             pane_ratios: BTreeMap::new(),
             pane_expanded: BTreeMap::new(),
             pane_visible: BTreeMap::new(),
+            untitled_workspace: None,
         }
     }
 }
@@ -518,6 +522,15 @@ impl crate::WorkbenchApp {
             &mut active_leaf_index,
         );
         let (pane_ratios, pane_expanded, pane_visible) = self.explorer_panes.to_session_maps();
+        let untitled_workspace = if matches!(
+            self.multi_root.workspace.mode(),
+            rscode_workspace::WorkspaceMode::UntitledMultiRoot
+        ) && self.multi_root.workspace.roots().len() >= 2
+        {
+            Some(self.multi_root.workspace.to_session_snapshot())
+        } else {
+            None
+        };
         WorkspaceSession {
             window_size: self.window_size,
             color_theme: self.committed_theme_id.clone(),
@@ -537,6 +550,7 @@ impl crate::WorkbenchApp {
             pane_ratios,
             pane_expanded,
             pane_visible,
+            untitled_workspace,
         }
     }
 

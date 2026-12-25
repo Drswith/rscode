@@ -23,11 +23,14 @@ pub(crate) enum SettingsIoRequest {
         target_path: Option<PathBuf>,
         user_path: Option<PathBuf>,
         workspace_path: Option<PathBuf>,
+        folder_path: Option<PathBuf>,
         lang_override: Option<String>,
         key: String,
         value: Option<Value>,
         fallback_user_jsonc: String,
         fallback_ws_jsonc: String,
+        fallback_folder_jsonc: String,
+        is_multi_root: bool,
         open_buf_override: Option<String>,
     },
     ImportVsCode {
@@ -90,22 +93,28 @@ impl SettingsIoWorker {
                             target_path,
                             user_path,
                             workspace_path,
+                            folder_path,
                             lang_override,
                             key,
                             value,
                             fallback_user_jsonc,
                             fallback_ws_jsonc,
+                            fallback_folder_jsonc,
+                            is_multi_root,
                             open_buf_override,
                         } => handle_mutate(
                             scope,
                             target_path.as_deref(),
                             user_path.as_deref(),
                             workspace_path.as_deref(),
+                            folder_path.as_deref(),
                             lang_override.as_deref(),
                             &key,
                             value.as_ref(),
                             &fallback_user_jsonc,
                             &fallback_ws_jsonc,
+                            &fallback_folder_jsonc,
+                            is_multi_root,
                             open_buf_override.as_deref(),
                         ),
                         SettingsIoRequest::ImportVsCode {
@@ -175,11 +184,14 @@ fn handle_mutate(
     target_path: Option<&Path>,
     user_path: Option<&Path>,
     workspace_path: Option<&Path>,
+    folder_path: Option<&Path>,
     lang_override: Option<&str>,
     key: &str,
     value: Option<&Value>,
     fallback_user_jsonc: &str,
     fallback_ws_jsonc: &str,
+    fallback_folder_jsonc: &str,
+    is_multi_root: bool,
     open_buf_override: Option<&str>,
 ) -> SettingsIoEvent {
     if scope == SettingsScopeTab::Workspace && is_application_scoped(key) {
@@ -200,7 +212,8 @@ fn handle_mutate(
         .or_else(|| target_path.and_then(|p| fs::read_to_string(p).ok()))
         .unwrap_or_else(|| match scope {
             SettingsScopeTab::User => fallback_user_jsonc.to_owned(),
-            SettingsScopeTab::Workspace | SettingsScopeTab::Folder => fallback_ws_jsonc.to_owned(),
+            SettingsScopeTab::Workspace => fallback_ws_jsonc.to_owned(),
+            SettingsScopeTab::Folder => fallback_folder_jsonc.to_owned(),
         });
 
     let section_owned = lang_override.map(|l| format!("[{l}]"));
@@ -230,7 +243,18 @@ fn handle_mutate(
         read_or_fallback(workspace_path, fallback_ws_jsonc)
     };
 
-    match resolve_pair(&user_src, &ws_src) {
+    let resolved_res = if is_multi_root {
+        let folder_src = if scope == SettingsScopeTab::Folder {
+            updated.clone()
+        } else {
+            read_or_fallback(folder_path, fallback_folder_jsonc)
+        };
+        resolve_triple_5(&user_src, &ws_src, &folder_src)
+    } else {
+        resolve_pair(&user_src, &ws_src)
+    };
+
+    match resolved_res {
         Ok(resolved) => SettingsIoEvent::LayersUpdated {
             written_path: target_path.map(Path::to_path_buf),
             written_text: Some(updated),
@@ -339,6 +363,17 @@ fn resolve_pair(user_src: &str, ws_src: &str) -> Result<ResolvedSettings, String
     Ok(ResolvedSettings::from_maps(user_map, ws_map))
 }
 
+fn resolve_triple_5(
+    user_src: &str,
+    ws_src: &str,
+    folder_src: &str,
+) -> Result<ResolvedSettings, String> {
+    let user_map: Map<String, Value> = parse_jsonc_object(user_src).map_err(|e| e.to_string())?;
+    let ws_map: Map<String, Value> = parse_jsonc_object(ws_src).map_err(|e| e.to_string())?;
+    let folder_map: Map<String, Value> = parse_jsonc_object(folder_src).map_err(|e| e.to_string())?;
+    Ok(ResolvedSettings::from_maps_5(user_map, ws_map, folder_map))
+}
+
 pub(super) fn write_atomic_file(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -377,22 +412,33 @@ impl crate::WorkbenchApp {
         let target_path = self.settings_file_path(scope);
         let user_path = self.settings_file_path(SettingsScopeTab::User);
         let workspace_path = self.settings_file_path(SettingsScopeTab::Workspace);
+        let folder_path = self.settings_file_path(SettingsScopeTab::Folder);
         let open_buf_override = target_path
             .as_deref()
             .and_then(|p| self.open_buffer_text_for_path(p));
         let fallback_user_jsonc = self.settings_editor.memory_user_jsonc.clone();
-        let fallback_ws_jsonc = self.settings_editor.memory_workspace_jsonc.clone();
+        let fallback_ws_jsonc = if self.multi_root.workspace.is_multi_root_mode() {
+            serde_json::to_string_pretty(self.multi_root.workspace.workspace_settings())
+                .unwrap_or_else(|_| "{\n}\n".to_owned())
+        } else {
+            self.settings_editor.memory_workspace_jsonc.clone()
+        };
+        let fallback_folder_jsonc = self.settings_editor.memory_folder_jsonc.clone();
+        let is_multi_root = self.multi_root.workspace.is_multi_root_mode();
         let worker = self.ensure_settings_io_worker();
         worker.send(SettingsIoRequest::MutateSetting {
             scope,
             target_path,
             user_path,
             workspace_path,
+            folder_path,
             lang_override,
             key,
             value,
             fallback_user_jsonc,
             fallback_ws_jsonc,
+            fallback_folder_jsonc,
+            is_multi_root,
             open_buf_override,
         });
     }
@@ -490,6 +536,16 @@ impl crate::WorkbenchApp {
                             SettingsScopeTab::Folder => {
                                 self.settings_editor.memory_folder_jsonc = text;
                             }
+                        }
+                    }
+                    if scope == Some(SettingsScopeTab::Folder)
+                        && let Some(folder_map) = resolved.folder_raw()
+                    {
+                        self.settings_editor.folder_raw = folder_map.clone();
+                        if let Some(rid) = self.settings_editor.active_folder_root {
+                            self.multi_root
+                                .folder_settings_raw
+                                .insert(rid, folder_map.clone());
                         }
                     }
                     self.apply_resolved_settings(*resolved);

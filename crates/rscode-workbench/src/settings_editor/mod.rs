@@ -399,6 +399,7 @@ impl SettingsEditorState {
             resolved,
             &self.user_raw,
             &self.workspace_raw,
+            &self.folder_raw,
             &self.ext_descriptors,
             self.scope_tab,
             &self.parsed_filter,
@@ -420,13 +421,15 @@ impl SettingsEditorState {
     pub fn is_modified_in_scope(
         user_raw: &Map<String, Value>,
         workspace_raw: &Map<String, Value>,
+        folder_raw: &Map<String, Value>,
         scope: SettingsScopeTab,
         lang: Option<&str>,
         key: &str,
     ) -> bool {
         let map = match scope {
             SettingsScopeTab::User => user_raw,
-            SettingsScopeTab::Workspace | SettingsScopeTab::Folder => workspace_raw,
+            SettingsScopeTab::Workspace => workspace_raw,
+            SettingsScopeTab::Folder => folder_raw,
         };
         if let Some(lang_id) = lang {
             let section = format!("[{lang_id}]");

@@ -1,5 +1,7 @@
 //! Multi-root Explorer tree renderer: collapsible and drag-reorderable top-level root nodes
 //! with `Remove Folder from Workspace` context menu (`ADR-0005` Decision G, `DRS-330`).
+//!
+//! Zero heap allocations on settled frames: borrows root slices and active tab path in place.
 
 use std::path::PathBuf;
 
@@ -25,23 +27,25 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
         .editor_groups
         .active_group()
         .and_then(EditorGroup::active_tab_ref)
-        .map(|t| t.rel_path.clone());
+        .map(|t| t.rel_path.as_path());
+    let pointer_released = ui.input().released;
 
+    let mut drag_root_id = app.multi_root.drag_root_id;
     let mut toggle_root = None;
     let mut remove_root = None;
     let mut move_root: Option<(RootId, usize)> = None;
     let mut open_file: Option<(RootId, PathBuf, bool)> = None;
     let mut toggle_dir: Option<(RootId, u64)> = None;
-    let root_count = app.multi_root.workspace.roots().len();
+    let roots = app.multi_root.workspace.roots();
 
     ui.scroll().fill().children(|ui| {
         ui.column().w_fill().children(|ui| {
-            for r_idx in 0..root_count {
-                let (rid, label, root_path) = {
-                    let r = &app.multi_root.workspace.roots()[r_idx];
-                    (r.id, r.display_name.clone(), r.root_path.clone())
-                };
+            for (r_idx, root) in roots.iter().enumerate() {
+                let rid = root.id;
                 let expanded = app.multi_root.is_root_expanded(rid);
+                let active_rel_in_root = active_abs
+                    .and_then(|p| p.strip_prefix(&root.root_path).ok());
+
                 let (_, hdr_resp) = ui.key(700_000 + rid.0, |ui| {
                     ui.container(Style::row().w_fill().h(22).pl(6).pr(8).gap(4).items_center())
                         .hover(|s| s.bg(hover_bg))
@@ -55,7 +59,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                                 12.0,
                                 muted,
                             );
-                            ui.text(label.as_str())
+                            ui.text(root.display_name.as_str())
                                 .text_size(11)
                                 .font_semibold()
                                 .truncate()
@@ -64,19 +68,19 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                 });
                 if hdr_resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
-                    if let Some(drag_id) = app.multi_root.drag_root_id
+                    if let Some(drag_id) = drag_root_id
                         && drag_id != rid
-                        && ui.input().released
+                        && pointer_released
                     {
                         move_root = Some((drag_id, r_idx));
-                        app.multi_root.drag_root_id = None;
+                        drag_root_id = None;
                     }
                 }
-                if hdr_resp.pressed() && app.multi_root.drag_root_id.is_none() {
-                    app.multi_root.drag_root_id = Some(rid);
+                if hdr_resp.pressed() && drag_root_id.is_none() {
+                    drag_root_id = Some(rid);
                 }
                 if hdr_resp.clicked() {
-                    app.multi_root.drag_root_id = None;
+                    drag_root_id = None;
                     toggle_root = Some(rid);
                 }
                 let mut item_id = None;
@@ -88,11 +92,11 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                 }
 
                 if expanded
-                    && let Some(idx) = app.multi_root.workspace.roots()[r_idx].index.as_ref()
+                    && let Some(idx) = root.index.as_ref()
                 {
                     for row in idx.visible_tree_rows() {
-                        let abs = root_path.join(&row.rel_path);
-                        let is_sel = !row.is_dir && active_abs.as_ref() == Some(&abs);
+                        let is_sel = !row.is_dir
+                            && active_rel_in_root == Some(row.rel_path.as_path());
                         let indent = 16.0 + f32::from(row.depth) * 12.0;
                         let (_, row_r) = ui.key((rid.0 << 20) + row.node_id, |ui| {
                             ui.container(
@@ -139,9 +143,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
         });
     });
 
-    if ui.input().released {
-        app.multi_root.drag_root_id = None;
-    }
+    app.multi_root.drag_root_id = if pointer_released { None } else { drag_root_id };
     if let Some(rid) = toggle_root {
         app.multi_root.toggle_root_expanded(rid);
     }

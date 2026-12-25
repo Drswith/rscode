@@ -31,6 +31,7 @@ pub(super) fn build_rows(
     resolved: &ResolvedSettings,
     user_raw: &serde_json::Map<String, Value>,
     workspace_raw: &serde_json::Map<String, Value>,
+    folder_raw: &serde_json::Map<String, Value>,
     ext_descriptors: &[MergedSettingDescriptor],
     scope: SettingsScopeTab,
     filter: &ParsedSearchFilter,
@@ -67,6 +68,7 @@ pub(super) fn build_rows(
             let modified = SettingsEditorState::is_modified_in_scope(
                 user_raw,
                 workspace_raw,
+                folder_raw,
                 scope,
                 lang,
                 desc.key,
@@ -108,6 +110,7 @@ pub(super) fn build_rows(
             let modified = SettingsEditorState::is_modified_in_scope(
                 user_raw,
                 workspace_raw,
+                folder_raw,
                 scope,
                 lang,
                 &ext.key,

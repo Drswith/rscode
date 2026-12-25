@@ -1485,8 +1485,11 @@ impl WorkbenchApp {
             }
         }
 
-        // Restore session split tree / tabs / cursors if a saved session was loaded.
+        // Restore session split tree / tabs / cursors (and untitled multi-root workspace).
         if let Some(sess) = loaded_session {
+            if let Some(untitled) = sess.untitled_workspace {
+                app.restore_untitled_workspace(untitled);
+            }
             app.explorer_panes.apply_session_maps(
                 &sess.pane_ratios,
                 &sess.pane_expanded,
@@ -3360,6 +3363,19 @@ impl WorkbenchApp {
 
     /// Opens a workspace file in the active editor group (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        if rel_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("code-workspace"))
+            && !self.multi_root.pending_open_workspace.as_deref().is_some_and(|p| p == rel_path)
+            && !matches!(self.multi_root.workspace.mode(), rscode_workspace::WorkspaceMode::WorkspaceFile(p) if p == rel_path)
+        {
+            if self.in_ui_frame {
+                self.multi_root.pending_open_workspace = Some(rel_path.to_path_buf());
+                return true;
+            }
+            return self.open_workspace_file(rel_path).is_ok();
+        }
         self.open_file_with_history(rel_path, preview, true)
     }
 
@@ -4317,36 +4333,12 @@ impl WorkbenchApp {
             }
             CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
             CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
-            CommandId::ADD_ROOT_FOLDER => {
-                self.open_quick_input(QuickInputMode::Files, String::new());
-                self.lsp_status_message = Some("Use File: Add Folder or `rscode --add <dir>`".to_owned());
-            }
-            CommandId::REMOVE_ROOT_FOLDER => {
-                if let Some(last_id) = self.multi_root.workspace.roots().last().map(|r| r.id) {
-                    self.remove_root_folder(last_id);
-                }
-            }
-            CommandId::OPEN_WORKSPACE => {
-                self.open_quick_input(QuickInputMode::Files, String::new());
-                self.lsp_status_message = Some("Open a .code-workspace file".to_owned());
-            }
-            CommandId::SAVE_WORKSPACE_AS => {
-                if let Some(parent) = self
-                    .multi_root
-                    .workspace
-                    .roots()
-                    .first()
-                    .and_then(|r| r.root_path.parent())
-                    .map(Path::to_path_buf)
-                {
-                    let dest = parent.join("workspace.code-workspace");
-                    if let Err(err) = self.save_workspace_as(&dest) {
-                        self.lsp_status_message = Some(format!("Save Workspace failed: {err}"));
-                    }
-                }
-            }
-            CommandId::OPEN_WORKSPACE_CONFIG_FILE => {
-                let _ = self.open_workspace_config_file();
+            CommandId::ADD_ROOT_FOLDER
+            | CommandId::REMOVE_ROOT_FOLDER
+            | CommandId::OPEN_WORKSPACE
+            | CommandId::SAVE_WORKSPACE_AS
+            | CommandId::OPEN_WORKSPACE_CONFIG_FILE => {
+                self.execute_multi_root_command(id);
             }
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
@@ -5147,6 +5139,7 @@ impl App for WorkbenchApp {
         for token in self.poll_single_instance() {
             app.focus_window_with_token(Window::MAIN, token.as_deref());
         }
+        self.drain_pending_workspace_ops();
         self.poll_background_updates();
     }
 

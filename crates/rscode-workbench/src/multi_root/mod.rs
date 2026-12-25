@@ -1,29 +1,26 @@
-//! Workbench multi-root workspace state, tab disambiguation, multi-repo SCM routing,
-//! `LspSupervisor::change_workspace_folders` hot-reload, and untitled close prompt
-//! (`ADR-0005` Decision G, `DRS-330`).
+//! Workbench multi-root workspace state, tab disambiguation, `LspSupervisor` hot-reload,
+//! deferred workspace I/O, and untitled close prompt (`ADR-0005` Decision G, `DRS-330`).
+
+mod scm_search;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rscode_workspace::{
-    MultiRootError, MultiRootGitAggregator, MultiRootSearchJobHandle,
-    MultiRootWorkspace, RootId, SearchMatch, WorkspaceIndex, WorkspaceMode,
-    strip_windows_verbatim_prefix,
+    MultiRootError, MultiRootGitAggregator, MultiRootSearchJobHandle, MultiRootWorkspace, RootId,
+    UntitledWorkspaceSession, WorkspaceIndex, WorkspaceMode, strip_windows_verbatim_prefix,
 };
 use serde_json::{Map, Value};
 
-use crate::read_git_branch;
-
-use crate::WorkbenchApp;
-use crate::scm_view::ScmAction;
 use crate::settings_editor::SettingsScopeTab;
+use crate::{WorkbenchApp, read_git_branch};
 
 /// Action emitted by the untitled multi-root close confirmation modal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UntitledCloseAction {
     /// No button pressed this frame.
     None,
-    /// Save as `.code-workspace` (triggers save flow).
+    /// Save as `.code-workspace` (triggers deferred save flow).
     SaveWorkspaceAs,
     /// Keep untitled workspace snapshot for the next session and close window.
     KeepForNextSession,
@@ -55,10 +52,16 @@ pub struct MultiRootUiState {
     pub pending_untitled_close_prompt: bool,
     /// One-shot bypass flag set after user chooses Keep or Discard.
     pub allow_close_without_prompt: bool,
-    /// Active root drag source index during Explorer drag-reorder.
+    /// Active root drag source ID during Explorer drag-reorder.
     pub drag_root_id: Option<RootId>,
     /// Whether `Settings Editor` is running in a multi-root context (enables `Folder` tab).
     pub last_settings_multi_root: bool,
+    /// Deferred `.code-workspace` save destination queued from `App::ui()` (zero UI-thread I/O).
+    pub pending_save_workspace: Option<PathBuf>,
+    /// Deferred `.code-workspace` file open queued from `App::ui()` (zero UI-thread I/O).
+    pub pending_open_workspace: Option<PathBuf>,
+    /// Deferred session persistence queued from `UntitledCloseAction::KeepForNextSession`.
+    pub pending_save_session: bool,
 }
 
 impl Default for MultiRootUiState {
@@ -76,6 +79,9 @@ impl Default for MultiRootUiState {
             allow_close_without_prompt: false,
             drag_root_id: None,
             last_settings_multi_root: false,
+            pending_save_workspace: None,
+            pending_open_workspace: None,
+            pending_save_session: false,
         }
     }
 }
@@ -95,7 +101,9 @@ impl MultiRootUiState {
 
     /// Ensures the internal workspace mirrors a single-folder root when `workspace_index` is set.
     pub fn ensure_synced_single_folder(&mut self, root: &Path) {
-        if self.workspace.roots().is_empty() && !matches!(self.workspace.mode(), WorkspaceMode::WorkspaceFile(_)) {
+        if self.workspace.roots().is_empty()
+            && !matches!(self.workspace.mode(), WorkspaceMode::WorkspaceFile(_))
+        {
             let clean = strip_windows_verbatim_prefix(root);
             self.workspace = MultiRootWorkspace::single_folder(clean);
             if let Some(first) = self.workspace.roots().first() {
@@ -195,7 +203,8 @@ impl WorkbenchApp {
         }
 
         let clean = strip_windows_verbatim_prefix(&root_path);
-        let prev_ids: HashSet<RootId> = self.multi_root.workspace.roots().iter().map(|r| r.id).collect();
+        let prev_ids: HashSet<RootId> =
+            self.multi_root.workspace.roots().iter().map(|r| r.id).collect();
         let root_id = self.multi_root.workspace.add_folder(clean.clone(), name);
         let is_new = !prev_ids.contains(&root_id);
 
@@ -205,13 +214,18 @@ impl WorkbenchApp {
         }
 
         if clean.is_dir()
-            && self.multi_root.workspace.root(root_id).is_some_and(|r| r.index.is_none())
+            && self
+                .multi_root
+                .workspace
+                .root(root_id)
+                .is_some_and(|r| r.index.is_none())
             && let Ok(idx) = WorkspaceIndex::open(clean.clone(), self.make_wake_cb())
         {
             self.multi_root.workspace.set_root_index(root_id, idx);
         }
 
-        if self.workspace_index.is_none() && clean.is_dir()
+        if self.workspace_index.is_none()
+            && clean.is_dir()
             && let Ok(idx) = WorkspaceIndex::open(clean.clone(), self.make_wake_cb())
         {
             self.workspace_index = Some(idx);
@@ -261,8 +275,13 @@ impl WorkbenchApp {
     }
 
     /// Moves root `id` to position `target_index` (for Explorer drag-reorder).
-    pub fn move_root_folder(&mut self, id: RootId, target_index: usize) -> Result<(), MultiRootError> {
-        let mut ids: Vec<RootId> = self.multi_root.workspace.roots().iter().map(|r| r.id).collect();
+    pub fn move_root_folder(
+        &mut self,
+        id: RootId,
+        target_index: usize,
+    ) -> Result<(), MultiRootError> {
+        let mut ids: Vec<RootId> =
+            self.multi_root.workspace.roots().iter().map(|r| r.id).collect();
         let Some(from) = ids.iter().position(|&x| x == id) else {
             return Ok(());
         };
@@ -284,12 +303,27 @@ impl WorkbenchApp {
             .iter()
             .map(|r| r.root_path.clone())
             .collect();
-        let mut ws = MultiRootWorkspace::from_workspace_file(path)?;
-        let root_specs: Vec<(RootId, PathBuf)> = ws
-            .roots()
-            .iter()
-            .map(|r| (r.id, r.root_path.clone()))
-            .collect();
+        let ws = MultiRootWorkspace::from_workspace_file(path)?;
+        let root_specs = self.install_loaded_workspace(ws);
+        self.multi_root.pending_untitled_close_prompt = false;
+        self.disambiguate_tab_titles();
+
+        if let Some(sup) = &self.lsp_supervisor {
+            let next_paths: Vec<PathBuf> = root_specs.into_iter().map(|(_, p)| p).collect();
+            sup.change_workspace_folders(next_paths, prev_paths);
+        }
+        Ok(())
+    }
+
+    /// Restores an untitled multi-root workspace persisted in `WorkspaceSession`.
+    pub(crate) fn restore_untitled_workspace(&mut self, snapshot: UntitledWorkspaceSession) {
+        let ws = MultiRootWorkspace::from_session_snapshot(snapshot);
+        let _ = self.install_loaded_workspace(ws);
+    }
+
+    fn install_loaded_workspace(&mut self, mut ws: MultiRootWorkspace) -> Vec<(RootId, PathBuf)> {
+        let root_specs: Vec<(RootId, PathBuf)> =
+            ws.roots().iter().map(|r| (r.id, r.root_path.clone())).collect();
         for (id, root_path) in &root_specs {
             if root_path.is_dir()
                 && let Ok(idx) = WorkspaceIndex::open(root_path.clone(), self.make_wake_cb())
@@ -304,25 +338,34 @@ impl WorkbenchApp {
             self.git_branch = read_git_branch(idx.root());
             self.workspace_index = Some(idx);
         }
-
         self.multi_root.workspace = ws;
         self.multi_root.expanded_roots.clear();
         for (id, _) in &root_specs {
             self.multi_root.expanded_roots.insert(*id, true);
         }
         self.multi_root.active_settings_folder_root = root_specs.first().map(|(id, _)| *id);
-        self.multi_root.pending_untitled_close_prompt = false;
-
         self.sync_workspace_paths_from_multi_root();
         self.sync_multi_root_git_and_scm();
         self.sync_settings_editor_multi_root_meta();
-        self.disambiguate_tab_titles();
+        root_specs
+    }
 
-        if let Some(sup) = &self.lsp_supervisor {
-            let next_paths: Vec<PathBuf> = root_specs.into_iter().map(|(_, p)| p).collect();
-            sup.change_workspace_folders(next_paths, prev_paths);
+    /// Executes any workspace file open/save/session ops deferred out of `App::ui()`.
+    pub(crate) fn drain_pending_workspace_ops(&mut self) {
+        if let Some(open_path) = self.multi_root.pending_open_workspace.take()
+            && let Err(err) = self.open_workspace_file(&open_path)
+        {
+            self.lsp_status_message = Some(format!("Open Workspace failed: {err}"));
         }
-        Ok(())
+        if let Some(save_path) = self.multi_root.pending_save_workspace.take()
+            && let Err(err) = self.save_workspace_as(&save_path)
+        {
+            self.lsp_status_message = Some(format!("Save Workspace failed: {err}"));
+        }
+        if self.multi_root.pending_save_session {
+            self.multi_root.pending_save_session = false;
+            let _ = self.save_session_now();
+        }
     }
 
     /// Saves the active workspace to `dest` as a portable lossless `.code-workspace` file.
@@ -383,7 +426,6 @@ impl WorkbenchApp {
         let mut leaf_ids = Vec::new();
         self.editor_groups.root.collect_leaf_ids(&mut leaf_ids);
 
-        // Pass 1: infer ownership & count distinct roots per basename.
         let mut inferred: HashMap<u64, RootId> = HashMap::new();
         for &gid in &leaf_ids {
             if let Some(group) = self.editor_groups.root.find_group(gid) {
@@ -411,7 +453,6 @@ impl WorkbenchApp {
             self.multi_root.tab_owners.entry(tid).or_insert(rid);
         }
 
-        // Pass 2: rewrite titles to `basename — root_name` on cross-root collisions.
         for &gid in &leaf_ids {
             if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
                 for tab in &mut group.tabs {
@@ -444,7 +485,6 @@ impl WorkbenchApp {
             && self.multi_root.workspace.roots().len() >= 2
     }
 
-    /// Syncs `workspace_paths` from ordered `MultiRootWorkspace` roots.
     pub(crate) fn sync_workspace_paths_from_multi_root(&mut self) {
         self.workspace_paths = self
             .multi_root
@@ -455,123 +495,6 @@ impl WorkbenchApp {
             .collect();
     }
 
-    /// Ensures `MultiRootGitAggregator` tracks all `.git`-bearing roots and updates `scm_view`.
-    pub(crate) fn sync_multi_root_git_and_scm(&mut self) {
-        if self.multi_root.workspace.roots().len() < 2 {
-            self.scm_view.repo_entries.clear();
-            return;
-        }
-        let wake = self.make_wake_cb();
-        let agg = self
-            .multi_root
-            .git_aggregator
-            .get_or_insert_with(|| MultiRootGitAggregator::new(wake));
-        agg.sync_roots(&mut self.multi_root.workspace);
-        agg.refresh_all();
-        self.push_multi_root_repos_to_scm_view();
-    }
-
-    /// Non-blockingly polls `MultiRootGitAggregator` and updates `scm_view`.
-    pub(crate) fn poll_multi_root_git(&mut self) {
-        let changed = if let Some(agg) = &mut self.multi_root.git_aggregator {
-            agg.poll(&mut self.multi_root.workspace)
-        } else {
-            return;
-        };
-        if !changed.is_empty() {
-            self.push_multi_root_repos_to_scm_view();
-        }
-    }
-
-    fn push_multi_root_repos_to_scm_view(&mut self) {
-        let repo_ids: HashSet<RootId> = self
-            .multi_root
-            .git_aggregator
-            .as_ref()
-            .map(|a| a.repo_root_ids().into_iter().collect())
-            .unwrap_or_default();
-        let incoming: Vec<(RootId, String, Option<rscode_workspace::GitScmSnapshot>)> = self
-            .multi_root
-            .workspace
-            .roots()
-            .iter()
-            .filter(|r| repo_ids.contains(&r.id))
-            .map(|r| {
-                let snap = r.git_state.as_ref().and_then(|s| s.snapshot.clone());
-                (r.id, r.display_name.clone(), snap)
-            })
-            .collect();
-        self.scm_view.sync_multi_repos(incoming);
-    }
-
-    /// Handles multi-repo `ScmAction` variants routed to `MultiRootGitAggregator`.
-    pub(crate) fn handle_multi_root_scm_action(&mut self, action: &ScmAction) -> bool {
-        let Some(agg) = &self.multi_root.git_aggregator else {
-            return false;
-        };
-        match action {
-            ScmAction::RefreshRepo(rid) => {
-                agg.refresh_root(*rid);
-                true
-            }
-            ScmAction::StageAllRepo(rid) => {
-                if let Some(w) = agg.worker(*rid) {
-                    w.stage_all();
-                }
-                true
-            }
-            ScmAction::UnstageAllRepo(rid) => {
-                if let Some(w) = agg.worker(*rid) {
-                    w.unstage_all();
-                }
-                true
-            }
-            ScmAction::StageFileRepo { root_id, rel_path } => {
-                if let Some(w) = agg.worker(*root_id) {
-                    w.stage_file(rel_path.clone());
-                }
-                true
-            }
-            ScmAction::UnstageFileRepo { root_id, rel_path } => {
-                if let Some(w) = agg.worker(*root_id) {
-                    w.unstage_file(rel_path.clone());
-                }
-                true
-            }
-            ScmAction::CommitRepo(rid) => {
-                let msg = self
-                    .scm_view
-                    .repo_entries
-                    .iter_mut()
-                    .find(|e| e.root_id == *rid)
-                    .map(|e| std::mem::take(&mut e.commit_message))
-                    .unwrap_or_default();
-                let trimmed = msg.trim();
-                if !trimmed.is_empty()
-                    && let Some(w) = agg.worker(*rid)
-                {
-                    w.commit(trimmed.to_owned());
-                }
-                true
-            }
-            ScmAction::OpenFileRepo { root_id, rel_path } => {
-                let _ = self.open_file_in_root(*root_id, rel_path, false);
-                true
-            }
-            ScmAction::OpenDiffRepo {
-                root_id,
-                rel_path,
-                staged,
-            } => {
-                let _ = self.open_file_in_root(*root_id, rel_path, true);
-                let _ = staged;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Pushes multi-root folder list & active mode into `SettingsEditorState`.
     pub(crate) fn sync_settings_editor_multi_root_meta(&mut self) {
         let is_multi = self.multi_root.workspace.is_multi_root_mode();
         let choices = self.multi_root.folder_choices();
@@ -584,41 +507,54 @@ impl WorkbenchApp {
         if !is_multi && self.settings_editor.scope_tab == SettingsScopeTab::Folder {
             self.settings_editor.scope_tab = SettingsScopeTab::Workspace;
         }
+        if let Some(active_rid) = self.settings_editor.active_folder_root {
+            self.settings_editor.folder_raw = self
+                .multi_root
+                .folder_settings_raw
+                .get(&active_rid)
+                .cloned()
+                .unwrap_or_default();
+        }
         self.settings_editor.mark_dirty();
     }
 
-    /// Non-blockingly drains matches from the active multi-root streaming search job.
-    pub(crate) fn poll_multi_root_search(&mut self) {
-        let (batch, finished) = match &self.multi_root.search_job {
-            Some(job) => (job.drain(), job.is_finished()),
-            None => return,
-        };
-        if !batch.is_empty() {
-            let mut converted = Vec::with_capacity(batch.len());
-            for m in batch {
-                let abs = self
+    pub(crate) fn execute_multi_root_command(&mut self, cmd: rscode_workspace::CommandId) {
+        use rscode_workspace::CommandId;
+        match cmd {
+            CommandId::ADD_ROOT_FOLDER => {
+                self.open_quick_input(crate::QuickInputMode::Files, String::new());
+                self.lsp_status_message = Some("Use File: Add Folder or `rscode --add <dir>`".to_owned());
+            }
+            CommandId::REMOVE_ROOT_FOLDER => {
+                if let Some(last_id) = self.multi_root.workspace.roots().last().map(|r| r.id) {
+                    self.remove_root_folder(last_id);
+                }
+            }
+            CommandId::OPEN_WORKSPACE => {
+                self.open_quick_input(crate::QuickInputMode::Files, String::new());
+                self.lsp_status_message = Some("Open a .code-workspace file".to_owned());
+            }
+            CommandId::SAVE_WORKSPACE_AS => {
+                if let Some(parent) = self
                     .multi_root
                     .workspace
-                    .root(m.root_id)
-                    .map(|r| r.root_path.join(&m.rel_path))
-                    .unwrap_or_else(|| m.rel_path.clone());
-                self.search_view
-                    .multi_root_labels
-                    .entry(abs.clone())
-                    .or_insert_with(|| format!("{} • {}", m.display_name, m.rel_path.display()));
-                converted.push(SearchMatch {
-                    match_id: m.match_id,
-                    rel_path: abs,
-                    line: m.line,
-                    byte_col: m.byte_col,
-                    match_len: m.match_len,
-                    line_text: m.line_text,
-                });
+                    .roots()
+                    .first()
+                    .and_then(|r| r.root_path.parent())
+                    .map(Path::to_path_buf)
+                {
+                    let dest = parent.join("workspace.code-workspace");
+                    if self.in_ui_frame {
+                        self.multi_root.pending_save_workspace = Some(dest);
+                    } else if let Err(err) = self.save_workspace_as(&dest) {
+                        self.lsp_status_message = Some(format!("Save Workspace failed: {err}"));
+                    }
+                }
             }
-            self.search_view.results.ingest(converted);
-        }
-        if finished {
-            self.multi_root.search_job = None;
+            CommandId::OPEN_WORKSPACE_CONFIG_FILE => {
+                let _ = self.open_workspace_config_file();
+            }
+            _ => {}
         }
     }
 }

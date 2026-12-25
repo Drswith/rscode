@@ -201,14 +201,30 @@ fn m17_settings_editor_folder_scope_blocks_non_resource_settings() {
         .is_err()
     );
 
+    // Mutating a Resource-scoped setting in Folder scope updates folder_raw AND 5-layer cascade.
+    app.mutate_setting_in_scope(
+        SettingsScopeTab::Folder,
+        None,
+        "editor.tabSize",
+        Some(serde_json::json!(2)),
+    )
+    .expect("Resource setting must persist in Folder scope");
+    app.sync_settings_editor_for_test();
+    assert_eq!(app.settings_editor.folder_raw.get("editor.tabSize"), Some(&serde_json::json!(2)));
+    assert_eq!(app.resolved_settings().editor_tab_size(None), 2);
+    let updated_row = app
+        .settings_editor
+        .rows
+        .iter()
+        .find(|r| r.key == "editor.tabSize")
+        .unwrap();
+    assert!(updated_row.modified_in_active_scope);
+
     let _ = fs::remove_dir_all(&base);
 }
 
-#[cfg(unix)]
 #[test]
 fn m17_add_remove_root_emits_did_change_workspace_folders_without_restart() {
-    use std::os::unix::fs::PermissionsExt;
-
     let base = make_temp_dir("lsp-hot-folders");
     let root_a = base.join("rootA");
     let root_b = base.join("rootB");
@@ -220,13 +236,11 @@ fn m17_add_remove_root_emits_did_change_workspace_folders_without_restart() {
     let log_file = base.join("lsp.log");
     let pid_file = base.join("lsp.pid");
     let script_path = base.join("mock_lsp.py");
-    let script = format!(
-        r#"#!/usr/bin/env python3
-import json, os, sys
-pid_path = {pid_file:?}
-log_path = {log_file:?}
-with open(pid_path, "a") as f:
-    f.write(f"{{os.getpid()}}\n")
+    let script = r#"import json, os, sys
+pid_path = sys.argv[1]
+log_path = sys.argv[2]
+with open(pid_path, "a", encoding="utf-8") as f:
+    f.write(f"{os.getpid()}\n")
 
 def read_msg():
     content_length = None
@@ -246,7 +260,7 @@ def read_msg():
 
 def send_msg(obj):
     data = json.dumps(obj).encode("utf-8")
-    sys.stdout.write(f"Content-Length: {{len(data)}}\r\n\r\n")
+    sys.stdout.write(f"Content-Length: {len(data)}\r\n\r\n")
     sys.stdout.write(data.decode("utf-8"))
     sys.stdout.flush()
 
@@ -254,41 +268,40 @@ while True:
     msg = read_msg()
     if msg is None:
         break
-    with open(log_path, "a") as f:
+    with open(log_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(msg) + "\n")
     method = msg.get("method")
     if method == "initialize":
-        send_msg({{
+        send_msg({
             "jsonrpc": "2.0",
             "id": msg["id"],
-            "result": {{
-                "capabilities": {{
-                    "workspace": {{
-                        "workspaceFolders": {{
+            "result": {
+                "capabilities": {
+                    "workspace": {
+                        "workspaceFolders": {
                             "supported": True,
                             "changeNotifications": True
-                        }}
-                    }}
-                }}
-            }}
-        }})
+                        }
+                    }
+                }
+            }
+        })
     elif method == "shutdown":
-        send_msg({{"jsonrpc": "2.0", "id": msg["id"], "result": None}})
+        send_msg({"jsonrpc": "2.0", "id": msg["id"], "result": None})
     elif method == "exit":
         break
-"#,
-        pid_file = pid_file.to_string_lossy(),
-        log_file = log_file.to_string_lossy(),
-    );
+"#;
     fs::write(&script_path, script).unwrap();
-    let mut perms = fs::metadata(&script_path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&script_path, perms).unwrap();
 
+    let py = if cfg!(windows) { "python" } else { "python3" };
     let spec = LanguageServerSpec::new(
         LanguageId::Rust,
-        "python3",
-        vec![script_path.to_string_lossy().into_owned()],
+        py,
+        vec![
+            script_path.to_string_lossy().into_owned(),
+            pid_file.to_string_lossy().into_owned(),
+            log_file.to_string_lossy().into_owned(),
+        ],
     );
     let sup = LspSupervisor::with_specs(root_a.clone(), vec![spec], Box::new(|| {}));
     let buf = TextBuffer::from_bytes_auto_detect(BufferId(1), Some(main_rs), b"fn main() {}\n");
@@ -344,6 +357,11 @@ fn m17_save_workspace_as_and_reopen_plus_cli_add() {
     );
     assert_eq!(app.multi_root().roots().len(), 2);
     assert!(matches!(app.multi_root().mode(), WorkspaceMode::UntitledMultiRoot));
+
+    // Verify UntitledWorkspaceSession roundtrips cleanly via WorkspaceSession snapshot.
+    let snap = app.snapshot_session();
+    assert!(snap.untitled_workspace.is_some());
+    assert_eq!(snap.untitled_workspace.as_ref().unwrap().folders.len(), 2);
 
     let ws_file = base.join("demo.code-workspace");
     app.save_workspace_as(&ws_file).unwrap();

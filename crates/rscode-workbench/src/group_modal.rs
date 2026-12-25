@@ -317,7 +317,7 @@ pub(crate) fn render_untitled_workspace_close_modal(
         UntitledCloseAction::KeepForNextSession => {
             app.multi_root.pending_untitled_close_prompt = false;
             app.multi_root.allow_close_without_prompt = true;
-            let _ = app.save_session_now();
+            app.multi_root.pending_save_session = true;
         }
         UntitledCloseAction::DiscardAndClose => {
             app.multi_root.pending_untitled_close_prompt = false;
@@ -325,7 +325,16 @@ pub(crate) fn render_untitled_workspace_close_modal(
         }
         UntitledCloseAction::SaveWorkspaceAs => {
             app.multi_root.pending_untitled_close_prompt = false;
-            app.execute_command(CommandId::SAVE_WORKSPACE_AS);
+            if let Some(parent) = app
+                .multi_root
+                .workspace
+                .roots()
+                .first()
+                .and_then(|r| r.root_path.parent())
+                .map(std::path::Path::to_path_buf)
+            {
+                app.multi_root.pending_save_workspace = Some(parent.join("workspace.code-workspace"));
+            }
         }
     }
 }

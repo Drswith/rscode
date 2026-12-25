@@ -378,8 +378,8 @@ pub fn render_timeline_rows(
 pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let has_file = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).is_some();
     if has_file
-        && let Some(root) = app.workspace_index.as_ref().map(|i| i.root())
-        && let Some(rel) = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path())
+        && let Some(file_path) = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path())
+        && let Some((root, rel)) = resolve_timeline_pair(&app.multi_root.workspace, app.workspace_index.as_ref(), file_path)
     {
         let wake_slot = std::sync::Arc::clone(&app.shared_waker);
         app.timeline_state.ensure_history(root, rel, false, move || {
@@ -412,11 +412,28 @@ pub(crate) fn render_timeline_view(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     }
 }
 
+/// Resolves `(repo_root, root_rel_path)` for `file_path` without borrowing `timeline_state`.
+fn resolve_timeline_pair<'a>(
+    multi_root: &'a rscode_workspace::MultiRootWorkspace,
+    ws_index: Option<&'a rscode_workspace::WorkspaceIndex>,
+    file_path: &'a Path,
+) -> Option<(&'a Path, &'a Path)> {
+    if multi_root.roots().len() >= 2
+        && let Some(owner) = multi_root.owner_root_for_path(file_path)
+        && let Ok(rel) = file_path.strip_prefix(&owner.root_path)
+    {
+        return Some((owner.root_path.as_path(), rel));
+    }
+    let root = ws_index?.root();
+    let rel = file_path.strip_prefix(root).unwrap_or(file_path);
+    Some((root, rel))
+}
+
 impl WorkbenchApp {
     /// Forces a background `git log --follow` refresh for the active editor file.
     pub fn refresh_timeline_history(&mut self) {
-        let Some(root) = self.workspace_index.as_ref().map(|i| i.root()) else { return };
-        let Some(rel) = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path()) else { return };
+        let Some(file_path) = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path()) else { return };
+        let Some((root, rel)) = resolve_timeline_pair(&self.multi_root.workspace, self.workspace_index.as_ref(), file_path) else { return };
         let wake_slot = std::sync::Arc::clone(&self.shared_waker);
         self.timeline_state.ensure_history(root, rel, true, move || {
             Box::new(move || {
@@ -443,10 +460,19 @@ impl WorkbenchApp {
     /// Opens a pure-CPU dual-pane Diff tab comparing a historical Git commit revision
     /// (left read-only) against the live working tree buffer (right editable).
     pub fn open_timeline_diff_tab(&mut self, rel_path: &Path, short_hash: &str, subject: &str, commit_bytes: &[u8]) -> Option<u64> {
-        let root = self.workspace_index.as_ref()?.root().to_path_buf();
-        let abs = root.join(rel_path);
+        let (root, rel_in_root) = if self.multi_root.workspace.roots().len() >= 2
+            && let Some(owner) = self.multi_root.workspace.owner_root_for_path(rel_path)
+            && let Ok(r) = rel_path.strip_prefix(&owner.root_path)
+        {
+            (owner.root_path.clone(), r.to_path_buf())
+        } else {
+            let root = self.workspace_index.as_ref()?.root().to_path_buf();
+            let r = rel_path.strip_prefix(&root).unwrap_or(rel_path).to_path_buf();
+            (root, r)
+        };
+        let abs = root.join(&rel_in_root);
         if !self.path_to_buffer.contains_key(rel_path) && abs.is_file() {
-            let _ = self.open_buffer_from_disk(rel_path);
+            let _ = self.open_buffer_from_disk(&rel_in_root);
         }
         let (r_rope, r_ver) = self.path_to_buffer.get(rel_path)
             .and_then(|id| self.buffers.get(id))
