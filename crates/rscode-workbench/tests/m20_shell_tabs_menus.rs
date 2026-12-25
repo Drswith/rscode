@@ -157,20 +157,28 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         er.y
     );
 
-    // Locate the active->inactive vertical border near y = er.y + 16 and verify concave shoulder curve pixels.
+    // Locate the real vertical 1px `card_border` divider separating the active tab from the
+    // inactive rail across a 15px vertical span (immune to anti-aliased glyph pixels near `×`),
+    // then assert the concave shoulder arc bridges straight vertical -> straight horizontal border.
     let inactive_lbl = find_label_in_rect(&h, er, "README.md").expect("inactive tab README.md");
-    let search_start = (ax + 20.0).round() as usize;
+    let search_start = (ax + 10.0).round() as usize;
     let search_end = (inactive_lbl.rect().x).round() as usize;
-    let mid_y = er.y + 16.0;
-    let mut div_x = None;
-    for sx in search_start..search_end {
-        let c = sample_rgb(snap, sx as f32, mid_y);
-        if channel_diff(c, dark_colors.connected_tabs_bg) <= 3 {
-            div_x = Some(sx as f32);
-            break;
-        }
-    }
-    let dx = div_x.expect("vertical divider between active tab and inactive rail");
+    let div_x = (search_start..search_end).find(|&sx| {
+        (8..=22).all(|dy| {
+            let y = er.y + dy as f32;
+            channel_diff(sample_rgb(snap, sx as f32, y), dark_colors.card_border) <= 3
+                && channel_diff(
+                    sample_rgb(snap, sx as f32 + 1.0, y),
+                    dark_colors.connected_tabs_bg,
+                ) <= 3
+        })
+    });
+    let dx = div_x.expect("15px solid vertical card_border divider between active tab and rail") as f32;
+    assert!(
+        channel_diff(sample_rgb(snap, dx, tab_bottom_y - 6.0), dark_colors.card_border) <= 3,
+        "vertical border should reach top of concave shoulder at ({dx}, {})",
+        tab_bottom_y - 6.0
+    );
     let shoulder_hits = (0..6)
         .flat_map(|ox| (0..6).map(move |oy| (dx + ox as f32, tab_bottom_y - 5.0 + oy as f32)))
         .filter(|&(sx, sy)| {
@@ -180,8 +188,13 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         })
         .count();
     assert!(
-        shoulder_hits >= 3,
+        shoulder_hits >= 5,
         "expected crisp concave shoulder arc pixels near ({dx}, {tab_bottom_y}), got {shoulder_hits}"
+    );
+    assert!(
+        channel_diff(sample_rgb(snap, dx + 6.0, tab_bottom_y), dark_colors.card_border) <= 3,
+        "horizontal bottom border should resume after concave shoulder at ({}, {tab_bottom_y})",
+        dx + 6.0
     );
 
     // Light 2026 sanity check.
