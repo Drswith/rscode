@@ -7,6 +7,7 @@
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
+pub mod pane_stack;
 pub mod tabs;
 
 use cpui::{Color, Theme, Ui};
@@ -21,6 +22,10 @@ pub use controls::{
 pub use floating_menu::{
     VscFloatingMenu, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect,
     reset_floating_menu_state, vsc_context_menu, vsc_dropdown_menu,
+};
+pub use pane_stack::{
+    MAX_PANE_STACK_ITEMS, PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack,
+    VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
 };
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
 

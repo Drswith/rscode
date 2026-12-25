@@ -44,8 +44,10 @@ pub enum ViewContainerId {
     RunAndDebug,
     /// Extensions marketplace / VSIX viewlet.
     Extensions,
-    /// Document Outline symbol view (`tree-sitter` / seeded symbols).
+    /// Document Outline symbol view (`tree-sitter` / LSP / seeded symbols).
     Outline,
+    /// Git file history Timeline view (`git log --follow`).
+    Timeline,
     /// Diagnostics Problems view.
     Problems,
     /// Output / Tasks log view.
@@ -66,7 +68,7 @@ impl ViewContainerId {
     pub fn default_slot(&self) -> ViewSlot {
         match self {
             Self::Explorer | Self::Search | Self::SourceControl | Self::RunAndDebug
-            | Self::Extensions | Self::Outline | Self::ExtensionTree(_) => ViewSlot::PrimarySideBar,
+            | Self::Extensions | Self::Outline | Self::Timeline | Self::ExtensionTree(_) => ViewSlot::PrimarySideBar,
             Self::Problems | Self::Output | Self::DebugConsole | Self::Terminal => ViewSlot::Panel,
             Self::Preview => ViewSlot::SecondarySideBar,
         }
@@ -85,6 +87,7 @@ impl ViewContainerId {
             Self::Explorer => "EXPLORER", Self::Search => "SEARCH",
             Self::SourceControl => "SOURCE CONTROL", Self::RunAndDebug => "RUN AND DEBUG",
             Self::Extensions => "EXTENSIONS", Self::Outline => "OUTLINE",
+            Self::Timeline => "TIMELINE",
             Self::Problems => "PROBLEMS", Self::Output => "OUTPUT",
             Self::DebugConsole => "DEBUG CONSOLE", Self::Terminal => "TERMINAL",
             Self::Preview => "PREVIEW", Self::ExtensionTree(id) => id.as_str(),
@@ -98,6 +101,7 @@ impl ViewContainerId {
             Self::Explorer => "files", Self::Search => "search",
             Self::SourceControl => "source-control", Self::RunAndDebug => "debug-alt",
             Self::Extensions => "extensions", Self::Outline | Self::ExtensionTree(_) => "list-tree",
+            Self::Timeline => "history",
             Self::Problems => "error", Self::Output => "output",
             Self::DebugConsole => "debug-console", Self::Terminal => "terminal",
             Self::Preview => "open-preview",
@@ -110,6 +114,7 @@ impl ViewContainerId {
         match self {
             Self::Explorer => "E", Self::Search => "S", Self::SourceControl => "G",
             Self::RunAndDebug => "D", Self::Extensions => "X", Self::Outline => "O",
+            Self::Timeline => "◷",
             Self::Problems => "!", Self::Output => "≡", Self::DebugConsole => ">",
             Self::Terminal => "$", Self::Preview => "◫", Self::ExtensionTree(_) => "T",
         }
@@ -125,6 +130,7 @@ impl ViewContainerId {
             Self::RunAndDebug => "Run and Debug",
             Self::Extensions => "Extensions",
             Self::Outline => "Outline",
+            Self::Timeline => "Timeline",
             Self::Problems => "Problems",
             Self::Output => "Output",
             Self::DebugConsole => "Debug Console",
@@ -146,6 +152,7 @@ impl ViewContainerId {
             Self::Problems => Some(CommandId::VIEW_PROBLEMS),
             Self::Terminal => Some(CommandId::TOGGLE_TERMINAL),
             Self::Outline
+            | Self::Timeline
             | Self::Output
             | Self::DebugConsole
             | Self::Preview
@@ -210,7 +217,8 @@ impl ViewContainerId {
     /// Returns `true` when this view renders as an Activity Bar icon in `PrimarySideBar`.
     #[must_use]
     pub fn show_in_activity_bar(&self) -> bool {
-        self.is_core_activity_bar_view() || !matches!(self, Self::Outline | Self::ExtensionTree(_))
+        self.is_core_activity_bar_view()
+            || !matches!(self, Self::Outline | Self::Timeline | Self::ExtensionTree(_))
     }
 }
 
@@ -255,6 +263,7 @@ impl ViewContainerRegistry {
                 ViewContainerId::RunAndDebug,
                 ViewContainerId::Extensions,
                 ViewContainerId::Outline,
+                ViewContainerId::Timeline,
             ],
             secondary: vec![ViewContainerId::Preview],
             panel: vec![
@@ -435,6 +444,7 @@ impl ViewContainerRegistry {
         for builtin in [
             ViewContainerId::Explorer, ViewContainerId::Search, ViewContainerId::SourceControl,
             ViewContainerId::RunAndDebug, ViewContainerId::Extensions, ViewContainerId::Outline,
+            ViewContainerId::Timeline,
             ViewContainerId::Problems, ViewContainerId::Output, ViewContainerId::DebugConsole,
             ViewContainerId::Terminal, ViewContainerId::Preview,
         ] {

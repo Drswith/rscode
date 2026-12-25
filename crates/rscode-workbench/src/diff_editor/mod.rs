@@ -62,6 +62,8 @@ pub enum DiffSource {
     Staged,
     /// In-memory dirty buffer (left) vs modified on-disk bytes (right).
     ExternalConflict,
+    /// Historical Git commit revision (left read-only) vs working tree buffer (right).
+    Timeline,
 }
 
 /// Actions emitted by the Diff editor header toolbar.

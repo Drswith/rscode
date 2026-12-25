@@ -3,11 +3,10 @@
 
 use cpui::{CursorIcon, Rect, Response, Side, Sizing, Style, Ui};
 use rscode_terminal::TerminalPalette;
-use rscode_workspace::{CommandId, WorkspaceIndex};
+use rscode_workspace::CommandId;
 
 use crate::debug::{self, DebugConsoleAction, DebugSidebarAction};
-use crate::editor_groups::EditorGroup;
-use crate::explorer::{self, ExplorerAction};
+use crate::explorer;
 use crate::ext_ui;
 use crate::extensions::{self, ExtensionsAction};
 use crate::menus;
@@ -301,16 +300,9 @@ impl WorkbenchApp {
         slot: ViewSlot,
     ) {
         let when_ctx = self.when_context();
-        let active_path = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path());
         match id {
             ViewContainerId::Explorer => {
-                let rows = self.workspace_index.as_ref().map(WorkspaceIndex::visible_tree_rows);
-                let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let diag_map = if self.problems_decorations_enabled { self.diagnostics.explorer_severities() } else { &self.empty_diagnostics_map };
-                let act = explorer::render_explorer_tree(ui, rows, &self.explorer_nodes, active_path, diag_map, &mut self.explorer_inline, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds, &self.keymap, when_ctx, Some(&self.extensions));
-                if act != ExplorerAction::None {
-                    self.apply_explorer_action(act, ui);
-                }
+                explorer::render_explorer_pane_stack(self, ui);
             }
             ViewContainerId::Search => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
@@ -353,6 +345,9 @@ impl WorkbenchApp {
                 if let Some(line_1) = outline_view::render_outline_view(self, ui) {
                     self.goto_line_in_active_tab(line_1, Some(1));
                 }
+            }
+            ViewContainerId::Timeline => {
+                crate::timeline_view::render_timeline_view(self, ui);
             }
             ViewContainerId::Preview => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
