@@ -68,6 +68,7 @@ mise exec -- cargo clippy --workspace --all-targets -- -D warnings
 - Zero-JS `.vsix` + `syntect` dual-track & 3-tier `wasmi` plugin funnel: `docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md`
 - Cross-platform `cargo xtask dist` desktop packaging, dual-mode CLI shims & signing pipeline: `docs/ADR-0003-cross-platform-desktop-packaging-and-release-pipeline.md`
 - V2.1–V2.5 (`M10–M14`) `Code - OSS 1.151.1` parity (split-group close & 2Hz cursor blink, `WhenExpr` context menus/warm tooltips, 3-tier honest lossless JSONC CST settings, `Dark/Light 2026` + `Modern UI` shell, 6-axis `Customize Layout`, Command Center/Keybindings recorder & Vanilla VS Code golden UI parity): `docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md`
+- V2.6–V2.8 (`M15–M17`) zero-rework 1:1 DOM geometry gate & `vsc_ui` locked primitives, cross-platform Menu Bar (`NSMenu` / custom `menuBarVisibility`), Notifications Center/progress Toasts, Explorer `PaneView` accordion (`Outline`/`Timeline`) & Multi-Root `.code-workspace`: `docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md`
 - Specialized workflows (loaded on demand):
   - `.agents/skills/cpui-pure-cpu-ui/SKILL.md` — `cpui 0.4.3` widgets, `Frame::cell_*` grid canvases, zero-alloc & `cpui-test`
   - `.agents/skills/clean-room-gatekeeper/SKILL.md` — `deny.toml`, `NOTICE`, `Winc v0.1.970` ceiling & `open-vsx.org` checks
