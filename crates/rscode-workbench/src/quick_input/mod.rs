@@ -1,8 +1,11 @@
 //! Floating Unified Quick Access overlay routing, prefix parsing, peek scroll, and actions (`DRS-320`).
 
+pub mod customize_layout;
 mod parse;
 pub mod providers;
 mod render;
+
+pub use customize_layout::CustomizeLayoutAction;
 
 pub use parse::{
     ParsedFileQuery, mode_for_query, parse_file_location_query, parse_goto_line,
@@ -51,6 +54,20 @@ pub enum QuickInputMode {
     InstallVsixPath,
     /// Color Theme live-preview picker (`Cmd/Ctrl+K Cmd/Ctrl+T`).
     ThemePicker,
+    /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
+    CustomizeLayout,
+    /// Status Bar Remote window actions picker.
+    RemotePicker,
+    /// Status Bar Git branch checkout/create picker.
+    BranchPicker,
+    /// Status Bar indentation mode & conversion picker.
+    IndentationPicker,
+    /// Status Bar encoding picker.
+    EncodingPicker,
+    /// Status Bar EOL (`LF` / `CRLF`) picker.
+    EolPicker,
+    /// Status Bar syntax language mode picker.
+    LanguagePicker,
 }
 
 /// Action yielded when selecting a candidate row inside Quick Input.
@@ -103,6 +120,32 @@ pub enum QuickInputAction {
     SelectTheme(String),
     /// Install an offline `.vsix` package from the given local path.
     InstallVsix(PathBuf),
+    /// Toggle a setting/axis inside `Customize Layout...` (keeps Quick Input open).
+    CustomizeLayout(CustomizeLayoutAction),
+    /// Close remote picker placeholder action.
+    CloseRemoteOrNoop,
+    /// Checkout an existing local Git branch.
+    CheckoutBranch(String),
+    /// Create and checkout a new Git branch.
+    CreateBranch(String),
+    /// Override active buffer indentation (`insert_spaces`, `tab_size`).
+    SetIndentation {
+        /// Insert spaces (`true`) or tabs (`false`).
+        insert_spaces: bool,
+        /// Tab width in columns.
+        tab_size: u32,
+    },
+    /// Convert leading whitespace in the active buffer.
+    ConvertIndentation {
+        /// Convert to spaces (`true`) or tabs (`false`).
+        to_spaces: bool,
+    },
+    /// Override active buffer character encoding by WHATWG label.
+    SetEncoding(&'static str),
+    /// Update active buffer line-ending sequence.
+    SetLineEnding(rscode_core::LineEnding),
+    /// Override active buffer syntax language mode.
+    SetLanguage(rscode_syntax::LanguageId),
 }
 
 impl QuickInputAction {
@@ -297,6 +340,13 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn apply_quick_input_action(&mut self, action: QuickInputAction) {
+        if let QuickInputAction::CustomizeLayout(layout_act) = action {
+            customize_layout::apply_customize_layout_action(self, layout_act);
+            return;
+        }
+        if crate::status_bar::pickers::apply_status_bar_picker_action(self, &action) {
+            return;
+        }
         match action {
             QuickInputAction::OpenFile(path) => {
                 self.close_quick_input(false);
@@ -419,6 +469,15 @@ impl WorkbenchApp {
                     self.queue_install_vsix_from_path(path);
                 }
             }
+            QuickInputAction::CustomizeLayout(_)
+            | QuickInputAction::CloseRemoteOrNoop
+            | QuickInputAction::CheckoutBranch(_)
+            | QuickInputAction::CreateBranch(_)
+            | QuickInputAction::SetIndentation { .. }
+            | QuickInputAction::ConvertIndentation { .. }
+            | QuickInputAction::SetEncoding(_)
+            | QuickInputAction::SetLineEnding(_)
+            | QuickInputAction::SetLanguage(_) => {}
         }
     }
 
@@ -447,6 +506,13 @@ impl WorkbenchApp {
             || ui.input().shortcuts.iter().any(|s| {
                 s.key == KeyCode::Named(Key::Enter) && (s.mods.cmd || s.mods.ctrl)
             });
+        if self.quick_input_mode == QuickInputMode::CustomizeLayout
+            && ui.take_key(Key::Space)
+            && let Some(item) = items.get(self.quick_input_selected).cloned()
+        {
+            self.apply_quick_input_action(item.action);
+            return;
+        }
         if ui.take_key(Key::Enter)
             && let Some(item) = items.get(self.quick_input_selected).cloned()
         {

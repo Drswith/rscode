@@ -1,14 +1,24 @@
-//! Floating Quick Input modal renderer with group headers and `Open to the Side` row icons (`DRS-320`).
+//! Floating Quick Input modal renderer with group headers, `Open to the Side` row icons,
+//! and scrollable `hide_input` `Customize Layout...` mode (`DRS-320`, `DRS-325`).
 
 use cpui::{CursorIcon, Place, Side, Style, Ui};
 
-use crate::quick_input::{QuickInputAction, QuickInputMode, mode_for_query, strip_mode_prefix};
+use crate::quick_input::{
+    QuickInputAction, QuickInputMode, customize_layout, mode_for_query, strip_mode_prefix,
+};
 use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
+    /// Returns the last rendered bounding rect of the Quick Input overlay (when open).
+    #[must_use]
+    pub fn quick_input_rect(&self) -> Option<cpui::Rect> {
+        self.last_quick_input_rect
+    }
+
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
         if !self.quick_input_open {
+            self.last_quick_input_rect = None;
             return;
         }
         let bg = to_cpui_color(self.colors.quick_input_bg);
@@ -20,9 +30,10 @@ impl WorkbenchApp {
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let when_ctx = self.when_context();
 
-        let (win_w, _) = ui.window_size();
-        let modal_w = 600.0_f32.min((win_w - 40.0).max(320.0));
+        let (win_w, win_h) = ui.window_size();
+        let modal_w = 600.0_f32.min((win_w - 40.0).max(300.0));
         let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
+        let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
 
         let items = self.quick_input_items();
         if self.quick_input_selected >= items.len() {
@@ -47,6 +58,13 @@ impl WorkbenchApp {
             QuickInputMode::Extensions => "Filter installed extensions (ext )...",
             QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
             QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
+            QuickInputMode::CustomizeLayout => "",
+            QuickInputMode::RemotePicker => "Select a remote window action...",
+            QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",
+            QuickInputMode::IndentationPicker => "Select indentation mode or convert whitespace...",
+            QuickInputMode::EncodingPicker => "Select encoding for active file...",
+            QuickInputMode::EolPicker => "Select End of Line sequence...",
+            QuickInputMode::LanguagePicker => "Select Language Mode...",
         };
 
         let mut group_header_count = 0usize;
@@ -59,53 +77,117 @@ impl WorkbenchApp {
         }
 
         let mut clicked_action: Option<QuickInputAction> = None;
+        let mut restore_defaults_clicked = false;
+        let mut close_btn_clicked = false;
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let raw_h = items.len() as f32 * 28.0 + group_header_count as f32 * 20.0;
-        let max_list_h = if group_header_count > 0 { 300.0 } else { 280.0 };
-        let list_h = raw_h.clamp(28.0, max_list_h);
-        let modal_h = list_h + 56.0;
         let overlay_top = self.last_layout.overlay_bounds().y;
+        let header_h = if is_customize_layout { 32.0 } else { 40.0 };
+        let avail_list_h = (win_h - overlay_top - header_h - 32.0).clamp(96.0, 420.0);
+        let raw_h = items.len() as f32 * 28.0 + group_header_count as f32 * 20.0;
+        let max_list_h = if is_customize_layout {
+            avail_list_h
+        } else if group_header_count > 0 {
+            300.0_f32.min(avail_list_h)
+        } else {
+            280.0_f32.min(avail_list_h)
+        };
+        let list_h = raw_h.clamp(28.0, max_list_h);
+        let modal_h = (list_h + header_h + 16.0).min((win_h - 12.0).max(140.0));
+        let modal_y = if self.quick_input_centered {
+            ((win_h - modal_h) * 0.5).max(8.0)
+        } else {
+            overlay_top
+        };
+
         let is_dark = self.is_dark_theme;
         let font_kinds = self.font_kinds;
 
-        ui.overlay(Place::At(modal_x, overlay_top))
+        let (_, modal_resp) = ui
+            .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
             .bg(bg)
             .border(1, border)
-            .rounded(6)
+            .rounded(8)
             .shadow_lg()
             .p(8)
             .gap(6)
-            .children(|ui| {
+            .children_with_response(|ui| {
                 self.poll_quick_input_keys(ui);
                 if !self.quick_input_open {
                     return;
                 }
-                let input_resp = ui
-                    .text_input(&mut self.quick_input_query)
-                    .placeholder(placeholder)
-                    .w_fill()
-                    .autofocus()
-                    .response();
-                if input_resp.changed() {
-                    let next_mode =
-                        mode_for_query(self.quick_input_mode, &self.quick_input_query);
-                    query_changed_to = Some(next_mode);
-                    self.quick_input_mode = next_mode;
-                    self.quick_input_selected = 0;
-                    if !self.quick_input_query.trim().is_empty() {
-                        self.quick_input_from_command_center = false;
-                    }
-                    if next_mode == QuickInputMode::WorkspaceSymbols {
-                        ws_symbol_query =
-                            Some(strip_mode_prefix(&self.quick_input_query).to_owned());
+
+                if is_customize_layout {
+                    // `hide_input = true` title bar with `Restore Defaults` and `Close`.
+                    ui.container(Style::row().w_fill().h(24).px(4).items_center().justify_between())
+                        .children(|ui| {
+                            ui.text("Customize Layout")
+                                .text_size(12)
+                                .font_semibold()
+                                .text_color(fg);
+                            ui.row().gap(4).items_center().children(|ui| {
+                                let icons = if is_dark {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                };
+                                let (_, reset_r) = ui
+                                    .container(Style::row().size(22, 22).rounded(4).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "discard", "↺", 13.0, muted);
+                                    });
+                                if reset_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                workbench_tooltip(ui, &reset_r, "Restore Defaults", None, Side::Bottom, &self.keymap, when_ctx);
+                                if reset_r.clicked() {
+                                    restore_defaults_clicked = true;
+                                }
+
+                                let (_, close_r) = ui
+                                    .container(Style::row().size(22, 22).rounded(4).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
+                                    });
+                                if close_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                workbench_tooltip(ui, &close_r, "Close", None, Side::Bottom, &self.keymap, when_ctx);
+                                if close_r.clicked() {
+                                    close_btn_clicked = true;
+                                }
+                            });
+                        });
+                } else {
+                    let input_resp = ui
+                        .text_input(&mut self.quick_input_query)
+                        .placeholder(placeholder)
+                        .w_fill()
+                        .autofocus()
+                        .response();
+                    if input_resp.changed() {
+                        let next_mode =
+                            mode_for_query(self.quick_input_mode, &self.quick_input_query);
+                        query_changed_to = Some(next_mode);
+                        self.quick_input_mode = next_mode;
+                        self.quick_input_selected = 0;
+                        if !self.quick_input_query.trim().is_empty() {
+                            self.quick_input_from_command_center = false;
+                        }
+                        if next_mode == QuickInputMode::WorkspaceSymbols {
+                            ws_symbol_query =
+                                Some(strip_mode_prefix(&self.quick_input_query).to_owned());
+                        }
                     }
                 }
 
                 ui.scroll()
                     .w_fill()
+                    .max_h(list_h)
                     .h(list_h)
                     .overflow_hidden()
                     .children(|ui| {
@@ -129,93 +211,98 @@ impl WorkbenchApp {
                                 let row_fg = if is_selected { focus_fg } else { fg };
                                 let row_muted = if is_selected { focus_fg } else { muted };
                                 let mut side_clicked = false;
-                                let (_, resp) = ui.key(idx, |ui| {
-                                    ui.container(
-                                        Style::row()
-                                            .w_fill()
-                                            .h(26)
-                                            .px(8)
-                                            .gap(8)
-                                            .rounded(4)
-                                            .items_center()
-                                            .justify_between()
-                                            .overflow_hidden()
-                                            .bg(if is_selected {
-                                                focus_bg
-                                            } else {
-                                                transparent()
-                                            }),
-                                    )
-                                    .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
-                                    .children_with_response(|ui| {
-                                        ui.container(
+                                let resp = ui.key(idx, |ui| {
+                                    let (_, r) = ui
+                                        .container(
                                             Style::row()
                                                 .w_fill()
+                                                .h(26)
+                                                .px(8)
                                                 .gap(8)
+                                                .rounded(4)
                                                 .items_center()
-                                                .overflow_hidden(),
+                                                .justify_between()
+                                                .overflow_hidden()
+                                                .bg(if is_selected {
+                                                    focus_bg
+                                                } else {
+                                                    transparent()
+                                                }),
                                         )
-                                        .children(|ui| {
-                                            ui.text(&item.label)
-                                                .text_sm()
-                                                .truncate()
-                                                .text_color(row_fg);
-                                            if !item.detail.is_empty() {
-                                                ui.text(&item.detail)
-                                                    .text_size(11)
-                                                    .truncate()
+                                        .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
+                                        .children_with_response(|ui| {
+                                            ui.container(
+                                                Style::row()
                                                     .w_fill()
-                                                    .text_color(row_muted);
-                                            }
-                                        });
-                                        ui.row().gap(6).items_center().children(|ui| {
-                                            if !item.hint.is_empty() {
-                                                ui.text(&item.hint)
-                                                    .text_size(11)
+                                                    .gap(8)
+                                                    .items_center()
+                                                    .overflow_hidden(),
+                                            )
+                                            .children(|ui| {
+                                                ui.text(&item.label)
+                                                    .text_sm()
                                                     .truncate()
-                                                    .text_color(row_muted);
-                                            }
-                                            if item.supports_open_to_side {
-                                                let (_, side_resp) = ui
-                                                    .container(
-                                                        Style::row().size(20, 20).rounded(3).center(),
-                                                    )
-                                                    .hover(|s| s.bg(hover_bg))
-                                                    .children_with_response(|ui| {
-                                                        let icons = if is_dark {
-                                                            &self.icon_theme_dark
-                                                        } else {
-                                                            &self.icon_theme_light
-                                                        };
-                                                        render_codicon(
-                                                            ui,
-                                                            icons,
-                                                            font_kinds,
-                                                            "split-horizontal",
-                                                            "◫",
-                                                            13.0,
-                                                            row_muted,
-                                                        );
-                                                    });
-                                                if side_resp.hovered() {
-                                                    ui.set_cursor(CursorIcon::Pointer);
+                                                    .text_color(row_fg);
+                                                if !item.detail.is_empty() {
+                                                    ui.text(&item.detail)
+                                                        .text_size(11)
+                                                        .truncate()
+                                                        .w_fill()
+                                                        .text_color(row_muted);
                                                 }
-                                                workbench_tooltip(
-                                                    ui,
-                                                    &side_resp,
-                                                    "Open to the Side",
-                                                    None,
-                                                    Side::Left,
-                                                    &self.keymap,
-                                                    when_ctx,
-                                                );
-                                                if side_resp.clicked() {
-                                                    side_clicked = true;
+                                            });
+                                            ui.row().gap(6).items_center().children(|ui| {
+                                                if !item.hint.is_empty() {
+                                                    ui.text(&item.hint)
+                                                        .text_size(11)
+                                                        .truncate()
+                                                        .text_color(row_muted);
                                                 }
-                                            }
+                                                if item.supports_open_to_side {
+                                                    let (_, side_resp) = ui
+                                                        .container(
+                                                            Style::row().size(20, 20).rounded(3).center(),
+                                                        )
+                                                        .hover(|s| s.bg(hover_bg))
+                                                        .children_with_response(|ui| {
+                                                            let icons = if is_dark {
+                                                                &self.icon_theme_dark
+                                                            } else {
+                                                                &self.icon_theme_light
+                                                            };
+                                                            render_codicon(
+                                                                ui,
+                                                                icons,
+                                                                font_kinds,
+                                                                "split-horizontal",
+                                                                "◫",
+                                                                13.0,
+                                                                row_muted,
+                                                            );
+                                                        });
+                                                    if side_resp.hovered() {
+                                                        ui.set_cursor(CursorIcon::Pointer);
+                                                    }
+                                                    workbench_tooltip(
+                                                        ui,
+                                                        &side_resp,
+                                                        "Open to the Side",
+                                                        None,
+                                                        Side::Left,
+                                                        &self.keymap,
+                                                        when_ctx,
+                                                    );
+                                                    if side_resp.clicked() {
+                                                        side_clicked = true;
+                                                    }
+                                                }
+                                            });
                                         });
-                                    })
+                                    r
                                 });
+                                if is_selected && is_customize_layout {
+                                    ui.scroll_into_view(&resp);
+                                }
                                 if resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -229,6 +316,15 @@ impl WorkbenchApp {
                     });
             });
 
+        self.last_quick_input_rect = Some(modal_resp.rect());
+
+        if restore_defaults_clicked {
+            customize_layout::restore_default_layout(self);
+        }
+        if close_btn_clicked {
+            self.close_quick_input(true);
+            return;
+        }
         if let Some(next_mode) = query_changed_to {
             if next_mode == QuickInputMode::CategorizedSymbols {
                 self.peek_selected_symbol();

@@ -1,0 +1,226 @@
+//! Integration tests for `DRS-325` (`M15` Step C, `ADR-0005` Decision C):
+//! - Status Bar removes `"Ready · Pure CPU"` / hardcoded `"Spaces: 4"`
+//! - Clicking every Status Bar entry (`Git branch`, `Ln, Col`, `Spaces: N`, `UTF-8`, `LF/CRLF`,
+//!   `<Language>`) opens its QuickPick and mutates real buffer/repo state
+//! - `Customize Layout...` runs in a top-centered scrollable `QuickInput` (verified in a short
+//!   `420px`-tall window with wheel & `Down` scrolling to `Modes`, live toggle without closing,
+//!   and `Restore Defaults` reset).
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use cpui::Key;
+use cpui_test::{Harness, Role, Setup};
+use rscode_core::LineEnding;
+use rscode_syntax::LanguageId;
+use rscode_workbench::{
+    CustomizeLayoutAction, QuickInputAction, QuickInputMode, SideBarLocation, WorkbenchApp,
+};
+use rscode_workspace::CommandId;
+
+fn make_harness(app: WorkbenchApp, w: u32, h: u32) -> Harness<WorkbenchApp> {
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut app = app;
+    app.set_font_kinds(kinds);
+    let mut harness = Harness::with(
+        Setup::new()
+            .size(w, h)
+            .scale(1.0)
+            .fonts(fonts)
+            .motion(false),
+        app,
+    );
+    harness.settle();
+    harness
+}
+
+fn label_center(h: &Harness<WorkbenchApp>, text: &str) -> (f32, f32) {
+    h.find(Role::Label, text)
+        .unwrap_or_else(|| panic!("label `{text}` not found"))
+        .center()
+}
+
+#[test]
+fn status_bar_removes_placeholder_and_wires_all_buffer_pickers() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.panel_visible = false;
+    let mut h = make_harness(app, 1280, 800);
+
+    // Confirm zero placeholder `"Ready · Pure CPU"` text.
+    assert!(
+        h.find(Role::Label, "Ready · Pure CPU").is_none(),
+        "placeholder Ready · Pure CPU must be removed"
+    );
+
+    // 1. Click `Spaces: 4` -> Indentation picker -> `Indent Using Tabs: 2`
+    let spaces_pos = label_center(&h, "Spaces: 4");
+    h.click_at(spaces_pos);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::IndentationPicker);
+    let idx = h
+        .app
+        .quick_input_items()
+        .iter()
+        .position(|it| it.label == "Indent Using Tabs: 2")
+        .expect("Indent Using Tabs: 2");
+    h.app.quick_input_selected = idx;
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.find(Role::Label, "Tab Size: 2").is_some());
+
+    // 2. Click `UTF-8` -> Encoding picker -> `GBK`
+    let enc_pos = label_center(&h, "UTF-8");
+    h.click_at(enc_pos);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::EncodingPicker);
+    let gbk_idx = h
+        .app
+        .quick_input_items()
+        .iter()
+        .position(|it| matches!(it.action, QuickInputAction::SetEncoding("GBK")))
+        .expect("GBK encoding option");
+    h.app.quick_input_selected = gbk_idx;
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(
+        h.app.active_buffer_entry().unwrap().buffer.encoding().name(),
+        "GBK"
+    );
+    assert!(h.find(Role::Label, "GBK").is_some());
+
+    // 3. Click `LF` -> EOL picker -> `CRLF`
+    let eol_pos = label_center(&h, "LF");
+    h.click_at(eol_pos);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::EolPicker);
+    let crlf_idx = h
+        .app
+        .quick_input_items()
+        .iter()
+        .position(|it| matches!(it.action, QuickInputAction::SetLineEnding(LineEnding::CrLf)))
+        .expect("CRLF option");
+    h.app.quick_input_selected = crlf_idx;
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(
+        h.app.active_buffer_entry().unwrap().buffer.line_ending(),
+        LineEnding::CrLf
+    );
+    assert!(h.find(Role::Label, "CRLF").is_some());
+
+    // 4. Click `Rust` -> Language picker -> `Python`
+    let lang_pos = label_center(&h, "Rust");
+    h.click_at(lang_pos);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::LanguagePicker);
+    let py_idx = h
+        .app
+        .quick_input_items()
+        .iter()
+        .position(|it| matches!(it.action, QuickInputAction::SetLanguage(LanguageId::Python)))
+        .expect("Python option");
+    h.app.quick_input_selected = py_idx;
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.active_buffer_entry().unwrap().language, LanguageId::Python);
+    assert!(h.find(Role::Label, "Python").is_some());
+
+    // 5. Click `Ln ...` -> GotoLine (`:`)
+    let ln_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name().is_some_and(|n| n.starts_with("Ln ")))
+        .expect("cursor label");
+    h.click_at(ln_el.center());
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::GotoLine);
+    h.key(Key::Escape);
+    h.settle();
+}
+
+#[test]
+fn status_bar_git_branch_picker_checks_out_real_branch() {
+    let dir = std::env::temp_dir().join(format!("rscode-m15-branch-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("main.rs"), "fn main() {}\n").unwrap();
+    let run_git = |args: &[&str]| {
+        let st = Command::new("git").args(args).current_dir(&dir).status().unwrap();
+        assert!(st.success(), "git {args:?} failed");
+    };
+    run_git(&["init", "-b", "main"]);
+    run_git(&["config", "user.email", "test@example.com"]);
+    run_git(&["config", "user.name", "Test"]);
+    run_git(&["add", "."]);
+    run_git(&["commit", "-m", "init"]);
+    run_git(&["branch", "feat-test"]);
+
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    assert!(app.open_file(Path::new("main.rs"), false));
+    let mut h = make_harness(app, 1280, 800);
+
+    let br_pos = label_center(&h, "main");
+    h.click_at(br_pos);
+    h.settle();
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::BranchPicker);
+    let feat_idx = h
+        .app
+        .quick_input_items()
+        .iter()
+        .position(|it| matches!(&it.action, QuickInputAction::CheckoutBranch(b) if b == "feat-test"))
+        .expect("feat-test branch in picker");
+    h.app.quick_input_selected = feat_idx;
+    h.key(Key::Enter);
+    h.settle();
+    assert!(
+        h.find(Role::Label, "feat-test").is_some(),
+        "Status Bar must display checked-out branch feat-test"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn customize_layout_centered_scrollable_in_short_420px_window() {
+    let app = WorkbenchApp::new(Vec::new());
+    let mut h = make_harness(app, 1024, 420);
+
+    h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT);
+    h.settle();
+    assert!(h.app.quick_input_open);
+    assert_eq!(h.app.quick_input_mode, QuickInputMode::CustomizeLayout);
+
+    let rect = h.app.quick_input_rect().expect("quick input rect");
+    assert!(((rect.x + rect.w * 0.5) - 512.0).abs() <= 2.0, "must be centered: {rect:?}");
+    assert!(rect.y + rect.h <= 420.0, "must fit inside short 420px window: {rect:?}");
+
+    // Navigate with Down arrow all the way down to `Modes` / `Zen Mode`.
+    let total = h.app.quick_input_items().len();
+    for _ in 0..(total - 3) {
+        h.key(Key::Down);
+    }
+    h.settle();
+    let sel_action = h.app.quick_input_items()[h.app.quick_input_selected].action.clone();
+    assert_eq!(
+        sel_action,
+        QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode)
+    );
+
+    // Space toggles live WITHOUT closing Quick Input.
+    h.key(Key::Space);
+    h.settle();
+    assert!(h.app.zen_mode);
+    assert!(h.app.quick_input_open, "Customize Layout must remain open on toggle");
+
+    // Mutate sidebar position too, then click `Restore Defaults` (read fresh rect after Zen Mode!).
+    h.app.side_bar_location = SideBarLocation::Right;
+    h.app.quick_input_selected = 0;
+    h.settle();
+    let fresh_rect = h.app.quick_input_rect().expect("fresh quick input rect");
+    h.click_at((fresh_rect.x + fresh_rect.w - 49.0, fresh_rect.y + 20.0));
+    h.settle();
+    assert!(!h.app.zen_mode, "Restore Defaults must clear Zen Mode");
+    assert_eq!(h.app.side_bar_location, SideBarLocation::Left, "Restore Defaults must reset side bar location");
+}

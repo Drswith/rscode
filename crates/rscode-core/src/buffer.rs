@@ -181,6 +181,20 @@ impl TextBuffer {
         }
     }
 
+    /// Updates the character encoding by WHATWG label (e.g. `"UTF-8"`, `"GBK"`, `"Shift_JIS"`).
+    /// Returns `true` if the label resolved and changed the buffer encoding.
+    pub fn set_encoding_by_label(&mut self, label: &str) -> bool {
+        let Some(enc) = Encoding::for_label(label.as_bytes()) else {
+            return false;
+        };
+        if self.encoding != enc {
+            self.encoding = enc;
+            self.version = self.next_version;
+            self.next_version = self.next_version.saturating_add(1);
+        }
+        true
+    }
+
     /// Returns `true` when the buffer differs from its last saved version.
     #[must_use]
     pub const fn is_dirty(&self) -> bool {

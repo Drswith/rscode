@@ -20,7 +20,7 @@ pub mod group_view;
 pub mod hover_card;
 pub mod keybindings_editor;
 pub mod layout;
-pub mod layout_popover;
+pub mod status_bar;
 pub mod menus;
 pub mod nav_history;
 pub mod outline_view;
@@ -130,7 +130,7 @@ pub use layout::{
     DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation,
     WorkbenchRects, compute_workbench_rects,
 };
-pub use layout_popover::{LayoutPopoverAction, LayoutPopoverState};
+pub use quick_input::CustomizeLayoutAction;
 pub use view_containers::{
     ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot,
 };
@@ -263,6 +263,8 @@ pub struct BufferEntry {
     breadcrumbs_cache: Vec<String>,
     /// Pending external on-disk modification conflict (`(disk_bytes, disk_mtime)`).
     external_conflict: Option<(Vec<u8>, Option<std::time::SystemTime>)>,
+    /// Optional per-buffer indentation override `(insert_spaces, tab_size)` from Status Bar picker.
+    pub(crate) indent_override: Option<(bool, u32)>,
 }
 
 impl BufferEntry {
@@ -279,6 +281,7 @@ impl BufferEntry {
             breadcrumbs_cache_key: None,
             breadcrumbs_cache: Vec::new(),
             external_conflict: None,
+            indent_override: None,
         }
     }
 
@@ -924,8 +927,10 @@ pub struct WorkbenchApp {
     pub view_containers: ViewContainerRegistry,
     /// Active drag state for header/tab cross-pane view relocation (`DRS-319`).
     pub view_drag: ViewDragState,
-    /// Floating Title Bar `Customize Layout` popover state (`DRS-319`).
-    pub layout_popover: LayoutPopoverState,
+    /// Whether Quick Input is vertically centered instead of top-centered (`Customize Layout`).
+    pub quick_input_centered: bool,
+    /// Last rendered Quick Input bounding rect (when open).
+    last_quick_input_rect: Option<Rect>,
 }
 
 impl Default for WorkbenchApp {
@@ -1438,7 +1443,8 @@ impl WorkbenchApp {
             keybindings_io_worker: None,
             view_containers,
             view_drag: ViewDragState::default(),
-            layout_popover: LayoutPopoverState::default(),
+            quick_input_centered: false,
+            last_quick_input_rect: None,
         };
 
         // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
@@ -4402,25 +4408,17 @@ impl WorkbenchApp {
                     let _ = self.import_vscode_settings();
                 }
             }
-            CommandId::TOGGLE_ZEN_MODE => {
-                self.zen_mode = !self.zen_mode;
-            }
-            CommandId::TOGGLE_AUXILIARY_BAR => {
-                self.auxiliary_bar_visible = !self.auxiliary_bar_visible;
-            }
+            CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
+            CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {
-                if self.layout_popover.open {
-                    self.layout_popover.close();
+                if self.quick_input_open && self.quick_input_mode == QuickInputMode::CustomizeLayout {
+                    self.close_quick_input(true);
                 } else {
-                    self.layout_popover.open = true;
+                    self.open_quick_input(QuickInputMode::CustomizeLayout, String::new());
                 }
             }
-            CommandId::RESET_VIEW_LOCATIONS => {
-                self.reset_view_locations();
-            }
-            CommandId::CENTERED_LAYOUT => {
-                self.centered_layout = !self.centered_layout;
-            }
+            CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
+            CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
                 let all = self.theme_registry.all();
@@ -5006,10 +5004,6 @@ impl WorkbenchApp {
                 self.pending_chord_banner = None;
                 return;
             }
-            if self.layout_popover.open {
-                self.layout_popover.close();
-                return;
-            }
             if self.quick_input_open {
                 self.close_quick_input(true);
                 return;
@@ -5269,9 +5263,6 @@ impl App for WorkbenchApp {
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
-
-        // Floating Title Bar `Customize Layout` popover (`DRS-319`).
-        self.render_layout_popover(ui);
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

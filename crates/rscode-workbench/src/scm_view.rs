@@ -203,6 +203,12 @@ impl ScmViewState {
         }
     }
 
+    /// Updates the displayed branch label immediately after a Status Bar checkout.
+    pub fn set_status_branch_label(&mut self, branch: &str) {
+        self.status_branch_label.clear();
+        self.status_branch_label.push_str(branch);
+    }
+
     /// Builds an Explorer `rel_path -> GitFileStatus` badge map from the latest snapshot.
     #[must_use]
     pub fn explorer_git_statuses(&self) -> HashMap<PathBuf, GitFileStatus> {
