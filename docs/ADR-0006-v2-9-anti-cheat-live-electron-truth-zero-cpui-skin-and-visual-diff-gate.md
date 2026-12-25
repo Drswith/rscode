@@ -38,6 +38,11 @@
 1. **物理删除自嗨生成器**：彻底删除 `crates/xtask/src/dom_spec/components.rs` 中的手写 `build_canonical_spec()` 像素猜测表，并在 `scripts/guardrails.sh` 中静态禁止 `crates/xtask` 包含任何无真机输入源的硬编码 DOM 几何生成逻辑。
 2. **确定性 Electron 活体采集脚本（`scripts/capture-vscode-live-truth.mjs`）**：
    - 使用 Playwright `_electron.launch` 直接拉起纯净隔离态 `Code - OSS / VS Code 1.151.1`（临时空 `--user-data-dir`、空 `--extensions-dir`、`--locale en-US`、固定 `1280×800` 视口，覆盖 `Dark 2026 Modern`、`Light 2026 Modern`、`Dark Modern Classic` 三组基准态）；
+   - **吸收 `B3`（`rokartur/rscode`）真机对拍防偏色与防抖动四项铁律**：
+     - 强制传入 `--force-color-profile=srgb`（防止 macOS Display P3 / 显示器 ICC 色彩配置将 `#0F4A85` 偏移为 `#224981` 造成像素色板误判）；
+     - 窗口起始坐标与逻辑尺寸取整（`Math.round`），消除奇像素显示器 `.5pt` 半像素拉伸；且必须等待窗口激活置顶并满足 `.part.titlebar:not(.inactive)` 后再采样；
+     - 启用 `--disable-workspace-trust`（`security.workspace.trust.enabled: false`），非 SCM 场景将 fixture 拷贝至独立临时目录隔离环境 Git 装饰干扰；
+     - 打开文件的静止画面先将指针停泊在底部 Status Bar 静置 `1,500ms`，待编辑器叠加滚动条完全淡出且不触发侧栏 Sash `300ms` 握把圆点后再定格裁剪；
    - 自动触发并定格 **16 个核心 UI 局部区域（Regions）**：
      1. `titlebar_command_center_idle`（含窗口中轴对称坐标断言 `center_x == 640.0 ± 0.5`）
      2. `titlebar_command_center_hover`
@@ -94,7 +99,10 @@
 
 1. **`<= 1.0px` 真实 DOM 几何与中轴对称门禁**：无头 `cpui-test` 渲染全部 16 个基准场景，逐项对比 `specs/vscode-1.151.1-live-dom.json` 中的 `x, y, width, height, center_x, center_y`（含 Command Center `|center_x - 640.0| <= 0.5px` 对称断言），任何超过 `1.0px` 的偏差直接失败；
 2. **`<= 2 / 255` 像素色板采样门禁（RGB Swatch Audit）**：直接从 `cpui::Offscreen` 渲染出的 RGBA 帧缓冲中采样非字形关键坐标（标题栏底色、Command Center 胶囊内部底色与 `1px` 边框像素、浮层菜单底色/`1px` 外框/分割线/鼠标 Hover 行背景与 Hover 行文字峰值前景对比度、输入框聚焦 `1px` 单层边框与外围紧邻像素无 `3px` 光晕断言、立体键帽底边像素），与 `live-dom.json` 及 `specs/golden-crops/*.png` 实测色板逐通道比对，单通道误差 `> 2` 直接报错并打印 `(region, probe, expected_hex, actual_hex)`；
-3. **区域结构轮廓 SSIM 与红框差分报告（`cargo xtask visual-audit`）**：在剔除跨平台字体子像素抗锯齿笔画内部微差后，对 16 个裁剪区域的边框、色块包络、图标槽位占空比与结构亮度计算区域结构相似度（`layout_ssim >= 0.96`），并在 `target/visual-audit/` 自动生成三联并排图（`vscode_golden.png | rscode_actual.png | red_diff_overlay.png`）与 JSON 审计账本。**未通过 16/16 区域双边门禁的 UI 变更一律不得结项。**
+3. **上游隐式 CSS 优先级与静态指针悬停唤醒核验（吸收 `B3` 踩坑清单）**：
+   - `QuickInput` 分组标题色在 `quickInput.css` 更高优先级规则下必须渲染为 `descriptionForeground`（而非字面上的 `pickerGroup.foreground`）；Modern UI 下列表右侧徽标与脏点（`.monaco-icon-label::after`）字号对齐 `11px`、右外边距 `8px`；
+   - 浮层菜单关闭（`Escape` 或点击）后的下一帧主动执行一次合成指针命中刷新（对齐 Chromium 布局后合成 `mousemove`），使静止指针下方的标签或列表行立即恢复悬停态。
+4. **区域结构轮廓 SSIM 与红框差分报告（`cargo xtask visual-audit`）**：在剔除跨平台字体子像素抗锯齿笔画内部微差后，对 16 个裁剪区域的边框、色块包络、图标槽位占空比与结构亮度计算区域结构相似度（`layout_ssim >= 0.96`），并在 `target/visual-audit/` 自动生成三联并排图（`vscode_golden.png | rscode_actual.png | red_diff_overlay.png`）与 JSON 审计账本。**未通过 16/16 区域双边门禁的 UI 变更一律不得结项。**
 
 ## 三、`M18 [V2.9]` 原子任务拆分与前后置依赖链（`DRS-331`–`DRS-335`）
 
