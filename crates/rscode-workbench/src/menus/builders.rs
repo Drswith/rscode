@@ -462,8 +462,9 @@ pub fn render_explorer_blank_menu(
     resp: &Response,
     keymap: &KeychordMachine,
     ctx: WhenContext,
-    _nls: &NlsCatalog,
+    nls: &NlsCatalog,
 ) -> ExplorerBlankAction {
+    let t = |k| nls.lookup_plain(k);
     let env = MenuWhenEnv::from_when_context(ctx).for_explorer(true, true, false);
     let mut routes: Vec<(usize, ExplorerBlankAction)> = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
@@ -473,17 +474,34 @@ pub fn render_explorer_blank_menu(
                 menu.separator();
             }
             for entry in group {
-                let (cmd, act) = match entry.command_id.as_str() {
-                    "explorer.newFile" => (Some(CommandId::EXPLORER_NEW_FILE), ExplorerBlankAction::NewFile),
-                    "explorer.newFolder" => (Some(CommandId::EXPLORER_NEW_FOLDER), ExplorerBlankAction::NewFolder),
-                    "revealFileInOS" => (None, ExplorerBlankAction::RevealInFileManager),
-                    "openInTerminal" => (None, ExplorerBlankAction::OpenInTerminal),
+                let (label, cmd, act) = match entry.command_id.as_str() {
+                    "explorer.newFile" => (
+                        entry.title_key.as_str(),
+                        Some(CommandId::EXPLORER_NEW_FILE),
+                        ExplorerBlankAction::NewFile,
+                    ),
+                    "explorer.newFolder" => (
+                        entry.title_key.as_str(),
+                        Some(CommandId::EXPLORER_NEW_FOLDER),
+                        ExplorerBlankAction::NewFolder,
+                    ),
+                    "revealFileInOS" => (
+                        if cfg!(target_os = "macos") {
+                            entry.title_key.as_str()
+                        } else {
+                            t(nk::CTX_REVEAL_IN_OS)
+                        },
+                        None,
+                        ExplorerBlankAction::RevealInFileManager,
+                    ),
+                    "openInTerminal" => (
+                        t(nk::CTX_OPEN_IN_TERMINAL),
+                        None,
+                        ExplorerBlankAction::OpenInTerminal,
+                    ),
                     _ => continue,
                 };
-                routes.push((
-                    vsc_menu_item_for_cmd(menu, entry.title_key.as_str(), cmd, keymap, ctx, true),
-                    act,
-                ));
+                routes.push((vsc_menu_item_for_cmd(menu, label, cmd, keymap, ctx, true), act));
             }
         }
     });

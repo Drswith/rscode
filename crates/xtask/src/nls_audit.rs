@@ -407,13 +407,21 @@ fn count_context_menu_nls_coverage(src: &str) -> (usize, usize) {
         if trimmed.starts_with("//") || trimmed.starts_with("fn ") {
             continue;
         }
+        let is_bound_label = |arg: &str| {
+            arg.starts_with("t(nk::")
+                || arg.starts_with("label")
+                // `mapped.label` is populated from `t(nk::...)` in `map_editor_context_entry`;
+                // `entry.title_key` carries upstream `nls_key` metadata from `MenuRegistry` (`ADR-0009`).
+                || arg.starts_with("mapped.label")
+                || arg.starts_with("entry.title_key")
+        };
         if let Some(rest) = trimmed
             .strip_prefix("menu.item(")
             .or_else(|| trimmed.strip_prefix("sub.item("))
             .or_else(|| trimmed.strip_prefix("menu.submenu("))
         {
             total += 1;
-            if rest.starts_with("t(nk::") || rest.starts_with("label") {
+            if is_bound_label(rest) {
                 bound += 1;
             }
         } else if let Some(idx) = trimmed.find("vsc_menu_item_for_cmd(") {
@@ -421,7 +429,7 @@ fn count_context_menu_nls_coverage(src: &str) -> (usize, usize) {
             if let Some(comma) = args.find(',') {
                 let label_arg = args[comma + 1..].trim_start();
                 total += 1;
-                if label_arg.starts_with("t(nk::") || label_arg.starts_with("label") {
+                if is_bound_label(label_arg) {
                     bound += 1;
                 }
             }

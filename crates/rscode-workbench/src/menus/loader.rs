@@ -52,7 +52,7 @@ fn platform_fallback_title(cmd_id: &str) -> Option<&'static str> {
         "workbench.action.terminal.splitActiveTab" => Some("Split Terminal"),
         "workbench.action.terminal.unsplit" => Some("Unsplit"),
         "workbench.action.terminal.sizeToContentWidth" => Some("Toggle Size to Content Width"),
-        "workbench.action.terminal.rename" => Some("Rename..."),
+        "workbench.action.terminal.rename" => Some(crate::nls::keys::EXPLORER_RENAME.default_en),
         "workbench.action.terminal.changeColor" => Some("Change Color..."),
         "workbench.action.terminal.changeIcon" => Some("Change Icon..."),
         "workbench.action.terminal.moveToTerminalPanel" => Some("Move into Terminal Panel"),
