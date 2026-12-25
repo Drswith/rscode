@@ -47,11 +47,11 @@
    - 物理删除 `specs/ui-pairs/rscode-baseline/`、`specs/ui-pairs/rscode-baseline-manifest.json` 及代码中所有 `RSCODE_UPDATE_UI_PAIR_BASELINES` 分支；更新 `scripts/guardrails.sh`，一旦检测到任何 `rscode-baseline` 目录/环境变量立即报错阻断，同时强制校验 `specs/vscode-1.151.1-ref/manifest.json` 的 SHA-256 完整性；
    - 在 `crates/xtask/src/visual_audit/` 与 `crates/rscode-workbench/tests/` 实现 **`1280×800` 整窗全画幅 `pixel-check`（`1,024,000` 像素逐点 `pixeldiff`，仅豁免 `glyph_boxes` 1px 笔画边缘抗锯齿环，不再留任何局部裁剪盲区）** 与声明式双端同跑 `ui-pair` 步骤执行器 `specs/ui-steps/*.json`（用同一份点击/右键/悬停/按键序列同步驱动活体 Electron `1.151.1` 与无头 `WorkbenchApp` 并输出整窗差异热力图）；修复 `WorkspaceIndex` 在无头回放中的确定性展开同步。
 
-### 决策 A（`DRS-347`，依赖 `DRS-346`）：消费 `ref-dom-boxes.json` / `ref-core-settings.json` 对齐 `300px` 出厂几何、零内缩双模滚动条、尖角行内括号 Tooltip、按钮拖出取消与通知中心 `Escape` 闭环
+### 决策 A（`DRS-348`，依赖 `DRS-346`）：消费 `ref-dom-boxes.json` / `ref-core-settings.json` 对齐 `300px` 出厂几何、零内缩双模滚动条、尖角行内括号 Tooltip、按钮拖出取消与通知中心 `Escape` 闭环
 1. **出厂默认几何与双模贴边滚动条**：从 `ref-core-settings.json` 与 `ref-dom-boxes.json` 对齐 `default_side_bar_width = 300.0` 等全部壳层默认尺寸（禁止测试代码私自覆写与生产不一致的默认宽度）；剥离包裹 `VscScrollArea` 的外层 `.p(8)` 内边距使滑块 `0px` 贴齐容器右缘，并按 `ShellMode` 区分 `Classic` `10px` 直角滑块与 `Modern` `6px` 圆头细滑块。
 2. **紧凑尖角行内文本 `VscHoverTooltip`、拖出取消点击与通知中心精修**：按 `ref-dom-boxes.json` 将 `VscHoverTooltip` 改为 `4px`（Modern）/ `3px`（Classic）圆角 + `1px` `editorHoverWidget.border` + `5px` 指向锚点三角尖角 + 行内 `(⌘B)` 纯文本；提取统一 `clicked_inside` 按钮按下拖出释放取消保护；删除通知中心空态 `"All caught up."` 自造行并在 `lib.rs` `Key::Escape` 最高优关闭 `notifications.center_open`。
 
-### 决策 B（`DRS-348`，依赖 `DRS-346`）：全工作台 100% 切换 `ref-menus.json` 单表 `MenuRegistry`、实现面包屑文件/符号下拉树选择器并修复右键单焦点框
+### 决策 B（`DRS-347`，依赖 `DRS-346`）：全工作台 100% 切换 `ref-menus.json` 单表 `MenuRegistry`、实现面包屑文件/符号下拉树选择器并修复右键单焦点框
 1. **废除手写 `menus/builders.rs`，100% 切换 `ref-menus.json` 单表驱动**：Explorer（严格靠 `when` 区分空白区/文件夹/普通文件，彻底杜绝文件上出现 `New File/Folder`，完整补齐 `Open With...`、`Select for Compare` / `Compare with Selected`、`Open Timeline`、`Cut/Copy`、`Copy Path`）、编辑器标签（含全部分组与 **`Split & Move >` 二级子菜单**）、顶栏 `TitleBarContext`、状态栏 `StatusBarContext`（新增 `StatusBarItemVisibility` 逐项显隐勾选）、面板与终端菜单全部由单表 `MenuRegistry` 求值生成，单测直接逐项断言与 `ref-menus.json` 100% 一致。
 2. **实现 `BreadcrumbPickerOverlay`**：接管 `VscBreadcrumbs::show` 返回的点击分段索引——目录/文件段弹出同级目录与文件虚拟树浮层（带 Seti 图标、键盘上下选择与打开切换），符号段弹出当前缓冲区 Outline 符号树浮层并同步滚动定位。
 3. **修正 `FocusZone` 右键单焦点框状态机**：当 `context_menu_target` 指向未选行时，该目标行仅绘制 `1px` `focusBorder` 外框（不填蓝底），原已选中的活跃行同步降级为 `list.inactiveSelectionBackground` 静默灰底，彻底根除“双蓝行”。
@@ -80,8 +80,8 @@
 | 里程碑 | Linear Issue | 角色定位 | 核心交付模块 | 前置依赖（`blockedBy`） |
 | :--- | :--- | :--- | :--- | :--- |
 | **`M21 [V3.2]`** | **`DRS-346`** | **第 0 号前置基石** | `scripts/ref-dump/` 四大活体真源自动倾倒（`specs/vscode-1.151.1-ref/*.json`）、单表 `MenuRegistry` 骨架、永久物理清退并静态封杀 `rscode-baseline`、`1280×800` 整窗双端同跑 `pixel-check` / `ui-pair` 引擎 | `DRS-344`, `DRS-345`（**必须最先单独完成，阻断全部后续 UI 任务**） |
-| **`M21 [V3.2]`** | **`DRS-347`** | 壳层几何与微交互 | 消费 `ref-dom-boxes` / `ref-core-settings` 对齐 `300px` 出厂几何、零内缩双模贴边滚动条、尖角行内括号 `VscHoverTooltip`、`clicked_inside` 拖出取消与通知中心空态/`Escape` | **`DRS-346`** |
-| **`M21 [V3.2]`** | **`DRS-348`** | 单表菜单与树浮层 | 废除手写 `menus/builders.rs` 100% 切换 `ref-menus.json` 单表驱动（含 `Split & Move >` 与 `StatusBarContext` 显隐）、面包屑目录/文件/符号树选择器、修复右键“双蓝行” | **`DRS-346`**（可与 `DRS-347`/`DRS-349` 并行） |
+| **`M21 [V3.2]`** | **`DRS-347`** | 单表菜单与树浮层 | 废除手写 `menus/builders.rs` 100% 切换 `ref-menus.json` 单表驱动（含 `Split & Move >` 与 `StatusBarContext` 显隐）、面包屑目录/文件/符号树选择器、修复右键“双蓝行” | **`DRS-346`**（可与 `DRS-348`/`DRS-349` 并行） |
+| **`M21 [V3.2]`** | **`DRS-348`** | 壳层几何与微交互 | 消费 `ref-dom-boxes` / `ref-core-settings` 对齐 `300px` 出厂几何、零内缩双模贴边滚动条、尖角行内括号 `VscHoverTooltip`、`clicked_inside` 拖出取消与通知中心空态/`Escape` | **`DRS-346`**（可与 `DRS-347`/`DRS-349` 并行） |
 | **`M21 [V3.2]`** | **`DRS-349`** | 物理分屏终端与底栏 | 多画布 `TerminalSplitGroup` + `1px` 竖向可拖拽 `WorkbenchSash` + 独立 PTY `resize`、Modern 底部凹肩连通面板标签栏与 `Problems/Output/Debug Console` 树/通道栏 | **`DRS-346`**（可与 `DRS-347`/`DRS-348` 并行） |
 | **`M21 [V3.2]`** | **`DRS-350`** | 五大活动栏面板重铸 | 1:1 映射上游模块与 `ref-dom-boxes` 重铸 `Source Control`（根治假空仓报错+`Commit ▾`）、`Search` 比例字体高亮行、`Run & Debug` 欢迎页、`Extensions` 锚定漏斗浮层与自动热门列表 | **`DRS-347`**, **`DRS-348`** |
 | **`M21 [V3.2]`** | **`DRS-351`** | 命令/设置/快捷键 | 直接消费 `ref-commands-and-keys` / `ref-core-settings` 消除原始 `CommandId` 裸露、补齐 `View: Toggle *`、实现居中遮罩按键录制模态框与编辑器右上 `Open JSON` | **`DRS-347`**, **`DRS-348`**（可与 `DRS-350` 并行） |
