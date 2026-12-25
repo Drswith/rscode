@@ -44,6 +44,9 @@ SYNTHETIC_TEST_USERS = {
 
 MAC_USER_RE = re.compile(r'/Users/([^/"\'\s\\]+)')
 WIN_USER_RE = re.compile(r'[A-Za-z]:(?:\\|/)+Users(?:\\|/)+([^\\/"\']+)')
+BANNED_CPUI_MULTILINE_RE = re.compile(
+    r'(?:\bui\s*\.\s*(context_menu|menu_bar|tabs|select|checkbox|text_input|button|breadcrumb|kbd|tooltip|tooltip_with|scroll|badge|resizable|menu_item|menu_separator)\s*\(|\.\s*(text_input|scroll|shadow_lg|shadow_md)\s*\()'
+)
 
 errors = []
 warnings = []
@@ -85,9 +88,12 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
     is_test_file = "/tests/" in f"/{rel}" or rel.endswith("_tests.rs")
     prod_boundary = 0 if is_test_file else split_prod_line_count(lines)
 
+    prod_code_lines = []
     for idx, line in enumerate(lines, 1):
         in_test_zone = is_test_file or idx > prod_boundary
         code_only = line.split("//", 1)[0].strip()
+        if not in_test_zone:
+            prod_code_lines.append(line.split("//", 1)[0])
 
         # Wildcard crate import ban
         if "use crate::*;" in code_only:
@@ -160,6 +166,23 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
         if is_test_file and rel.startswith("crates/rscode-workbench/tests/") and "IsolatedWidgetApp" in code_only:
             errors.append(
                 f"{rel}:{idx}: forbidden `IsolatedWidgetApp` mock harness (must drive real `WorkbenchApp` per ADR-0008 Decision A)"
+            )
+
+    # Multiline regex ban catches line-wrapped `ui\n    .scroll(` etc.
+    if not is_test_file and rel.startswith("crates/rscode-workbench/src/"):
+        is_text_input_prim = rel == "crates/rscode-workbench/src/vsc_ui/text_input.rs"
+        is_scroll_area_prim = rel == "crates/rscode-workbench/src/vsc_ui/scroll_area.rs"
+        prod_text = "\n".join(prod_code_lines)
+        for m in BANNED_CPUI_MULTILINE_RE.finditer(prod_text):
+            kind = m.group(1) or m.group(2)
+            if kind == "text_input" and is_text_input_prim:
+                continue
+            if kind == "scroll" and is_scroll_area_prim:
+                continue
+            line_no = prod_text[:m.start()].count("\n") + 1
+            snippet = " ".join(m.group(0).split())
+            errors.append(
+                f"{rel}:{line_no}: forbidden multiline/raw `{snippet}` (use `vsc_ui` locked primitives per ADR-0005/ADR-0006/ADR-0008)"
             )
 
     if is_test_file:

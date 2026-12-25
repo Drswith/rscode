@@ -58,6 +58,7 @@ pub struct VscScrollArea {
     max_h: Option<f32>,
     pad_x: f32,
     pad_y: f32,
+    bg: Option<Color>,
 }
 
 impl Default for VscScrollArea {
@@ -78,6 +79,7 @@ impl VscScrollArea {
             max_h: None,
             pad_x: 0.0,
             pad_y: 0.0,
+            bg: None,
         }
     }
 
@@ -123,6 +125,13 @@ impl VscScrollArea {
         self
     }
 
+    /// Sets an optional background fill color on the scroll viewport.
+    #[must_use]
+    pub const fn bg(mut self, color: Color) -> Self {
+        self.bg = Some(color);
+        self
+    }
+
     /// No-op compatibility marker: `VscScrollArea` always clips its viewport.
     #[must_use]
     pub const fn overflow_hidden(self) -> Self {
@@ -152,6 +161,9 @@ impl VscScrollArea {
         }
         if let Some(mh) = self.max_h {
             outer_style = outer_style.max_h(mh);
+        }
+        if let Some(bg) = self.bg {
+            outer_style = outer_style.bg(bg);
         }
 
         let mut inner_out: Option<(R, Response)> = None;
