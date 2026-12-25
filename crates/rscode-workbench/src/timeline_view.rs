@@ -89,6 +89,7 @@ pub struct TimelineViewState {
     current_request_id: u64,
     tx: SyncSender<TimelineEvent>,
     rx: Receiver<TimelineEvent>,
+    local_history: crate::local_history_ui::LocalHistoryUiState,
 }
 
 impl Default for TimelineViewState {
@@ -112,7 +113,19 @@ impl TimelineViewState {
             current_request_id: 0,
             tx,
             rx,
+            local_history: crate::local_history_ui::LocalHistoryUiState::new(),
         }
+    }
+
+    /// Returns a shared reference to the embedded `Local History` UI state.
+    #[must_use]
+    pub fn local_history(&self) -> &crate::local_history_ui::LocalHistoryUiState {
+        &self.local_history
+    }
+
+    /// Returns a mutable reference to the embedded `Local History` UI state.
+    pub fn local_history_mut(&mut self) -> &mut crate::local_history_ui::LocalHistoryUiState {
+        &mut self.local_history
     }
 
     /// Returns cached commit entries without blocking or allocating.
@@ -388,8 +401,61 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
             })
         });
     }
+    if has_file
+        && let Some(target_abs) = app.active_local_history_target()
+    {
+        let wake = app.make_wake_cb();
+        app.timeline_state
+            .local_history_mut()
+            .ensure_entries(&target_abs, false, wake);
+    }
+    let local_entries = app.timeline_state.local_history().entries();
+    let has_local = !local_entries.is_empty();
     let icons = if app.is_dark_theme { &app.icon_theme_dark } else { &app.icon_theme_light };
-    match render_timeline_rows(ui, &app.timeline_state, has_file, &app.colors, icons, app.font_kinds) {
+    let mut local_act = crate::local_history_ui::LocalHistoryRowAction::None;
+    let mut git_act = TimelineAction::None;
+    if has_local {
+        ui.scroll().fill().children(|ui| {
+            ui.container(Style::column().w_fill().py(2)).children(|ui| {
+                local_act = crate::local_history_ui::render_local_history_rows(
+                    ui,
+                    local_entries,
+                    &app.colors,
+                    icons,
+                    app.font_kinds,
+                );
+                if !app.timeline_state.commits().is_empty() {
+                    ui.container(
+                        Style::row()
+                            .w_fill()
+                            .h(1)
+                            .my(2)
+                            .bg(to_cpui_color(app.colors.side_bar_border)),
+                    )
+                    .children(|_| {});
+                    git_act = render_timeline_rows(ui, &app.timeline_state, has_file, &app.colors, icons, app.font_kinds);
+                }
+            });
+        });
+    } else {
+        git_act = render_timeline_rows(ui, &app.timeline_state, has_file, &app.colors, icons, app.font_kinds);
+    }
+    match local_act {
+        crate::local_history_ui::LocalHistoryRowAction::None => {}
+        crate::local_history_ui::LocalHistoryRowAction::CompareWithFile(idx) => {
+            app.timeline_state.local_history().spawn_load(idx, false, false, app.make_wake_cb());
+        }
+        crate::local_history_ui::LocalHistoryRowAction::CompareWithPrevious(idx) => {
+            app.timeline_state.local_history().spawn_load(idx, true, false, app.make_wake_cb());
+        }
+        crate::local_history_ui::LocalHistoryRowAction::RestoreContents(idx) => {
+            app.timeline_state.local_history().spawn_load(idx, false, true, app.make_wake_cb());
+        }
+        crate::local_history_ui::LocalHistoryRowAction::DeleteEntry(idx) => {
+            app.timeline_state.local_history().spawn_delete(idx, app.make_wake_cb());
+        }
+    }
+    match git_act {
         TimelineAction::None => {}
         TimelineAction::Refresh => app.refresh_timeline_history(),
         TimelineAction::OpenCommitDiff(idx) => app.timeline_state.spawn_load_blob(idx, app.make_wake_cb()),
@@ -455,6 +521,7 @@ impl WorkbenchApp {
                 }
             }
         }
+        self.poll_local_history_updates();
     }
 
     /// Opens a pure-CPU dual-pane Diff tab comparing a historical Git commit revision

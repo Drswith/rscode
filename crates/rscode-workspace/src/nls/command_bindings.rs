@@ -74,6 +74,11 @@ const CAT_SCM: NlsKey = NlsKey::new(
     "status.scm",
     "Git",
 );
+const CAT_LOCAL_HISTORY: NlsKey = NlsKey::new(
+    "vs/workbench/contrib/localHistory/browser/localHistoryActions",
+    "localHistory",
+    "Local History",
+);
 
 const fn k(module: &'static str, key: &'static str, default_en: &'static str) -> Option<NlsKey> {
     Some(NlsKey::new(module, key, default_en))
@@ -117,6 +122,7 @@ const DEFAULT_COMMAND_NLS: &[(CommandId, Option<NlsKey>, Option<NlsKey>)] = &[
     (CommandId::OPEN_SETTINGS_JSON, Some(CAT_PREFERENCES), k("vs/workbench/contrib/preferences/browser/preferences.contribution", "openUserSettingsJson", "Open User Settings (JSON)")),
     (CommandId::OPEN_WORKSPACE_SETTINGS_JSON, Some(CAT_PREFERENCES), k("vs/workbench/contrib/preferences/browser/preferences.contribution", "openWorkspaceSettings", "Open Workspace Settings (JSON)")),
     (CommandId::CONFIGURE_LOCALE, Some(CAT_PREFERENCES), k("vs/workbench/contrib/localization/common/localizationsActions", "configureLocale", "Configure Display Language")),
+    (CommandId::LOCAL_HISTORY_FIND_ENTRY, Some(CAT_LOCAL_HISTORY), k("vs/workbench/contrib/localHistory/browser/localHistoryActions", "localHistory.findEntryToRestore", "Find Entry to Restore")),
     (CommandId::OPEN_GLOBAL_KEYBINDINGS, Some(CAT_PREFERENCES), k("vs/workbench/contrib/preferences/browser/preferences.contribution", "openGlobalKeybindings", "Open Keyboard Shortcuts")),
     (CommandId::OPEN_KEYBINDINGS_JSON, Some(CAT_PREFERENCES), k("vs/workbench/contrib/preferences/browser/preferences.contribution", "openGlobalKeybindingsFile", "Open Keyboard Shortcuts (JSON)")),
     (CommandId::SELECT_THEME, Some(CAT_PREFERENCES), k("vs/workbench/contrib/themes/browser/themes.contribution", "selectTheme.label", "Color Theme")),

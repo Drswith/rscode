@@ -196,6 +196,9 @@ impl CommandId {
     pub const OPEN_WORKSPACE_CONFIG_FILE: Self = Self("workbench.action.openWorkspaceConfigFile");
     /// `workbench.action.configureLocale` (V3.0 M19 / `ADR-0007`)
     pub const CONFIGURE_LOCALE: Self = Self("workbench.action.configureLocale");
+    /// `workbench.action.localHistory.findEntryToRestore` (V3.0 M19 / `ADR-0007`)
+    pub const LOCAL_HISTORY_FIND_ENTRY: Self =
+        Self("workbench.action.localHistory.findEntryToRestore");
 }
 
 /// Metadata entry displayed in the Command Palette (`>` mode).
@@ -706,6 +709,11 @@ impl CommandRegistry {
                 id: CommandId::CONFIGURE_LOCALE,
                 category: "Preferences",
                 title: "Configure Display Language",
+            },
+            CommandDescriptor {
+                id: CommandId::LOCAL_HISTORY_FIND_ENTRY,
+                category: "Local History",
+                title: "Find Entry to Restore",
             },
         ] {
             reg.register(desc);

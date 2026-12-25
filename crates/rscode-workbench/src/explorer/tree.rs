@@ -181,6 +181,374 @@ fn parent_dir_for_row(rel_path: &Path, is_dir: bool) -> PathBuf {
     }
 }
 
+/// Compact/UX-aware Explorer tree renderer supporting `explorer.compactFolders` segments,
+/// per-segment hover underline, `Left`/`Right`/`Home`/`End` focus ring, segment-scoped context
+/// menus, `list.filterMatchBackground` span highlights, and collapsed-folder match count badges.
+#[allow(clippy::too_many_arguments)]
+pub fn render_explorer_tree_compact(
+    ui: &mut Ui<'_>,
+    rows: &[rscode_workspace::CompactTreeRow],
+    ux: &mut crate::explorer::compact::ExplorerUxState,
+    active_path: Option<&Path>,
+    file_diagnostics: &HashMap<PathBuf, DiagnosticSeverity>,
+    inline_edit: &mut Option<ExplorerInlineEdit>,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
+    font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+    extensions: Option<&ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> ExplorerAction {
+    let colors = &theme.colors;
+    let fg = to_cpui_color(colors.side_bar_fg);
+    let muted = to_cpui_color(colors.tab_inactive_fg);
+    let hover_bg = to_cpui_color(colors.list_hover_bg);
+    let selected_bg = to_cpui_color(colors.list_active_selection_bg);
+    let focus_border = to_cpui_color(colors.focus_border);
+    let error_fg = to_cpui_color(colors.editor_error_fg);
+    let warning_fg = to_cpui_color(colors.editor_warning_fg);
+    let match_bg = crate::explorer::compact::filter_match_bg(theme.is_dark);
+    let filter_q = if ux.filter.open {
+        ux.filter.query.trim().to_owned()
+    } else {
+        String::new()
+    };
+    let mut action = ExplorerAction::None;
+    let mut next_hovered_seg: Option<(u64, usize)> = None;
+
+    let (_, blank_resp) = ui
+        .container(Style::column().fill())
+        .children_with_response(|ui| {
+            ui.scroll().fill().children(|ui| {
+                ui.column().w_fill().children(|ui| {
+                    if let Some(edit) = inline_edit.as_mut()
+                        && edit.kind != InlineEditKind::Rename
+                        && edit.base_dir.as_os_str().is_empty()
+                    {
+                        let sub = render_inline_input(ui, edit, 0);
+                        if sub != ExplorerAction::None {
+                            action = sub;
+                        }
+                    }
+
+                    for (row_idx, row) in rows.iter().enumerate() {
+                        let is_renaming = inline_edit.as_ref().is_some_and(|e| {
+                            e.kind == InlineEditKind::Rename
+                                && (e.target_rel == row.rel_path
+                                    || row.segments.iter().any(|s| s.rel_path == e.target_rel))
+                        });
+                        if is_renaming && let Some(edit) = inline_edit.as_mut() {
+                            let sub = render_inline_input(ui, edit, row.depth);
+                            if sub != ExplorerAction::None {
+                                action = sub;
+                            }
+                            continue;
+                        }
+                        let is_row_focused = ux.focused_row_idx == Some(row_idx)
+                            || ux.focused_node_id == Some(row.node_id);
+                        let is_selected = !row.is_dir && active_path == Some(row.rel_path.as_path());
+                        let indent = 10.0 + f32::from(row.depth) * 14.0;
+                        let badge = git_status_badge(row.git_status, theme.is_dark);
+                        let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
+                            Some(DiagnosticSeverity::ERROR) => error_fg,
+                            Some(DiagnosticSeverity::WARNING) => warning_fg,
+                            _ => badge.map_or(fg, |(_, c)| c),
+                        };
+                        let match_badge = if row.is_dir && !row.is_expanded && !filter_q.is_empty() {
+                            ux.cached_match_badges.get(&row.rel_path).copied()
+                        } else {
+                            None
+                        };
+                        let mut seg_outcome = crate::explorer::compact::CompactLabelOutcome {
+                            clicked_segment: None,
+                            hovered_segment: None,
+                        };
+                        let (_, row_resp) = ui.key(row.node_id, |ui| {
+                            ui.container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(22)
+                                    .pl(if row.depth == 0 { indent } else { 10.0 })
+                                    .pr(8)
+                                    .gap(5)
+                                    .items_center()
+                                    .justify_between()
+                                    .overflow_hidden()
+                                    .bg(if is_selected {
+                                        selected_bg
+                                    } else if is_row_focused {
+                                        hover_bg
+                                    } else {
+                                        transparent()
+                                    }),
+                            )
+                            .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row().w_fill().gap(5).items_center().overflow_hidden(),
+                                )
+                                .children(|ui| {
+                                    for _ in 0..row.depth {
+                                        ui.container(Style::row().w(9).h(22).items_center())
+                                            .children(|ui| {
+                                                ui.container(
+                                                    Style::row().w(1).h(22).bg(muted.alpha(0.18)),
+                                                )
+                                                .children(|_| {});
+                                            });
+                                    }
+                                    if row.is_dir {
+                                        if !icons.hides_explorer_arrows() {
+                                            render_codicon(
+                                                ui,
+                                                icons,
+                                                font_kinds,
+                                                if row.is_expanded {
+                                                    "chevron-down"
+                                                } else {
+                                                    "chevron-right"
+                                                },
+                                                if row.is_expanded { "▾" } else { "▸" },
+                                                14.0,
+                                                muted,
+                                            );
+                                        }
+                                        let folder_name = row
+                                            .segments
+                                            .last()
+                                            .map_or(row.name.as_str(), |s| s.name.as_str());
+                                        if let Some(fi) =
+                                            icons.resolve_folder_icon(folder_name, row.is_expanded)
+                                        {
+                                            render_resolved_icon(
+                                                ui,
+                                                fi,
+                                                font_kinds,
+                                                icon_bitmaps,
+                                                14.0,
+                                            );
+                                        }
+                                    } else {
+                                        let lang = LanguageId::from_path(&row.rel_path);
+                                        let fi = file_icon_for_path(icons, &row.rel_path, lang);
+                                        render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 15.0);
+                                    }
+
+                                    if row.is_dir && row.segments.len() > 1 {
+                                        let focused_seg = is_row_focused
+                                            .then_some(ux.focused_segment_idx.min(row.segments.len() - 1));
+                                        let hovered_seg = ux
+                                            .hovered_segment
+                                            .and_then(|(nid, idx)| (nid == row.node_id).then_some(idx));
+                                        seg_outcome =
+                                            crate::explorer::compact::render_compact_dir_segments(
+                                                ui,
+                                                row,
+                                                focused_seg,
+                                                hovered_seg,
+                                                &filter_q,
+                                                label_fg,
+                                                muted,
+                                                focus_border,
+                                                match_bg,
+                                            );
+                                    } else if !filter_q.is_empty() {
+                                        crate::explorer::compact::render_highlighted_label(
+                                            ui, &row.name, &filter_q, label_fg, match_bg, false,
+                                        );
+                                    } else {
+                                        ui.text(row.name.as_str())
+                                            .text_sm()
+                                            .truncate()
+                                            .w_fill()
+                                            .text_color(label_fg);
+                                    }
+                                });
+                                if let Some(cnt) = match_badge {
+                                    ui.container(
+                                        Style::row()
+                                            .px(4)
+                                            .h(15)
+                                            .rounded(7)
+                                            .bg(to_cpui_color(colors.widget_surface.badge_background))
+                                            .center(),
+                                    )
+                                    .children(|ui| {
+                                        ui.text(format!("{cnt}"))
+                                            .text_size(9)
+                                            .text_color(to_cpui_color(
+                                                colors.widget_surface.badge_foreground,
+                                            ));
+                                    });
+                                } else if let Some((letter, color)) = badge {
+                                    ui.text(letter)
+                                        .text_size(11)
+                                        .font_semibold()
+                                        .text_color(color);
+                                }
+                            })
+                        });
+
+                        if let Some(seg_idx) = seg_outcome.hovered_segment {
+                            next_hovered_seg = Some((row.node_id, seg_idx));
+                        }
+                        if row_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        let target_seg = if row.is_dir && row.segments.len() > 1 {
+                            seg_outcome
+                                .clicked_segment
+                                .or(seg_outcome.hovered_segment)
+                                .and_then(|i| row.segments.get(i))
+                                .or_else(|| ux.target_segment(row))
+                        } else {
+                            None
+                        };
+                        let menu_rel = target_seg.map_or(row.rel_path.as_path(), |s| s.rel_path.as_path());
+                        let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
+                        workbench_tooltip_owned(
+                            ui,
+                            &row_resp,
+                            menu_rel.display(),
+                            None,
+                            Side::Right,
+                            keymap,
+                            when_ctx,
+                        );
+
+                        if row_resp.double_clicked() && !row.is_dir {
+                            ux.focused_row_idx = Some(row_idx);
+                            ux.focused_node_id = Some(row.node_id);
+                            action = ExplorerAction::OpenFile {
+                                rel_path: row.rel_path.clone(),
+                                preview: false,
+                            };
+                        } else if let Some(seg_idx) = seg_outcome.clicked_segment {
+                            ux.focused_row_idx = Some(row_idx);
+                            ux.focused_node_id = Some(row.node_id);
+                            ux.focused_segment_idx = seg_idx;
+                            action = ExplorerAction::ToggleDir {
+                                node_id: row.segments[seg_idx].node_id,
+                            };
+                        } else if row_resp.clicked() {
+                            ux.focused_row_idx = Some(row_idx);
+                            ux.focused_node_id = Some(row.node_id);
+                            ux.focused_segment_idx = row.segments.len().saturating_sub(1);
+                            if row.is_dir {
+                                action = ExplorerAction::ToggleDir {
+                                    node_id: row.node_id,
+                                };
+                            } else {
+                                action = ExplorerAction::OpenFile {
+                                    rel_path: row.rel_path.clone(),
+                                    preview: true,
+                                };
+                            }
+                        }
+
+                        let mut routes: Vec<(usize, ExplorerAction)> = Vec::new();
+                        let chosen = vsc_context_menu(ui, &row_resp, |menu| {
+                            if !row.is_dir {
+                                routes.push((
+                                    menu.item("Open to the Side").id(),
+                                    ExplorerAction::OpenToSide {
+                                        rel_path: menu_rel.to_path_buf(),
+                                    },
+                                ));
+                                menu.separator();
+                            }
+                            routes.push((
+                                vsc_menu_item_for_cmd(menu, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true),
+                                ExplorerAction::BeginCreateFile {
+                                    parent_dir: parent_dir_for_row(menu_rel, row.is_dir),
+                                },
+                            ));
+                            routes.push((
+                                vsc_menu_item_for_cmd(menu, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true),
+                                ExplorerAction::BeginCreateFolder {
+                                    parent_dir: parent_dir_for_row(menu_rel, row.is_dir),
+                                },
+                            ));
+                            routes.push((
+                                menu.item("Reveal in File Manager").id(),
+                                ExplorerAction::RevealInFileManager {
+                                    rel_path: menu_rel.to_path_buf(),
+                                },
+                            ));
+                            routes.push((
+                                menu.item("Open in Integrated Terminal").id(),
+                                ExplorerAction::OpenInTerminal {
+                                    rel_path: menu_rel.to_path_buf(),
+                                },
+                            ));
+                            menu.separator();
+                            routes.push((
+                                vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_RENAME), Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
+                                ExplorerAction::BeginRename {
+                                    rel_path: menu_rel.to_path_buf(),
+                                    current_name: menu_name.to_owned(),
+                                },
+                            ));
+                            routes.push((
+                                vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
+                                ExplorerAction::CopyRelativePath {
+                                    rel_path: menu_rel.to_path_buf(),
+                                },
+                            ));
+                            menu.separator();
+                            routes.push((
+                                menu.item("Move to Trash").danger().id(),
+                                ExplorerAction::MoveToTrash {
+                                    rel_path: menu_rel.to_path_buf(),
+                                },
+                            ));
+                            for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, when_ctx) {
+                                routes.push((id, ExplorerAction::ExtensionCommand(cmd)));
+                            }
+                        });
+                        if let Some(target_id) = chosen
+                            && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
+                        {
+                            action = act;
+                        }
+
+                        if row.is_dir
+                            && let Some(edit) = inline_edit.as_mut()
+                            && edit.kind != InlineEditKind::Rename
+                            && (edit.base_dir == row.rel_path
+                                || row.segments.iter().any(|s| s.rel_path == edit.base_dir))
+                        {
+                            let sub = render_inline_input(ui, edit, row.depth + 1);
+                            if sub != ExplorerAction::None {
+                                action = sub;
+                            }
+                        }
+                    }
+                });
+            });
+        });
+
+    ux.hovered_segment = next_hovered_seg;
+    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls) {
+        ExplorerBlankAction::None => {}
+        ExplorerBlankAction::NewFile => {
+            action = ExplorerAction::BeginCreateFile { parent_dir: PathBuf::new() };
+        }
+        ExplorerBlankAction::NewFolder => {
+            action = ExplorerAction::BeginCreateFolder { parent_dir: PathBuf::new() };
+        }
+        ExplorerBlankAction::RevealInFileManager => {
+            action = ExplorerAction::RevealInFileManager { rel_path: PathBuf::new() };
+        }
+        ExplorerBlankAction::OpenInTerminal => {
+            action = ExplorerAction::OpenInTerminal { rel_path: PathBuf::new() };
+        }
+    }
+    action
+}
+
 /// Renders the Explorer tree from either real `WorkspaceIndex` rows or fallback seeded nodes.
 #[allow(clippy::too_many_arguments)]
 pub fn render_explorer_tree(

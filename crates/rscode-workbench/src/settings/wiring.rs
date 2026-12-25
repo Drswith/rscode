@@ -121,6 +121,14 @@ impl WorkbenchApp {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => true,
         };
+        let compact_folders = resolved.explorer_compact_folders();
+        if self.explorer_panes.ux.compact_folders != compact_folders {
+            self.explorer_panes.ux.compact_folders = compact_folders;
+            self.explorer_panes.ux.invalidate_filter_cache();
+        }
+        self.timeline_state
+            .local_history_mut()
+            .set_config(rscode_workspace::LocalHistoryConfig::from_resolved(&resolved));
         self.git_enabled = match resolved.get_typed_value("git.enabled", None) {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => true,

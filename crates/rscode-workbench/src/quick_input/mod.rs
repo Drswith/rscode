@@ -57,6 +57,8 @@ pub enum QuickInputMode {
     ThemePicker,
     /// Display language picker (`workbench.action.configureLocale`, `ADR-0007`).
     ConfigureLocale,
+    /// `Local History: Find Entry to Restore` picker (`ADR-0007` Decision D / `DRS-339`).
+    LocalHistoryPicker,
     /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
     CustomizeLayout,
     /// Status Bar Remote window actions picker.
@@ -158,6 +160,8 @@ pub enum QuickInputAction {
     SetLineEnding(rscode_core::LineEnding),
     /// Override active buffer syntax language mode.
     SetLanguage(rscode_syntax::LanguageId),
+    /// Restore a `Local History` snapshot entry by newest-first index.
+    RestoreLocalHistory(usize),
 }
 
 impl QuickInputAction {
@@ -488,6 +492,12 @@ impl WorkbenchApp {
             } => {
                 self.close_quick_input(false);
                 self.select_display_locale(&locale, extension_id.as_deref(), installed);
+            }
+            QuickInputAction::RestoreLocalHistory(idx) => {
+                self.close_quick_input(false);
+                self.timeline_state
+                    .local_history()
+                    .spawn_load(idx, false, true, self.make_wake_cb());
             }
             QuickInputAction::InstallVsix(path) => {
                 self.close_quick_input(false);

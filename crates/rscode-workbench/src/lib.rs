@@ -32,6 +32,7 @@ mod panels_shell;
 pub mod preview;
 pub mod problems_panel;
 pub mod quick_input;
+pub mod local_history_ui;
 pub mod refactor;
 pub mod remote;
 pub mod scm_view;
@@ -56,10 +57,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cpui::{
-    App, AppControl, Bitmap, Color, FontKind, FontSet, FontSpec, FontStack, Key,
-    KeyCode, Mods, Options, Rect, Shortcut, Theme, Ui, Waker, Window,
-};
+use cpui::{App, AppControl, Bitmap, Color, FontKind, FontSet, FontSpec, FontStack, Key, KeyCode, Mods, Options, Rect, Shortcut, Theme, Ui, Waker, Window};
 use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
 pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
@@ -3681,6 +3679,7 @@ impl WorkbenchApp {
                 }
                 self.last_settings_error = None;
                 self.sync_settings_on_buffer_save(buf_id);
+                self.record_local_history_after_save(buf_id);
                 self.refresh_git_scm();
                 self.sync_active_metadata();
                 true
@@ -4284,6 +4283,7 @@ impl WorkbenchApp {
                 }
             }
             CommandId::CONFIGURE_LOCALE => self.open_configure_locale_picker(),
+            CommandId::LOCAL_HISTORY_FIND_ENTRY => self.open_local_history_picker(),
             CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
             CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {

@@ -48,6 +48,7 @@ pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
         current,
         QuickInputMode::ThemePicker
         | QuickInputMode::ConfigureLocale
+        | QuickInputMode::LocalHistoryPicker
         | QuickInputMode::TaskPicker
         | QuickInputMode::InstallVsixPath
     ) {

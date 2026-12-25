@@ -1,6 +1,8 @@
 //! Explorer sidebar module: virtual file tree, vertical accordion `PaneView` stack,
 //! optional `Open Editors` pane, and inline rename/create handlers (`ADR-0005` Decision F).
 
+pub mod compact;
+pub mod filter;
 pub mod multi_root;
 pub mod open_editors;
 pub mod pane_stack;
@@ -10,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 use cpui::Ui;
 
+pub use compact::ExplorerUxState;
+pub use filter::{TreeFilterMode, TreeFilterState, TypeNavState};
 pub use open_editors::render_open_editors_pane;
 pub use pane_stack::{ExplorerPaneId, ExplorerPaneState, render_explorer_header_more_menu};
 pub(crate) use pane_stack::render_explorer_pane_stack;
@@ -156,11 +160,15 @@ impl WorkbenchApp {
                 }
                 match index.rename_entry(&old_rel, &new_rel) {
                     Ok(_) => {
-                        let abs_new = self
+                        let (abs_old, abs_new) = self
                             .workspace_index
                             .as_ref()
-                            .map(|i| i.root().join(&new_rel));
-                        self.rename_open_tabs(&old_rel, &new_rel, abs_new);
+                            .map(|i| (i.root().join(&old_rel), i.root().join(&new_rel)))
+                            .unzip();
+                        self.rename_open_tabs(&old_rel, &new_rel, abs_new.clone());
+                        if let (Some(old_p), Some(new_p)) = (abs_old, abs_new) {
+                            self.record_local_history_on_rename(old_p, new_p);
+                        }
                         self.refresh_git_scm();
                     }
                     Err(err) => self.last_settings_error = Some(err.to_string()),

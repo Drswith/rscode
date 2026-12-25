@@ -8,7 +8,7 @@ use rscode_workspace::WorkspaceIndex;
 
 use super::multi_root::render_multi_root_explorer_tree;
 use super::open_editors::render_open_editors_pane;
-use super::tree::{ExplorerAction, render_explorer_tree};
+use super::tree::{ExplorerAction, render_explorer_tree, render_explorer_tree_compact};
 use crate::editor_groups::EditorGroup;
 use crate::outline_view::{self, render_outline_toolbar};
 use crate::timeline_view::{self, render_timeline_toolbar};
@@ -131,6 +131,8 @@ pub struct ExplorerPaneState {
     ratios: [f32; 4],
     /// Reusable stack layout/drag runtime state (zero heap allocations).
     pub stack: VscPaneStackState,
+    /// Explorer compact-folder, segment focus, `TypeNavigation`, and filter overlay state.
+    pub ux: super::compact::ExplorerUxState,
 }
 
 impl Default for ExplorerPaneState {
@@ -150,6 +152,7 @@ impl ExplorerPaneState {
             expanded: [true, true, false, false],
             ratios: [0.18, 0.56, 0.24, 0.20],
             stack: VscPaneStackState::default(),
+            ux: super::compact::ExplorerUxState::new(),
         }
     }
 
@@ -457,44 +460,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 if app.multi_root.workspace.roots().len() >= 2 {
                     render_multi_root_explorer_tree(app, ui);
                 } else {
-                    let active_path = app
-                        .editor_groups
-                        .active_group()
-                        .and_then(EditorGroup::active_tab_ref)
-                        .map(|t| t.rel_path.as_path());
-                    let rows = app
-                        .workspace_index
-                        .as_ref()
-                        .map(WorkspaceIndex::visible_tree_rows);
-                    let icons = if app.is_dark_theme {
-                        &app.icon_theme_dark
-                    } else {
-                        &app.icon_theme_light
-                    };
-                    let diag_map = if app.problems_decorations_enabled {
-                        app.diagnostics.explorer_severities()
-                    } else {
-                        &app.empty_diagnostics_map
-                    };
-                    let act = render_explorer_tree(
-                        ui,
-                        rows,
-                        &app.explorer_nodes,
-                        active_path,
-                        diag_map,
-                        &mut app.explorer_inline,
-                        &app.active_theme,
-                        icons,
-                        &app.icon_bitmaps,
-                        app.font_kinds,
-                        &app.keymap,
-                        when_ctx,
-                        Some(&app.extensions),
-                        nls.as_ref(),
-                    );
-                    if act != ExplorerAction::None {
-                        pending_explorer_act = act;
-                    }
+                    pending_explorer_act = render_single_root_folders_pane(app, ui, when_ctx, nls.as_ref());
                 }
             }
             ExplorerPaneId::Outline => {
@@ -542,4 +508,149 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
     if let Some((vc_id, reloc)) = pending_reloc {
         app.apply_view_relocation_action(&vc_id, reloc);
     }
+}
+
+fn render_single_root_folders_pane(
+    app: &mut WorkbenchApp,
+    ui: &mut Ui<'_>,
+    when_ctx: rscode_workspace::WhenContext,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> ExplorerAction {
+    let icons = if app.is_dark_theme {
+        &app.icon_theme_dark
+    } else {
+        &app.icon_theme_light
+    };
+    if super::filter::filter_shortcut_pressed(ui) {
+        let expanded = app
+            .workspace_index
+            .as_ref()
+            .map(WorkspaceIndex::expanded_paths)
+            .unwrap_or_default();
+        app.explorer_panes
+            .ux
+            .filter
+            .open_overlay(expanded, app.explorer_panes.ux.scroll_y);
+    }
+    if let Some(index) = app.workspace_index.as_ref() {
+        app.explorer_panes.ux.sync_filter_cache(index);
+    }
+    let match_count = app.explorer_panes.ux.cached_filtered_rows.len();
+    let overlay_act = super::filter::render_tree_filter_overlay(
+        ui,
+        &mut app.explorer_panes.ux.filter,
+        match_count,
+        &app.colors,
+        icons,
+        app.font_kinds,
+    );
+    match overlay_act {
+        super::filter::FilterOverlayAction::None => {}
+        super::filter::FilterOverlayAction::ToggleMode => {
+            app.explorer_panes.ux.filter.mode = app.explorer_panes.ux.filter.mode.toggle();
+        }
+        super::filter::FilterOverlayAction::CloseAndRestore => {
+            let (saved_exp, saved_scroll) = app.explorer_panes.ux.filter.close_and_restore();
+            app.explorer_panes.ux.invalidate_filter_cache();
+            if let (Some(paths), Some(index)) = (saved_exp, app.workspace_index.as_mut()) {
+                index.set_expanded_paths(paths);
+            }
+            if let Some(sy) = saved_scroll {
+                app.explorer_panes.ux.scroll_y = sy;
+            }
+        }
+    }
+
+    let active_path = app
+        .editor_groups
+        .active_group()
+        .and_then(EditorGroup::active_tab_ref)
+        .map(|t| t.rel_path.as_path());
+    let diag_map = if app.problems_decorations_enabled {
+        app.diagnostics.explorer_severities()
+    } else {
+        &app.empty_diagnostics_map
+    };
+
+    if let Some(index) = app.workspace_index.as_ref() {
+        let use_filtered = app.explorer_panes.ux.filter.open
+            && app.explorer_panes.ux.filter.mode == super::filter::TreeFilterMode::Filter
+            && !app.explorer_panes.ux.filter.query.trim().is_empty();
+        if !app.explorer_panes.ux.compact_folders && !use_filtered {
+            app.explorer_panes
+                .ux
+                .ensure_uncollapsed_cache(index.visible_tree_rows());
+        }
+        let mut owned_cached = Vec::new();
+        let using_filtered_buf = use_filtered;
+        let using_uncollapsed_buf = !use_filtered && !app.explorer_panes.ux.compact_folders;
+        if using_filtered_buf {
+            owned_cached = std::mem::take(&mut app.explorer_panes.ux.cached_filtered_rows);
+        } else if using_uncollapsed_buf {
+            owned_cached = std::mem::take(&mut app.explorer_panes.ux.cached_flat_uncollapsed);
+        }
+        let rows: &[rscode_workspace::CompactTreeRow] = if using_filtered_buf || using_uncollapsed_buf {
+            &owned_cached
+        } else {
+            index.compact_tree_rows()
+        };
+        if app.explorer_inline.is_none() && !app.explorer_panes.ux.filter.open {
+            app.explorer_panes.ux.poll_segment_keys(ui, rows);
+            if app.explorer_panes.ux.focused_row_idx.is_some()
+                && let Some(prefix) = app
+                    .explorer_panes
+                    .ux
+                    .type_nav
+                    .poll_ui(ui, std::time::Instant::now())
+                && let Some(hit) = super::filter::find_type_nav_match(
+                    rows.iter().map(|r| r.name.as_str()),
+                    &prefix,
+                )
+            {
+                app.explorer_panes.ux.focused_row_idx = Some(hit);
+                app.explorer_panes.ux.focused_node_id = Some(rows[hit].node_id);
+                app.explorer_panes.ux.focused_segment_idx =
+                    rows[hit].segments.len().saturating_sub(1);
+            }
+        }
+        let act = render_explorer_tree_compact(
+            ui,
+            rows,
+            &mut app.explorer_panes.ux,
+            active_path,
+            diag_map,
+            &mut app.explorer_inline,
+            &app.active_theme,
+            icons,
+            &app.icon_bitmaps,
+            app.font_kinds,
+            &app.keymap,
+            when_ctx,
+            Some(&app.extensions),
+            nls,
+        );
+        if using_filtered_buf {
+            app.explorer_panes.ux.cached_filtered_rows = owned_cached;
+        } else if using_uncollapsed_buf {
+            app.explorer_panes.ux.cached_flat_uncollapsed = owned_cached;
+        }
+        return act;
+    }
+
+    render_explorer_tree(
+        ui,
+        None,
+        &app.explorer_nodes,
+        active_path,
+        diag_map,
+        &mut app.explorer_inline,
+        &app.active_theme,
+        icons,
+        &app.icon_bitmaps,
+        app.font_kinds,
+        &app.keymap,
+        when_ctx,
+        Some(&app.extensions),
+        nls,
+    )
 }

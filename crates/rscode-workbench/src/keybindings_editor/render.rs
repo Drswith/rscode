@@ -264,6 +264,14 @@ pub fn render_keybindings_editor(
                     && let Some(row) = state.rows.get(state.selected_row)
                 {
                     action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
+                } else if let Some(prefix) = state.type_nav.poll_ui(ui, std::time::Instant::now())
+                    && let Some(hit) = crate::explorer::filter::find_type_nav_match(
+                        state.rows.iter().map(|r| r.title.as_str()),
+                        &prefix,
+                    )
+                {
+                    state.selected_row = hit;
+                    ensure_selected_visible(state);
                 }
             }
 

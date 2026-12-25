@@ -7,11 +7,13 @@ pub mod fuzzy;
 pub mod git;
 pub mod index;
 pub mod keymap;
+pub mod local_history;
 pub mod multi_root;
 pub mod nls;
 pub mod search;
 pub mod settings;
 pub mod tasks;
+pub mod tree_projection;
 
 use std::path::PathBuf;
 
@@ -29,6 +31,13 @@ pub use keymap::{
     KeybindingsWatchEvent, KeybindingsWatcher, KeychordMachine, KeymapError, Platform,
     WhenContext, WhenExpr, default_user_keybindings_path, mutate_keybindings_jsonc,
     parse_keybindings_jsonc, read_vscode_user_keybindings, vscode_user_keybindings_path,
+};
+pub use local_history::{
+    LocalHistoryConfig, LocalHistoryEntry, LocalHistoryEvent, LocalHistoryManifest,
+    LocalHistoryWorker, default_local_history_root, delete_history_entry,
+    format_history_timestamp, list_history_entries, normalize_resource_key,
+    read_history_entry_bytes, record_rename_history, record_snapshot, rename_history_entry_source,
+    uri_hash_dir_name,
 };
 pub use multi_root::{
     CodeWorkspaceFile, GitRepoState, MultiRootError, MultiRootGitAggregator,
@@ -63,6 +72,7 @@ pub use tasks::{
     default_build_task, detect_workspace_tasks, match_problem_line, parse_tasks_jsonc,
     strip_windows_verbatim_prefix,
 };
+pub use tree_projection::{CompactSegment, CompactTreeRow, flat_rows_to_compact_uncollapsed};
 
 /// Lightweight Git working-tree file status displayed in Explorer and tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
