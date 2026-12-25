@@ -239,7 +239,7 @@ pub fn render_outline_rows(
             };
             *scroll_target_row = active_row_idx;
 
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.container(Style::column().w_fill().py(2)).children(|ui| {
                     let mut badge_buf = [0u8; 16];
                     for (idx, row) in rows.iter().enumerate() {
@@ -356,7 +356,7 @@ pub(crate) fn render_preview_sidebar_view(
     if let Some(rel) = active_rel
         && let Some(doc) = app.preview.markdown_doc(rel)
     {
-        ui.scroll().fill().px(8).py(6).children(|ui| {
+        crate::vsc_ui::VscScrollArea::new().fill().px(8.0).py(6.0).children(ui, |ui| {
             let empty_images = HashMap::new();
             let _ = render_markdown_preview(ui, doc, &empty_images, None, theme);
         });

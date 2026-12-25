@@ -1,6 +1,5 @@
 //! Dynamic mounting of `.vsix` `contributes.menus` entries filtered by `WhenExpr` (`M10`).
 
-use cpui::Ui;
 use rscode_vsix::{MenuLocation, parse_menu_group, resolve_command_title};
 use rscode_workspace::{WhenContext, WhenExpr};
 
@@ -85,34 +84,6 @@ pub fn collect_ext_menu_items(
             .then_with(|| a.title.cmp(&b.title))
     });
     items
-}
-
-/// Renders dynamically mounted extension menu contributions inside an open `ui.context_menu`
-/// body, separating distinct groups with `ui.menu_separator()`.
-///
-/// Only runs when the context menu is open, ensuring zero steady-frame allocations when closed.
-pub fn render_ext_menu_section(
-    ui: &mut Ui<'_>,
-    extensions: Option<&ExtensionsState>,
-    location: MenuLocation,
-    ctx: WhenContext,
-) -> Option<String> {
-    let items = collect_ext_menu_items(extensions, location, ctx);
-    if items.is_empty() {
-        return None;
-    }
-    let mut chosen = None;
-    let mut prev_group: Option<&str> = None;
-    for item in &items {
-        if prev_group != Some(item.group_name.as_str()) {
-            ui.menu_separator();
-            prev_group = Some(item.group_name.as_str());
-        }
-        if ui.menu_item(item.title.as_str()).clicked() {
-            chosen = Some(item.command.clone());
-        }
-    }
-    chosen
 }
 
 /// Appends dynamically mounted extension menu contributions into a [`VscMenuBuilder`], returning

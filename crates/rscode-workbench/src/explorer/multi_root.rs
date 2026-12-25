@@ -38,7 +38,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
     let mut toggle_dir: Option<(RootId, u64)> = None;
     let roots = app.multi_root.workspace.roots();
 
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.column().w_fill().children(|ui| {
             for (r_idx, root) in roots.iter().enumerate() {
                 let rid = root.id;

@@ -1,13 +1,57 @@
-//! Skinless VS Code `1.151.1` hover tooltip card primitive (`ADR-0006` Hard Lock 3).
+//! Skinless VS Code `1.151.1` stateful warm-delay hover tooltip primitive (`ADR-0008` Decision A).
 //!
-//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + subtle shadow
-//! (`specs/vscode-1.151.1-live-dom.json`), replacing `cpui`'s borderless native `ui.tooltip`.
+//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `8px`/`4px` padding
+//! with split single-keycap `VscKeybindingLabel`, backed by a deterministic zero-steady-alloc hover
+//! controller using `ui.elapsed()`:
+//! - `100ms` initial hover delay (`request_repaint_after` only while pending)
+//! - `500ms` warm neighbor instant handoff (`0ms` switch, zero perpetual repaints when idle)
+//! - `Alt` modifier locks the currently visible tooltip open until `Escape` or click
 
-use cpui::{Color, Place, Rect, Response, Ui};
+use std::cell::Cell;
+use std::fmt::Display;
+use std::time::Duration;
+
+use cpui::{Color, Id, Key, Place, Rect, Response, Side, Ui};
 
 use super::{
     CORNER_RADIUS_LARGE, CORNER_RADIUS_SMALL, STROKE_THICKNESS, VscKeybindingLabel, VscPalette,
 };
+
+/// Cold initial hover delay before showing a tooltip (`100ms`).
+pub const TOOLTIP_DELAY: Duration = Duration::from_millis(100);
+/// Warm neighbor handoff window after a tooltip was shown (`500ms`).
+pub const TOOLTIP_WARM_WINDOW: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct HoverTooltipState {
+    pending_id: Option<Id>,
+    pending_since: Option<Duration>,
+    active_id: Option<Id>,
+    last_active_at: Option<Duration>,
+    hidden_id: Option<Id>,
+    alt_locked: bool,
+}
+
+thread_local! {
+    static TOOLTIP_STATE: Cell<HoverTooltipState> = Cell::new(HoverTooltipState::default());
+}
+
+/// Resets the global warm hover tooltip controller (for deterministic tests).
+pub fn reset_hover_tooltip_state() {
+    TOOLTIP_STATE.with(|s| s.set(HoverTooltipState::default()));
+}
+
+/// Returns the `Id` of the currently active/visible tooltip, if any.
+#[must_use]
+pub fn active_tooltip_id() -> Option<Id> {
+    TOOLTIP_STATE.with(|s| s.get().active_id)
+}
+
+/// Returns `true` when the currently visible tooltip is locked open via `Alt`.
+#[must_use]
+pub fn is_tooltip_alt_locked() -> bool {
+    TOOLTIP_STATE.with(|s| s.get().alt_locked)
+}
 
 /// Locked skinless VS Code hover tooltip card.
 pub struct VscHoverTooltip;
@@ -21,6 +65,148 @@ impl VscHoverTooltip {
         } else {
             CORNER_RADIUS_SMALL
         }
+    }
+
+    /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
+    /// Returns `true` when the tooltip should render this frame.
+    fn should_show(ui: &mut Ui<'_>, anchor: &Response) -> bool {
+        let now = ui.elapsed();
+        let id = anchor.id();
+        let hovered = anchor.hovered();
+        let clicked = anchor.clicked();
+        let pressed = ui.input().pressed;
+        let escaped = ui.input().keys.contains(&Key::Escape);
+        let alt_held = ui.input().shortcuts.iter().any(|s| s.mods.alt);
+
+        let mut repaint_after: Option<Duration> = None;
+        let show = TOOLTIP_STATE.with(|cell| {
+            let mut st = cell.get();
+
+            if st.hidden_id == Some(id) && !hovered {
+                st.hidden_id = None;
+            }
+            if escaped || clicked {
+                if st.active_id == Some(id) || st.pending_id == Some(id) {
+                    st.active_id = None;
+                    st.pending_id = None;
+                    st.pending_since = None;
+                    st.alt_locked = false;
+                    st.hidden_id = Some(id);
+                }
+                cell.set(st);
+                return false;
+            }
+            if pressed && st.alt_locked && st.active_id == Some(id) {
+                st.alt_locked = false;
+                st.active_id = None;
+                cell.set(st);
+                return false;
+            }
+
+            // If another tooltip is locked open via Alt, keep it locked until Escape or click.
+            if st.alt_locked && st.active_id != Some(id) {
+                cell.set(st);
+                return false;
+            }
+
+            if st.hidden_id == Some(id) {
+                cell.set(st);
+                return false;
+            }
+
+            if hovered && !ui.input().down {
+                if st.active_id == Some(id) {
+                    st.last_active_at = Some(now);
+                    if alt_held {
+                        st.alt_locked = true;
+                    }
+                    cell.set(st);
+                    return true;
+                }
+
+                let warm = st.active_id.is_some()
+                    || st
+                        .last_active_at
+                        .is_some_and(|t| now.saturating_sub(t) < TOOLTIP_WARM_WINDOW);
+                if warm {
+                    st.active_id = Some(id);
+                    st.pending_id = None;
+                    st.pending_since = None;
+                    st.last_active_at = Some(now);
+                    st.alt_locked = alt_held;
+                    cell.set(st);
+                    return true;
+                }
+
+                if st.pending_id != Some(id) {
+                    st.pending_id = Some(id);
+                    st.pending_since = Some(now);
+                    repaint_after = Some(TOOLTIP_DELAY);
+                    cell.set(st);
+                    return false;
+                }
+
+                let since = st.pending_since.unwrap_or(now);
+                let elapsed = now.saturating_sub(since);
+                if elapsed >= TOOLTIP_DELAY {
+                    st.active_id = Some(id);
+                    st.pending_id = None;
+                    st.pending_since = None;
+                    st.last_active_at = Some(now);
+                    st.alt_locked = alt_held;
+                    cell.set(st);
+                    return true;
+                }
+
+                repaint_after = Some(TOOLTIP_DELAY - elapsed);
+                cell.set(st);
+                return false;
+            }
+
+            // Not hovered: handle Alt lock or clear active/pending cleanly without repaint loops.
+            if st.active_id == Some(id) {
+                if alt_held || st.alt_locked {
+                    st.alt_locked = true;
+                    st.last_active_at = Some(now);
+                    cell.set(st);
+                    return true;
+                }
+                st.active_id = None;
+                st.last_active_at = Some(now);
+            }
+            if st.pending_id == Some(id) {
+                st.pending_id = None;
+                st.pending_since = None;
+            }
+            cell.set(st);
+            false
+        });
+
+        if let Some(delay) = repaint_after {
+            ui.request_repaint_after(delay);
+        }
+        show
+    }
+
+    /// Computes a viewport-clamped anchor origin relative to `anchor` and `side`.
+    fn anchor_pos(ui: &Ui<'_>, anchor: &Response, side: Side, est_w: f32, est_h: f32) -> (f32, f32) {
+        let ar = anchor.rect();
+        let (win_w, win_h) = ui.window_size();
+        let (raw_x, raw_y) = match side {
+            Side::Top => (ar.x, ar.y - est_h - 4.0),
+            Side::Bottom => (ar.x, ar.y + ar.h + 4.0),
+            Side::Left => (ar.x - est_w - 4.0, ar.y),
+            Side::Right => (ar.x + ar.w + 4.0, ar.y),
+        };
+        let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
+        let y = if raw_y + est_h <= win_h - 4.0 && raw_y >= 4.0 {
+            raw_y
+        } else if ar.y + ar.h + 4.0 + est_h <= win_h - 4.0 {
+            ar.y + ar.h + 4.0
+        } else {
+            (ar.y - est_h - 4.0).max(4.0)
+        };
+        (x, y)
     }
 
     /// Renders a positioned hover tooltip card inside `ui.overlay`.
@@ -48,6 +234,34 @@ impl VscHoverTooltip {
         resp.rect()
     }
 
+    /// Attaches a stateful warm-delay tooltip displaying `label` and an optional [`Display`]
+    /// shortcut formatted as split single-keycap beveled [`VscKeybindingLabel`] badges.
+    /// Zero allocations when hidden.
+    pub fn show_attached(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        label: impl Display,
+        shortcut: Option<impl Display>,
+        side: Side,
+    ) -> Option<Rect> {
+        if !Self::should_show(ui, anchor) {
+            return None;
+        }
+        let pos = Self::anchor_pos(ui, anchor, side, 220.0, 28.0);
+        let pal = VscPalette::current();
+        let rect = Self::show_at(ui, pos, |ui| {
+            ui.row().gap(8.0).items_center().children(|ui| {
+                ui.text(label)
+                    .text_size(12.0)
+                    .text_color(pal.hover_widget_fg);
+                if let Some(sc) = shortcut {
+                    VscKeybindingLabel::show_formatted(ui, sc);
+                }
+            });
+        });
+        Some(rect)
+    }
+
     /// Renders a compact single-line label + optional beveled keybinding badge card anchored
     /// relative to `anchor` when `visible` is `true` (zero allocations when hidden).
     pub fn show_label_near(
@@ -60,19 +274,13 @@ impl VscHoverTooltip {
         if !visible {
             return None;
         }
-        let ar = anchor.rect();
-        let (win_w, win_h) = ui.window_size();
-        let x = ar.x.clamp(4.0, (win_w - 220.0).max(4.0));
-        let below_y = ar.y + ar.h + 4.0;
-        let y = if below_y + 32.0 <= win_h {
-            below_y
-        } else {
-            (ar.y - 32.0).max(4.0)
-        };
+        let pos = Self::anchor_pos(ui, anchor, Side::Bottom, 220.0, 28.0);
         let pal = VscPalette::current();
-        let rect = Self::show_at(ui, (x, y), |ui| {
+        let rect = Self::show_at(ui, pos, |ui| {
             ui.row().gap(8.0).items_center().children(|ui| {
-                ui.text(label).text_size(12.0).text_color(pal.hover_widget_fg);
+                ui.text(label)
+                    .text_size(12.0)
+                    .text_color(pal.hover_widget_fg);
                 if let Some(sc) = shortcut {
                     VscKeybindingLabel::show(ui, sc);
                 }

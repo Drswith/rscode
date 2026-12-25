@@ -495,7 +495,7 @@ pub fn render_rename_preview_modal(
         .bg(bg)
         .border(1, border)
         .rounded(6)
-        .shadow_lg()
+        .shadow(crate::vsc_ui::SHADOW_LG_BLUR, crate::vsc_ui::SHADOW_LG_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .p(10)
         .gap(8)
         .children(|ui| {
@@ -542,7 +542,7 @@ pub fn render_rename_preview_modal(
                             .overflow_hidden(),
                     )
                     .children(|ui| {
-                        ui.scroll().fill().children(|ui| {
+                        crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                             ui.column().w_fill().py(2).children(|ui| {
                                 for idx in 0..state.files.len() {
                                     let is_sel = idx == state.selected_file;
@@ -624,7 +624,7 @@ pub fn render_rename_preview_modal(
                             .truncate()
                             .w_fill()
                             .text_color(muted);
-                        ui.scroll().fill().children(|ui| {
+                        crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                             ui.column().w_fill().gap(4).py(4).children(|ui| {
                                 for (di, d) in file.line_diffs.iter().enumerate() {
                                     ui.key(di as u64, |ui| {

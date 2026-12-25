@@ -251,7 +251,7 @@ pub fn render_hover_card(
         .bg(bg)
         .border(1, border)
         .rounded(4)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .p(8)
         .gap(6)
         .children(|ui| {
@@ -457,7 +457,7 @@ pub fn render_references_popup(
         .bg(bg)
         .border(1, border)
         .rounded(6)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .p(6)
         .gap(4)
         .children(|ui| {
@@ -498,7 +498,7 @@ pub fn render_references_popup(
                         ui.text("No references found.").text_sm().text_color(muted);
                     });
             } else {
-                ui.scroll().fill().children(|ui| {
+                crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                     ui.column().w_fill().children(|ui| {
                         for (idx, item) in state.items.iter().enumerate() {
                             let is_sel = idx == state.selected;
@@ -602,7 +602,7 @@ pub fn render_rename_popup(
         .bg(bg)
         .border(1, border)
         .rounded(4)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .px(8)
         .py(6)
         .gap(2)

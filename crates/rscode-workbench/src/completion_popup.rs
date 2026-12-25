@@ -349,7 +349,7 @@ pub fn render_completion_popup(
         .bg(bg)
         .border(1, border)
         .rounded(4)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .py(2)
         .children(|ui| {
             for view_idx in start..end {

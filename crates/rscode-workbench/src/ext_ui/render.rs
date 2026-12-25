@@ -184,7 +184,7 @@ pub fn render_extension_quick_pick(
         .bg(bg)
         .border(1, border)
         .rounded(6)
-        .shadow_md()
+        .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
         .overflow_hidden()
         .children(|ui| {
             ui.container(Style::row().w_fill().h(30).px(10).items_center())
@@ -255,7 +255,7 @@ pub fn render_extension_markdown_cards(
             .bg(bg)
             .border(1, border)
             .rounded(6)
-            .shadow_md()
+            .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
             .overflow_hidden()
             .children(|ui| {
                 ui.container(
@@ -286,7 +286,7 @@ pub fn render_extension_markdown_cards(
                 });
                 ui.container(Style::row().w_fill().h(1).bg(border))
                     .children(|_| {});
-                ui.scroll().fill().px(8).py(6).children(|ui| {
+                crate::vsc_ui::VscScrollArea::new().fill().px(8.0).py(6.0).children(ui, |ui| {
                     let empty_images = HashMap::new();
                     let _ = render_markdown_preview(ui, &card.cached_doc, &empty_images, None, theme);
                 });

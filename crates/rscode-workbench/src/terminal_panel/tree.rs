@@ -187,7 +187,7 @@ pub fn render_terminal_tabs_list(
             ui.container(Style::row().w(1).h_fill().bg(border))
                 .children(|_| {});
         }
-        ui.scroll().fill().overflow_hidden().children(|ui| {
+        crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
             ui.container(Style::column().w_fill().py(4).gap(1))
                 .children(|ui| {
                     for (idx, sess) in sessions.iter().enumerate() {

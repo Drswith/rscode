@@ -302,7 +302,7 @@ impl SearchViewState {
 
             // Scrolled grouped result tree.
             let groups = self.results.groups();
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().children(|ui| {
                     for (g_idx, group) in groups.iter().enumerate() {
                         let file_name = group

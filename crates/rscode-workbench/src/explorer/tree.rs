@@ -221,7 +221,7 @@ pub fn render_explorer_tree_compact(
     let (_, blank_resp) = ui
         .container(Style::column().fill())
         .children_with_response(|ui| {
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
                         && edit.kind != InlineEditKind::Rename
@@ -579,7 +579,7 @@ pub fn render_explorer_tree(
     let (_, blank_resp) = ui
         .container(Style::column().fill())
         .children_with_response(|ui| {
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.column().w_fill().children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()

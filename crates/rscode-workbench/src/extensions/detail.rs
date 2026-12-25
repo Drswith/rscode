@@ -386,7 +386,7 @@ fn render_feature_contributions(
         + menu_count
         + contributes.keybindings.len();
 
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.container(Style::column().w_fill().px(24).py(16).gap(14))
             .children(|ui| {
                 if total == 0 {

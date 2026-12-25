@@ -429,7 +429,7 @@ impl ScmViewState {
             }
 
             // Per-repo collapsible sections.
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().gap(6).children(|ui| {
                     for entry in &mut self.repo_entries {
                         let (repo_act, focused) = render_repo_section(
@@ -565,7 +565,7 @@ impl ScmViewState {
                 return;
             };
 
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().gap(4).children(|ui| {
                     if !snap.staged.is_empty() {
                         let (toggled, hdr_act) = repo_section::render_group_header(

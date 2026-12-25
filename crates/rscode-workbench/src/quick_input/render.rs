@@ -131,7 +131,7 @@ impl WorkbenchApp {
             .bg(bg)
             .border(1, border)
             .rounded(8)
-            .shadow_lg()
+            .shadow(crate::vsc_ui::SHADOW_LG_BLUR, crate::vsc_ui::SHADOW_LG_OFFSET, crate::vsc_ui::vsc_widget_shadow())
             .p(8)
             .gap(6)
             .children_with_response(|ui| {
@@ -208,12 +208,12 @@ impl WorkbenchApp {
                     }
                 }
 
-                ui.scroll()
+                crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .max_h(list_h)
                     .h(list_h)
                     .overflow_hidden()
-                    .children(|ui| {
+                    .children(ui, |ui| {
                         ui.column().w_fill().gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {

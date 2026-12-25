@@ -348,7 +348,7 @@ pub fn render_problems_panel(
 
     let mut jump = None;
     let mut ctx_action = None;
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.column().w_fill().py(4).children(|ui| {
             for (idx, row) in store.rows().iter().enumerate() {
                 let (icon_name, fallback, color) = severity_style(row.severity, theme);

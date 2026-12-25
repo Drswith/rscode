@@ -246,7 +246,7 @@ pub fn render_svg_preview(
             ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
             // Centered scrollable image canvas.
-            ui.scroll().fill().children(|ui| {
+            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.container(Style::column().fill().center().p(24)).children(|ui| {
                     if let Some(a) = asset {
                         let scale = f32::from(zoom_percent) / 100.0;

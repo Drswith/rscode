@@ -164,7 +164,10 @@ pub(super) fn render_interactive_widget(
             ui.container(Style::row().gap(4).items_center())
                 .children(|ui| {
                     for (idx, item) in items.iter().enumerate() {
-                        if ui.badge(item.as_str()).closable().closed() {
+                        if crate::vsc_ui::VscBadge::new(item.as_str())
+                            .closable()
+                            .show(ui)
+                        {
                             remove_idx = Some(idx);
                         }
                     }

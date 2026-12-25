@@ -113,10 +113,11 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                 f"{rel}:{idx}: forbidden `marketplace.visualstudio.com` reference in production code (ADR-0002 allows open-vsx.org only)"
             )
 
-        # ADR-0005 Decision A & ADR-0006 Hard Lock 3B: ban all 10 raw cpui skinned widget families.
+        # ADR-0005 / ADR-0006 / ADR-0008 Decision A: 18-widget zero-tolerance cpui visual wrapper ban.
         if not in_test_zone and rel.startswith("crates/rscode-workbench/src/"):
             in_vsc_ui = rel.startswith("crates/rscode-workbench/src/vsc_ui/")
             is_text_input_prim = rel == "crates/rscode-workbench/src/vsc_ui/text_input.rs"
+            is_scroll_area_prim = rel == "crates/rscode-workbench/src/vsc_ui/scroll_area.rs"
             for banned_call in (
                 "ui.context_menu(",
                 "ui.menu_bar(",
@@ -127,10 +128,17 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                 "ui.breadcrumb(",
                 "ui.kbd(",
                 "ui.tooltip(",
+                "ui.tooltip_with(",
+                "ui.badge(",
+                "ui.resizable(",
+                "ui.menu_item(",
+                "ui.menu_separator(",
+                ".shadow_lg(",
+                ".shadow_md(",
             ):
                 if banned_call in code_only:
                     errors.append(
-                        f"{rel}:{idx}: forbidden raw `{banned_call}` (use `vsc_ui` locked primitives per ADR-0005/ADR-0006)"
+                        f"{rel}:{idx}: forbidden raw `{banned_call}` (use `vsc_ui` locked primitives per ADR-0005/ADR-0006/ADR-0008)"
                     )
             if not is_text_input_prim:
                 for banned_input in ("ui.text_input(", ".text_input("):
@@ -143,6 +151,16 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                         errors.append(
                             f"{rel}:{idx}: forbidden raw `{banned_input}` {scope_msg} (use `VscTextInput` per ADR-0006 Hard Lock 3B)"
                         )
+            if not is_scroll_area_prim and "ui.scroll(" in code_only:
+                errors.append(
+                    f"{rel}:{idx}: forbidden raw `ui.scroll(` outside `crates/rscode-workbench/src/vsc_ui/scroll_area.rs` (use `VscScrollArea` per ADR-0008 Decision A)"
+                )
+
+        # ADR-0008 Decision A: statically ban IsolatedWidgetApp mock harnesses in workbench tests.
+        if is_test_file and rel.startswith("crates/rscode-workbench/tests/") and "IsolatedWidgetApp" in code_only:
+            errors.append(
+                f"{rel}:{idx}: forbidden `IsolatedWidgetApp` mock harness (must drive real `WorkbenchApp` per ADR-0008 Decision A)"
+            )
 
     if is_test_file:
         if total_lines > WARN_TEST_LINES:
@@ -253,7 +271,7 @@ for manifest_path in sorted(crates_dir.glob("*/Cargo.toml")):
                     if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", rs_text) or "allow(unsafe_code)" in rs_text:
                         errors.append(f"{rs_rel}: `unsafe` in {crate_name} must stay isolated inside `{allowed_subdir.strip('/')}`")
 
-# 4. ADR-0006 Hard Lock 1 & 3B: live Electron DOM truth, anti-cheat & unframed text input checks
+# 4. ADR-0006 Hard Lock 1 & 3B / ADR-0008 Decision A: live Electron DOM truth, unframed text input & Scrollbar::Never checks
 text_input_prim = root / "crates" / "rscode-workbench" / "src" / "vsc_ui" / "text_input.rs"
 if not text_input_prim.is_file():
     errors.append("Missing required primitive: crates/rscode-workbench/src/vsc_ui/text_input.rs")
@@ -265,6 +283,19 @@ else:
     if ".unframed()" not in ti_code:
         errors.append(
             "crates/rscode-workbench/src/vsc_ui/text_input.rs: must call `.unframed()` on wrapped `ui.text_input(` (ADR-0006 Hard Lock 3B)"
+        )
+
+scroll_area_prim = root / "crates" / "rscode-workbench" / "src" / "vsc_ui" / "scroll_area.rs"
+if not scroll_area_prim.is_file():
+    errors.append("Missing required primitive: crates/rscode-workbench/src/vsc_ui/scroll_area.rs")
+else:
+    sa_code = "\n".join(
+        line.split("//", 1)[0]
+        for line in scroll_area_prim.read_text(encoding="utf-8", errors="replace").splitlines()
+    )
+    if "Scrollbar::Never" not in sa_code:
+        errors.append(
+            "crates/rscode-workbench/src/vsc_ui/scroll_area.rs: must pass `Scrollbar::Never` on wrapped `ui.scroll(` (ADR-0008 Decision A)"
         )
 
 import hashlib

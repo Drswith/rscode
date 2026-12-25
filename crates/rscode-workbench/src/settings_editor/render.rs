@@ -172,13 +172,19 @@ pub fn render_settings_editor(
                             }
                         }
                         if let Some(lang) = state.parsed_filter.lang_filter.as_deref() {
-                            ui.badge(lang).tone(cpui::Tone::Accent);
+                            crate::vsc_ui::VscBadge::new(lang)
+                                .tone(crate::vsc_ui::VscBadgeTone::Accent)
+                                .show(ui);
                         }
                         if state.parsed_filter.modified_only {
-                            ui.badge("@modified").tone(cpui::Tone::Accent);
+                            crate::vsc_ui::VscBadge::new("@modified")
+                                .tone(crate::vsc_ui::VscBadgeTone::Accent)
+                                .show(ui);
                         }
                         if state.parsed_filter.include_unsupported {
-                            ui.badge("@unsupported").tone(cpui::Tone::Warning);
+                            crate::vsc_ui::VscBadge::new("@unsupported")
+                                .tone(crate::vsc_ui::VscBadgeTone::Warning)
+                                .show(ui);
                         }
                     });
             });
@@ -288,7 +294,11 @@ pub fn render_settings_editor(
                     // Right scrollable setting rows.
                     let scope = state.scope_tab;
                     let lang_ref = state.parsed_filter.lang_filter.as_deref();
-                    ui.scroll().fill().px(20).py(12).children(|ui| {
+                    crate::vsc_ui::VscScrollArea::new()
+                        .fill()
+                        .px(20.0)
+                        .py(12.0)
+                        .children(ui, |ui| {
                         if state.rows.is_empty() {
                             ui.container(Style::column().w_fill().py(28).center().gap(6))
                                 .children(|ui| {
@@ -378,7 +388,7 @@ fn render_setting_row(
                                     .text_size(11)
                                     .text_color(muted);
                                 if let Some(badge) = row.unsupported_badge() {
-                                    ui.badge(badge).warning();
+                                    crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
                                 }
                             });
                         if row.modified_in_active_scope

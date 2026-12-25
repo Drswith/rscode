@@ -34,7 +34,7 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let mut action = OpenEditorAction::None;
     let mut rendered_any = false;
 
-    ui.scroll().fill().children(|ui| {
+    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.container(Style::column().w_fill().py(2)).children(|ui| {
             render_group_node(
                 ui,

@@ -214,6 +214,7 @@ pub fn codicon_glyph(name: &str) -> Option<char> {
         "arrow-left" => char::from_u32(60059),
         "arrow-right" => char::from_u32(60060),
         "check" => char::from_u32(60082),
+        "chevron-down" => char::from_u32(60084),
         "chevron-right" => char::from_u32(60086),
         "clear-all" => char::from_u32(60095),
         "collapse-all" => char::from_u32(60101),
