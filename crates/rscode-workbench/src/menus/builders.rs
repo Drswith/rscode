@@ -1,4 +1,4 @@
-//! Data-driven VS Code context menu renderers evaluated strictly from [`MenuRegistry`] &
+//! Data-driven VS Code context menu renderers evaluated strictly from `MenuRegistry` &
 //! `specs/vscode-1.151.1-ref/ref-menus.json` (`ADR-0009` Decision B / `DRS-347`).
 //!
 //! All legacy handwritten menu item arrays are retired in favor of
