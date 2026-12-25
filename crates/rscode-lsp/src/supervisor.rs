@@ -23,7 +23,7 @@ use crate::hover::hover_contents_to_blocks;
 use crate::position::{PositionEncoding, build_content_changes};
 use crate::requests::{handle_extended_response, parse_locations};
 use crate::transport::{read_message, write_message};
-use crate::uri::{path_to_uri, strip_windows_verbatim_prefix, uri_to_path};
+use crate::uri::{path_to_uri, strip_windows_verbatim_prefix};
 use crate::{LanguageServerSpec, LspEvent, LspRequestId, LspServerId};
 
 const MAX_CRASH_RETRIES: u32 = 3;
@@ -73,8 +73,8 @@ pub(crate) struct OpenDocument {
 }
 
 pub(crate) struct ServerHandle {
-    server_id: LspServerId,
-    language: LanguageId,
+    pub(crate) server_id: LspServerId,
+    pub(crate) language: LanguageId,
     generation: u64,
     pub(crate) ready: AtomicBool,
     shutting_down: AtomicBool,
@@ -775,6 +775,10 @@ impl SupervisorInner {
                         "applyEdit": true,
                         "configuration": true,
                         "symbol": { "dynamicRegistration": false }
+                    },
+                    "window": {
+                        "workDoneProgress": true,
+                        "showMessage": { "messageActionItem": { "additionalPropertiesSupport": false } }
                     }
                 }
             }
@@ -785,7 +789,7 @@ impl SupervisorInner {
 }
 
 impl ServerHandle {
-    fn send_immediate(&self, msg: Value) {
+    pub(crate) fn send_immediate(&self, msg: Value) {
         if let Some(tx) = self
             .outgoing_tx
             .lock()
@@ -832,18 +836,7 @@ fn handle_incoming_message(
 
     // Notification (has `method`, no `id`).
     if let Some(method) = has_method {
-        if method == "textDocument/publishDiagnostics"
-            && let Some(params_val) = msg.get("params")
-            && let Ok(params) =
-                serde_json::from_value::<lsp_types::PublishDiagnosticsParams>(params_val.clone())
-            && let Some(path) = uri_to_path(&params.uri)
-        {
-            inner.emit(LspEvent::DiagnosticsPublished {
-                path,
-                version: params.version,
-                items: params.diagnostics,
-            });
-        }
+        crate::window_events::handle_notification(inner, handle, method, msg.get("params"));
         return;
     }
 
@@ -1012,6 +1005,11 @@ fn handle_server_request(
     id: Value,
     params: Option<&Value>,
 ) {
+    if method == "window/showMessageRequest"
+        && crate::window_events::handle_show_message_request(inner, handle, &id, params)
+    {
+        return;
+    }
     let response = match method {
         "workspace/applyEdit" => {
             let applied = if let Some(p) = params

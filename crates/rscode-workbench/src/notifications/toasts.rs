@@ -1,0 +1,433 @@
+//! Floating bottom-right notification Toast stack (`DRS-327`, `ADR-0005` Decision E).
+//!
+//! Positioned `8px` above Status Bar, `8px` inset from right edge, `420px` wide,
+//! stacking at most 3 cards with zero timers or heap allocations when idle.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use cpui::{Color, CursorIcon, Place, Style, Ui};
+use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+
+use super::store::{
+    MAX_VISIBLE_TOASTS, NotificationId, NotificationItem, NotificationProgress,
+    NotificationSeverity, NotificationsStore,
+};
+use crate::vsc_ui::{
+    CORNER_RADIUS_LARGE, CORNER_RADIUS_SMALL, NOTIFICATION_TOAST_WIDTH, STATUS_BAR_HEIGHT,
+    STROKE_THICKNESS,
+};
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+
+/// Toast edge inset from the right window border and top of the Status Bar (`8px`).
+pub const TOAST_INSET_PX: f32 = 8.0;
+/// Gap between stacked toast cards (`6px`).
+pub const TOAST_STACK_GAP_PX: f32 = 6.0;
+/// Throttle interval for indeterminate progress bar ticks while focused (`100ms`).
+pub const INDETERMINATE_TICK_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Actions emitted by rendering the Toast stack or Center popover.
+#[derive(Clone, Debug, Default)]
+pub struct NotificationUiActions {
+    /// Action button clicked `(id, action_index)`.
+    pub action_clicked: Option<(NotificationId, usize)>,
+    /// File link clicked `(path, line_1, col_1)`.
+    pub link_clicked: Option<(PathBuf, u32, u32)>,
+    /// Toast collapse `∨` clicked.
+    pub collapse_id: Option<NotificationId>,
+    /// Notification dismiss `×` clicked.
+    pub dismiss_id: Option<NotificationId>,
+    /// Toggle Do Not Disturb mode.
+    pub toggle_dnd: bool,
+    /// Clear all notifications (Center header).
+    pub clear_all: bool,
+    /// Collapse/close Center popover.
+    pub close_center: bool,
+}
+
+/// Drives event-gated ~100ms repaints ONLY when an indeterminate progress bar is visible
+/// AND the window is focused. Zero wakeups or allocations otherwise.
+pub fn drive_indeterminate_progress(store: &mut NotificationsStore, ui: &mut Ui<'_>) {
+    if !store.has_visible_indeterminate_progress() || !ui.window_focused() {
+        store.last_indeterminate_tick = None;
+        return;
+    }
+    let now = Instant::now();
+    match store.last_indeterminate_tick {
+        None => {
+            store.last_indeterminate_tick = Some(now);
+            ui.request_repaint_after(INDETERMINATE_TICK_INTERVAL);
+        }
+        Some(prev) => {
+            let elapsed = now.saturating_duration_since(prev);
+            if elapsed >= INDETERMINATE_TICK_INTERVAL {
+                store.indeterminate_tick = store.indeterminate_tick.wrapping_add(1);
+                store.last_indeterminate_tick = Some(now);
+                ui.request_repaint_after(INDETERMINATE_TICK_INTERVAL);
+            } else {
+                ui.request_repaint_after(INDETERMINATE_TICK_INTERVAL - elapsed);
+            }
+        }
+    }
+}
+
+/// Estimates card height deterministically from content so the bottom-right stack anchors cleanly.
+#[must_use]
+pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
+    let text_w = (card_w - 110.0).max(120.0);
+    let chars_per_line = (text_w / 7.2).max(16.0) as usize;
+    let lines = item.message.len() / chars_per_line + 1;
+    let detail_h = if item.progress_message.is_some() { 16.0 } else { 0.0 };
+    let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
+    let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
+    let footer_h = 26.0;
+    let body_h = (lines.min(5) as f32) * 18.0;
+    (16.0 + body_h + detail_h + links_h + progress_h + footer_h).max(66.0)
+}
+
+/// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
+#[allow(clippy::too_many_arguments)]
+pub fn render_toast_stack(
+    ui: &mut Ui<'_>,
+    store: &mut NotificationsStore,
+    win_w: f32,
+    win_h: f32,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    actions: &mut NotificationUiActions,
+) {
+    let visible_indices: Vec<usize> = store
+        .items
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, n)| n.toast_visible)
+        .take(MAX_VISIBLE_TOASTS)
+        .map(|(i, _)| i)
+        .collect();
+    if visible_indices.is_empty() {
+        return;
+    }
+
+    let card_w = NOTIFICATION_TOAST_WIDTH.min((win_w - 16.0).max(280.0));
+    let x = (win_w - card_w - TOAST_INSET_PX).max(TOAST_INSET_PX);
+    let mut bottom_y = (win_h - STATUS_BAR_HEIGHT - TOAST_INSET_PX).max(TOAST_INSET_PX);
+    let is_dark = theme.is_dark;
+    let bg = notification_bg(theme);
+    let border = notification_border(theme);
+    let shadow = Color::hex(0x000000).alpha(if is_dark { 0.42 } else { 0.16 });
+    let tick = store.indeterminate_tick;
+
+    // Render newest at bottom, older stacked upward (max 3).
+    for idx in visible_indices {
+        let item = &store.items[idx];
+        let est_h = estimate_card_height(item, card_w);
+        let y = (bottom_y - est_h).max(8.0);
+        let id = item.id;
+
+        let (_, card_resp) = ui
+            .overlay(Place::At(x, y))
+            .w(card_w)
+            .bg(bg)
+            .border(STROKE_THICKNESS, border)
+            .rounded(CORNER_RADIUS_LARGE)
+            .shadow(12, 4, shadow)
+            .children_with_response(|ui| {
+                render_notification_card_body(
+                    ui,
+                    item,
+                    card_w,
+                    tick,
+                    true,
+                    theme,
+                    icons,
+                    font_kinds,
+                    &mut store.rects,
+                    actions,
+                );
+            });
+        store.rects.toast_rects.push((id, card_resp.rect()));
+        bottom_y = y - TOAST_STACK_GAP_PX;
+    }
+}
+
+/// Shared card body rendered in both floating Toasts and `NOTIFICATIONS` Center rows.
+#[allow(clippy::too_many_arguments)]
+pub fn render_notification_card_body(
+    ui: &mut Ui<'_>,
+    item: &NotificationItem,
+    card_w: f32,
+    indeterminate_tick: u32,
+    is_toast: bool,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    rects: &mut super::store::NotificationLayoutRects,
+    actions: &mut NotificationUiActions,
+) {
+    let fg = to_cpui_color(theme.colors.quick_input_fg);
+    let muted = to_cpui_color(theme.colors.tab_inactive_fg);
+    let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let accent = to_cpui_color(theme.colors.activity_bar_active_border);
+    let link_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x3794FF)
+    } else {
+        Rgba8::rgb(0x006AB1)
+    });
+    let sev_fg = severity_color(item.severity, theme.is_dark);
+    let id = item.id;
+
+    ui.container(Style::column().w_fill().px(10.0).py(8.0).gap(6.0))
+        .children(|ui| {
+            // Top row: severity icon + wrapping message + micro icon buttons.
+            let right_btns_w = if is_toast { 64.0 } else { 22.0 };
+            let msg_w = (card_w - 20.0 - 16.0 - 16.0 - right_btns_w).max(120.0);
+            ui.container(Style::row().w_fill().gap(8.0).items_start())
+                .children(|ui| {
+                    ui.container(Style::row().pt(2.0).w(16.0))
+                        .children(|ui| {
+                            render_codicon(
+                                ui,
+                                icons,
+                                font_kinds,
+                                item.severity.icon_name(),
+                                item.severity.fallback_glyph(),
+                                14.0,
+                                sev_fg,
+                            );
+                        });
+
+                    ui.container(Style::column().w(msg_w).gap(3.0).overflow_hidden())
+                        .children(|ui| {
+                            ui.text(item.message.as_str())
+                                .text_size(13)
+                                .text_color(fg);
+                            if let Some(detail) = &item.progress_message {
+                                ui.text(detail.as_str())
+                                    .text_size(12)
+                                    .text_color(muted);
+                            }
+                            if !item.links.is_empty() {
+                                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                                    .children(|ui| {
+                                        for link in &item.links {
+                                            let (_, lr) = ui
+                                                .container(Style::row().items_center())
+                                                .children_with_response(|ui| {
+                                                    ui.text(link.label.as_str())
+                                                        .text_size(12)
+                                                        .text_color(link_fg);
+                                                });
+                                            if lr.hovered() {
+                                                ui.set_cursor(CursorIcon::Pointer);
+                                            }
+                                            if lr.clicked() {
+                                                actions.link_clicked = Some((
+                                                    link.path.clone(),
+                                                    link.line_1,
+                                                    link.col_1,
+                                                ));
+                                            }
+                                        }
+                                    });
+                            }
+                        });
+
+                    ui.container(Style::row().gap(2.0).items_center())
+                        .children(|ui| {
+                            if is_toast {
+                                let (_, dnd_r) = micro_icon_btn(ui, hover_bg, |ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        "settings-gear",
+                                        "⚙",
+                                        13.0,
+                                        muted,
+                                    );
+                                });
+                                if dnd_r.clicked() {
+                                    actions.toggle_dnd = true;
+                                }
+
+                                let (_, col_r) = micro_icon_btn(ui, hover_bg, |ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        "chevron-down",
+                                        "∨",
+                                        13.0,
+                                        muted,
+                                    );
+                                });
+                                rects.collapse_rects.push((id, col_r.rect()));
+                                if col_r.clicked() {
+                                    actions.collapse_id = Some(id);
+                                }
+                            }
+
+                            let (_, dis_r) = micro_icon_btn(ui, hover_bg, |ui| {
+                                render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
+                            });
+                            rects.dismiss_rects.push((id, dis_r.rect()));
+                            if dis_r.clicked() {
+                                actions.dismiss_id = Some(id);
+                            }
+                        });
+                });
+
+            // Optional pure-CPU determinate or indeterminate progress bar.
+            if item.progress != NotificationProgress::None {
+                let track_w = (card_w - 20.0).max(80.0);
+                let track_bg = to_cpui_color(if theme.is_dark {
+                    Rgba8::rgb(0x3C3C3C)
+                } else {
+                    Rgba8::rgb(0xE0E0E0)
+                });
+                ui.container(
+                    Style::row()
+                        .w(track_w)
+                        .h(2.0)
+                        .bg(track_bg)
+                        .overflow_hidden(),
+                )
+                .children(|ui| match item.progress {
+                    NotificationProgress::Determinate(pct) => {
+                        let fill_w = track_w * (pct.min(100) as f32 / 100.0);
+                        ui.container(Style::row().w(fill_w).h(2.0).bg(accent))
+                            .children(|_| {});
+                    }
+                    NotificationProgress::Indeterminate => {
+                        let seg_w = (track_w * 0.28).max(40.0);
+                        let travel = track_w + seg_w;
+                        let phase = ((indeterminate_tick % 16) as f32) / 16.0;
+                        let offset = (phase * travel - seg_w).clamp(0.0, track_w);
+                        let vis_w = (seg_w - (seg_w - phase * travel).max(0.0))
+                            .min(track_w - offset)
+                            .max(4.0);
+                        if offset > 0.0 {
+                            ui.container(Style::row().w(offset).h(2.0))
+                                .children(|_| {});
+                        }
+                        ui.container(Style::row().w(vis_w).h(2.0).bg(accent))
+                            .children(|_| {});
+                    }
+                    NotificationProgress::None => {}
+                });
+            }
+
+            // Footer row: `Source: <label>` left, Primary/Secondary action buttons right.
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .gap(8.0)
+                    .items_center()
+                    .justify_between(),
+            )
+            .children(|ui| {
+                ui.text(item.source_footer.as_str())
+                    .text_size(11)
+                    .truncate()
+                    .text_color(muted);
+
+                if !item.actions.is_empty() {
+                    ui.container(Style::row().gap(6.0).items_center())
+                        .children(|ui| {
+                            let sec_bg = to_cpui_color(if theme.is_dark {
+                                Rgba8::rgb(0x3A3D41)
+                            } else {
+                                Rgba8::rgb(0xE5E5E5)
+                            });
+                            let sec_fg = to_cpui_color(theme.colors.editor_fg);
+                            let pri_fg = Color::hex(0xFFFFFF);
+                            for (a_idx, act) in item.actions.iter().enumerate() {
+                                let (btn_bg, btn_fg) = if act.is_primary {
+                                    (accent, pri_fg)
+                                } else {
+                                    (sec_bg, sec_fg)
+                                };
+                                let (_, br) = ui
+                                    .container(
+                                        Style::row()
+                                            .h(22.0)
+                                            .px(10.0)
+                                            .rounded(CORNER_RADIUS_SMALL)
+                                            .bg(btn_bg)
+                                            .center(),
+                                    )
+                                    .hover(|s| s.bg(btn_bg.mix(Color::hex(0xFFFFFF), 0.10)))
+                                    .children_with_response(|ui| {
+                                        ui.text(act.label.as_str())
+                                            .text_size(12)
+                                            .text_color(btn_fg);
+                                    });
+                                rects.action_rects.push((id, a_idx, br.rect()));
+                                if br.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if br.clicked() {
+                                    actions.action_clicked = Some((id, a_idx));
+                                }
+                            }
+                        });
+                }
+            });
+        });
+}
+
+fn micro_icon_btn(
+    ui: &mut Ui<'_>,
+    hover_bg: Color,
+    content: impl FnOnce(&mut Ui<'_>),
+) -> ((), cpui::Response) {
+    let (_, resp) = ui
+        .container(
+            Style::row()
+                .size(20.0, 20.0)
+                .rounded(CORNER_RADIUS_SMALL)
+                .center(),
+        )
+        .hover(|s| s.bg(hover_bg))
+        .children_with_response(content);
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    ((), resp)
+}
+
+/// `--vscode-notifications-background` fallback derived from the active theme.
+#[must_use]
+pub fn notification_bg(theme: &ThemePackage) -> Color {
+    to_cpui_color(theme.colors.quick_input_bg)
+}
+
+/// `--vscode-notifications-border` fallback derived from the active theme.
+#[must_use]
+pub fn notification_border(theme: &ThemePackage) -> Color {
+    to_cpui_color(theme.colors.side_bar_border)
+}
+
+/// Severity icon color matching VS Code Light/Dark defaults.
+#[must_use]
+pub fn severity_color(severity: NotificationSeverity, is_dark: bool) -> Color {
+    match severity {
+        NotificationSeverity::Info => to_cpui_color(if is_dark {
+            Rgba8::rgb(0x3794FF)
+        } else {
+            Rgba8::rgb(0x1A85FF)
+        }),
+        NotificationSeverity::Warning => to_cpui_color(if is_dark {
+            Rgba8::rgb(0xCCA700)
+        } else {
+            Rgba8::rgb(0xBF8803)
+        }),
+        NotificationSeverity::Error => to_cpui_color(if is_dark {
+            Rgba8::rgb(0xF14C4C)
+        } else {
+            Rgba8::rgb(0xE51400)
+        }),
+    }
+}
