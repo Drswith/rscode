@@ -43,7 +43,7 @@ impl VscFloatingMenu {
         open_submenu_idx: Option<usize>,
         submenu_focused_idx: usize,
     ) -> VscFloatingMenuOutput {
-        let pal = VscPalette::from_ui(ui);
+        let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
         let est_w = estimate_menu_width(entries);
         let est_h = estimate_menu_height(entries);

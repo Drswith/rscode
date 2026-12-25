@@ -9,7 +9,10 @@ use thiserror::Error;
 
 use crate::overlay::{canonical_builtin_id, normalize_theme_key};
 use crate::syntax::{RawSemanticTokenStyle, RawTokenColorRule, compile_syntax_table};
-use crate::tokens::{ModernUiInputs, apply_color_key, derive_modern_ui_tokens};
+use crate::tokens::{
+    ExplicitSubpaletteFlags, FallbackSources, ModernUiInputs, apply_color_key,
+    derive_modern_ui_tokens, derive_ui_subpalettes,
+};
 use crate::{Rgba8, ThemePackage, WorkbenchColors, strip_jsonc};
 
 const DARK_2026_JSON: &str = include_str!("../assets/themes/2026-dark.json");
@@ -201,90 +204,36 @@ impl ThemeLoader {
         let base_fg = get_color("foreground");
         let base_border = get_color("contrastBorder").or_else(|| get_color("sideBar.border"));
 
-        let mut modern = ModernUiInputs {
-            is_dark,
-            base_fg,
-            ..ModernUiInputs::default()
-        };
-
-        // Apply all explicit keys declared in the merged theme.
+        let mut modern = ModernUiInputs { is_dark, base_fg, ..ModernUiInputs::default() };
+        let mut explicit = ExplicitSubpaletteFlags::default();
+        let mut sources = FallbackSources::default();
         for (key, raw_val) in &merged.colors {
             if let Some(val) = Rgba8::parse_vscode_hex(raw_val) {
-                apply_color_key(&mut colors, &mut modern, key, val);
+                apply_color_key(&mut colors, &mut modern, &mut explicit, &mut sources, key, val);
             }
         }
-
-        // Apply VS Code fallback chains for unset primary tokens.
-        if !merged.colors.contains_key("titleBar.activeForeground")
-            && let Some(c) = base_fg
-        {
-            colors.title_bar_fg = c;
-        }
-        if !merged.colors.contains_key("titleBar.border")
-            && let Some(c) = base_border
-        {
-            colors.title_bar_border = c;
-        }
-        if !merged.colors.contains_key("sideBar.foreground")
-            && let Some(c) = base_fg
-        {
-            colors.side_bar_fg = c;
-        }
-        if !merged.colors.contains_key("sideBar.border")
-            && let Some(c) = base_border
-        {
-            colors.side_bar_border = c;
-        }
-        if !merged.colors.contains_key("tab.border")
-            && let Some(c) = base_border
-        {
-            colors.tab_border = c;
-        }
-        if !merged.colors.contains_key("editor.foreground")
-            && let Some(c) = base_fg
-        {
-            colors.editor_fg = c;
-        }
-        if !merged.colors.contains_key("panel.border")
-            && let Some(c) = base_border
-        {
-            colors.panel_border = c;
-        }
-        if !merged.colors.contains_key("statusBar.border")
-            && let Some(c) = base_border
-        {
-            colors.status_bar_border = c;
-        }
-        if !merged.colors.contains_key("quickInput.background")
-            && let Some(c) = get_color("editorWidget.background")
-        {
+        let has = |k: &str| merged.colors.contains_key(k);
+        if !has("titleBar.activeForeground") && let Some(c) = base_fg { colors.title_bar_fg = c; }
+        if !has("titleBar.border") && let Some(c) = base_border { colors.title_bar_border = c; }
+        if !has("sideBar.foreground") && let Some(c) = base_fg { colors.side_bar_fg = c; }
+        if !has("sideBar.border") && let Some(c) = base_border { colors.side_bar_border = c; }
+        if !has("tab.border") && let Some(c) = base_border { colors.tab_border = c; }
+        if !has("editor.foreground") && let Some(c) = base_fg { colors.editor_fg = c; }
+        if !has("panel.border") && let Some(c) = base_border { colors.panel_border = c; }
+        if !has("statusBar.border") && let Some(c) = base_border { colors.status_bar_border = c; }
+        if !has("quickInput.background") && let Some(c) = get_color("editorWidget.background") {
             colors.quick_input_bg = c;
         }
-        if !merged.colors.contains_key("quickInput.foreground")
-            && let Some(c) = base_fg
-        {
-            colors.quick_input_fg = c;
-        }
+        if !has("quickInput.foreground") && let Some(c) = base_fg { colors.quick_input_fg = c; }
         colors.quick_input_list_focus_bg = get_color("quickInputList.focusBackground")
             .or_else(|| get_color("list.activeSelectionBackground"))
-            .unwrap_or_else(|| {
-                if is_dark {
-                    Rgba8::rgb(0x04395E)
-                } else {
-                    Rgba8::rgb(0x005FB8)
-                }
-            });
+            .unwrap_or_else(|| Rgba8::rgb(if is_dark { 0x04395E } else { 0x005FB8 }));
         colors.quick_input_list_focus_fg = get_color("quickInputList.focusForeground")
             .or_else(|| get_color("list.activeSelectionForeground"))
             .unwrap_or(Rgba8::rgb(0xFFFFFF));
-        if !merged.colors.contains_key("input.foreground")
-            && let Some(c) = base_fg
-        {
-            colors.input_fg = c;
-        }
-
-        // Synthesize Modern UI tokens for themes that omit 2026 semantic keys.
+        if !has("input.foreground") && let Some(c) = base_fg { colors.input_fg = c; }
         derive_modern_ui_tokens(&mut colors, &modern);
+        derive_ui_subpalettes(&mut colors, &modern, &explicit, &sources);
 
         let syntax_table = compile_syntax_table(
             colors.editor_fg,
