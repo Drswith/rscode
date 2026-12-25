@@ -157,6 +157,7 @@ fn main() -> ExitCode {
             };
             let mut app = WorkbenchApp::new_desktop(paths, held_instance);
             app.init_desktop_locale(locale.as_deref());
+            app.maybe_offer_settings_import_once();
             for dir in add_folders {
                 let abs = if dir.is_absolute() {
                     dir

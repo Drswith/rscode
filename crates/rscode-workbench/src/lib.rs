@@ -22,6 +22,7 @@ pub mod keybindings_editor;
 pub mod layout;
 pub mod menubar;
 pub mod nls;
+pub mod settings_import;
 pub mod status_bar;
 pub mod menus;
 pub mod multi_root;
@@ -772,6 +773,8 @@ pub struct WorkbenchApp {
     nls_catalog: Arc<rscode_workspace::nls::NlsCatalog>,
     /// Grouped off-thread locale runtime (argv.json path, worker, installed cache).
     locale_rt: nls::LocaleRuntime,
+    /// Off-thread external editor import wizard & once-only welcome toast state (`DRS-338`).
+    pub settings_import: settings_import::SettingsImportState,
     /// Active editor window-space rect from the most recent frame (for overlay clamping).
     last_editor_win_size: (f32, f32),
     /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
@@ -1360,6 +1363,7 @@ impl WorkbenchApp {
             locale_rt: nls::LocaleRuntime::new(
                 live_pty_enabled.then(rscode_workspace::nls::default_argv_path).flatten(),
             ),
+            settings_import: settings_import::SettingsImportState::default(),
             last_editor_win_size: (1280.0, 800.0),
             prev_panel_visible: panel_visible,
             scm_view: ScmViewState::default(),
@@ -2786,6 +2790,7 @@ impl WorkbenchApp {
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
         self.poll_locale_worker();
+        self.poll_settings_import_worker();
         status_bar::pickers::poll_branch_picker_updates(self);
         self.poll_timeline_updates();
         if let Some(watcher) = &self.settings_watcher
@@ -4284,6 +4289,7 @@ impl WorkbenchApp {
                 }
             }
             CommandId::CONFIGURE_LOCALE => self.open_configure_locale_picker(),
+            CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR => self.open_settings_import_wizard(),
             CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
             CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {
