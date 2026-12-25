@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "suite": "07_panel_terminal_sash_notifications",
+  "description": "Panel tab hover & switch, multi-instance terminal list hover & right-click, sidebar Sash 300ms full-length highlight line drag, and bottom-right 420px Notification Toast button hover.",
+  "setup": [
+    { "action": "ensure_activity_view", "label": "Explorer" }
+  ],
+  "frames": [
+    {
+      "frame_id": "07_01_panel_tab_hover_and_switch",
+      "description": "Bottom Panel with TERMINAL active and OUTPUT tab hovered.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Terminal" },
+        { "action": "hover_dwell_ms", "ms": 700 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".part.panel .composite-bar .action-item", "text_match": "Output", "anchor": "center", "semantic": "panel.tab:OUTPUT" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "07_01_panel_tab_hover_and_switch",
+          "suite": "07_panel_terminal_sash_notifications",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.panel",
+            "max_height": 110,
+            "pad": 2
+          },
+          "dom_probes": [
+            { "name": "panel", "selector": ".part.panel" },
+            { "name": "active_tab", "selector": ".part.panel .composite-bar .action-item.checked" },
+            { "name": "output_tab", "selector": ".part.panel .composite-bar .action-item", "text_match": "Output" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "07_02_terminal_list_hover_right_click",
+      "description": "Multi-instance terminal tabs list with second entry hovered and right-clicked.",
+      "steps": [
+        { "action": "run_command", "command": "Terminal: Create New Terminal" },
+        { "action": "hover_dwell_ms", "ms": 800 },
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".terminal-tabs-entry", "nth": 1, "anchor": "center", "semantic": "terminal.list_item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 1, "anchor": "center", "semantic": "menu.item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "07_02_terminal_list_hover_right_click",
+          "suite": "07_panel_terminal_sash_notifications",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".part.panel .tabs-list", "required": true },
+              { "kind": "selector", "selector": ".monaco-menu", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "tabs_list", "selector": ".part.panel .tabs-list" },
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "entry_0", "selector": ".terminal-tabs-entry", "nth": 0 },
+            { "name": "entry_1", "selector": ".terminal-tabs-entry", "nth": 1 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "run_command", "command": "View: Toggle Panel" },
+        { "action": "hover_dwell_ms", "ms": 250 }
+      ]
+    },
+    {
+      "frame_id": "07_03_sidebar_sash_hover_drag",
+      "description": "Vertical sidebar Sash hovered 350ms illuminating highlight line, then MouseDown and dragged +40px.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-sash.vertical:not(.disabled)", "nth": 0, "anchor": "center", "semantic": "sash.sidebar" }
+        },
+        { "action": "hover_dwell_ms", "ms": 380 },
+        {
+          "action": "mouse_down",
+          "target": { "kind": "selector", "selector": ".monaco-sash.vertical:not(.disabled)", "nth": 0, "anchor": "center", "semantic": "sash.sidebar" }
+        },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-sash.vertical:not(.disabled)", "nth": 0, "anchor": "center", "offset_x": 40, "semantic": "sash.sidebar_dragged" },
+          "steps": 4
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "07_03_sidebar_sash_hover_drag",
+          "suite": "07_panel_terminal_sash_notifications",
+          "crop_box": {
+            "kind": "selector_band",
+            "selector": ".monaco-sash.vertical:not(.disabled)",
+            "nth": 0,
+            "width": 120,
+            "height": 260
+          },
+          "dom_probes": [
+            { "name": "sash", "selector": ".monaco-sash.vertical:not(.disabled)", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "mouse_up", "target": { "kind": "selector", "selector": ".monaco-sash.vertical:not(.disabled)", "nth": 0, "anchor": "center", "semantic": "sash.sidebar" } },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "07_04_notification_toast_button_hover",
+      "description": "Bottom-right 420px Notification Toast card with hovered action button.",
+      "capture_phase": "startup_toast",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".notifications-toasts .monaco-button:not(.secondary)", "nth": 0, "anchor": "center", "semantic": "toast.primary_button" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "07_04_notification_toast_button_hover",
+          "suite": "07_panel_terminal_sash_notifications",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".notifications-toasts .notification-toast",
+            "pad": 6
+          },
+          "dom_probes": [
+            { "name": "toast", "selector": ".notifications-toasts .notification-toast" },
+            { "name": "primary_button", "selector": ".notifications-toasts .monaco-button:not(.secondary)", "nth": 0 },
+            { "name": "secondary_button", "selector": ".notifications-toasts .monaco-button.secondary", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".notifications-toasts .notification-toast .codicon-notifications-clear", "optional": true, "semantic": "toast.dismiss" }
+        },
+        { "action": "hover_dwell_ms", "ms": 200 }
+      ]
+    }
+  ]
+}

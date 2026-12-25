@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "suite": "02_modern_connected_tabs_breadcrumbs",
+  "description": "Two open tabs (active connected bottomless + concave shoulders, external #191A1B rail), inactive tab hover revealing close X, tab context menu, breadcrumbs idle/hover/symbol dropdown.",
+  "setup": [
+    { "action": "open_file", "file": "README.md" },
+    { "action": "open_file", "file": "src/app.ts" },
+    { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+    { "action": "hover_dwell_ms", "ms": 300 }
+  ],
+  "frames": [
+    {
+      "frame_id": "02_01_connected_tabs_idle",
+      "description": "Two open tabs with active tab bottomless connected and concave shoulders against external rail.",
+      "steps": [
+        { "action": "hover_dwell_ms", "ms": 150 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_01_connected_tabs_idle",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".tabs-and-actions-container",
+            "pad": 6
+          },
+          "dom_probes": [
+            { "name": "tabs_bar", "selector": ".tabs-and-actions-container" },
+            { "name": "active_tab", "selector": ".tabs-container > .tab.active" },
+            { "name": "inactive_tab", "selector": ".tabs-container > .tab:not(.active)" },
+            { "name": "active_close", "selector": ".tabs-container > .tab.active .action-label.codicon-close" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "02_02_inactive_tab_hover_close_x",
+      "description": "Hover inactive README.md tab revealing close X button and hover background.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".tabs-container > .tab:not(.active)", "nth": 0, "anchor": "center", "semantic": "tab:README.md" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_02_inactive_tab_hover_close_x",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".tabs-and-actions-container",
+            "pad": 6
+          },
+          "dom_probes": [
+            { "name": "inactive_tab", "selector": ".tabs-container > .tab:not(.active)", "nth": 0 },
+            { "name": "inactive_close", "selector": ".tabs-container > .tab:not(.active) .action-label.codicon-close", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } }
+      ]
+    },
+    {
+      "frame_id": "02_03_tab_right_click_menu",
+      "description": "Real right-click on active app.ts tab opening tab context menu with hovered item.",
+      "steps": [
+        {
+          "action": "right_click",
+          "target": { "kind": "selector", "selector": ".tabs-container > .tab.active", "anchor": "center", "semantic": "tab:app.ts" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".monaco-menu .action-menu-item", "nth": 1, "anchor": "center", "semantic": "menu.item:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 180 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_03_tab_right_click_menu",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".tabs-container > .tab.active", "required": true },
+              { "kind": "selector", "selector": ".monaco-menu", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "menu", "selector": ".monaco-menu" },
+            { "name": "hovered_row", "selector": ".monaco-menu .action-menu-item", "nth": 1 },
+            { "name": "separator", "selector": ".monaco-menu .action-label.separator, .monaco-menu .separator" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 180 }
+      ]
+    },
+    {
+      "frame_id": "02_04_breadcrumbs_idle",
+      "description": "Idle breadcrumbs bar showing workspace path and file/symbol segments.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_04_breadcrumbs_idle",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".breadcrumbs-control",
+            "pad": 4
+          },
+          "dom_probes": [
+            { "name": "bar", "selector": ".breadcrumbs-control" },
+            { "name": "first_item", "selector": ".breadcrumbs-control .monaco-breadcrumb-item", "nth": 0 },
+            { "name": "chevron", "selector": ".breadcrumbs-control .codicon-chevron-right", "nth": 0 }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "02_05_breadcrumb_segment_hover",
+      "description": "Hover app.ts breadcrumb segment showing focus foreground highlight.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".breadcrumbs-control .monaco-breadcrumb-item", "nth": 1, "anchor": "center", "semantic": "breadcrumb.segment:1" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_05_breadcrumb_segment_hover",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".breadcrumbs-control",
+            "pad": 4
+          },
+          "dom_probes": [
+            { "name": "bar", "selector": ".breadcrumbs-control" },
+            { "name": "hovered_item", "selector": ".breadcrumbs-control .monaco-breadcrumb-item", "nth": 1 }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "02_06_breadcrumb_symbol_dropdown_open",
+      "description": "Click breadcrumb segment opening symbol/file tree dropdown overlay.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".breadcrumbs-control .monaco-breadcrumb-item", "nth": 2, "anchor": "center", "semantic": "breadcrumb.segment:2" }
+        },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "02_06_breadcrumb_symbol_dropdown_open",
+          "suite": "02_modern_connected_tabs_breadcrumbs",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".breadcrumbs-control", "required": true },
+              { "kind": "selector", "selector": ".monaco-breadcrumbs-picker", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "picker", "selector": ".monaco-breadcrumbs-picker" },
+            { "name": "focused_row", "selector": ".monaco-breadcrumbs-picker .monaco-list-row.focused" },
+            { "name": "selected_row", "selector": ".monaco-breadcrumbs-picker .monaco-list-row.selected" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 180 }
+      ]
+    }
+  ]
+}

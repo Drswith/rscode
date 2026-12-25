@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "suite": "01_shell_hover_active_tooltips",
+  "description": "Title Bar layout hover tooltip & MouseDown pressed state, Command Center hover, Activity Bar rounded card & Search hover tooltip, Status Bar indentation hover + QuickPick.",
+  "setup": [
+    { "action": "open_file", "file": "src/app.ts" },
+    { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+    { "action": "hover_dwell_ms", "ms": 300 }
+  ],
+  "frames": [
+    {
+      "frame_id": "01_01_titlebar_layout_hover_tooltip",
+      "description": "Hover Title Bar Primary Side Bar toggle button until 1px bordered tooltip with shortcut appears.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".titlebar-right .action-label.codicon", "nth": 1, "anchor": "center", "semantic": "titlebar.layout_toggle_primary" }
+        },
+        { "action": "hover_dwell_ms", "ms": 500 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_01_titlebar_layout_hover_tooltip",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".titlebar-right", "required": true },
+              { "kind": "selector", "selector": ".monaco-hover.workbench-hover", "required": true }
+            ],
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "button", "selector": ".titlebar-right .action-label.codicon", "nth": 1 },
+            { "name": "tooltip", "selector": ".monaco-hover.workbench-hover" },
+            { "name": "tooltip_content", "selector": ".monaco-hover.workbench-hover .monaco-hover-content" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "01_02_titlebar_layout_mousedown_pressed",
+      "description": "MouseDown pressed state on Title Bar layout button showing toolbar.activeBackground.",
+      "steps": [
+        {
+          "action": "mouse_down",
+          "target": { "kind": "selector", "selector": ".titlebar-right .action-label.codicon", "nth": 0, "anchor": "center", "semantic": "titlebar.customize_layout" }
+        },
+        { "action": "hover_dwell_ms", "ms": 120 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_02_titlebar_layout_mousedown_pressed",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".titlebar-right",
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "titlebar_right", "selector": ".titlebar-right" },
+            { "name": "pressed_button", "selector": ".titlebar-right .action-label.codicon", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "mouse_up", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "01_03_command_center_hover",
+      "description": "Hover Command Center pill showing commandCenter.activeBackground and activeBorder.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_03_command_center_hover",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".command-center-center",
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "command_center", "selector": ".command-center-center" },
+            { "name": "quick_pick", "selector": ".command-center-quick-pick" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } }
+      ]
+    },
+    {
+      "frame_id": "01_04_activity_bar_card_idle",
+      "description": "Idle Activity Bar showing Modern 1px rounded card border and active Explorer indicator.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_04_activity_bar_card_idle",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "selector_capped",
+            "selector": ".part.activitybar",
+            "max_height": 280,
+            "pad": 6
+          },
+          "dom_probes": [
+            { "name": "activity_bar", "selector": ".part.activitybar" },
+            { "name": "active_item", "selector": ".part.activitybar .composite-bar .action-item.checked" },
+            { "name": "active_icon", "selector": ".part.activitybar .composite-bar .action-item.checked .action-label" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "01_05_activity_bar_search_hover_tooltip",
+      "description": "Hover Activity Bar Search icon showing right-side 1px Tooltip with shortcut.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".part.activitybar .action-item a[aria-label*='Search']", "anchor": "center", "semantic": "activitybar.search" }
+        },
+        { "action": "hover_dwell_ms", "ms": 500 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_05_activity_bar_search_hover_tooltip",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "union",
+            "targets": [
+              { "kind": "selector", "selector": ".part.activitybar .action-item a[aria-label*='Search']", "required": true },
+              { "kind": "selector", "selector": ".monaco-hover.workbench-hover", "required": true }
+            ],
+            "pad": 10
+          },
+          "dom_probes": [
+            { "name": "search_icon", "selector": ".part.activitybar .action-item a[aria-label*='Search']" },
+            { "name": "tooltip", "selector": ".monaco-hover.workbench-hover" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "01_06_status_bar_indent_hover_and_quickpick",
+      "description": "Hover Status Bar indentation item and click to open indentation QuickPick.",
+      "steps": [
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": "#status\\.editor\\.indentation", "anchor": "center", "semantic": "statusbar.indentation" }
+        },
+        { "action": "hover_dwell_ms", "ms": 250 },
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": "#status\\.editor\\.indentation", "anchor": "center", "semantic": "statusbar.indentation" }
+        },
+        { "action": "hover_dwell_ms", "ms": 350 },
+        {
+          "action": "capture_frame",
+          "frame_id": "01_06_status_bar_indent_hover_and_quickpick",
+          "suite": "01_shell_hover_active_tooltips",
+          "crop_box": {
+            "kind": "selector",
+            "selector": ".quick-input-widget",
+            "pad": 8
+          },
+          "dom_probes": [
+            { "name": "status_indent", "selector": "#status\\.editor\\.indentation" },
+            { "name": "quick_input", "selector": ".quick-input-widget" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    }
+  ]
+}

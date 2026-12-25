@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "suite": "04_quick_input_highlights_gear_keycaps",
+  "description": "QuickInput initial help, >View: bold match highlights, trailing gear & split macOS single-key keycaps, hovered non-selected row, and Customize Layout scroll.",
+  "setup": [
+    { "action": "key_press", "key": "Escape" },
+    { "action": "hover_dwell_ms", "ms": 150 }
+  ],
+  "frames": [
+    {
+      "frame_id": "04_01_quick_input_initial_help",
+      "description": "Click Command Center showing initial QuickOpen recent files and help prompt.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 350 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_01_quick_input_initial_help",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "input_box", "selector": ".quick-input-widget .monaco-inputbox" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "04_02_quick_input_view_prefix_highlights",
+      "description": "Type >View: showing bold highlight match chars across command list.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "type_text", "text": ">View:" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_02_quick_input_view_prefix_highlights",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" },
+            { "name": "highlight", "selector": ".quick-input-list .monaco-list-row.focused .highlight", "nth": 0 },
+            { "name": "gear", "selector": ".quick-input-list .monaco-list-row.focused .codicon-gear" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "04_03_quick_input_focused_gear_keycaps",
+      "description": "Type >View: Close All Editor Groups showing focused row trailing gear and split macOS keycaps.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "type_text", "text": ">View: Close All" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_03_quick_input_focused_gear_keycaps",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" },
+            { "name": "highlight", "selector": ".quick-input-list .monaco-list-row.focused .highlight", "nth": 0 },
+            { "name": "gear", "selector": ".quick-input-list .monaco-list-row.focused .codicon-gear" },
+            { "name": "keycap", "selector": ".quick-input-list .monaco-list-row.focused .monaco-keybinding-key", "nth": 0 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "04_04_quick_input_hover_nonselected_row",
+      "description": "Hover non-selected row index 3 inside >View: list showing hover highlight distinct from focused row.",
+      "steps": [
+        {
+          "action": "click",
+          "target": { "kind": "selector", "selector": ".command-center-quick-pick", "anchor": "center", "semantic": "titlebar.command_center" }
+        },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "type_text", "text": ">View:" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "move_to",
+          "target": { "kind": "selector", "selector": ".quick-input-list .monaco-list-row", "nth": 3, "anchor": "center", "semantic": "quickinput.row:3" }
+        },
+        { "action": "hover_dwell_ms", "ms": 220 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_04_quick_input_hover_nonselected_row",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" },
+            { "name": "hovered_row", "selector": ".quick-input-list .monaco-list-row", "nth": 3 }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    },
+    {
+      "frame_id": "04_05_quick_input_customize_layout_top",
+      "description": "Open Customize Layout QuickInput at top scroll offset.",
+      "steps": [
+        { "action": "run_command", "command": "View: Customize Layout" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_05_quick_input_customize_layout_top",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "list", "selector": ".quick-input-list" },
+            { "name": "focused_row", "selector": ".quick-input-list .monaco-list-row.focused" }
+          ]
+        }
+      ]
+    },
+    {
+      "frame_id": "04_06_quick_input_customize_layout_scrolled",
+      "description": "Scroll Customize Layout QuickInput down 120px showing flat 10px scrollbar and 3px top shadow.",
+      "steps": [
+        {
+          "action": "scroll_wheel",
+          "target": { "kind": "selector", "selector": ".quick-input-list", "anchor": "center", "semantic": "quickinput.list" },
+          "delta_y": 140
+        },
+        { "action": "hover_dwell_ms", "ms": 150 },
+        {
+          "action": "capture_frame",
+          "frame_id": "04_06_quick_input_customize_layout_scrolled",
+          "suite": "04_quick_input_highlights_gear_keycaps",
+          "crop_box": { "kind": "selector", "selector": ".quick-input-widget", "pad": 8 },
+          "dom_probes": [
+            { "name": "widget", "selector": ".quick-input-widget" },
+            { "name": "scrollbar_slider", "selector": ".quick-input-list .scrollbar.vertical .slider" },
+            { "name": "scroll_shadow", "selector": ".quick-input-list .shadow.top" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "hover_dwell_ms", "ms": 150 }
+      ]
+    }
+  ]
+}
