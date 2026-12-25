@@ -2,15 +2,14 @@
 //!
 //! Renders pre-synced [`SettingsEditorRow`] entries with zero heap allocations on steady frames.
 
-use cpui::{CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{KeychordMachine, SettingSupportTier, WhenContext};
 
 use crate::settings_editor::{
     SettingsEditorAction, SettingsEditorRow, SettingsEditorState, SettingsScopeTab,
 };
-use crate::tooltip::workbench_tooltip;
-use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+use crate::{WorkbenchFontKinds, to_cpui_color};
 
 /// Renders the `Settings Editor` inside the active editor group pane.
 #[allow(clippy::too_many_arguments)]
@@ -19,10 +18,10 @@ pub fn render_settings_editor(
     state: &mut SettingsEditorState,
     theme: &ThemePackage,
     nls: &rscode_workspace::nls::NlsCatalog,
-    icons: &VsCodeIconTheme,
-    font_kinds: WorkbenchFontKinds,
-    keymap: &KeychordMachine,
-    when_ctx: WhenContext,
+    _icons: &VsCodeIconTheme,
+    _font_kinds: WorkbenchFontKinds,
+    _keymap: &KeychordMachine,
+    _when_ctx: WhenContext,
 ) -> SettingsEditorAction {
     let mut action = SettingsEditorAction::None;
     let mut any_input_focused = false;
@@ -69,28 +68,6 @@ pub fn render_settings_editor(
                         .response;
                         if search_resp.focused() {
                             any_input_focused = true;
-                        }
-
-                        let (_, json_btn) = ui
-                            .container(Style::row().size(28, 26).rounded(4).center())
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, "go-to-file", "{}", 15.0, fg);
-                            });
-                        if json_btn.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        workbench_tooltip(
-                            ui,
-                            &json_btn,
-                            "Open Settings (JSON)",
-                            None,
-                            Side::Bottom,
-                            keymap,
-                            when_ctx,
-                        );
-                        if json_btn.clicked() {
-                            action = SettingsEditorAction::OpenSettingsJson(state.scope_tab);
                         }
 
                         if crate::vsc_ui::VscButton::show(

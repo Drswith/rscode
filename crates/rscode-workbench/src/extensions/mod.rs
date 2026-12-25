@@ -175,6 +175,8 @@ pub struct ExtensionsState {
     pub popular_expanded: bool,
     /// Whether the `Filter Extensions` preset menu dropdown is visible.
     pub filter_menu_open: bool,
+    /// Whether the initial off-thread Open VSX `POPULAR` fetch has been triggered.
+    pub popular_fetched: bool,
     /// Open main-editor `TabKind::ExtensionDetail` tab states keyed by `detail_id`.
     pub detail_tabs: HashMap<u64, ExtensionDetailState>,
     /// Empty image map passed to `render_markdown_preview` for extension READMEs.
@@ -213,6 +215,7 @@ impl ExtensionsState {
             installed_expanded: true,
             popular_expanded: true,
             filter_menu_open: false,
+            popular_fetched: false,
             detail_tabs: HashMap::new(),
             empty_images: HashMap::new(),
             next_detail_id: 1,
@@ -266,6 +269,7 @@ impl WorkbenchApp {
 
     /// Dispatches an asynchronous Open VSX search query on the background worker.
     pub fn trigger_extensions_search(&mut self, query: &str) {
+        self.extensions.popular_fetched = true;
         self.extensions.search_seq = self.extensions.search_seq.wrapping_add(1);
         let seq = self.extensions.search_seq;
         self.extensions.searching = true;

@@ -1,9 +1,14 @@
 //! Pure-CPU Vanilla `Code - OSS 1.151.1` sidebar view for `ActivityView::Extensions`
-//! (`Cmd/Ctrl+Shift+X`, `DRS-322`, `ADR-0004` Decision G).
+//! (`Cmd/Ctrl+Shift+X`, `DRS-322`, `ADR-0004` Decision G, `ADR-0009` Decision D / `DRS-350`).
 //!
-//! Features embedded `Filter Extensions` funnel (`@installed`, `@enabled`, `@builtin`,
-//! `@category:themes`), embedded `Clear` icon, collapsible `INSTALLED` and `POPULAR`
-//! accordions with count badges, compact 2.5-line extension cards, and click-to-open
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts`.
+//!
+//! Features embedded `Filter Extensions` funnel (`vsc_dropdown_menu` with `@installed`,
+//! `@enabled`, `@disabled`, `@builtin`, `@category:themes`), embedded `Clear` icon,
+//! auto-triggered off-thread Open VSX `POPULAR` fetch on first open, collapsible
+//! `INSTALLED` and `POPULAR` accordions with count badges, card `⚙` management floating
+//! menu (`Enable`/`Disable`/`Uninstall`/`Copy Extension ID`), and click-to-open
 //! `TabKind::ExtensionDetail` main-editor tabs.
 
 use cpui::{CursorIcon, Key, Style, Ui};
@@ -11,11 +16,13 @@ use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
 use rscode_vsix::ExtensionId;
 
 use crate::extensions::{ExtensionRecord, ExtensionsAction, ExtensionsState, MarketplaceRow};
+use crate::vsc_ui::vsc_dropdown_menu;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
-const FILTER_PRESETS: [(&str, &str); 4] = [
+const FILTER_PRESETS: [(&str, &str); 5] = [
     ("@installed", "Installed"),
     ("@enabled", "Enabled"),
+    ("@disabled", "Disabled"),
     ("@builtin", "Built-in"),
     ("@category:themes", "Category: Themes"),
 ];
@@ -31,8 +38,6 @@ pub fn render_extensions_sidebar(
     let fg = to_cpui_color(theme.colors.side_bar_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let border = to_cpui_color(theme.colors.side_bar_border);
-    let input_bg = to_cpui_color(theme.colors.input_bg);
-    let card_border = to_cpui_color(theme.colors.card_border);
     let badge_bg = to_cpui_color(Rgba8::rgb(0x4D3A16));
     let badge_fg = to_cpui_color(Rgba8::rgb(0xF5C26B));
     let count_bg = to_cpui_color(theme.colors.list_active_selection_bg);
@@ -42,19 +47,33 @@ pub fn render_extensions_sidebar(
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let mut action = ExtensionsAction::None;
+
+    // Auto-trigger off-thread Open VSX `POPULAR` fetch once on first open with empty query
+    // (strictly `open-vsx.org` only, never blocks `ui()`).
+    if !state.popular_fetched
+        && !state.searching
+        && state.search_query.trim().is_empty()
+        && state.marketplace_rows.is_empty()
+    {
+        state.popular_fetched = true;
+        action = ExtensionsAction::Search(String::new());
+    }
+
     let query_lower = state.search_query.trim().to_ascii_lowercase();
     let filter_installed_only = query_lower.contains("@installed");
     let filter_enabled_only = query_lower.contains("@enabled");
+    let filter_disabled_only = query_lower.contains("@disabled");
     let filter_themes_only = query_lower.contains("@category:themes");
     let filter_builtin_only = query_lower.contains("@builtin");
 
     ui.container(Style::column().fill().px(8).gap(5).overflow_hidden())
         .children(|ui| {
-            // Search input box with embedded Clear (`×`) and Filter Extensions funnel button.
+            // Search input box with embedded Clear (`×`) and Filter Extensions funnel floating menu.
             let focus_search = state.focus_search_pending;
             state.focus_search_pending = false;
             let has_query = !state.search_query.is_empty();
             let mut clear_clicked = false;
+            let mut selected_filter: Option<&'static str> = None;
             let resp = crate::vsc_ui::VscTextInput::show_with_trailing(
                 ui,
                 &mut state.search_query,
@@ -77,13 +96,14 @@ pub fn render_extensions_sidebar(
                         }
                     }
 
+                    let active_filter = has_query && query_lower.starts_with('@');
                     let (_, funnel_r) = ui
                         .container(
                             Style::row()
                                 .size(20, 20)
                                 .rounded(3)
                                 .center()
-                                .bg(if state.filter_menu_open {
+                                .bg(if active_filter {
                                     accent_bg.alpha(0.28)
                                 } else {
                                     transparent()
@@ -98,19 +118,35 @@ pub fn render_extensions_sidebar(
                                 "filter",
                                 "▽",
                                 11.0,
-                                if state.filter_menu_open { fg } else { muted },
+                                if active_filter { fg } else { muted },
                             );
                         });
                     if funnel_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if funnel_r.clicked() {
-                        state.filter_menu_open = !state.filter_menu_open;
+                    let mut routes = [(0_usize, ""); FILTER_PRESETS.len()];
+                    let chosen = vsc_dropdown_menu(ui, &funnel_r, |menu| {
+                        for (i, (token, label)) in FILTER_PRESETS.iter().enumerate() {
+                            let is_active = query_lower == *token;
+                            let id = menu.item(*label).checked(is_active).id();
+                            routes[i] = (id, *token);
+                        }
+                    });
+                    if let Some(target_id) = chosen {
+                        for (id, token) in routes {
+                            if id == target_id {
+                                selected_filter = Some(token);
+                                break;
+                            }
+                        }
                     }
                 },
             )
             .response;
-            if clear_clicked {
+            if let Some(token) = selected_filter {
+                state.search_query = token.to_owned();
+                state.filter_menu_open = false;
+            } else if clear_clicked {
                 state.search_query.clear();
                 action = ExtensionsAction::Search(String::new());
             } else if resp.changed() || (resp.focused() && ui.take_key(Key::Enter)) {
@@ -120,96 +156,39 @@ pub fn render_extensions_sidebar(
                 }
             }
 
-            // Filter Extensions preset dropdown menu.
-            if state.filter_menu_open {
-                ui.container(
-                    Style::column()
-                        .w_fill()
-                        .p(4)
-                        .gap(2)
-                        .rounded(4)
-                        .border(1, card_border)
-                        .bg(input_bg),
-                )
-                .children(|ui| {
-                    for (token, label) in FILTER_PRESETS {
-                        let (_, r) = ui
-                            .container(
-                                Style::row()
-                                    .w_fill()
-                                    .h(20)
-                                    .px(6)
-                                    .rounded(3)
-                                    .items_center()
-                                    .justify_between(),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                ui.text(label).text_size(11).text_color(fg);
-                                ui.text(token).mono().text_size(10).text_color(muted);
-                            });
-                        if r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if r.clicked() {
-                            state.search_query = token.to_owned();
-                            state.filter_menu_open = false;
-                        }
-                    }
-                });
-            }
+            // Fixed 2px progress-bar slot (upstream `extensionsViewlet` progressBar) so results
+            // and `Install` buttons never shift vertically when an async search finishes.
+            let loading_phase = state
+                .searching
+                .then(|| crate::scm_view::ScmViewState::loading_bar_phase(ui.elapsed()));
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(2)
+                    .overflow_hidden()
+                    .bg(if loading_phase.is_some() {
+                        hover_bg
+                    } else {
+                        transparent()
+                    }),
+            )
+            .children(|ui| {
+                if let Some(phase) = loading_phase {
+                    let left_pct = (phase * 100.0).min(70.0);
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(left_pct * 2.6)
+                            .top(0.0)
+                            .w(72.0)
+                            .h(2.0)
+                            .bg(accent_bg),
+                    )
+                    .children(|_| {});
+                }
+            });
 
-            // Compact action strip: Install VSIX... & Refresh.
-            ui.container(Style::row().w_fill().gap(4).items_center())
-                .children(|ui| {
-                    let (_, vsix_resp) = ui
-                        .container(
-                            Style::row()
-                                .px(8)
-                                .h(20)
-                                .rounded(3)
-                                .bg(accent_bg)
-                                .items_center()
-                                .gap(4),
-                        )
-                        .children_with_response(|ui| {
-                            ui.text("Install VSIX...")
-                                .text_size(10)
-                                .text_color(btn_fg);
-                        });
-                    if vsix_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if vsix_resp.clicked() {
-                        action = ExtensionsAction::PromptInstallVsix;
-                    }
-
-                    let (_, refresh_resp) = ui
-                        .container(
-                            Style::row()
-                                .px(6)
-                                .h(20)
-                                .rounded(3)
-                                .border(1, border)
-                                .items_center(),
-                        )
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "refresh", "R", 11.0, fg);
-                        });
-                    if refresh_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if refresh_resp.clicked() {
-                        action = ExtensionsAction::Refresh;
-                    }
-                });
-
-            if state.searching {
-                ui.text("Searching open-vsx.org...")
-                    .text_size(11)
-                    .text_color(muted);
-            } else if let Some(err) = &state.error_message {
+            if let Some(err) = &state.error_message {
                 ui.text(err.as_str())
                     .text_size(11)
                     .truncate()
@@ -222,7 +201,10 @@ pub fn render_extensions_sidebar(
             }
 
             let show_installed = !filter_builtin_only;
-            let show_popular = !filter_installed_only && !filter_enabled_only && !filter_builtin_only;
+            let show_popular = !filter_installed_only
+                && !filter_enabled_only
+                && !filter_disabled_only
+                && !filter_builtin_only;
 
             crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
                 ui.column().w_fill().gap(4).children(|ui| {
@@ -234,6 +216,9 @@ pub fn render_extensions_sidebar(
                             .enumerate()
                             .filter(|(_, rec)| {
                                 if filter_enabled_only && rec.disabled {
+                                    return false;
+                                }
+                                if filter_disabled_only && !rec.disabled {
                                     return false;
                                 }
                                 if filter_themes_only && rec.theme_ids.is_empty() {
@@ -489,8 +474,28 @@ fn render_installed_card(
                     render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 12.0, muted);
                 });
             if gear_r.hovered() { ui.set_cursor(CursorIcon::Pointer); }
-            if gear_r.clicked() {
-                action = ExtensionsAction::SetDisabled { id: rec.pkg.id.clone(), disabled: !rec.disabled };
+            let mut id_toggle = 0_usize;
+            let mut id_uninstall = 0_usize;
+            let mut id_copy = 0_usize;
+            let chosen = vsc_dropdown_menu(ui, &gear_r, |menu| {
+                id_toggle = menu
+                    .item(if rec.disabled { "Enable" } else { "Disable" })
+                    .id();
+                id_uninstall = menu.item("Uninstall").danger().id();
+                menu.separator();
+                id_copy = menu.item("Copy Extension ID").id();
+            });
+            if let Some(id) = chosen {
+                if id == id_toggle {
+                    action = ExtensionsAction::SetDisabled {
+                        id: rec.pkg.id.clone(),
+                        disabled: !rec.disabled,
+                    };
+                } else if id == id_uninstall {
+                    action = ExtensionsAction::Uninstall(rec.pkg.id.clone());
+                } else if id == id_copy {
+                    ui.copy_text(rec.pkg.id.to_string());
+                }
             }
         },
     );

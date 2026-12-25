@@ -4,10 +4,12 @@ pub mod customize_layout;
 pub mod highlight;
 mod parse;
 pub mod providers;
+pub mod ref_commands;
 mod render;
 
 pub use customize_layout::CustomizeLayoutAction;
 pub use highlight::{MatchMask, compute_match_mask};
+pub use ref_commands::{RefCommandCatalog, RefCommandEntry, ref_command_catalog};
 pub use render::quick_input_group_header_color;
 
 pub use parse::{

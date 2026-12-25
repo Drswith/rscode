@@ -251,6 +251,7 @@ fn render_leaf_group(
                     ui,
                     group,
                     is_group_active,
+                    settings_editor.scope_tab,
                     ctx,
                     events,
                     group_close_rects,

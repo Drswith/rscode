@@ -1,4 +1,7 @@
-//! Per-repository collapsible SCM section and file status row rendering (`DRS-330`).
+//! Per-repository collapsible SCM section and file status row rendering (`DRS-330`, `DRS-350`).
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/scm/browser/scmViewPane.ts`.
 
 use std::collections::HashMap;
 
@@ -154,6 +157,7 @@ pub(super) fn render_repo_section(
                             (root_id.0 << 16) + 10_000 + idx as u64,
                             file,
                             true,
+                            false,
                             fg,
                             muted,
                             hover_bg,
@@ -196,6 +200,7 @@ pub(super) fn render_repo_section(
                         ui,
                         (root_id.0 << 16) + 20_000 + idx as u64,
                         file,
+                        false,
                         false,
                         fg,
                         muted,
@@ -242,6 +247,7 @@ pub(super) fn render_scm_file_row(
     key_id: u64,
     entry: &ScmFileEntry,
     staged: bool,
+    view_as_tree: bool,
     fg: Color,
     muted: Color,
     hover_bg: Color,
@@ -262,6 +268,17 @@ pub(super) fn render_scm_file_row(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("file");
+    let parent_dir = entry
+        .rel_path
+        .parent()
+        .and_then(|p| p.to_str())
+        .filter(|s| !s.is_empty());
+    let depth = if view_as_tree {
+        entry.rel_path.components().count().saturating_sub(1)
+    } else {
+        0
+    };
+    let indent_left = 12.0 + (depth as f32) * 10.0;
     let (badge, badge_color) = scm_status_badge(entry.status, is_dark);
     let lang = LanguageId::from_path(&entry.rel_path);
     let file_icon = file_icon_for_path(icons, &entry.rel_path, lang);
@@ -287,7 +304,7 @@ pub(super) fn render_scm_file_row(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(12)
+                .pl(indent_left)
                 .pr(4)
                 .gap(4)
                 .rounded(list_colors.row_radius)
@@ -310,8 +327,16 @@ pub(super) fn render_scm_file_row(
                     ui.text(file_name)
                         .text_sm()
                         .truncate()
-                        .w_fill()
                         .text_color(fg);
+                    if !view_as_tree
+                        && let Some(dir) = parent_dir
+                    {
+                        ui.text(dir)
+                            .text_size(11)
+                            .truncate()
+                            .w_fill()
+                            .text_color(muted);
+                    }
                 });
 
             ui.row().gap(2).items_center().children(|ui| {
@@ -460,6 +485,7 @@ pub(super) fn scm_status_badge(status: GitFileStatus, is_dark: bool) -> (&'stati
 pub(super) fn render_group_header(
     ui: &mut Ui<'_>,
     label: &str,
+    count_str: &str,
     expanded: bool,
     is_staged: bool,
     show_bulk_action: bool,
@@ -487,6 +513,9 @@ pub(super) fn render_group_header(
                     muted,
                 );
                 ui.text(label).text_size(11).font_semibold().text_color(fg);
+                let _ = crate::vsc_ui::VscBadge::new(count_str)
+                    .tone(crate::vsc_ui::VscBadgeTone::Neutral)
+                    .show(ui);
             });
             if show_bulk_action {
                 let (icon, fallback, tip, cmd, emit) = if is_staged {

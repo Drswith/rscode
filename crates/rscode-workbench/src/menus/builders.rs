@@ -522,15 +522,17 @@ pub fn render_scm_row_menu(
     let t = |k| nls.lookup_plain(k);
     let mut routes: Vec<(usize, ScmRowContextAction)> = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        routes.push((menu.item("Open Changes").id(), ScmRowContextAction::OpenChanges));
-        routes.push((menu.item(t(nk::MI_OPEN_FILE)).id(), ScmRowContextAction::OpenFile));
-        menu.separator();
+        // `1_modification` (upstream `scm/resourceState/context`).
         if staged {
             routes.push((menu.item("Unstage Changes").id(), ScmRowContextAction::Unstage));
         } else {
             routes.push((menu.item("Stage Changes").id(), ScmRowContextAction::Stage));
-            routes.push((menu.item("Discard Changes...").danger().id(), ScmRowContextAction::Discard));
+            routes.push((menu.item("Discard Changes").danger().id(), ScmRowContextAction::Discard));
         }
+        menu.separator();
+        // `2_view` / inline actions.
+        routes.push((menu.item("Open Changes").id(), ScmRowContextAction::OpenChanges));
+        routes.push((menu.item(t(nk::MI_OPEN_FILE)).id(), ScmRowContextAction::OpenFile));
         for (id, cmd) in
             append_ext_menu_section(menu, extensions, MenuLocation::ScmResourceStateContext, ctx)
         {

@@ -698,6 +698,23 @@ impl WorkbenchApp {
             DebugSidebarAction::RemoveBreakpoint { path, line_1 } => {
                 self.toggle_breakpoint_at(&path, line_1);
             }
+            DebugSidebarAction::CreateLaunchJson => {
+                if let Some(root) = self
+                    .workspace_index
+                    .as_ref()
+                    .map(|i| i.root().to_path_buf())
+                    .or_else(|| self.workspace_paths.first().cloned())
+                {
+                    let vscode_dir = root.join(".vscode");
+                    let launch_path = vscode_dir.join("launch.json");
+                    if !launch_path.exists() {
+                        let _ = std::fs::create_dir_all(&vscode_dir);
+                        let template = "{\n  \"version\": \"0.2.0\",\n  \"configurations\": []\n}\n";
+                        let _ = std::fs::write(&launch_path, template);
+                    }
+                    let _ = self.open_file(Path::new(".vscode/launch.json"), false);
+                }
+            }
         }
     }
 

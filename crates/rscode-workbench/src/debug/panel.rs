@@ -1,4 +1,9 @@
-//! Pure-CPU `ActivityView::Debug` (Run & Debug) sidebar panel (`M8-AC3`).
+//! Pure-CPU `ActivityView::Debug` (Run & Debug) sidebar panel and floating session toolbar
+//! (`M8-AC3`, `ADR-0009` Decision D / `DRS-350`).
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! - `src/vs/workbench/contrib/debug/browser/debugViewlet.ts`
+//! - `src/vs/workbench/contrib/debug/browser/welcomeView.ts`
 
 use std::path::PathBuf;
 
@@ -6,7 +11,7 @@ use cpui::{Color, CursorIcon, Key, Style, Ui};
 use rscode_dap::DapVariable;
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
 
-use crate::debug::{DebugSessionStatus, DebugState};
+use crate::debug::DebugState;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Action emitted by the Run & Debug sidebar view.
@@ -18,6 +23,8 @@ pub enum DebugSidebarAction {
     SelectNextConfig,
     /// Reload `.vscode/launch.json` from disk.
     ReloadConfigs,
+    /// Create and open `.vscode/launch.json` from the Run & Debug welcome view.
+    CreateLaunchJson,
     /// Start debugging or continue execution (`F5`).
     StartOrContinue,
     /// Step over (`F10`).
@@ -70,27 +77,146 @@ pub fn render_debug_sidebar(
     let active_bg = to_cpui_color(theme.colors.list_active_selection_bg);
     let accent = to_cpui_color(theme.colors.activity_bar_active_border);
     let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
-    let play_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x89D185)
-    } else {
-        Rgba8::rgb(0x388A34)
-    });
-    let step_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x75BEFF)
-    } else {
-        Rgba8::rgb(0x005FB8)
-    });
+
+    let is_active = state.is_session_active();
+    let show_welcome = state.launch_configs.is_empty() && !is_active;
 
     let mut action = DebugSidebarAction::None;
 
+    if show_welcome {
+        ui.container(Style::column().fill().justify_between().overflow_hidden())
+            .children(|ui| {
+                ui.container(Style::column().w_fill().px(14).pt(14).gap(12))
+                    .children(|ui| {
+                        let (_, run_r) = crate::vsc_ui::VscButton::show_clicked(
+                            ui,
+                            "Run and Debug",
+                            crate::vsc_ui::VscButtonKind::Primary,
+                            true,
+                        );
+                        if run_r {
+                            action = DebugSidebarAction::StartOrContinue;
+                        }
+                        ui.text("To customize Run and Debug ")
+                            .text_size(12)
+                            .text_color(fg);
+                        let (_, link_r) = ui
+                            .container(Style::row().items_center())
+                            .children_with_response(|ui| {
+                                ui.text("create a launch.json file.")
+                                    .text_size(12)
+                                    .text_color(accent);
+                            });
+                        if link_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if link_r.clicked() {
+                            action = DebugSidebarAction::CreateLaunchJson;
+                        }
+                        if let Some(err) = state.last_error.as_deref() {
+                            ui.text(err).text_size(11).w_fill().text_color(stop_fg);
+                        }
+                    });
+
+                // Bottom Breakpoints accordion kept accessible in welcome state (`welcomeView.ts`).
+                ui.container(Style::column().w_fill().px(4).py(2))
+                    .children(|ui| {
+                        ui.container(Style::row().w_fill().h(1).bg(border))
+                            .children(|_| {});
+                        let bp_title = if nls.is_empty() {
+                            "BREAKPOINTS"
+                        } else {
+                            nls.lookup_plain(crate::nls::keys::DEBUG_BREAKPOINTS)
+                        };
+                        if section_header(
+                            ui,
+                            bp_title,
+                            state.breakpoints_open,
+                            icons,
+                            font_kinds,
+                            fg,
+                            muted,
+                            hover_bg,
+                        ) {
+                            action = DebugSidebarAction::ToggleSection("breakpoints");
+                        }
+                        if state.breakpoints_open {
+                            if state.breakpoint_rows.is_empty() {
+                                ui.text("Click line gutter or press F9.")
+                                    .text_size(11)
+                                    .mx(8)
+                                    .mb(6)
+                                    .text_color(muted);
+                            } else {
+                                for (idx, bp) in state.breakpoint_rows.iter().enumerate() {
+                                    let (_, br) = ui.key(0x30000_u64 + idx as u64, |ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .w_fill()
+                                                .h(22)
+                                                .px(6)
+                                                .gap(5)
+                                                .items_center()
+                                                .justify_between()
+                                                .overflow_hidden(),
+                                        )
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            ui.row()
+                                                .fill()
+                                                .gap(6)
+                                                .items_center()
+                                                .overflow_hidden()
+                                                .children(|ui| {
+                                                    ui.container(
+                                                        Style::row()
+                                                            .size(8, 8)
+                                                            .rounded(4)
+                                                            .bg(stop_fg),
+                                                    )
+                                                    .children(|_| {});
+                                                    ui.text(bp.label.as_str())
+                                                        .text_size(11)
+                                                        .truncate()
+                                                        .w_fill()
+                                                        .text_color(fg);
+                                                });
+                                            if icon_btn(
+                                                ui, icons, font_kinds, "close", "×", muted,
+                                                hover_bg,
+                                            ) {
+                                                action = DebugSidebarAction::RemoveBreakpoint {
+                                                    path: bp.path.clone(),
+                                                    line_1: bp.line_1,
+                                                };
+                                            }
+                                        })
+                                    });
+                                    if br.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if br.clicked() && action == DebugSidebarAction::None {
+                                        action = DebugSidebarAction::JumpToBreakpoint {
+                                            path: bp.path.clone(),
+                                            line_1: bp.line_1,
+                                        };
+                                    }
+                                }
+                            }
+                        }
+                    });
+            });
+        return action;
+    }
+
     ui.container(Style::column().fill().px(8).gap(6).overflow_hidden())
         .children(|ui| {
-            // Launch config selector + Reload button.
+            // Launch config selector + Reload button (NO permanent fake sidebar debug toolbar!).
             ui.container(Style::row().w_fill().h(26).gap(4).items_center())
                 .children(|ui| {
                     let config_label = state
                         .selected_config()
-                        .map_or("No launch.json config", |c| c.name.as_str());
+                        .map_or("Select launch config", |c| c.name.as_str());
                     let (_, sel_resp) = ui
                         .container(
                             Style::row()
@@ -131,95 +257,6 @@ pub fn render_debug_sidebar(
                         action = DebugSidebarAction::ReloadConfigs;
                     }
                 });
-
-            // Debug control toolbar.
-            let is_active = state.is_session_active();
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .h(28)
-                    .px(4)
-                    .gap(4)
-                    .rounded(4)
-                    .border(1, border)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
-                ui.row().gap(2).items_center().children(|ui| {
-                    let start_icon = if is_active {
-                        "debug-continue"
-                    } else {
-                        "debug-start"
-                    };
-                    if icon_btn(ui, icons, font_kinds, start_icon, "▶", play_fg, hover_bg) {
-                        action = DebugSidebarAction::StartOrContinue;
-                    }
-                    let ctrl_color = if is_active { step_fg } else { muted };
-                    if icon_btn(
-                        ui,
-                        icons,
-                        font_kinds,
-                        "debug-step-over",
-                        "↷",
-                        ctrl_color,
-                        hover_bg,
-                    ) && is_active
-                    {
-                        action = DebugSidebarAction::StepOver;
-                    }
-                    if icon_btn(
-                        ui,
-                        icons,
-                        font_kinds,
-                        "debug-step-into",
-                        "↓",
-                        ctrl_color,
-                        hover_bg,
-                    ) && is_active
-                    {
-                        action = DebugSidebarAction::StepInto;
-                    }
-                    if icon_btn(
-                        ui,
-                        icons,
-                        font_kinds,
-                        "debug-step-out",
-                        "↑",
-                        ctrl_color,
-                        hover_bg,
-                    ) && is_active
-                    {
-                        action = DebugSidebarAction::StepOut;
-                    }
-                    if icon_btn(
-                        ui,
-                        icons,
-                        font_kinds,
-                        "debug-stop",
-                        "■",
-                        if is_active { stop_fg } else { muted },
-                        hover_bg,
-                    ) && is_active
-                    {
-                        action = DebugSidebarAction::Stop;
-                    }
-                });
-                let status_label = match state.status {
-                    DebugSessionStatus::Idle => "Idle",
-                    DebugSessionStatus::Starting => "Starting",
-                    DebugSessionStatus::Running => "Running",
-                    DebugSessionStatus::Stopped => "Paused",
-                    DebugSessionStatus::Exited => "Exited",
-                };
-                ui.text(status_label)
-                    .text_size(10)
-                    .text_color(if state.status == DebugSessionStatus::Stopped {
-                        accent
-                    } else {
-                        muted
-                    });
-            });
 
             if let Some(err) = state.last_error.as_deref() {
                 ui.text(err)
@@ -616,4 +653,76 @@ fn icon_btn(
         ui.set_cursor(CursorIcon::Pointer);
     }
     resp.clicked()
+}
+
+/// Renders the floating top-center debug toolbar over the editor area **only** while a debug
+/// session is active (`ADR-0009` Decision D / `src/vs/workbench/contrib/debug/browser/debugToolBar.ts`).
+pub(crate) fn render_floating_debug_toolbar(
+    app: &mut crate::WorkbenchApp,
+    ui: &mut Ui<'_>,
+    editor_w: f32,
+) {
+    if !app.debug.is_session_active() {
+        return;
+    }
+    let pal = crate::vsc_ui::VscPalette::current();
+    let theme = &app.active_theme;
+    let icons = if app.is_dark_theme {
+        &app.icon_theme_dark
+    } else {
+        &app.icon_theme_light
+    };
+    let font_kinds = app.font_kinds;
+    let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
+    let play_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x89D185)
+    } else {
+        Rgba8::rgb(0x388A34)
+    });
+    let step_fg = to_cpui_color(if theme.is_dark {
+        Rgba8::rgb(0x75BEFF)
+    } else {
+        Rgba8::rgb(0x005FB8)
+    });
+    let bar_w = 180.0_f32;
+    let left = ((editor_w - bar_w) * 0.5).max(8.0);
+    let mut act = DebugSidebarAction::None;
+
+    ui.container(
+        Style::row()
+            .absolute()
+            .left(left)
+            .top(6.0)
+            .w(bar_w)
+            .h(30.0)
+            .px(8.0)
+            .gap(4.0)
+            .rounded(6.0)
+            .bg(pal.editor_widget_bg)
+            .border(1.0, pal.editor_widget_border)
+            .items_center()
+            .justify_between(),
+    )
+    .children(|ui| {
+        if icon_btn(ui, icons, font_kinds, "debug-continue", "▶", play_fg, hover_bg) {
+            act = DebugSidebarAction::StartOrContinue;
+        }
+        if icon_btn(ui, icons, font_kinds, "debug-step-over", "↷", step_fg, hover_bg) {
+            act = DebugSidebarAction::StepOver;
+        }
+        if icon_btn(ui, icons, font_kinds, "debug-step-into", "↓", step_fg, hover_bg) {
+            act = DebugSidebarAction::StepInto;
+        }
+        if icon_btn(ui, icons, font_kinds, "debug-step-out", "↑", step_fg, hover_bg) {
+            act = DebugSidebarAction::StepOut;
+        }
+        if icon_btn(ui, icons, font_kinds, "debug-stop", "■", stop_fg, hover_bg) {
+            act = DebugSidebarAction::Stop;
+        }
+    });
+
+    if act != DebugSidebarAction::None {
+        app.apply_debug_sidebar_action(act);
+    }
 }
