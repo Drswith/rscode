@@ -6,6 +6,7 @@ pub mod pickers;
 mod render;
 
 pub use git_worker::{BranchPickerState, BranchWorkerEvent};
+pub(crate) use render::status_item_box;
 
 use crate::WorkbenchApp;
 

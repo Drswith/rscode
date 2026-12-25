@@ -175,6 +175,7 @@ const PANEL_LOC_OPTS: &[&str] = &["bottom", "right", "left", "top"];
 const PANEL_ALIGN_OPTS: &[&str] = &["center", "justify", "left", "right"];
 const STARTUP_OPTS: &[&str] = &["none", "welcomePage", "readme"];
 const DENSITY_OPTS: &[&str] = &["default", "compact"];
+const MENU_BAR_VISIBILITY_OPTS: &[&str] = &["classic", "compact", "toggle", "hidden"];
 const TERM_CURSOR_OPTS: &[&str] = &["block", "line", "underline"];
 const TERM_TABS_LOC_OPTS: &[&str] = &["left", "right"];
 const SORT_ORDER_OPTS: &[&str] = &["default", "mixed", "filesFirst", "type", "modified"];
@@ -185,7 +186,7 @@ const INDENT_GUIDES_OPTS: &[&str] = &["always", "onHover", "none"];
 const TELEMETRY_OPTS: &[&str] = &["all", "error", "crash", "off"];
 const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 
-/// Static catalog of 120 honest VS Code setting descriptors (57 Tier A, 51 Tier B, 12 Tier C).
+/// Static catalog of 121 honest VS Code setting descriptors (58 Tier A, 51 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
     setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
@@ -252,6 +253,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
 
     // --- Planned Window (3) ---
     setting!(WiredAndTested, UserOrWorkspace, "window.commandCenter", "Window", "Command Center", "Shows centered Command Center capsule in title bar.", SettingValueType::Bool, "true", ["titlebar", "m13"]),
+    setting!(WiredAndTested, UserOrWorkspace, "window.menuBarVisibility", "Window", "Menu Bar Visibility", "Controls visibility of the top application menu bar (`classic`, `compact`, `toggle`, or `hidden`).", SettingValueType::Enum { options: MENU_BAR_VISIBILITY_OPTS }, "\"classic\"", ["titlebar", "menubar", "m16"]),
     setting!(WiredAndTested, UserOrWorkspace, "window.density.layout", "Window", "Density Layout", "Controls workbench density (`default` or `compact`).", SettingValueType::Enum { options: DENSITY_OPTS }, "\"default\"", ["modernUI", "m12"]),
     setting!(PlannedUnwired, UserOrWorkspace, "window.zoomLevel", "Window", "Zoom Level", "Adjusts overall UI zoom level.", SettingValueType::Float { min: Some(-8.0), max: Some(9.0) }, "0.0", ["zoom", "m12", "planned"]),
 

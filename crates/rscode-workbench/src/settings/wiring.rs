@@ -223,6 +223,8 @@ impl WorkbenchApp {
         self.panel_alignment =
             crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
         self.window_command_center = resolved.window_command_center();
+        self.menu_bar_visibility =
+            crate::menubar::MenuBarVisibility::parse(&resolved.window_menu_bar_visibility());
 
         let use_ignore_files = match resolved.get_typed_value("search.useIgnoreFiles", None) {
             Some(TypedSettingValue::Bool(b)) => b,

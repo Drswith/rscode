@@ -292,8 +292,9 @@ impl ResolvedSettings {
             "workbench.statusBar.visible" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "workbench.sizeCustomizations" => TypedSettingValue::Json(Value::Object(self.workbench_size_customizations())),
 
-            // Window (2)
+            // Window (3)
             "window.commandCenter" => TypedSettingValue::Bool(self.window_command_center()),
+            "window.menuBarVisibility" => TypedSettingValue::String(self.window_menu_bar_visibility()),
             "window.density.layout" => TypedSettingValue::String(self.window_density_layout()),
 
             // Terminal (9)
@@ -390,6 +391,8 @@ impl ResolvedSettings {
     #[must_use] pub fn workbench_panel_alignment(&self) -> String { self.string_or("workbench.panel.alignment", None, "center") }
     /// Effective `window.commandCenter`.
     #[must_use] pub fn window_command_center(&self) -> bool { self.bool_or("window.commandCenter", None, true) }
+    /// Effective `window.menuBarVisibility` (`"classic"` | `"compact"` | `"toggle"` | `"hidden"`).
+    #[must_use] pub fn window_menu_bar_visibility(&self) -> String { self.string_or("window.menuBarVisibility", None, "classic") }
     /// Effective `window.density.layout`.
     #[must_use] pub fn window_density_layout(&self) -> String { self.string_or("window.density.layout", None, "default") }
     /// Effective `terminal.integrated.fontSize`.

@@ -9,6 +9,7 @@ mod requests;
 mod supervisor;
 mod transport;
 mod uri;
+mod window_events;
 
 use std::path::{Path, PathBuf};
 
@@ -86,6 +87,36 @@ impl LanguageServerSpec {
             ),
         ]
     }
+}
+
+/// Payload for an LSP `$/progress` (`workDoneProgress`) notification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LspProgressValue {
+    /// Start of a work-done progress operation.
+    Begin {
+        /// Short title summarizing the operation (e.g. `"Indexing"`).
+        title: String,
+        /// Optional status detail message.
+        message: Option<String>,
+        /// Optional completion percentage (`0..=100`).
+        percentage: Option<u32>,
+        /// Whether the server reports the operation as cancellable.
+        cancellable: bool,
+    },
+    /// Incremental progress update.
+    Report {
+        /// Optional updated status detail message.
+        message: Option<String>,
+        /// Optional completion percentage (`0..=100`).
+        percentage: Option<u32>,
+        /// Optional updated cancellable flag.
+        cancellable: Option<bool>,
+    },
+    /// Completion of a work-done progress operation.
+    End {
+        /// Optional final status message.
+        message: Option<String>,
+    },
 }
 
 /// Asynchronous event emitted by [`LspSupervisor`] for consumption by the workbench.
@@ -192,6 +223,43 @@ pub enum LspEvent {
         buffer_id: BufferId,
         /// Resolved inlay hint annotations for the requested range.
         hints: Vec<lsp_types::InlayHint>,
+    },
+    /// Notification pushed via `window/showMessage`.
+    ShowMessage {
+        /// Identifier of the emitting server instance.
+        server_id: LspServerId,
+        /// Language managed by this server.
+        language: LanguageId,
+        /// LSP message severity (`Error`, `Warning`, `Info`, `Log`).
+        typ: lsp_types::MessageType,
+        /// Message text body.
+        message: String,
+    },
+    /// Request pushed via `window/showMessageRequest` awaiting user selection.
+    ShowMessageRequest {
+        /// Identifier of the requesting server instance.
+        server_id: LspServerId,
+        /// Language managed by this server.
+        language: LanguageId,
+        /// Raw JSON-RPC request ID to echo back in the response.
+        rpc_id: serde_json::Value,
+        /// LSP message severity.
+        typ: lsp_types::MessageType,
+        /// Message text body.
+        message: String,
+        /// Offered action buttons (may be empty).
+        actions: Vec<lsp_types::MessageActionItem>,
+    },
+    /// Work-done progress notification pushed via `$/progress`.
+    WorkDoneProgress {
+        /// Identifier of the emitting server instance.
+        server_id: LspServerId,
+        /// Language managed by this server.
+        language: LanguageId,
+        /// Progress token (string or stringified numeric token).
+        token: String,
+        /// Decoded `begin` / `report` / `end` payload.
+        value: LspProgressValue,
     },
 }
 

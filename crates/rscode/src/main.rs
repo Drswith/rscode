@@ -1,14 +1,18 @@
 //! `rscode` CLI entrypoint and single-instance desktop launcher.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod macos_menu;
 
 use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use cpui::{App, AppControl, Frame, Rect, Ui, Window};
 use cpui_desktop::{Acquired, SingleInstance};
+use macos_menu::MacosMenuBridge;
 use rscode_workbench::{RemoteSshTarget, WorkbenchApp, parse_remote_ssh_uri};
 
 const APP_INSTANCE_ID: &str = "io.github.drswith.rscode";
@@ -106,7 +110,13 @@ fn main() -> ExitCode {
                 app.connect_remote(rscode_workbench::RemoteTransport::Ssh(target));
             }
             let options = WorkbenchApp::window_options_for_size(app.window_size.0, app.window_size.1);
-            match cpui::run(options, app) {
+            let shell = DesktopShell {
+                app,
+                macos_menu: MacosMenuBridge::new(),
+                last_menu_fp: None,
+                pending_menu_ids: Vec::new(),
+            };
+            match cpui::run(options, shell) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => {
                     eprintln!("rscode runtime error: {err}");
@@ -114,6 +124,77 @@ fn main() -> ExitCode {
                 }
             }
         }
+    }
+}
+
+struct DesktopShell {
+    app: WorkbenchApp,
+    macos_menu: MacosMenuBridge,
+    last_menu_fp: Option<u64>,
+    pending_menu_ids: Vec<String>,
+}
+
+impl DesktopShell {
+    fn drain_native_menu(&mut self, ui: Option<&mut Ui<'_>>) {
+        self.pending_menu_ids.clear();
+        self.macos_menu.drain_wire_ids(&mut self.pending_menu_ids);
+        if self.pending_menu_ids.is_empty() {
+            return;
+        }
+        let mut ids = std::mem::take(&mut self.pending_menu_ids);
+        let mut ui_opt = ui;
+        for raw in ids.drain(..) {
+            if let Some(action) = self.app.decode_menubar_wire_id(&raw) {
+                self.app.execute_menubar_action(ui_opt.as_deref_mut(), action);
+            }
+        }
+        self.pending_menu_ids = ids;
+    }
+
+    fn sync_native_menu(&mut self, waker: cpui::Waker) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let fp = self.app.menubar_state_fingerprint();
+        if self.macos_menu.is_active() && self.last_menu_fp == Some(fp) {
+            self.macos_menu.set_waker(waker);
+            return;
+        }
+        let model = self.app.build_menubar_model();
+        if self.macos_menu.sync_menu(&model, waker) {
+            self.app.native_menubar_active = true;
+            self.last_menu_fp = Some(fp);
+        }
+    }
+}
+
+impl App for DesktopShell {
+    fn update(&mut self, app: &mut AppControl<'_>) {
+        self.macos_menu.set_waker(app.waker());
+        self.drain_native_menu(None);
+        self.app.update(app);
+    }
+
+    fn close_requested(&mut self, window: Window) -> bool {
+        self.app.close_requested(window)
+    }
+
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.drain_native_menu(Some(ui));
+        self.sync_native_menu(ui.waker());
+        self.app.ui(ui);
+        if cfg!(target_os = "macos") && self.macos_menu.is_active() {
+            let fp = self.app.menubar_state_fingerprint();
+            if self.last_menu_fp != Some(fp) {
+                let model = self.app.build_menubar_model();
+                self.macos_menu.sync_menu(&model, ui.waker());
+                self.last_menu_fp = Some(fp);
+            }
+        }
+    }
+
+    fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+        self.app.paint(tag, frame, rect);
     }
 }
 

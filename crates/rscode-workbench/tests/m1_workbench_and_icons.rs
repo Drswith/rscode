@@ -235,7 +235,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     if should_assert_snapshot("m1_dark_modern_six_zones") {
         dark_harness.assert_snapshot("m1_dark_modern_six_zones");
     }
-    assert_eq!(rgb_at(dark_snap, 200, 12), 0x181818, "titleBar bg");
+    assert_eq!(rgb_at(dark_snap, 1110, 12), 0x181818, "titleBar bg");
     assert_eq!(rgb_at(dark_snap, 24, 300), 0x181818, "activityBar bg");
     assert_eq!(rgb_at(dark_snap, 1, 56), 0x0078D4, "activityBar active border");
     assert_eq!(rgb_at(dark_snap, 160, 400), 0x181818, "sideBar bg");
@@ -272,7 +272,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     if should_assert_snapshot("m1_light_modern_split_and_quick_input") {
         light_harness.assert_snapshot("m1_light_modern_split_and_quick_input");
     }
-    assert_eq!(rgb_at(light_snap, 200, 12), 0xF8F8F8, "light titleBar bg");
+    assert_eq!(rgb_at(light_snap, 1110, 12), 0xF8F8F8, "light titleBar bg");
     assert_eq!(rgb_at(light_snap, 1, 56), 0x005FB8, "light activityBar active border");
     assert_eq!(rgb_at(light_snap, 1150, 480), 0xFFFFFF, "light editor bg");
     assert_eq!(rgb_at(light_snap, 500, 790), 0xF8F8F8, "light statusBar bg");

@@ -144,10 +144,10 @@ fn cst_handles_empty_whitespace_comment_only_and_malformed_jsonc() {
 #[test]
 fn exhaustive_tier_a_descriptors_map_to_typed_accessors_without_duplicates() {
     let (tier_a, tier_b, tier_c) = tier_counts();
-    assert_eq!(tier_a, 57, "expected 57 Tier A descriptors");
+    assert_eq!(tier_a, 58, "expected 58 Tier A descriptors");
     assert_eq!(tier_b, 51, "expected 51 Tier B descriptors");
     assert_eq!(tier_c, 12, "expected 12 Tier C descriptors");
-    assert_eq!(SETTING_DESCRIPTORS.len(), 120);
+    assert_eq!(SETTING_DESCRIPTORS.len(), 121);
 
     let mut seen = HashSet::new();
     let defaults = ResolvedSettings::default_with_schema();

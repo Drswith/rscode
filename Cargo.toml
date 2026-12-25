@@ -107,6 +107,9 @@ base64 = "0.23"
 # Lossless JSONC CST settings mutator (M11 ADR-0004 Decision B: MIT, pure safe Rust)
 jsonc-parser = { version = "0.34", default-features = false, features = ["cst"] }
 
+# macOS native NSMenu bridge (M16 ADR-0005 Decision D: already resolved in Cargo.lock)
+objc2 = "0.6"
+
 [workspace.lints.rust]
 missing_docs = "warn"
 
