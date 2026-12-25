@@ -269,6 +269,7 @@ impl WorkbenchApp {
 
     /// Dispatches an asynchronous Open VSX search query on the background worker.
     pub fn trigger_extensions_search(&mut self, query: &str) {
+        self.extensions.popular_fetched = true;
         self.extensions.search_seq = self.extensions.search_seq.wrapping_add(1);
         let seq = self.extensions.search_seq;
         self.extensions.searching = true;

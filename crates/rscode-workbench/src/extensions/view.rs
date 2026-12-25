@@ -51,6 +51,7 @@ pub fn render_extensions_sidebar(
     // Auto-trigger off-thread Open VSX `POPULAR` fetch once on first open with empty query
     // (strictly `open-vsx.org` only, never blocks `ui()`).
     if !state.popular_fetched
+        && !state.searching
         && state.search_query.trim().is_empty()
         && state.marketplace_rows.is_empty()
     {
@@ -155,11 +156,39 @@ pub fn render_extensions_sidebar(
                 }
             }
 
-            if state.searching {
-                ui.text("Searching open-vsx.org...")
-                    .text_size(11)
-                    .text_color(muted);
-            } else if let Some(err) = &state.error_message {
+            // Fixed 2px progress-bar slot (upstream `extensionsViewlet` progressBar) so results
+            // and `Install` buttons never shift vertically when an async search finishes.
+            let loading_phase = state
+                .searching
+                .then(|| crate::scm_view::ScmViewState::loading_bar_phase(ui.elapsed()));
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(2)
+                    .overflow_hidden()
+                    .bg(if loading_phase.is_some() {
+                        hover_bg
+                    } else {
+                        transparent()
+                    }),
+            )
+            .children(|ui| {
+                if let Some(phase) = loading_phase {
+                    let left_pct = (phase * 100.0).min(70.0);
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(left_pct * 2.6)
+                            .top(0.0)
+                            .w(72.0)
+                            .h(2.0)
+                            .bg(accent_bg),
+                    )
+                    .children(|_| {});
+                }
+            });
+
+            if let Some(err) = &state.error_message {
                 ui.text(err.as_str())
                     .text_size(11)
                     .truncate()
