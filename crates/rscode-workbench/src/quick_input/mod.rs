@@ -59,6 +59,8 @@ pub enum QuickInputMode {
     ConfigureLocale,
     /// `Local History: Find Entry to Restore` picker (`ADR-0007` Decision D / `DRS-339`).
     LocalHistoryPicker,
+    /// Multi-select external editor import wizard (`ADR-0007` Decision C / `DRS-338`).
+    SettingsImport,
     /// Centered scrollable `Customize Layout...` QuickInput (`ADR-0005` Decision C).
     CustomizeLayout,
     /// Status Bar Remote window actions picker.
@@ -132,6 +134,8 @@ pub enum QuickInputAction {
         /// Whether the language pack is already installed locally.
         installed: bool,
     },
+    /// Action inside the external editor import wizard (`DRS-338`).
+    SettingsImport(crate::settings_import::SettingsImportAction),
     /// Install an offline `.vsix` package from the given local path.
     InstallVsix(PathBuf),
     /// Toggle a setting/axis inside `Customize Layout...` (keeps Quick Input open).
@@ -366,6 +370,10 @@ impl WorkbenchApp {
             customize_layout::apply_customize_layout_action(self, layout_act);
             return;
         }
+        if let QuickInputAction::SettingsImport(import_act) = action {
+            crate::settings_import::apply_settings_import_action(self, import_act);
+            return;
+        }
         if crate::status_bar::pickers::apply_status_bar_picker_action(self, &action) {
             return;
         }
@@ -506,6 +514,7 @@ impl WorkbenchApp {
                 }
             }
             QuickInputAction::CustomizeLayout(_)
+            | QuickInputAction::SettingsImport(_)
             | QuickInputAction::CloseRemoteOrNoop
             | QuickInputAction::CheckoutBranch(_)
             | QuickInputAction::CreateBranch(_)
@@ -542,8 +551,10 @@ impl WorkbenchApp {
             || ui.input().shortcuts.iter().any(|s| {
                 s.key == KeyCode::Named(Key::Enter) && (s.mods.cmd || s.mods.ctrl)
             });
-        if self.quick_input_mode == QuickInputMode::CustomizeLayout
-            && ui.take_key(Key::Space)
+        if matches!(
+            self.quick_input_mode,
+            QuickInputMode::CustomizeLayout | QuickInputMode::SettingsImport
+        ) && ui.take_key(Key::Space)
             && let Some(item) = items.get(self.quick_input_selected).cloned()
         {
             self.apply_quick_input_action(item.action);

@@ -22,6 +22,7 @@ pub mod keybindings_editor;
 pub mod layout;
 pub mod menubar;
 pub mod nls;
+pub mod settings_import;
 pub mod status_bar;
 pub mod menus;
 pub mod multi_root;
@@ -62,31 +63,12 @@ use cpui_desktop::SingleInstance;
 use cpui_render::{Color as RenderColor, Frame, Path as RenderPath};
 pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, CompletionPopupState};
 pub use cursor_blink::{CURSOR_BLINK_INTERVAL, CURSOR_SOLID_HOLD, CursorBlinkState};
-pub use diff_editor::{
-    DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffRenderOptions, DiffSource,
-    DiffTabState, InlineDiffRow, InlineRowKind,
-};
-pub use editor_canvas::{
-    CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget,
-    EditorLayout, EditorPaintSnapshot, EditorRenderOptions, LineNumbersMode, RenderWhitespaceMode,
-    WordWrapMode,
-};
-pub use settings::runtime::{
-    AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings,
-    EffectiveTerminalSettings, EolMode, apply_save_transforms, language_id_to_setting_key,
-    resolve_line_height,
-};
-pub use editor_groups::{
-    EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol,
-    PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry,
-};
-pub use ext_ui::{
-    ExtensionCommandEntry, ExtensionMarkdownCard, ExtensionQuickPick, ExtensionStatusBarItem,
-    ExtensionTreeView, ExtensionUiState,
-};
-pub use remote::{
-    RemoteConnectionState, RemoteEvent, RemoteFileEntry, RemoteGrepHit, RemoteQuickOpenHit,
-    RemoteRequest, RemoteSessionState, RemoteSshClient, RemoteSshTarget, RemoteTransport,
+pub use diff_editor::{DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffRenderOptions, DiffSource, DiffTabState, InlineDiffRow, InlineRowKind};
+pub use editor_canvas::{CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout, EditorPaintSnapshot, EditorRenderOptions, LineNumbersMode, RenderWhitespaceMode, WordWrapMode};
+pub use settings::runtime::{AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings, EffectiveTerminalSettings, EolMode, apply_save_transforms, language_id_to_setting_key, resolve_line_height};
+pub use editor_groups::{EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol, PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry};
+pub use ext_ui::{ExtensionCommandEntry, ExtensionMarkdownCard, ExtensionQuickPick, ExtensionStatusBarItem, ExtensionTreeView, ExtensionUiState};
+pub use remote::{RemoteConnectionState, RemoteEvent, RemoteFileEntry, RemoteGrepHit, RemoteQuickOpenHit, RemoteRequest, RemoteSessionState, RemoteSshClient, RemoteSshTarget, RemoteTransport,
     build_ssh_command_args, parse_remote_ssh_uri, shell_single_quote,
 };
 pub use extensions::{
@@ -770,6 +752,8 @@ pub struct WorkbenchApp {
     nls_catalog: Arc<rscode_workspace::nls::NlsCatalog>,
     /// Grouped off-thread locale runtime (argv.json path, worker, installed cache).
     locale_rt: nls::LocaleRuntime,
+    /// Off-thread external editor import wizard & once-only welcome toast state (`DRS-338`).
+    pub settings_import: settings_import::SettingsImportState,
     /// Active editor window-space rect from the most recent frame (for overlay clamping).
     last_editor_win_size: (f32, f32),
     /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
@@ -1358,6 +1342,7 @@ impl WorkbenchApp {
             locale_rt: nls::LocaleRuntime::new(
                 live_pty_enabled.then(rscode_workspace::nls::default_argv_path).flatten(),
             ),
+            settings_import: settings_import::SettingsImportState::default(),
             last_editor_win_size: (1280.0, 800.0),
             prev_panel_visible: panel_visible,
             scm_view: ScmViewState::default(),
@@ -2784,6 +2769,7 @@ impl WorkbenchApp {
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
         self.poll_locale_worker();
+        self.poll_settings_import_worker();
         status_bar::pickers::poll_branch_picker_updates(self);
         self.poll_timeline_updates();
         if let Some(watcher) = &self.settings_watcher
@@ -4284,6 +4270,7 @@ impl WorkbenchApp {
             }
             CommandId::CONFIGURE_LOCALE => self.open_configure_locale_picker(),
             CommandId::LOCAL_HISTORY_FIND_ENTRY => self.open_local_history_picker(),
+            CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR => self.open_settings_import_wizard(),
             CommandId::TOGGLE_ZEN_MODE => self.zen_mode = !self.zen_mode,
             CommandId::TOGGLE_AUXILIARY_BAR => self.auxiliary_bar_visible = !self.auxiliary_bar_visible,
             CommandId::CUSTOMIZE_LAYOUT => {

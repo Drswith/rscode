@@ -48,6 +48,9 @@ impl CommandId {
         Self("workbench.action.openWorkspaceSettingsJson");
     /// `workbench.action.importVsCodeSettings` (`M11`)
     pub const IMPORT_VSCODE_SETTINGS: Self = Self("workbench.action.importVsCodeSettings");
+    /// `workbench.action.importSettingsFromExternalEditor` (`M19`, `DRS-338`)
+    pub const IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR: Self =
+        Self("workbench.action.importSettingsFromExternalEditor");
     /// `workbench.action.files.save` (`Cmd/Ctrl+S`)
     pub const SAVE: Self = Self("workbench.action.files.save");
     /// `actions.find` (`Cmd/Ctrl+F`)
@@ -344,6 +347,11 @@ impl CommandRegistry {
                 id: CommandId::IMPORT_VSCODE_SETTINGS,
                 category: "Preferences",
                 title: "Import Settings from VS Code",
+            },
+            CommandDescriptor {
+                id: CommandId::IMPORT_SETTINGS_FROM_EXTERNAL_EDITOR,
+                category: "Preferences",
+                title: "Import from VS Code, Cursor or VSCodium…",
             },
             CommandDescriptor {
                 id: CommandId::SAVE,

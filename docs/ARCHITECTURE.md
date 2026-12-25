@@ -1,6 +1,6 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.8）
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.0）
 
-> **状态**：`V1.0–V2.8`（`M0–M17`，`DRS-290–DRS-330`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`、`docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md` 与 `docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md`）
+> **状态**：`V1.0–V3.0`（`M0–M19`，`DRS-290–DRS-339`，`v0.3.0`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0007`）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -80,7 +80,7 @@
    - 组装 `RSCode.app`（`Info.plist` 开启 `NSHighResolutionCapable` 与文件/目录 `CFBundleDocumentTypes`）并打包 `.dmg`；内置命令面板一键挂载 `/usr/local/bin/rscode` 软链及应用级 `ApplePressAndHoldEnabled = false` 连发设置；签名显式指定 `--pagesize=4096` 并遵守同分区 `mv -f` 原子替换规则。
 4. **分阶段上线节奏**：`M6`（`DRS-308`）率先交付三端可安装包与 Nightly 产物以支撑桌面狗粮实测；`M9`（`DRS-309`）补齐 Apple Developer ID + `notarytool` 公证、Windows Authenticode 签名、`SHA256SUMS` + GitHub Attestations、Ed25519 更新校验及 Homebrew Cask / WinGet 分发闭环。
 
-## 七、里程碑全周期路线图（V1.0 – V2.8，`M0–M17` 全部已完成 / Done）
+## 七、里程碑全周期路线图（V1.0 – V3.0，`M0–M19` 全部已完成 / Done）
 
 - **V1.0 初版可用闭环（`M0` – `M3`，已完成）**：
   - `M0`（`DRS-290`、`DRS-291`，Done）：架构/ADR 冻结、Workspace 地基、`NOTICE`、`deny.toml` 零 GPU/GPL 门禁与中央命令和弦总线。
@@ -103,3 +103,7 @@
   - `M15 [V2.6]`（`DRS-323`–`DRS-325`，Done）：`Code - OSS 1.151.1` DOM 度量契约与 `vsc_ui` 锁死原语库、`1px` 几何断言门禁；Modern 标签/Panel 胶囊/顶栏/活动栏 Hover/Sash 延迟线与投放蒙层/Seti 目录修复；Status Bar 全条目点击选择器与居中可滚动 `Customize Layout`。
   - `M16 [V2.7]`（`DRS-326`–`DRS-327`，Done）：macOS 原生 `NSMenu`（隔离 `objc2` 桥接层）与 Win/Linux 标题栏八大菜单及 `window.menuBarVisibility`；右下角状态栏铃铛、悬浮进度 Toast 栈与全局 `Notifications Center`（打通 LSP `window/showMessage*` 与 `$/progress`）。
   - `M17 [V2.8]`（`DRS-328`–`DRS-330`，Done）：`VscPaneStack` Explorer 默认垂直手风琴栈（`Folders` / `Outline` / `Timeline` + 可选 `Open Editors`）；无头 `MultiRootWorkspace`、`.code-workspace` JSONC CST 无损读写与五层 `Folder` 级联；多根目录树、同名标签消歧、多仓 `SOURCE CONTROL PROVIDERS`、`Settings Editor` `Folder` 页签与 `LspSupervisor` `workspace/didChangeWorkspaceFolders` 零重启热挂载（并完成 `supervisor.rs` 模块化出清与 `v0.2.8` 升版）。
+- **V2.9 反作弊活体真源、零 `cpui` 原生皮肤清零与双边像素差分门禁（`M18`：`DRS-331`–`DRS-335`，全部已完成 / Done，详见 `docs/ADR-0006-v2-9-anti-cheat-live-electron-truth-zero-cpui-skin-and-visual-diff-gate.md`）**：
+  - `M18 [V2.9]`（`DRS-331`–`DRS-335`，Done）：Playwright `_electron.launch` 活体真源（`specs/vscode-1.151.1-live-dom.json` + 48 张 SHA-256 锁定黄金裁剪图）；~95 项 `WorkbenchColors -> VscPalette` 直通车；10 类 `cpui` 有皮肤原语全仓清零（`VscTextInput`、35px 对称 Command Center、悬停提亮 `VscFloatingMenu`）；`cargo xtask visual-audit` 双边 RGB 色板 + `1px` BBox + 区域 SSIM 门禁（`v0.2.9`）。
+- **V3.0 Open VSX 零 JS 语言包 NLS、本机 VS Code 一键迁移与 638 单元机读覆盖率账本（`M19`：`DRS-336`–`DRS-339`，全部已完成 / Done，详见 `docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md`）**：
+  - `M19 [V3.0]`（`DRS-336`–`DRS-339`，Done）：`rscode-vsix::localization` + `rscode-workspace::nls` 稳态零分配 `NlsCatalog`；全工作台 NLS 接入、`Configure Display Language` 热切换与 `cargo xtask nls-audit`（`>= 95%`，`unreferenced=0`）；`Preferences: Import from VS Code, Cursor or VSCodium…` 跨平台无损迁移向导（`rscode-workspace::import` + `rscode-workbench::settings_import`）；机读 `specs/vscode-1.151.1-coverage-ledger.toml`（638 真实上游单元，`cargo xtask ledger-check` 零断链）+ `explorer.compactFolders`、树 `TypeNavigation`（`800ms`）/ `Cmd/Ctrl+Alt+F` 筛选浮层与 `Local History`（驱动 `TIMELINE`，升版 `v0.3.0`）。

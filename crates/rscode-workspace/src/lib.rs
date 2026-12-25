@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod fuzzy;
 pub mod git;
+pub mod import;
 pub mod index;
 pub mod keymap;
 pub mod local_history;
