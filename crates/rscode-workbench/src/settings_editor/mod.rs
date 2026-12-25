@@ -13,12 +13,13 @@ pub(crate) mod io_worker;
 pub mod render;
 pub mod sync;
 mod widgets;
+mod workspace_file;
 
 pub use sync::SETTINGS_EDITOR_VIRTUAL_PATH;
 
 use rscode_workspace::{
     ExtensionConfigProperty, ExtensionConfigSchema, MergedSettingDescriptor, ResolvedSettings,
-    SettingScope, SettingSupportTier, merge_extension_configs,
+    RootId, SettingScope, SettingSupportTier, merge_extension_configs,
 };
 use serde_json::{Map, Value};
 
@@ -28,8 +29,10 @@ pub enum SettingsScopeTab {
     /// Global user `settings.json`.
     #[default]
     User,
-    /// Workspace-local `<root>/.vscode/settings.json`.
+    /// Workspace-local `<root>/.vscode/settings.json` (or `.code-workspace` `"settings"`).
     Workspace,
+    /// Multi-root folder-local `<folder>/.vscode/settings.json` (`Resource` settings only).
+    Folder,
 }
 
 impl SettingsScopeTab {
@@ -39,6 +42,7 @@ impl SettingsScopeTab {
         match self {
             Self::User => "User",
             Self::Workspace => "Workspace",
+            Self::Folder => "Folder",
         }
     }
 }
@@ -182,9 +186,11 @@ pub struct SettingsEditorRow {
     pub modified_in_active_scope: bool,
     /// Whether this row is blocked as `Application` scope inside the `Workspace` tab.
     pub blocked_application_scope: bool,
+    /// Whether this row is blocked as non-resource (`Window`/`Application`) in `Folder` scope.
+    pub blocked_folder_scope: bool,
     /// Whether this row matches the `highlighted_key` jump target.
     pub highlighted: bool,
-    /// Current widget state (strictly `ReadOnly` for Tier B/C and blocked `Application` rows).
+    /// Current widget state (strictly `ReadOnly` for Tier B/C and blocked rows).
     pub widget: RowWidgetState,
 }
 
@@ -194,6 +200,7 @@ impl SettingsEditorRow {
     pub const fn is_interactive(&self) -> bool {
         matches!(self.tier, SettingSupportTier::WiredAndTested)
             && !self.blocked_application_scope
+            && !self.blocked_folder_scope
             && !matches!(self.widget, RowWidgetState::ReadOnly)
     }
 
@@ -213,8 +220,10 @@ impl SettingsEditorRow {
 pub enum SettingsEditorAction {
     /// No user action this frame.
     None,
-    /// Switch between `User` and `Workspace` tabs.
+    /// Switch between `User`, `Workspace`, and `Folder` tabs.
     SelectScope(SettingsScopeTab),
+    /// Select active root folder inside the `Folder` scope tab.
+    SelectFolderRoot(RootId),
     /// Select a category filter (`None` = All).
     SelectCategory(Option<String>),
     /// Persist a new value for `key` via lossless CST mutation.
@@ -265,10 +274,20 @@ pub struct SettingsEditorState {
     pub user_raw: Map<String, Value>,
     /// Pre-parsed raw `Workspace` JSONC map.
     pub workspace_raw: Map<String, Value>,
+    /// Pre-parsed raw active `Folder` JSONC map (multi-root mode).
+    pub folder_raw: Map<String, Value>,
+    /// Whether the workbench is currently in multi-root mode (displays `Folder` tab).
+    pub multi_root_mode: bool,
+    /// Ordered `(root_id, display_name)` choices for the `Folder` scope picker.
+    pub folder_choices: Vec<(RootId, String)>,
+    /// Currently selected folder root inside the `Folder` scope tab.
+    pub active_folder_root: Option<RootId>,
     /// In-memory fallback JSONC when `WorkbenchApp::settings_path` is `None`.
     pub memory_user_jsonc: String,
     /// In-memory fallback JSONC for workspace settings when no workspace root exists.
     pub memory_workspace_jsonc: String,
+    /// In-memory fallback JSONC for active folder settings when no folder path exists.
+    pub memory_folder_jsonc: String,
     /// Merged extension config descriptors cached from installed `.vsix` extensions.
     pub ext_descriptors: Vec<MergedSettingDescriptor>,
     /// Cached category list displayed in the left rail.
@@ -315,8 +334,13 @@ impl SettingsEditorState {
             status_banner: None,
             user_raw: Map::new(),
             workspace_raw: Map::new(),
+            folder_raw: Map::new(),
+            multi_root_mode: false,
+            folder_choices: Vec::new(),
+            active_folder_root: None,
             memory_user_jsonc: String::new(),
             memory_workspace_jsonc: String::new(),
+            memory_folder_jsonc: String::new(),
             ext_descriptors: Vec::new(),
             categories: Vec::new(),
             rows: Vec::new(),
@@ -376,6 +400,7 @@ impl SettingsEditorState {
             resolved,
             &self.user_raw,
             &self.workspace_raw,
+            &self.folder_raw,
             &self.ext_descriptors,
             self.scope_tab,
             &self.parsed_filter,
@@ -397,6 +422,7 @@ impl SettingsEditorState {
     pub fn is_modified_in_scope(
         user_raw: &Map<String, Value>,
         workspace_raw: &Map<String, Value>,
+        folder_raw: &Map<String, Value>,
         scope: SettingsScopeTab,
         lang: Option<&str>,
         key: &str,
@@ -404,6 +430,7 @@ impl SettingsEditorState {
         let map = match scope {
             SettingsScopeTab::User => user_raw,
             SettingsScopeTab::Workspace => workspace_raw,
+            SettingsScopeTab::Folder => folder_raw,
         };
         if let Some(lang_id) = lang {
             let section = format!("[{lang_id}]");

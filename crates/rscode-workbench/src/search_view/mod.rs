@@ -95,6 +95,8 @@ pub struct SearchViewState {
     pub input_focused: bool,
     /// Active background streaming search job handle (dropped on cancel/replace).
     active_job: Option<SearchJobHandle>,
+    /// Optional `abs_path -> "folder_name • rel/path"` labels populated in multi-root search.
+    pub multi_root_labels: std::collections::HashMap<PathBuf, String>,
 }
 
 impl Default for SearchViewState {
@@ -118,6 +120,7 @@ impl Default for SearchViewState {
             focus_replace_pending: false,
             input_focused: false,
             active_job: None,
+            multi_root_labels: std::collections::HashMap::new(),
         }
     }
 }

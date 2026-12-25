@@ -14,6 +14,9 @@ use rscode_workspace::{
 use serde_json::{Map, Value};
 
 use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
+use crate::settings_editor::workspace_file::{
+    mutate_setting_for_path, parse_workspace_settings_map,
+};
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, SettingsScopeTab};
 use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
 
@@ -65,15 +68,28 @@ impl WorkbenchApp {
         self.sync_active_metadata();
     }
 
-    /// Returns the filesystem path for `scope` (`User` or `Workspace`) when configured.
+    /// Returns the filesystem path for `scope` (`User`, `Workspace`, or `Folder`) when configured.
     #[must_use]
     pub fn settings_file_path(&self, scope: SettingsScopeTab) -> Option<PathBuf> {
         match scope {
             SettingsScopeTab::User => self.settings_path.clone(),
-            SettingsScopeTab::Workspace => self
-                .workspace_index
-                .as_ref()
-                .map(|idx| idx.root().join(".vscode").join("settings.json")),
+            SettingsScopeTab::Workspace => {
+                if self.multi_root.workspace.is_multi_root_mode() {
+                    match self.multi_root.workspace.mode() {
+                        rscode_workspace::WorkspaceMode::WorkspaceFile(p) => Some(p.clone()),
+                        _ => None,
+                    }
+                } else {
+                    self.workspace_index
+                        .as_ref()
+                        .map(|idx| idx.root().join(".vscode").join("settings.json"))
+                }
+            }
+            SettingsScopeTab::Folder => self
+                .settings_editor
+                .active_folder_root
+                .and_then(|rid| self.multi_root.workspace.root(rid))
+                .map(|r| r.root_path.join(".vscode").join("settings.json")),
         }
     }
 
@@ -87,6 +103,7 @@ impl WorkbenchApp {
                 match scope {
                     SettingsScopeTab::User => "No user settings.json path configured".to_owned(),
                     SettingsScopeTab::Workspace => "No workspace folder open".to_owned(),
+                    SettingsScopeTab::Folder => "No workspace folder selected".to_owned(),
                 },
             ));
             return false;
@@ -104,6 +121,9 @@ impl WorkbenchApp {
                 SettingsScopeTab::User => non_empty_or_default(&self.settings_editor.memory_user_jsonc),
                 SettingsScopeTab::Workspace => {
                     non_empty_or_default(&self.settings_editor.memory_workspace_jsonc)
+                }
+                SettingsScopeTab::Folder => {
+                    non_empty_or_default(&self.settings_editor.memory_folder_jsonc)
                 }
             };
             if let Err(err) = fs::write(&abs_path, initial) {
@@ -148,19 +168,26 @@ impl WorkbenchApp {
             self.settings_editor.status_banner = Some((true, msg.clone()));
             return Err(msg);
         }
+        if scope == SettingsScopeTab::Folder
+            && (is_application_scoped(key) || rscode_workspace::is_window_scoped(key))
+        {
+            let msg = format!("`{key}` is not supported in Folder scope");
+            self.settings_editor.status_banner = Some((true, msg.clone()));
+            return Err(msg);
+        }
 
         let target_path = self.settings_file_path(scope);
         let source = self.read_layer_jsonc_source(scope, target_path.as_deref());
-        let section_owned = lang_override.map(|l| format!("[{l}]"));
-        let updated = match section_owned.as_deref() {
-            Some(section) => mutate_jsonc_setting(&source, &[section, key], value.as_ref()),
-            None => mutate_jsonc_setting(&source, &[key], value.as_ref()),
-        }
-        .map_err(|err| {
-            let msg = err.to_string();
+        let updated = mutate_setting_for_path(
+            &source,
+            target_path.as_deref(),
+            lang_override,
+            key,
+            value.as_ref(),
+        )
+        .inspect_err(|msg| {
             self.settings_editor.status_banner = Some((true, msg.clone()));
             self.last_settings_error = Some(msg.clone());
-            msg
         })?;
 
         if let Some(path) = target_path.as_deref() {
@@ -177,11 +204,21 @@ impl WorkbenchApp {
                 SettingsScopeTab::Workspace => {
                     self.settings_editor.memory_workspace_jsonc = updated.clone();
                 }
+                SettingsScopeTab::Folder => {
+                    self.settings_editor.memory_folder_jsonc = updated.clone();
+                }
             }
         }
 
         let (user_src, ws_src) = self.load_both_layer_sources();
-        self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        if self.multi_root.workspace.is_multi_root_mode() {
+            let folder_path = self.settings_file_path(SettingsScopeTab::Folder);
+            let folder_src =
+                self.read_layer_jsonc_source(SettingsScopeTab::Folder, folder_path.as_deref());
+            self.apply_layers_5_and_sync_editor(&user_src, &ws_src, &folder_src)?;
+        } else {
+            self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        }
         self.last_settings_error = None;
         self.settings_editor.status_banner = None;
         Ok(())
@@ -225,7 +262,14 @@ impl WorkbenchApp {
             self.settings_editor.memory_user_jsonc = text;
         }
         let (user_src, ws_src) = self.load_both_layer_sources();
-        self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        if self.multi_root.workspace.is_multi_root_mode() {
+            let folder_path = self.settings_file_path(SettingsScopeTab::Folder);
+            let folder_src =
+                self.read_layer_jsonc_source(SettingsScopeTab::Folder, folder_path.as_deref());
+            self.apply_layers_5_and_sync_editor(&user_src, &ws_src, &folder_src)?;
+        } else {
+            self.apply_layers_and_sync_editor(&user_src, &ws_src)?;
+        }
         Ok(count)
     }
 
@@ -240,11 +284,22 @@ impl WorkbenchApp {
         let ws_match = self
             .settings_file_path(SettingsScopeTab::Workspace)
             .is_some_and(|p| paths_match(&p, &saved_abs));
-        if !user_match && !ws_match {
+        let folder_match = self
+            .settings_file_path(SettingsScopeTab::Folder)
+            .is_some_and(|p| paths_match(&p, &saved_abs));
+        if !user_match && !ws_match && !folder_match {
             return;
         }
         let (user_src, ws_src) = self.load_both_layer_sources();
-        if let Err(err) = self.apply_layers_and_sync_editor(&user_src, &ws_src) {
+        let res = if self.multi_root.workspace.is_multi_root_mode() {
+            let folder_path = self.settings_file_path(SettingsScopeTab::Folder);
+            let folder_src =
+                self.read_layer_jsonc_source(SettingsScopeTab::Folder, folder_path.as_deref());
+            self.apply_layers_5_and_sync_editor(&user_src, &ws_src, &folder_src)
+        } else {
+            self.apply_layers_and_sync_editor(&user_src, &ws_src)
+        };
+        if let Err(err) = res {
             self.settings_editor.status_banner = Some((true, err));
         } else {
             self.settings_editor.status_banner = None;
@@ -258,6 +313,17 @@ impl WorkbenchApp {
             SettingsEditorAction::SelectScope(scope) => {
                 self.settings_editor.scope_tab = scope;
                 self.settings_editor.highlighted_key = None;
+                self.settings_editor.mark_dirty();
+            }
+            SettingsEditorAction::SelectFolderRoot(rid) => {
+                self.settings_editor.active_folder_root = Some(rid);
+                self.multi_root.active_settings_folder_root = Some(rid);
+                self.settings_editor.folder_raw = self
+                    .multi_root
+                    .folder_settings_raw
+                    .get(&rid)
+                    .cloned()
+                    .unwrap_or_default();
                 self.settings_editor.mark_dirty();
             }
             SettingsEditorAction::SelectCategory(cat) => {
@@ -324,6 +390,38 @@ impl WorkbenchApp {
         Ok(())
     }
 
+    fn apply_layers_5_and_sync_editor(
+        &mut self,
+        user_src: &str,
+        ws_src: &str,
+        folder_src: &str,
+    ) -> Result<(), String> {
+        let ws_path = self.settings_file_path(SettingsScopeTab::Workspace);
+        let user_map = parse_jsonc_object(user_src).map_err(|e| e.to_string())?;
+        let ws_map = parse_workspace_settings_map(ws_src, ws_path.as_deref())?;
+        let folder_map = parse_jsonc_object(folder_src).map_err(|e| e.to_string())?;
+        let resolved = ResolvedSettings::from_maps_5(
+            user_map.clone(),
+            ws_map.clone(),
+            folder_map.clone(),
+        );
+        self.settings_editor.user_raw = user_map;
+        self.settings_editor.workspace_raw = ws_map.clone();
+        if self.multi_root.workspace.is_multi_root_mode() {
+            self.multi_root.workspace.replace_workspace_settings(ws_map);
+        }
+        self.settings_editor.folder_raw = folder_map.clone();
+        if let Some(rid) = self.settings_editor.active_folder_root {
+            self.multi_root.folder_settings_raw.insert(rid, folder_map);
+            self.multi_root
+                .folder_settings_jsonc
+                .insert(rid, folder_src.to_owned());
+        }
+        self.settings_editor.mark_dirty();
+        self.apply_resolved_settings(resolved);
+        Ok(())
+    }
+
     fn load_both_layer_sources(&self) -> (String, String) {
         let user_path = self.settings_file_path(SettingsScopeTab::User);
         let ws_path = self.settings_file_path(SettingsScopeTab::Workspace);
@@ -351,6 +449,9 @@ impl WorkbenchApp {
             }
             SettingsScopeTab::Workspace => {
                 non_empty_or_default(&self.settings_editor.memory_workspace_jsonc).to_owned()
+            }
+            SettingsScopeTab::Folder => {
+                non_empty_or_default(&self.settings_editor.memory_folder_jsonc).to_owned()
             }
         }
     }

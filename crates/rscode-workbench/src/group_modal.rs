@@ -226,3 +226,115 @@ impl crate::WorkbenchApp {
         self.focus_editor_pending = true;
     }
 }
+
+/// Renders the untitled multi-root workspace close prompt modal when active (`DRS-330`).
+pub(crate) fn render_untitled_workspace_close_modal(
+    app: &mut crate::WorkbenchApp,
+    ui: &mut Ui<'_>,
+    viewport: Rect,
+) {
+    use crate::multi_root::UntitledCloseAction;
+    if !app.multi_root.pending_untitled_close_prompt {
+        return;
+    }
+    let modal_w = 430.0_f32.min(viewport.w.max(260.0));
+    let modal_h = 152.0_f32;
+    let x = (viewport.x + (viewport.w - modal_w) * 0.5).max(viewport.x);
+    let y = (viewport.y + (viewport.h - modal_h) * 0.35).max(viewport.y);
+    let bg = to_cpui_color(app.colors.side_bar_bg);
+    let border = to_cpui_color(app.colors.tab_border);
+    let fg = to_cpui_color(app.colors.editor_fg);
+    let muted = to_cpui_color(app.colors.tab_inactive_fg);
+    let warn_fg = to_cpui_color(app.colors.editor_warning_fg);
+    let icons = if app.is_dark_theme {
+        &app.icon_theme_dark
+    } else {
+        &app.icon_theme_light
+    };
+
+    let mut act = UntitledCloseAction::None;
+    ui.overlay(Place::At(x, y))
+        .shadow(16, 6, Color::hex(0x000000).alpha(0.45))
+        .size(modal_w, modal_h)
+        .bg(bg)
+        .border(1, border)
+        .rounded(8)
+        .children(|ui| {
+            ui.container(Style::column().fill().p(16).gap(10).justify_between())
+                .children(|ui| {
+                    ui.column().gap(6).children(|ui| {
+                        ui.row().gap(8).items_center().children(|ui| {
+                            render_codicon(ui, icons, app.font_kinds, "warning", "⚠", 16.0, warn_fg);
+                            ui.text("Do you want to save your workspace configuration?")
+                                .text_sm()
+                                .font_semibold()
+                                .text_color(fg);
+                        });
+                        ui.text("Save as a .code-workspace file, keep for next session, or discard.")
+                            .text_size(11)
+                            .text_color(muted);
+                    });
+                    ui.row().w_fill().gap(6).justify_end().children(|ui| {
+                        if ui.button("Cancel").ghost().small().clicked() {
+                            act = UntitledCloseAction::Cancel;
+                        }
+                        if ui.button("Discard").danger().small().clicked() {
+                            act = UntitledCloseAction::DiscardAndClose;
+                        }
+                        if ui.button("Keep").ghost().small().clicked() {
+                            act = UntitledCloseAction::KeepForNextSession;
+                        }
+                        let (_, save_r) = ui
+                            .container(
+                                Style::row()
+                                    .h(26)
+                                    .px(10)
+                                    .rounded(4)
+                                    .bg(to_cpui_color(app.colors.activity_bar_active_border))
+                                    .center(),
+                            )
+                            .children_with_response(|ui| {
+                                ui.text("Save As...")
+                                    .text_size(11)
+                                    .font_semibold()
+                                    .text_color(Color::hex(0xFFFFFF));
+                            });
+                        if save_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if save_r.clicked() {
+                            act = UntitledCloseAction::SaveWorkspaceAs;
+                        }
+                    });
+                });
+        });
+
+    match act {
+        UntitledCloseAction::None => {}
+        UntitledCloseAction::Cancel => {
+            app.multi_root.pending_untitled_close_prompt = false;
+        }
+        UntitledCloseAction::KeepForNextSession => {
+            app.multi_root.pending_untitled_close_prompt = false;
+            app.multi_root.allow_close_without_prompt = true;
+            app.multi_root.pending_save_session = true;
+        }
+        UntitledCloseAction::DiscardAndClose => {
+            app.multi_root.pending_untitled_close_prompt = false;
+            app.multi_root.allow_close_without_prompt = true;
+        }
+        UntitledCloseAction::SaveWorkspaceAs => {
+            app.multi_root.pending_untitled_close_prompt = false;
+            if let Some(parent) = app
+                .multi_root
+                .workspace
+                .roots()
+                .first()
+                .and_then(|r| r.root_path.parent())
+                .map(std::path::Path::to_path_buf)
+            {
+                app.multi_root.pending_save_workspace = Some(parent.join("workspace.code-workspace"));
+            }
+        }
+    }
+}

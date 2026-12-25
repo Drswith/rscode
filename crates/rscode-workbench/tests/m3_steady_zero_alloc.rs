@@ -178,3 +178,53 @@ fn settled_workspace_split_markdown_preview_allocates_zero() {
         "expected 0 heap allocations across 16 workspace + preview steady frames, got {allocations}"
     );
 }
+
+#[test]
+fn settled_multi_root_explorer_allocates_zero() {
+    let base = std::env::temp_dir().join(format!("rscode-m17-zero-alloc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let alpha = base.join("alpha");
+    let beta = base.join("beta");
+    std::fs::create_dir_all(&alpha).unwrap();
+    std::fs::create_dir_all(&beta).unwrap();
+    std::fs::write(alpha.join("a.rs"), "pub fn a() {}\n").unwrap();
+    std::fs::write(beta.join("b.rs"), "pub fn b() {}\n").unwrap();
+
+    let mut fonts = cpui_test::fonts();
+    let kinds = WorkbenchApp::configure_fonts(&mut fonts);
+    let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
+
+    let mut ctx = Context::new(Theme::dark());
+    let mut app = WorkbenchApp::new_desktop(vec![alpha.clone()], None);
+    app.set_font_kinds(kinds);
+    let r_beta = app.add_root_folder(beta, None);
+    let _ = app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false);
+
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    app.poll_background_updates();
+    let mut last_out = ctx.frame(&mut renderer, &mut app);
+    for _ in 0..8 {
+        app.poll_background_updates();
+        last_out = ctx.frame(&mut renderer, &mut app);
+        if !last_out.repaint {
+            break;
+        }
+    }
+    assert!(!last_out.repaint, "multi-root Explorer must settle without continuous repaints");
+
+    ALLOCATIONS.with(|n| n.set(0));
+    COUNTING.with(|on| on.set(true));
+    for _ in 0..16 {
+        let out = ctx.frame(&mut renderer, &mut app);
+        assert!(!out.repaint);
+    }
+    COUNTING.with(|on| on.set(false));
+
+    let allocations = ALLOCATIONS.with(Cell::get);
+    let _ = std::fs::remove_dir_all(&base);
+    eprintln!("BENCHMARK multi_root_explorer_steady_frames=16 allocations={allocations}");
+    assert_eq!(
+        allocations, 0,
+        "expected 0 heap allocations across 16 multi-root Explorer steady frames, got {allocations}"
+    );
+}

@@ -36,26 +36,65 @@ impl WorkbenchApp {
         let header = self
             .shell_metrics
             .header_label(active_id.title_upper(), active_id.title());
+        let is_explorer = active_id == ViewContainerId::Explorer;
+        let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+        let font_kinds = self.font_kinds;
+        let when_ctx = self.when_context();
         let mut header_reloc = ViewRelocationAction::None;
+        let mut more_btn_resp: Option<cpui::Response> = None;
+        let is_dark = self.is_dark_theme;
+        let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
+        let side_bar_location = self.side_bar_location;
         let view_drag = &mut self.view_drag;
         let last_layout = &self.last_layout;
+        let icons = if is_dark { &self.icon_theme_dark } else { &self.icon_theme_light };
+        let keymap = &self.keymap;
+        let explorer_panes = &mut self.explorer_panes;
 
         let border_on_left = !is_modern
-            && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
+            && matches!(side_bar_location, crate::layout::SideBarLocation::Right);
         ui.container(Style::row().w_fill().h(35).bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
             let (_, hdr_resp) = ui
-                .container(Style::row().fill().px(12).items_center())
+                .container(Style::row().fill().px(12).items_center().justify_between())
                 .children_with_response(|ui| {
                     let hdr = ui.text(header).text_size(if is_modern { 12 } else { 11 });
                     if is_modern {
-                        hdr.font_medium().text_color(to_cpui_color(self.colors.side_bar_fg));
+                        hdr.font_medium().text_color(side_bar_fg);
                     } else {
                         hdr.font_semibold().text_color(muted);
                     }
+                    if is_explorer {
+                        let (_, resp) = ui
+                            .container(Style::row().size(22, 22).rounded(4).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                            });
+                        if resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        tooltip::workbench_tooltip(
+                            ui,
+                            &resp,
+                            "Views and More Actions...",
+                            None,
+                            Side::Bottom,
+                            keymap,
+                            when_ctx,
+                        );
+                        more_btn_resp = Some(resp);
+                    }
                 });
+            if let Some(resp) = &more_btn_resp {
+                crate::explorer::render_explorer_header_more_menu(
+                    ui,
+                    resp,
+                    explorer_panes,
+                );
+            }
             if let Some(target) = crate::view_host::track_view_drag_free(
                 view_drag,
                 last_layout,

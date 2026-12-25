@@ -23,6 +23,7 @@ pub mod layout;
 pub mod menubar;
 pub mod status_bar;
 pub mod menus;
+pub mod multi_root;
 pub mod nav_history;
 pub mod notifications;
 pub mod outline_view;
@@ -41,6 +42,7 @@ pub mod settings_editor;
 pub use settings::runtime as settings_runtime;
 pub mod shell_metrics;
 pub mod terminal_panel;
+pub mod timeline_view;
 pub mod tooltip;
 pub mod view_containers;
 mod view_host;
@@ -94,7 +96,11 @@ pub use extensions::{
     ExtensionRecord, ExtensionsAction, ExtensionsState, HotReloadState, HotReloadSummary,
     MarketplaceRow, MountedPackageAssets,
 };
-pub use explorer::{ExplorerAction, ExplorerInlineEdit, InlineEditKind};
+pub use explorer::{
+    ExplorerAction, ExplorerInlineEdit, ExplorerPaneId, ExplorerPaneState, InlineEditKind,
+};
+pub use outline_view::{OutlineSortMode, OutlineViewState};
+pub use timeline_view::{TimelineCommit, TimelineViewState};
 pub use find_widget::{FindWidgetAction, FindWidgetState};
 pub use group_modal::{DirtyGroupCloseAction, PendingGroupClose};
 pub use debug::{
@@ -670,6 +676,8 @@ pub struct WorkbenchApp {
     pub explorer_nodes: Vec<ExplorerNode>,
     /// Live disk workspace index (present when `workspace_paths` contains an existing directory).
     pub workspace_index: Option<WorkspaceIndex>,
+    /// Multi-root workspace state (`ADR-0005` Decision G, `DRS-330`).
+    pub multi_root: multi_root::MultiRootUiState,
     /// Cached Git branch name (or 7-char detached SHA) read once when a workspace opens.
     git_branch: Option<String>,
     /// Active inline creation/rename editor in the Explorer sidebar.
@@ -926,6 +934,12 @@ pub struct WorkbenchApp {
     last_quick_input_rect: Option<Rect>,
     /// Off-thread Git branch picker cache and bounded event channel (`DRS-325`).
     pub(crate) branch_picker: status_bar::BranchPickerState,
+    /// Explorer `PaneView` accordion visibility, expansion, and height ratios (`DRS-328`).
+    pub explorer_panes: ExplorerPaneState,
+    /// Enhanced nested `Outline` view state and zero-alloc row cache (`DRS-328`).
+    pub outline_state: OutlineViewState,
+    /// Background `git log --follow` `Timeline` pane state (`DRS-328`).
+    pub timeline_state: TimelineViewState,
 }
 
 impl Default for WorkbenchApp {
@@ -1315,6 +1329,7 @@ impl WorkbenchApp {
             workspace_files,
             explorer_nodes,
             workspace_index,
+            multi_root: multi_root::MultiRootUiState::default(),
             git_branch,
             explorer_inline: None,
             last_copied_rel_path: None,
@@ -1446,6 +1461,9 @@ impl WorkbenchApp {
             quick_input_centered: false,
             last_quick_input_rect: None,
             branch_picker: status_bar::BranchPickerState::new(),
+            explorer_panes: ExplorerPaneState::vscode_defaults(),
+            outline_state: OutlineViewState::new(),
+            timeline_state: TimelineViewState::new(),
         };
 
         // Load persisted User + Workspace JSONC settings cascade & keybindings.json on startup.
@@ -1453,6 +1471,9 @@ impl WorkbenchApp {
             && let Ok(raw) = fs::read_to_string(kb_path)
         {
             app.apply_user_keybindings_jsonc(Some(raw));
+        }
+        if let Some(idx) = &app.workspace_index {
+            app.multi_root.ensure_synced_single_folder(idx.root());
         }
         if app.settings_path.is_some() || app.workspace_index.is_some() {
             let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
@@ -1464,8 +1485,16 @@ impl WorkbenchApp {
             }
         }
 
-        // Restore session split tree / tabs / cursors if a saved session was loaded.
+        // Restore session split tree / tabs / cursors (and untitled multi-root workspace).
         if let Some(sess) = loaded_session {
+            if let Some(untitled) = sess.untitled_workspace {
+                app.restore_untitled_workspace(untitled);
+            }
+            app.explorer_panes.apply_session_maps(
+                &sess.pane_ratios,
+                &sess.pane_expanded,
+                &sess.pane_visible,
+            );
             app.restore_session_groups(&sess.editor_groups, sess.active_group_index);
         }
 
@@ -1762,12 +1791,24 @@ impl WorkbenchApp {
         }
     }
 
-    /// Opens a single parsed CLI target (directory switches/opens workspace; file opens and jumps to `:line:col`).
+    /// Opens a single parsed CLI target (`.code-workspace`, directory, or file with optional `:line:col`).
     pub fn open_cli_target(&mut self, target: &CliTarget) {
+        if target
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("code-workspace"))
+            && target.path.is_file()
+        {
+            let _ = self.open_workspace_file(&target.path);
+            return;
+        }
         if target.path.is_dir() {
             let root = target.path.clone();
             if let Ok(index) = WorkspaceIndex::open(root.clone(), self.make_wake_cb()) {
                 self.git_branch = read_git_branch(index.root());
+                self.multi_root.workspace =
+                    rscode_workspace::MultiRootWorkspace::single_folder(root.clone());
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![root];
                 self.search_view.cancel_job();
@@ -1812,9 +1853,30 @@ impl WorkbenchApp {
         }
     }
 
-    /// Resolves and opens raw CLI argument strings relative to `cwd`.
+    /// Resolves and opens raw CLI argument strings relative to `cwd` (including `--add <dir>`).
     pub fn open_cli_targets(&mut self, raw_args: &[OsString], cwd: Option<&Path>) {
-        for arg in raw_args {
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            if let Some(s) = arg.to_str() {
+                if s == "--add" {
+                    if let Some(dir_os) = iter.next() {
+                        let t = parse_cli_target(Path::new(dir_os), cwd);
+                        if t.path.is_dir() {
+                            self.add_root_folder(t.path, None);
+                        }
+                    }
+                    continue;
+                }
+                if let Some(rest) = s.strip_prefix("--add=") {
+                    if !rest.is_empty() {
+                        let t = parse_cli_target(Path::new(rest), cwd);
+                        if t.path.is_dir() {
+                            self.add_root_folder(t.path, None);
+                        }
+                    }
+                    continue;
+                }
+            }
             let target = parse_cli_target(Path::new(arg), cwd);
             self.open_cli_target(&target);
         }
@@ -2416,6 +2478,9 @@ impl WorkbenchApp {
 
     /// Executes a [`ScmAction`] emitted by the Source Control sidebar.
     pub fn apply_scm_action(&mut self, action: ScmAction) {
+        if self.handle_multi_root_scm_action(&action) {
+            return;
+        }
         match action {
             ScmAction::None => {}
             ScmAction::Commit => self.execute_command(CommandId::GIT_COMMIT),
@@ -2459,6 +2524,7 @@ impl WorkbenchApp {
             ScmAction::ExtensionCommand(cmd) => {
                 self.invoke_extension_command(&cmd);
             }
+            _ => {}
         }
     }
 
@@ -2569,7 +2635,7 @@ impl WorkbenchApp {
                         }
                     }
                 }
-                DiffSource::ExternalConflict => {}
+                DiffSource::ExternalConflict | DiffSource::Timeline => {}
             }
         }
     }
@@ -2760,6 +2826,7 @@ impl WorkbenchApp {
         self.poll_settings_io_events();
         self.poll_keybindings_updates();
         status_bar::pickers::poll_branch_picker_updates(self);
+        self.poll_timeline_updates();
         if let Some(watcher) = &self.settings_watcher
             && let Some(evt) = watcher.poll()
         {
@@ -2812,6 +2879,8 @@ impl WorkbenchApp {
             }
         }
         let mut scm_updated = false;
+        self.poll_multi_root_git();
+        self.poll_multi_root_search();
         if let Some(worker) = &mut self.git_scm_worker {
             if let Some(snap) = worker.poll_snapshot() {
                 self.git_branch = snap.branch.clone();
@@ -3294,6 +3363,19 @@ impl WorkbenchApp {
 
     /// Opens a workspace file in the active editor group (`preview = true` for single-click).
     pub fn open_file(&mut self, rel_path: &Path, preview: bool) -> bool {
+        if rel_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("code-workspace"))
+            && !self.multi_root.pending_open_workspace.as_deref().is_some_and(|p| p == rel_path)
+            && !matches!(self.multi_root.workspace.mode(), rscode_workspace::WorkspaceMode::WorkspaceFile(p) if p == rel_path)
+        {
+            if self.in_ui_frame {
+                self.multi_root.pending_open_workspace = Some(rel_path.to_path_buf());
+                return true;
+            }
+            return self.open_workspace_file(rel_path).is_ok();
+        }
         self.open_file_with_history(rel_path, preview, true)
     }
 
@@ -3890,157 +3972,6 @@ impl WorkbenchApp {
         }
     }
 
-    fn apply_explorer_action(&mut self, action: ExplorerAction, ui: &mut Ui<'_>) {
-        match action {
-            ExplorerAction::None => {}
-            ExplorerAction::ToggleDir { node_id } => {
-                if let Some(index) = &mut self.workspace_index {
-                    index.toggle_dir(node_id);
-                } else if let Some(node) = self.explorer_nodes.iter_mut().find(|n| n.id == node_id)
-                {
-                    node.expanded = !node.expanded;
-                }
-            }
-            ExplorerAction::OpenFile { rel_path, preview } => {
-                self.open_file(&rel_path, preview);
-            }
-            ExplorerAction::BeginCreateFile { parent_dir } => {
-                if let Some(index) = &mut self.workspace_index {
-                    index.expand_ancestors(&parent_dir);
-                }
-                self.explorer_inline = Some(ExplorerInlineEdit {
-                    kind: InlineEditKind::NewFile,
-                    base_dir: parent_dir,
-                    target_rel: PathBuf::new(),
-                    input: String::new(),
-                    autofocus_pending: true,
-                    focused: true,
-                });
-            }
-            ExplorerAction::BeginCreateFolder { parent_dir } => {
-                if let Some(index) = &mut self.workspace_index {
-                    index.expand_ancestors(&parent_dir);
-                }
-                self.explorer_inline = Some(ExplorerInlineEdit {
-                    kind: InlineEditKind::NewFolder,
-                    base_dir: parent_dir,
-                    target_rel: PathBuf::new(),
-                    input: String::new(),
-                    autofocus_pending: true,
-                    focused: true,
-                });
-            }
-            ExplorerAction::BeginRename {
-                rel_path,
-                current_name,
-            } => {
-                self.explorer_inline = Some(ExplorerInlineEdit {
-                    kind: InlineEditKind::Rename,
-                    base_dir: rel_path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
-                    target_rel: rel_path,
-                    input: current_name,
-                    autofocus_pending: true,
-                    focused: true,
-                });
-            }
-            ExplorerAction::CopyRelativePath { rel_path } => {
-                let text = rel_path.to_string_lossy().into_owned();
-                ui.copy_text(&text);
-                self.clipboard_mirror = Some(text.clone());
-                self.last_copied_rel_path = Some(text);
-            }
-            ExplorerAction::MoveToTrash { rel_path } => {
-                if self.explorer_confirm_delete {
-                    self.pending_explorer_delete = Some(rel_path);
-                } else {
-                    self.execute_explorer_delete(&rel_path);
-                }
-            }
-            ExplorerAction::OpenToSide { rel_path } => {
-                self.open_file_to_side(&rel_path);
-            }
-            ExplorerAction::RevealInFileManager { rel_path } => {
-                self.reveal_rel_path_in_status(&rel_path);
-            }
-            ExplorerAction::OpenInTerminal { rel_path } => {
-                self.open_terminal_at_rel_path(&rel_path);
-            }
-            ExplorerAction::ExtensionCommand(cmd) => {
-                self.invoke_extension_command(&cmd);
-            }
-            ExplorerAction::CancelInline => {
-                self.explorer_inline = None;
-                self.focus_editor_pending = true;
-            }
-            ExplorerAction::SubmitInline => {
-                self.commit_explorer_inline();
-            }
-        }
-    }
-
-    fn commit_explorer_inline(&mut self) {
-        let Some(edit) = self.explorer_inline.take() else {
-            return;
-        };
-        let name = edit.input.trim();
-        if name.is_empty() {
-            return;
-        }
-        let Some(index) = &mut self.workspace_index else {
-            return;
-        };
-        match edit.kind {
-            InlineEditKind::NewFile => {
-                let new_rel = if edit.base_dir.as_os_str().is_empty() {
-                    PathBuf::from(name)
-                } else {
-                    edit.base_dir.join(name)
-                };
-                match index.create_file(&new_rel) {
-                    Ok(_) => {
-                        let _ = self.open_file(&new_rel, false);
-                        self.refresh_git_scm();
-                    }
-                    Err(err) => self.last_settings_error = Some(err.to_string()),
-                }
-            }
-            InlineEditKind::NewFolder => {
-                let new_rel = if edit.base_dir.as_os_str().is_empty() {
-                    PathBuf::from(name)
-                } else {
-                    edit.base_dir.join(name)
-                };
-                if let Err(err) = index.create_dir(&new_rel) {
-                    self.last_settings_error = Some(err.to_string());
-                } else {
-                    self.refresh_git_scm();
-                }
-            }
-            InlineEditKind::Rename => {
-                let new_rel = if edit.base_dir.as_os_str().is_empty() {
-                    PathBuf::from(name)
-                } else {
-                    edit.base_dir.join(name)
-                };
-                let old_rel = edit.target_rel;
-                if new_rel == old_rel {
-                    return;
-                }
-                match index.rename_entry(&old_rel, &new_rel) {
-                    Ok(_) => {
-                        let abs_new = self
-                            .workspace_index
-                            .as_ref()
-                            .map(|i| i.root().join(&new_rel));
-                        self.rename_open_tabs(&old_rel, &new_rel, abs_new);
-                        self.refresh_git_scm();
-                    }
-                    Err(err) => self.last_settings_error = Some(err.to_string()),
-                }
-            }
-        }
-    }
-
     /// Closes all tabs matching `rel_path` across every group and prunes any emptied splits.
     pub fn close_tabs_for_path(&mut self, rel_path: &Path) {
         if let Some(buf_id) = self.path_to_buffer.remove(rel_path) {
@@ -4402,6 +4333,13 @@ impl WorkbenchApp {
             }
             CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
             CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
+            CommandId::ADD_ROOT_FOLDER
+            | CommandId::REMOVE_ROOT_FOLDER
+            | CommandId::OPEN_WORKSPACE
+            | CommandId::SAVE_WORKSPACE_AS
+            | CommandId::OPEN_WORKSPACE_CONFIG_FILE => {
+                self.execute_multi_root_command(id);
+            }
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
                 let all = self.theme_registry.all();
@@ -5201,10 +5139,15 @@ impl App for WorkbenchApp {
         for token in self.poll_single_instance() {
             app.focus_window_with_token(Window::MAIN, token.as_deref());
         }
+        self.drain_pending_workspace_ops();
         self.poll_background_updates();
     }
 
     fn close_requested(&mut self, _window: Window) -> bool {
+        if self.should_prompt_untitled_workspace_close() {
+            self.multi_root.pending_untitled_close_prompt = true;
+            return false;
+        }
         let _ = self.save_session_now();
         true
     }
@@ -5249,6 +5192,7 @@ impl App for WorkbenchApp {
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
         self.render_notifications_overlay(ui, win_w, win_h);
+        group_modal::render_untitled_workspace_close_modal(self, ui, Rect::new(0.0, 0.0, win_w, win_h));
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

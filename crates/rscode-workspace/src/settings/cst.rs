@@ -15,7 +15,7 @@ use super::SettingsError;
 ///
 /// Permits `//` and `/* */` comments and trailing commas while rejecting malformed syntax
 /// (missing commas, unquoted keys, single-quoted strings, non-finite numbers).
-fn jsonc_parse_options() -> ParseOptions {
+pub(crate) fn jsonc_parse_options() -> ParseOptions {
     ParseOptions {
         allow_comments: true,
         allow_trailing_commas: true,
@@ -147,7 +147,7 @@ fn find_parent_object(root: CstObject, parents: &[&str]) -> Option<CstObject> {
     Some(current)
 }
 
-fn json_value_to_serde(value: JsonValue<'_>) -> Result<Value, SettingsError> {
+pub(crate) fn json_value_to_serde(value: JsonValue<'_>) -> Result<Value, SettingsError> {
     match value {
         JsonValue::Null => Ok(Value::Null),
         JsonValue::Boolean(b) => Ok(Value::Bool(b)),
@@ -174,7 +174,7 @@ fn json_value_to_serde(value: JsonValue<'_>) -> Result<Value, SettingsError> {
     }
 }
 
-fn serde_to_cst_input(value: &Value) -> CstInputValue {
+pub(crate) fn serde_to_cst_input(value: &Value) -> CstInputValue {
     match value {
         Value::Null => CstInputValue::Null,
         Value::Bool(b) => CstInputValue::Bool(*b),

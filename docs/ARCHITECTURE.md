@@ -1,6 +1,6 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.0）
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V2.8）
 
-> **状态**：`V1.0–V2.5`（`M0–M14`，`DRS-290–DRS-322`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb` 与 `docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md`）
+> **状态**：`V1.0–V2.8`（`M0–M17`，`DRS-290–DRS-330`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范 `68edb3654b7a` / `baf8418f1abb`、`docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md` 与 `docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md`）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -80,7 +80,7 @@
    - 组装 `RSCode.app`（`Info.plist` 开启 `NSHighResolutionCapable` 与文件/目录 `CFBundleDocumentTypes`）并打包 `.dmg`；内置命令面板一键挂载 `/usr/local/bin/rscode` 软链及应用级 `ApplePressAndHoldEnabled = false` 连发设置；签名显式指定 `--pagesize=4096` 并遵守同分区 `mv -f` 原子替换规则。
 4. **分阶段上线节奏**：`M6`（`DRS-308`）率先交付三端可安装包与 Nightly 产物以支撑桌面狗粮实测；`M9`（`DRS-309`）补齐 Apple Developer ID + `notarytool` 公证、Windows Authenticode 签名、`SHA256SUMS` + GitHub Attestations、Ed25519 更新校验及 Homebrew Cask / WinGet 分发闭环。
 
-## 七、里程碑全周期路线图（V1.0 – V2.5，`M0–M14` 全部已完成 / Done）
+## 七、里程碑全周期路线图（V1.0 – V2.8，`M0–M17` 全部已完成 / Done）
 
 - **V1.0 初版可用闭环（`M0` – `M3`，已完成）**：
   - `M0`（`DRS-290`、`DRS-291`，Done）：架构/ADR 冻结、Workspace 地基、`NOTICE`、`deny.toml` 零 GPU/GPL 门禁与中央命令和弦总线。
@@ -99,3 +99,7 @@
   - `M12 [V2.3]`（`DRS-316`、`DRS-317`，Done）：默认 `Dark/Light 2026` 主题与第三方 `.vsix` 回退推导；`ShellMetrics` 双密度圆角卡片壳层与自定义 `WorkbenchSash`。
   - `M13 [V2.4]`（`DRS-318`、`DRS-319`，Done）：动态 `Rect` 去硬编码与 `layout.rs` 六轴四序矩形切分；对侧副侧边栏、视图容器跨栏迁徙与快捷布局浮层。
   - `M14 [V2.5]`（`DRS-320`–`DRS-322`，Done）：顶栏 Command Center 导航胶囊与全前缀 Quick Access；磁盘 `keybindings.json` 热加载与 `Cmd+K Cmd+S` 录制面板；纯净隔离态 Vanilla VS Code 黄金对标流水线（`cargo xtask parity-report`）与终端/搜索/扩展三大面板精修。
+- **V2.6–V2.8 零返工 1:1 视觉门禁、跨平台菜单栏、通知中心与多根目录工作区（`M15` – `M17`，全部已完成 / Done，详见 `docs/ADR-0005-zero-rework-1-to-1-ui-menubar-notifications-and-multi-root.md`）**：
+  - `M15 [V2.6]`（`DRS-323`–`DRS-325`，Done）：`Code - OSS 1.151.1` DOM 度量契约与 `vsc_ui` 锁死原语库、`1px` 几何断言门禁；Modern 标签/Panel 胶囊/顶栏/活动栏 Hover/Sash 延迟线与投放蒙层/Seti 目录修复；Status Bar 全条目点击选择器与居中可滚动 `Customize Layout`。
+  - `M16 [V2.7]`（`DRS-326`–`DRS-327`，Done）：macOS 原生 `NSMenu`（隔离 `objc2` 桥接层）与 Win/Linux 标题栏八大菜单及 `window.menuBarVisibility`；右下角状态栏铃铛、悬浮进度 Toast 栈与全局 `Notifications Center`（打通 LSP `window/showMessage*` 与 `$/progress`）。
+  - `M17 [V2.8]`（`DRS-328`–`DRS-330`，Done）：`VscPaneStack` Explorer 默认垂直手风琴栈（`Folders` / `Outline` / `Timeline` + 可选 `Open Editors`）；无头 `MultiRootWorkspace`、`.code-workspace` JSONC CST 无损读写与五层 `Folder` 级联；多根目录树、同名标签消歧、多仓 `SOURCE CONTROL PROVIDERS`、`Settings Editor` `Folder` 页签与 `LspSupervisor` `workspace/didChangeWorkspaceFolders` 零重启热挂载（并完成 `supervisor.rs` 模块化出清与 `v0.2.8` 升版）。

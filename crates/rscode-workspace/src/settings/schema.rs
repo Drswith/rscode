@@ -20,9 +20,12 @@ pub enum SettingSupportTier {
 /// Configuration scope controlling which cascade layers may set a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SettingScope {
-    /// Allowed in both `User` and `Workspace` (`.vscode/settings.json`).
+    /// Allowed in `User`, `Workspace`, and multi-root `Folder` (`.vscode/settings.json`).
     UserOrWorkspace,
-    /// Security boundary: allowed in `User` only; blocked from `Workspace` settings.
+    /// Allowed in `User` and `Workspace` (`.code-workspace` or single-folder root),
+    /// but rejected in multi-root `Folder` `<folder>/.vscode/settings.json`.
+    Window,
+    /// Security boundary: allowed in `User` only; blocked from `Workspace` and `Folder` settings.
     Application,
     /// Overridable per language via `"[rust]"`, `"[typescript]"`, etc.
     LanguageOverridable,
@@ -210,7 +213,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, LanguageOverridable, "editor.inlayHints.enabled", "Text Editor", "Inlay Hints", "Controls LSP inlay hint rendering.", SettingValueType::Enum { options: INLAY_OPTS }, "\"on\"", ["lsp", "m11"]),
     setting!(PlannedUnwired, LanguageOverridable, "editor.detectIndentation", "Text Editor", "Detect Indentation", "Infers `tabSize` and `insertSpaces` from file content.", SettingValueType::Bool, "true", ["indent", "planned"]),
     setting!(PlannedUnwired, LanguageOverridable, "editor.renderLineHighlight", "Text Editor", "Render Line Highlight", "Controls current-line highlighting.", SettingValueType::Enum { options: LINE_HIGHLIGHT_OPTS }, "\"line\"", ["highlight", "planned"]),
-    setting!(WiredAndTested, UserOrWorkspace, "editor.tokenColorCustomizations", "Text Editor", "Token Color Customizations", "Overrides syntax token colors for themes.", SettingValueType::Object, "{}", ["theme", "m12"]),
+    setting!(WiredAndTested, Window, "editor.tokenColorCustomizations", "Text Editor", "Token Color Customizations", "Overrides syntax token colors for themes.", SettingValueType::Object, "{}", ["theme", "m12"]),
 
     // --- Tier A: Files (6) ---
     setting!(WiredAndTested, UserOrWorkspace, "files.autoSave", "Files", "Auto Save", "Controls automatic saving of dirty editors.", SettingValueType::Enum { options: AUTO_SAVE_OPTS }, "\"off\"", ["save", "m11"]),
@@ -232,39 +235,39 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, UserOrWorkspace, "search.maxResults", "Search", "Max Results", "Maximum number of matches returned by global search.", SettingValueType::Int { min: Some(1), max: Some(1_000_000) }, "20000", ["search", "m11"]),
 
     // --- Tier A: Workbench (11) ---
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.colorTheme", "Workbench", "Color Theme", "Active color theme identifier.", SettingValueType::String, "\"Dark 2026\"", ["theme", "m11", "m12"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.iconTheme", "Workbench", "Icon Theme", "Active file icon theme identifier.", SettingValueType::String, "\"seti\"", ["theme", "m12", "planned"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.colorCustomizations", "Workbench", "Color Customizations", "Overrides workbench theme colors (shallow-merged).", SettingValueType::Object, "{}", ["theme", "m12"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.editor.enablePreview", "Workbench", "Enable Preview Editors", "Single-click opens files in reusable preview tab.", SettingValueType::Bool, "true", ["tabs", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.editor.closeEmptyGroups", "Workbench", "Close Empty Groups", "Automatically closes split groups when emptied.", SettingValueType::Bool, "true", ["tabs", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.editor.tabActionReserveSpace", "Workbench", "Reserve Tab Action Space", "Reserves trailing space for tab close buttons.", SettingValueType::Bool, "false", ["tabs", "m12"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.editor.showTabs", "Workbench", "Show Tabs", "Controls editor tab bar visibility mode.", SettingValueType::Enum { options: SHOW_TABS_OPTS }, "\"multiple\"", ["tabs", "m12", "planned"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.experimental.modernUI", "Workbench", "Modern UI", "Enables floating rounded card shell styling.", SettingValueType::Bool, "true", ["modernUI", "m12"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.experimental.modernUIEditorTabStyle", "Workbench", "Modern UI Tab Style", "Selects `connected` or `pill` editor tabs.", SettingValueType::Enum { options: TAB_STYLE_OPTS }, "\"connected\"", ["modernUI", "m12"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.experimental.modernUIUppercaseViewHeaders", "Workbench", "Uppercase View Headers", "Renders sidebar view headers in uppercase.", SettingValueType::Bool, "false", ["modernUI", "m12"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.activityBar.compact", "Workbench", "Compact Activity Bar", "Uses reduced icon sizing in the activity bar.", SettingValueType::Bool, "false", ["layout", "m12"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.activityBar.location", "Workbench", "Activity Bar Location", "Controls placement of the activity bar.", SettingValueType::Enum { options: ACTIVITY_LOC_OPTS }, "\"default\"", ["layout", "m13"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.sideBar.location", "Workbench", "Side Bar Location", "Places primary side bar on left or right.", SettingValueType::Enum { options: SIDEBAR_LOC_OPTS }, "\"left\"", ["layout", "m13"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.panel.defaultLocation", "Workbench", "Panel Default Location", "Default dock location for the bottom panel.", SettingValueType::Enum { options: PANEL_LOC_OPTS }, "\"bottom\"", ["layout", "m13"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.panel.alignment", "Workbench", "Panel Alignment", "Controls horizontal alignment of the panel.", SettingValueType::Enum { options: PANEL_ALIGN_OPTS }, "\"center\"", ["layout", "m13"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.statusBar.visible", "Workbench", "Status Bar Visible", "Controls visibility of the bottom status bar.", SettingValueType::Bool, "true", ["layout", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "workbench.sizeCustomizations", "Workbench", "Size Customizations", "Custom shell dimension overrides.", SettingValueType::Object, "{}", ["layout", "m12"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.startupEditor", "Workbench", "Startup Editor", "Controls which editor opens on empty launch.", SettingValueType::Enum { options: STARTUP_OPTS }, "\"welcomePage\"", ["startup", "planned"]),
+    setting!(WiredAndTested, Window, "workbench.colorTheme", "Workbench", "Color Theme", "Active color theme identifier.", SettingValueType::String, "\"Dark 2026\"", ["theme", "m11", "m12"]),
+    setting!(PlannedUnwired, Window, "workbench.iconTheme", "Workbench", "Icon Theme", "Active file icon theme identifier.", SettingValueType::String, "\"seti\"", ["theme", "m12", "planned"]),
+    setting!(WiredAndTested, Window, "workbench.colorCustomizations", "Workbench", "Color Customizations", "Overrides workbench theme colors (shallow-merged).", SettingValueType::Object, "{}", ["theme", "m12"]),
+    setting!(WiredAndTested, Window, "workbench.editor.enablePreview", "Workbench", "Enable Preview Editors", "Single-click opens files in reusable preview tab.", SettingValueType::Bool, "true", ["tabs", "m11"]),
+    setting!(WiredAndTested, Window, "workbench.editor.closeEmptyGroups", "Workbench", "Close Empty Groups", "Automatically closes split groups when emptied.", SettingValueType::Bool, "true", ["tabs", "m11"]),
+    setting!(WiredAndTested, Window, "workbench.editor.tabActionReserveSpace", "Workbench", "Reserve Tab Action Space", "Reserves trailing space for tab close buttons.", SettingValueType::Bool, "false", ["tabs", "m12"]),
+    setting!(PlannedUnwired, Window, "workbench.editor.showTabs", "Workbench", "Show Tabs", "Controls editor tab bar visibility mode.", SettingValueType::Enum { options: SHOW_TABS_OPTS }, "\"multiple\"", ["tabs", "m12", "planned"]),
+    setting!(WiredAndTested, Window, "workbench.experimental.modernUI", "Workbench", "Modern UI", "Enables floating rounded card shell styling.", SettingValueType::Bool, "true", ["modernUI", "m12"]),
+    setting!(WiredAndTested, Window, "workbench.experimental.modernUIEditorTabStyle", "Workbench", "Modern UI Tab Style", "Selects `connected` or `pill` editor tabs.", SettingValueType::Enum { options: TAB_STYLE_OPTS }, "\"connected\"", ["modernUI", "m12"]),
+    setting!(WiredAndTested, Window, "workbench.experimental.modernUIUppercaseViewHeaders", "Workbench", "Uppercase View Headers", "Renders sidebar view headers in uppercase.", SettingValueType::Bool, "false", ["modernUI", "m12"]),
+    setting!(WiredAndTested, Window, "workbench.activityBar.compact", "Workbench", "Compact Activity Bar", "Uses reduced icon sizing in the activity bar.", SettingValueType::Bool, "false", ["layout", "m12"]),
+    setting!(WiredAndTested, Window, "workbench.activityBar.location", "Workbench", "Activity Bar Location", "Controls placement of the activity bar.", SettingValueType::Enum { options: ACTIVITY_LOC_OPTS }, "\"default\"", ["layout", "m13"]),
+    setting!(WiredAndTested, Window, "workbench.sideBar.location", "Workbench", "Side Bar Location", "Places primary side bar on left or right.", SettingValueType::Enum { options: SIDEBAR_LOC_OPTS }, "\"left\"", ["layout", "m13"]),
+    setting!(WiredAndTested, Window, "workbench.panel.defaultLocation", "Workbench", "Panel Default Location", "Default dock location for the bottom panel.", SettingValueType::Enum { options: PANEL_LOC_OPTS }, "\"bottom\"", ["layout", "m13"]),
+    setting!(WiredAndTested, Window, "workbench.panel.alignment", "Workbench", "Panel Alignment", "Controls horizontal alignment of the panel.", SettingValueType::Enum { options: PANEL_ALIGN_OPTS }, "\"center\"", ["layout", "m13"]),
+    setting!(WiredAndTested, Window, "workbench.statusBar.visible", "Workbench", "Status Bar Visible", "Controls visibility of the bottom status bar.", SettingValueType::Bool, "true", ["layout", "m11"]),
+    setting!(WiredAndTested, Window, "workbench.sizeCustomizations", "Workbench", "Size Customizations", "Custom shell dimension overrides.", SettingValueType::Object, "{}", ["layout", "m12"]),
+    setting!(PlannedUnwired, Window, "workbench.startupEditor", "Workbench", "Startup Editor", "Controls which editor opens on empty launch.", SettingValueType::Enum { options: STARTUP_OPTS }, "\"welcomePage\"", ["startup", "planned"]),
 
     // --- Planned Window (3) ---
-    setting!(WiredAndTested, UserOrWorkspace, "window.commandCenter", "Window", "Command Center", "Shows centered Command Center capsule in title bar.", SettingValueType::Bool, "true", ["titlebar", "m13"]),
-    setting!(WiredAndTested, UserOrWorkspace, "window.menuBarVisibility", "Window", "Menu Bar Visibility", "Controls visibility of the top application menu bar (`classic`, `compact`, `toggle`, or `hidden`).", SettingValueType::Enum { options: MENU_BAR_VISIBILITY_OPTS }, "\"classic\"", ["titlebar", "menubar", "m16"]),
-    setting!(WiredAndTested, UserOrWorkspace, "window.density.layout", "Window", "Density Layout", "Controls workbench density (`default` or `compact`).", SettingValueType::Enum { options: DENSITY_OPTS }, "\"default\"", ["modernUI", "m12"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "window.zoomLevel", "Window", "Zoom Level", "Adjusts overall UI zoom level.", SettingValueType::Float { min: Some(-8.0), max: Some(9.0) }, "0.0", ["zoom", "m12", "planned"]),
+    setting!(WiredAndTested, Window, "window.commandCenter", "Window", "Command Center", "Shows centered Command Center capsule in title bar.", SettingValueType::Bool, "true", ["titlebar", "m13"]),
+    setting!(WiredAndTested, Window, "window.menuBarVisibility", "Window", "Menu Bar Visibility", "Controls visibility of the top application menu bar (`classic`, `compact`, `toggle`, or `hidden`).", SettingValueType::Enum { options: MENU_BAR_VISIBILITY_OPTS }, "\"classic\"", ["titlebar", "menubar", "m16"]),
+    setting!(WiredAndTested, Window, "window.density.layout", "Window", "Density Layout", "Controls workbench density (`default` or `compact`).", SettingValueType::Enum { options: DENSITY_OPTS }, "\"default\"", ["modernUI", "m12"]),
+    setting!(PlannedUnwired, Window, "window.zoomLevel", "Window", "Zoom Level", "Adjusts overall UI zoom level.", SettingValueType::Float { min: Some(-8.0), max: Some(9.0) }, "0.0", ["zoom", "m12", "planned"]),
 
     // --- Tier A: Terminal (8) ---
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.fontSize", "Terminal", "Terminal Font Size", "Controls integrated terminal font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(100) }, "13", ["terminal", "m11"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "terminal.integrated.fontFamily", "Terminal", "Terminal Font Family", "Controls integrated terminal font family.", SettingValueType::String, "\"\"", ["terminal", "planned"]),
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.lineHeight", "Terminal", "Terminal Line Height", "Controls integrated terminal line height multiplier.", SettingValueType::Float { min: Some(1.0), max: Some(5.0) }, "1.2", ["terminal", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.scrollback", "Terminal", "Terminal Scrollback", "Maximum scrollback lines retained per terminal.", SettingValueType::Int { min: Some(0), max: Some(100_000) }, "10000", ["terminal", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.cursorStyle", "Terminal", "Terminal Cursor Style", "Controls integrated terminal cursor shape.", SettingValueType::Enum { options: TERM_CURSOR_OPTS }, "\"block\"", ["terminal", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.cursorBlinking", "Terminal", "Terminal Cursor Blinking", "Enables 2Hz blinking for the terminal cursor.", SettingValueType::Bool, "false", ["terminal", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "terminal.integrated.tabs.location", "Terminal", "Terminal Tabs Location", "Places multi-terminal instance list on left or right.", SettingValueType::Enum { options: TERM_TABS_LOC_OPTS }, "\"right\"", ["terminal", "m14"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.fontSize", "Terminal", "Terminal Font Size", "Controls integrated terminal font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(100) }, "13", ["terminal", "m11"]),
+    setting!(PlannedUnwired, Window, "terminal.integrated.fontFamily", "Terminal", "Terminal Font Family", "Controls integrated terminal font family.", SettingValueType::String, "\"\"", ["terminal", "planned"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.lineHeight", "Terminal", "Terminal Line Height", "Controls integrated terminal line height multiplier.", SettingValueType::Float { min: Some(1.0), max: Some(5.0) }, "1.2", ["terminal", "m11"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.scrollback", "Terminal", "Terminal Scrollback", "Maximum scrollback lines retained per terminal.", SettingValueType::Int { min: Some(0), max: Some(100_000) }, "10000", ["terminal", "m11"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.cursorStyle", "Terminal", "Terminal Cursor Style", "Controls integrated terminal cursor shape.", SettingValueType::Enum { options: TERM_CURSOR_OPTS }, "\"block\"", ["terminal", "m11"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.cursorBlinking", "Terminal", "Terminal Cursor Blinking", "Enables 2Hz blinking for the terminal cursor.", SettingValueType::Bool, "false", ["terminal", "m11"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.tabs.location", "Terminal", "Terminal Tabs Location", "Places multi-terminal instance list on left or right.", SettingValueType::Enum { options: TERM_TABS_LOC_OPTS }, "\"right\"", ["terminal", "m14"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.osx", "Terminal", "macOS Shell Path", "Custom shell executable path on macOS (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.linux", "Terminal", "Linux Shell Path", "Custom shell executable path on Linux (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),
     setting!(WiredAndTested, Application, "terminal.integrated.shell.windows", "Terminal", "Windows Shell Path", "Custom shell executable path on Windows (User only).", SettingValueType::String, "\"\"", ["terminal", "security"]),
@@ -313,11 +316,11 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(PlannedUnwired, UserOrWorkspace, "diffEditor.renderSideBySide", "Diff Editor", "Side-by-Side Diff", "Controls side-by-side vs inline diff mode.", SettingValueType::Bool, "true", ["planned"]),
     setting!(PlannedUnwired, UserOrWorkspace, "diffEditor.ignoreTrimWhitespace", "Diff Editor", "Ignore Trim Whitespace", "Ignores leading/trailing whitespace changes in diff.", SettingValueType::Bool, "true", ["planned"]),
     setting!(PlannedUnwired, UserOrWorkspace, "diffEditor.wordWrap", "Diff Editor", "Diff Word Wrap", "Controls soft wrapping inside diff editors.", SettingValueType::Enum { options: WORD_WRAP_OPTS }, "\"off\"", ["planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.tree.indent", "Workbench", "Tree Indent", "Indentation in pixels for Explorer tree rows.", SettingValueType::Int { min: Some(4), max: Some(40) }, "8", ["planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.tree.renderIndentGuides", "Workbench", "Tree Indent Guides", "Indent guides inside tree widgets.", SettingValueType::Enum { options: INDENT_GUIDES_OPTS }, "\"onHover\"", ["planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.list.smoothScrolling", "Workbench", "List Smooth Scrolling", "Smooth scroll animation inside lists and trees.", SettingValueType::Bool, "false", ["planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.editor.highlightModifiedTabs", "Workbench", "Highlight Modified Tabs", "Draws accent border above dirty tabs.", SettingValueType::Bool, "false", ["planned"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "workbench.editor.wrapTabs", "Workbench", "Wrap Tabs", "Wraps overflowing tabs onto multiple rows.", SettingValueType::Bool, "false", ["planned"]),
+    setting!(PlannedUnwired, Window, "workbench.tree.indent", "Workbench", "Tree Indent", "Indentation in pixels for Explorer tree rows.", SettingValueType::Int { min: Some(4), max: Some(40) }, "8", ["planned"]),
+    setting!(PlannedUnwired, Window, "workbench.tree.renderIndentGuides", "Workbench", "Tree Indent Guides", "Indent guides inside tree widgets.", SettingValueType::Enum { options: INDENT_GUIDES_OPTS }, "\"onHover\"", ["planned"]),
+    setting!(PlannedUnwired, Window, "workbench.list.smoothScrolling", "Workbench", "List Smooth Scrolling", "Smooth scroll animation inside lists and trees.", SettingValueType::Bool, "false", ["planned"]),
+    setting!(PlannedUnwired, Window, "workbench.editor.highlightModifiedTabs", "Workbench", "Highlight Modified Tabs", "Draws accent border above dirty tabs.", SettingValueType::Bool, "false", ["planned"]),
+    setting!(PlannedUnwired, Window, "workbench.editor.wrapTabs", "Workbench", "Wrap Tabs", "Wraps overflowing tabs onto multiple rows.", SettingValueType::Bool, "false", ["planned"]),
 
     // --- Tier C: Ignored Pure-CPU (12) ---
     setting!(IgnoredPureCpu, Application, "telemetry.telemetryLevel", "Telemetry", "Telemetry Level", "Permanently ignored: `rscode` collects zero telemetry.", SettingValueType::Enum { options: TELEMETRY_OPTS }, "\"off\"", ["ignored"]),
@@ -353,6 +356,18 @@ pub fn is_application_scoped(key: &str) -> bool {
         || key == "lsp.servers"
         || key.starts_with("terminal.integrated.shell.")
         || key.starts_with("terminal.integrated.profiles.")
+}
+
+/// Returns `true` when `key` is restricted to `SettingScope::Window` (User or Workspace layer;
+/// rejected inside multi-root `Folder` `<folder>/.vscode/settings.json`).
+#[must_use]
+pub fn is_window_scoped(key: &str) -> bool {
+    if find_descriptor(key).is_some_and(|d| d.scope == SettingScope::Window) {
+        return true;
+    }
+    key == "editor.tokenColorCustomizations"
+        || key.starts_with("window.")
+        || key.starts_with("workbench.")
 }
 
 /// Returns `(tier_a, tier_b, tier_c)` descriptor counts across [`SETTING_DESCRIPTORS`].
@@ -441,6 +456,7 @@ pub fn merge_extension_configs(
             }
             let scope = match prop.scope.as_deref() {
                 Some("application") | Some("machine") => SettingScope::Application,
+                Some("window") => SettingScope::Window,
                 Some("language-overridable") => SettingScope::LanguageOverridable,
                 _ => SettingScope::UserOrWorkspace,
             };

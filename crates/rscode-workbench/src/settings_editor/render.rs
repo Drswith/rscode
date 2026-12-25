@@ -92,10 +92,19 @@ pub fn render_settings_editor(
                         }
                     });
 
-                // Scope tabs (`User` / `Workspace`) + active `@lang:` badge.
+                // Scope tabs (`User` / `Workspace` / optional `Folder`) + active `@lang:` badge.
                 ui.container(Style::row().w_fill().gap(4).items_center())
                     .children(|ui| {
-                        for tab in [SettingsScopeTab::User, SettingsScopeTab::Workspace] {
+                        let tabs: &[SettingsScopeTab] = if state.multi_root_mode {
+                            &[
+                                SettingsScopeTab::User,
+                                SettingsScopeTab::Workspace,
+                                SettingsScopeTab::Folder,
+                            ]
+                        } else {
+                            &[SettingsScopeTab::User, SettingsScopeTab::Workspace]
+                        };
+                        for &tab in tabs {
                             let is_active = state.scope_tab == tab;
                             let (_, tab_r) = ui
                                 .container(Style::column().h(26).px(12).justify_between())
@@ -119,6 +128,34 @@ pub fn render_settings_editor(
                             }
                             if tab_r.clicked() && !is_active {
                                 action = SettingsEditorAction::SelectScope(tab);
+                            }
+                        }
+                        if state.scope_tab == SettingsScopeTab::Folder
+                            && state.folder_choices.len() >= 2
+                        {
+                            for (rid, label) in &state.folder_choices {
+                                let selected = state.active_folder_root == Some(*rid);
+                                let (_, chip_r) = ui
+                                    .container(
+                                        Style::row()
+                                            .h(20)
+                                            .px(8)
+                                            .rounded(3)
+                                            .bg(if selected { active_bg } else { border.alpha(0.25) })
+                                            .items_center(),
+                                    )
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        ui.text(label.as_str())
+                                            .text_size(11)
+                                            .text_color(if selected { fg } else { muted });
+                                    });
+                                if chip_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if chip_r.clicked() {
+                                    action = SettingsEditorAction::SelectFolderRoot(*rid);
+                                }
                             }
                         }
                         if let Some(lang) = state.parsed_filter.lang_filter.as_deref() {
@@ -295,7 +332,9 @@ fn render_setting_row(
     any_input_focused: &mut bool,
 ) -> SettingsEditorAction {
     let mut action = SettingsEditorAction::None;
-    let is_muted = row.tier != SettingSupportTier::WiredAndTested || row.blocked_application_scope;
+    let is_muted = row.tier != SettingSupportTier::WiredAndTested
+        || row.blocked_application_scope
+        || row.blocked_folder_scope;
     let bar_color = if row.modified_in_active_scope {
         accent
     } else {
@@ -330,6 +369,7 @@ fn render_setting_row(
                             });
                         if row.modified_in_active_scope
                             && !row.blocked_application_scope
+                            && !row.blocked_folder_scope
                             && row.tier == SettingSupportTier::WiredAndTested
                             && ui.button("Reset Setting").ghost().small().clicked()
                         {
@@ -369,6 +409,27 @@ fn render_setting_row(
                         if ui.button("Open in User Settings").ghost().small().clicked() {
                             action = SettingsEditorAction::OpenInUserSettings(row.key.clone());
                         }
+                    });
+                    return;
+                }
+
+                if row.blocked_folder_scope {
+                    ui.container(
+                        Style::row()
+                            .w_fill()
+                            .mt(4)
+                            .px(10)
+                            .py(6)
+                            .gap(8)
+                            .items_center()
+                            .bg(warn_fg.alpha(0.12))
+                            .border(1, warn_fg.alpha(0.35))
+                            .rounded(4),
+                    )
+                    .children(|ui| {
+                        ui.text("Not supported in Folder scope")
+                            .text_size(11)
+                            .text_color(warn_fg);
                     });
                     return;
                 }

@@ -87,17 +87,18 @@ fn menubar_model_matches_vanilla_8_menus_and_submenus() {
         find_item(file_items, "Preferences"),
         Some(MenubarItem::Submenu { .. })
     ));
-    for gated in [
+    for enabled_item in [
         "Open Workspace from File...",
         "Add Folder to Workspace...",
         "Save Workspace As...",
+        "Open Workspace Configuration File",
     ] {
         assert!(
             matches!(
-                find_item(file_items, gated),
-                Some(MenubarItem::Action { disabled: true, .. })
+                find_item(file_items, enabled_item),
+                Some(MenubarItem::Action { disabled: false, .. })
             ),
-            "multi-root entry `{gated}` must be gated/disabled until M17"
+            "multi-root entry `{enabled_item}` must be enabled in M17"
         );
     }
 

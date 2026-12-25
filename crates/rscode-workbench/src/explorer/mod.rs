@@ -1,0 +1,171 @@
+//! Explorer sidebar module: virtual file tree, vertical accordion `PaneView` stack,
+//! optional `Open Editors` pane, and inline rename/create handlers (`ADR-0005` Decision F).
+
+pub mod multi_root;
+pub mod open_editors;
+pub mod pane_stack;
+pub mod tree;
+
+use std::path::{Path, PathBuf};
+
+use cpui::Ui;
+
+pub use open_editors::render_open_editors_pane;
+pub use pane_stack::{ExplorerPaneId, ExplorerPaneState, render_explorer_header_more_menu};
+pub(crate) use pane_stack::render_explorer_pane_stack;
+pub use tree::{ExplorerAction, ExplorerInlineEdit, InlineEditKind, render_explorer_tree};
+
+use crate::WorkbenchApp;
+
+impl WorkbenchApp {
+    pub(crate) fn apply_explorer_action(&mut self, action: ExplorerAction, ui: &mut Ui<'_>) {
+        match action {
+            ExplorerAction::None => {}
+            ExplorerAction::ToggleDir { node_id } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.toggle_dir(node_id);
+                } else if let Some(node) = self.explorer_nodes.iter_mut().find(|n| n.id == node_id)
+                {
+                    node.expanded = !node.expanded;
+                }
+            }
+            ExplorerAction::OpenFile { rel_path, preview } => {
+                self.open_file(&rel_path, preview);
+            }
+            ExplorerAction::BeginCreateFile { parent_dir } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.expand_ancestors(&parent_dir);
+                }
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFile,
+                    base_dir: parent_dir,
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::BeginCreateFolder { parent_dir } => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.expand_ancestors(&parent_dir);
+                }
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFolder,
+                    base_dir: parent_dir,
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::BeginRename {
+                rel_path,
+                current_name,
+            } => {
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::Rename,
+                    base_dir: rel_path.parent().map_or_else(PathBuf::new, Path::to_path_buf),
+                    target_rel: rel_path,
+                    input: current_name,
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerAction::CopyRelativePath { rel_path } => {
+                let text = rel_path.to_string_lossy().into_owned();
+                ui.copy_text(&text);
+                self.clipboard_mirror = Some(text.clone());
+                self.last_copied_rel_path = Some(text);
+            }
+            ExplorerAction::MoveToTrash { rel_path } => {
+                if self.explorer_confirm_delete {
+                    self.pending_explorer_delete = Some(rel_path);
+                } else {
+                    self.execute_explorer_delete(&rel_path);
+                }
+            }
+            ExplorerAction::OpenToSide { rel_path } => {
+                self.open_file_to_side(&rel_path);
+            }
+            ExplorerAction::RevealInFileManager { rel_path } => {
+                self.reveal_rel_path_in_status(&rel_path);
+            }
+            ExplorerAction::OpenInTerminal { rel_path } => {
+                self.open_terminal_at_rel_path(&rel_path);
+            }
+            ExplorerAction::ExtensionCommand(cmd) => {
+                self.invoke_extension_command(&cmd);
+            }
+            ExplorerAction::CancelInline => {
+                self.explorer_inline = None;
+                self.focus_editor_pending = true;
+            }
+            ExplorerAction::SubmitInline => {
+                self.commit_explorer_inline();
+            }
+        }
+    }
+
+    pub(crate) fn commit_explorer_inline(&mut self) {
+        let Some(edit) = self.explorer_inline.take() else {
+            return;
+        };
+        let name = edit.input.trim();
+        if name.is_empty() {
+            return;
+        }
+        let Some(index) = &mut self.workspace_index else {
+            return;
+        };
+        match edit.kind {
+            InlineEditKind::NewFile => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                match index.create_file(&new_rel) {
+                    Ok(_) => {
+                        let _ = self.open_file(&new_rel, false);
+                        self.refresh_git_scm();
+                    }
+                    Err(err) => self.last_settings_error = Some(err.to_string()),
+                }
+            }
+            InlineEditKind::NewFolder => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                if let Err(err) = index.create_dir(&new_rel) {
+                    self.last_settings_error = Some(err.to_string());
+                } else {
+                    self.refresh_git_scm();
+                }
+            }
+            InlineEditKind::Rename => {
+                let new_rel = if edit.base_dir.as_os_str().is_empty() {
+                    PathBuf::from(name)
+                } else {
+                    edit.base_dir.join(name)
+                };
+                let old_rel = edit.target_rel;
+                if new_rel == old_rel {
+                    return;
+                }
+                match index.rename_entry(&old_rel, &new_rel) {
+                    Ok(_) => {
+                        let abs_new = self
+                            .workspace_index
+                            .as_ref()
+                            .map(|i| i.root().join(&new_rel));
+                        self.rename_open_tabs(&old_rel, &new_rel, abs_new);
+                        self.refresh_git_scm();
+                    }
+                    Err(err) => self.last_settings_error = Some(err.to_string()),
+                }
+            }
+        }
+    }
+}
