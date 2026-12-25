@@ -427,7 +427,7 @@ fn render_single_row(
                 .w_fill()
                 .h(22)
                 .pl(if depth == 0 { indent } else { 10.0 })
-                .pr(12)
+                .pr(8)
                 .gap(5)
                 .items_center()
                 .justify_between()

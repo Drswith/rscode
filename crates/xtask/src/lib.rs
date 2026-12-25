@@ -25,6 +25,7 @@ pub mod parity;
 pub mod pkg_managers;
 pub mod signing;
 pub mod updater;
+pub mod visual_audit;
 pub mod windows;
 
 pub use checksum::{
@@ -62,4 +63,8 @@ pub use signing::{
 pub use updater::{
     UpdateError, apply_verified_binary_update, apply_verified_manifest_update,
     verify_update_payload,
+};
+pub use visual_audit::{
+    AuditSummary, CellAuditResult, DEFAULT_MAX_BG_DELTA, DEFAULT_MIN_LAYOUT_SSIM,
+    VisualAuditOptions, VisualAuditOutcome, has_all_48_crops, run_visual_audit,
 };

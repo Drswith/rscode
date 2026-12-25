@@ -21,11 +21,9 @@ impl WorkbenchApp {
         let metrics = self.shell_metrics;
         let is_modern = metrics.is_modern();
         let hard_borders = metrics.has_hard_chrome_borders();
-        let bg = if metrics.is_floating_cards() {
-            to_cpui_color(self.colors.shell_bg)
-        } else {
-            to_cpui_color(self.colors.status_bar_bg)
-        };
+        // Live Electron `1.151.1` keeps Status Bar directly on `statusBar.background`
+        // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
+        let bg = to_cpui_color(self.colors.status_bar_bg);
         let fg = to_cpui_color(self.colors.status_bar_fg);
         let border = to_cpui_color(self.colors.status_bar_border);
         let hover_bg = if self.is_dark_theme {

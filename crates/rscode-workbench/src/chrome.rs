@@ -57,7 +57,7 @@ impl WorkbenchApp {
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let insets = ui.title_bar_insets();
         let left_pad = insets.left.max(12.0);
-        let right_pad = insets.right.max(10.0);
+        let right_pad = insets.right.max(8.0);
         let (win_w, _) = ui.window_size();
         let row_h = if hard_borders {
             TITLE_BAR_HEIGHT - 1.0
@@ -227,11 +227,13 @@ impl WorkbenchApp {
                         } else {
                             ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR, "Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR)
                         };
+                        // Live Electron `1.151.1` `MenuId.LayoutControlMenu` order (`titlebar_layout_controls.png`):
+                        // Customize Layout sits leftmost, followed by Primary Side Bar, Panel, Secondary Side Bar.
                         let layout_buttons = [
+                            ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
                             ("layout-sidebar-left", "◧", l_tip, l_cmd),
                             ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
                             ("layout-sidebar-right", "◨", r_tip, r_cmd),
-                            ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
                         ];
                         for (icon_name, fallback, tip, cmd) in layout_buttons {
                             let (_, r) = ui
@@ -296,17 +298,21 @@ impl WorkbenchApp {
         let is_compact = is_modern && metrics.activity_bar_compact;
         let bar_w = metrics.activity_bar_width();
         let inner_w = if is_modern { bar_w } else { 47.0 };
-        let item_h = if is_compact { 36.0 } else { 48.0 };
+        let item_h = if is_compact {
+            36.0
+        } else if is_modern {
+            40.0
+        } else {
+            48.0
+        };
         let icon_size = if is_compact { 18.0 } else { 24.0 };
         let chip_size = if is_compact { 28.0 } else { 36.0 };
         let gear_h = if is_compact { 34.0 } else { 44.0 };
         let gear_icon_size = if is_compact { 18.0 } else { 22.0 };
 
-        let bg = if metrics.is_floating_cards() {
-            to_cpui_color(self.colors.shell_bg)
-        } else {
-            to_cpui_color(self.colors.activity_bar_bg)
-        };
+        // Live Electron `1.151.1` keeps Activity Bar directly on `activityBar.background`
+        // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
+        let bg = to_cpui_color(self.colors.activity_bar_bg);
         let active_fg = to_cpui_color(self.colors.activity_bar_fg);
         let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);

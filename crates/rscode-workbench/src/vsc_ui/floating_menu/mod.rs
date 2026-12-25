@@ -76,15 +76,47 @@ struct FloatingMenuState {
     in_submenu: bool,
     last_menu_rect: Option<Rect>,
     last_submenu_rect: Option<Rect>,
+    /// Stationary pointer position recorded when a menu closes, consumed on the next frame
+    /// so occluded controls immediately recover hover state (matching Chromium post-layout mousemove).
+    post_close_hover_pointer: Option<(f32, f32)>,
 }
 
 thread_local! {
     static MENU_STATE: RefCell<FloatingMenuState> = RefCell::new(FloatingMenuState::default());
 }
 
+pub(crate) fn record_close_hover_pointer(ptr: Option<(f32, f32)>) {
+    MENU_STATE.with(|s| {
+        s.borrow_mut().post_close_hover_pointer = ptr;
+    });
+}
+
 /// Clears any open floating menu state (useful in isolated headless tests).
 pub fn reset_floating_menu_state() {
     MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+}
+
+/// Returns the stationary pointer coordinates captured when a floating menu closed on the
+/// previous frame, if any (without clearing it so multiple sibling widgets can inspect it).
+#[must_use]
+pub fn post_menu_close_hover_pointer() -> Option<(f32, f32)> {
+    MENU_STATE.with(|s| s.borrow().post_close_hover_pointer)
+}
+
+/// Clears the pending post-menu-close synthetic hover refresh pointer once consumed by a frame.
+pub fn clear_post_menu_close_hover_pointer() {
+    MENU_STATE.with(|s| s.borrow_mut().post_close_hover_pointer = None);
+}
+
+fn close_menu_with_hover_refresh(ui: &mut Ui<'_>) {
+    let ptr = ui.pointer();
+    MENU_STATE.with(|s| {
+        *s.borrow_mut() = FloatingMenuState {
+            post_close_hover_pointer: ptr,
+            ..FloatingMenuState::default()
+        };
+    });
+    ui.request_repaint();
 }
 
 /// Returns the last rendered root menu bounding rect, if currently open.
@@ -256,7 +288,7 @@ pub fn vsc_dropdown_menu(
     if trigger.clicked() {
         let already = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
         if already {
-            MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+            close_menu_with_hover_refresh(ui);
             return None;
         }
         let r = trigger.rect();
@@ -277,6 +309,7 @@ fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
             in_submenu: false,
             last_menu_rect: None,
             last_submenu_rect: None,
+            post_close_hover_pointer: None,
         };
     });
 }
@@ -310,15 +343,13 @@ fn drive_open_menu(
                 || state.last_submenu_rect.is_some_and(|r| r.contains(px, py))
         });
         if !inside {
-            MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
-            ui.request_repaint();
+            close_menu_with_hover_refresh(ui);
             return None;
         }
     }
 
     if let Some(early_exit) = handle_menu_keys(ui, &entries, &mut state) {
-        MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
-        ui.request_repaint();
+        close_menu_with_hover_refresh(ui);
         return early_exit;
     }
 
@@ -334,8 +365,7 @@ fn drive_open_menu(
     state.last_submenu_rect = out.submenu_rect;
 
     if out.activated_id.is_some() || out.should_close {
-        MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
-        ui.request_repaint();
+        close_menu_with_hover_refresh(ui);
         return out.activated_id;
     }
     MENU_STATE.with(|s| *s.borrow_mut() = state);

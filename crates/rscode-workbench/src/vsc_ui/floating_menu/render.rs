@@ -151,6 +151,7 @@ impl VscFloatingMenu {
 
         let should_close = activated_id.is_some() || esc_pressed;
         if should_close {
+            super::record_close_hover_pointer(pointer);
             ui.request_repaint();
         }
         VscFloatingMenuOutput {

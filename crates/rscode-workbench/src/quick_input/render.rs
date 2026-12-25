@@ -9,6 +9,19 @@ use crate::quick_input::{
 use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
+/// Resolves the `QuickInput` group header color per upstream `quickInput.css` specificity:
+/// `descriptionForeground` (not `pickerGroup.foreground`).
+#[must_use]
+pub fn quick_input_group_header_color(colors: &rscode_theme::WorkbenchColors) -> cpui::Color {
+    let base = rscode_theme::Rgba8 {
+        r: colors.editor_fg.r,
+        g: colors.editor_fg.g,
+        b: colors.editor_fg.b,
+        a: 0xB3, // VS Code `descriptionForeground` default (`#CCCCCCB3` / 70% opacity of fg)
+    };
+    to_cpui_color(base.composite_over(colors.quick_input_bg))
+}
+
 impl WorkbenchApp {
     /// Returns the last rendered bounding rect of the Quick Input overlay (when open).
     #[must_use]
@@ -199,12 +212,13 @@ impl WorkbenchApp {
                                 if let Some(group_label) = item.group
                                     && item.group != last_group
                                 {
+                                    let group_fg = quick_input_group_header_color(&self.colors);
                                     ui.container(Style::row().w_fill().h(18).px(8).items_center())
                                         .children(|ui| {
                                             ui.text(group_label)
                                                 .text_size(10)
                                                 .font_semibold()
-                                                .text_color(muted);
+                                                .text_color(group_fg);
                                         });
                                 }
                                 last_group = item.group;

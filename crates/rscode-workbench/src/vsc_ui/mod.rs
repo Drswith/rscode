@@ -28,8 +28,9 @@ pub use controls::{
     VscCheckbox, VscInputBox, VscSelect, vsc_scrollbar_mode,
 };
 pub use floating_menu::{
-    VscFloatingMenu, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect,
-    reset_floating_menu_state, vsc_context_menu, vsc_dropdown_menu,
+    VscFloatingMenu, VscMenuBuilder, VscMenuEntry, clear_post_menu_close_hover_pointer,
+    floating_menu_check_gutter_rect, post_menu_close_hover_pointer, reset_floating_menu_state,
+    vsc_context_menu, vsc_dropdown_menu,
 };
 pub use kbd::VscKeybindingLabel;
 pub use palette::{

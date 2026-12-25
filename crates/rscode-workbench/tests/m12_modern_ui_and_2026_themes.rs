@@ -148,10 +148,11 @@ fn m12_six_cell_visual_regression_matrix() {
                     expected_title_bg,
                     "{snap_name} titleBar bg"
                 );
+                let expected_status_bg = harness.app.colors.status_bar_bg.to_rgb_u32();
                 assert_eq!(
                     rgb_at(snap, 1000, 790),
-                    expected_shell_bg,
-                    "{snap_name} statusBar shell backdrop"
+                    expected_status_bg,
+                    "{snap_name} statusBar bg"
                 );
                 // Side bar (44..304) -> gap (304..308) -> editor (308..).
                 assert_eq!(

@@ -1,9 +1,8 @@
 //! Vanilla `Code - OSS 1.151.1` side-by-side HTML parity report generator (`DRS-322`, `ADR-0004`).
 //!
-//! Default mode (`--rscode-only`) renders all 10 core `1280x800` scenarios headlessly via
-//! `cpui-test` with zero window focus stealing. Optional `--with-vscode` prepares isolated
-//! `--user-data-dir` / `--extensions-dir` / `--locale en-US` launch arguments without calling
-//! macOS `open` or `osascript ... activate`.
+//! Legacy `--rscode-only` default mode has been retired by `DRS-335` (`ADR-0006` Hard Lock 4):
+//! `cargo xtask parity-report` now runs the strict two-sided 48-cell `visual-audit` by default.
+//! Explicit `--rscode-only` / `--with-vscode` remains available for 10-scenario HTML exports.
 
 use std::fs;
 use std::path::{Path, PathBuf};
