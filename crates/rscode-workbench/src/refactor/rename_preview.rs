@@ -516,10 +516,11 @@ pub fn render_rename_preview_modal(
                     .w_fill()
                     .text_color(fg);
                     ui.row().gap(6).items_center().children(|ui| {
-                        if ui.button("Cancel").ghost().small().clicked() {
+                        use crate::vsc_ui::{VscButton, VscButtonKind};
+                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() {
                             action = RenamePreviewAction::Cancel;
                         }
-                        if ui.button("Apply").primary().small().clicked() {
+                        if VscButton::show(ui, "Apply", VscButtonKind::Primary, true).clicked() {
                             action = RenamePreviewAction::Apply;
                         }
                     });

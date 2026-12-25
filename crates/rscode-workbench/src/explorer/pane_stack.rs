@@ -327,9 +327,12 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         ratio: 0.25,
         min_body_h: 44.0,
     }; 4];
+    let is_modern = app.shell_metrics.is_modern();
     for (i, &pane) in docked[..count].iter().enumerate() {
         let title = if pane == ExplorerPaneId::Folders {
             folders_title
+        } else if is_modern {
+            pane.menu_label()
         } else {
             pane.header_label()
         };

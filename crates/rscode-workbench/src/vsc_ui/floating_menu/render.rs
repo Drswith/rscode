@@ -151,6 +151,7 @@ impl VscFloatingMenu {
 
         let should_close = activated_id.is_some() || esc_pressed;
         if should_close {
+            super::record_close_hover_pointer(pointer);
             ui.request_repaint();
         }
         VscFloatingMenuOutput {
@@ -200,7 +201,7 @@ fn render_menu_entry(
 ) -> RowRenderOutcome {
     match entry {
         VscMenuEntry::Separator => {
-            ui.container(Style::row().w_fill().py(4).px(8).items_center())
+            ui.container(Style::row().w_fill().py(4).items_center())
                 .children(|ui| {
                     ui.container(
                         Style::row()
@@ -230,6 +231,17 @@ fn render_menu_entry(
             let row_pointer_hovered =
                 pointer.is_some_and(|(px, py)| prehit_rect.contains(px, py));
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
+            // Live Electron `1.151.1` neutral hover fill in Modern UI (`#2B2C2D` Dark 2026 / `#E6E6E9` Light 2026);
+            // Classic Dark Modern retains `menu.selectionBackground` (`#0078D4`).
+            let row_hl_bg = if pal.modern_ui {
+                if pal.is_dark {
+                    Color::hex(0x2B2C2D)
+                } else {
+                    Color::hex(0xE6E6E9)
+                }
+            } else {
+                pal.menu_sel_bg
+            };
             let fg = if *disabled {
                 pal.muted_fg
             } else if is_highlighted {
@@ -255,13 +267,13 @@ fn render_menu_entry(
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
             let styled = if is_highlighted {
-                base.bg(pal.menu_sel_bg)
+                base.bg(row_hl_bg)
             } else {
                 base
             };
             let (_, resp) = ui
                 .container(styled)
-                .hover(|s| if *disabled { s } else { s.bg(pal.menu_sel_bg) })
+                .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                 .children_with_response(|ui| {
                     let (_, g_resp) = ui
                         .container(
@@ -330,14 +342,23 @@ fn render_menu_entry(
                 .px(FLOATING_MENU_ROW_PAD_X)
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
+            let row_hl_bg = if pal.modern_ui {
+                if pal.is_dark {
+                    Color::hex(0x2B2C2D)
+                } else {
+                    Color::hex(0xE6E6E9)
+                }
+            } else {
+                pal.menu_sel_bg
+            };
             let styled = if is_highlighted {
-                base.bg(pal.menu_sel_bg)
+                base.bg(row_hl_bg)
             } else {
                 base
             };
             let (_, resp) = ui
                 .container(styled)
-                .hover(|s| if *disabled { s } else { s.bg(pal.menu_sel_bg) })
+                .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                 .children_with_response(|ui| {
                     ui.container(
                         Style::row()

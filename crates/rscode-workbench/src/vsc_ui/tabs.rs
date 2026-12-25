@@ -2,6 +2,7 @@
 
 use cpui::{Color, CursorIcon, Response, Style, Ui};
 
+use super::floating_menu::{clear_post_menu_close_hover_pointer, post_menu_close_hover_pointer};
 use super::{
     EDITOR_TAB_CLASSIC_HEIGHT, EDITOR_TAB_CONNECTED_HEIGHT, EDITOR_TAB_CONNECTED_RADIUS,
     EDITOR_TAB_PILL_HEIGHT, EDITOR_TAB_PILL_RADIUS, PANEL_TAB_CLASSIC_HEIGHT,
@@ -107,8 +108,14 @@ impl VscEditorTab {
                     ui.text(label).text_size(13).truncate().text_color(fg);
                 }
             });
-        if resp.hovered() {
+        let post_close_hovered = post_menu_close_hover_pointer()
+            .is_some_and(|(px, py)| resp.rect().contains(px, py));
+        if resp.hovered() || post_close_hovered {
             ui.set_cursor(CursorIcon::Pointer);
+        }
+        if post_close_hovered {
+            clear_post_menu_close_hover_pointer();
+            ui.request_repaint();
         }
         resp
     }
@@ -177,8 +184,14 @@ impl VscPanelTab {
                     }
                 });
             });
-        if resp.hovered() {
+        let post_close_hovered = post_menu_close_hover_pointer()
+            .is_some_and(|(px, py)| resp.rect().contains(px, py));
+        if resp.hovered() || post_close_hovered {
             ui.set_cursor(CursorIcon::Pointer);
+        }
+        if post_close_hovered {
+            clear_post_menu_close_hover_pointer();
+            ui.request_repaint();
         }
         resp
     }

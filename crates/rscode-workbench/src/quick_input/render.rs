@@ -9,6 +9,19 @@ use crate::quick_input::{
 use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
+/// Resolves the `QuickInput` group header color per upstream `quickInput.css` specificity:
+/// `descriptionForeground` (not `pickerGroup.foreground`).
+#[must_use]
+pub fn quick_input_group_header_color(colors: &rscode_theme::WorkbenchColors) -> cpui::Color {
+    let base = rscode_theme::Rgba8 {
+        r: colors.editor_fg.r,
+        g: colors.editor_fg.g,
+        b: colors.editor_fg.b,
+        a: 0xB3, // VS Code `descriptionForeground` default (`#CCCCCCB3` / 70% opacity of fg)
+    };
+    to_cpui_color(base.composite_over(colors.quick_input_bg))
+}
+
 impl WorkbenchApp {
     /// Returns the last rendered bounding rect of the Quick Input overlay (when open).
     #[must_use]
@@ -82,23 +95,25 @@ impl WorkbenchApp {
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let overlay_top = self.last_layout.overlay_bounds().y;
-        let header_h = if is_customize_layout { 32.0 } else { 40.0 };
-        let avail_list_h = (win_h - overlay_top - header_h - 32.0).clamp(96.0, 420.0);
-        let raw_h = items.len() as f32 * 28.0 + group_header_count as f32 * 20.0;
+        let _overlay_top = self.last_layout.overlay_bounds().y;
+        let header_h = if is_customize_layout { 32.0 } else { 36.0 };
+        let row_h = if is_customize_layout { 26.0 } else { 22.0 };
+        let avail_list_h = (win_h - 6.0 - header_h - 24.0).clamp(96.0, 420.0);
+        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 20.0;
         let max_list_h = if is_customize_layout {
             avail_list_h
         } else if group_header_count > 0 {
-            300.0_f32.min(avail_list_h)
+            310.0_f32.min(avail_list_h)
         } else {
-            280.0_f32.min(avail_list_h)
+            308.0_f32.min(avail_list_h)
         };
-        let list_h = raw_h.clamp(28.0, max_list_h);
-        let modal_h = (list_h + header_h + 16.0).min((win_h - 12.0).max(140.0));
+        let list_h = raw_h.clamp(row_h, max_list_h);
+        let modal_h = (list_h + header_h + 14.0).min((win_h - 12.0).max(140.0));
+        // Live Electron `1.151.1` anchors `.quick-input-widget` at `y = 6px` overlapping Title Bar.
         let modal_y = if self.quick_input_centered {
             ((win_h - modal_h) * 0.5).max(8.0)
         } else {
-            overlay_top
+            6.0
         };
 
         let is_dark = self.is_dark_theme;
@@ -163,12 +178,14 @@ impl WorkbenchApp {
                             });
                         });
                 } else {
-                    let input_resp = ui
-                        .text_input(&mut self.quick_input_query)
-                        .placeholder(placeholder)
-                        .w_fill()
-                        .autofocus()
-                        .response();
+                    let input_out = crate::vsc_ui::VscTextInput::show(
+                        ui,
+                        &mut self.quick_input_query,
+                        placeholder,
+                        0.0,
+                        true,
+                    );
+                    let input_resp = input_out.response;
                     if input_resp.changed() {
                         let next_mode =
                             mode_for_query(self.quick_input_mode, &self.quick_input_query);
@@ -191,18 +208,19 @@ impl WorkbenchApp {
                     .h(list_h)
                     .overflow_hidden()
                     .children(|ui| {
-                        ui.column().w_fill().gap(2).children(|ui| {
+                        ui.column().w_fill().gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 if let Some(group_label) = item.group
                                     && item.group != last_group
                                 {
+                                    let group_fg = quick_input_group_header_color(&self.colors);
                                     ui.container(Style::row().w_fill().h(18).px(8).items_center())
                                         .children(|ui| {
                                             ui.text(group_label)
                                                 .text_size(10)
                                                 .font_semibold()
-                                                .text_color(muted);
+                                                .text_color(group_fg);
                                         });
                                 }
                                 last_group = item.group;
@@ -216,7 +234,7 @@ impl WorkbenchApp {
                                         .container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(26)
+                                                .h(row_h)
                                                 .px(8)
                                                 .gap(8)
                                                 .rounded(4)
@@ -253,10 +271,10 @@ impl WorkbenchApp {
                                             });
                                             ui.row().gap(6).items_center().children(|ui| {
                                                 if !item.hint.is_empty() {
-                                                    ui.text(&item.hint)
-                                                        .text_size(11)
-                                                        .truncate()
-                                                        .text_color(row_muted);
+                                                    crate::vsc_ui::VscKeybindingLabel::show(
+                                                        ui,
+                                                        &item.hint,
+                                                    );
                                                 }
                                                 if item.supports_open_to_side {
                                                     let (_, side_resp) = ui

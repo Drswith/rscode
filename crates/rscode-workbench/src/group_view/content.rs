@@ -17,46 +17,76 @@ use crate::keybindings_editor::{
 };
 use crate::preview::PreviewState;
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, render as settings_render};
+use crate::vsc_ui::{
+    VscBreadcrumbSegment, VscBreadcrumbs, VscButton, VscButtonKind, codicon_glyph,
+};
 use crate::{
-    ConflictBannerAction, DIFF_CANVAS_TAG_BASE, hash_editor_revision, render_codicon, to_cpui_color,
+    ConflictBannerAction, DIFF_CANVAS_TAG_BASE, file_icon_for_path, hash_editor_revision,
+    render_codicon, to_cpui_color,
 };
 
 pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     let is_modern = ctx.shell_metrics.is_modern();
-    let editor_bg = to_cpui_color(ctx.theme.colors.editor_bg);
     let border = to_cpui_color(ctx.theme.colors.tab_border);
     let tab_inactive_fg = to_cpui_color(ctx.theme.colors.tab_inactive_fg);
 
-    ui.container(Style::column().w_fill().h(22).bg(editor_bg).overflow_hidden())
+    ui.container(Style::column().w_fill().h(22).overflow_hidden())
         .children(|ui| {
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .h(if is_modern { 22 } else { 21 })
-                    .px(12)
-                    .items_center()
-                    .overflow_hidden(),
-            )
-            .children(|ui| {
-                if let Some(tab) = group.active_tab_ref() {
-                    let len = tab.breadcrumbs.len();
-                    ui.breadcrumb().children(|path| {
-                        for (i, seg) in tab.breadcrumbs.iter().enumerate() {
-                            if i + 1 == len {
-                                path.current(seg);
-                            } else {
-                                path.item(seg);
-                            }
-                        }
-                    });
-                } else {
+            if let Some(tab) = group.active_tab_ref() {
+                let path_seg_count = tab.rel_path.components().count();
+                let len = tab.breadcrumbs.len();
+                let mut segs = [VscBreadcrumbSegment::path(""); 16];
+                let count = len.min(segs.len());
+                let (file_glyph, file_color) = match file_icon_for_path(
+                    ctx.icons,
+                    &tab.rel_path,
+                    tab.language,
+                ) {
+                    rscode_theme::ResolvedFileIcon::FontGlyph {
+                        font_family,
+                        codepoint,
+                        color,
+                    } if font_family.eq_ignore_ascii_case("seti") => {
+                        (Some(codepoint), Some(to_cpui_color(color)))
+                    }
+                    _ => (None, None),
+                };
+                let symbol_glyph = codicon_glyph("symbol-method");
+                for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
+                    let is_symbol = tab.kind == TabKind::Text
+                        && i + 1 == len
+                        && len > path_seg_count
+                        && path_seg_count > 0;
+                    let is_file = tab.kind == TabKind::Text
+                        && ((len > path_seg_count && i + 1 == path_seg_count)
+                            || (len == path_seg_count && i + 1 == len));
+                    segs[i] = if is_symbol {
+                        VscBreadcrumbSegment::symbol(seg_label.as_str(), symbol_glyph, None)
+                    } else if is_file {
+                        VscBreadcrumbSegment::file(seg_label.as_str(), file_glyph, file_color)
+                    } else {
+                        VscBreadcrumbSegment::path(seg_label.as_str())
+                    };
+                }
+                let _ = VscBreadcrumbs::show(ui, &segs[..count]);
+            } else {
+                ui.container(
+                    Style::row()
+                        .w_fill()
+                        .h(if is_modern { 22 } else { 21 })
+                        .px(12)
+                        .bg(to_cpui_color(ctx.theme.colors.editor_bg))
+                        .items_center()
+                        .overflow_hidden(),
+                )
+                .children(|ui| {
                     ui.text("No open editor")
                         .text_size(11)
                         .truncate()
                         .w_fill()
                         .text_color(tab_inactive_fg);
-                }
-            });
+                });
+            }
             if !is_modern {
                 ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
             }
@@ -207,7 +237,9 @@ pub(super) fn render_group_body(
                     .text_sm()
                     .truncate()
                     .text_color(tab_inactive_fg);
-                if ctx.leaf_count > 1 && ui.button("Close Group").ghost().small().clicked() {
+                if ctx.leaf_count > 1
+                    && VscButton::show(ui, "Close Group", VscButtonKind::Secondary, true).clicked()
+                {
                     events.close_group = Some(group.id);
                 }
             });
@@ -242,13 +274,13 @@ fn render_external_conflict_banner(
                 .text_color(fg);
         });
         ui.row().gap(6).items_center().children(|ui| {
-            if ui.button("Compare Diff").ghost().small().clicked() {
+            if VscButton::show(ui, "Compare Diff", VscButtonKind::Secondary, true).clicked() {
                 actions.push((buf_id, ConflictBannerAction::CompareDiff));
             }
-            if ui.button("Overwrite (Save)").ghost().small().clicked() {
+            if VscButton::show(ui, "Overwrite (Save)", VscButtonKind::Secondary, true).clicked() {
                 actions.push((buf_id, ConflictBannerAction::OverwriteSave));
             }
-            if ui.button("Reload from Disk").ghost().small().clicked() {
+            if VscButton::show(ui, "Reload from Disk", VscButtonKind::Secondary, true).clicked() {
                 actions.push((buf_id, ConflictBannerAction::ReloadFromDisk));
             }
         });

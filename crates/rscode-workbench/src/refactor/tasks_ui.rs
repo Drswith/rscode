@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use cpui::{CursorIcon, Style, Ui};
+use cpui::{Style, Ui};
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use rscode_theme::{Rgba8, ThemePackage};
 use rscode_workspace::{
@@ -304,19 +304,15 @@ pub fn render_output_panel(
                     }
                 });
                 ui.row().gap(8).items_center().children(|ui| {
+                    use crate::vsc_ui::{VscButton, VscButtonKind};
                     if state.running {
-                        let resp = ui.button("Cancel").ghost().small().response();
-                        if resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
+                        let resp =
+                            VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true);
                         if resp.clicked() {
                             cancel_clicked = true;
                         }
                     }
-                    let resp = ui.button("Clear").ghost().small().response();
-                    if resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
+                    let resp = VscButton::show(ui, "Clear", VscButtonKind::Secondary, true);
                     if resp.clicked() {
                         clear_clicked = true;
                     }

@@ -22,7 +22,7 @@ use rscode_workbench::outline_view::{
     sort_outline_nodes,
 };
 use rscode_workbench::vsc_ui::{
-    PANE_HEADER_HEIGHT, PaneDescriptor, compute_pane_heights, reset_floating_menu_state,
+    PaneDescriptor, compute_pane_heights, reset_floating_menu_state,
 };
 use rscode_workbench::{
     DiffSource, ExplorerPaneId, OutlineSortMode, TabKind, ViewContainerId, ViewSlot, WorkbenchApp,
@@ -98,19 +98,20 @@ fn default_explorer_accordion_outline_jump_follow_sort_and_filter() {
     assert!(harness.app.explorer_panes.is_visible(ExplorerPaneId::Outline));
     assert!(harness.app.explorer_panes.is_visible(ExplorerPaneId::Timeline));
 
-    // All three headers are exactly 22px high (PANE_HEADER_HEIGHT; Modern pane stack migration in DRS-334/335).
+    // All three headers are exactly 28px high in default Modern UI (`PANE_HEADER_MODERN_HEIGHT`).
+    let expected_hdr_h = rscode_workbench::vsc_ui::PANE_HEADER_MODERN_HEIGHT;
     let folders_hdr = harness.app.explorer_panes.stack.header_rects[0];
     let outline_hdr = harness.app.explorer_panes.stack.header_rects[1];
     let timeline_hdr = harness.app.explorer_panes.stack.header_rects[2];
-    assert!((folders_hdr.h - PANE_HEADER_HEIGHT).abs() <= 1.0);
-    assert!((outline_hdr.h - PANE_HEADER_HEIGHT).abs() <= 1.0);
-    assert!((timeline_hdr.h - PANE_HEADER_HEIGHT).abs() <= 1.0);
+    assert!((folders_hdr.h - expected_hdr_h).abs() <= 1.0);
+    assert!((outline_hdr.h - expected_hdr_h).abs() <= 1.0);
+    assert!((timeline_hdr.h - expected_hdr_h).abs() <= 1.0);
     assert!(folders_hdr.y < outline_hdr.y && outline_hdr.y < timeline_hdr.y);
 
     // Folders absorbs remaining space when Outline & Timeline are collapsed.
     let folders_body = harness.app.explorer_panes.stack.body_rects[0];
     assert!(
-        (folders_body.h - (harness.app.explorer_panes.stack.last_total_height - 3.0 * PANE_HEADER_HEIGHT)).abs() <= 1.0,
+        (folders_body.h - (harness.app.explorer_panes.stack.last_total_height - 3.0 * expected_hdr_h)).abs() <= 1.0,
         "expanded Folders must auto-fill height when siblings collapse"
     );
 

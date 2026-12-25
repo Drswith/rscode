@@ -11,7 +11,7 @@ use std::time::Duration;
 use cpui::{Color, CursorIcon, Rect, Response, Style, Ui};
 
 use crate::sash::SASH_HOVER_DELAY;
-use crate::vsc_ui::PANE_HEADER_HEIGHT;
+use crate::vsc_ui::{PANE_HEADER_HEIGHT, PANE_HEADER_MODERN_HEIGHT};
 
 /// Maximum number of stacked panes tracked without heap allocation.
 pub const MAX_PANE_STACK_ITEMS: usize = 8;
@@ -264,12 +264,17 @@ impl VscPaneStack {
         state.sash_rects = [None; MAX_PANE_STACK_ITEMS];
 
         let mut body_heights = [0.0_f32; MAX_PANE_STACK_ITEMS];
+        let header_h = if crate::vsc_ui::VscPalette::current().modern_ui {
+            PANE_HEADER_MODERN_HEIGHT
+        } else {
+            PANE_HEADER_HEIGHT
+        };
         let avail_total = if state.last_total_height > 1.0 {
             state.last_total_height
         } else {
-            (count as f32) * PANE_HEADER_HEIGHT + 240.0
+            (count as f32) * header_h + 240.0
         };
-        compute_pane_heights(avail_total, PANE_HEADER_HEIGHT, &panes[..count], &mut body_heights);
+        compute_pane_heights(avail_total, header_h, &panes[..count], &mut body_heights);
 
         let mut event = PaneStackEvent::None;
         let mut next_hovered_header: Option<usize> = None;
@@ -298,7 +303,7 @@ impl VscPaneStack {
 
                             let (_, hdr_resp) = ui.key(idx as u64 + 10_000, |ui| {
                                 ui.container(
-                                    Style::column().w_fill().h(PANE_HEADER_HEIGHT).bg(colors.header_bg),
+                                    Style::column().w_fill().h(header_h).bg(colors.header_bg),
                                 )
                                 .hover(|s| s.bg(colors.header_hover_bg))
                                 .children_with_response(|ui| {
@@ -307,9 +312,9 @@ impl VscPaneStack {
                                             .children(|_| {});
                                     }
                                     let inner_h = if show_top_border {
-                                        PANE_HEADER_HEIGHT - 1.0
+                                        header_h - 1.0
                                     } else {
-                                        PANE_HEADER_HEIGHT
+                                        header_h
                                     };
                                     ui.container(
                                         Style::row()

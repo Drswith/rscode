@@ -97,12 +97,14 @@ pub(super) fn render_repo_section(
             }
 
             // Per-repo commit message box + button.
-            let msg_resp = ui
-                .text_input(&mut entry.commit_message)
-                .placeholder("Message (Cmd+Enter to commit)")
-                .w_fill()
-                .small()
-                .response();
+            let msg_resp = crate::vsc_ui::VscTextInput::show(
+                ui,
+                &mut entry.commit_message,
+                "Message (Cmd+Enter to commit)",
+                0.0,
+                false,
+            )
+            .response;
             if msg_resp.focused() {
                 focused = true;
                 if ui.input().command && ui.take_key(Key::Enter) {

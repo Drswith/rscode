@@ -128,16 +128,16 @@ pub fn render_debug_console(
             )
             .children(|ui| {
                 ui.text(">").mono().text_size(12).font_semibold().text_color(accent);
-                let mut field = ui
-                    .text_input(input)
-                    .placeholder("Evaluate expression in active frame...")
-                    .w_fill()
-                    .small();
-                if *focus_input_pending {
-                    field = field.autofocus();
-                    *focus_input_pending = false;
-                }
-                let resp = field.response();
+                let focus_now = *focus_input_pending;
+                *focus_input_pending = false;
+                let resp = crate::vsc_ui::VscTextInput::show(
+                    ui,
+                    input,
+                    "Evaluate expression in active frame...",
+                    0.0,
+                    focus_now,
+                )
+                .response;
                 *input_focused = resp.focused();
                 if resp.focused() && ui.take_key(Key::Enter) {
                     let expr = input.trim().to_owned();

@@ -313,12 +313,14 @@ pub fn render_debug_sidebar(
                             action = DebugSidebarAction::ToggleSection("watch");
                         }
                         if state.watch_open {
-                            let watch_in = ui
-                                .text_input(&mut state.watch_input)
-                                .placeholder("Add watch expression...")
-                                .w_fill()
-                                .small();
-                            let w_resp = watch_in.response();
+                            let w_resp = crate::vsc_ui::VscTextInput::show(
+                                ui,
+                                &mut state.watch_input,
+                                "Add watch expression...",
+                                0.0,
+                                false,
+                            )
+                            .response;
                             state.watch_input_focused = w_resp.focused();
                             if w_resp.focused() && ui.take_key(Key::Enter) {
                                 let expr = state.watch_input.trim().to_owned();

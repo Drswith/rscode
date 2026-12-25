@@ -4,9 +4,10 @@
 use cpui::{Color, CursorIcon, Response, Scrollbar, Style, Ui};
 
 use super::floating_menu::vsc_dropdown_menu;
+use super::text_input::VscTextInput;
 use super::{
-    CHECKBOX_RADIUS, CHECKBOX_SIZE, INPUT_BOX_HEIGHT, INPUT_BOX_RADIUS, SELECT_BOX_HEIGHT,
-    SELECT_BOX_RADIUS, STROKE_THICKNESS, VscPalette,
+    CHECKBOX_RADIUS, CHECKBOX_SIZE, SELECT_BOX_HEIGHT, SELECT_BOX_RADIUS, STROKE_THICKNESS,
+    VscPalette,
 };
 
 /// Returns the flat edge-docked scrollbar mode locked to VS Code `1.151.1` conventions.
@@ -21,10 +22,13 @@ pub const fn vsc_scrollbar_mode(always_visible: bool) -> Scrollbar {
 }
 
 /// Locked VS Code input box (`26px` height, `4px` radius, `1px` inset `focusBorder`, zero `3px` ring).
+///
+/// Delegates to [`VscTextInput`] so only `vsc_ui/text_input.rs` hosts the unframed editing core
+/// (eliminating the legacy double-bordered wrapper).
 pub struct VscInputBox;
 
 impl VscInputBox {
-    /// Renders a single-line input box framed with a `1px` inset focus border (no outer glow ring).
+    /// Renders a single-line input box framed with a single `1px` border (no outer glow ring).
     pub fn show(
         ui: &mut Ui<'_>,
         value: &mut String,
@@ -32,33 +36,8 @@ impl VscInputBox {
         width: f32,
         focused: bool,
     ) -> Response {
-        let pal = VscPalette::current();
-        let border = if focused {
-            pal.focus_border
-        } else {
-            pal.input_border
-        };
-        let mut inner_resp = None;
-        ui.container(
-            Style::row()
-                .w(width)
-                .h(INPUT_BOX_HEIGHT)
-                .px(6.0)
-                .rounded(INPUT_BOX_RADIUS)
-                .bg(pal.input_bg)
-                .border(STROKE_THICKNESS, border)
-                .items_center()
-                .overflow_hidden(),
-        )
-        .children(|ui| {
-            inner_resp = Some(
-                ui.text_input(value)
-                    .placeholder(placeholder)
-                    .w(width - 12.0)
-                    .response(),
-            );
-        });
-        inner_resp.expect("VscInputBox inner text_input response")
+        let out = VscTextInput::show_bordered(ui, value, placeholder, width, focused);
+        out.response
     }
 }
 

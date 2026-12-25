@@ -42,6 +42,8 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         let mut header_reloc = ViewRelocationAction::None;
         let mut more_btn_resp: Option<cpui::Response> = None;
+        let mut search_hdr_action: Option<&'static str> = None;
+        let is_search = active_id == ViewContainerId::Search;
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
@@ -86,6 +88,34 @@ impl WorkbenchApp {
                             when_ctx,
                         );
                         more_btn_resp = Some(resp);
+                    } else if is_search {
+                        ui.row().gap(2).items_center().children(|ui| {
+                            for (icon, fallback, tip) in [
+                                ("refresh", "↻", "Refresh"),
+                                ("clear-all", "✕", "Clear Search Results"),
+                                ("new-file", "+", "Open New Search Editor"),
+                                ("list-tree", "☰", "View as Tree"),
+                                ("collapse-all", "⊟", "Collapse All"),
+                            ] {
+                                let (_, r) = ui
+                                    .container(Style::row().size(22, 22).rounded(4).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(
+                                            ui, icons, font_kinds, icon, fallback, 13.0, muted,
+                                        );
+                                    });
+                                if r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                tooltip::workbench_tooltip(
+                                    ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
+                                );
+                                if r.clicked() {
+                                    search_hdr_action = Some(icon);
+                                }
+                            }
+                        });
                     }
                 });
             if let Some(resp) = &more_btn_resp {
@@ -113,6 +143,19 @@ impl WorkbenchApp {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
         });
+        if let Some(act) = search_hdr_action {
+            match act {
+                "clear-all" => {
+                    self.search_view.query.clear();
+                    self.search_view.replace_text.clear();
+                    self.search_view.results.clear();
+                }
+                "refresh" if !self.search_view.query.is_empty() => {
+                    self.start_project_search();
+                }
+                _ => {}
+            }
+        }
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});

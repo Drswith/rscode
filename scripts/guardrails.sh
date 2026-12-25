@@ -113,23 +113,36 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                 f"{rel}:{idx}: forbidden `marketplace.visualstudio.com` reference in production code (ADR-0002 allows open-vsx.org only)"
             )
 
-        # ADR-0005 Decision A: ban raw cpui复合 widget calls outside vsc_ui/
-        if (
-            not in_test_zone
-            and rel.startswith("crates/rscode-workbench/src/")
-            and not rel.startswith("crates/rscode-workbench/src/vsc_ui/")
-        ):
+        # ADR-0005 Decision A & ADR-0006 Hard Lock 3B: ban all 10 raw cpui skinned widget families.
+        if not in_test_zone and rel.startswith("crates/rscode-workbench/src/"):
+            in_vsc_ui = rel.startswith("crates/rscode-workbench/src/vsc_ui/")
+            is_text_input_prim = rel == "crates/rscode-workbench/src/vsc_ui/text_input.rs"
             for banned_call in (
                 "ui.context_menu(",
                 "ui.menu_bar(",
                 "ui.tabs(",
                 "ui.select(",
                 "ui.checkbox(",
+                "ui.button(",
+                "ui.breadcrumb(",
+                "ui.kbd(",
+                "ui.tooltip(",
             ):
                 if banned_call in code_only:
                     errors.append(
-                        f"{rel}:{idx}: forbidden raw `{banned_call}` outside `crates/rscode-workbench/src/vsc_ui/` (use `vsc_ui` locked primitives per ADR-0005)"
+                        f"{rel}:{idx}: forbidden raw `{banned_call}` (use `vsc_ui` locked primitives per ADR-0005/ADR-0006)"
                     )
+            if not is_text_input_prim:
+                for banned_input in ("ui.text_input(", ".text_input("):
+                    if banned_input in code_only:
+                        scope_msg = (
+                            "inside `vsc_ui/` (only `vsc_ui/text_input.rs` may wrap unframed `.text_input(`)"
+                            if in_vsc_ui
+                            else "outside `crates/rscode-workbench/src/vsc_ui/text_input.rs`"
+                        )
+                        errors.append(
+                            f"{rel}:{idx}: forbidden raw `{banned_input}` {scope_msg} (use `VscTextInput` per ADR-0006 Hard Lock 3B)"
+                        )
 
     if is_test_file:
         if total_lines > WARN_TEST_LINES:
@@ -240,7 +253,20 @@ for manifest_path in sorted(crates_dir.glob("*/Cargo.toml")):
                     if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", rs_text) or "allow(unsafe_code)" in rs_text:
                         errors.append(f"{rs_rel}: `unsafe` in {crate_name} must stay isolated inside `{allowed_subdir.strip('/')}`")
 
-# 4. ADR-0006 Hard Lock 1: live Electron DOM truth & anti-cheat checks
+# 4. ADR-0006 Hard Lock 1 & 3B: live Electron DOM truth, anti-cheat & unframed text input checks
+text_input_prim = root / "crates" / "rscode-workbench" / "src" / "vsc_ui" / "text_input.rs"
+if not text_input_prim.is_file():
+    errors.append("Missing required primitive: crates/rscode-workbench/src/vsc_ui/text_input.rs")
+else:
+    ti_code = "\n".join(
+        line.split("//", 1)[0]
+        for line in text_input_prim.read_text(encoding="utf-8", errors="replace").splitlines()
+    )
+    if ".unframed()" not in ti_code:
+        errors.append(
+            "crates/rscode-workbench/src/vsc_ui/text_input.rs: must call `.unframed()` on wrapped `ui.text_input(` (ADR-0006 Hard Lock 3B)"
+        )
+
 import hashlib
 import json
 

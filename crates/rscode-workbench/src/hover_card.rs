@@ -607,16 +607,16 @@ pub fn render_rename_popup(
         .py(6)
         .gap(2)
         .children(|ui| {
-            let mut input = ui
-                .text_input(&mut state.input)
-                .placeholder("New symbol name")
-                .w_fill()
-                .small();
-            if state.autofocus_pending {
-                input = input.autofocus();
-                state.autofocus_pending = false;
-            }
-            let resp = input.response();
+            let autofocus = state.autofocus_pending;
+            state.autofocus_pending = false;
+            let resp = crate::vsc_ui::VscTextInput::show(
+                ui,
+                &mut state.input,
+                "New symbol name",
+                0.0,
+                autofocus,
+            )
+            .response;
             state.focused = resp.focused();
             if resp.focused() {
                 if ui.take_key(Key::Enter) {

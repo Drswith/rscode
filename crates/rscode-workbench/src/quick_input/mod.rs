@@ -6,6 +6,7 @@ pub mod providers;
 mod render;
 
 pub use customize_layout::CustomizeLayoutAction;
+pub use render::quick_input_group_header_color;
 
 pub use parse::{
     ParsedFileQuery, mode_for_query, parse_file_location_query, parse_goto_line,

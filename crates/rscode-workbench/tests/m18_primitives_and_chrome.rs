@@ -244,7 +244,7 @@ fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on
             .theme(cpui_theme_from_workbench(&dm, true))
             .motion(false),
         MenuHoverHarness {
-            palette: VscPalette::from_workbench_colors(&dm, true),
+            palette: VscPalette::from_workbench_colors(&dm, false),
             entries: entries.clone(),
             menu_rect: Rect::default(),
             first_row: None,

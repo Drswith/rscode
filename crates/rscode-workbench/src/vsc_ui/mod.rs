@@ -28,8 +28,9 @@ pub use controls::{
     VscCheckbox, VscInputBox, VscSelect, vsc_scrollbar_mode,
 };
 pub use floating_menu::{
-    VscFloatingMenu, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect,
-    reset_floating_menu_state, vsc_context_menu, vsc_dropdown_menu,
+    VscFloatingMenu, VscMenuBuilder, VscMenuEntry, clear_post_menu_close_hover_pointer,
+    floating_menu_check_gutter_rect, post_menu_close_hover_pointer, reset_floating_menu_state,
+    vsc_context_menu, vsc_dropdown_menu,
 };
 pub use kbd::VscKeybindingLabel;
 pub use palette::{
@@ -80,10 +81,10 @@ pub const FLOATING_MENU_SUBMENU_GUTTER_WIDTH: f32 = 20.0;
 pub const FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP: f32 = 28.0;
 /// Floating menu outer corner radius (`8px` per live Electron `1.151.1`).
 pub const FLOATING_MENU_OUTER_RADIUS: f32 = CORNER_RADIUS_LARGE;
-/// Floating menu inner row highlight radius (`4px`).
-pub const FLOATING_MENU_INNER_RADIUS: f32 = CORNER_RADIUS_SMALL;
-/// Floating menu outer padding (`4px`).
-pub const FLOATING_MENU_PADDING: f32 = 4.0;
+/// Floating menu inner row highlight radius (`6px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_INNER_RADIUS: f32 = CORNER_RADIUS_MEDIUM;
+/// Floating menu outer padding (`5px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_PADDING: f32 = 5.0;
 /// Floating menu horizontal row inset (`4px`).
 pub const FLOATING_MENU_ROW_PAD_X: f32 = 4.0;
 /// Floating menu separator height (`1px`).

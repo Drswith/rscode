@@ -133,7 +133,7 @@ fn empty_window_split_closes_via_header_and_watermark_clicks() {
 
     let mut harness = Harness::with(setup, app);
     // No `Close Group` button in single-group watermark.
-    assert!(harness.find(Role::Button, "Close Group").is_none());
+    assert!(harness.find(Role::Label, "Close Group").is_none());
 
     // Split empty window -> 2 empty groups.
     harness.shortcut(Shortcut::command('\\'));
@@ -142,7 +142,7 @@ fn empty_window_split_closes_via_header_and_watermark_clicks() {
 
     // (1) Close via center empty-watermark `Close Group` button click (both empty groups show one).
     let close_buttons: Vec<_> = harness
-        .all(Role::Button)
+        .all(Role::Label)
         .into_iter()
         .filter(|e| e.name() == Some("Close Group"))
         .collect();
@@ -243,12 +243,12 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
     harness.shortcut(Shortcut::new('w'));
     harness.frame();
     assert!(harness.app.pending_close_group.is_some());
-    assert!(harness.find(Role::Button, "Cancel").is_some());
-    assert!(harness.find(Role::Button, "Don't Save").is_some());
-    assert!(harness.find(Role::Button, "Save All & Close").is_some());
+    assert!(harness.find(Role::Label, "Cancel").is_some());
+    assert!(harness.find(Role::Label, "Don't Save").is_some());
+    assert!(harness.find(Role::Label, "Save All & Close").is_some());
 
     // Branch 1: Cancel keeps split & dirty tab intact.
-    harness.click(Role::Button, "Cancel");
+    harness.click(Role::Label, "Cancel");
     assert!(harness.app.pending_close_group.is_none());
     assert_eq!(harness.app.editor_groups.leaf_count(), 2);
     assert!(
@@ -266,7 +266,7 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
     harness.shortcut(Shortcut::command('k'));
     harness.shortcut(Shortcut::new('w'));
     harness.frame();
-    harness.click(Role::Button, "Don't Save");
+    harness.click(Role::Label, "Don't Save");
     assert!(harness.app.pending_close_group.is_none());
     assert_eq!(harness.app.editor_groups.leaf_count(), 1);
     assert_eq!(fs::read_to_string(&file_path).unwrap(), "fn main() {}\n");
@@ -289,7 +289,7 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
     harness.shortcut(Shortcut::command('k'));
     harness.shortcut(Shortcut::new('w'));
     harness.frame();
-    harness.click(Role::Button, "Save All & Close");
+    harness.click(Role::Label, "Save All & Close");
     assert!(harness.app.pending_close_group.is_none());
     assert_eq!(harness.app.editor_groups.leaf_count(), 1);
     let saved = fs::read_to_string(&file_path).unwrap();

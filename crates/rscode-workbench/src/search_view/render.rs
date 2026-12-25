@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use cpui::{Color, CursorIcon, Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 use rscode_syntax::LanguageId;
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
@@ -12,38 +12,6 @@ use crate::{
 };
 
 use super::{SearchViewAction, SearchViewState};
-
-#[allow(clippy::too_many_arguments)]
-fn inline_toggle_chip(
-    ui: &mut Ui<'_>,
-    label: &str,
-    active: bool,
-    fg: Color,
-    muted: Color,
-    hover_bg: Color,
-    active_bg: Color,
-    active_border: Color,
-) -> bool {
-    let (_, resp) = ui
-        .container(
-            Style::row()
-                .size(20, 20)
-                .rounded(3)
-                .center()
-                .bg(if active { active_bg } else { transparent() })
-                .border(1, if active { active_border } else { transparent() }),
-        )
-        .hover(|s| if active { s } else { s.bg(hover_bg) })
-        .children_with_response(|ui| {
-            ui.text(label)
-                .text_size(10)
-                .text_color(if active { fg } else { muted });
-        });
-    if resp.hovered() {
-        ui.set_cursor(CursorIcon::Pointer);
-    }
-    resp.clicked()
-}
 
 impl SearchViewState {
     /// Renders the Search sidebar viewlet matching Vanilla `Code - OSS 1.151.1` layout with
@@ -60,8 +28,6 @@ impl SearchViewState {
         let colors = &theme.colors;
         let fg = to_cpui_color(colors.side_bar_fg);
         let muted = to_cpui_color(colors.tab_inactive_fg);
-        let input_bg = to_cpui_color(colors.input_bg);
-        let input_border = to_cpui_color(colors.card_border);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
         let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.28);
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
@@ -102,99 +68,73 @@ impl SearchViewState {
 
                     ui.column().w_fill().gap(4).children(|ui| {
                         // Row 1: Search input box with embedded `Aa` / `ab` / `.*` on right edge.
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(26)
-                                .pl(2)
-                                .pr(3)
-                                .gap(2)
-                                .rounded(4)
-                                .items_center()
-                                .bg(input_bg)
-                                .border(1, input_border),
-                        )
-                        .children(|ui| {
-                            let mut query_input = ui
-                                .text_input(&mut self.query)
-                                .placeholder("Search")
-                                .w_fill()
-                                .small();
-                            if self.focus_query_pending {
-                                query_input = query_input.autofocus();
-                                self.focus_query_pending = false;
+                        let focus_query = self.focus_query_pending;
+                        self.focus_query_pending = false;
+                        let query_opts = [
+                            crate::vsc_ui::VscInputOptionToggle::new(
+                                "Aa",
+                                "Match Case",
+                                self.case_sensitive,
+                            ),
+                            crate::vsc_ui::VscInputOptionToggle::new(
+                                "ab",
+                                "Match Whole Word",
+                                self.whole_word,
+                            ),
+                            crate::vsc_ui::VscInputOptionToggle::new(
+                                ".*",
+                                "Use Regular Expression",
+                                self.is_regex,
+                            ),
+                        ];
+                        let q_out = crate::vsc_ui::VscTextInput::show_with_options(
+                            ui,
+                            &mut self.query,
+                            "Search",
+                            0.0,
+                            focus_query,
+                            &query_opts,
+                        );
+                        if let Some(opt_idx) = q_out.toggled_option {
+                            match opt_idx {
+                                0 => self.case_sensitive = !self.case_sensitive,
+                                1 => self.whole_word = !self.whole_word,
+                                2 => self.is_regex = !self.is_regex,
+                                _ => {}
                             }
-                            let q_resp = query_input.response();
-                            if q_resp.focused() {
-                                any_focused = true;
-                            }
-                            if q_resp.changed() {
-                                action = SearchViewAction::QueryChanged;
-                            }
-
-                            for (label, flag) in [
-                                ("Aa", &mut self.case_sensitive),
-                                ("ab", &mut self.whole_word),
-                                (".*", &mut self.is_regex),
-                            ] {
-                                if inline_toggle_chip(
-                                    ui,
-                                    label,
-                                    *flag,
-                                    fg,
-                                    muted,
-                                    hover_bg,
-                                    active_toggle_bg,
-                                    active_toggle_border,
-                                ) {
-                                    *flag = !*flag;
-                                    action = SearchViewAction::QueryChanged;
-                                }
-                            }
-                        });
+                            action = SearchViewAction::QueryChanged;
+                        }
+                        if q_out.response.focused() {
+                            any_focused = true;
+                        }
+                        if q_out.response.changed() {
+                            action = SearchViewAction::QueryChanged;
+                        }
 
                         // Row 2 (when expanded): Replace box with embedded `AB` + external `Replace All` icon.
                         if self.replace_expanded {
                             ui.row().w_fill().gap(4).items_center().children(|ui| {
-                                ui.container(
-                                    Style::row()
-                                        .w_fill()
-                                        .h(26)
-                                        .pl(2)
-                                        .pr(3)
-                                        .gap(2)
-                                        .rounded(4)
-                                        .items_center()
-                                        .bg(input_bg)
-                                        .border(1, input_border),
-                                )
-                                .children(|ui| {
-                                    let mut rep_input = ui
-                                        .text_input(&mut self.replace_text)
-                                        .placeholder("Replace")
-                                        .w_fill()
-                                        .small();
-                                    if self.focus_replace_pending {
-                                        rep_input = rep_input.autofocus();
-                                        self.focus_replace_pending = false;
-                                    }
-                                    if rep_input.response().focused() {
-                                        any_focused = true;
-                                    }
-
-                                    if inline_toggle_chip(
-                                        ui,
-                                        "AB",
-                                        self.preserve_case,
-                                        fg,
-                                        muted,
-                                        hover_bg,
-                                        active_toggle_bg,
-                                        active_toggle_border,
-                                    ) {
-                                        self.preserve_case = !self.preserve_case;
-                                    }
-                                });
+                                let focus_rep = self.focus_replace_pending;
+                                self.focus_replace_pending = false;
+                                let rep_opts = [crate::vsc_ui::VscInputOptionToggle::new(
+                                    "AB",
+                                    "Preserve Case",
+                                    self.preserve_case,
+                                )];
+                                let r_out = crate::vsc_ui::VscTextInput::show_with_options(
+                                    ui,
+                                    &mut self.replace_text,
+                                    "Replace",
+                                    0.0,
+                                    focus_rep,
+                                    &rep_opts,
+                                );
+                                if r_out.toggled_option == Some(0) {
+                                    self.preserve_case = !self.preserve_case;
+                                }
+                                if r_out.response.focused() {
+                                    any_focused = true;
+                                }
 
                                 let (_, rep_all_r) = ui
                                     .container(Style::row().size(24, 24).rounded(4).center())
@@ -282,12 +222,14 @@ impl SearchViewState {
             if self.filters_expanded {
                 ui.column().w_fill().pl(20).gap(4).children(|ui| {
                     ui.text("files to include").text_size(11).text_color(muted);
-                    let inc_r = ui
-                        .text_input(&mut self.include_globs)
-                        .placeholder("e.g. *.rs, src/**")
-                        .w_fill()
-                        .small()
-                        .response();
+                    let inc_r = crate::vsc_ui::VscTextInput::show(
+                        ui,
+                        &mut self.include_globs,
+                        "e.g. *.rs, src/**",
+                        0.0,
+                        false,
+                    )
+                    .response;
                     if inc_r.focused() {
                         any_focused = true;
                     }
@@ -296,71 +238,65 @@ impl SearchViewState {
                     }
 
                     ui.text("files to exclude").text_size(11).text_color(muted);
-                    ui.container(
-                        Style::row()
-                            .w_fill()
-                            .h(26)
-                            .pl(2)
-                            .pr(3)
-                            .gap(2)
-                            .rounded(4)
-                            .items_center()
-                            .bg(input_bg)
-                            .border(1, input_border),
-                    )
-                    .children(|ui| {
-                        let exc_r = ui
-                            .text_input(&mut self.exclude_globs)
-                            .placeholder("e.g. target/**")
-                            .w_fill()
-                            .small()
-                            .response();
-                        if exc_r.focused() {
-                            any_focused = true;
-                        }
-                        if exc_r.changed() {
-                            action = SearchViewAction::QueryChanged;
-                        }
-                        let (_, ign_r) = ui
-                            .container(
-                                Style::row()
-                                    .size(20, 20)
-                                    .rounded(3)
-                                    .center()
-                                    .bg(if self.use_exclude_settings {
-                                        active_toggle_bg
-                                    } else {
-                                        transparent()
-                                    })
-                                    .border(
-                                        1,
-                                        if self.use_exclude_settings {
-                                            active_toggle_border
+                    let use_exc = self.use_exclude_settings;
+                    let mut toggle_exc = false;
+                    let exc_r = crate::vsc_ui::VscTextInput::show_with_trailing(
+                        ui,
+                        &mut self.exclude_globs,
+                        "e.g. target/**",
+                        0.0,
+                        false,
+                        |ui, _| {
+                            let (_, ign_r) = ui
+                                .container(
+                                    Style::row()
+                                        .size(20, 20)
+                                        .rounded(3)
+                                        .center()
+                                        .bg(if use_exc {
+                                            active_toggle_bg
                                         } else {
                                             transparent()
-                                        },
-                                    ),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    "settings-gear",
-                                    "⚙",
-                                    11.0,
-                                    if self.use_exclude_settings { fg } else { muted },
-                                );
-                            });
-                        if ign_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if ign_r.clicked() {
+                                        })
+                                        .border(
+                                            1,
+                                            if use_exc {
+                                                active_toggle_border
+                                            } else {
+                                                transparent()
+                                            },
+                                        ),
+                                )
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        "settings-gear",
+                                        "⚙",
+                                        11.0,
+                                        if use_exc { fg } else { muted },
+                                    );
+                                });
+                            if ign_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if ign_r.clicked() {
+                                toggle_exc = true;
+                            }
+                        },
+                    )
+                    .response;
+                    if exc_r.focused() {
+                        any_focused = true;
+                    }
+                    if exc_r.changed() || toggle_exc {
+                        if toggle_exc {
                             self.use_exclude_settings = !self.use_exclude_settings;
-                            action = SearchViewAction::QueryChanged;
                         }
-                    });
+                        action = SearchViewAction::QueryChanged;
+                    }
                 });
             }
 
