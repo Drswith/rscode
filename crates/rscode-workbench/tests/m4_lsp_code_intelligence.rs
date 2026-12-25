@@ -78,8 +78,7 @@ def log_event(log_path, entry):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 def main():
-    log_path = os.environ.get("MOCK_LSP_LOG", "")
-    root = os.environ.get("MOCK_LSP_ROOT", "")
+    root, log_path, outside_path = sys.argv[1:]
     docs = {}
     helper_path = os.path.join(root, "src", "helper.rs")
     main_path = os.path.join(root, "src", "main.rs")
@@ -247,7 +246,6 @@ def main():
             new_name = params.get("newName", "renamed")
             main_text = docs.get(path_to_uri(main_path), "")
             if new_name == "traversal_check":
-                outside_path = os.environ.get("MOCK_LSP_OUTSIDE") or os.path.join(root, "src", "..", "..", "outside_rscode_test.rs")
                 helper_dotdot = os.path.join(root, "src", "..", "src", "helper.rs")
                 with open(helper_path, "r", encoding="utf-8") as f:
                     helper_disk = f.read()
@@ -371,59 +369,22 @@ fn create_mock_workspace() -> (PathBuf, PathBuf, PathBuf) {
 }
 
 fn spawn_mock_supervisor(root: &Path, script: &Path, log: &Path) -> LspSupervisor {
-    let spec = LanguageServerSpec {
-        language: LanguageId::Rust,
-        program: "python3".into(),
-        args: vec![script.to_string_lossy().into_owned()],
-        initialization_options: None,
-    };
-    let _ = log;
-    // Pass root via wrapper script env so Python knows exact file paths even across symlinks.
-    let outside_env = root
+    let outside = root
         .parent()
         .unwrap_or(root)
         .join(format!(
             "outside_{}.rs",
             root.file_name().and_then(|n| n.to_str()).unwrap_or("ws")
         ));
-    #[cfg(windows)]
-    let runner = {
-        let runner = root.join("run_mock_lsp.cmd");
-        let cmd = format!(
-            "@echo off\r\nset \"MOCK_LSP_ROOT={}\"\r\nset \"MOCK_LSP_LOG={}\"\r\nset \"MOCK_LSP_OUTSIDE={}\"\r\npython \"{}\"\r\n",
-            root.display(),
-            log.display(),
-            outside_env.display(),
-            script.display()
-        );
-        fs::write(&runner, cmd).unwrap();
-        runner
-    };
-    #[cfg(not(windows))]
-    let runner = {
-        let runner = root.join("run_mock_lsp.sh");
-        let shell = format!(
-            "#!/bin/sh\nMOCK_LSP_ROOT='{}' MOCK_LSP_LOG='{}' MOCK_LSP_OUTSIDE='{}' exec python3 '{}'\n",
-            root.display(),
-            log.display(),
-            outside_env.display(),
-            script.display()
-        );
-        fs::write(&runner, shell).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&runner).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&runner, perms).unwrap();
-        }
-        runner
-    };
-    let _ = spec;
     let runner_spec = LanguageServerSpec::new(
         LanguageId::Rust,
-        runner.to_string_lossy().into_owned(),
-        Vec::new(),
+        if cfg!(windows) { "python" } else { "python3" },
+        vec![
+            script.display().to_string(),
+            root.display().to_string(),
+            log.display().to_string(),
+            outside.display().to_string(),
+        ],
     );
     LspSupervisor::with_specs(root.to_path_buf(), vec![runner_spec], Box::new(|| {}))
 }

@@ -75,11 +75,7 @@ def log_event(log_path, entry):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 def main():
-    mode = os.environ.get("MOCK_LSP_MODE", "normal")
-    log_path = os.environ.get("MOCK_LSP_LOG", "")
-    pid_path = os.environ.get("MOCK_LSP_PID", "")
-    count_path = os.environ.get("MOCK_LSP_COUNT", "")
-    preferred_enc = os.environ.get("MOCK_LSP_ENCODING", "utf-16")
+    mode, preferred_enc, log_path, pid_path, count_path = sys.argv[1:]
 
     if pid_path:
         with open(pid_path, "a", encoding="utf-8") as f:
@@ -178,6 +174,10 @@ def main():
                 },
             })
         elif method == "textDocument/hover":
+            # Leave this request in flight until the client cancels it.
+            if params["position"] == {"line": 0, "character": 0}:
+                log_event(log_path, {"event": "pending_hover", "id": msg_id})
+                continue
             write_msg({
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -292,42 +292,28 @@ impl Drop for TempDir {
     }
 }
 
-fn write_wrapper_script(dir: &Path, mode: &str, encoding: &str, log: &Path, pid: &Path, count: &Path) -> PathBuf {
-    let py_path = dir.join("mock_lsp.py");
-    fs::write(&py_path, MOCK_LSP_PY).expect("write mock_lsp.py");
-    #[cfg(windows)]
-    {
-        let wrapper = dir.join("run_mock_lsp.cmd");
-        let script = format!(
-            "@echo off\r\nset \"MOCK_LSP_MODE={mode}\"\r\nset \"MOCK_LSP_ENCODING={encoding}\"\r\nset \"MOCK_LSP_LOG={}\"\r\nset \"MOCK_LSP_PID={}\"\r\nset \"MOCK_LSP_COUNT={}\"\r\npython \"{}\"\r\n",
-            log.display(),
-            pid.display(),
-            count.display(),
-            py_path.display(),
-        );
-        fs::write(&wrapper, script).expect("write wrapper");
-        wrapper
-    }
-    #[cfg(not(windows))]
-    {
-        let wrapper = dir.join("run_mock_lsp.sh");
-        let script = format!(
-            "#!/bin/sh\nexport MOCK_LSP_MODE={mode}\nexport MOCK_LSP_ENCODING={encoding}\nexport MOCK_LSP_LOG=\"{}\"\nexport MOCK_LSP_PID=\"{}\"\nexport MOCK_LSP_COUNT=\"{}\"\nexec python3 \"{}\"\n",
-            log.display(),
-            pid.display(),
-            count.display(),
-            py_path.display(),
-        );
-        fs::write(&wrapper, script).expect("write wrapper");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&wrapper).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&wrapper, perms).unwrap();
-        }
-        wrapper
-    }
+fn mock_spec(
+    dir: &Path,
+    mode: &str,
+    encoding: &str,
+    log: &Path,
+    pid: &Path,
+    count: &Path,
+) -> LanguageServerSpec {
+    let script = dir.join("mock_lsp.py");
+    fs::write(&script, MOCK_LSP_PY).expect("write mock_lsp.py");
+    LanguageServerSpec::new(
+        LanguageId::Rust,
+        if cfg!(windows) { "python" } else { "python3" },
+        vec![
+            script.display().to_string(),
+            mode.to_owned(),
+            encoding.to_owned(),
+            log.display().to_string(),
+            pid.display().to_string(),
+            count.display().to_string(),
+        ],
+    )
 }
 
 fn wait_until<F: FnMut() -> bool>(timeout: Duration, mut pred: F) -> bool {
@@ -364,7 +350,7 @@ fn mock_lsp_full_lifecycle_utf16_emoji_cjk_requests_and_clean_exit() {
     let log = dir.path().join("events.jsonl");
     let pid_file = dir.path().join("pids.txt");
     let count_file = dir.path().join("count.txt");
-    let wrapper = write_wrapper_script(dir.path(), "normal", "utf-16", &log, &pid_file, &count_file);
+    let spec = mock_spec(dir.path(), "normal", "utf-16", &log, &pid_file, &count_file);
 
     let file_path = dir.path().join("中文 test.rs");
     let initial = "let msg = \"你好😀world\";\nanswer();\n";
@@ -374,11 +360,7 @@ fn mock_lsp_full_lifecycle_utf16_emoji_cjk_requests_and_clean_exit() {
     let wake_ref = Arc::clone(&wake_count);
     let supervisor = LspSupervisor::with_specs(
         dir.path().to_path_buf(),
-        vec![LanguageServerSpec::new(
-            LanguageId::Rust,
-            wrapper.to_string_lossy().into_owned(),
-            Vec::new(),
-        )],
+        vec![spec],
         Box::new(move || {
             wake_ref.fetch_add(1, Ordering::Release);
         }),
@@ -512,10 +494,22 @@ fn mock_lsp_full_lifecycle_utf16_emoji_cjk_requests_and_clean_exit() {
     assert!(buffer.text().starts_with("// formatted\n"));
 
     // Verify $/cancelRequest is sent for a cancelled request ID.
-    let cancel_req: LspRequestId = supervisor.request_hover(buffer.id(), pos).unwrap();
+    let cancel_req: LspRequestId = supervisor
+        .request_hover(buffer.id(), lsp_types::Position::new(0, 0))
+        .unwrap();
+    let mut pending_id = None;
+    assert!(wait_until(Duration::from_secs(3), || {
+        pending_id = read_log_entries(&log)
+            .iter()
+            .find(|e| e["event"] == "pending_hover")
+            .and_then(|e| e["id"].as_u64());
+        pending_id.is_some()
+    }), "mock must receive hover before cancellation");
     supervisor.cancel_request(cancel_req);
     let saw_cancel = wait_until(Duration::from_secs(3), || {
-        read_log_entries(&log).iter().any(|e| e["event"] == "cancel")
+        read_log_entries(&log)
+            .iter()
+            .any(|e| e["event"] == "cancel" && e["id"].as_u64() == pending_id)
     });
     assert!(saw_cancel, "expected $/cancelRequest in server log");
 
@@ -549,7 +543,7 @@ fn mock_lsp_negotiates_utf8_position_encoding() {
     let log = dir.path().join("events.jsonl");
     let pid_file = dir.path().join("pids.txt");
     let count_file = dir.path().join("count.txt");
-    let wrapper = write_wrapper_script(dir.path(), "normal", "utf-8", &log, &pid_file, &count_file);
+    let spec = mock_spec(dir.path(), "normal", "utf-8", &log, &pid_file, &count_file);
 
     let file_path = dir.path().join("utf8.rs");
     let initial = "let s = \"中文😀!\";\n";
@@ -557,11 +551,7 @@ fn mock_lsp_negotiates_utf8_position_encoding() {
 
     let supervisor = LspSupervisor::with_specs(
         dir.path().to_path_buf(),
-        vec![LanguageServerSpec::new(
-            LanguageId::Rust,
-            wrapper.to_string_lossy().into_owned(),
-            Vec::new(),
-        )],
+        vec![spec],
         Box::new(|| {}),
     );
     let mut buffer = TextBuffer::from_bytes_auto_detect(BufferId(11), Some(file_path), initial.as_bytes());
@@ -593,18 +583,14 @@ fn mock_lsp_crash_backoff_stops_after_three_retries() {
     let log = dir.path().join("events.jsonl");
     let pid_file = dir.path().join("pids.txt");
     let count_file = dir.path().join("count.txt");
-    let wrapper = write_wrapper_script(dir.path(), "crash_always", "utf-16", &log, &pid_file, &count_file);
+    let spec = mock_spec(dir.path(), "crash_always", "utf-16", &log, &pid_file, &count_file);
 
     let file_path = dir.path().join("crash.rs");
     fs::write(&file_path, "fn main() {}\n").unwrap();
 
     let supervisor = LspSupervisor::with_specs(
         dir.path().to_path_buf(),
-        vec![LanguageServerSpec::new(
-            LanguageId::Rust,
-            wrapper.to_string_lossy().into_owned(),
-            Vec::new(),
-        )],
+        vec![spec],
         Box::new(|| {}),
     );
     supervisor.set_restart_backoff_base(Duration::from_millis(30));
@@ -645,7 +631,7 @@ fn mock_lsp_crash_once_recovers_and_reopens_documents() {
     let log = dir.path().join("events.jsonl");
     let pid_file = dir.path().join("pids.txt");
     let count_file = dir.path().join("count.txt");
-    let wrapper = write_wrapper_script(dir.path(), "crash_once", "utf-16", &log, &pid_file, &count_file);
+    let spec = mock_spec(dir.path(), "crash_once", "utf-16", &log, &pid_file, &count_file);
 
     let file_path = dir.path().join("recover.rs");
     let initial = "fn recover() { let x = 1; }\n";
@@ -653,11 +639,7 @@ fn mock_lsp_crash_once_recovers_and_reopens_documents() {
 
     let supervisor = LspSupervisor::with_specs(
         dir.path().to_path_buf(),
-        vec![LanguageServerSpec::new(
-            LanguageId::Rust,
-            wrapper.to_string_lossy().into_owned(),
-            Vec::new(),
-        )],
+        vec![spec],
         Box::new(|| {}),
     );
     supervisor.set_restart_backoff_base(Duration::from_millis(30));

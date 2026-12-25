@@ -284,7 +284,7 @@ def emit(event, body=None):
     write_msg(m)
 
 def main():
-    src = os.environ.get("MOCK_DAP_SOURCE", "main.rs")
+    src = sys.argv[1]
     line = 4
     func = "main"
     bps = []
@@ -341,38 +341,8 @@ if __name__ == "__main__":
 fn write_mock_dap_launcher(dir: &Path, src_path: &Path) -> (String, Vec<String>) {
     let py_script = dir.join("mock_dap.py");
     fs::write(&py_script, MOCK_DAP_PY).expect("write mock dap py");
-    #[cfg(windows)]
-    {
-        let cmd_path = dir.join("mock_dap.cmd");
-        fs::write(
-            &cmd_path,
-            format!(
-                "@echo off\r\nset MOCK_DAP_SOURCE={}\r\npython \"{}\" %*\r\n",
-                src_path.display(),
-                py_script.display()
-            ),
-        )
-        .expect("write cmd launcher");
-        (cmd_path.to_string_lossy().into_owned(), Vec::new())
-    }
-    #[cfg(not(windows))]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let sh_path = dir.join("mock_dap.sh");
-        fs::write(
-            &sh_path,
-            format!(
-                "#!/bin/sh\nexport MOCK_DAP_SOURCE=\"{}\"\nexec python3 \"{}\" \"$@\"\n",
-                src_path.display(),
-                py_script.display()
-            ),
-        )
-        .expect("write sh launcher");
-        let mut perms = fs::metadata(&sh_path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&sh_path, perms).expect("chmod");
-        (sh_path.to_string_lossy().into_owned(), Vec::new())
-    }
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    (python.to_owned(), vec![py_script.display().to_string(), src_path.display().to_string()])
 }
 
 fn pump_until(
