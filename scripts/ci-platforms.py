@@ -9,14 +9,16 @@ LINUX = "ubuntu-24.04"
 MAC = "macos-latest"
 WINDOWS = "windows-2022"
 ALL = [LINUX, MAC, WINDOWS]
+# Run native integration points early. Ordinary tests, snapshots and version
+# updates get their cross-platform run on main, or via workflow_dispatch.
 NATIVE_PATHS = (
-    ".cargo/", ".github/", "scripts/", "crates/xtask/", "crates/rscode/",
-    "crates/rscode-terminal/", "crates/rscode-dap/", "crates/rscode-lsp/",
-    "crates/rscode-server/", "crates/rscode-ext-host/", "crates/rscode-workspace/src/keymap/",
+    ".cargo/", ".github/workflows/", "scripts/ci-platforms.py",
+    "crates/rscode/src/", "crates/rscode-terminal/src/pty/",
+    "crates/rscode-workspace/src/keymap/", "crates/xtask/src/dist.rs",
 )
 MAC_PATHS = (
-    "crates/rscode/src/macos_menu/", "crates/rscode-workbench/tests/snapshots/macos/",
-    "crates/rscode-workbench/tests/vsc_ui_pair_parity_gate.rs", "specs/ui-pairs/",
+    "crates/rscode/src/macos_menu/", "crates/rscode-workbench/tests/vsc_ui_pair_parity_gate.rs",
+    "specs/ui-pairs/",
 )
 
 
@@ -25,6 +27,8 @@ def platforms(event, paths):
         return ALL
     runners = set()
     for path in paths:
+        if path in {"scripts/guardrails.sh", "scripts/file-size-exceptions.txt"}:
+            continue
         if path.endswith(".md") and ("/" not in path or path.startswith(("docs/", ".agents/"))):
             continue
         runners.add(LINUX)
@@ -35,7 +39,7 @@ def platforms(event, paths):
         elif path.endswith("/windows.rs"):
             runners.add(WINDOWS)
         elif (
-            path in {"Cargo.lock", "Cargo.toml", "mise.toml", "VERSION"}
+            path in {"Cargo.lock", "Cargo.toml", "mise.toml"}
             or path.endswith(("/Cargo.toml", "/build.rs"))
             or path.startswith(NATIVE_PATHS)
         ):
@@ -45,7 +49,9 @@ def platforms(event, paths):
 
 if __name__ == "__main__":
     assert platforms("pull_request", ["docs/ADR.md"]) == []
-    assert platforms("push", ["AGENTS.md"]) == []
+    assert platforms("push", ["AGENTS.md", "scripts/guardrails.sh"]) == []
+    assert platforms("pull_request", ["scripts/ci-platforms.py"]) == ALL
+    assert platforms("pull_request", ["VERSION", "crates/rscode-server/tests/test.rs"]) == [LINUX]
     assert platforms("pull_request", ["README.md", "crates/rscode-core/src/buffer.rs"]) == [LINUX]
     assert platforms("pull_request", ["crates/rscode-terminal/src/pty/windows.rs"]) == [LINUX, WINDOWS]
     assert platforms("pull_request", ["crates/rscode/src/macos_menu/mod.rs"]) == [LINUX, MAC]
