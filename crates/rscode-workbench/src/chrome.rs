@@ -82,21 +82,24 @@ impl WorkbenchApp {
                 )
                 .drag_window()
                 .children(|ui| {
-                    ui.row().items_center().gap(6).children(|ui| {
-                        render_codicon(
-                            ui,
-                            if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            },
-                            self.font_kinds,
-                            "code",
-                            "<>",
-                            14.0,
-                            to_cpui_color(self.colors.activity_bar_active_border),
-                        );
-                        ui.text("rscode").text_sm().font_semibold().text_color(fg);
+                    ui.row().items_center().gap(8).children(|ui| {
+                        ui.row().items_center().gap(6).children(|ui| {
+                            render_codicon(
+                                ui,
+                                if self.is_dark_theme {
+                                    &self.icon_theme_dark
+                                } else {
+                                    &self.icon_theme_light
+                                },
+                                self.font_kinds,
+                                "code",
+                                "<>",
+                                14.0,
+                                to_cpui_color(self.colors.activity_bar_active_border),
+                            );
+                            ui.text("rscode").text_sm().font_semibold().text_color(fg);
+                        });
+                        self.render_title_bar_menubar(ui);
                     });
 
                     if self.window_command_center {

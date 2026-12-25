@@ -20,6 +20,7 @@ pub mod group_view;
 pub mod hover_card;
 pub mod keybindings_editor;
 pub mod layout;
+pub mod menubar;
 pub mod status_bar;
 pub mod menus;
 pub mod nav_history;
@@ -125,35 +126,18 @@ pub use refactor::{
     RenameRollbackBatch, RenameRollbackEntry, TaskOutputEntry, TasksUiState,
     WorkspaceSymbolEntry, WorkspaceSymbolHit, WorkspaceSymbolIndex,
 };
-pub use layout::{
-    ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH, DEFAULT_AUXILIARY_BAR_WIDTH,
-    DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation,
-    WorkbenchRects, compute_workbench_rects,
-};
+pub use layout::{ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH, DEFAULT_AUXILIARY_BAR_WIDTH, DEFAULT_PANEL_WIDTH, LayoutConfig, PanelAlignment, PanelLocation, SashSlot, SideBarLocation, WorkbenchRects, compute_workbench_rects};
+pub use menubar::{MenuBarVisibility, MenubarAction, MenubarExtContribution, MenubarItem, MenubarModel, MenubarState, TopLevelMenu, TopLevelMenuId};
 pub use quick_input::CustomizeLayoutAction;
-pub use view_containers::{
-    ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot,
-};
-pub use sash::{
-    DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome,
-    SashStyle,
-};
-pub use shell_metrics::{
-    ACTIVITY_BAR_WIDTH, COMPACT_ACTIVITY_BAR_WIDTH, DEFAULT_CARD_RADIUS, DEFAULT_CARD_SPACING,
-    EditorTabStyle, ShellMetrics, ShellMode,
-};
+pub use view_containers::{ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot};
+pub use sash::{DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome, SashStyle};
+pub use shell_metrics::{ACTIVITY_BAR_WIDTH, COMPACT_ACTIVITY_BAR_WIDTH, DEFAULT_CARD_RADIUS, DEFAULT_CARD_SPACING, EditorTabStyle, ShellMetrics, ShellMode};
 pub use scm_view::{ScmAction, ScmViewState};
 pub use search_view::{SearchViewAction, SearchViewState};
-pub use session::{
-    CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession,
-    default_session_path, load_session, parse_cli_target, save_session,
-};
+pub use session::{CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession, default_session_path, load_session, parse_cli_target, save_session};
 use session::{read_git_branch, relativize_display_path, relativize_path};
 pub use settings::{LspServerOverride, WorkbenchSettings};
-pub use terminal_panel::{
-    TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot,
-    TerminalPanelAction, TerminalSelection,
-};
+pub use terminal_panel::{TERMINAL_CANVAS_TAG, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TerminalPaintSnapshot, TerminalPanelAction, TerminalSelection};
 use ropey::Rope;
 use rscode_core::{
     BufferId, CursorMotion, EditCommand, EditDelta, ExternalChangeAction, LineDiffMark, LineEnding,
@@ -643,6 +627,12 @@ pub struct WorkbenchApp {
     pub status_bar_visible: bool,
     /// Command Center capsule visibility (`window.commandCenter`).
     pub window_command_center: bool,
+    /// Custom Title Bar application menu bar visibility (`window.menuBarVisibility`).
+    pub menu_bar_visibility: MenuBarVisibility,
+    /// Set `true` by the macOS desktop shell once native `NSMenu` installs (suppresses Title Bar text menus).
+    pub native_menubar_active: bool,
+    /// Interactive state for the custom horizontal / compact application menu bar.
+    pub menubar_state: MenubarState,
     /// Horizontal Panel height in logical pixels (clamped `100..=480`).
     pub panel_height: f32,
     /// Vertical side Panel width in logical pixels (clamped `180..=520`).
@@ -1300,6 +1290,9 @@ impl WorkbenchApp {
             panel_visible,
             status_bar_visible: true,
             window_command_center: true,
+            menu_bar_visibility: MenuBarVisibility::Classic,
+            native_menubar_active: false,
+            menubar_state: MenubarState::default(),
             panel_height,
             panel_width: DEFAULT_PANEL_WIDTH,
             panel_tab,
@@ -5251,10 +5244,12 @@ impl App for WorkbenchApp {
         }
 
         self.in_ui_frame = true;
-        if !self.quick_input_open {
-            self.poll_shortcuts(ui);
-        } else {
-            self.poll_shortcuts_while_quick_input_open(ui);
+        if !self.poll_menubar_keys(ui) {
+            if !self.quick_input_open {
+                self.poll_shortcuts(ui);
+            } else {
+                self.poll_shortcuts_while_quick_input_open(ui);
+            }
         }
 
         self.render_six_zones(ui, win_w, win_h);

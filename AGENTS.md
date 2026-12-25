@@ -29,7 +29,7 @@ Before writing code, classify the request:
 | `rscode-terminal` | `pty/` only | No | `vte` screen grid + controlled OS Unix PTY / Windows ConPTY FFI (isolated in `src/pty/`) |
 | `rscode-lsp` | Yes | No | Original `stdio` JSON-RPC 2.0 LSP supervisor, UTF-16 bridge, pure-CPU Markdown hover blocks |
 | `rscode-workbench` | Yes | **Yes** | Six-zone VS Code shell, `Frame::cell_*` editor/diff/terminal canvases, `cpui-test` harness |
-| `rscode` | Yes | **Yes** | CLI launcher & `cpui-desktop::SingleInstance` (`io.github.drswith.rscode`) |
+| `rscode` | `macos_menu/` only | **Yes** | CLI launcher, `cpui-desktop::SingleInstance` (`io.github.drswith.rscode`) & macOS `NSMenu` bridge |
 
 ## 3. Five Non-Negotiable Redlines (Never-Do List)
 

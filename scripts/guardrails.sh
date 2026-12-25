@@ -201,7 +201,10 @@ for dir_rel, names in sorted(dir_prod_files.items()):
 
 # 3. Crate boundary, cpui isolation, and #![forbid(unsafe_code)] fast check
 UI_ALLOWED_CRATES = {"rscode-workbench", "rscode"}
-PTY_UNSAFE_CRATE = "rscode-terminal"
+SCOPED_UNSAFE_ALLOWLIST = {
+    "rscode-terminal": "/src/pty/",
+    "rscode": "/src/macos_menu/",
+}
 
 root_cargo = (root / "Cargo.toml").read_text(encoding="utf-8")
 for bad_ver in ('cpui = "0.4.1"', 'cpui = "=0.4.1"', 'cpui = "0.4.2"', 'cpui = "=0.4.2"'):
@@ -223,16 +226,19 @@ for manifest_path in sorted(crates_dir.glob("*/Cargo.toml")):
         entry_rs = crate_dir / "src" / "main.rs"
     if entry_rs.is_file():
         entry_text = entry_rs.read_text(encoding="utf-8")
-        if crate_name != PTY_UNSAFE_CRATE:
+        allowed_subdir = SCOPED_UNSAFE_ALLOWLIST.get(crate_name)
+        if allowed_subdir is None:
             if "#![forbid(unsafe_code)]" not in entry_text:
                 errors.append(f"{entry_rs.relative_to(root)}: missing `#![forbid(unsafe_code)]`")
         else:
-            for term_rs in sorted((crate_dir / "src").rglob("*.rs")):
-                term_rel = term_rs.relative_to(root).as_posix()
-                if "/src/pty/" not in term_rel:
-                    term_text = term_rs.read_text(encoding="utf-8")
-                    if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", term_text):
-                        errors.append(f"{term_rel}: `unsafe` in rscode-terminal must stay isolated inside `src/pty/`")
+            if crate_name == "rscode" and "#![deny(unsafe_code)]" not in entry_text:
+                errors.append(f"{entry_rs.relative_to(root)}: expected `#![deny(unsafe_code)]`")
+            for rs_file in sorted((crate_dir / "src").rglob("*.rs")):
+                rs_rel = rs_file.relative_to(root).as_posix()
+                if allowed_subdir not in rs_rel:
+                    rs_text = rs_file.read_text(encoding="utf-8")
+                    if re.search(r"\bunsafe\s*(\{|fn|impl|trait)", rs_text) or "allow(unsafe_code)" in rs_text:
+                        errors.append(f"{rs_rel}: `unsafe` in {crate_name} must stay isolated inside `{allowed_subdir.strip('/')}`")
 
 # 4. Required root compliance & architecture files
 for req in (

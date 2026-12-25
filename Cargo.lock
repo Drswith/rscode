@@ -2451,6 +2451,7 @@ dependencies = [
  "cpui",
  "cpui-desktop",
  "embed-resource",
+ "objc2 0.6.5",
  "rscode-workbench",
 ]
 
