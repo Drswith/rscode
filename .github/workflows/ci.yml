@@ -6,8 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -19,15 +22,26 @@ env:
 jobs:
   guardrails:
     name: Guardrails & License/GPU Bans
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Select test platforms
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci-platforms.py >> "$GITHUB_OUTPUT"
 
       - name: Run zero-Cargo structural & architecture guardrails
         run: ./scripts/guardrails.sh
 
       - name: Enforce Apache-2.0 allowlist & zero GPU/WebView crate bans
+        if: steps.plan.outputs.platforms != '[]'
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses bans
@@ -35,11 +49,16 @@ jobs:
   test:
     name: Lint, Docs & Headless Pure-CPU Tests (${{ matrix.os }})
     needs: guardrails
+    if: needs.guardrails.outputs.platforms != '[]'
+    # A docs-only push must not cancel the last code validation on main.
+    concurrency:
+      group: ci-test-${{ github.event_name }}-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-2022]
+        os: ${{ fromJSON(needs.guardrails.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -63,7 +82,9 @@ jobs:
         run: cargo doc --workspace --no-deps --locked
 
       - name: Offline NLS binding audit (>= 95%)
+        if: runner.os == 'Linux'
         run: cargo run -p xtask --locked -- nls-audit
 
       - name: Coverage ledger verification (>= 442 units, 0 broken anchors)
+        if: runner.os == 'Linux'
         run: cargo run -p xtask --locked -- ledger-check
