@@ -205,8 +205,8 @@ pub fn render_explorer_tree_compact(
     let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
-    let selected_bg = to_cpui_color(colors.list_active_selection_bg);
-    let focus_border = to_cpui_color(colors.focus_border);
+    let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+    let focus_border = list_colors.focus_border;
     let error_fg = to_cpui_color(colors.editor_error_fg);
     let warning_fg = to_cpui_color(colors.editor_warning_fg);
     let match_bg = crate::explorer::compact::filter_match_bg(theme.is_dark);
@@ -249,6 +249,21 @@ pub fn render_explorer_tree_compact(
                         let is_row_focused = ux.focused_row_idx == Some(row_idx)
                             || ux.focused_node_id == Some(row.node_id);
                         let is_selected = !row.is_dir && active_path == Some(row.rel_path.as_path());
+                        let row_visual = crate::focus_zone::row_visual_state(
+                            crate::focus_zone::FocusZone::Explorer,
+                            is_selected,
+                            is_row_focused,
+                            crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                        );
+                        let (row_bg, row_border) = match row_visual {
+                            crate::focus_zone::RowVisualState::ActiveFocused => {
+                                (list_colors.active_selection_bg, list_colors.focus_border)
+                            }
+                            crate::focus_zone::RowVisualState::InactiveBlurred => {
+                                (list_colors.inactive_selection_bg, transparent())
+                            }
+                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+                        };
                         let indent = 10.0 + f32::from(row.depth) * 14.0;
                         let badge = git_status_badge(row.git_status, theme.is_dark);
                         let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
@@ -273,18 +288,20 @@ pub fn render_explorer_tree_compact(
                                     .pl(if row.depth == 0 { indent } else { 10.0 })
                                     .pr(8)
                                     .gap(5)
+                                    .rounded(list_colors.row_radius)
+                                    .border(1, row_border)
                                     .items_center()
                                     .justify_between()
                                     .overflow_hidden()
-                                    .bg(if is_selected {
-                                        selected_bg
-                                    } else if is_row_focused {
-                                        hover_bg
-                                    } else {
-                                        transparent()
-                                    }),
+                                    .bg(row_bg),
                             )
-                            .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
+                            .hover(|s| {
+                                if row_visual == crate::focus_zone::RowVisualState::None {
+                                    s.bg(hover_bg)
+                                } else {
+                                    s
+                                }
+                            })
                             .children_with_response(|ui| {
                                 ui.container(
                                     Style::row().w_fill().gap(5).items_center().overflow_hidden(),
@@ -418,9 +435,18 @@ pub fn render_explorer_tree_compact(
                             when_ctx,
                         );
 
+                        if row_resp.secondary_clicked() {
+                            ux.focused_row_idx = Some(row_idx);
+                            ux.focused_node_id = Some(row.node_id);
+                            crate::focus_zone::lock_context_menu_target(
+                                crate::focus_zone::FocusZone::Explorer,
+                                crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                            );
+                        }
                         if row_resp.double_clicked() && !row.is_dir {
                             ux.focused_row_idx = Some(row_idx);
                             ux.focused_node_id = Some(row.node_id);
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
                             action = ExplorerAction::OpenFile {
                                 rel_path: row.rel_path.clone(),
                                 preview: false,
@@ -429,6 +455,7 @@ pub fn render_explorer_tree_compact(
                             ux.focused_row_idx = Some(row_idx);
                             ux.focused_node_id = Some(row.node_id);
                             ux.focused_segment_idx = seg_idx;
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
                             action = ExplorerAction::ToggleDir {
                                 node_id: row.segments[seg_idx].node_id,
                             };
@@ -436,6 +463,7 @@ pub fn render_explorer_tree_compact(
                             ux.focused_row_idx = Some(row_idx);
                             ux.focused_node_id = Some(row.node_id);
                             ux.focused_segment_idx = row.segments.len().saturating_sub(1);
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
                             if row.is_dir {
                                 action = ExplorerAction::ToggleDir {
                                     node_id: row.node_id,
@@ -571,7 +599,7 @@ pub fn render_explorer_tree(
     let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
-    let selected_bg = to_cpui_color(colors.list_active_selection_bg);
+    let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
     let error_fg = to_cpui_color(colors.editor_error_fg);
     let warning_fg = to_cpui_color(colors.editor_warning_fg);
     let mut action = ExplorerAction::None;
@@ -618,7 +646,7 @@ pub fn render_explorer_tree(
                         fg,
                         muted,
                         hover_bg,
-                        selected_bg,
+                        list_colors,
                         error_fg,
                         warning_fg,
                         theme.is_dark,
@@ -680,7 +708,7 @@ pub fn render_explorer_tree(
                         fg,
                         muted,
                         hover_bg,
-                        selected_bg,
+                        list_colors,
                         error_fg,
                         warning_fg,
                         theme.is_dark,
@@ -772,7 +800,7 @@ fn render_single_row(
     fg: Color,
     muted: Color,
     hover_bg: Color,
-    selected_bg: Color,
+    list_colors: crate::focus_zone::ListFocusColors,
     error_fg: Color,
     warning_fg: Color,
     is_dark: bool,
@@ -785,6 +813,21 @@ fn render_single_row(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let is_selected = !is_dir && active_path == Some(rel_path);
+    let row_visual = crate::focus_zone::row_visual_state(
+        crate::focus_zone::FocusZone::Explorer,
+        is_selected,
+        false,
+        crate::focus_zone::ContextMenuTarget::ExplorerRow(node_id),
+    );
+    let (row_bg, row_border) = match row_visual {
+        crate::focus_zone::RowVisualState::ActiveFocused => {
+            (list_colors.active_selection_bg, list_colors.focus_border)
+        }
+        crate::focus_zone::RowVisualState::InactiveBlurred => {
+            (list_colors.inactive_selection_bg, transparent())
+        }
+        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+    };
     let indent = 10.0 + f32::from(depth) * 14.0;
     let badge = git_status_badge(git_status, is_dark);
     let label_fg = match diag_severity {
@@ -801,16 +844,20 @@ fn render_single_row(
                 .pl(if depth == 0 { indent } else { 10.0 })
                 .pr(8)
                 .gap(5)
+                .rounded(list_colors.row_radius)
+                .border(1, row_border)
                 .items_center()
                 .justify_between()
                 .overflow_hidden()
-                .bg(if is_selected {
-                    selected_bg
-                } else {
-                    transparent()
-                }),
+                .bg(row_bg),
         )
-        .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
+        .hover(|s| {
+            if row_visual == crate::focus_zone::RowVisualState::None {
+                s.bg(hover_bg)
+            } else {
+                s
+            }
+        })
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
                 .children(|ui| {
@@ -867,12 +914,20 @@ fn render_single_row(
     workbench_tooltip_owned(ui, &row_resp, rel_path.display(), None, Side::Right, keymap, when_ctx);
 
     let mut action = ExplorerAction::None;
+    if row_resp.secondary_clicked() {
+        crate::focus_zone::lock_context_menu_target(
+            crate::focus_zone::FocusZone::Explorer,
+            crate::focus_zone::ContextMenuTarget::ExplorerRow(node_id),
+        );
+    }
     if row_resp.double_clicked() && !is_dir {
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
         action = ExplorerAction::OpenFile {
             rel_path: rel_path.to_path_buf(),
             preview: false,
         };
     } else if row_resp.clicked() {
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
         if is_dir {
             action = ExplorerAction::ToggleDir { node_id };
         } else {

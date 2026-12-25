@@ -1,11 +1,13 @@
 //! Floating Unified Quick Access overlay routing, prefix parsing, peek scroll, and actions (`DRS-320`).
 
 pub mod customize_layout;
+pub mod highlight;
 mod parse;
 pub mod providers;
 mod render;
 
 pub use customize_layout::CustomizeLayoutAction;
+pub use highlight::{MatchMask, compute_match_mask};
 pub use render::quick_input_group_header_color;
 
 pub use parse::{

@@ -31,7 +31,8 @@ pub fn render_keybindings_editor(
     let muted = to_cpui_color(c.tab_inactive_fg);
     let border = to_cpui_color(c.tab_border);
     let surface = to_cpui_color(c.side_bar_bg);
-    let active_bg = to_cpui_color(c.list_active_selection_bg);
+    let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+    let active_bg = list_colors.active_selection_bg;
     let hover_bg = to_cpui_color(c.list_hover_bg);
     let warn_fg = to_cpui_color(c.editor_warning_fg);
     let warn_bg = warn_fg.alpha(0.14);
@@ -257,12 +258,15 @@ pub fn render_keybindings_editor(
                 if ui.key_pressed(Key::Down) && !state.rows.is_empty() {
                     state.selected_row = (state.selected_row + 1).min(state.rows.len() - 1);
                     ensure_selected_visible(state);
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 } else if ui.key_pressed(Key::Up) && !state.rows.is_empty() {
                     state.selected_row = state.selected_row.saturating_sub(1);
                     ensure_selected_visible(state);
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 } else if ui.key_pressed(Key::Enter)
                     && let Some(row) = state.rows.get(state.selected_row)
                 {
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                     action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
                 } else if let Some(prefix) = state.type_nav.poll_ui(ui, std::time::Instant::now())
                     && let Some(hit) = crate::explorer::filter::find_type_nav_match(
@@ -272,6 +276,7 @@ pub fn render_keybindings_editor(
                 {
                     state.selected_row = hit;
                     ensure_selected_visible(state);
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 }
             }
 
@@ -299,7 +304,7 @@ pub fn render_keybindings_editor(
                         let is_selected = idx == state.selected_row;
                         let row = &state.rows[idx];
                         let row_act =
-                            render_row(ui, row, is_selected, fg, muted, active_bg, hover_bg);
+                            render_row(ui, idx, row, is_selected, fg, muted, list_colors, hover_bg);
                         if row_act.select {
                             state.selected_row = idx;
                         }
@@ -370,16 +375,33 @@ struct RowOutcome {
     action: KeybindingsEditorAction,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_row(
     ui: &mut Ui<'_>,
+    idx: usize,
     row: &KeybindingRow,
     is_selected: bool,
     fg: Color,
     muted: Color,
-    active_bg: Color,
+    list_colors: crate::focus_zone::ListFocusColors,
     hover_bg: Color,
 ) -> RowOutcome {
     let mut action = KeybindingsEditorAction::None;
+    let row_visual = crate::focus_zone::row_visual_state(
+        crate::focus_zone::FocusZone::Keybindings,
+        is_selected,
+        is_selected,
+        crate::focus_zone::ContextMenuTarget::KeybindingsRow(idx),
+    );
+    let (row_bg, row_border) = match row_visual {
+        crate::focus_zone::RowVisualState::ActiveFocused => {
+            (list_colors.active_selection_bg, list_colors.focus_border)
+        }
+        crate::focus_zone::RowVisualState::InactiveBlurred => {
+            (list_colors.inactive_selection_bg, transparent())
+        }
+        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+    };
     let (_, resp) = ui
         .container(
             Style::row()
@@ -387,10 +409,17 @@ fn render_row(
                 .h(ROW_HEIGHT)
                 .px(16)
                 .gap(12)
+                .border(1, row_border)
                 .items_center()
-                .bg(if is_selected { active_bg } else { transparent() }),
+                .bg(row_bg),
         )
-        .hover(|s| s.bg(if is_selected { active_bg } else { hover_bg }))
+        .hover(|s| {
+            if row_visual == crate::focus_zone::RowVisualState::None {
+                s.bg(hover_bg)
+            } else {
+                s
+            }
+        })
         .children_with_response(|ui| {
             ui.container(Style::row().w(340).gap(6).items_center().overflow_hidden())
                 .children(|ui| {
@@ -416,11 +445,20 @@ fn render_row(
         });
 
     let mut select = false;
+    if resp.secondary_clicked() {
+        select = true;
+        crate::focus_zone::lock_context_menu_target(
+            crate::focus_zone::FocusZone::Keybindings,
+            crate::focus_zone::ContextMenuTarget::KeybindingsRow(idx),
+        );
+    }
     if resp.clicked() {
         select = true;
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
     }
     if resp.double_clicked() {
         select = true;
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
         action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
     }
 

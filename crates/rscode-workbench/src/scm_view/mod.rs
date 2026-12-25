@@ -137,6 +137,8 @@ pub struct ScmViewState {
     pub selected_repo: Option<RootId>,
     /// Whether the `SOURCE CONTROL PROVIDERS` overview section is expanded.
     pub providers_expanded: bool,
+    /// Row key currently selected/focused in Source Control for 3-state focus rendering.
+    pub focused_row_key: Option<u64>,
 }
 
 impl Default for ScmViewState {
@@ -161,6 +163,7 @@ impl Default for ScmViewState {
             repo_entries: Vec::new(),
             selected_repo: None,
             providers_expanded: true,
+            focused_row_key: None,
         }
     }
 }
@@ -429,6 +432,8 @@ impl ScmViewState {
             }
 
             // Per-repo collapsible sections.
+            let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+            let mut focused_row_key = self.focused_row_key;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().gap(6).children(|ui| {
                     for entry in &mut self.repo_entries {
@@ -439,6 +444,8 @@ impl ScmViewState {
                             muted,
                             hover_bg,
                             accent_bg,
+                            list_colors,
+                            &mut focused_row_key,
                             theme.is_dark,
                             icons,
                             icon_bitmaps,
@@ -457,6 +464,7 @@ impl ScmViewState {
                     }
                 });
             });
+            self.focused_row_key = focused_row_key;
         });
 
         self.commit_input_focused = commit_focused;
@@ -565,6 +573,8 @@ impl ScmViewState {
                 return;
             };
 
+            let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+            let mut focused_row_key = self.focused_row_key;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column().w_fill().gap(4).children(|ui| {
                     if !snap.staged.is_empty() {
@@ -576,7 +586,7 @@ impl ScmViewState {
                         if hdr_act != ScmAction::None { action = hdr_act; }
                         if self.staged_expanded {
                             for (idx, entry) in snap.staged.iter().enumerate() {
-                                let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
+                                let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
                                 if row_act != ScmAction::None { action = row_act; }
                             }
                         }
@@ -590,12 +600,13 @@ impl ScmViewState {
                     if hdr_act != ScmAction::None { action = hdr_act; }
                     if self.changes_expanded {
                         for (idx, entry) in snap.working_tree.iter().enumerate() {
-                            let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, fg, muted, hover_bg, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
+                            let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
                             if row_act != ScmAction::None { action = row_act; }
                         }
                     }
                 });
             });
+            self.focused_row_key = focused_row_key;
         });
 
         self.commit_input_focused = commit_focused;

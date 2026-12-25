@@ -8,6 +8,7 @@ use rscode_workspace::WorkspaceIndex;
 
 use super::multi_root::render_multi_root_explorer_tree;
 use super::open_editors::render_open_editors_pane;
+use super::toolbar::{ExplorerHeaderToolbarAction, render_explorer_header_toolbar};
 use super::tree::{ExplorerAction, render_explorer_tree, render_explorer_tree_compact};
 use crate::editor_groups::EditorGroup;
 use crate::outline_view::{self, render_outline_toolbar};
@@ -379,6 +380,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
     let mut pending_reloc: Option<(ViewContainerId, ViewRelocationAction)> = None;
     let mut pending_outline_jump: Option<u32> = None;
     let mut pending_explorer_act = ExplorerAction::None;
+    let mut pending_toolbar_act = ExplorerHeaderToolbarAction::None;
     let mut pending_timeline_refresh = false;
     let when_ctx = app.when_context();
 
@@ -409,6 +411,25 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 &app.icon_theme_light
             };
             match docked[idx] {
+                ExplorerPaneId::Folders => {
+                    let ptr_in_folders = ui.pointer().is_some_and(|(px, py)| {
+                        app.explorer_panes.stack.header_rects[idx].contains(px, py)
+                            || app.explorer_panes.stack.body_rects[idx].contains(px, py)
+                    });
+                    if hovered || ptr_in_folders {
+                        let act = render_explorer_header_toolbar(
+                            ui,
+                            &app.colors,
+                            icons,
+                            app.font_kinds,
+                            &app.keymap,
+                            when_ctx,
+                        );
+                        if act != ExplorerHeaderToolbarAction::None {
+                            pending_toolbar_act = act;
+                        }
+                    }
+                }
                 ExplorerPaneId::Outline
                     if hovered
                         || app.explorer_panes.is_expanded(ExplorerPaneId::Outline)
@@ -479,7 +500,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
     match event {
         PaneStackEvent::None => {}
         PaneStackEvent::ToggleExpanded(idx) => {
-            if idx < count {
+            if pending_toolbar_act == ExplorerHeaderToolbarAction::None && idx < count {
                 app.explorer_panes.toggle_expanded(docked[idx]);
             }
         }
@@ -496,6 +517,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         }
     }
 
+    if pending_toolbar_act != ExplorerHeaderToolbarAction::None {
+        app.apply_explorer_header_toolbar_action(pending_toolbar_act);
+    }
     if pending_explorer_act != ExplorerAction::None {
         app.apply_explorer_action(pending_explorer_act, ui);
     }
@@ -611,6 +635,7 @@ fn render_single_root_folders_pane(
                 app.explorer_panes.ux.focused_node_id = Some(rows[hit].node_id);
                 app.explorer_panes.ux.focused_segment_idx =
                     rows[hit].segments.len().saturating_sub(1);
+                crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
             }
         }
         let act = render_explorer_tree_compact(
