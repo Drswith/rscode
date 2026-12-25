@@ -89,16 +89,51 @@ impl VscEditorTab {
             .items_center()
             .bg(bg);
         if r > 0.0 {
-            s = s.rounded(r);
+            if matches!(style, VscEditorTabStyle::Connected) {
+                s = s.rounded_t(r);
+            } else {
+                s = s.rounded(r);
+            }
         }
-        if active && matches!(style, VscEditorTabStyle::Connected | VscEditorTabStyle::Pill) {
+        if active && matches!(style, VscEditorTabStyle::Pill) {
             s = s.border(STROKE_THICKNESS, colors.border);
         }
+        let is_connected_active = active && matches!(style, VscEditorTabStyle::Connected);
         let (_, resp) = ui
             .container(s)
             .hover(|st| if active { st } else { st.bg(colors.hover_bg) })
             .children_with_response(|ui| {
-                if active && matches!(style, VscEditorTabStyle::Classic) {
+                if is_connected_active {
+                    // 1px top/left/right outline with 0px bottom border so tab connects seamlessly down.
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .right(0.0)
+                            .top(0.0)
+                            .h(STROKE_THICKNESS)
+                            .bg(colors.border),
+                    );
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .top(0.0)
+                            .bottom(0.0)
+                            .w(STROKE_THICKNESS)
+                            .bg(colors.border),
+                    );
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .right(0.0)
+                            .top(0.0)
+                            .bottom(0.0)
+                            .w(STROKE_THICKNESS)
+                            .bg(colors.border),
+                    );
+                    ui.text(label).text_size(13).truncate().text_color(fg);
+                } else if active && matches!(style, VscEditorTabStyle::Classic) {
                     ui.container(Style::column().h_fill().justify_between()).children(|ui| {
                         ui.container(Style::row().w_fill().h(2.0).bg(colors.accent));
                         ui.text(label).text_size(13).truncate().text_color(fg);

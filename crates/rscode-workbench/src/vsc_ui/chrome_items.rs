@@ -100,12 +100,13 @@ impl VscCommandCenter {
 pub struct VscIconButton;
 
 impl VscIconButton {
-    /// Renders a square `22x22` icon button with hover background fill.
+    /// Renders a square `22x22` icon button with hover and `MouseDown` pressed background fills.
     pub fn show(
         ui: &mut Ui<'_>,
         hover_bg: Color,
         content: impl FnOnce(&mut Ui<'_>, bool),
     ) -> Response {
+        let active_bg = VscPalette::current().toolbar_active_bg;
         let pointer = ui.pointer();
         let mut hovered = false;
         let (_, resp) = ui
@@ -116,6 +117,7 @@ impl VscIconButton {
                     .center(),
             )
             .hover(|s| s.bg(hover_bg))
+            .active(|s| s.bg(active_bg))
             .children_with_response(|ui| {
                 hovered = pointer.is_some();
                 content(ui, hovered);

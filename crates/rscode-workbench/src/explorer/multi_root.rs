@@ -17,7 +17,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
     let fg = to_cpui_color(app.colors.side_bar_fg);
     let muted = to_cpui_color(app.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(app.colors.list_hover_bg);
-    let selected_bg = to_cpui_color(app.colors.list_active_selection_bg);
+    let list_colors = crate::focus_zone::list_focus_colors_for_theme(&app.active_theme);
     let icons = if app.is_dark_theme {
         &app.icon_theme_dark
     } else {
@@ -97,8 +97,24 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                     for row in idx.visible_tree_rows() {
                         let is_sel = !row.is_dir
                             && active_rel_in_root == Some(row.rel_path.as_path());
+                        let row_key = (rid.0 << 20) + row.node_id;
+                        let row_visual = crate::focus_zone::row_visual_state(
+                            crate::focus_zone::FocusZone::Explorer,
+                            is_sel,
+                            false,
+                            crate::focus_zone::ContextMenuTarget::ExplorerRow(row_key),
+                        );
+                        let (row_bg, row_border) = match row_visual {
+                            crate::focus_zone::RowVisualState::ActiveFocused => {
+                                (list_colors.active_selection_bg, list_colors.focus_border)
+                            }
+                            crate::focus_zone::RowVisualState::InactiveBlurred => {
+                                (list_colors.inactive_selection_bg, transparent())
+                            }
+                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+                        };
                         let indent = 16.0 + f32::from(row.depth) * 12.0;
-                        let (_, row_r) = ui.key((rid.0 << 20) + row.node_id, |ui| {
+                        let (_, row_r) = ui.key(row_key, |ui| {
                             ui.container(
                                 Style::row()
                                     .w_fill()
@@ -106,10 +122,18 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                                     .pl(indent)
                                     .pr(8)
                                     .gap(4)
+                                    .rounded(list_colors.row_radius)
+                                    .border(1, row_border)
                                     .items_center()
-                                    .bg(if is_sel { selected_bg } else { transparent() }),
+                                    .bg(row_bg),
                             )
-                            .hover(|s| if is_sel { s } else { s.bg(hover_bg) })
+                            .hover(|s| {
+                                if row_visual == crate::focus_zone::RowVisualState::None {
+                                    s.bg(hover_bg)
+                                } else {
+                                    s
+                                }
+                            })
                             .children_with_response(|ui| {
                                 if row.is_dir {
                                     render_codicon(
@@ -128,9 +152,17 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                         if row_r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
+                        if row_r.secondary_clicked() {
+                            crate::focus_zone::lock_context_menu_target(
+                                crate::focus_zone::FocusZone::Explorer,
+                                crate::focus_zone::ContextMenuTarget::ExplorerRow(row_key),
+                            );
+                        }
                         if row_r.double_clicked() && !row.is_dir {
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
                             open_file = Some((rid, row.rel_path.clone(), false));
                         } else if row_r.clicked() {
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
                             if row.is_dir {
                                 toggle_dir = Some((rid, row.node_id));
                             } else {

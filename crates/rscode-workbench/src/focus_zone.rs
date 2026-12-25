@@ -1,0 +1,300 @@
+//! Global workbench [`FocusZone`] & 3-state list focus/blur/`ContextMenuTarget` state machine
+//! (`ADR-0008` Decision C / `DRS-343`).
+//!
+//! Zero heap allocations on settled frames: stores copyable state in a thread-local `Cell`
+//! (matching `vsc_ui/floating_menu`, `vsc_ui/tooltip`, and `vsc_ui/palette`).
+
+use std::cell::Cell;
+
+use cpui::{Color, Ui};
+use rscode_theme::{Rgba8, ThemePackage};
+
+use crate::vsc_ui::{VscPalette, rgba_to_color};
+use crate::WorkbenchApp;
+
+/// Active keyboard focus zone across the workbench shell and list views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FocusZone {
+    /// Primary Side Bar Explorer tree or `Open Editors`.
+    Explorer,
+    /// Primary Side Bar Search results tree.
+    Search,
+    /// Primary Side Bar Source Control changes list.
+    Scm,
+    /// Keyboard Shortcuts editor table.
+    Keybindings,
+    /// Main Editor group canvas.
+    #[default]
+    Editor,
+    /// Bottom/Side Panel (Problems, Output, Debug Console, Terminal).
+    Panel,
+    /// Floating Quick Input overlay.
+    QuickInput,
+}
+
+/// Stable identifier of a list/tree row locked while its context menu remains open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContextMenuTarget {
+    /// Row in Explorer tree (`node_id`).
+    ExplorerRow(u64),
+    /// Row in Source Control view (`row_key`).
+    ScmRow(u64),
+    /// Row in Keyboard Shortcuts editor (`row_index`).
+    KeybindingsRow(usize),
+    /// Row in Search results view (`row_key`).
+    SearchRow(u64),
+    /// Row in Explorer `Open Editors` pane (`tab_id`).
+    OpenEditorRow(u64),
+}
+
+/// Visual selection/focus rendering state for a tree or list row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowVisualState {
+    /// Row is neither selected nor focused.
+    None,
+    /// Row is active-selected/focused while its owning list holds [`FocusZone`], or is locked
+    /// as the active [`ContextMenuTarget`]: paints `list.activeSelectionBackground` + `1px` `focusBorder`.
+    ActiveFocused,
+    /// Row is selected/focused while focus lives elsewhere (e.g. Editor or Panel):
+    /// paints `list.inactiveSelectionBackground` with **no** `focusBorder`.
+    InactiveBlurred,
+}
+
+/// Theme-exact list selection, focus border, and QuickInput match highlight colors.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListFocusColors {
+    /// `--vscode-list-activeSelectionBackground`
+    pub active_selection_bg: Color,
+    /// `--vscode-list-inactiveSelectionBackground`
+    pub inactive_selection_bg: Color,
+    /// `--vscode-focusBorder`
+    pub focus_border: Color,
+    /// `--vscode-list-highlightForeground`
+    pub highlight_fg: Color,
+    /// `--vscode-quickInputList-focusHighlightForeground`
+    pub focus_highlight_fg: Color,
+    /// Row corner radius (`4px` Modern UI, `0px` Classic).
+    pub row_radius: f32,
+}
+
+/// Resolves exact VS Code `1.151.1` list focus/blur and match highlight tokens directly from the
+/// active [`ThemePackage`] and shell mode (`modern_ui`).
+#[must_use]
+pub fn resolve_list_focus_colors(theme: &ThemePackage, modern_ui: bool) -> ListFocusColors {
+    let colors = &theme.colors;
+    let is_2026_light = !theme.is_dark
+        && (theme.label.contains("2026")
+            || theme.id.contains("2026")
+            || colors.quick_input_list_focus_bg == Rgba8::rgb(0x0069CC));
+    let is_2026_dark = theme.is_dark
+        && (theme.label.contains("2026")
+            || theme.id.contains("2026")
+            || colors.quick_input_list_focus_bg == Rgba8::rgb(0x297AA0));
+
+    let (inactive_rgba, highlight_rgba, focus_highlight_rgba) = if is_2026_light {
+        (
+            Rgba8::rgba(0xDADADA99),
+            Rgba8::rgb(0x0069CC),
+            Rgba8::rgb(0xFFFFFF),
+        )
+    } else if is_2026_dark {
+        (
+            Rgba8::rgb(0x2C2D2E),
+            Rgba8::rgb(0x48A0C7),
+            Rgba8::rgb(0xFFFFFF),
+        )
+    } else if theme.is_dark {
+        (
+            Rgba8::rgb(0x37373D),
+            Rgba8::rgb(0x2AAAFF),
+            Rgba8::rgb(0x2AAAFF),
+        )
+    } else {
+        (
+            Rgba8::rgb(0xE4E6F1),
+            Rgba8::rgb(0x0066BF),
+            Rgba8::rgb(0xFFFFFF),
+        )
+    };
+
+    let inactive_selection_bg = rgba_to_color(inactive_rgba);
+
+    ListFocusColors {
+        active_selection_bg: rgba_to_color(colors.list_active_selection_bg),
+        inactive_selection_bg,
+        focus_border: rgba_to_color(colors.focus_border),
+        highlight_fg: rgba_to_color(highlight_rgba),
+        focus_highlight_fg: rgba_to_color(focus_highlight_rgba),
+        row_radius: if modern_ui { 4.0 } else { 0.0 },
+    }
+}
+
+/// Convenience helper resolving [`ListFocusColors`] using the active thread-local [`VscPalette`].
+#[inline]
+#[must_use]
+pub fn list_focus_colors_for_theme(theme: &ThemePackage) -> ListFocusColors {
+    resolve_list_focus_colors(theme, VscPalette::current().modern_ui)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct FocusZoneState {
+    active_zone: FocusZone,
+    context_menu_target: Option<ContextMenuTarget>,
+    context_menu_set_this_frame: bool,
+    zone_claimed_this_frame: bool,
+}
+
+impl Default for FocusZoneState {
+    fn default() -> Self {
+        Self {
+            active_zone: FocusZone::Editor,
+            context_menu_target: None,
+            context_menu_set_this_frame: false,
+            zone_claimed_this_frame: false,
+        }
+    }
+}
+
+thread_local! {
+    static FOCUS_STATE: Cell<FocusZoneState> = Cell::new(FocusZoneState::default());
+}
+
+/// Returns the currently active [`FocusZone`].
+#[inline]
+#[must_use]
+pub fn current_focus_zone() -> FocusZone {
+    FOCUS_STATE.with(|c| c.get().active_zone)
+}
+
+/// Sets the active [`FocusZone`] directly (without affecting the per-frame claim flag).
+#[inline]
+pub fn set_focus_zone(zone: FocusZone) {
+    FOCUS_STATE.with(|c| {
+        let mut st = c.get();
+        st.active_zone = zone;
+        c.set(st);
+    });
+}
+
+/// Claims `zone` for the current frame (called on row click, keyboard move, or list interaction)
+/// so post-frame pointer fallback does not immediately overwrite it.
+#[inline]
+pub fn claim_zone(zone: FocusZone) {
+    FOCUS_STATE.with(|c| {
+        let mut st = c.get();
+        st.active_zone = zone;
+        st.zone_claimed_this_frame = true;
+        c.set(st);
+    });
+}
+
+/// Returns the row locked as the open [`ContextMenuTarget`], if any.
+#[inline]
+#[must_use]
+pub fn context_menu_target() -> Option<ContextMenuTarget> {
+    FOCUS_STATE.with(|c| c.get().context_menu_target)
+}
+
+/// Locks `target` with `1px` `focusBorder` and switches [`FocusZone`] to `zone` while the row's
+/// context menu remains open.
+#[inline]
+pub fn lock_context_menu_target(zone: FocusZone, target: ContextMenuTarget) {
+    FOCUS_STATE.with(|c| {
+        let mut st = c.get();
+        st.active_zone = zone;
+        st.zone_claimed_this_frame = true;
+        st.context_menu_target = Some(target);
+        st.context_menu_set_this_frame = true;
+        c.set(st);
+    });
+}
+
+/// Clears any locked [`ContextMenuTarget`].
+#[inline]
+pub fn clear_context_menu_target() {
+    FOCUS_STATE.with(|c| {
+        let mut st = c.get();
+        st.context_menu_target = None;
+        st.context_menu_set_this_frame = false;
+        c.set(st);
+    });
+}
+
+/// Resets the global focus zone state machine (for deterministic headless tests).
+#[inline]
+pub fn reset_focus_zone_state() {
+    FOCUS_STATE.with(|c| c.set(FocusZoneState::default()));
+}
+
+/// Computes the 3-state visual appearance for a list/tree row.
+#[inline]
+#[must_use]
+pub fn row_visual_state(
+    zone: FocusZone,
+    is_selected: bool,
+    is_focused: bool,
+    target: ContextMenuTarget,
+) -> RowVisualState {
+    let st = FOCUS_STATE.with(Cell::get);
+    if st.context_menu_target == Some(target) {
+        return RowVisualState::ActiveFocused;
+    }
+    if !is_selected && !is_focused {
+        return RowVisualState::None;
+    }
+    if st.active_zone == zone {
+        RowVisualState::ActiveFocused
+    } else {
+        RowVisualState::InactiveBlurred
+    }
+}
+
+/// Post-frame focus transition & cursor blink sync called once per `WorkbenchApp::ui()`.
+///
+/// - Releases [`ContextMenuTarget`] once no `VscFloatingMenu` overlay is open.
+/// - Transitions [`FocusZone`] to `Panel`, `Editor`, or `QuickInput` when a click lands there
+///   and no sidebar/list row claimed focus this frame.
+/// - Syncs `cursor_blink` focus state with zero heap allocations.
+pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &Ui<'_>) {
+    let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+    let pressed = ui.input().pressed;
+    let pointer = ui.pointer();
+    let rects = app.last_layout;
+    let quick_input_rect = app.last_quick_input_rect;
+    let quick_input_open = app.quick_input_open;
+    let on_keybindings_tab = app
+        .editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .is_some_and(|t| t.kind == crate::editor_groups::TabKind::KeybindingsEditor);
+
+    FOCUS_STATE.with(|c| {
+        let mut st = c.get();
+        if !menu_open && !st.context_menu_set_this_frame {
+            st.context_menu_target = None;
+        }
+        if !st.zone_claimed_this_frame
+            && pressed
+            && !menu_open
+            && let Some((px, py)) = pointer
+        {
+            if quick_input_open && quick_input_rect.is_some_and(|r| r.contains(px, py)) {
+                st.active_zone = FocusZone::QuickInput;
+            } else if app.panel_visible && rects.panel_rect.is_some_and(|r| r.contains(px, py)) {
+                st.active_zone = FocusZone::Panel;
+            } else if rects.editor_content_rect.contains(px, py) {
+                st.active_zone = if on_keybindings_tab {
+                    FocusZone::Keybindings
+                } else {
+                    FocusZone::Editor
+                };
+            }
+        }
+        st.zone_claimed_this_frame = false;
+        st.context_menu_set_this_frame = false;
+        c.set(st);
+    });
+
+    app.cursor_blink
+        .sync_focus(app.editor_focused, app.terminal_focused);
+}

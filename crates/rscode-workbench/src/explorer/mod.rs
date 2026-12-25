@@ -6,6 +6,7 @@ pub mod filter;
 pub mod multi_root;
 pub mod open_editors;
 pub mod pane_stack;
+pub mod toolbar;
 pub mod tree;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ pub use filter::{TreeFilterMode, TreeFilterState, TypeNavState};
 pub use open_editors::render_open_editors_pane;
 pub use pane_stack::{ExplorerPaneId, ExplorerPaneState, render_explorer_header_more_menu};
 pub(crate) use pane_stack::render_explorer_pane_stack;
+pub use toolbar::{ExplorerHeaderToolbarAction, render_explorer_header_toolbar};
 pub use tree::{ExplorerAction, ExplorerInlineEdit, InlineEditKind, render_explorer_tree};
 
 use crate::WorkbenchApp;
@@ -106,6 +108,76 @@ impl WorkbenchApp {
             }
             ExplorerAction::SubmitInline => {
                 self.commit_explorer_inline();
+            }
+        }
+    }
+
+    /// Executes an action emitted by the Explorer root header 4-button hover toolbar.
+    pub(crate) fn apply_explorer_header_toolbar_action(
+        &mut self,
+        act: ExplorerHeaderToolbarAction,
+    ) {
+        match act {
+            ExplorerHeaderToolbarAction::None => {}
+            ExplorerHeaderToolbarAction::NewFile => {
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFile,
+                    base_dir: PathBuf::new(),
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerHeaderToolbarAction::NewFolder => {
+                self.explorer_inline = Some(ExplorerInlineEdit {
+                    kind: InlineEditKind::NewFolder,
+                    base_dir: PathBuf::new(),
+                    target_rel: PathBuf::new(),
+                    input: String::new(),
+                    autofocus_pending: true,
+                    focused: true,
+                });
+            }
+            ExplorerHeaderToolbarAction::Refresh => {
+                if let Some(prev) = self.workspace_index.as_ref() {
+                    let root = prev.root().to_path_buf();
+                    let expanded = prev.expanded_paths();
+                    if let Ok(mut next) =
+                        rscode_workspace::WorkspaceIndex::open(root, self.make_wake_cb())
+                    {
+                        next.set_expanded_paths(expanded);
+                        self.workspace_index = Some(next);
+                        self.explorer_panes.ux.invalidate_filter_cache();
+                    }
+                }
+                self.refresh_git_scm();
+            }
+            ExplorerHeaderToolbarAction::CollapseAll => {
+                if let Some(index) = &mut self.workspace_index {
+                    index.set_expanded_paths(Vec::new());
+                    self.explorer_panes.ux.invalidate_filter_cache();
+                } else {
+                    for node in &mut self.explorer_nodes {
+                        if node.is_dir {
+                            node.expanded = false;
+                        }
+                    }
+                }
+                let root_ids: Vec<_> = self
+                    .multi_root
+                    .workspace
+                    .roots()
+                    .iter()
+                    .map(|r| r.id)
+                    .collect();
+                for rid in root_ids {
+                    if let Some(root) = self.multi_root.workspace.root_mut(rid)
+                        && let Some(idx) = &mut root.index
+                    {
+                        idx.set_expanded_paths(Vec::new());
+                    }
+                }
             }
         }
     }

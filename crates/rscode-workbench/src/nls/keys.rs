@@ -281,6 +281,10 @@ pub const VIEW_DEBUG: NlsKey = NlsKey::new("vs/workbench/contrib/debug/browser/d
 pub const VIEW_EXTENSIONS: NlsKey = NlsKey::new("vs/workbench/contrib/extensions/browser/extensions.contribution", "extensions", "Extensions");
 /// `Manage`
 pub const ACTIVITY_MANAGE: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/titlebarActions", "manage", "Manage");
+/// `Command Center` (Title Bar context menu)
+pub const TITLE_COMMAND_CENTER: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/titlebarPart", "commandCenter", "Command Center");
+/// `Layout Controls` (Title Bar context menu)
+pub const TITLE_LAYOUT_CONTROLS: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/titlebarPart", "layoutControls", "Layout Controls");
 
 // Explorer PaneView accordion
 /// `Open Editors`

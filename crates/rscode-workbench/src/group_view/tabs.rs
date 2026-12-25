@@ -14,6 +14,8 @@ use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
 use crate::vsc_ui::CORNER_RADIUS_SMALL;
 use crate::{file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color, transparent};
 
+const SHOULDER_RADIUS: f32 = 6.0;
+
 struct TabPalette {
     active_bg: Color,
     active_fg: Color,
@@ -24,6 +26,7 @@ struct TabPalette {
     tab_divider: Color,
     card_border: Color,
     hover_bg: Color,
+    toolbar_active_bg: Color,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -41,6 +44,7 @@ pub(super) fn render_group_tab_bar(
     let is_modern = metrics.is_modern();
     let is_compact = matches!(metrics.mode, ShellMode::ModernCompact);
     let is_pill = is_modern && metrics.tab_style == EditorTabStyle::Pill;
+    let is_connected = is_modern && !is_pill;
     let tab_bar_bg = to_cpui_color(if is_modern {
         colors.connected_tabs_bg
     } else {
@@ -64,10 +68,11 @@ pub(super) fn render_group_tab_bar(
         tab_divider: to_cpui_color(colors.tab_divider),
         card_border: to_cpui_color(colors.card_border),
         hover_bg: to_cpui_color(colors.list_hover_bg),
+        toolbar_active_bg: to_cpui_color(colors.button.toolbar_active_background),
     };
     let active_idx = group.active_tab;
     let row_h = if is_modern {
-        if is_compact { 24 } else { 28 }
+        if is_compact { 24 } else { 31 }
     } else {
         34
     };
@@ -102,6 +107,7 @@ pub(super) fn render_group_tab_bar(
                         let show_close_glyph = tab.is_dirty || is_active || is_hovered;
                         let reserve_close_slot =
                             !is_modern || metrics.tab_action_reserve_space || show_close_glyph;
+                        let prev_is_active = idx > 0 && idx - 1 == active_idx;
                         let next_is_active = idx + 1 == active_idx;
                         let mut close_hovered = false;
 
@@ -114,9 +120,9 @@ pub(super) fn render_group_tab_bar(
                                 )
                             } else if is_modern {
                                 render_connected_tab(
-                                    ui, group.id, idx, tab, is_active, is_compact,
-                                    show_close_glyph, reserve_close_slot,
-                                    ctx, &pal, events, &mut close_hovered,
+                                    ui, group.id, idx, tab, is_active, prev_is_active,
+                                    next_is_active, is_compact, show_close_glyph,
+                                    reserve_close_slot, ctx, &pal, events, &mut close_hovered,
                                 )
                             } else {
                                 render_classic_tab(
@@ -155,9 +161,41 @@ pub(super) fn render_group_tab_bar(
                             ui.container(Style::row().w(1).h(34).bg(pal.border)).children(|_| {});
                         }
                     }
+
+                    // Trailing empty rail carrying the bottom 1px border (and concave shoulder
+                    // when the rightmost tab is active).
+                    if is_connected {
+                        let last_is_active =
+                            !group.tabs.is_empty() && active_idx + 1 == group.tabs.len();
+                        ui.container(Style::row().w_fill().h(row_h).bg(pal.inactive_bg))
+                            .children(|ui| {
+                                ui.container(
+                                    Style::row()
+                                        .absolute()
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .bottom(0.0)
+                                        .h(1.0)
+                                        .bg(pal.card_border),
+                                );
+                                if last_is_active {
+                                    render_concave_shoulder(ui, true, &pal);
+                                }
+                            });
+                    }
                 });
 
-                render_group_actions(ui, group.id, &pal, ctx, events, group_close_rects, group_more_rects);
+                render_group_actions(
+                    ui,
+                    group.id,
+                    is_connected,
+                    row_h as f32,
+                    &pal,
+                    ctx,
+                    events,
+                    group_close_rects,
+                    group_more_rects,
+                );
             });
             if !is_modern {
                 ui.container(Style::row().w_fill().h(1).bg(pal.border)).children(|_| {});
@@ -216,6 +254,103 @@ fn render_pill_tab(
     resp
 }
 
+/// Paints a crisp `6x6` pure-CPU concave shoulder curve bridging the active tab's vertical
+/// `1px` border into the inactive tab rail's horizontal bottom `1px` border (`02_01_connected_tabs_idle.png`).
+fn render_concave_shoulder(ui: &mut Ui<'_>, on_left_edge: bool, pal: &TabPalette) {
+    let r = SHOULDER_RADIUS;
+    let d = r * 2.0;
+    let (box_style, circle_style) = if on_left_edge {
+        // Right side of active tab: curve sweeps from top-left (0, 0) down-right to (r, r).
+        // Shift circle left by 1px so its tangent aligns flush with the active tab's 1px right border.
+        (
+            Style::row()
+                .absolute()
+                .left(-1.0)
+                .bottom(0.0)
+                .size(r + 1.0, r)
+                .bg(pal.active_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(-r)
+                .size(d, d)
+                .rounded(r)
+                .bg(pal.inactive_bg)
+                .border(1.0, pal.card_border),
+        )
+    } else {
+        // Left side of active tab: curve sweeps from bottom-left (0, r) up-right to (r, 0).
+        // Shift box right by 1px so its tangent aligns flush with the active tab's 1px left border.
+        (
+            Style::row()
+                .absolute()
+                .right(-1.0)
+                .bottom(0.0)
+                .size(r + 1.0, r)
+                .bg(pal.active_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(-r + 1.0)
+                .top(-r)
+                .size(d, d)
+                .rounded(r)
+                .bg(pal.inactive_bg)
+                .border(1.0, pal.card_border),
+        )
+    };
+    ui.container(box_style).children(|ui| {
+        ui.container(circle_style);
+    });
+}
+
+/// Paints a crisp `6x6` convex top corner on the active Modern Connected tab.
+fn render_convex_top_corner(ui: &mut Ui<'_>, on_left: bool, pal: &TabPalette) {
+    let r = SHOULDER_RADIUS;
+    let d = r * 2.0;
+    let (box_style, circle_style) = if on_left {
+        (
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(0.0)
+                .size(r, r)
+                .bg(pal.inactive_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .top(0.0)
+                .size(d, d)
+                .rounded(r)
+                .bg(pal.active_bg)
+                .border(1.0, pal.card_border),
+        )
+    } else {
+        (
+            Style::row()
+                .absolute()
+                .right(0.0)
+                .top(0.0)
+                .size(r, r)
+                .bg(pal.inactive_bg)
+                .overflow_hidden(),
+            Style::row()
+                .absolute()
+                .left(-r)
+                .top(0.0)
+                .size(d, d)
+                .rounded(r)
+                .bg(pal.active_bg)
+                .border(1.0, pal.card_border),
+        )
+    };
+    ui.container(box_style).children(|ui| {
+        ui.container(circle_style);
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_connected_tab(
     ui: &mut Ui<'_>,
@@ -223,6 +358,8 @@ fn render_connected_tab(
     idx: usize,
     tab: &EditorTab,
     is_active: bool,
+    prev_is_active: bool,
+    next_is_active: bool,
     is_compact: bool,
     show_close_glyph: bool,
     reserve_close_slot: bool,
@@ -231,55 +368,83 @@ fn render_connected_tab(
     events: &mut GroupEvents,
     close_hovered: &mut bool,
 ) -> cpui::Response {
-    // Modern UI connected tabs: NO 2px top blue accent bar!
-    // Active tab has 24px (20px compact) visual height, 4px top radius, 1px card_border
-    // outline, omitting the left edge when flush-left (idx == 0), seamlessly merging down
-    // into `editor.background`.
-    let tab_h = if is_compact { 20 } else { 24 };
-    let slot_h = if is_compact { 24 } else { 28 };
+    // Modern UI connected tabs (`02_01_connected_tabs_idle.png`): NO 2px top blue accent bar!
+    // Active tab fills full tab bar height (`31px` / `24px` compact), rounded top corners (`6px`
+    // convex matching live Electron arc), 1px top/left/right `card_border`, 0px bottom border
+    // seamlessly merging into `editor.background`, with concave shoulders on adjacent rail edges.
+    let slot_h = if is_compact { 24 } else { 31 };
     let is_first = idx == 0;
+    let r = SHOULDER_RADIUS;
 
     let (_, resp) = ui
-        .container(Style::column().h(slot_h).justify_end())
+        .container(Style::row().h(slot_h).items_center())
         .children_with_response(|ui| {
             if is_active {
                 ui.container(
-                    Style::column()
-                        .h(tab_h)
+                    Style::row()
+                        .h(slot_h)
                         .bg(pal.active_bg)
-                        .rounded_t(CORNER_RADIUS_SMALL)
-                        .overflow_hidden(),
+                        .items_center(),
                 )
                 .children(|ui| {
-                    // Top 1px connected outline.
-                    ui.container(Style::row().w_fill().h(1).bg(pal.card_border));
-                    ui.container(Style::row().h(tab_h - 1).items_center()).children(|ui| {
-                        // Omit left vertical stroke when flush against the left edge.
-                        if !is_first {
-                            ui.container(Style::row().w(1).h_fill().bg(pal.card_border));
-                        }
-                        ui.container(Style::row().h_fill().px(10).gap(6).items_center())
-                            .children(|ui| {
-                                render_tab_inner(
-                                    ui, group_id, idx, tab, true, show_close_glyph,
-                                    reserve_close_slot, ctx, pal, events, close_hovered,
-                                );
-                            });
-                        ui.container(Style::row().w(1).h_fill().bg(pal.card_border));
-                    });
+                    // Omit left stroke when flush against the editor card's rounded left border.
+                    if !is_first {
+                        ui.container(
+                            Style::row()
+                                .absolute()
+                                .left(0.0)
+                                .top(r)
+                                .bottom(r)
+                                .w(1.0)
+                                .bg(pal.card_border),
+                        );
+                        render_convex_top_corner(ui, true, pal);
+                    }
+                    ui.container(Style::row().h_fill().px(10).gap(6).items_center())
+                        .children(|ui| {
+                            render_tab_inner(
+                                ui, group_id, idx, tab, true, show_close_glyph,
+                                reserve_close_slot, ctx, pal, events, close_hovered,
+                            );
+                        });
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .right(0.0)
+                            .top(r)
+                            .bottom(r)
+                            .w(1.0)
+                            .bg(pal.card_border),
+                    );
+                    render_convex_top_corner(ui, false, pal);
                 });
             } else {
                 ui.container(
                     Style::row()
-                        .h(tab_h)
+                        .h(slot_h)
                         .px(10)
                         .gap(6)
                         .bg(pal.inactive_bg)
-                        .rounded_t(CORNER_RADIUS_SMALL)
+                        .rounded_t(r)
                         .items_center(),
                 )
                 .hover(|s| s.bg(pal.hover_bg))
                 .children(|ui| {
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .right(0.0)
+                            .bottom(0.0)
+                            .h(1.0)
+                            .bg(pal.card_border),
+                    );
+                    if prev_is_active {
+                        render_concave_shoulder(ui, true, pal);
+                    }
+                    if next_is_active {
+                        render_concave_shoulder(ui, false, pal);
+                    }
                     render_tab_inner(
                         ui, group_id, idx, tab, false, show_close_glyph,
                         reserve_close_slot, ctx, pal, events, close_hovered,
@@ -356,6 +521,7 @@ fn render_tab_inner(
         let (_, close_r) = ui
             .container(Style::row().size(18, 18).rounded(4).center())
             .hover(|s| s.bg(pal.hover_bg))
+            .active(|s| s.bg(pal.toolbar_active_bg))
             .children_with_response(|ui| {
                 if tab.is_dirty {
                     render_codicon(
@@ -382,19 +548,39 @@ fn render_tab_inner(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_group_actions(
     ui: &mut Ui<'_>,
     group_id: u64,
+    is_connected: bool,
+    row_h: f32,
     pal: &TabPalette,
     ctx: &GroupRenderCtx<'_>,
     events: &mut GroupEvents,
     group_close_rects: &mut Vec<(u64, Rect)>,
     group_more_rects: &mut Vec<(u64, Rect)>,
 ) {
-    ui.row().pr(6).gap(2).items_center().children(|ui| {
+    let container_style = if is_connected {
+        Style::row().h(row_h).pr(6).gap(2).bg(pal.inactive_bg).items_center()
+    } else {
+        Style::row().pr(6).gap(2).items_center()
+    };
+    ui.container(container_style).children(|ui| {
+        if is_connected {
+            ui.container(
+                Style::row()
+                    .absolute()
+                    .left(0.0)
+                    .right(0.0)
+                    .bottom(0.0)
+                    .h(1.0)
+                    .bg(pal.card_border),
+            );
+        }
         let (_, split_r) = ui
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(pal.hover_bg))
+            .active(|s| s.bg(pal.toolbar_active_bg))
             .children_with_response(|ui| {
                 render_codicon(
                     ui, ctx.icons, ctx.font_kinds, "split-horizontal", "◫", 14.0, pal.inactive_fg,
@@ -415,6 +601,7 @@ fn render_group_actions(
             let (_, close_g_r) = ui
                 .container(Style::row().size(22, 22).rounded(4).center())
                 .hover(|s| s.bg(pal.hover_bg))
+                .active(|s| s.bg(pal.toolbar_active_bg))
                 .children_with_response(|ui| {
                     render_codicon(
                         ui, ctx.icons, ctx.font_kinds, "close", "×", 14.0, pal.inactive_fg,
@@ -435,6 +622,7 @@ fn render_group_actions(
             let (_, more_r) = ui
                 .container(Style::row().size(22, 22).rounded(4).center())
                 .hover(|s| s.bg(pal.hover_bg))
+                .active(|s| s.bg(pal.toolbar_active_bg))
                 .children_with_response(|ui| {
                     render_codicon(
                         ui, ctx.icons, ctx.font_kinds, "ellipsis", "…", 14.0, pal.inactive_fg,

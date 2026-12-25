@@ -15,6 +15,7 @@ pub mod explorer;
 pub mod ext_ui;
 pub mod extensions;
 pub mod find_widget;
+pub mod focus_zone;
 pub mod group_modal;
 pub mod group_view;
 pub mod hover_card;
@@ -5174,9 +5175,7 @@ impl App for WorkbenchApp {
             }
         }
 
-        // Sync cursor blink focus state after input handling (zero-lock fast path when unchanged).
-        self.cursor_blink
-            .sync_focus(self.editor_focused, self.terminal_focused);
+        focus_zone::sync_post_frame(self, ui);
         self.in_ui_frame = false;
     }
 

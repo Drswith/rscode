@@ -25,6 +25,8 @@ pub(super) fn render_repo_section(
     muted: Color,
     hover_bg: Color,
     accent_bg: Color,
+    list_colors: crate::focus_zone::ListFocusColors,
+    focused_row_key: &mut Option<u64>,
     is_dark: bool,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
@@ -155,6 +157,8 @@ pub(super) fn render_repo_section(
                             fg,
                             muted,
                             hover_bg,
+                            list_colors,
+                            focused_row_key,
                             is_dark,
                             icons,
                             icon_bitmaps,
@@ -196,6 +200,8 @@ pub(super) fn render_repo_section(
                         fg,
                         muted,
                         hover_bg,
+                        list_colors,
+                        focused_row_key,
                         is_dark,
                         icons,
                         icon_bitmaps,
@@ -239,6 +245,8 @@ pub(super) fn render_scm_file_row(
     fg: Color,
     muted: Color,
     hover_bg: Color,
+    list_colors: crate::focus_zone::ListFocusColors,
+    focused_row_key: &mut Option<u64>,
     is_dark: bool,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
@@ -257,6 +265,22 @@ pub(super) fn render_scm_file_row(
     let (badge, badge_color) = scm_status_badge(entry.status, is_dark);
     let lang = LanguageId::from_path(&entry.rel_path);
     let file_icon = file_icon_for_path(icons, &entry.rel_path, lang);
+    let is_focused = *focused_row_key == Some(key_id);
+    let row_visual = crate::focus_zone::row_visual_state(
+        crate::focus_zone::FocusZone::Scm,
+        is_focused,
+        is_focused,
+        crate::focus_zone::ContextMenuTarget::ScmRow(key_id),
+    );
+    let (row_bg, row_border) = match row_visual {
+        crate::focus_zone::RowVisualState::ActiveFocused => {
+            (list_colors.active_selection_bg, list_colors.focus_border)
+        }
+        crate::focus_zone::RowVisualState::InactiveBlurred => {
+            (list_colors.inactive_selection_bg, transparent())
+        }
+        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+    };
 
     let (_, row_resp) = ui.key(key_id, |ui| {
         ui.container(
@@ -266,11 +290,19 @@ pub(super) fn render_scm_file_row(
                 .pl(12)
                 .pr(4)
                 .gap(4)
+                .rounded(list_colors.row_radius)
+                .border(1, row_border)
                 .items_center()
                 .justify_between()
-                .bg(transparent()),
+                .bg(row_bg),
         )
-        .hover(|s| s.bg(hover_bg))
+        .hover(|s| {
+            if row_visual == crate::focus_zone::RowVisualState::None {
+                s.bg(hover_bg)
+            } else {
+                s
+            }
+        })
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
                 .children(|ui| {
@@ -337,7 +369,16 @@ pub(super) fn render_scm_file_row(
     if row_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
+    if row_resp.secondary_clicked() {
+        *focused_row_key = Some(key_id);
+        crate::focus_zone::lock_context_menu_target(
+            crate::focus_zone::FocusZone::Scm,
+            crate::focus_zone::ContextMenuTarget::ScmRow(key_id),
+        );
+    }
     if row_resp.clicked() && act == ScmAction::None {
+        *focused_row_key = Some(key_id);
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Scm);
         act = ScmAction::OpenDiff {
             rel_path: entry.rel_path.clone(),
             staged,
