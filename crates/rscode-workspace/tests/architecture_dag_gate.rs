@@ -30,7 +30,7 @@ fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
         ("rscode-ext-host", true, false),  // headless extension host & wasmi sandbox in M9
         ("rscode-server", true, false),    // headless static musl SSH remote server in M9
         ("rscode-workbench", true, true),  // sole UI library crate permitted cpui* dependencies
-        ("rscode", true, true),            // binary entrypoint permitted cpui/cpui-desktop
+        ("rscode", false, true),           // binary entrypoint permitted cpui/cpui-desktop; unsafe isolated to src/macos_menu/
         ("xtask", true, false),            // headless cross-platform packaging CLI (M6 DRS-308)
     ];
 
@@ -63,6 +63,12 @@ fn enforces_eight_crate_dag_and_forbid_unsafe_boundaries() {
             assert!(
                 src.contains("#![forbid(unsafe_code)]"),
                 "crate `{crate_name}` must declare `#![forbid(unsafe_code)]` in {}",
+                entry_rs.display()
+            );
+        } else if crate_name == "rscode" {
+            assert!(
+                src.contains("#![deny(unsafe_code)]"),
+                "crate `rscode` must declare `#![deny(unsafe_code)]` in {}",
                 entry_rs.display()
             );
         }
