@@ -386,12 +386,14 @@ fn cmd_nls_audit(args: &[String]) -> Result<()> {
         min_coverage,
     })?;
     println!(
-        "xtask nls-audit OK: binding={:.1}% (commands={}/{}, menubar={}/{}, unique_keys={})",
+        "xtask nls-audit OK: binding={:.1}% (commands={}/{}, menubar={}/{}, context_menus={}/{}, unreferenced=0, unique_keys={})",
         outcome.binding_coverage_pct,
         outcome.bound_commands,
         outcome.total_commands,
         outcome.bound_menubar_items,
         outcome.total_menubar_items,
+        outcome.bound_context_menu_items,
+        outcome.total_context_menu_items,
         outcome.unique_nls_keys,
     );
     if let (Some(hits), Some(pct)) = (outcome.pack_hits, outcome.pack_hit_pct) {

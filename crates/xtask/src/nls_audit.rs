@@ -2,6 +2,11 @@
 //!
 //! Zero external crates beyond `xtask`'s existing dependencies (`serde_json`, `anyhow`).
 //! Zero hardcoded machine-local paths; `--pack-dir` and `--vscode-nls-dir` are opt-in CLI flags.
+//!
+//! Enforces three hard gates:
+//! 1. Combined command + menubar + context-menu (`menus/builders.rs`) binding coverage `>= min_coverage`.
+//! 2. Zero unreferenced `pub const *: NlsKey` declarations in `crates/rscode-workbench/src/nls/keys.rs`.
+//! 3. When `--pack-dir` is passed, real dictionary hit rate `>= min_coverage`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -48,6 +53,12 @@ pub struct NlsAuditOutcome {
     pub total_menubar_items: usize,
     /// Number of menubar items/submenus bound to `NlsKey`.
     pub bound_menubar_items: usize,
+    /// Number of context menu items/submenus scanned in `menus/builders.rs`.
+    pub total_context_menu_items: usize,
+    /// Number of context menu items/submenus bound to `NlsKey`.
+    pub bound_context_menu_items: usize,
+    /// Unreferenced `pub const` names declared in `nls/keys.rs`.
+    pub unreferenced_keys: Vec<String>,
     /// Unique `(module, key)` pairs declared across workspace & workbench NLS tables.
     pub unique_nls_keys: usize,
     /// Combined offline binding coverage percentage (`0.0..=100.0`).
@@ -79,9 +90,13 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
     let wb_keys_rs = opts
         .workspace_root
         .join("crates/rscode-workbench/src/nls/keys.rs");
+    let wb_src_dir = opts.workspace_root.join("crates/rscode-workbench/src");
     let menubar_builders_rs = opts
         .workspace_root
         .join("crates/rscode-workbench/src/menubar/builders.rs");
+    let context_builders_rs = opts
+        .workspace_root
+        .join("crates/rscode-workbench/src/menus/builders.rs");
 
     let commands_src = fs::read_to_string(&commands_rs)
         .with_context(|| format!("failed to read `{}`", commands_rs.display()))?;
@@ -91,12 +106,16 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
         .with_context(|| format!("failed to read `{}`", wb_keys_rs.display()))?;
     let menubar_src = fs::read_to_string(&menubar_builders_rs)
         .with_context(|| format!("failed to read `{}`", menubar_builders_rs.display()))?;
+    let context_src = fs::read_to_string(&context_builders_rs)
+        .with_context(|| format!("failed to read `{}`", context_builders_rs.display()))?;
 
     let declared_cmds = extract_declared_commands(&commands_src);
     let bound_cmds = extract_bound_commands(&cmd_bindings_src);
     let bound_cmd_count = declared_cmds.intersection(&bound_cmds).count();
 
     let (bound_menu, total_menu) = count_menubar_nls_coverage(&menubar_src);
+    let (bound_ctx, total_ctx) = count_context_menu_nls_coverage(&context_src);
+    let unreferenced_keys = find_unreferenced_wb_keys(&wb_keys_src, &wb_src_dir, &wb_keys_rs)?;
 
     let mut unique_sites: BTreeMap<(String, String), NlsBindingSite> = BTreeMap::new();
     for site in extract_nls_sites(&cmd_bindings_src)
@@ -108,8 +127,8 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
             .or_insert(site);
     }
 
-    let total_sites = declared_cmds.len() + total_menu;
-    let bound_sites = bound_cmd_count + bound_menu;
+    let total_sites = declared_cmds.len() + total_menu + total_ctx;
+    let bound_sites = bound_cmd_count + bound_menu + bound_ctx;
     let binding_coverage_pct = if total_sites == 0 {
         100.0
     } else {
@@ -152,6 +171,9 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
         bound_commands: bound_cmd_count,
         total_menubar_items: total_menu,
         bound_menubar_items: bound_menu,
+        total_context_menu_items: total_ctx,
+        bound_context_menu_items: bound_ctx,
+        unreferenced_keys,
         unique_nls_keys: unique_sites.len(),
         binding_coverage_pct,
         pack_hits,
@@ -160,15 +182,24 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
         vscode_nls_hits,
     };
 
+    if !outcome.unreferenced_keys.is_empty() {
+        bail!(
+            "Found {} unreferenced `pub const` NlsKey constant(s) in `crates/rscode-workbench/src/nls/keys.rs`: {}",
+            outcome.unreferenced_keys.len(),
+            outcome.unreferenced_keys.join(", ")
+        );
+    }
     if binding_coverage_pct < opts.min_coverage {
         bail!(
-            "NLS binding coverage {:.1}% is below minimum {:.1}% (commands: {}/{}, menubar: {}/{})",
+            "NLS binding coverage {:.1}% is below minimum {:.1}% (commands: {}/{}, menubar: {}/{}, context_menus: {}/{})",
             binding_coverage_pct,
             opts.min_coverage,
             bound_cmd_count,
             declared_cmds.len(),
             bound_menu,
             total_menu,
+            bound_ctx,
+            total_ctx,
         );
     }
     if let Some(pct) = outcome.pack_hit_pct
@@ -191,6 +222,70 @@ pub fn run_nls_audit(opts: &NlsAuditOptions) -> Result<NlsAuditOutcome> {
     }
 
     Ok(outcome)
+}
+
+fn find_unreferenced_wb_keys(
+    keys_src: &str,
+    wb_src_dir: &Path,
+    keys_path: &Path,
+) -> Result<Vec<String>> {
+    let mut declared = BTreeSet::new();
+    for line in keys_src.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("pub const ")
+            && let Some(colon) = rest.find(':')
+            && rest[colon + 1..].trim_start().starts_with("NlsKey")
+        {
+            let name = rest[..colon].trim();
+            if !name.is_empty() {
+                declared.insert(name.to_owned());
+            }
+        }
+    }
+
+    let mut haystack = String::new();
+    collect_rs_sources(wb_src_dir, keys_path, &mut haystack)?;
+
+    let mut missing = Vec::new();
+    for name in declared {
+        if !contains_ident(&haystack, &name) {
+            missing.push(name);
+        }
+    }
+    Ok(missing)
+}
+
+fn collect_rs_sources(dir: &Path, skip: &Path, out: &mut String) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_rs_sources(&path, skip, out)?;
+        } else if path.extension().is_some_and(|e| e == "rs") && path != skip {
+            out.push_str(&fs::read_to_string(&path)?);
+            out.push('\n');
+        }
+    }
+    Ok(())
+}
+
+fn contains_ident(haystack: &str, ident: &str) -> bool {
+    let mut cursor = 0;
+    let bytes = haystack.as_bytes();
+    while let Some(rel) = haystack[cursor..].find(ident) {
+        let start = cursor + rel;
+        let end = start + ident.len();
+        let before_ok = start == 0 || !is_ident_char(bytes[start - 1]);
+        let after_ok = end == bytes.len() || !is_ident_char(bytes[end]);
+        if before_ok && after_ok {
+            return true;
+        }
+        cursor = end;
+    }
+    false
+}
+
+fn is_ident_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
 }
 
 fn load_main_i18n_from_pack_dir(pack_dir: &Path) -> Result<BTreeMap<String, BTreeMap<String, String>>> {
@@ -304,6 +399,37 @@ fn count_menubar_nls_coverage(src: &str) -> (usize, usize) {
     (bound, total)
 }
 
+fn count_context_menu_nls_coverage(src: &str) -> (usize, usize) {
+    let mut bound = 0usize;
+    let mut total = 0usize;
+    for line in src.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("//") || trimmed.starts_with("fn ") {
+            continue;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("menu.item(")
+            .or_else(|| trimmed.strip_prefix("sub.item("))
+            .or_else(|| trimmed.strip_prefix("menu.submenu("))
+        {
+            total += 1;
+            if rest.starts_with("t(nk::") || rest.starts_with("label") {
+                bound += 1;
+            }
+        } else if let Some(idx) = trimmed.find("vsc_menu_item_for_cmd(") {
+            let args = &trimmed[idx + 22..];
+            if let Some(comma) = args.find(',') {
+                let label_arg = args[comma + 1..].trim_start();
+                total += 1;
+                if label_arg.starts_with("t(nk::") || label_arg.starts_with("label") {
+                    bound += 1;
+                }
+            }
+        }
+    }
+    (bound, total)
+}
+
 fn extract_nls_sites(src: &str) -> Vec<NlsBindingSite> {
     let mut out = Vec::new();
     for marker in ["NlsKey::new(", "k("] {
@@ -311,7 +437,6 @@ fn extract_nls_sites(src: &str) -> Vec<NlsBindingSite> {
         while let Some(rel) = src[cursor..].find(marker) {
             let start = cursor + rel + marker.len();
             cursor = start;
-            // Ensure `k(` isn't matching the tail of an identifier like `check(`.
             if marker == "k("
                 && rel > 0
                 && src[cursor - marker.len() - 1..]

@@ -770,12 +770,8 @@ pub struct WorkbenchApp {
     saving_after_format: bool,
     /// Immutable zero-allocation NLS catalog (`ADR-0007` Decision A).
     nls_catalog: Arc<rscode_workspace::nls::NlsCatalog>,
-    /// Injectable `argv.json` path (`None` disables writes in headless tests).
-    argv_path: Option<PathBuf>,
-    /// Background Open VSX language pack worker (spawned lazily on install).
-    locale_worker: Option<nls::LocaleWorker>,
-    /// Optional HTTP transport override for `Configure Display Language` tests.
-    locale_transport: Option<Arc<dyn rscode_vsix::HttpTransport>>,
+    /// Grouped off-thread locale runtime (argv.json path, worker, installed cache).
+    locale_rt: nls::LocaleRuntime,
     /// Active editor window-space rect from the most recent frame (for overlay clamping).
     last_editor_win_size: (f32, f32),
     /// Tracks previous panel visibility so hiding the panel restores focus to the moved editor canvas.
@@ -1361,9 +1357,9 @@ impl WorkbenchApp {
             editor_squiggle_path: RenderPath::new(),
             saving_after_format: false,
             nls_catalog: rscode_workspace::nls::NlsCatalog::english_arc(),
-            argv_path: live_pty_enabled.then(rscode_workspace::nls::default_argv_path).flatten(),
-            locale_worker: None,
-            locale_transport: None,
+            locale_rt: nls::LocaleRuntime::new(
+                live_pty_enabled.then(rscode_workspace::nls::default_argv_path).flatten(),
+            ),
             last_editor_win_size: (1280.0, 800.0),
             prev_panel_visible: panel_visible,
             scm_view: ScmViewState::default(),

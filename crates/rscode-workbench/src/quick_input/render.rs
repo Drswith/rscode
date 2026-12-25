@@ -140,7 +140,7 @@ impl WorkbenchApp {
                     // `hide_input = true` title bar with `Restore Defaults` and `Close`.
                     ui.container(Style::row().w_fill().h(24).px(4).items_center().justify_between())
                         .children(|ui| {
-                            ui.text("Customize Layout")
+                            ui.text(nls.lookup_plain(crate::nls::keys::CUSTOMIZE_LAYOUT_TITLE))
                                 .text_size(12)
                                 .font_semibold()
                                 .text_color(fg);

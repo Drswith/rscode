@@ -198,6 +198,7 @@ impl WorkbenchApp {
                 &self.keymap,
                 menu_when_ctx,
                 Some(&self.extensions),
+                self.nls_catalog.as_ref(),
             );
             if ctx_act != menus::EditorContextAction::None {
                 pending_editor_ctx = Some((group_id, ctx_act));
@@ -290,6 +291,7 @@ impl WorkbenchApp {
                     &self.keymap,
                     menu_when_ctx,
                     Some(&self.extensions),
+                    self.nls_catalog.as_ref(),
                 );
                 if d_act != menus::DiffContextAction::None {
                     pending_diff_ctx = Some((group_id, diff_id, d_act));

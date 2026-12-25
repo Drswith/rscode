@@ -136,7 +136,7 @@ pub(super) fn render_group_tab_bar(
                         );
                         let tab_ctx_act = render_tab_context_menu(
                             ui, &tab_resp, tab.is_preview, ctx.leaf_count,
-                            ctx.keymap, ctx.when_ctx, ctx.extensions,
+                            ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
                         );
                         if tab_ctx_act != TabContextAction::None {
                             events.tab_context_action = Some((group.id, idx, tab_ctx_act));

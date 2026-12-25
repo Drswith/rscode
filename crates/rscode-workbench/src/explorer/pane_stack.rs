@@ -490,6 +490,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                         &app.keymap,
                         when_ctx,
                         Some(&app.extensions),
+                        nls.as_ref(),
                     );
                     if act != ExplorerAction::None {
                         pending_explorer_act = act;

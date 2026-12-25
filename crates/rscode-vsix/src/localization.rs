@@ -264,11 +264,20 @@ impl PackageNlsBundle {
 
         let trimmed = locale.trim();
         let normalized = normalize_locale_id(trimmed);
-        if !normalized.is_empty() && normalized != "en" {
+        let is_safe_segment = |s: &str| {
+            !s.is_empty()
+                && !s.contains('/')
+                && !s.contains('\\')
+                && !s.contains("..")
+                && !s.contains('\0')
+        };
+        if is_safe_segment(&normalized) && normalized != "en" {
             let mut candidates = vec![format!("package.nls.{normalized}.json")];
-            let raw_candidate = format!("package.nls.{trimmed}.json");
-            if raw_candidate != candidates[0] {
-                candidates.push(raw_candidate);
+            if is_safe_segment(trimmed) {
+                let raw_candidate = format!("package.nls.{trimmed}.json");
+                if raw_candidate != candidates[0] {
+                    candidates.push(raw_candidate);
+                }
             }
             for filename in candidates {
                 let localized_path = ext_root.join(&filename);

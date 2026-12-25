@@ -408,6 +408,7 @@ impl WorkbenchApp {
                 panel_vis,
                 status_vis,
                 panel_tab,
+                nls.as_ref(),
             );
         });
 

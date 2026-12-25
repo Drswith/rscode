@@ -66,6 +66,9 @@ const ZH_CN_MAIN_I18N: &str = r#"{
     },
     "vs/platform/menubar/electron-main/menubar": {
       "miPreferences": "首选项(&&P)",
+      "mAbout": "关于 {0}",
+      "mHide": "隐藏 {0}",
+      "miQuit": "退出 {0}",
       "mWindow": "窗口",
       "mServices": "服务"
     },
@@ -238,18 +241,12 @@ fn zh_cn_localizes_menus_views_headers_and_invalidates_macos_fingerprint() {
     let top_labels: Vec<&str> = model.menus.iter().map(|m| m.label.as_str()).collect();
     assert_eq!(
         top_labels,
-        vec![
-            "文件(F)",
-            "编辑(E)",
-            "选择(S)",
-            "查看(V)",
-            "转到(G)",
-            "运行(R)",
-            "终端(T)",
-            "帮助(H)"
-        ]
+        vec!["文件", "编辑", "选择", "查看", "转到", "运行", "终端", "帮助"]
     );
-    assert_eq!(model.app_menu_labels.preferences, "首选项(P)");
+    assert_eq!(model.app_menu_labels.about, "关于 rscode");
+    assert_eq!(model.app_menu_labels.hide, "隐藏 rscode");
+    assert_eq!(model.app_menu_labels.quit, "退出 rscode");
+    assert_eq!(model.app_menu_labels.preferences, "首选项");
     assert_eq!(model.app_menu_labels.window, "窗口");
     assert_eq!(model.app_menu_labels.services, "服务");
 
@@ -264,19 +261,19 @@ fn zh_cn_localizes_menus_views_headers_and_invalidates_macos_fingerprint() {
         _ => None,
     });
     let (prefs_label, prefs_items) = prefs_found.expect("Preferences submenu found by submenu_id");
-    assert_eq!(prefs_label, "首选项(P)");
+    assert_eq!(prefs_label, "首选项");
     assert!(prefs_items.iter().any(|item| matches!(
         item,
         MenubarItem::Action { label, command: Some(CommandId::CONFIGURE_LOCALE), .. } if label == "配置显示语言"
     )));
 
-    // View container headers localize without allocating.
+    // View container headers localize without allocating and without `(P)` mnemonic leakage.
     assert_eq!(ViewContainerId::Explorer.localized_title(app.nls()), "资源管理器");
     assert_eq!(ViewContainerId::Search.localized_title(app.nls()), "搜索");
     assert_eq!(ViewContainerId::SourceControl.localized_title(app.nls()), "源代码管理");
     assert_eq!(ViewContainerId::RunAndDebug.localized_title(app.nls()), "运行和调试");
     assert_eq!(ViewContainerId::Extensions.localized_title(app.nls()), "扩展");
-    assert_eq!(ViewContainerId::Problems.localized_title(app.nls()), "问题(P)");
+    assert_eq!(ViewContainerId::Problems.localized_title(app.nls()), "问题");
     assert_eq!(ViewContainerId::Output.localized_title(app.nls()), "输出");
     assert_eq!(ViewContainerId::DebugConsole.localized_title(app.nls()), "调试控制台");
     assert_eq!(ViewContainerId::Terminal.localized_title(app.nls()), "终端");
@@ -398,10 +395,18 @@ fn configure_locale_downloads_from_openvsx_writes_argv_cst_and_hot_swaps() {
     assert!(updated_argv.contains("\"enable-crash-reporter\": false"));
     assert_eq!(read_argv_locale(&argv_path).expect("read locale").as_deref(), Some("zh-cn"));
 
-    // Verify immediate switch back to English updates argv.json and swaps catalog.
+    // Verify immediate swap back to English persists `argv.json` off-thread via `LocaleWorker`.
     app.select_display_locale("en", None, true);
     assert_eq!(app.nls().locale(), "en");
-    assert_eq!(read_argv_locale(&argv_path).expect("read locale").as_deref(), Some("en"));
+    let en_deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while read_argv_locale(&argv_path).expect("read locale").as_deref() != Some("en") {
+        app.poll_background_updates();
+        assert!(
+            std::time::Instant::now() < en_deadline,
+            "timed out waiting for off-thread argv.json write for `en`"
+        );
+        std::thread::sleep(Duration::from_millis(15));
+    }
 
     let _ = fs::remove_dir_all(&base);
 }

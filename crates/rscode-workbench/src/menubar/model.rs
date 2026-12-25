@@ -200,17 +200,17 @@ pub struct AppMenuLabels {
 }
 
 impl AppMenuLabels {
-    /// Builds localized macOS App/Window menu labels from `catalog`.
+    /// Builds localized macOS App/Window menu labels from `catalog` using upstream `{0}` templates.
     #[must_use]
     pub fn from_catalog(catalog: &NlsCatalog) -> Self {
         Self {
-            about: format!("{} rscode", catalog.lookup_plain(nk::MI_ABOUT)),
+            about: catalog.format_args(nk::MAC_ABOUT, &["rscode"]),
             preferences: catalog.lookup_plain(nk::MI_PREFERENCES).to_owned(),
             services: catalog.lookup_plain(nk::MAC_SERVICES).to_owned(),
-            hide: "Hide rscode".to_owned(),
+            hide: catalog.format_args(nk::MAC_HIDE, &["rscode"]),
             hide_others: catalog.lookup_plain(nk::MAC_HIDE_OTHERS).to_owned(),
             show_all: catalog.lookup_plain(nk::MAC_SHOW_ALL).to_owned(),
-            quit: format!("{} rscode", catalog.lookup_plain(nk::MAC_QUIT)),
+            quit: catalog.format_args(nk::MAC_QUIT, &["rscode"]),
             window: catalog.lookup_plain(nk::MAC_WINDOW).to_owned(),
             minimize: catalog.lookup_plain(nk::MAC_MINIMIZE).to_owned(),
             zoom: catalog.lookup_plain(nk::MAC_ZOOM).to_owned(),

@@ -224,11 +224,11 @@ fn nls_catalog_strips_mnemonics_formats_args_and_falls_back() {
     assert!(!catalog.is_empty());
     assert!(catalog.contains("vs/editor/browser/editorExtensions", "miUndo"));
 
-    assert_eq!(catalog.lookup_plain(MI_UNDO), "撤消(U)");
-    assert_eq!(catalog.lookup_mnemonic(MI_UNDO), ("撤消(U)", Some('U')));
+    assert_eq!(catalog.lookup_plain(MI_UNDO), "撤消");
+    assert_eq!(catalog.lookup_mnemonic(MI_UNDO), ("撤消", Some('U')));
 
-    assert_eq!(catalog.lookup_plain(MI_FILE), "文件(F)");
-    assert_eq!(catalog.lookup_mnemonic(MI_FILE), ("文件(F)", Some('F')));
+    assert_eq!(catalog.lookup_plain(MI_FILE), "文件");
+    assert_eq!(catalog.lookup_mnemonic(MI_FILE), ("文件", Some('F')));
 
     assert_eq!(catalog.lookup_plain(MI_UNINSTALL), "卸载");
     assert_eq!(catalog.lookup_mnemonic(MI_UNINSTALL), ("卸载", Some('卸')));
@@ -257,6 +257,10 @@ fn nls_catalog_strips_mnemonics_formats_args_and_falls_back() {
     assert_eq!(parse_mnemonic("&&Save &&as"), ("Save as".to_owned(), Some('S')));
     assert_eq!(parse_mnemonic("foo && bar"), ("foo && bar".to_owned(), None));
     assert_eq!(parse_mnemonic("&&f"), ("f".to_owned(), Some('F')));
+    assert_eq!(parse_mnemonic("问题(&&P)"), ("问题".to_owned(), Some('P')));
+    assert_eq!(parse_mnemonic("打开(&&O)..."), ("打开...".to_owned(), Some('O')));
+    assert_eq!(parse_mnemonic("命令面板(&&C)…"), ("命令面板…".to_owned(), Some('C')));
+    assert_eq!(parse_mnemonic("文件（&&F）"), ("文件".to_owned(), Some('F')));
 
     // English fallback returns default_en and extracts mnemonic if present.
     let en = NlsCatalog::english();

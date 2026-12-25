@@ -61,6 +61,7 @@ pub fn render_debug_sidebar(
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> DebugSidebarAction {
     let fg = to_cpui_color(theme.colors.side_bar_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
@@ -234,7 +235,7 @@ pub fn render_debug_sidebar(
                         // VARIABLES
                         if section_header(
                             ui,
-                            "VARIABLES",
+                            if nls.is_empty() { "VARIABLES" } else { nls.lookup_plain(crate::nls::keys::DEBUG_VARIABLES) },
                             state.variables_open,
                             icons,
                             font_kinds,
@@ -302,7 +303,7 @@ pub fn render_debug_sidebar(
                         // WATCH
                         if section_header(
                             ui,
-                            "WATCH",
+                            if nls.is_empty() { "WATCH" } else { nls.lookup_plain(crate::nls::keys::DEBUG_WATCH) },
                             state.watch_open,
                             icons,
                             font_kinds,
@@ -362,7 +363,7 @@ pub fn render_debug_sidebar(
                         // CALL STACK
                         if section_header(
                             ui,
-                            "CALL STACK",
+                            if nls.is_empty() { "CALL STACK" } else { nls.lookup_plain(crate::nls::keys::DEBUG_CALL_STACK) },
                             state.callstack_open,
                             icons,
                             font_kinds,
@@ -426,7 +427,7 @@ pub fn render_debug_sidebar(
                         // BREAKPOINTS
                         if section_header(
                             ui,
-                            "BREAKPOINTS",
+                            if nls.is_empty() { "BREAKPOINTS" } else { nls.lookup_plain(crate::nls::keys::DEBUG_BREAKPOINTS) },
                             state.breakpoints_open,
                             icons,
                             font_kinds,

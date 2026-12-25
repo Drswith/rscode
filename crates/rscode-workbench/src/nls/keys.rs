@@ -35,8 +35,8 @@ pub const MENU_HELP: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/m
 pub const MI_NEW_FILE: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions", "newFile", "New File...");
 /// `New Folder...`
 pub const MI_NEW_FOLDER: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions", "newFolder", "New Folder...");
-/// `Open File...`
-pub const MI_OPEN_FILE: NlsKey = NlsKey::new("vs/workbench/browser/actions/workspaceActions", "miOpen", "Open File...");
+/// `Open File`
+pub const MI_OPEN_FILE: NlsKey = NlsKey::new("vs/workbench/browser/actions/workspaceActions", "miOpen", "Open File");
 /// `Open Workspace from File...`
 pub const MI_OPEN_WORKSPACE: NlsKey = NlsKey::new("vs/workbench/browser/actions/workspaceActions", "openWorkspaceAction", "Open Workspace from File...");
 /// `Open Recent`
@@ -164,7 +164,7 @@ pub const MI_GOTO_EDITOR_SYMBOL: NlsKey = NlsKey::new("vs/workbench/contrib/code
 /// `Go to Definition`
 pub const MI_GOTO_DEFINITION: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "miGotoDefinition", "Go to Definition");
 /// `Go to References`
-pub const MI_GOTO_REFERENCES: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "goToReferences.label", "Go to References");
+pub const MI_GOTO_REFERENCES: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "goToReferences.label", "Find All References");
 /// `Go to Line/Column...`
 pub const MI_GOTO_LINE: NlsKey = NlsKey::new("vs/workbench/contrib/quickaccess/browser/quickAccess.contribution", "miGotoLine", "Go to Line/Column...");
 
@@ -189,8 +189,8 @@ pub const MI_SPLIT_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal
 pub const MI_RUN_TASK: NlsKey = NlsKey::new("vs/workbench/contrib/tasks/browser/task.contribution", "miRunTask", "Run Task...");
 /// `Run Build Task...`
 pub const MI_RUN_BUILD_TASK: NlsKey = NlsKey::new("vs/workbench/contrib/tasks/browser/task.contribution", "miBuildTask", "Run Build Task...");
-/// `Clear Terminal`
-pub const MI_CLEAR_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal/browser/terminalActions", "workbench.action.terminal.clear", "Clear Terminal");
+/// `Clear`
+pub const MI_CLEAR_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal/browser/terminalActions", "workbench.action.terminal.clear", "Clear");
 /// `Kill Active Terminal`
 pub const MI_KILL_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal/browser/terminalActions", "workbench.action.terminal.kill", "Kill Active Terminal");
 
@@ -216,8 +216,54 @@ pub const MAC_BRING_TO_FRONT: NlsKey = NlsKey::new("vs/platform/menubar/electron
 pub const MAC_HIDE_OTHERS: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "mHideOthers", "Hide Others");
 /// `Show All`
 pub const MAC_SHOW_ALL: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "mShowAll", "Show All");
-/// `Quit`
-pub const MAC_QUIT: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "quit", "Quit");
+/// `About {0}` (macOS App Menu)
+pub const MAC_ABOUT: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "mAbout", "About {0}");
+/// `Hide {0}` (macOS App Menu)
+pub const MAC_HIDE: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "mHide", "Hide {0}");
+/// `Quit {0}` (macOS App Menu)
+pub const MAC_QUIT: NlsKey = NlsKey::new("vs/platform/menubar/electron-main/menubar", "miQuit", "Quit {0}");
+
+// Context menus (`menus/builders.rs`)
+/// `Close`
+pub const CTX_CLOSE: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editor.contribution", "close", "Close");
+/// `Close Others`
+pub const CTX_CLOSE_OTHERS: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editorActions", "closeOthers", "Close Others");
+/// `Close to the Right`
+pub const CTX_CLOSE_RIGHT: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editor.contribution", "closeRightEditors", "Close to the Right");
+/// `Close Saved`
+pub const CTX_CLOSE_SAVED: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editor.contribution", "closeSavedEditors", "Close Saved");
+/// `Copy Message`
+pub const CTX_COPY_MESSAGE: NlsKey = NlsKey::new("vs/workbench/contrib/markers/browser/markers.contribution", "copyMessage", "Copy Message");
+/// `Reveal in File Manager`
+pub const CTX_REVEAL_IN_OS: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions.contribution", "revealFileInOS", "Reveal in File Manager");
+/// `Open in Integrated Terminal`
+pub const CTX_OPEN_IN_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/scm/browser/scm.contribution", "open in integrated terminal", "Open in Integrated Terminal");
+/// `Previous Change`
+pub const CTX_PREV_CHANGE: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editor.contribution", "navigate.prev.label", "Previous Change");
+/// `Next Change`
+pub const CTX_NEXT_CHANGE: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/editor.contribution", "navigate.next.label", "Next Change");
+/// `Toggle Inline View`
+pub const CTX_TOGGLE_INLINE: NlsKey = NlsKey::new("vs/editor/browser/widget/diffEditor/commands", "toggleUseInlineViewWhenSpaceIsLimited", "Toggle Inline View");
+/// `Quick Fix...`
+pub const CTX_QUICK_FIX: NlsKey = NlsKey::new("vs/editor/contrib/codeAction/browser/codeActionCommands", "quickfix.trigger.label", "Quick Fix...");
+/// `Format Document`
+pub const CTX_FORMAT_DOC: NlsKey = NlsKey::new("vs/workbench/contrib/format/browser/formatActionsNone", "formatDocument.label.multiple", "Format Document");
+/// `Rename Symbol`
+pub const CTX_RENAME_SYMBOL: NlsKey = NlsKey::new("vs/editor/contrib/rename/browser/rename", "rename.label", "Rename Symbol");
+/// `Split Terminal` (context menu)
+pub const CTX_SPLIT_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal/common/terminalStrings", "splitTerminal", "Split Terminal");
+/// `Kill Terminal` (context menu)
+pub const CTX_KILL_TERMINAL: NlsKey = NlsKey::new("vs/workbench/contrib/terminal/common/terminalStrings", "killTerminal", "Kill Terminal");
+
+// Quick Access `?` Help descriptions
+/// `Show and Run Commands`
+pub const QA_COMMANDS: NlsKey = NlsKey::new("vs/workbench/contrib/quickaccess/browser/quickAccess.contribution", "commandsQuickAccess", "Show and Run Commands");
+/// `Go to Symbol by Category`
+pub const QA_SYMBOL_BY_CAT: NlsKey = NlsKey::new("vs/workbench/contrib/codeEditor/browser/quickaccess/gotoSymbolQuickAccess", "gotoSymbolByCategoryQuickAccess", "Go to Symbol by Category (live Peek Scroll)");
+/// `Open View`
+pub const QA_OPEN_VIEW: NlsKey = NlsKey::new("vs/workbench/contrib/quickaccess/browser/quickAccess.contribution", "viewQuickAccess", "Open View");
+/// `Switch to or Create Terminal`
+pub const QA_TERMINALS: NlsKey = NlsKey::new("vs/workbench/contrib/terminalContrib/quickAccess/browser/terminal.quickAccess.contribution", "tasksQuickAccessHelp", "Switch to or Create Terminal");
 
 // ---------------------------------------------------------------------------
 // Activity Bar & Side Bar View Headers
@@ -235,8 +281,6 @@ pub const VIEW_DEBUG: NlsKey = NlsKey::new("vs/workbench/contrib/debug/browser/d
 pub const VIEW_EXTENSIONS: NlsKey = NlsKey::new("vs/workbench/contrib/extensions/browser/extensions.contribution", "extensions", "Extensions");
 /// `Manage`
 pub const ACTIVITY_MANAGE: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/titlebarActions", "manage", "Manage");
-/// `Accounts`
-pub const ACTIVITY_ACCOUNTS: NlsKey = NlsKey::new("vs/workbench/browser/parts/titlebar/titlebarActions", "accounts", "Accounts");
 
 // Explorer PaneView accordion
 /// `Open Editors`
@@ -245,8 +289,8 @@ pub const EXPLORER_OPEN_EDITORS: NlsKey = NlsKey::new("vs/workbench/contrib/file
 pub const EXPLORER_OUTLINE: NlsKey = NlsKey::new("vs/workbench/contrib/outline/browser/outline.contribution", "name", "Outline");
 /// `Timeline`
 pub const EXPLORER_TIMELINE: NlsKey = NlsKey::new("vs/workbench/contrib/preferences/browser/settingsLayout", "timeline", "Timeline");
-/// `Rename`
-pub const EXPLORER_RENAME: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions", "rename", "Rename");
+/// `Rename...`
+pub const EXPLORER_RENAME: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions", "rename", "Rename...");
 /// `Copy Relative Path`
 pub const EXPLORER_COPY_REL_PATH: NlsKey = NlsKey::new("vs/workbench/contrib/files/browser/fileActions.contribution", "copyRelativePath", "Copy Relative Path");
 

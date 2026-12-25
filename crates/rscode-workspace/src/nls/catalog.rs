@@ -252,7 +252,8 @@ impl NlsCatalogBuilder {
     }
 }
 
-/// Strips VS Code `&&X` mnemonic markers and returns `(plain_text, first_mnemonic_char)`.
+/// Strips VS Code `&&X` mnemonic markers (including CJK parenthetical `(&&X)` / `（&&X）`, even
+/// before trailing `...` or `…`) and returns `(plain_text, first_mnemonic_char)`.
 ///
 /// Only `&&` immediately followed by a Unicode alphanumeric character (covering ASCII letters,
 /// digits, and CJK characters like `&&卸载`) is treated as a mnemonic prefix. Literal code tokens
@@ -267,6 +268,18 @@ pub fn parse_mnemonic(input: &str) -> (String, Option<char>) {
     let mut chars = input.chars().peekable();
 
     while let Some(ch) = chars.next() {
+        // Match VS Code CJK parenthetical mnemonics like `文件(&&F)`, `打开(&&O)...`,
+        // `命令面板(&&C)…`, or fullwidth `文件（&&F）` and omit the whole `(&&X)` wrapper
+        // from plain labels while still capturing `X` as the mnemonic key.
+        if (ch == '(' || ch == '（')
+            && let Some((m, rest)) = consume_paren_mnemonic(ch, chars.clone())
+        {
+            if mnemonic.is_none() {
+                mnemonic = Some(m.to_ascii_uppercase());
+            }
+            chars = rest;
+            continue;
+        }
         if ch == '&' && chars.peek() == Some(&'&') {
             let mut look = chars.clone();
             let _ = look.next(); // consume second '&'
@@ -287,6 +300,24 @@ pub fn parse_mnemonic(input: &str) -> (String, Option<char>) {
     }
 
     (out, mnemonic)
+}
+
+fn consume_paren_mnemonic(
+    open: char,
+    mut it: std::iter::Peekable<std::str::Chars<'_>>,
+) -> Option<(char, std::iter::Peekable<std::str::Chars<'_>>)> {
+    let expected_close = if open == '（' { '）' } else { ')' };
+    if it.next() != Some('&') || it.next() != Some('&') {
+        return None;
+    }
+    let target = it.next()?;
+    if !target.is_ascii_alphanumeric() {
+        return None;
+    }
+    if it.next() != Some(expected_close) {
+        return None;
+    }
+    Some((target, it))
 }
 
 fn find_mnemonic(input: &str) -> Option<char> {

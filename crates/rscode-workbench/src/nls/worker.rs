@@ -18,6 +18,8 @@ const WORKER_CAP: usize = 16;
 
 /// Event published from [`LocaleWorker`] back to the UI thread.
 pub enum LocaleWorkerEvent {
+    /// Background scan completed with normalized locale tags of installed enabled packs.
+    InstalledLocales(Vec<String>),
     /// Progress update while downloading or unpacking an official language pack.
     Progress {
         /// Notification toast ID to update in place.
@@ -49,6 +51,8 @@ pub enum LocaleWorkerEvent {
 
 /// Request sent to [`LocaleWorker`].
 pub enum LocaleWorkerRequest {
+    /// Scan `registry_dir` off-thread for installed language packs.
+    ScanInstalled,
     /// Download and install an official `MS-CEINTL.vscode-language-pack-*` from `open-vsx.org`.
     InstallAndActivate {
         /// Notification toast ID tracking progress.
@@ -58,7 +62,7 @@ pub enum LocaleWorkerRequest {
         /// Normalized target locale tag.
         locale: String,
     },
-    /// Load an already-installed pack matching `locale` off the UI thread.
+    /// Load an already-installed pack matching `locale` (or persist `"en"`) off the UI thread.
     LoadInstalled {
         /// Normalized target locale tag.
         locale: String,
@@ -134,18 +138,49 @@ fn handle_request(
     req: LocaleWorkerRequest,
 ) {
     match req {
+        LocaleWorkerRequest::ScanInstalled => {
+            let locales = list_installed_locales(registry.root_dir());
+            let _ = evt_tx.send(LocaleWorkerEvent::InstalledLocales(locales));
+            notify();
+        }
         LocaleWorkerRequest::LoadInstalled { locale } => {
             let norm = normalize_locale_tag(&locale);
-            match load_installed_locale_catalog(registry.root_dir(), &norm) {
-                Ok(Some(catalog)) => {
-                    if let Some(argv) = argv_path {
-                        let _ = write_argv_locale(argv, Some(&norm));
-                    }
+            if norm == "en" {
+                if let Some(argv) = argv_path
+                    && let Err(err) = write_argv_locale(argv, Some("en"))
+                {
+                    let _ = evt_tx.send(LocaleWorkerEvent::Failed {
+                        notif_id: None,
+                        locale: norm,
+                        error: format!("Failed to update argv.json: {err}"),
+                    });
+                } else {
                     let _ = evt_tx.send(LocaleWorkerEvent::Ready {
                         notif_id: None,
                         locale: norm,
-                        catalog,
+                        catalog: NlsCatalog::english_arc(),
                     });
+                }
+                notify();
+                return;
+            }
+            match load_installed_locale_catalog(registry.root_dir(), &norm) {
+                Ok(Some(catalog)) => {
+                    if let Some(argv) = argv_path
+                        && let Err(err) = write_argv_locale(argv, Some(&norm))
+                    {
+                        let _ = evt_tx.send(LocaleWorkerEvent::Failed {
+                            notif_id: None,
+                            locale: norm,
+                            error: format!("Loaded pack, but failed to update argv.json: {err}"),
+                        });
+                    } else {
+                        let _ = evt_tx.send(LocaleWorkerEvent::Ready {
+                            notif_id: None,
+                            locale: norm,
+                            catalog,
+                        });
+                    }
                 }
                 Ok(None) => {
                     let _ = evt_tx.send(LocaleWorkerEvent::Failed {
@@ -332,15 +367,15 @@ pub fn load_installed_locale_catalog(
     Ok(None)
 }
 
-/// Returns the set of normalized locale tags that already have an installed language pack under
-/// `registry_dir`.
+/// Returns the normalized locale tags that already have an installed enabled language pack under
+/// `registry_dir` (called strictly on background threads or startup — never inside `ui()`).
 #[must_use]
 pub fn list_installed_locales(registry_dir: &Path) -> Vec<String> {
     let mut locales = Vec::new();
     let registry = ExtensionRegistry::new(registry_dir.to_path_buf());
     for rec in registry.list_enabled().unwrap_or_default() {
-        if let Ok(Some(pack)) = load_language_pack(&rec.install_dir, None) {
-            let norm = normalize_locale_tag(&pack.localization.language_id);
+        for loc in &rec.contributes.localizations {
+            let norm = normalize_locale_tag(&loc.language_id);
             if !norm.is_empty() && norm != "en" && !locales.contains(&norm) {
                 locales.push(norm);
             }

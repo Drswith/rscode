@@ -149,11 +149,14 @@ pub fn render_keybindings_editor(
                                     .text_size(11)
                                     .text_color(fg);
                                 if rec.captured_display.is_empty() {
-                                    ui.text(
-                                        "Press desired key combination (1 or 2 steps), then Enter. Escape cancels.",
-                                    )
-                                    .text_size(11)
-                                    .text_color(muted);
+                                    let rec_prompt = if nls.is_empty() {
+                                        "Press desired key combination (1 or 2 steps), then Enter. Escape cancels."
+                                    } else {
+                                        nls.lookup_plain(crate::nls::keys::KB_RECORD_PLACEHOLDER)
+                                    };
+                                    ui.text(rec_prompt)
+                                        .text_size(11)
+                                        .text_color(muted);
                                 } else {
                                     crate::vsc_ui::VscKeybindingLabel::show(
                                         ui,

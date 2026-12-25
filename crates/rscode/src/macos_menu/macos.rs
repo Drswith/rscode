@@ -378,7 +378,7 @@ unsafe fn make_menu_item(
     mask: usize,
 ) -> Retained<AnyObject> {
     let title_clean = strip_trailing_ascii_mnemonic(title);
-    let title_ns = ns_string(title_clean);
+    let title_ns = ns_string(&title_clean);
     let key_ns = ns_string(key_eq);
     // SAFETY: guaranteed by caller; strings are valid `NSString`s and `alloc` is initialized at once.
     unsafe {
@@ -399,17 +399,29 @@ unsafe fn make_menu_item(
     }
 }
 
-fn strip_trailing_ascii_mnemonic(title: &str) -> &str {
-    // Strip Windows/Linux parenthetical mnemonics like `文件(F)` or `问题(P)...` on macOS NSMenu.
-    let bytes = title.as_bytes();
+fn strip_trailing_ascii_mnemonic(title: &str) -> std::borrow::Cow<'_, str> {
+    // Strip Windows/Linux parenthetical mnemonics like `文件(F)`, `打开(O)...`, or `命令面板(C)…`
+    // on macOS NSMenu while preserving any trailing ellipsis.
+    let (core, suffix) = if let Some(s) = title.strip_suffix("...") {
+        (s, "...")
+    } else if let Some(s) = title.strip_suffix('…') {
+        (s, "…")
+    } else {
+        (title, "")
+    };
+    let bytes = core.as_bytes();
     if bytes.len() >= 4
         && bytes[bytes.len() - 1] == b')'
         && bytes[bytes.len() - 2].is_ascii_alphabetic()
         && bytes[bytes.len() - 3] == b'('
     {
-        return title[..bytes.len() - 3].trim_end();
+        let base = core[..bytes.len() - 3].trim_end();
+        if suffix.is_empty() {
+            return std::borrow::Cow::Borrowed(base);
+        }
+        return std::borrow::Cow::Owned(format!("{base}{suffix}"));
     }
-    title
+    std::borrow::Cow::Borrowed(title)
 }
 
 fn ns_string(text: &str) -> Option<Retained<AnyObject>> {
@@ -441,5 +453,18 @@ unsafe fn rust_string(string: Option<&AnyObject>) -> String {
             return String::new();
         }
         String::from_utf8_lossy(std::slice::from_raw_parts(bytes.cast::<u8>(), length)).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod mnemonic_tests {
+    use super::strip_trailing_ascii_mnemonic;
+
+    #[test]
+    fn strips_parenthetical_mnemonics_including_before_ellipsis() {
+        assert_eq!(strip_trailing_ascii_mnemonic("文件(F)"), "文件");
+        assert_eq!(strip_trailing_ascii_mnemonic("打开(O)..."), "打开...");
+        assert_eq!(strip_trailing_ascii_mnemonic("命令面板(C)…"), "命令面板…");
+        assert_eq!(strip_trailing_ascii_mnemonic("设置"), "设置");
     }
 }

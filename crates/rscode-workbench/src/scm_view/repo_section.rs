@@ -32,6 +32,7 @@ pub(super) fn render_repo_section(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> (ScmAction, bool) {
     let mut act = ScmAction::None;
     let mut focused = false;
@@ -161,6 +162,7 @@ pub(super) fn render_repo_section(
                             keymap,
                             when_ctx,
                             extensions,
+                            nls,
                         ),
                     );
                     if row_act != ScmAction::None {
@@ -201,6 +203,7 @@ pub(super) fn render_repo_section(
                         keymap,
                         when_ctx,
                         extensions,
+                        nls,
                     ),
                 );
                 if row_act != ScmAction::None {
@@ -243,6 +246,7 @@ pub(super) fn render_scm_file_row(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ScmAction {
     let mut act = ScmAction::None;
     let file_name = entry
@@ -339,7 +343,7 @@ pub(super) fn render_scm_file_row(
             staged,
         };
     }
-    match render_scm_row_menu(ui, &row_resp, staged, keymap, when_ctx, extensions) {
+    match render_scm_row_menu(ui, &row_resp, staged, keymap, when_ctx, extensions, nls) {
         ScmRowContextAction::None => {}
         ScmRowContextAction::OpenChanges => {
             act = ScmAction::OpenDiff {

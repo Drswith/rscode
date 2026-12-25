@@ -254,6 +254,7 @@ impl WorkbenchApp {
             self.panel_visible,
             self.status_bar_visible,
             self.panel_tab,
+            self.nls_catalog.as_ref(),
         );
         self.apply_chrome_context_action(chrome_action);
 

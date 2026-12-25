@@ -1,5 +1,8 @@
 //! `Configure Display Language` (`workbench.action.configureLocale`) QuickInput provider
 //! (`ADR-0007` Decision B / `DRS-337`).
+//!
+//! Strictly reads the in-memory installed locale cache — **zero** disk I/O or JSONC parsing
+//! inside `App::ui()`.
 
 use rscode_workspace::nls::official_language_packs;
 
@@ -10,12 +13,12 @@ use crate::quick_input::{QuickInputAction, QuickInputItem};
 ///
 /// Displays:
 /// 1. Built-in English (`en`)
-/// 2. Currently active / installed language packs
+/// 2. Currently active / cached installed language packs
 /// 3. All 16 official `MS-CEINTL.vscode-language-pack-*` packs available on `open-vsx.org`
 #[must_use]
 pub fn configure_locale_items(app: &WorkbenchApp, needle_lower: &str) -> Vec<QuickInputItem> {
     let active = app.nls_catalog.locale();
-    let installed = crate::nls::worker::list_installed_locales(&app.extensions_registry_dir());
+    let installed = app.cached_installed_locales();
     let mut items = Vec::new();
 
     // 1. Built-in English entry
@@ -44,7 +47,7 @@ pub fn configure_locale_items(app: &WorkbenchApp, needle_lower: &str) -> Vec<Qui
         );
     }
 
-    // 2. Installed packs from official directory
+    // 2. Installed / active packs from official directory (memory-only check).
     for pack in official_language_packs() {
         let is_installed = installed.iter().any(|l| l == pack.locale);
         let is_active = active == pack.locale;
@@ -76,7 +79,7 @@ pub fn configure_locale_items(app: &WorkbenchApp, needle_lower: &str) -> Vec<Qui
         );
     }
 
-    // 3. Uninstalled official Open VSX language packs
+    // 3. Uninstalled official Open VSX language packs.
     for pack in official_language_packs() {
         let is_installed = installed.iter().any(|l| l == pack.locale);
         let is_active = active == pack.locale;

@@ -122,6 +122,8 @@ pub fn render_notifications_center(
                                 );
                             });
                             store.rects.clear_all_rect = Some(clear_r.rect());
+                            let clear_tip = nls.lookup_plain(crate::nls::keys::NOTIF_CLEAR_ALL);
+                            let _ = ui.tooltip_with(&clear_r, clear_tip);
                             if clear_r.clicked() {
                                 actions.clear_all = true;
                             }
@@ -146,6 +148,12 @@ pub fn render_notifications_center(
                             );
                         });
                         store.rects.center_dnd_rect = Some(dnd_r.rect());
+                        let dnd_tip = if is_dnd {
+                            nls.lookup_plain(crate::nls::keys::NOTIF_DND_OFF)
+                        } else {
+                            nls.lookup_plain(crate::nls::keys::NOTIF_DND_ON)
+                        };
+                        let _ = ui.tooltip_with(&dnd_r, dnd_tip);
                         if dnd_r.clicked() {
                             actions.toggle_dnd = true;
                         }

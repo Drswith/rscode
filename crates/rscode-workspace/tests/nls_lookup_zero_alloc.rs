@@ -52,9 +52,9 @@ fn nls_catalog_lookups_perform_zero_heap_allocations() {
 
     for _ in 0..1000 {
         let hit = std::hint::black_box(catalog.lookup_plain(HIT_KEY));
-        assert_eq!(hit, "撤消(U)");
+        assert_eq!(hit, "撤消");
         let (mnem_text, mnem_ch) = std::hint::black_box(catalog.lookup_mnemonic(HIT_KEY));
-        assert_eq!((mnem_text, mnem_ch), ("撤消(U)", Some('U')));
+        assert_eq!((mnem_text, mnem_ch), ("撤消", Some('U')));
         let miss = std::hint::black_box(catalog.lookup_plain(MISS_KEY));
         assert_eq!(miss, "Fallback");
         let (en_text, en_ch) = std::hint::black_box(english.lookup_mnemonic(HIT_KEY));

@@ -132,7 +132,7 @@ impl WorkbenchApp {
                     }
                     let manage_tip = nls.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE);
                     workbench_tooltip(ui, &gear_resp, manage_tip, None, tip_side, &self.keymap, when_ctx);
-                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx);
+                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, nls.as_ref());
                 });
                 if !is_bottom {
                     ui.container(Style::row().w_fill().h(1).bg(border))
