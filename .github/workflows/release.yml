@@ -21,10 +21,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
+  REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   REMOTE_SERVER_MAX_BYTES: "6291456"
@@ -57,7 +58,7 @@ jobs:
   package-desktop:
     name: Package Desktop (${{ matrix.target }})
     needs: guardrails
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -77,10 +78,10 @@ jobs:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             glibc_floor: "2.28"
-    runs-on: ${{ matrix.os }}
+    # Staging uses placeholder binaries and needs no native SDK or signing host.
+    runs-on: ${{ (github.event_name == 'schedule' || inputs.dry_run) && 'ubuntu-24.04' || matrix.os }}
     environment: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
     env:
-      REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
       IS_PROTECTED_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v7
@@ -89,7 +90,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
-          targets: ${{ matrix.target }}
+          targets: ${{ env.REAL_BUILD == 'true' && matrix.target || '' }}
 
       - name: Restore/Save Cargo build cache
         uses: Swatinem/rust-cache@v2
@@ -99,17 +100,15 @@ jobs:
       # Linux desktop builds must target glibc <= 2.28 (manylinux_2_28 / gnu.2.28),
       # never static musl, because cpui/winit dynamically dlopen Wayland/X11/Fontconfig.
       - name: Install headless fonts and zigbuild on Linux
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.REAL_BUILD == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             fonts-dejavu-core \
             fonts-noto-cjk \
             fonts-noto-color-emoji
-          if [ "$REAL_BUILD" = "true" ]; then
-            pip3 install --user ziglang
-            cargo install --locked cargo-zigbuild
-          fi
+          pip3 install --user ziglang
+          cargo install --locked cargo-zigbuild
 
       - name: Print resolved dist plan (--dry-run)
         run: cargo xtask dist --target ${{ matrix.target }} --skip-build --dry-run
@@ -298,7 +297,7 @@ jobs:
           fi
 
       - name: Validate Linux desktop entry & glibc floor policy
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           test -f target/dist/${{ matrix.target }}/linux-packagers.json
           echo "Enforced Linux glibc floor: ${{ matrix.glibc_floor }} (manylinux_2_28)"
@@ -311,6 +310,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build or stage rscode-server macOS bundle
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          OUT_DIR="target/dist/server-${{ matrix.target }}"
+          mkdir -p "$OUT_DIR"
+          VER="$(tr -d '[:space:]' < VERSION)"
+          if [ "${REAL_BUILD}" = "true" ]; then
+            cargo build --release --package rscode-server --target ${{ matrix.target }}
+            STAGE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}"
+            mkdir -p "$STAGE"
+            cp "target/${{ matrix.target }}/release/rscode-server" "$STAGE/rscode-server"
+            chmod 0755 "$STAGE/rscode-server"
+            ARCHIVE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.tar.gz"
+            tar -C "$OUT_DIR" -czf "$ARCHIVE" "rscode-server-v${VER}-${{ matrix.target }}"
+            rm -rf "$STAGE"
+            SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
+            test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
+          else
+            echo "rscode-server v${VER} (${{ matrix.target }}) target slot" > "${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.manifest.txt"
+          fi
+
+      - name: Upload macOS rscode-server artifact
+        if: matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rscode-server-${{ matrix.target }}-dist
+          path: target/dist/server-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
+
   package-server:
     name: Package rscode-server (${{ matrix.target }})
     needs: guardrails
@@ -318,22 +348,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            is_musl: true
-          - os: ubuntu-24.04
-            target: aarch64-unknown-linux-musl
-            is_musl: true
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            is_musl: false
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            is_musl: false
-    runs-on: ${{ matrix.os }}
-    env:
-      REAL_BUILD: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
@@ -341,7 +357,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
-          targets: ${{ matrix.target }}
+          targets: ${{ env.REAL_BUILD == 'true' && matrix.target || '' }}
 
       - name: Restore/Save Cargo build cache
         uses: Swatinem/rust-cache@v2
@@ -349,7 +365,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install musl cross-build toolchain (real builds)
-        if: matrix.is_musl && env.REAL_BUILD == 'true'
+        if: env.REAL_BUILD == 'true'
         shell: bash
         run: |
           sudo apt-get update
@@ -361,7 +377,6 @@ jobs:
           fi
 
       - name: Build & verify rscode-server static musl bundle (<= 6 MB + ELF gate)
-        if: matrix.is_musl
         shell: bash
         run: |
           OUT_DIR="target/dist/server-${{ matrix.target }}"
@@ -393,28 +408,6 @@ jobs:
           ARCHIVE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.tar.gz"
           SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
           test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
-
-      - name: Build or stage rscode-server macOS bundle
-        if: ${{ !matrix.is_musl }}
-        shell: bash
-        run: |
-          OUT_DIR="target/dist/server-${{ matrix.target }}"
-          mkdir -p "$OUT_DIR"
-          VER="$(tr -d '[:space:]' < VERSION)"
-          if [ "${REAL_BUILD}" = "true" ]; then
-            cargo build --release --package rscode-server --target ${{ matrix.target }}
-            STAGE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}"
-            mkdir -p "$STAGE"
-            cp "target/${{ matrix.target }}/release/rscode-server" "$STAGE/rscode-server"
-            chmod 0755 "$STAGE/rscode-server"
-            ARCHIVE="${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.tar.gz"
-            tar -C "$OUT_DIR" -czf "$ARCHIVE" "rscode-server-v${VER}-${{ matrix.target }}"
-            rm -rf "$STAGE"
-            SIZE="$(wc -c < "$ARCHIVE" | tr -d '[:space:]')"
-            test "${SIZE}" -le "${REMOTE_SERVER_MAX_BYTES}"
-          else
-            echo "rscode-server v${VER} (${{ matrix.target }}) target slot" > "${OUT_DIR}/rscode-server-v${VER}-${{ matrix.target }}.manifest.txt"
-          fi
 
       - name: Upload rscode-server artifact
         uses: actions/upload-artifact@v4

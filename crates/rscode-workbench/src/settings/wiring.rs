@@ -181,7 +181,11 @@ impl WorkbenchApp {
                 rscode_workspace::SettingsLayer::Workspace,
                 "workbench.colorTheme",
             );
-        let next_base_theme_id = if next_has_theme_override || prev_had_theme_override {
+        // An older worker or watcher snapshot must not undo a newer optimistic selection.
+        let pending = |key| self.settings_io_worker.as_ref().is_some_and(|w| w.is_pending(key));
+        let next_base_theme_id = if pending("workbench.colorTheme") {
+            self.committed_theme_id.clone()
+        } else if next_has_theme_override || prev_had_theme_override {
             resolved.workbench_color_theme()
         } else {
             self.active_theme_id.clone()
@@ -220,7 +224,9 @@ impl WorkbenchApp {
             }
         }
 
-        self.shell_metrics = crate::shell_metrics::ShellMetrics::from_resolved(&resolved);
+        if !pending("window.density.layout") {
+            self.shell_metrics = crate::shell_metrics::ShellMetrics::from_resolved(&resolved);
+        }
         let modern_ui = self.shell_metrics.mode != crate::shell_metrics::ShellMode::Classic;
         if self.theme_dirty || self.vsc_palette.modern_ui != modern_ui {
             self.vsc_palette =
@@ -230,12 +236,16 @@ impl WorkbenchApp {
         self.activity_bar_location = crate::layout::ActivityBarLocation::parse(
             &resolved.workbench_activity_bar_location(),
         );
-        self.side_bar_location =
-            crate::layout::SideBarLocation::parse(&resolved.workbench_side_bar_location());
+        if !pending("workbench.sideBar.location") {
+            self.side_bar_location =
+                crate::layout::SideBarLocation::parse(&resolved.workbench_side_bar_location());
+        }
         self.panel_location =
             crate::layout::PanelLocation::parse(&resolved.workbench_panel_default_location());
-        self.panel_alignment =
-            crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
+        if !pending("workbench.panel.alignment") {
+            self.panel_alignment =
+                crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
+        }
         self.window_command_center = resolved.window_command_center();
         self.menu_bar_visibility =
             crate::menubar::MenuBarVisibility::parse(&resolved.window_menu_bar_visibility());

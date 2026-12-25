@@ -13,6 +13,8 @@ use rscode_dap::{
     DapError, DapEvent, DapLaunchConfig, DapRequestKind, DapSupervisor, load_launch_configs,
 };
 
+const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
+
 const MOCK_DAP_PY: &str = r#"
 import json
 import os
@@ -76,10 +78,7 @@ def log_event(log_path, entry):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 def main():
-    mode = os.environ.get("MOCK_DAP_MODE", "normal")
-    log_path = os.environ.get("MOCK_DAP_LOG", "")
-    pid_path = os.environ.get("MOCK_DAP_PID", "")
-    src_path = os.environ.get("MOCK_DAP_SOURCE", "/tmp/main.rs")
+    mode, log_path, pid_path, src_path = sys.argv[1:]
 
     if pid_path:
         with open(pid_path, "a", encoding="utf-8") as f:
@@ -257,42 +256,16 @@ impl Drop for TempDir {
     }
 }
 
-fn write_wrapper_script(dir: &Path, mode: &str, log: &Path, pid: &Path, source: &Path) -> PathBuf {
-    let py_path = dir.join("mock_dap.py");
-    fs::write(&py_path, MOCK_DAP_PY).expect("write mock_dap.py");
-    #[cfg(windows)]
-    {
-        let wrapper = dir.join("run_mock_dap.cmd");
-        let script = format!(
-            "@echo off\r\nset \"MOCK_DAP_MODE={mode}\"\r\nset \"MOCK_DAP_LOG={}\"\r\nset \"MOCK_DAP_PID={}\"\r\nset \"MOCK_DAP_SOURCE={}\"\r\npython \"{}\"\r\n",
-            log.display(),
-            pid.display(),
-            source.display(),
-            py_path.display(),
-        );
-        fs::write(&wrapper, script).expect("write wrapper");
-        wrapper
-    }
-    #[cfg(not(windows))]
-    {
-        let wrapper = dir.join("run_mock_dap.sh");
-        let script = format!(
-            "#!/bin/sh\nexport MOCK_DAP_MODE={mode}\nexport MOCK_DAP_LOG=\"{}\"\nexport MOCK_DAP_PID=\"{}\"\nexport MOCK_DAP_SOURCE=\"{}\"\nexec python3 \"{}\"\n",
-            log.display(),
-            pid.display(),
-            source.display(),
-            py_path.display(),
-        );
-        fs::write(&wrapper, script).expect("write wrapper");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&wrapper).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&wrapper, perms).unwrap();
-        }
-        wrapper
-    }
+fn mock_adapter_args(dir: &Path, mode: &str, log: &Path, pid: &Path, source: &Path) -> Vec<String> {
+    let script = dir.join("mock_dap.py");
+    fs::write(&script, MOCK_DAP_PY).expect("write mock_dap.py");
+    vec![
+        script.display().to_string(),
+        mode.to_owned(),
+        log.display().to_string(),
+        pid.display().to_string(),
+        source.display().to_string(),
+    ]
 }
 
 fn wait_until<F: FnMut() -> bool>(timeout: Duration, mut pred: F) -> bool {
@@ -377,7 +350,7 @@ fn mock_dap_full_debug_lifecycle_and_clean_reap() {
     let source_file = dir.path().join("main.rs");
     fs::write(&source_file, "fn main() {}\n").unwrap();
 
-    let wrapper = write_wrapper_script(dir.path(), "normal", &log, &pid_file, &source_file);
+    let adapter_args = mock_adapter_args(dir.path(), "normal", &log, &pid_file, &source_file);
     let wake_count = Arc::new(AtomicUsize::new(0));
     let wake_ref = Arc::clone(&wake_count);
 
@@ -393,8 +366,8 @@ fn mock_dap_full_debug_lifecycle_and_clean_reap() {
 
     let config = DapLaunchConfig {
         name: "Mock Rust".to_owned(),
-        adapter_program: wrapper.to_string_lossy().into_owned(),
-        adapter_args: Vec::new(),
+        adapter_program: PYTHON.to_owned(),
+        adapter_args,
         request: DapRequestKind::Launch,
         launch_arguments: serde_json::json!({
             "type": "lldb",
@@ -598,11 +571,11 @@ fn reports_error_on_invalid_adapter_and_rejected_launch() {
     assert!(errs.iter().any(|e| matches!(e, DapEvent::Error { .. })));
 
     // Adapter rejecting `attach` request emits DapEvent::Error.
-    let wrapper = write_wrapper_script(dir.path(), "fail_launch", &log, &pid_file, &source_file);
+    let adapter_args = mock_adapter_args(dir.path(), "fail_launch", &log, &pid_file, &source_file);
     let reject_cfg = DapLaunchConfig {
         name: "Reject".to_owned(),
-        adapter_program: wrapper.to_string_lossy().into_owned(),
-        adapter_args: Vec::new(),
+        adapter_program: PYTHON.to_owned(),
+        adapter_args,
         request: DapRequestKind::Attach,
         launch_arguments: serde_json::json!({ "type": "lldb", "request": "attach" }),
     };
@@ -625,12 +598,12 @@ fn drop_kills_and_reaps_unresponsive_adapter_pid() {
     let source_file = dir.path().join("main.rs");
     fs::write(&source_file, "fn main() {}\n").unwrap();
 
-    let wrapper = write_wrapper_script(dir.path(), "stubborn", &log, &pid_file, &source_file);
+    let adapter_args = mock_adapter_args(dir.path(), "stubborn", &log, &pid_file, &source_file);
     let supervisor = DapSupervisor::new(dir.path().to_path_buf(), Box::new(|| {}));
     let cfg = DapLaunchConfig {
         name: "Stubborn".to_owned(),
-        adapter_program: wrapper.to_string_lossy().into_owned(),
-        adapter_args: Vec::new(),
+        adapter_program: PYTHON.to_owned(),
+        adapter_args,
         request: DapRequestKind::Launch,
         launch_arguments: serde_json::json!({ "type": "lldb", "request": "launch" }),
     };
@@ -665,16 +638,11 @@ sys.stderr.flush()
 "#,
     )
     .unwrap();
-    #[cfg(windows)]
-    let (program, args) = ("python".to_owned(), vec![script.to_string_lossy().into_owned()]);
-    #[cfg(not(windows))]
-    let (program, args) = ("python3".to_owned(), vec![script.to_string_lossy().into_owned()]);
-
     let supervisor = DapSupervisor::new(dir.path().to_path_buf(), Box::new(|| {}));
     let cfg = DapLaunchConfig {
         name: "NoisyStderr".to_owned(),
-        adapter_program: program,
-        adapter_args: args,
+        adapter_program: PYTHON.to_owned(),
+        adapter_args: vec![script.display().to_string()],
         request: DapRequestKind::Launch,
         launch_arguments: serde_json::json!({ "type": "mock" }),
     };

@@ -1,6 +1,7 @@
 //! Off-thread settings I/O worker (`std::thread` + bounded channels + `Waker::wake` +
 //! drop-before-join `Drop`) so `App::ui()` performs zero disk I/O or JSONC CST parsing.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -75,6 +76,8 @@ pub(crate) struct SettingsIoWorker {
     req_tx: Option<mpsc::SyncSender<SettingsIoRequest>>,
     evt_rx: mpsc::Receiver<SettingsIoEvent>,
     worker: Option<thread::JoinHandle<()>>,
+    // One reply per accepted request, including errors and non-setting operations.
+    pending_keys: VecDeque<Option<String>>,
 }
 
 impl SettingsIoWorker {
@@ -151,19 +154,32 @@ impl SettingsIoWorker {
             req_tx: Some(req_tx),
             evt_rx,
             worker,
+            pending_keys: VecDeque::new(),
         }
     }
 
     /// Enqueues a request without blocking the UI thread.
-    pub(crate) fn send(&self, req: SettingsIoRequest) {
-        if let Some(tx) = &self.req_tx {
-            let _ = tx.try_send(req);
+    fn send(&mut self, req: SettingsIoRequest) {
+        let key = match &req {
+            SettingsIoRequest::MutateSetting { key, .. } => Some(key.clone()),
+            _ => None,
+        };
+        if let Some(tx) = &self.req_tx
+            && tx.try_send(req).is_ok()
+        {
+            self.pending_keys.push_back(key);
         }
     }
 
+    pub(crate) fn is_pending(&self, key: &str) -> bool {
+        self.pending_keys.iter().any(|k| k.as_deref() == Some(key))
+    }
+
     /// Non-blocking drain returning one completed event if ready (zero alloc when idle).
-    pub(crate) fn poll(&self) -> Option<SettingsIoEvent> {
-        self.evt_rx.try_recv().ok()
+    fn poll(&mut self) -> Option<SettingsIoEvent> {
+        let event = self.evt_rx.try_recv().ok()?;
+        self.pending_keys.pop_front();
+        Some(event)
     }
 }
 
@@ -391,11 +407,11 @@ pub(super) fn write_atomic_file(path: &Path, text: &str) -> std::io::Result<()> 
 }
 
 impl crate::WorkbenchApp {
-    fn ensure_settings_io_worker(&mut self) -> &SettingsIoWorker {
+    fn ensure_settings_io_worker(&mut self) -> &mut SettingsIoWorker {
         if self.settings_io_worker.is_none() {
             self.settings_io_worker = Some(SettingsIoWorker::spawn(self.make_wake_cb()));
         }
-        self.settings_io_worker.as_ref().expect("just initialized")
+        self.settings_io_worker.as_mut().expect("just initialized")
     }
 
     /// Enqueues an async settings mutation on the background I/O worker (zero UI-thread I/O).
@@ -507,7 +523,7 @@ impl crate::WorkbenchApp {
     /// Non-blockingly drains completed events from `settings_io_worker`.
     pub(crate) fn poll_settings_io_events(&mut self) {
         loop {
-            let evt = match &self.settings_io_worker {
+            let evt = match &mut self.settings_io_worker {
                 Some(w) => w.poll(),
                 None => return,
             };

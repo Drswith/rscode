@@ -263,61 +263,21 @@ fn quick_access_help_views_terms_tasks_and_extensions() {
 
 #[test]
 fn categorized_symbols_peek_scroll_and_escape_revert() {
+    let ws = temp_workspace("symbols");
+    let source = format!("struct MyStruct;\n{}fn deep_fn() {{}}\n{}", "\n".repeat(89), "\n".repeat(30));
+    fs::write(ws.join("src/lib.rs"), source).unwrap();
     let (setup, kinds) = make_setup(1280, 800);
-    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::host());
+    let mut app = WorkbenchApp::with_platform(vec![ws.clone()], Platform::host());
     app.set_font_kinds(kinds);
+    assert!(app.open_file(Path::new("src/lib.rs"), false));
     let mut harness = Harness::with(setup, app);
-    // Let initial background tree-sitter parse settle so it cannot overwrite the synthetic
-    // symbols injected below (#259 flake fix).
-    for _ in 0..4 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.app.active_buffer_entry().unwrap().syntax.symbols.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "syntax worker did not publish symbols");
+        std::thread::sleep(std::time::Duration::from_millis(10));
         harness.frame();
-        std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    harness.frame();
-
-    // Seed a long active buffer with categorized syntax symbols far down the file.
-    let active_tab = harness
-        .app
-        .editor_groups
-        .active_group()
-        .unwrap()
-        .active_tab_ref()
-        .unwrap()
-        .clone();
-    let tab_id = active_tab.id;
-    let inject_symbols = |entry: &mut rscode_workbench::BufferEntry| {
-        let mut snap = (*entry.syntax).clone();
-        snap.symbols = vec![
-            rscode_syntax::SymbolBreadcrumb {
-                name: "MyStruct".to_owned(),
-                kind_codicon: "symbol-struct",
-                line_range: 5..=5,
-            },
-            rscode_syntax::SymbolBreadcrumb {
-                name: "deep_fn".to_owned(),
-                kind_codicon: "symbol-function",
-                line_range: 90..=90,
-            },
-        ];
-        entry.syntax = std::sync::Arc::new(snap);
-    };
-    if let Some(entry) = harness.app.active_buffer_entry_mut() {
-        let mut content = String::new();
-        for i in 0..120 {
-            content.push_str(&format!("const C_{i}: usize = {i};\n"));
-        }
-        let buf_id = entry.buffer.id();
-        entry.buffer = rscode_core::TextBuffer::from_str(buf_id, &content);
-        inject_symbols(entry);
-    }
-    harness.frame();
-    // Re-poll & re-inject once in case a parse for the initial buffer landed mid-frame.
-    harness.app.poll_background_updates();
-    if let Some(entry) = harness.app.active_buffer_entry_mut() {
-        inject_symbols(entry);
-    }
-    harness.frame();
-
+    let tab_id = harness.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().id;
     let orig_scroll = harness
         .app
         .tab_views_mut_for_test(tab_id)
@@ -354,6 +314,8 @@ fn categorized_symbols_peek_scroll_and_escape_revert() {
         (restored_scroll - orig_scroll).abs() < 0.5,
         "expected Escape to revert scroll (orig={orig_scroll}, restored={restored_scroll})"
     );
+    drop(harness);
+    let _ = fs::remove_dir_all(ws);
 }
 
 #[test]

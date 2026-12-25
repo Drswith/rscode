@@ -195,3 +195,21 @@ fn set_window_density(app: &mut WorkbenchApp, density: &'static str) {
         Some(Value::String(density.to_owned())),
     );
 }
+
+#[test]
+fn stale_settings_do_not_undo_a_pending_layout_selection() {
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::host());
+    set_panel_alignment(&mut app, PanelAlignment::Justify);
+    // A previous write or watcher can publish its snapshot before our write completes.
+    app.apply_settings_jsonc(Some("{}"), None).unwrap();
+    assert_eq!(app.panel_alignment, PanelAlignment::Justify);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.resolved_settings().workbench_panel_alignment() != "justify" {
+        assert!(std::time::Instant::now() < deadline, "layout write did not complete");
+        app.poll_background_updates();
+        std::thread::yield_now();
+    }
+    app.apply_settings_jsonc(Some("{}"), None).unwrap();
+    assert_eq!(app.panel_alignment, PanelAlignment::Center);
+}
