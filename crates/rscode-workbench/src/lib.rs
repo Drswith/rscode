@@ -4084,6 +4084,7 @@ impl WorkbenchApp {
             CommandId::TERMINAL_NEW => {
                 self.new_terminal();
             }
+            CommandId::TERMINAL_SPLIT => self.split_terminal(None),
             CommandId::TERMINAL_KILL => {
                 self.kill_active_terminal();
             }

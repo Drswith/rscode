@@ -812,8 +812,7 @@ impl WorkbenchApp {
                 when_ctx,
                 self.nls_catalog.as_ref(),
             );
-            // Fix ADR-0009 Decision C bug: canvas right-click `Split Terminal` MUST call
-            // `split_terminal` (NOT `menus/mod.rs`'s legacy `new_terminal()`!).
+            // Fix ADR-0009 Decision C: canvas right-click `Split Terminal` splits the right-clicked pane.
             if act == menus::TerminalContextAction::SplitTerminal {
                 pending_split_from_ctx = Some(sidx);
             } else if act != menus::TerminalContextAction::None {

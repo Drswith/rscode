@@ -638,7 +638,7 @@ pub fn render_terminal_context_menu(
                     "workbench.action.terminal.split" => vsc_menu_item_for_cmd(
                         menu,
                         t(nk::CTX_SPLIT_TERMINAL),
-                        Some(CommandId("workbench.action.terminal.split")),
+                        Some(CommandId::TERMINAL_SPLIT),
                         keymap,
                         ctx,
                         true,
@@ -771,7 +771,7 @@ fn cmd_id_opt(raw: &str) -> Option<CommandId> {
         "explorer.newFolder" => Some(CommandId::EXPLORER_NEW_FOLDER),
         "renameFile" => Some(CommandId::RENAME_FILE),
         "copyRelativeFilePath" => Some(CommandId::COPY_RELATIVE_FILE_PATH),
-        "workbench.action.terminal.split" => Some(CommandId("workbench.action.terminal.split")),
+        "workbench.action.terminal.split" => Some(CommandId::TERMINAL_SPLIT),
         "workbench.action.terminal.clear" => Some(CommandId::TERMINAL_CLEAR),
         "workbench.action.closeActiveEditor" => Some(CommandId::CLOSE_ACTIVE_EDITOR),
         "workbench.action.closeOtherEditors" => Some(CommandId::CLOSE_OTHER_EDITORS),

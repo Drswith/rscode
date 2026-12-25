@@ -154,9 +154,9 @@ fn m12_six_cell_visual_regression_matrix() {
                     expected_status_bg,
                     "{snap_name} statusBar bg"
                 );
-                // Side bar (44..304) -> gap (304..308) -> editor (308..).
+                // Side bar (44..344) -> gap (344..348) -> editor (348..).
                 assert_eq!(
-                    rgb_at(snap, 306, 160),
+                    rgb_at(snap, 346, 160),
                     expected_shell_bg,
                     "{snap_name} vertical card gap between sidebar and editor"
                 );

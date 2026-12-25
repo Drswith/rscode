@@ -487,9 +487,7 @@ impl WorkbenchApp {
                 }
             }
             TerminalContextAction::Clear => self.clear_active_terminal(),
-            TerminalContextAction::SplitTerminal => {
-                self.execute_command(CommandId("workbench.action.terminal.split"));
-            }
+            TerminalContextAction::SplitTerminal => self.split_terminal(None),
             TerminalContextAction::KillTerminal => self.kill_active_terminal(),
         }
     }

@@ -274,7 +274,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     }
     assert_eq!(rgb_at(light_snap, 1110, 12), 0xF8F8F8, "light titleBar bg");
     assert_eq!(rgb_at(light_snap, 1, 56), 0x005FB8, "light activityBar active border");
-    assert_eq!(rgb_at(light_snap, 1150, 480), 0xFFFFFF, "light editor bg");
+    assert_eq!(rgb_at(light_snap, 1150, 400), 0xFFFFFF, "light editor bg");
     assert_eq!(rgb_at(light_snap, 500, 790), 0xF8F8F8, "light statusBar bg");
 
     // 3. Warm single-frame Dark Modern <-> Light Modern theme switch benchmark (< 2 ms).
