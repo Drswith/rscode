@@ -33,9 +33,10 @@ pub use checksum::{
 };
 pub use dist::{DistOptions, DistOutcome, DistPlan, plan_dist, run_dist, workspace_root_from_env};
 pub use dom_spec::{
-    DEFAULT_DOM_SPEC_REL_PATH, DEFAULT_VSCODE_CSS_PATH, DomMetricsSpec, ExtractDomSpecOptions,
-    ExtractDomSpecOutcome, REQUIRED_COMPONENTS, build_canonical_spec, load_dom_spec,
-    run_extract_dom_spec, validate_spec_completeness,
+    CropRect, DEFAULT_DOM_SPEC_REL_PATH, DomRect, ExtractDomSpecOptions, ExtractDomSpecOutcome,
+    LiveDomSpec, LiveModeSpec, LiveRegionSpec, REQUIRED_CAPTURE_ENGINE, REQUIRED_MODES,
+    REQUIRED_REGIONS, REQUIRED_VSCODE_VERSION, ViewportSpec, load_live_dom_spec,
+    run_extract_dom_spec, validate_spec_metadata, verify_live_crops,
 };
 pub use elf::{
     REMOTE_SERVER_MAX_BYTES, StaticElfError, check_linux_static_musl_elf, check_size_ceiling,
