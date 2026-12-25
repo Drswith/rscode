@@ -36,3 +36,9 @@ This executes all four required workspace gates under the pinned `mise.toml` Rus
 
 - If architectural scope, ADRs, or crate interfaces changed (per the Work Intake Gate in `AGENTS.md`), update `docs/ARCHITECTURE.md` / `docs/ADR-*.md` in the repository first, then mirror to Linear `P-DRS-15` native Project Documents.
 - Record concrete verification receipts (test counts, zero-alloc frame readout, `cargo-deny` exit status) in the Linear issue completion comment.
+
+## 4. Two-Sided Visual Parity Audit Gate (`ADR-0006` — Mandatory for UI Tasks)
+
+- Before closing any `rscode-workbench` or `rscode-theme` UI task, verify two-sided parity against real `Code - OSS 1.151.1` golden crops (`specs/golden-crops/`) and live DOM computed styles (`specs/vscode-1.151.1-live-dom.json`) — never single-sided `--rscode-only` screenshots or self-authored spec constants:
+  - `<= 1.0px` bounding-box & symmetry gate (e.g., Title Bar `35px`, Command Center `|center_x - win_w/2| <= 0.5px`).
+  - `<= 2/255` per-channel RGB swatch audit across idle/border/hover/focus pixels and `layout_ssim >= 0.96` across all 16 golden UI regions (`cargo xtask visual-audit` + `vsc_visual_parity_gate`).
