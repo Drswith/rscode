@@ -407,11 +407,19 @@ impl SearchViewState {
                                         muted,
                                     );
                                     render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 14.0);
-                                    ui.text(file_name)
-                                        .text_sm()
-                                        .truncate()
-                                        .w_fill()
-                                        .text_color(fg);
+                                    if let Some(badge) = self.multi_root_labels.get(&group.rel_path) {
+                                        ui.text(badge.as_str())
+                                            .text_sm()
+                                            .truncate()
+                                            .w_fill()
+                                            .text_color(fg);
+                                    } else {
+                                        ui.text(file_name)
+                                            .text_sm()
+                                            .truncate()
+                                            .w_fill()
+                                            .text_color(fg);
+                                    }
                                 });
                                 ui.row().gap(3).items_center().children(|ui| {
                                     if self.replace_expanded {

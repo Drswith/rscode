@@ -318,23 +318,22 @@ impl VscPaneStack {
                                             .px(8)
                                             .gap(4)
                                             .items_center()
-                                            .justify_between()
-                                            .overflow_hidden(),
+                                            .justify_between(),
                                     )
                                     .children(|ui| {
                                         ui.row()
+                                            .h(inner_h)
                                             .gap(4)
                                             .items_center()
-                                            .overflow_hidden()
                                             .children(|ui| {
                                                 render_chevron(ctx, ui, pane.expanded, colors.chevron_fg);
                                                 ui.text(pane.title)
                                                     .text_size(11)
                                                     .font_semibold()
-                                                    .truncate()
                                                     .text_color(colors.header_fg);
                                             });
                                         ui.row()
+                                            .h(inner_h)
                                             .gap(2)
                                             .items_center()
                                             .children(|ui| {

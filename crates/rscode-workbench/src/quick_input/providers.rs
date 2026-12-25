@@ -195,7 +195,27 @@ impl WorkbenchApp {
         });
         let file_group = (!seen_mru.is_empty()).then_some("Workspace Files");
 
-        if let Some(index) = &self.workspace_index {
+        if self.multi_root.workspace.roots().len() >= 2 {
+            for cand in self.multi_root.workspace.fuzzy_match_files(parsed.path_query, 100) {
+                let abs = self
+                    .multi_root
+                    .workspace
+                    .root(cand.root_id)
+                    .map(|r| r.root_path.join(&cand.rel_path))
+                    .unwrap_or_else(|| cand.rel_path.clone());
+                let detail = format!("{} • {}", cand.display_name, cand.rel_path.display());
+                let hint = location_hint
+                    .clone()
+                    .unwrap_or_else(|| cand.language.display_name().to_owned());
+                let action = make_file_action(abs, parsed.line_1, parsed.col_1);
+                let mut item = QuickInputItem::new(cand.name, detail, hint, action)
+                    .allow_open_to_side();
+                if let Some(g) = file_group {
+                    item = item.with_group(g);
+                }
+                items.push(item);
+            }
+        } else if let Some(index) = &self.workspace_index {
             for cand in index.fuzzy_match_files(parsed.path_query, 100) {
                 if seen_mru.contains(&cand.rel_path) {
                     continue;

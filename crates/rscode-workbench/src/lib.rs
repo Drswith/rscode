@@ -23,6 +23,7 @@ pub mod layout;
 pub mod menubar;
 pub mod status_bar;
 pub mod menus;
+pub mod multi_root;
 pub mod nav_history;
 pub mod notifications;
 pub mod outline_view;
@@ -675,6 +676,8 @@ pub struct WorkbenchApp {
     pub explorer_nodes: Vec<ExplorerNode>,
     /// Live disk workspace index (present when `workspace_paths` contains an existing directory).
     pub workspace_index: Option<WorkspaceIndex>,
+    /// Multi-root workspace state (`ADR-0005` Decision G, `DRS-330`).
+    pub multi_root: multi_root::MultiRootUiState,
     /// Cached Git branch name (or 7-char detached SHA) read once when a workspace opens.
     git_branch: Option<String>,
     /// Active inline creation/rename editor in the Explorer sidebar.
@@ -1326,6 +1329,7 @@ impl WorkbenchApp {
             workspace_files,
             explorer_nodes,
             workspace_index,
+            multi_root: multi_root::MultiRootUiState::default(),
             git_branch,
             explorer_inline: None,
             last_copied_rel_path: None,
@@ -1467,6 +1471,9 @@ impl WorkbenchApp {
             && let Ok(raw) = fs::read_to_string(kb_path)
         {
             app.apply_user_keybindings_jsonc(Some(raw));
+        }
+        if let Some(idx) = &app.workspace_index {
+            app.multi_root.ensure_synced_single_folder(idx.root());
         }
         if app.settings_path.is_some() || app.workspace_index.is_some() {
             let ws_root = app.workspace_index.as_ref().map(WorkspaceIndex::root);
@@ -1781,12 +1788,24 @@ impl WorkbenchApp {
         }
     }
 
-    /// Opens a single parsed CLI target (directory switches/opens workspace; file opens and jumps to `:line:col`).
+    /// Opens a single parsed CLI target (`.code-workspace`, directory, or file with optional `:line:col`).
     pub fn open_cli_target(&mut self, target: &CliTarget) {
+        if target
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("code-workspace"))
+            && target.path.is_file()
+        {
+            let _ = self.open_workspace_file(&target.path);
+            return;
+        }
         if target.path.is_dir() {
             let root = target.path.clone();
             if let Ok(index) = WorkspaceIndex::open(root.clone(), self.make_wake_cb()) {
                 self.git_branch = read_git_branch(index.root());
+                self.multi_root.workspace =
+                    rscode_workspace::MultiRootWorkspace::single_folder(root.clone());
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![root];
                 self.search_view.cancel_job();
@@ -1831,9 +1850,30 @@ impl WorkbenchApp {
         }
     }
 
-    /// Resolves and opens raw CLI argument strings relative to `cwd`.
+    /// Resolves and opens raw CLI argument strings relative to `cwd` (including `--add <dir>`).
     pub fn open_cli_targets(&mut self, raw_args: &[OsString], cwd: Option<&Path>) {
-        for arg in raw_args {
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            if let Some(s) = arg.to_str() {
+                if s == "--add" {
+                    if let Some(dir_os) = iter.next() {
+                        let t = parse_cli_target(Path::new(dir_os), cwd);
+                        if t.path.is_dir() {
+                            self.add_root_folder(t.path, None);
+                        }
+                    }
+                    continue;
+                }
+                if let Some(rest) = s.strip_prefix("--add=") {
+                    if !rest.is_empty() {
+                        let t = parse_cli_target(Path::new(rest), cwd);
+                        if t.path.is_dir() {
+                            self.add_root_folder(t.path, None);
+                        }
+                    }
+                    continue;
+                }
+            }
             let target = parse_cli_target(Path::new(arg), cwd);
             self.open_cli_target(&target);
         }
@@ -2435,6 +2475,9 @@ impl WorkbenchApp {
 
     /// Executes a [`ScmAction`] emitted by the Source Control sidebar.
     pub fn apply_scm_action(&mut self, action: ScmAction) {
+        if self.handle_multi_root_scm_action(&action) {
+            return;
+        }
         match action {
             ScmAction::None => {}
             ScmAction::Commit => self.execute_command(CommandId::GIT_COMMIT),
@@ -2478,6 +2521,7 @@ impl WorkbenchApp {
             ScmAction::ExtensionCommand(cmd) => {
                 self.invoke_extension_command(&cmd);
             }
+            _ => {}
         }
     }
 
@@ -2832,6 +2876,8 @@ impl WorkbenchApp {
             }
         }
         let mut scm_updated = false;
+        self.poll_multi_root_git();
+        self.poll_multi_root_search();
         if let Some(worker) = &mut self.git_scm_worker {
             if let Some(snap) = worker.poll_snapshot() {
                 self.git_branch = snap.branch.clone();
@@ -4271,6 +4317,37 @@ impl WorkbenchApp {
             }
             CommandId::RESET_VIEW_LOCATIONS => self.reset_view_locations(),
             CommandId::CENTERED_LAYOUT => self.centered_layout = !self.centered_layout,
+            CommandId::ADD_ROOT_FOLDER => {
+                self.open_quick_input(QuickInputMode::Files, String::new());
+                self.lsp_status_message = Some("Use File: Add Folder or `rscode --add <dir>`".to_owned());
+            }
+            CommandId::REMOVE_ROOT_FOLDER => {
+                if let Some(last_id) = self.multi_root.workspace.roots().last().map(|r| r.id) {
+                    self.remove_root_folder(last_id);
+                }
+            }
+            CommandId::OPEN_WORKSPACE => {
+                self.open_quick_input(QuickInputMode::Files, String::new());
+                self.lsp_status_message = Some("Open a .code-workspace file".to_owned());
+            }
+            CommandId::SAVE_WORKSPACE_AS => {
+                if let Some(parent) = self
+                    .multi_root
+                    .workspace
+                    .roots()
+                    .first()
+                    .and_then(|r| r.root_path.parent())
+                    .map(Path::to_path_buf)
+                {
+                    let dest = parent.join("workspace.code-workspace");
+                    if let Err(err) = self.save_workspace_as(&dest) {
+                        self.lsp_status_message = Some(format!("Save Workspace failed: {err}"));
+                    }
+                }
+            }
+            CommandId::OPEN_WORKSPACE_CONFIG_FILE => {
+                let _ = self.open_workspace_config_file();
+            }
             CommandId::SELECT_THEME => {
                 self.open_quick_input(QuickInputMode::ThemePicker, String::new());
                 let all = self.theme_registry.all();
@@ -5074,6 +5151,10 @@ impl App for WorkbenchApp {
     }
 
     fn close_requested(&mut self, _window: Window) -> bool {
+        if self.should_prompt_untitled_workspace_close() {
+            self.multi_root.pending_untitled_close_prompt = true;
+            return false;
+        }
         let _ = self.save_session_now();
         true
     }
@@ -5118,6 +5199,7 @@ impl App for WorkbenchApp {
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
         self.render_quick_input(ui);
         self.render_notifications_overlay(ui, win_w, win_h);
+        group_modal::render_untitled_workspace_close_modal(self, ui, Rect::new(0.0, 0.0, win_w, win_h));
 
         // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
         if self.ext_ui.active_quick_pick.is_some() {

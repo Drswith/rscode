@@ -136,6 +136,8 @@ pub(super) fn build_rows(
                 modified_in_active_scope: modified,
                 blocked_application_scope: scope == SettingsScopeTab::Workspace
                     && ext.scope == SettingScope::Application,
+                blocked_folder_scope: scope == SettingsScopeTab::Folder
+                    && matches!(ext.scope, SettingScope::Application | SettingScope::Window),
                 highlighted: highlighted_key == Some(ext.key.as_str()),
                 widget: RowWidgetState::ReadOnly,
             });
@@ -155,12 +157,17 @@ fn build_builtin_row(
 ) -> SettingsEditorRow {
     let blocked_application_scope =
         scope == SettingsScopeTab::Workspace && desc.scope == SettingScope::Application;
+    let blocked_folder_scope = scope == SettingsScopeTab::Folder
+        && matches!(desc.scope, SettingScope::Application | SettingScope::Window);
     let meta_label = if let Some(l) = lang {
         format!("[{l}] · {} · {}", desc.category, desc.key)
     } else {
         format!("{} · {}", desc.category, desc.key)
     };
-    let widget = if desc.tier != SettingSupportTier::WiredAndTested || blocked_application_scope {
+    let widget = if desc.tier != SettingSupportTier::WiredAndTested
+        || blocked_application_scope
+        || blocked_folder_scope
+    {
         RowWidgetState::ReadOnly
     } else {
         let effective = resolved.effective_value(desc.key, lang);
@@ -177,6 +184,7 @@ fn build_builtin_row(
         meta_label,
         modified_in_active_scope: modified,
         blocked_application_scope,
+        blocked_folder_scope,
         highlighted,
         widget,
     }

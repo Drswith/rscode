@@ -328,7 +328,13 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     let row_el = h
         .all(Role::Label)
         .into_iter()
-        .find(|e| e.rect().x > 48.0 && e.rect().x < 250.0 && e.rect().y > 70.0 && e.rect().y < 140.0)
+        .find(|e| {
+            e.rect().x > 48.0
+                && e.rect().x < 250.0
+                && e.rect().y > 85.0
+                && e.rect().y < 200.0
+                && !matches!(e.name(), Some("FOLDERS" | "OUTLINE" | "TIMELINE" | "OPEN EDITORS"))
+        })
         .expect("explorer row");
     h.secondary_click_at(row_el.center());
     for expected in [

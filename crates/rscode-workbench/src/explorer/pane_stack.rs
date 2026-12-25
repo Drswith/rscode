@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use cpui::{Response, Style, Ui};
 use rscode_workspace::WorkspaceIndex;
 
+use super::multi_root::render_multi_root_explorer_tree;
 use super::open_editors::render_open_editors_pane;
 use super::tree::{ExplorerAction, render_explorer_tree};
 use crate::editor_groups::EditorGroup;
@@ -315,24 +316,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         return;
     }
 
-    // Copy folder basename onto the stack so `app.workspace_index` is not borrowed across `show()`.
+    // Copy workspace / folder title onto a stack buffer (zero steady-frame heap allocations).
     let mut title_buf = [0u8; 64];
-    let folders_title: &str = if let Some(name) = app
-        .workspace_index
-        .as_ref()
-        .and_then(|idx| idx.root().file_name())
-        .and_then(|n| n.to_str())
-        .filter(|s| !s.is_empty())
-    {
-        let mut end = name.len().min(title_buf.len());
-        while !name.is_char_boundary(end) {
-            end -= 1;
-        }
-        title_buf[..end].copy_from_slice(&name.as_bytes()[..end]);
-        std::str::from_utf8(&title_buf[..end]).unwrap_or("FOLDERS")
-    } else {
-        "FOLDERS"
-    };
+    let folders_title = app.write_explorer_workspace_header(&mut title_buf);
 
     let mut descriptors = [PaneDescriptor {
         key: "",
@@ -448,42 +434,46 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 render_open_editors_pane(app, ui);
             }
             ExplorerPaneId::Folders => {
-                let active_path = app
-                    .editor_groups
-                    .active_group()
-                    .and_then(EditorGroup::active_tab_ref)
-                    .map(|t| t.rel_path.as_path());
-                let rows = app
-                    .workspace_index
-                    .as_ref()
-                    .map(WorkspaceIndex::visible_tree_rows);
-                let icons = if app.is_dark_theme {
-                    &app.icon_theme_dark
+                if app.multi_root.workspace.roots().len() >= 2 {
+                    render_multi_root_explorer_tree(app, ui);
                 } else {
-                    &app.icon_theme_light
-                };
-                let diag_map = if app.problems_decorations_enabled {
-                    app.diagnostics.explorer_severities()
-                } else {
-                    &app.empty_diagnostics_map
-                };
-                let act = render_explorer_tree(
-                    ui,
-                    rows,
-                    &app.explorer_nodes,
-                    active_path,
-                    diag_map,
-                    &mut app.explorer_inline,
-                    &app.active_theme,
-                    icons,
-                    &app.icon_bitmaps,
-                    app.font_kinds,
-                    &app.keymap,
-                    when_ctx,
-                    Some(&app.extensions),
-                );
-                if act != ExplorerAction::None {
-                    pending_explorer_act = act;
+                    let active_path = app
+                        .editor_groups
+                        .active_group()
+                        .and_then(EditorGroup::active_tab_ref)
+                        .map(|t| t.rel_path.as_path());
+                    let rows = app
+                        .workspace_index
+                        .as_ref()
+                        .map(WorkspaceIndex::visible_tree_rows);
+                    let icons = if app.is_dark_theme {
+                        &app.icon_theme_dark
+                    } else {
+                        &app.icon_theme_light
+                    };
+                    let diag_map = if app.problems_decorations_enabled {
+                        app.diagnostics.explorer_severities()
+                    } else {
+                        &app.empty_diagnostics_map
+                    };
+                    let act = render_explorer_tree(
+                        ui,
+                        rows,
+                        &app.explorer_nodes,
+                        active_path,
+                        diag_map,
+                        &mut app.explorer_inline,
+                        &app.active_theme,
+                        icons,
+                        &app.icon_bitmaps,
+                        app.font_kinds,
+                        &app.keymap,
+                        when_ctx,
+                        Some(&app.extensions),
+                    );
+                    if act != ExplorerAction::None {
+                        pending_explorer_act = act;
+                    }
                 }
             }
             ExplorerPaneId::Outline => {

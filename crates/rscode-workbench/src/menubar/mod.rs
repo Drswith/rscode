@@ -268,7 +268,7 @@ impl WorkbenchApp {
             menu_bar_visibility: self.menu_bar_visibility,
             word_wrap_on,
             auto_save_on,
-            multi_root_enabled: false,
+            multi_root_enabled: true,
             has_active_editor,
             has_selection,
             has_workspace,

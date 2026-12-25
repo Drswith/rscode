@@ -492,6 +492,8 @@ impl WorkbenchApp {
     /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
     pub fn start_project_search(&mut self) {
         self.search_view.cancel_job();
+        self.multi_root.search_job = None;
+        self.search_view.multi_root_labels.clear();
         self.search_view.results.clear();
         self.search_view.error = None;
         self.search_view.status_message = None;
@@ -502,7 +504,19 @@ impl WorkbenchApp {
         }
         let mut query = self.search_view.build_query();
         self.apply_search_settings_to_query(&mut query);
-        if let Some(index) = &self.workspace_index {
+        if self.multi_root.workspace.roots().len() >= 2 {
+            match self
+                .multi_root
+                .workspace
+                .spawn_project_search(query, self.make_wake_cb())
+            {
+                Ok(handle) => {
+                    self.search_view.cancel_job();
+                    self.multi_root.search_job = Some(handle);
+                }
+                Err(err) => self.search_view.error = Some(err.to_string()),
+            }
+        } else if let Some(index) = &self.workspace_index {
             match index.spawn_project_search(query, self.make_wake_cb()) {
                 Ok(handle) => self.search_view.set_active_job(handle),
                 Err(err) => self.search_view.error = Some(err.to_string()),

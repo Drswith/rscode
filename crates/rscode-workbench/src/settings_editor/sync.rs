@@ -65,7 +65,7 @@ impl WorkbenchApp {
         self.sync_active_metadata();
     }
 
-    /// Returns the filesystem path for `scope` (`User` or `Workspace`) when configured.
+    /// Returns the filesystem path for `scope` (`User`, `Workspace`, or `Folder`) when configured.
     #[must_use]
     pub fn settings_file_path(&self, scope: SettingsScopeTab) -> Option<PathBuf> {
         match scope {
@@ -74,6 +74,11 @@ impl WorkbenchApp {
                 .workspace_index
                 .as_ref()
                 .map(|idx| idx.root().join(".vscode").join("settings.json")),
+            SettingsScopeTab::Folder => self
+                .settings_editor
+                .active_folder_root
+                .and_then(|rid| self.multi_root.workspace.root(rid))
+                .map(|r| r.root_path.join(".vscode").join("settings.json")),
         }
     }
 
@@ -87,6 +92,7 @@ impl WorkbenchApp {
                 match scope {
                     SettingsScopeTab::User => "No user settings.json path configured".to_owned(),
                     SettingsScopeTab::Workspace => "No workspace folder open".to_owned(),
+                    SettingsScopeTab::Folder => "No workspace folder selected".to_owned(),
                 },
             ));
             return false;
@@ -104,6 +110,9 @@ impl WorkbenchApp {
                 SettingsScopeTab::User => non_empty_or_default(&self.settings_editor.memory_user_jsonc),
                 SettingsScopeTab::Workspace => {
                     non_empty_or_default(&self.settings_editor.memory_workspace_jsonc)
+                }
+                SettingsScopeTab::Folder => {
+                    non_empty_or_default(&self.settings_editor.memory_folder_jsonc)
                 }
             };
             if let Err(err) = fs::write(&abs_path, initial) {
@@ -148,6 +157,13 @@ impl WorkbenchApp {
             self.settings_editor.status_banner = Some((true, msg.clone()));
             return Err(msg);
         }
+        if scope == SettingsScopeTab::Folder
+            && (is_application_scoped(key) || rscode_workspace::is_window_scoped(key))
+        {
+            let msg = format!("`{key}` is not supported in Folder scope");
+            self.settings_editor.status_banner = Some((true, msg.clone()));
+            return Err(msg);
+        }
 
         let target_path = self.settings_file_path(scope);
         let source = self.read_layer_jsonc_source(scope, target_path.as_deref());
@@ -176,6 +192,9 @@ impl WorkbenchApp {
                 SettingsScopeTab::User => self.settings_editor.memory_user_jsonc = updated.clone(),
                 SettingsScopeTab::Workspace => {
                     self.settings_editor.memory_workspace_jsonc = updated.clone();
+                }
+                SettingsScopeTab::Folder => {
+                    self.settings_editor.memory_folder_jsonc = updated.clone();
                 }
             }
         }
@@ -258,6 +277,11 @@ impl WorkbenchApp {
             SettingsEditorAction::SelectScope(scope) => {
                 self.settings_editor.scope_tab = scope;
                 self.settings_editor.highlighted_key = None;
+                self.settings_editor.mark_dirty();
+            }
+            SettingsEditorAction::SelectFolderRoot(rid) => {
+                self.settings_editor.active_folder_root = Some(rid);
+                self.multi_root.active_settings_folder_root = Some(rid);
                 self.settings_editor.mark_dirty();
             }
             SettingsEditorAction::SelectCategory(cat) => {
@@ -351,6 +375,9 @@ impl WorkbenchApp {
             }
             SettingsScopeTab::Workspace => {
                 non_empty_or_default(&self.settings_editor.memory_workspace_jsonc).to_owned()
+            }
+            SettingsScopeTab::Folder => {
+                non_empty_or_default(&self.settings_editor.memory_folder_jsonc).to_owned()
             }
         }
     }

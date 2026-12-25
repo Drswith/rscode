@@ -187,13 +187,20 @@ fn handle_mutate(
             "`{key}` has Application scope and cannot be set in Workspace settings"
         ));
     }
+    if scope == SettingsScopeTab::Folder
+        && (is_application_scoped(key) || rscode_workspace::is_window_scoped(key))
+    {
+        return SettingsIoEvent::Error(format!(
+            "`{key}` is not supported in Folder scope"
+        ));
+    }
 
     let source = open_buf_override
         .map(ToOwned::to_owned)
         .or_else(|| target_path.and_then(|p| fs::read_to_string(p).ok()))
         .unwrap_or_else(|| match scope {
             SettingsScopeTab::User => fallback_user_jsonc.to_owned(),
-            SettingsScopeTab::Workspace => fallback_ws_jsonc.to_owned(),
+            SettingsScopeTab::Workspace | SettingsScopeTab::Folder => fallback_ws_jsonc.to_owned(),
         });
 
     let section_owned = lang_override.map(|l| format!("[{l}]"));
@@ -417,6 +424,7 @@ impl crate::WorkbenchApp {
                 match scope {
                     SettingsScopeTab::User => "No user settings.json path configured".to_owned(),
                     SettingsScopeTab::Workspace => "No workspace folder open".to_owned(),
+                    SettingsScopeTab::Folder => "No workspace folder selected".to_owned(),
                 },
             ));
             return;
@@ -424,6 +432,7 @@ impl crate::WorkbenchApp {
         let fallback_jsonc = match scope {
             SettingsScopeTab::User => self.settings_editor.memory_user_jsonc.clone(),
             SettingsScopeTab::Workspace => self.settings_editor.memory_workspace_jsonc.clone(),
+            SettingsScopeTab::Folder => self.settings_editor.memory_folder_jsonc.clone(),
         };
         let worker = self.ensure_settings_io_worker();
         worker.send(SettingsIoRequest::OpenSettingsJson {
@@ -477,6 +486,9 @@ impl crate::WorkbenchApp {
                             SettingsScopeTab::User => self.settings_editor.memory_user_jsonc = text,
                             SettingsScopeTab::Workspace => {
                                 self.settings_editor.memory_workspace_jsonc = text;
+                            }
+                            SettingsScopeTab::Folder => {
+                                self.settings_editor.memory_folder_jsonc = text;
                             }
                         }
                     }

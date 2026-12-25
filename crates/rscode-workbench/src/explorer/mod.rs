@@ -1,6 +1,7 @@
 //! Explorer sidebar module: virtual file tree, vertical accordion `PaneView` stack,
 //! optional `Open Editors` pane, and inline rename/create handlers (`ADR-0005` Decision F).
 
+pub mod multi_root;
 pub mod open_editors;
 pub mod pane_stack;
 pub mod tree;

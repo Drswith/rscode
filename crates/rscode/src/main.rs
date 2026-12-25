@@ -30,8 +30,10 @@ pub enum CliAction {
     ShowHelp,
     /// Launch or forward target workspace/file paths (or remote SSH target) to the active instance.
     Launch {
-        /// Paths requested on the command line.
+        /// Paths requested on the command line (including `.code-workspace` files).
         paths: Vec<PathBuf>,
+        /// Folders explicitly passed via `--add <dir>` to append to the active workspace.
+        add_folders: Vec<PathBuf>,
         /// Optional parsed `--remote ssh://[user@]host[:port]/path` destination.
         remote: Option<RemoteSshTarget>,
     },
@@ -43,12 +45,26 @@ pub enum CliAction {
 #[must_use]
 pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
     let mut paths = Vec::new();
+    let mut add_folders = Vec::new();
     let mut remote: Option<RemoteSshTarget> = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
             Some("-v" | "--version") => return CliAction::ShowVersion,
             Some("-h" | "--help") => return CliAction::ShowHelp,
+            Some("--add") => {
+                let Some(dir_os) = iter.next() else {
+                    return CliAction::Error("--add requires a folder path".to_owned());
+                };
+                add_folders.push(PathBuf::from(dir_os));
+            }
+            Some(flag) if flag.starts_with("--add=") => {
+                let dir = flag.trim_start_matches("--add=");
+                if dir.is_empty() {
+                    return CliAction::Error("--add requires a folder path".to_owned());
+                }
+                add_folders.push(PathBuf::from(dir));
+            }
             Some("--remote") => {
                 let Some(uri_os) = iter.next() else {
                     return CliAction::Error("--remote requires an ssh:// URI".to_owned());
@@ -71,7 +87,11 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
             _ => paths.push(PathBuf::from(arg)),
         }
     }
-    CliAction::Launch { paths, remote }
+    CliAction::Launch {
+        paths,
+        add_folders,
+        remote,
+    }
 }
 
 fn main() -> ExitCode {
@@ -85,6 +105,7 @@ fn main() -> ExitCode {
                 "rscode {APP_VERSION} — Pure-CPU lightweight code editor\n\
                  Usage: rscode [OPTIONS] [PATH...]\n\
                  Options:\n\
+                   --add <dir>               Add folder to the active multi-root workspace\n\
                    --remote ssh://host/path  Connect to a remote workspace via rscode-server\n\
                    -v, --version             Print version and exit\n\
                    -h, --help                Print this help and exit"
@@ -95,7 +116,11 @@ fn main() -> ExitCode {
             eprintln!("rscode error: {err}");
             ExitCode::FAILURE
         }
-        CliAction::Launch { paths, remote } => {
+        CliAction::Launch {
+            paths,
+            add_folders,
+            remote,
+        } => {
             let held_instance = if remote.is_none() {
                 match SingleInstance::acquire(APP_INSTANCE_ID) {
                     Ok(Acquired::Held(instance)) => Some(instance),
@@ -106,6 +131,14 @@ fn main() -> ExitCode {
                 None
             };
             let mut app = WorkbenchApp::new_desktop(paths, held_instance);
+            for dir in add_folders {
+                let abs = if dir.is_absolute() {
+                    dir
+                } else {
+                    env::current_dir().map_or(dir.clone(), |cwd| cwd.join(&dir))
+                };
+                app.add_root_folder(abs, None);
+            }
             if let Some(target) = remote {
                 app.connect_remote(rscode_workbench::RemoteTransport::Ssh(target));
             }
@@ -216,6 +249,7 @@ mod tests {
             parse_cli_args([OsString::from("."), OsString::from("src/main.rs")]),
             CliAction::Launch {
                 paths: vec![PathBuf::from("."), PathBuf::from("src/main.rs")],
+                add_folders: Vec::new(),
                 remote: None,
             }
         );
@@ -230,6 +264,7 @@ mod tests {
             ]),
             CliAction::Launch {
                 paths: Vec::new(),
+                add_folders: Vec::new(),
                 remote: Some(RemoteSshTarget {
                     user: Some("dev".to_owned()),
                     host: "example.com".to_owned(),
@@ -242,6 +277,7 @@ mod tests {
             parse_cli_args([OsString::from("--remote=ssh://box/srv/repo")]),
             CliAction::Launch {
                 paths: Vec::new(),
+                add_folders: Vec::new(),
                 remote: Some(RemoteSshTarget {
                     user: None,
                     host: "box".to_owned(),
@@ -260,6 +296,39 @@ mod tests {
         ));
         assert!(matches!(
             parse_cli_args([OsString::from("--remote=ssh://host:99999/ws")]),
+            CliAction::Error(_)
+        ));
+    }
+
+    #[test]
+    fn parses_multi_root_workspace_file_and_add_flag() {
+        assert_eq!(
+            parse_cli_args([OsString::from("project.code-workspace")]),
+            CliAction::Launch {
+                paths: vec![PathBuf::from("project.code-workspace")],
+                add_folders: Vec::new(),
+                remote: None,
+            }
+        );
+        assert_eq!(
+            parse_cli_args([
+                OsString::from("alpha"),
+                OsString::from("--add"),
+                OsString::from("beta"),
+                OsString::from("--add=gamma"),
+            ]),
+            CliAction::Launch {
+                paths: vec![PathBuf::from("alpha")],
+                add_folders: vec![PathBuf::from("beta"), PathBuf::from("gamma")],
+                remote: None,
+            }
+        );
+        assert!(matches!(
+            parse_cli_args([OsString::from("--add")]),
+            CliAction::Error(_)
+        ));
+        assert!(matches!(
+            parse_cli_args([OsString::from("--add=")]),
             CliAction::Error(_)
         ));
     }

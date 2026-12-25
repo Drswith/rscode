@@ -37,7 +37,7 @@ fn mock_lsp_python_script() -> &'static str {
     r#"
 import json, os, sys
 
-out_path = os.environ["MOCK_LSP_RESPONSE_FILE"]
+out_path = sys.argv[1] if len(sys.argv) > 1 else os.environ["MOCK_LSP_RESPONSE_FILE"]
 
 def read_msg():
     content_len = 0
@@ -136,30 +136,11 @@ fn lsp_progress_and_show_message_request_roundtrip_and_dismiss() {
     fs::write(&main_rs, "fn main() {}\n").expect("write main.rs");
 
     let py = if cfg!(windows) { "python" } else { "python3" };
-    let program;
-    let args: Vec<String>;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let env_wrapper = format!(
-            "#!/bin/sh\nexport MOCK_LSP_RESPONSE_FILE=\"{}\"\nexec {} \"{}\"\n",
-            resp_path.display(),
-            py,
-            script_path.display()
-        );
-        let sh_path = dir.join("run_mock_lsp.sh");
-        fs::write(&sh_path, &env_wrapper).expect("write wrapper");
-        let mut perms = fs::metadata(&sh_path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&sh_path, perms).expect("chmod");
-        program = sh_path.to_string_lossy().into_owned();
-        args = Vec::new();
-    }
-    #[cfg(not(unix))]
-    {
-        program = py.to_owned();
-        args = vec![script_path.to_string_lossy().into_owned()];
-    }
+    let program = py.to_owned();
+    let args = vec![
+        script_path.to_string_lossy().into_owned(),
+        resp_path.to_string_lossy().into_owned(),
+    ];
 
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::new(vec![dir.clone()]);
