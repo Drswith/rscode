@@ -20,8 +20,8 @@ use rscode_workbench::menubar::MenuBarVisibility;
 use rscode_workbench::quick_input::quick_input_group_header_color;
 use rscode_workbench::vsc_ui::{
     FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_ROW_HEIGHT, VscBreadcrumbSegment,
-    VscBreadcrumbs, VscFloatingMenu, VscHoverTooltip, VscKeybindingLabel, VscMenuEntry,
-    VscPalette, clear_post_menu_close_hover_pointer, cpui_theme_from_workbench,
+    VscBreadcrumbs, VscButton, VscButtonKind, VscFloatingMenu, VscHoverTooltip,
+    VscMenuEntry, VscPalette, clear_post_menu_close_hover_pointer, cpui_theme_from_workbench,
     post_menu_close_hover_pointer, reset_floating_menu_state, set_active_icon_fonts,
     set_active_vsc_palette,
 };
@@ -180,7 +180,7 @@ fn export_crop(snap: &Snapshot, dst: &Path, bg: Rgba8, src_rect: (u32, u32, u32,
     write_png_rgb(dst, cw, ch, &rgb);
 }
 
-fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool) {
+fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool, PathBuf) {
     let (jsonc, pkg, is_dark) = match mode {
         "dark_2026_modern" => (
             r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default" }"#,
@@ -199,20 +199,31 @@ fn make_workbench(mode: &str) -> (Harness<WorkbenchApp>, WorkbenchColors, bool) 
         ),
         other => panic!("unknown mode {other}"),
     };
+    let tmp = std::env::temp_dir().join(format!("rscode-va-{}-{}", mode, std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let ws = tmp.join("w");
+    std::fs::create_dir_all(ws.join("src")).expect("mkdir src");
+    std::fs::create_dir_all(ws.join(".vscode")).expect("mkdir .vscode");
+    std::fs::write(ws.join("src/app.ts"), "export function greet(name: string) {\n  return `hello ${name}`;\n}\n").expect("app.ts");
+    std::fs::write(ws.join("src/lib.rs"), "pub fn main() {}\n").expect("lib.rs");
+    std::fs::write(ws.join("README.md"), "# w\n").expect("readme");
+    std::fs::write(ws.join(".vscode/settings.json"), "{\n  \"editor.fontSize\": 13\n}\n").expect("settings");
+
     let mut fonts = cpui_test::fonts();
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = WorkbenchApp::new(vec![ws]);
     app.set_font_kinds(kinds);
     app.native_menubar_active = true;
     app.menu_bar_visibility = MenuBarVisibility::Hidden;
     app.apply_settings_jsonc(Some(jsonc), None).unwrap();
-    app.panel_visible = true;
-    app.panel_height = 240.0;
+    app.side_bar_width = 300.0;
+    app.panel_visible = false;
+    app.panel_height = 295.0;
     let h = Harness::with(
         Setup::new().size(1280.0, 800.0).scale(1.0).fonts(fonts).motion(false),
         app,
     );
-    (h, pkg.colors, is_dark)
+    (h, pkg.colors, is_dark, tmp)
 }
 
 struct IsolatedWidgetApp {
@@ -239,10 +250,10 @@ impl App for IsolatedWidgetApp {
         set_active_icon_fonts(self.font_kinds.codicon, self.font_kinds.seti);
         let bg = Color::hex(match self.region {
             "editor_breadcrumbs_bar" => self.colors.breadcrumb.background.to_rgb_u32(),
-            "hover_tooltip_card" | "floating_context_menu_open_and_hover" | "notification_toast_card" => {
+            "hover_tooltip_card" => self.colors.editor_bg.to_rgb_u32(),
+            "floating_context_menu_open_and_hover" | "notification_toast_card" => {
                 self.colors.menu.background.to_rgb_u32()
             }
-            "keybindings_editor_rows_and_kbd" => self.colors.side_bar_bg.to_rgb_u32(),
             _ => self.colors.side_bar_bg.to_rgb_u32(),
         });
         ui.container(Style::column().size(self.crop_w as f32, self.crop_h as f32).bg(bg)).children(|ui| {
@@ -261,7 +272,7 @@ impl App for IsolatedWidgetApp {
                         VscMenuEntry::Submenu { label: "Activity Bar Size".into(), disabled: false, children: vec![VscMenuEntry::Item { id: 7, label: "Default".into(), shortcut: None, checked: true, disabled: false, danger: false }] },
                         VscMenuEntry::Item { id: 8, label: "Move Primary Side Bar Right".into(), shortcut: None, checked: false, disabled: false, danger: false },
                     ];
-                    let out = VscFloatingMenu::show_overlay(ui, (4.0, 4.0), &entries, 0, None, 0);
+                    let out = VscFloatingMenu::show_overlay(ui, (6.0, 6.0), &entries, 1, None, 0);
                     self.menu_out_rect = out.menu_rect;
                     self.menu_row = out.first_row_rect;
                     self.menu_gutter = out.first_gutter_rect;
@@ -286,38 +297,37 @@ impl App for IsolatedWidgetApp {
                     let pkg = if pal.is_dark { ThemePackage::dark_2026() } else { ThemePackage::light_2026() };
                     let _ = self.find.render_overlay(ui, vp, vp, &pkg, &rscode_theme::VsCodeIconTheme::builtin(), self.font_kinds);
                 }
-                "keybindings_editor_rows_and_kbd" => {
-                    ui.container(Style::column().fill().bg(Color::hex(self.colors.side_bar_bg.to_rgb_u32())).p(16.0).gap(8.0)).children(|ui| {
-                        let r = VscKeybindingLabel::show_keycap(ui, "⌘K");
-                        self.kbd_rect = r.rect();
-                        let _ = VscKeybindingLabel::show(ui, "⌘⇧P");
-                    });
-                }
                 "notification_toast_card" => {
-                    ui.container(Style::column().fill().bg(pal.menu_bg).p(8.0)).children(|ui| {
-                        ui.container(
-                            Style::column()
-                                .w(410.0)
-                                .p(12.0)
-                                .gap(6.0)
-                                .rounded(if self.modern { 8.0 } else { 4.0 })
-                                .bg(pal.menu_bg)
-                                .border(1.0, pal.menu_border),
-                        )
-                        .children(|ui| {
-                            ui.text("Indexing workspace...").text_size(12.0).text_color(pal.menu_fg);
+                    let r = if self.modern { 8.0 } else { 4.0 };
+                    ui.container(
+                        Style::column()
+                            .w(420.0)
+                            .p(12.0)
+                            .gap(10.0)
+                            .rounded(r)
+                            .bg(pal.menu_bg)
+                            .border(1.0, pal.menu_border),
+                    )
+                    .children(|ui| {
+                        ui.row().w_fill().gap(8.0).items_center().justify_between().children(|ui| {
+                            ui.row().gap(8.0).items_center().children(|ui| {
+                                ui.text("ⓘ").text_size(14.0).text_color(pal.btn_bg);
+                                ui.text("rscode verification notification").text_size(13.0).text_color(pal.menu_fg);
+                            });
+                            ui.text("×").text_size(14.0).text_color(pal.muted_fg);
+                        });
+                        ui.row().w_fill().gap(8.0).justify_end().children(|ui| {
+                            let _ = VscButton::show(ui, "Dismiss", VscButtonKind::Secondary, true);
+                            let _ = VscButton::show(ui, "Show Details", VscButtonKind::Primary, true);
                         });
                     });
                 }
                 "hover_tooltip_card" => {
-                    let (_, anchor) = ui.container(Style::row().size(20.0, 20.0)).children_with_response(|_| {});
-                    self.tooltip_rect = VscHoverTooltip::show_label_near(
-                        ui,
-                        &anchor,
-                        true,
-                        "Controls the font size.",
-                        None,
-                    );
+                    self.tooltip_rect = Some(VscHoverTooltip::show_at(ui, (6.0, 6.0), |ui| {
+                        ui.text("Controls the font size in pixels.")
+                            .text_size(12.0)
+                            .text_color(pal.hover_widget_fg);
+                    }));
                 }
                 _ => {}
             }
@@ -420,7 +430,7 @@ fn export_all_48_rscode_crops_and_audit() {
     let mut exported = 0usize;
     for mode in MODES {
         let modern = mode != "dark_modern_classic";
-        let (mut h, colors, _is_dark) = make_workbench(mode);
+        let (mut h, colors, _is_dark, tmp_ws) = make_workbench(mode);
         h.settle();
 
         // Layer 1: Title Bar 35px & Command Center exact centerline.
@@ -455,16 +465,14 @@ fn export_all_48_rscode_crops_and_audit() {
             .expect("cc border");
         }
 
-        // Export workbench-hosted crops directly from the live 1280x800 frame.
+        // Export idle workbench-hosted crops (panel hidden, matching live Electron captures).
         let snap = h.snapshot();
         for region in [
             "titlebar_command_center_idle",
-            "titlebar_command_center_hover",
             "titlebar_layout_controls",
             "activity_bar_idle_and_hover",
             "explorer_tree_and_pane_headers",
             "editor_tabs_modern_and_classic",
-            "panel_tab_bar_and_terminal_list",
             "status_bar_idle_and_hover",
         ] {
             let r = crop_rect(&spec, mode, region);
@@ -473,6 +481,29 @@ fn export_all_48_rscode_crops_and_audit() {
             exported += 1;
         }
 
+        // Command Center hovered crop with real pointer hover.
+        h.move_to((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
+        h.frame();
+        export_crop(
+            h.snapshot(),
+            &out_root.join(mode).join("titlebar_command_center_hover.png"),
+            colors.title_bar_bg,
+            crop_rect(&spec, mode, "titlebar_command_center_hover"),
+        );
+        exported += 1;
+
+        // Panel tab bar & terminal list crop (panel opened specifically for region 11).
+        h.app.panel_visible = true;
+        h.settle();
+        export_crop(
+            h.snapshot(),
+            &out_root.join(mode).join("panel_tab_bar_and_terminal_list.png"),
+            colors.side_bar_bg,
+            crop_rect(&spec, mode, "panel_tab_bar_and_terminal_list"),
+        );
+        h.app.panel_visible = false;
+        exported += 1;
+
         // Search sidebar view crop.
         h.app.execute_command(CommandId::VIEW_SEARCH);
         h.settle();
@@ -480,10 +511,17 @@ fn export_all_48_rscode_crops_and_audit() {
         export_crop(h.snapshot(), &out_root.join(mode).join("search_and_extensions_sidebar_inputs.png"), colors.side_bar_bg, sr);
         exported += 1;
 
-        // Quick Input Command Palette crop (verifying descriptionForeground group header color).
+        // Real Keybindings Editor crop (region 14).
+        h.app.execute_command(CommandId::OPEN_KEYBINDINGS);
+        h.settle();
+        let kr = crop_rect(&spec, mode, "keybindings_editor_rows_and_kbd");
+        export_crop(h.snapshot(), &out_root.join(mode).join("keybindings_editor_rows_and_kbd.png"), colors.editor_bg, kr);
+        exported += 1;
+
+        // Quick Input Command Palette crop (anchored at y=6 overlapping Title Bar, populated with commands & keycaps).
         h.app.open_quick_input(
             rscode_workbench::quick_input::QuickInputMode::Commands,
-            String::new(),
+            ">".into(),
         );
         h.settle();
         let qr = crop_rect(&spec, mode, "quick_input_command_palette");
@@ -492,18 +530,18 @@ fn export_all_48_rscode_crops_and_audit() {
         assert!(gh_col.a > 0.9, "group header color must be opaque pre-composited");
         exported += 1;
 
-        // Export remaining 6 isolated primitive/overlay crops at exact live-dom sizes.
+        // Export remaining 5 isolated primitive/overlay crops at exact live-dom sizes.
         for region in [
             "floating_context_menu_open_and_hover",
             "editor_breadcrumbs_bar",
             "editor_find_widget",
-            "keybindings_editor_rows_and_kbd",
             "notification_toast_card",
             "hover_tooltip_card",
         ] {
             let _ = export_isolated_region(&spec, mode, region, &colors, modern, &out_root);
             exported += 1;
         }
+        let _ = std::fs::remove_dir_all(&tmp_ws);
     }
 
     assert_eq!(exported, MODES.len() * REGIONS.len(), "must export all 48 cells without skipping");

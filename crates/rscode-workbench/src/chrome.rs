@@ -57,7 +57,7 @@ impl WorkbenchApp {
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let insets = ui.title_bar_insets();
         let left_pad = insets.left.max(12.0);
-        let right_pad = insets.right.max(8.0);
+        let right_pad = insets.right.max(12.0);
         let (win_w, _) = ui.window_size();
         let row_h = if hard_borders {
             TITLE_BAR_HEIGHT - 1.0
@@ -227,13 +227,21 @@ impl WorkbenchApp {
                         } else {
                             ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR, "Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR)
                         };
+                        let (l_vis, r_vis) = if sb_right {
+                            (self.auxiliary_bar_visible, self.side_bar_visible)
+                        } else {
+                            (self.side_bar_visible, self.auxiliary_bar_visible)
+                        };
+                        let l_icon = if l_vis { "layout-sidebar-left" } else { "layout-sidebar-left-off" };
+                        let p_icon = if self.panel_visible { "layout-panel" } else { "layout-panel-off" };
+                        let r_icon = if r_vis { "layout-sidebar-right" } else { "layout-sidebar-right-off" };
                         // Live Electron `1.151.1` `MenuId.LayoutControlMenu` order (`titlebar_layout_controls.png`):
                         // Customize Layout sits leftmost, followed by Primary Side Bar, Panel, Secondary Side Bar.
                         let layout_buttons = [
                             ("layout", "⊞", "Customize Layout", CommandId::CUSTOMIZE_LAYOUT),
-                            ("layout-sidebar-left", "◧", l_tip, l_cmd),
-                            ("layout-panel", "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
-                            ("layout-sidebar-right", "◨", r_tip, r_cmd),
+                            (l_icon, "◧", l_tip, l_cmd),
+                            (p_icon, "⬓", "Toggle Panel", CommandId::TOGGLE_PANEL),
+                            (r_icon, "◨", r_tip, r_cmd),
                         ];
                         for (icon_name, fallback, tip, cmd) in layout_buttons {
                             let (_, r) = ui

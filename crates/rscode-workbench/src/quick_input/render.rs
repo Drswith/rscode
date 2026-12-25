@@ -95,23 +95,25 @@ impl WorkbenchApp {
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let overlay_top = self.last_layout.overlay_bounds().y;
-        let header_h = if is_customize_layout { 32.0 } else { 40.0 };
-        let avail_list_h = (win_h - overlay_top - header_h - 32.0).clamp(96.0, 420.0);
-        let raw_h = items.len() as f32 * 28.0 + group_header_count as f32 * 20.0;
+        let _overlay_top = self.last_layout.overlay_bounds().y;
+        let header_h = if is_customize_layout { 32.0 } else { 36.0 };
+        let row_h = if is_customize_layout { 26.0 } else { 22.0 };
+        let avail_list_h = (win_h - 6.0 - header_h - 24.0).clamp(96.0, 420.0);
+        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 20.0;
         let max_list_h = if is_customize_layout {
             avail_list_h
         } else if group_header_count > 0 {
-            300.0_f32.min(avail_list_h)
+            310.0_f32.min(avail_list_h)
         } else {
-            280.0_f32.min(avail_list_h)
+            308.0_f32.min(avail_list_h)
         };
-        let list_h = raw_h.clamp(28.0, max_list_h);
-        let modal_h = (list_h + header_h + 16.0).min((win_h - 12.0).max(140.0));
+        let list_h = raw_h.clamp(row_h, max_list_h);
+        let modal_h = (list_h + header_h + 14.0).min((win_h - 12.0).max(140.0));
+        // Live Electron `1.151.1` anchors `.quick-input-widget` at `y = 6px` overlapping Title Bar.
         let modal_y = if self.quick_input_centered {
             ((win_h - modal_h) * 0.5).max(8.0)
         } else {
-            overlay_top
+            6.0
         };
 
         let is_dark = self.is_dark_theme;
@@ -206,7 +208,7 @@ impl WorkbenchApp {
                     .h(list_h)
                     .overflow_hidden()
                     .children(|ui| {
-                        ui.column().w_fill().gap(2).children(|ui| {
+                        ui.column().w_fill().gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 if let Some(group_label) = item.group
@@ -232,7 +234,7 @@ impl WorkbenchApp {
                                         .container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(26)
+                                                .h(row_h)
                                                 .px(8)
                                                 .gap(8)
                                                 .rounded(4)
@@ -269,10 +271,10 @@ impl WorkbenchApp {
                                             });
                                             ui.row().gap(6).items_center().children(|ui| {
                                                 if !item.hint.is_empty() {
-                                                    ui.text(&item.hint)
-                                                        .text_size(11)
-                                                        .truncate()
-                                                        .text_color(row_muted);
+                                                    crate::vsc_ui::VscKeybindingLabel::show(
+                                                        ui,
+                                                        &item.hint,
+                                                    );
                                                 }
                                                 if item.supports_open_to_side {
                                                     let (_, side_resp) = ui

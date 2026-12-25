@@ -136,7 +136,8 @@ fn m2_e2e_explorer_preview_multicursor_save_find_replace_and_undo_redo() {
     harness.frame();
     assert_eq!(harness.app.find_widget.matches().len(), 3);
 
-    harness.click(Role::Label, "All");
+    // Click compact `codicon-replace-all` (U+EB3C) icon button in Row 2.
+    harness.click(Role::Label, "\u{eb3c}");
     let after_replace = harness.app.active_buffer_entry().unwrap().buffer.text();
     assert_eq!(after_replace.matches("metric").count(), 3);
     assert_eq!(after_replace.matches("value").count(), 0);

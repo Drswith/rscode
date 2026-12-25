@@ -81,10 +81,10 @@ pub const FLOATING_MENU_SUBMENU_GUTTER_WIDTH: f32 = 20.0;
 pub const FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP: f32 = 28.0;
 /// Floating menu outer corner radius (`8px` per live Electron `1.151.1`).
 pub const FLOATING_MENU_OUTER_RADIUS: f32 = CORNER_RADIUS_LARGE;
-/// Floating menu inner row highlight radius (`4px`).
-pub const FLOATING_MENU_INNER_RADIUS: f32 = CORNER_RADIUS_SMALL;
-/// Floating menu outer padding (`4px`).
-pub const FLOATING_MENU_PADDING: f32 = 4.0;
+/// Floating menu inner row highlight radius (`6px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_INNER_RADIUS: f32 = CORNER_RADIUS_MEDIUM;
+/// Floating menu outer padding (`5px` per live Electron `1.151.1`).
+pub const FLOATING_MENU_PADDING: f32 = 5.0;
 /// Floating menu horizontal row inset (`4px`).
 pub const FLOATING_MENU_ROW_PAD_X: f32 = 4.0;
 /// Floating menu separator height (`1px`).

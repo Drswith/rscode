@@ -38,6 +38,40 @@ impl SearchViewState {
         let mut any_focused = false;
 
         ui.column().fill().px(8).gap(5).children(|ui| {
+            // Right-side Search header toolbar (`refresh`, `clear-all`, `new-file`, `list-tree`, `collapse-all`).
+            ui.row()
+                .w_fill()
+                .h(22)
+                .items_center()
+                .justify_end()
+                .gap(2)
+                .children(|ui| {
+                    for (icon, fallback) in [
+                        ("refresh", "↻"),
+                        ("clear-all", "✕"),
+                        ("new-file", "+"),
+                        ("list-tree", "☰"),
+                        ("collapse-all", "⊟"),
+                    ] {
+                        let (_, tb_r) = ui
+                            .container(Style::row().size(22, 22).rounded(4).center())
+                            .hover(|s| s.bg(hover_bg))
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
+                            });
+                        if tb_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if tb_r.clicked() && icon == "refresh" && !self.query.is_empty() {
+                            action = SearchViewAction::QueryChanged;
+                        } else if tb_r.clicked() && icon == "clear-all" {
+                            self.query.clear();
+                            self.replace_text.clear();
+                            action = SearchViewAction::QueryChanged;
+                        }
+                    }
+                });
+
             // Top composite block: left 2-row-spanning collapse chevron + stacked Search / Replace inputs.
             ui.container(Style::row().w_fill().gap(4).items_stretch())
                 .children(|ui| {

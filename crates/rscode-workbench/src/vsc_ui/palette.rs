@@ -207,6 +207,7 @@ pub fn active_seti_font() -> FontKind {
 #[must_use]
 pub fn codicon_glyph(name: &str) -> Option<char> {
     match name {
+        "new-file" => char::from_u32(60031),
         "search" => char::from_u32(60013),
         "close" => char::from_u32(60022),
         "symbol-method" => char::from_u32(60044),
@@ -214,6 +215,19 @@ pub fn codicon_glyph(name: &str) -> Option<char> {
         "arrow-right" => char::from_u32(60060),
         "check" => char::from_u32(60082),
         "chevron-right" => char::from_u32(60086),
+        "clear-all" => char::from_u32(60095),
+        "collapse-all" => char::from_u32(60101),
+        "refresh" => char::from_u32(60215),
+        "replace-all" => char::from_u32(60220),
+        "replace" => char::from_u32(60221),
+        "selection" => char::from_u32(60293),
+        "list-tree" => char::from_u32(60294),
+        "layout-panel" => char::from_u32(60402),
+        "layout-sidebar-left" => char::from_u32(60403),
+        "layout-sidebar-right" => char::from_u32(60404),
+        "layout-sidebar-right-off" => char::from_u32(60416),
+        "layout-panel-off" => char::from_u32(60417),
+        "layout-sidebar-left-off" => char::from_u32(60418),
         _ => None,
     }
 }

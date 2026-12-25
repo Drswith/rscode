@@ -208,8 +208,13 @@ impl FindWidgetState {
         let border = to_cpui_color(colors.side_bar_border);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
 
-        let widget_w = 408.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
-        let widget_h = if self.replace_expanded { 74.0 } else { 40.0 };
+        let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
+        let widget_h = if self.replace_expanded { 62.0 } else { 36.0 };
+        let radius = if crate::vsc_ui::VscPalette::current().modern_ui {
+            8.0
+        } else {
+            4.0
+        };
         let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
@@ -228,10 +233,10 @@ impl FindWidgetState {
             .size(widget_w, widget_h)
             .bg(bg)
             .border(1, border)
-            .rounded(4)
+            .rounded(radius)
             .shadow_md()
-            .p(6)
-            .gap(4)
+            .p(4)
+            .gap(2)
             .children(|ui| {
                 // Row 1: expand replace chevron, Find input, toggles (Aa/ab/.*), count, ↑/↓/×
                 ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
@@ -340,6 +345,7 @@ impl FindWidgetState {
                     for (icon, fallback, evt) in [
                         ("arrow-up", "↑", FindWidgetAction::PrevMatch),
                         ("arrow-down", "↓", FindWidgetAction::NextMatch),
+                        ("selection", "≡", FindWidgetAction::None),
                         ("close", "×", FindWidgetAction::Close),
                     ] {
                         let (_, r) = ui
@@ -363,12 +369,18 @@ impl FindWidgetState {
                         ui.container(Style::row().w(18)).children(|_| {});
                         let focus_rep = self.focus_replace_pending;
                         self.focus_replace_pending = false;
-                        let rep_resp = crate::vsc_ui::VscTextInput::show(
+                        let rep_opts = [crate::vsc_ui::VscInputOptionToggle::new(
+                            "AB",
+                            "Preserve Case",
+                            false,
+                        )];
+                        let rep_resp = crate::vsc_ui::VscTextInput::show_with_options(
                             ui,
                             &mut self.replace_text,
                             "Replace",
-                            218.0,
+                            224.0,
                             focus_rep,
+                            &rep_opts,
                         )
                         .response;
                         if rep_resp.focused() {
@@ -380,25 +392,22 @@ impl FindWidgetState {
                             }
                         }
 
-                        if crate::vsc_ui::VscButton::show(
-                            ui,
-                            "Replace",
-                            crate::vsc_ui::VscButtonKind::Secondary,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            action = FindWidgetAction::ReplaceCurrent;
-                        }
-                        if crate::vsc_ui::VscButton::show(
-                            ui,
-                            "All",
-                            crate::vsc_ui::VscButtonKind::Secondary,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            action = FindWidgetAction::ReplaceAll;
+                        for (icon, fallback, evt) in [
+                            ("replace", "↳", FindWidgetAction::ReplaceCurrent),
+                            ("replace-all", "⇒", FindWidgetAction::ReplaceAll),
+                        ] {
+                            let (_, r) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
+                                });
+                            if r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if r.clicked() {
+                                action = evt;
+                            }
                         }
                     });
                 }
