@@ -1,0 +1,606 @@
+//! Central data-driven `MenuRegistry` aligned with upstream VS Code `actions.ts` (`ADR-0009` Decision 0).
+//!
+//! Provides a single canonical table mapping `(MenuId, Option<SubmenuId>, command_id, title_key,
+//! group, order, when_expr)` for every workbench context menu and menubar location, plus contract
+//! test helpers validating against `specs/vscode-1.151.1-ref/ref-menus.json`.
+//!
+//! Wave 1 (`DRS-347`) will migrate all UI renderers off the legacy hand-written `menus/builders.rs`
+//! onto [`MenuRegistry::eval_menu`].
+
+use rscode_workspace::{WhenContext, WhenExpr};
+use serde_json::Value;
+
+/// Canonical VS Code `MenuId` locations aligned with `specs/vscode-1.151.1-ref/ref-menus.json`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MenuId {
+    /// Command Palette (`F1` / `Cmd+Shift+P`).
+    CommandPalette,
+    /// Explorer tree item context menu (blank, folder, or file differentiated by `when_expr`).
+    ExplorerContext,
+    /// Editor code canvas context menu.
+    EditorContext,
+    /// Editor tab and group header context menu.
+    EditorTitleContext,
+    /// Editor group title action bar.
+    EditorTitle,
+    /// Title Bar right-click context menu.
+    TitleBarContext,
+    /// Status Bar right-click context menu.
+    StatusBarContext,
+    /// Activity Bar right-click context menu.
+    ActivityBarContext,
+    /// Bottom Panel title bar context menu.
+    PanelTitleContext,
+    /// Problems panel row context menu.
+    ProblemsPanelContext,
+    /// Integrated Terminal viewport context menu.
+    TerminalInstanceContext,
+    /// Integrated Terminal tab list context menu.
+    TerminalTabContext,
+    /// Source Control resource row context menu.
+    ScmResourceContext,
+    /// Source Control title bar action menu.
+    ScmTitle,
+    /// Top-level native / custom Menu Bar root.
+    MenubarMainMenu,
+    /// Activity Bar Manage Gear global menu.
+    GlobalActivity,
+    /// `Split & Move >` submenu inside `EditorTitleContext`.
+    EditorSplitMoveSubmenu,
+    /// Extension item context menu.
+    ExtensionContext,
+}
+
+impl MenuId {
+    /// All canonical `MenuId` variants in deterministic order.
+    pub const ALL: &'static [Self] = &[
+        Self::CommandPalette,
+        Self::ExplorerContext,
+        Self::EditorContext,
+        Self::EditorTitleContext,
+        Self::EditorTitle,
+        Self::TitleBarContext,
+        Self::StatusBarContext,
+        Self::ActivityBarContext,
+        Self::PanelTitleContext,
+        Self::ProblemsPanelContext,
+        Self::TerminalInstanceContext,
+        Self::TerminalTabContext,
+        Self::ScmResourceContext,
+        Self::ScmTitle,
+        Self::MenubarMainMenu,
+        Self::GlobalActivity,
+        Self::EditorSplitMoveSubmenu,
+        Self::ExtensionContext,
+    ];
+
+    /// Upstream VS Code identifier string matching keys in `ref-menus.json`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CommandPalette => "CommandPalette",
+            Self::ExplorerContext => "ExplorerContext",
+            Self::EditorContext => "EditorContext",
+            Self::EditorTitleContext => "EditorTitleContext",
+            Self::EditorTitle => "EditorTitle",
+            Self::TitleBarContext => "TitleBarContext",
+            Self::StatusBarContext => "StatusBarContext",
+            Self::ActivityBarContext => "ActivityBarContext",
+            Self::PanelTitleContext => "PanelTitleContext",
+            Self::ProblemsPanelContext => "ProblemsPanelContext",
+            Self::TerminalInstanceContext => "TerminalInstanceContext",
+            Self::TerminalTabContext => "TerminalTabContext",
+            Self::ScmResourceContext => "SCMResourceContext",
+            Self::ScmTitle => "SCMTitle",
+            Self::MenubarMainMenu => "MenubarMainMenu",
+            Self::GlobalActivity => "GlobalActivity",
+            Self::EditorSplitMoveSubmenu => "EditorSplitMoveSubmenu",
+            Self::ExtensionContext => "ExtensionContext",
+        }
+    }
+
+    /// Parses an upstream VS Code `MenuId` identifier string.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|id| id.as_str() == raw)
+    }
+}
+
+/// Canonical VS Code `SubmenuId` identifiers referenced by [`MenuItemEntry::submenu_id`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SubmenuId {
+    /// `Split & Move >` inside `EditorTitleContext`.
+    EditorSplitMoveSubmenu,
+    /// `Share >` inside `ExplorerContext`.
+    ExplorerContextShare,
+    /// `Share >` inside `EditorTitleContext`.
+    EditorTitleContextShare,
+    /// `Share >` inside `SCMResourceContext`.
+    ScmResourceContextShare,
+    /// `File` top-level menubar submenu.
+    MenubarFileMenu,
+    /// `Edit` top-level menubar submenu.
+    MenubarEditMenu,
+    /// `Selection` top-level menubar submenu.
+    MenubarSelectionMenu,
+    /// `View` top-level menubar submenu.
+    MenubarViewMenu,
+    /// `Go` top-level menubar submenu.
+    MenubarGoMenu,
+    /// `Run` / `Debug` top-level menubar submenu.
+    MenubarDebugMenu,
+    /// `Terminal` top-level menubar submenu.
+    MenubarTerminalMenu,
+    /// `Help` top-level menubar submenu.
+    MenubarHelpMenu,
+    /// `Appearance` submenu under `View`.
+    MenubarAppearanceMenu,
+    /// `Editor Layout` submenu under `View`.
+    MenubarLayoutMenu,
+    /// `Preferences` / `Themes` submenu.
+    MenubarPreferencesMenu,
+    /// `Panel Position` submenu.
+    PanelPositionMenu,
+    /// `Panel Alignment` submenu.
+    PanelAlignmentMenu,
+    /// `Activity Bar Position` submenu.
+    ActivityBarPositionMenu,
+}
+
+impl SubmenuId {
+    /// All canonical `SubmenuId` variants.
+    pub const ALL: &'static [Self] = &[
+        Self::EditorSplitMoveSubmenu,
+        Self::ExplorerContextShare,
+        Self::EditorTitleContextShare,
+        Self::ScmResourceContextShare,
+        Self::MenubarFileMenu,
+        Self::MenubarEditMenu,
+        Self::MenubarSelectionMenu,
+        Self::MenubarViewMenu,
+        Self::MenubarGoMenu,
+        Self::MenubarDebugMenu,
+        Self::MenubarTerminalMenu,
+        Self::MenubarHelpMenu,
+        Self::MenubarAppearanceMenu,
+        Self::MenubarLayoutMenu,
+        Self::MenubarPreferencesMenu,
+        Self::PanelPositionMenu,
+        Self::PanelAlignmentMenu,
+        Self::ActivityBarPositionMenu,
+    ];
+
+    /// Upstream VS Code identifier string matching `submenu_id` in `ref-menus.json`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EditorSplitMoveSubmenu => "EditorSplitMoveSubmenu",
+            Self::ExplorerContextShare => "ExplorerContextShare",
+            Self::EditorTitleContextShare => "EditorTitleContextShare",
+            Self::ScmResourceContextShare => "SCMResourceContextShare",
+            Self::MenubarFileMenu => "MenubarFileMenu",
+            Self::MenubarEditMenu => "MenubarEditMenu",
+            Self::MenubarSelectionMenu => "MenubarSelectionMenu",
+            Self::MenubarViewMenu => "MenubarViewMenu",
+            Self::MenubarGoMenu => "MenubarGoMenu",
+            Self::MenubarDebugMenu => "MenubarDebugMenu",
+            Self::MenubarTerminalMenu => "MenubarTerminalMenu",
+            Self::MenubarHelpMenu => "MenubarHelpMenu",
+            Self::MenubarAppearanceMenu => "MenubarAppearanceMenu",
+            Self::MenubarLayoutMenu => "MenubarLayoutMenu",
+            Self::MenubarPreferencesMenu => "MenubarPreferencesMenu",
+            Self::PanelPositionMenu => "PanelPositionMenu",
+            Self::PanelAlignmentMenu => "PanelAlignmentMenu",
+            Self::ActivityBarPositionMenu => "ActivityBarPositionMenu",
+        }
+    }
+
+    /// Parses an upstream VS Code `SubmenuId` identifier string.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|id| id.as_str() == raw)
+    }
+}
+
+/// Single declarative menu row aligned with upstream VS Code `IMenuItem` / `ISubmenuItem`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuItemEntry {
+    /// Target menu surface.
+    pub menu_id: MenuId,
+    /// Optional submenu target (when `Some`, clicking/hovering expands a nested menu).
+    pub submenu_id: Option<SubmenuId>,
+    /// Target command ID (empty for pure submenu headers).
+    pub command_id: String,
+    /// NLS localization key or fallback readable label key.
+    pub title_key: String,
+    /// Canonical VS Code group name (e.g. `"navigation"`, `"1_modification"`, `"9_cutcopypaste"`).
+    pub group: String,
+    /// Sort order within `group`.
+    pub order: i32,
+    /// Optional VS Code `when` context expression string.
+    pub when_expr: Option<String>,
+}
+
+/// Central single-table menu registry (`actions.ts` equivalent).
+#[derive(Clone, Debug, Default)]
+pub struct MenuRegistry {
+    entries: Vec<MenuItemEntry>,
+}
+
+impl MenuRegistry {
+    /// Creates an empty [`MenuRegistry`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Appends one entry to the registry table.
+    pub fn register(&mut self, entry: MenuItemEntry) {
+        self.entries.push(entry);
+    }
+
+    /// Appends multiple entries to the registry table.
+    pub fn extend(&mut self, items: impl IntoIterator<Item = MenuItemEntry>) {
+        self.entries.extend(items);
+    }
+
+    /// Total number of registered entries across all menus.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns `true` if no entries have been registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Iterates over all raw entries targeting `menu_id` in registration order.
+    pub fn entries_for(&self, menu_id: MenuId) -> impl Iterator<Item = &MenuItemEntry> {
+        self.entries.iter().filter(move |e| e.menu_id == menu_id)
+    }
+
+    /// Evaluates `menu_id` against `ctx`, returning matching entries canonically sorted by
+    /// VS Code group rank (`navigation` first, `z_commands` last), `group`, `order`, `command_id`,
+    /// and `title_key`.
+    #[must_use]
+    pub fn eval_menu(&self, menu_id: MenuId, ctx: WhenContext) -> Vec<&MenuItemEntry> {
+        let mut out: Vec<&MenuItemEntry> = self
+            .entries
+            .iter()
+            .filter(|e| e.menu_id == menu_id && when_matches(e.when_expr.as_deref(), ctx))
+            .collect();
+        out.sort_by(|a, b| {
+            group_rank(&a.group)
+                .cmp(&group_rank(&b.group))
+                .then_with(|| a.group.cmp(&b.group))
+                .then_with(|| a.order.cmp(&b.order))
+                .then_with(|| a.command_id.cmp(&b.command_id))
+                .then_with(|| a.title_key.cmp(&b.title_key))
+        });
+        out
+    }
+
+    /// Evaluates `menu_id` against `ctx` and partitions sorted entries into separator-delimited
+    /// groups sharing the same `group` name.
+    #[must_use]
+    pub fn eval_menu_grouped(&self, menu_id: MenuId, ctx: WhenContext) -> Vec<Vec<&MenuItemEntry>> {
+        let flat = self.eval_menu(menu_id, ctx);
+        let mut groups: Vec<Vec<&MenuItemEntry>> = Vec::new();
+        for entry in flat {
+            let start_new = groups
+                .last()
+                .and_then(|g| g.last())
+                .is_none_or(|prev| prev.group != entry.group);
+            if start_new {
+                groups.push(vec![entry]);
+            } else if let Some(last) = groups.last_mut() {
+                last.push(entry);
+            }
+        }
+        groups
+    }
+}
+
+/// Evaluates an optional `when` clause against `ctx`.
+/// Empty/missing clauses evaluate to `true`; unparseable expressions evaluate to `false`.
+#[must_use]
+pub fn when_matches(raw: Option<&str>, ctx: WhenContext) -> bool {
+    let Some(clause) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    WhenExpr::parse(clause).is_ok_and(|expr| expr.matches(ctx))
+}
+
+fn group_rank(group: &str) -> u8 {
+    if group == "navigation" {
+        0
+    } else if group == "z_commands" {
+        2
+    } else {
+        1
+    }
+}
+
+/// Contract-test helper summarizing validated invariants of `specs/vscode-1.151.1-ref/ref-menus.json`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefMenuContractReport {
+    /// Upstream VS Code version recorded in `ref-menus.json`.
+    pub vscode_version: String,
+    /// Total distinct `MenuId` buckets present in `menus`.
+    pub total_menu_ids: usize,
+    /// Total menu item entries across all buckets.
+    pub total_entries: usize,
+    /// Entries whose `command_id`/`submenu_id` came from a minified JS object spread (`...e`).
+    pub unresolved_dynamic_entries: usize,
+    /// Canonical `MenuId` names confirmed present in `menus`.
+    pub present_canonical_menus: Vec<&'static str>,
+}
+
+/// Parses and validates `specs/vscode-1.151.1-ref/ref-menus.json` schema and entry invariants.
+pub fn validate_ref_menus_json(val: &Value) -> Result<RefMenuContractReport, String> {
+    let schema = val
+        .get("schema_version")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "missing numeric schema_version".to_owned())?;
+    if schema != 1 {
+        return Err(format!("expected schema_version 1, got {schema}"));
+    }
+    let vscode_version = val
+        .get("vscode_version")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing vscode_version".to_owned())?
+        .to_owned();
+    let source = val
+        .get("source")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing source field".to_owned())?;
+    if !matches!(source, "bundle_ast" | "live_dom") {
+        return Err(format!("unexpected source `{source}`"));
+    }
+    let menus = val
+        .get("menus")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "missing menus object".to_owned())?;
+
+    let mut total_entries = 0usize;
+    let mut unresolved_dynamic_entries = 0usize;
+    for (menu_name, arr_val) in menus {
+        let arr = arr_val
+            .as_array()
+            .ok_or_else(|| format!("menu `{menu_name}` must be an array"))?;
+        for (idx, item) in arr.iter().enumerate() {
+            if item.get("group").and_then(Value::as_str).is_none() {
+                return Err(format!("{menu_name}[{idx}]: missing string group"));
+            }
+            if !item.get("order").is_some_and(Value::is_number) {
+                return Err(format!("{menu_name}[{idx}]: missing numeric order"));
+            }
+            let has_cmd = item.get("command_id").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+            let has_sub = item.get("submenu_id").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+            if !has_cmd && !has_sub {
+                unresolved_dynamic_entries += 1;
+            }
+            let item_src = item.get("source").and_then(Value::as_str).unwrap_or("");
+            if !matches!(item_src, "bundle_ast" | "builtin_extension" | "live_dom") {
+                return Err(format!("{menu_name}[{idx}]: invalid item source `{item_src}`"));
+            }
+            total_entries += 1;
+        }
+    }
+
+    let present_canonical_menus = MenuId::ALL
+        .iter()
+        .filter(|id| menus.contains_key(id.as_str()))
+        .map(|id| id.as_str())
+        .collect();
+
+    Ok(RefMenuContractReport {
+        vscode_version,
+        total_menu_ids: menus.len(),
+        total_entries,
+        unresolved_dynamic_entries,
+        present_canonical_menus,
+    })
+}
+
+/// Loads mapped canonical [`MenuItemEntry`] items from a parsed `ref-menus.json` document.
+#[must_use]
+pub fn load_registry_from_ref_menus(val: &Value) -> MenuRegistry {
+    let mut reg = MenuRegistry::new();
+    let Some(menus) = val.get("menus").and_then(Value::as_object) else {
+        return reg;
+    };
+    for (menu_name, arr_val) in menus {
+        let Some(menu_id) = MenuId::parse(menu_name) else {
+            continue;
+        };
+        let Some(arr) = arr_val.as_array() else {
+            continue;
+        };
+        for item in arr {
+            let submenu_id = item
+                .get("submenu_id")
+                .and_then(Value::as_str)
+                .and_then(SubmenuId::parse);
+            let command_id = item
+                .get("command_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let title_key = item
+                .get("nls_key")
+                .and_then(Value::as_str)
+                .or_else(|| item.get("title").and_then(Value::as_str))
+                .unwrap_or(&command_id)
+                .to_owned();
+            let group = item
+                .get("group")
+                .and_then(Value::as_str)
+                .unwrap_or("navigation")
+                .to_owned();
+            let order = item
+                .get("order")
+                .and_then(Value::as_f64)
+                .map_or(0, |n| n.round() as i32);
+            let when_expr = item
+                .get("when")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            reg.register(MenuItemEntry {
+                menu_id,
+                submenu_id,
+                command_id,
+                title_key,
+                group,
+                order,
+                when_expr,
+            });
+        }
+    }
+    reg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn ref_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/vscode-1.151.1-ref")
+    }
+
+    fn load_ref_json(name: &str) -> Value {
+        let path = ref_dir().join(name);
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("missing ref dump `{}`: {e}", path.display()));
+        serde_json::from_str(&raw)
+            .unwrap_or_else(|e| panic!("invalid JSON `{}`: {e}", path.display()))
+    }
+
+    #[test]
+    fn eval_menu_filters_when_expr_and_groups_canonically() {
+        let mut reg = MenuRegistry::new();
+        reg.extend([
+            MenuItemEntry {
+                menu_id: MenuId::ExplorerContext,
+                submenu_id: None,
+                command_id: "deleteFile".into(),
+                title_key: "delete".into(),
+                group: "7_modification".into(),
+                order: 10,
+                when_expr: None,
+            },
+            MenuItemEntry {
+                menu_id: MenuId::ExplorerContext,
+                submenu_id: None,
+                command_id: "explorer.newFile".into(),
+                title_key: "newFile".into(),
+                group: "navigation".into(),
+                order: 4,
+                when_expr: Some("explorerResourceIsFolder".into()),
+            },
+            MenuItemEntry {
+                menu_id: MenuId::ExplorerContext,
+                submenu_id: None,
+                command_id: "copyFilePath".into(),
+                title_key: "copyPath".into(),
+                group: "6_copypath".into(),
+                order: 1,
+                when_expr: None,
+            },
+            MenuItemEntry {
+                menu_id: MenuId::ExplorerContext,
+                submenu_id: None,
+                command_id: "zLast".into(),
+                title_key: "z".into(),
+                group: "z_commands".into(),
+                order: 1,
+                when_expr: None,
+            },
+            MenuItemEntry {
+                menu_id: MenuId::EditorTitleContext,
+                submenu_id: Some(SubmenuId::EditorSplitMoveSubmenu),
+                command_id: String::new(),
+                title_key: "splitAndMove".into(),
+                group: "5_split".into(),
+                order: 15,
+                when_expr: None,
+            },
+        ]);
+
+        let file_ctx = WhenContext::EXPLORER_FOCUS;
+        let file_groups = reg.eval_menu_grouped(MenuId::ExplorerContext, file_ctx);
+        assert_eq!(file_groups.len(), 3);
+        assert_eq!(file_groups[0][0].command_id, "copyFilePath");
+        assert_eq!(file_groups[1][0].command_id, "deleteFile");
+        assert_eq!(file_groups[2][0].command_id, "zLast");
+
+        let tab_items = reg.eval_menu(MenuId::EditorTitleContext, WhenContext::EDITOR_FOCUS);
+        assert_eq!(tab_items.len(), 1);
+        assert_eq!(tab_items[0].submenu_id, Some(SubmenuId::EditorSplitMoveSubmenu));
+    }
+
+    #[test]
+    fn ref_menus_contract_matches_schema_and_loads_registry() {
+        let val = load_ref_json("ref-menus.json");
+        let report = validate_ref_menus_json(&val).expect("ref-menus.json contract valid");
+        assert_eq!(report.vscode_version, "1.151.1");
+        assert!(report.total_menu_ids >= 100, "expected >= 100 MenuIds, got {}", report.total_menu_ids);
+        assert!(report.total_entries >= 500, "expected >= 500 menu entries, got {}", report.total_entries);
+        assert!(
+            report.unresolved_dynamic_entries <= 10,
+            "unexpected unresolved dynamic spread menu entries: {}",
+            report.unresolved_dynamic_entries
+        );
+        for required in [
+            "ExplorerContext",
+            "EditorTitleContext",
+            "EditorSplitMoveSubmenu",
+            "EditorContext",
+            "TitleBarContext",
+            "PanelTitle",
+            "TerminalInstanceContext",
+            "TerminalTabContext",
+            "SCMResourceContext",
+            "SCMTitle",
+            "MenubarMainMenu",
+        ] {
+            assert!(
+                val["menus"].get(required).and_then(Value::as_array).is_some_and(|a| !a.is_empty()),
+                "ref-menus.json missing non-empty `{required}`"
+            );
+        }
+
+        let reg = load_registry_from_ref_menus(&val);
+        assert!(reg.len() > 100, "loaded registry should contain canonical menu entries");
+        assert!(
+            reg.entries_for(MenuId::EditorTitleContext)
+                .any(|e| e.submenu_id == Some(SubmenuId::EditorSplitMoveSubmenu)),
+            "EditorTitleContext must include EditorSplitMoveSubmenu"
+        );
+    }
+
+    #[test]
+    fn ref_commands_and_core_settings_contracts_are_valid() {
+        let cmds = load_ref_json("ref-commands-and-keys.json");
+        assert_eq!(cmds["vscode_version"].as_str(), Some("1.151.1"));
+        assert!(
+            cmds["commands"].as_array().is_some_and(|a| a.len() >= 1000),
+            "expected >= 1000 commands in ref-commands-and-keys.json"
+        );
+
+        let settings = load_ref_json("ref-core-settings.json");
+        assert_eq!(settings["vscode_version"].as_str(), Some("1.151.1"));
+        assert_eq!(
+            settings["layout_defaults"]["sideBarWidth"].as_u64(),
+            Some(300),
+            "upstream VS Code 1.151.1 default sideBarWidth must be 300"
+        );
+        assert!(
+            settings["settings"].as_array().is_some_and(|a| a.len() >= 500),
+            "expected >= 500 settings in ref-core-settings.json"
+        );
+    }
+}

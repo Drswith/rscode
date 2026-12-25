@@ -1,21 +1,20 @@
-//! Self-contained HTML triptych report generator for the 126-frame two-tier `cargo xtask visual-audit`.
+//! Self-contained HTML triptych report generator for the unmasked live-Electron `cargo xtask visual-audit`.
 
 use super::CellAuditResult;
 
-/// Formats the self-contained HTML triptych dashboard for all 126 audit cells.
+/// Formats the self-contained HTML triptych dashboard for all audit cells against live Electron.
 #[must_use]
 pub fn render_audit_html(
     results: &[CellAuditResult],
-    passed: usize,
-    total: usize,
     live_exact_passed: usize,
+    total: usize,
 ) -> String {
     let mut rows = String::new();
     for r in results {
         let badge = if r.passed {
-            "<span class=\"pass\">T1 PASS</span>"
+            "<span class=\"pass\">LIVE PASS</span>"
         } else {
-            "<span class=\"fail\">T1 REGRESS</span>"
+            "<span class=\"fail\">LIVE DIFF</span>"
         };
         let triptych = format!("triptych/{}/{}.png", r.mode, r.frame_id);
         let reasons = if r.failure_reasons.is_empty() {
@@ -28,13 +27,11 @@ pub fn render_audit_html(
         };
         rows.push_str(&format!(
             "<section class=\"cell {}\"><header><h3>{}/{} {badge}</h3>\
-             <p>T1_baseline={:.3}% ({} px) | T2_live_struct={:.2}% ({}/{}) · raw={:.2}% · cent={:.2}px · fg_peak={} · miss={} · key={} · bg_delta={}/255 ({} vs {})</p></header>\
+             <p>live_struct={:.2}% ({}/{}) · raw={:.2}% · cent={:.2}px · fg_peak={} · miss={} · key={} · bg_delta={}/255 ({} vs {})</p></header>\
              {reasons}<div class=\"img-wrap\"><img src=\"{triptych}\" alt=\"{}/{}\"></div></section>\n",
             if r.passed { "ok" } else { "bad" },
             r.mode,
             r.frame_id,
-            r.baseline_structural_diff_ratio * 100.0,
-            r.baseline_diff_pixels,
             r.structural_diff_ratio * 100.0,
             r.structural_diff_pixels,
             r.structural_total_pixels,
@@ -53,7 +50,7 @@ pub fn render_audit_html(
 
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <title>rscode 126-frame unmasked visual-audit (T1 {passed}/{total} PASS, T2 live exact {live_exact_passed}/{total})</title>\
+         <title>rscode live-Electron unmasked visual-audit ({live_exact_passed}/{total} exact)</title>\
          <style>\
          body{{margin:0;background:#121314;color:#e6edf3;font:13px/1.45 -apple-system,BlinkMacSystemFont,sans-serif}}\
          .top{{position:sticky;top:0;z-index:10;background:#191a1b;border-bottom:1px solid #2a2b2c;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}}\
@@ -69,7 +66,7 @@ pub fn render_audit_html(
          .img-wrap{{overflow-x:auto;background:#121314;border:1px solid #2a2b2c;border-radius:4px;padding:4px}}\
          .img-wrap img{{display:block;max-width:100%;height:auto}}\
          </style></head><body>\
-         <div class=\"top\"><h1>rscode WorkbenchApp — 126-Frame Two-Tier Unmasked Audit (T1 {passed}/{total} PASS · T2 live exact {live_exact_passed}/{total})</h1>\
+         <div class=\"top\"><h1>rscode WorkbenchApp — Live-Electron Unmasked Audit ({live_exact_passed}/{total} exact)</h1>\
          <span>VS Code 1.151.1 Live | rscode WorkbenchApp | Unmasked Red-Box Diff Heatmap</span></div>\
          <main>{rows}</main></body></html>\n"
     )

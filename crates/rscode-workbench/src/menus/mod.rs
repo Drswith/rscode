@@ -2,6 +2,12 @@
 
 pub mod builders;
 pub mod ext_menus;
+pub mod registry;
+
+pub use registry::{
+    MenuId, MenuItemEntry, MenuRegistry, RefMenuContractReport, SubmenuId,
+    load_registry_from_ref_menus, validate_ref_menus_json,
+};
 
 use std::path::{Path, PathBuf};
 

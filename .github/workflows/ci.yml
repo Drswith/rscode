@@ -78,7 +78,7 @@ jobs:
       - name: Workspace unit, zero-alloc & headless cpui-test suites
         run: cargo test --workspace --locked --no-fail-fast
 
-      - name: Unmasked 126-frame visual audit (macOS baselines + triptychs)
+      - name: Unmasked live-Electron visual audit diagnostics (triptychs)
         if: runner.os == 'macOS'
         run: cargo run -p xtask --locked -- visual-audit --skip-render
 
