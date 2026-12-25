@@ -1,6 +1,6 @@
 //! Pure-CPU Title Bar rendering for `classic`, `compact`, and revealed `toggle` menu bars.
 //!
-//! Uses exact DOM geometry from `specs/vscode-1.151.1-dom-metrics.json`:
+//! Uses exact DOM geometry from `specs/vscode-1.151.1-live-dom.json`:
 //! - `menu_bar_classic`: height `22px`, `px(8)`, corner radius `4px`, font size `13px`
 //! - `menu_bar_compact`: `22px × 22px`, corner radius `4px`, `codicon-menu` (`≡`)
 //! - Zero heap allocations when closed or suppressed (`native_menubar_active` / `Hidden` / unrevealed `Toggle`).
@@ -18,16 +18,19 @@ impl WorkbenchApp {
         if self.native_menubar_active {
             self.menubar_state.rendered_visible = false;
             self.menubar_state.rendered_mode = None;
+            self.menubar_state.rendered_width = 0.0;
             return;
         }
         match self.menu_bar_visibility {
             MenuBarVisibility::Hidden => {
                 self.menubar_state.rendered_visible = false;
                 self.menubar_state.rendered_mode = None;
+                self.menubar_state.rendered_width = 0.0;
             }
             MenuBarVisibility::Toggle if !self.menubar_state.toggle_revealed => {
                 self.menubar_state.rendered_visible = false;
                 self.menubar_state.rendered_mode = None;
+                self.menubar_state.rendered_width = 0.0;
             }
             MenuBarVisibility::Compact => {
                 self.menubar_state.rendered_visible = true;
@@ -93,6 +96,9 @@ impl WorkbenchApp {
             }
         });
         self.menubar_state.last_top_rects = rects;
+        let first_x = rects[0].x;
+        let last_r = rects[MENUBAR_TOP_LEVEL_MENUS.len() - 1];
+        self.menubar_state.rendered_width = (last_r.x + last_r.w - first_x).max(0.0);
 
         if let Some(idx) = clicked_idx {
             if was_open == Some(idx) {
@@ -196,6 +202,7 @@ impl WorkbenchApp {
             });
         let rect = resp.rect();
         self.menubar_state.last_compact_rect = Some(rect);
+        self.menubar_state.rendered_width = rect.w.max(22.0);
         if resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }

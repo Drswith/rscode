@@ -1,20 +1,27 @@
 //! Locked VS Code `1.151.1` chrome bar items: Command Center, Icon Button, Activity Bar Item,
 //! and Status Bar Item (`ADR-0005` Decision A).
 
-use cpui::{Color, CursorIcon, Response, Style, Ui};
+use cpui::{Color, CursorIcon, FontKind, Response, Style, Ui};
 
 use super::{
     ACTIVITY_BAR_ITEM_CLASSIC_SIZE, ACTIVITY_BAR_ITEM_MODERN_SIZE, ACTIVITY_BAR_ITEM_RADIUS,
     COMMAND_CENTER_HEIGHT, COMMAND_CENTER_RADIUS, LAYOUT_CONTROL_RADIUS, LAYOUT_CONTROL_SIZE,
     STATUS_BAR_ITEM_CLASSIC_HEIGHT, STATUS_BAR_ITEM_MODERN_HEIGHT, STATUS_BAR_ITEM_RADIUS,
-    STROKE_THICKNESS,
+    STROKE_THICKNESS, VscPalette, active_codicon_font, codicon_glyph,
 };
 
-/// Locked Title Bar Command Center capsule (`22px` height, `6px` radius, `1px` border).
+/// Locked Title Bar Command Center capsule (`24px` height, `6px` radius, `1px` border).
 pub struct VscCommandCenter;
 
 impl VscCommandCenter {
-    /// Renders the centered Command Center trigger capsule.
+    /// Computes the symmetric desired capsule width (`38vw`, clamped `[240, 600]`).
+    #[must_use]
+    pub fn desired_width(window_width: f32) -> f32 {
+        (window_width * 0.38).clamp(240.0, 600.0)
+    }
+
+    /// Renders the centered Command Center trigger capsule wired directly to `CommandCenterTokens`
+    /// (`commandCenter.background/border/foreground` idle, `active*` on hover).
     pub fn show(
         ui: &mut Ui<'_>,
         label: &str,
@@ -24,20 +31,62 @@ impl VscCommandCenter {
         border: Color,
         hover_bg: Color,
     ) -> Response {
+        Self::show_styled(ui, label, width, bg, fg, border, hover_bg, border)
+    }
+
+    /// Renders the Command Center capsule using the active thread-local [`VscPalette`].
+    pub fn show_palette(ui: &mut Ui<'_>, label: &str, width: f32) -> Response {
+        let pal = VscPalette::current();
+        Self::show_styled(
+            ui,
+            label,
+            width,
+            pal.cmd_bg,
+            pal.cmd_fg,
+            pal.cmd_border,
+            pal.cmd_active_bg,
+            pal.cmd_active_border,
+        )
+    }
+
+    /// Renders the Command Center capsule with explicit idle and hover border/fill tokens.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show_styled(
+        ui: &mut Ui<'_>,
+        label: &str,
+        width: f32,
+        bg: Color,
+        fg: Color,
+        border: Color,
+        hover_bg: Color,
+        hover_border: Color,
+    ) -> Response {
+        let codicon_font = active_codicon_font();
+        let search_glyph = codicon_glyph("search");
         let (_, resp) = ui
             .container(
                 Style::row()
-                    .w(width.clamp(180.0, 600.0))
+                    .w(width.clamp(0.0, 600.0))
                     .h(COMMAND_CENTER_HEIGHT)
-                    .px(8.0)
+                    .px(10.0)
                     .gap(6.0)
                     .rounded(COMMAND_CENTER_RADIUS)
                     .border(STROKE_THICKNESS, border)
                     .bg(bg)
                     .center(),
             )
-            .hover(|s| s.bg(hover_bg))
+            .hover(|s| s.bg(hover_bg).border(STROKE_THICKNESS, hover_border))
             .children_with_response(|ui| {
+                if let Some(ch) = search_glyph
+                    && codicon_font != FontKind::Ui
+                {
+                    ui.text(ch)
+                        .font(codicon_font)
+                        .text_size(12.0)
+                        .text_color(fg);
+                } else {
+                    ui.text("Q").text_size(11.0).text_color(fg);
+                }
                 ui.text(label).text_size(12).truncate().text_color(fg);
             });
         if resp.hovered() {

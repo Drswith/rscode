@@ -654,6 +654,8 @@ pub struct WorkbenchApp {
     pub centered_layout: bool,
     /// Exact zone rectangles captured from the most recent layout pass (dynamic overlay anchor).
     pub last_layout: WorkbenchRects,
+    /// Rendered Command Center capsule rect captured on the most recent frame.
+    pub last_command_center_rect: Option<Rect>,
     /// Floating Quick Input / Command Palette open flag (`Cmd/Ctrl+P` / `Cmd/Ctrl+Shift+P`).
     pub quick_input_open: bool,
     /// Active Quick Input mode (`Files`, `Commands`, `Symbols`, `GotoLine`, `ThemePicker`).
@@ -1320,6 +1322,7 @@ impl WorkbenchApp {
             zen_mode,
             centered_layout: false,
             last_layout: WorkbenchRects::default(),
+            last_command_center_rect: None,
             quick_input_open: false,
             quick_input_mode: QuickInputMode::Files,
             quick_input_query: String::new(),

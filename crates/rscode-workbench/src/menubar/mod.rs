@@ -193,6 +193,8 @@ pub struct MenubarState {
     pub rendered_visible: bool,
     /// Mode rendered on the most recent frame (`None` when suppressed or hidden).
     pub rendered_mode: Option<MenuBarVisibility>,
+    /// Measured horizontal width of the custom menubar rendered on the last frame (`0.0` when hidden).
+    pub rendered_width: f32,
     /// Optional extension contributions registered through the menubar injection hook.
     pub ext_contributions: Vec<MenubarExtContribution>,
 }

@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use cpui::Color;
+use cpui::{Color, FontKind};
 use rscode_theme::WorkbenchColors;
 
 use super::rgba_to_color;
@@ -169,12 +169,51 @@ thread_local! {
     static ACTIVE_VSC_PALETTE: Cell<VscPalette> = Cell::new(
         VscPalette::from_workbench_colors(&WorkbenchColors::dark_modern(), true),
     );
+    static ACTIVE_CODICON_FONT: Cell<FontKind> = const { Cell::new(FontKind::Ui) };
+    static ACTIVE_SETI_FONT: Cell<FontKind> = const { Cell::new(FontKind::Ui) };
 }
 
 /// Updates the active thread-local [`VscPalette`] (zero heap allocations).
 #[inline]
 pub fn set_active_vsc_palette(palette: VscPalette) {
     ACTIVE_VSC_PALETTE.with(|cell| cell.set(palette));
+}
+
+/// Updates the active Codicon and Seti icon font handles for `vsc_ui` primitives.
+#[inline]
+pub fn set_active_icon_fonts(codicon: FontKind, seti: FontKind) {
+    ACTIVE_CODICON_FONT.with(|cell| cell.set(codicon));
+    ACTIVE_SETI_FONT.with(|cell| cell.set(seti));
+}
+
+/// Returns the active Codicon [`FontKind`] registered by `WorkbenchApp`.
+#[inline]
+#[must_use]
+pub fn active_codicon_font() -> FontKind {
+    ACTIVE_CODICON_FONT.with(Cell::get)
+}
+
+/// Returns the active Seti [`FontKind`] registered by `WorkbenchApp`.
+#[inline]
+#[must_use]
+pub fn active_seti_font() -> FontKind {
+    ACTIVE_SETI_FONT.with(Cell::get)
+}
+
+/// Zero-allocation lookup for core VS Code `codicon.ttf` codepoints used by `vsc_ui` primitives.
+///
+/// Exact values synchronized with `crates/rscode-theme/assets/icons/codicon_mapping.json`.
+#[inline]
+#[must_use]
+pub fn codicon_glyph(name: &str) -> Option<char> {
+    match name {
+        "search" => char::from_u32(60013),
+        "arrow-left" => char::from_u32(60059),
+        "arrow-right" => char::from_u32(60060),
+        "check" => char::from_u32(60082),
+        "chevron-right" => char::from_u32(60086),
+        _ => None,
+    }
 }
 
 impl crate::WorkbenchApp {
@@ -192,6 +231,7 @@ impl crate::WorkbenchApp {
             self.theme_dirty = false;
         }
         set_active_vsc_palette(self.vsc_palette);
+        set_active_icon_fonts(self.font_kinds.codicon, self.font_kinds.seti);
     }
 }
 

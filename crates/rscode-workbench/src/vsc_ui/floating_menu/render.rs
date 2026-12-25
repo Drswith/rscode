@@ -1,14 +1,16 @@
-//! Pure-CPU overlay rendering for [`VscFloatingMenu`] with left `20px` check gutter,
-//! instant highlight, right-aligned shortcut label, and 2nd-level submenu placement.
+//! Pure-CPU overlay rendering for [`VscFloatingMenu`] with left `26px` check gutter,
+//! right `20px` submenu chevron gutter, `>= 28px` label-to-shortcut gap, Codicons, and
+//! synchronous pointer-hover + keyboard-focus foreground brightening (`ADR-0006` Hard Lock 3).
 
-use cpui::{Color, CursorIcon, Key, Place, Rect, Style, Ui};
+use cpui::{Color, CursorIcon, FontKind, Key, Place, Rect, Style, Ui};
 
 use super::VscMenuEntry;
 use crate::vsc_ui::{
     FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_INNER_RADIUS, FLOATING_MENU_MAX_WIDTH,
-    FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_OUTER_RADIUS, FLOATING_MENU_PADDING,
-    FLOATING_MENU_ROW_HEIGHT, FLOATING_MENU_ROW_PAD_X, FLOATING_MENU_SEPARATOR_HEIGHT,
-    STROKE_THICKNESS, VscPalette,
+    FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP, FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_OUTER_RADIUS,
+    FLOATING_MENU_PADDING, FLOATING_MENU_ROW_HEIGHT, FLOATING_MENU_ROW_PAD_X,
+    FLOATING_MENU_SEPARATOR_HEIGHT, FLOATING_MENU_SUBMENU_GUTTER_WIDTH, STROKE_THICKNESS,
+    VscPalette, active_codicon_font, codicon_glyph,
 };
 
 /// Explicit pure-CPU floating menu primitive for custom overlays and deterministic geometry tests.
@@ -25,13 +27,15 @@ pub struct VscFloatingMenuOutput {
     pub submenu_rect: Option<Rect>,
     /// First item row rect (if at least one item was rendered).
     pub first_row_rect: Option<Rect>,
-    /// First item's left `20px` check/icon gutter rect.
+    /// First item's left `26px` check/icon gutter rect.
     pub first_gutter_rect: Option<Rect>,
     /// Whether the first item was actively highlighted this frame.
     pub first_row_highlighted: bool,
     /// Whether the caller should close the menu (`Escape`, click-outside, or item selection).
     pub should_close: bool,
 }
+
+const SEPARATOR_BLOCK_HEIGHT: f32 = 9.0;
 
 impl VscFloatingMenu {
     /// Renders an open floating menu at `anchor` inside `ui.overlay`.
@@ -49,6 +53,10 @@ impl VscFloatingMenu {
         let est_h = estimate_menu_height(entries);
         let x = anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0));
         let y = anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0));
+        let pointer = ui.pointer();
+        let row_w = (est_w - 2.0 * (STROKE_THICKNESS + FLOATING_MENU_PADDING)).max(0.0);
+        let row_x = x + STROKE_THICKNESS + FLOATING_MENU_PADDING;
+        let esc_pressed = ui.take_key(Key::Escape);
 
         let mut activated_id = None;
         let mut first_row_rect = None;
@@ -59,16 +67,23 @@ impl VscFloatingMenu {
 
         let (_, menu_resp) = ui
             .overlay(Place::At(x, y))
-            .min_w(FLOATING_MENU_MIN_WIDTH)
-            .max_w(FLOATING_MENU_MAX_WIDTH)
+            .w(est_w)
             .p(FLOATING_MENU_PADDING)
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(FLOATING_MENU_OUTER_RADIUS)
             .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
             .children_with_response(|ui| {
+                let mut cur_y = y + STROKE_THICKNESS + FLOATING_MENU_PADDING;
                 for (idx, entry) in entries.iter().enumerate() {
-                    let row_out = render_menu_entry(ui, entry, idx == focused_idx, &pal);
+                    let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
+                    let row_out =
+                        render_menu_entry(ui, entry, idx == focused_idx, est_row, pointer, &pal);
+                    cur_y += if matches!(entry, VscMenuEntry::Separator) {
+                        SEPARATOR_BLOCK_HEIGHT
+                    } else {
+                        FLOATING_MENU_ROW_HEIGHT
+                    };
                     if first_row_rect.is_none() && matches!(entry, VscMenuEntry::Item { .. }) {
                         first_row_rect = row_out.row_rect;
                         first_gutter_rect = row_out.gutter_rect;
@@ -99,18 +114,33 @@ impl VscFloatingMenu {
                 sub_pos.0
             };
             let sy = sub_pos.1.clamp(2.0, (win_h - sub_h - 2.0).max(2.0));
+            let sub_row_x = sx + STROKE_THICKNESS + FLOATING_MENU_PADDING;
+            let sub_row_w = (sub_w - 2.0 * (STROKE_THICKNESS + FLOATING_MENU_PADDING)).max(0.0);
             let (_, sub_resp) = ui
                 .overlay(Place::At(sx, sy))
-                .min_w(FLOATING_MENU_MIN_WIDTH)
-                .max_w(FLOATING_MENU_MAX_WIDTH)
+                .w(sub_w)
                 .p(FLOATING_MENU_PADDING)
                 .bg(pal.menu_bg)
                 .border(STROKE_THICKNESS, pal.menu_border)
                 .rounded(FLOATING_MENU_OUTER_RADIUS)
                 .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
                 .children_with_response(|ui| {
+                    let mut cur_y = sy + STROKE_THICKNESS + FLOATING_MENU_PADDING;
                     for (c_idx, child) in children.iter().enumerate() {
-                        let out = render_menu_entry(ui, child, c_idx == submenu_focused_idx, &pal);
+                        let est_row = Rect::new(sub_row_x, cur_y, sub_row_w, FLOATING_MENU_ROW_HEIGHT);
+                        let out = render_menu_entry(
+                            ui,
+                            child,
+                            c_idx == submenu_focused_idx,
+                            est_row,
+                            pointer,
+                            &pal,
+                        );
+                        cur_y += if matches!(child, VscMenuEntry::Separator) {
+                            SEPARATOR_BLOCK_HEIGHT
+                        } else {
+                            FLOATING_MENU_ROW_HEIGHT
+                        };
                         if let Some(id) = out.activated_id {
                             activated_id = Some(id);
                         }
@@ -119,7 +149,10 @@ impl VscFloatingMenu {
             submenu_rect = Some(sub_resp.rect());
         }
 
-        let should_close = activated_id.is_some() || ui.take_key(Key::Escape);
+        let should_close = activated_id.is_some() || esc_pressed;
+        if should_close {
+            ui.request_repaint();
+        }
         VscFloatingMenuOutput {
             activated_id,
             menu_rect: menu_resp.rect(),
@@ -140,10 +173,29 @@ struct RowRenderOutcome {
     highlighted: bool,
 }
 
+fn render_codicon_or_fallback(
+    ui: &mut Ui<'_>,
+    name: &str,
+    fallback: &str,
+    size: f32,
+    color: Color,
+) {
+    let font = active_codicon_font();
+    if let Some(ch) = codicon_glyph(name)
+        && font != FontKind::Ui
+    {
+        ui.text(ch).font(font).text_size(size).text_color(color);
+    } else {
+        ui.text(fallback).text_size(size).text_color(color);
+    }
+}
+
 fn render_menu_entry(
     ui: &mut Ui<'_>,
     entry: &VscMenuEntry,
     keyboard_focused: bool,
+    prehit_rect: Rect,
+    pointer: Option<(f32, f32)>,
     pal: &VscPalette,
 ) -> RowRenderOutcome {
     match entry {
@@ -173,16 +225,36 @@ fn render_menu_entry(
             disabled,
             danger,
         } => {
-            let pointer = ui.pointer();
+            // Pre-hit test row bounds BEFORE painting children so pointer hover and keyboard
+            // focus identically brighten label, shortcut, and left check Codicon on the exact same frame.
+            let row_pointer_hovered =
+                pointer.is_some_and(|(px, py)| prehit_rect.contains(px, py));
+            let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
+            let fg = if *disabled {
+                pal.muted_fg
+            } else if is_highlighted {
+                pal.menu_sel_fg
+            } else if *danger {
+                pal.danger_fg
+            } else {
+                pal.menu_fg
+            };
+            let sc_fg = if *disabled {
+                pal.muted_fg
+            } else if is_highlighted {
+                pal.menu_sel_fg
+            } else {
+                pal.muted_fg
+            };
+
             let mut gutter_rect = None;
             let base = Style::row()
                 .w_fill()
                 .h(FLOATING_MENU_ROW_HEIGHT)
                 .px(FLOATING_MENU_ROW_PAD_X)
-                .gap(4)
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
-            let styled = if keyboard_focused && !*disabled {
+            let styled = if is_highlighted {
                 base.bg(pal.menu_sel_bg)
             } else {
                 base
@@ -191,21 +263,6 @@ fn render_menu_entry(
                 .container(styled)
                 .hover(|s| if *disabled { s } else { s.bg(pal.menu_sel_bg) })
                 .children_with_response(|ui| {
-                    let fg = if *disabled {
-                        pal.muted_fg
-                    } else if keyboard_focused {
-                        pal.menu_sel_fg
-                    } else if *danger {
-                        pal.danger_fg
-                    } else {
-                        pal.menu_fg
-                    };
-                    let sc_fg = if keyboard_focused && !*disabled {
-                        pal.menu_sel_fg
-                    } else {
-                        pal.muted_fg
-                    };
-
                     let (_, g_resp) = ui
                         .container(
                             Style::row()
@@ -215,7 +272,7 @@ fn render_menu_entry(
                         )
                         .children_with_response(|ui| {
                             if *checked {
-                                ui.text("✓").text_size(12).text_color(fg);
+                                render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
                             }
                         });
                     gutter_rect = Some(g_resp.rect());
@@ -225,13 +282,19 @@ fn render_menu_entry(
                             ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
                         });
                     if let Some(sc) = shortcut.as_deref() {
-                        ui.container(Style::row().pl(12).items_center())
-                            .children(|ui| {
-                                ui.text(sc).text_size(12).text_color(sc_fg);
-                            });
+                        ui.container(
+                            Style::row()
+                                .pl(FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP)
+                                .pr(FLOATING_MENU_ROW_PAD_X)
+                                .items_center(),
+                        )
+                        .children(|ui| {
+                            ui.text(sc).text_size(12).text_color(sc_fg);
+                        });
                     }
                 });
-            let hovered = resp.hovered()
+            let hovered = row_pointer_hovered
+                || resp.hovered()
                 || pointer.is_some_and(|(px, py)| resp.rect().contains(px, py));
             if hovered && !*disabled {
                 ui.set_cursor(CursorIcon::Pointer);
@@ -250,14 +313,24 @@ fn render_menu_entry(
             }
         }
         VscMenuEntry::Submenu { label, disabled, .. } => {
+            let row_pointer_hovered =
+                pointer.is_some_and(|(px, py)| prehit_rect.contains(px, py));
+            let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
+            let fg = if *disabled {
+                pal.muted_fg
+            } else if is_highlighted {
+                pal.menu_sel_fg
+            } else {
+                pal.menu_fg
+            };
+
             let base = Style::row()
                 .w_fill()
                 .h(FLOATING_MENU_ROW_HEIGHT)
                 .px(FLOATING_MENU_ROW_PAD_X)
-                .gap(4)
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
-            let styled = if keyboard_focused && !*disabled {
+            let styled = if is_highlighted {
                 base.bg(pal.menu_sel_bg)
             } else {
                 base
@@ -266,13 +339,6 @@ fn render_menu_entry(
                 .container(styled)
                 .hover(|s| if *disabled { s } else { s.bg(pal.menu_sel_bg) })
                 .children_with_response(|ui| {
-                    let fg = if *disabled {
-                        pal.muted_fg
-                    } else if keyboard_focused {
-                        pal.menu_sel_fg
-                    } else {
-                        pal.menu_fg
-                    };
                     ui.container(
                         Style::row()
                             .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
@@ -282,9 +348,19 @@ fn render_menu_entry(
                         .children(|ui| {
                             ui.text(label.as_str()).text_size(13).truncate().text_color(fg);
                         });
-                    ui.text("▸").text_size(12).text_color(fg);
+                    ui.container(
+                        Style::row()
+                            .w(FLOATING_MENU_SUBMENU_GUTTER_WIDTH)
+                            .h(FLOATING_MENU_ROW_HEIGHT)
+                            .center(),
+                    )
+                    .children(|ui| {
+                        render_codicon_or_fallback(ui, "chevron-right", "›", 13.0, fg);
+                    });
                 });
-            let hovered = resp.hovered();
+            let hovered = row_pointer_hovered
+                || resp.hovered()
+                || pointer.is_some_and(|(px, py)| resp.rect().contains(px, py));
             if hovered && !*disabled {
                 ui.set_cursor(CursorIcon::Pointer);
             }
@@ -300,26 +376,44 @@ fn render_menu_entry(
 }
 
 fn estimate_menu_width(entries: &[VscMenuEntry]) -> f32 {
-    let max_chars = entries
-        .iter()
-        .map(|e| match e {
-            VscMenuEntry::Separator => 0,
+    let mut best = FLOATING_MENU_MIN_WIDTH;
+    for e in entries {
+        let w = match e {
+            VscMenuEntry::Separator => 0.0,
             VscMenuEntry::Item { label, shortcut, .. } => {
-                label.chars().count() + shortcut.as_ref().map_or(0, |s| s.chars().count() + 4)
+                let sc_w = shortcut.as_ref().map_or(0.0, |s| {
+                    FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP + s.chars().count() as f32 * 8.0 + 4.0
+                });
+                FLOATING_MENU_PADDING * 2.0
+                    + STROKE_THICKNESS * 2.0
+                    + FLOATING_MENU_ROW_PAD_X * 2.0
+                    + FLOATING_MENU_CHECK_GUTTER_WIDTH
+                    + label.chars().count() as f32 * 7.5
+                    + sc_w
+                    + 12.0
             }
-            VscMenuEntry::Submenu { label, .. } => label.chars().count() + 3,
-        })
-        .max()
-        .unwrap_or(16);
-    (FLOATING_MENU_CHECK_GUTTER_WIDTH + 48.0 + max_chars as f32 * 7.5)
-        .clamp(FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_MAX_WIDTH)
+            VscMenuEntry::Submenu { label, .. } => {
+                FLOATING_MENU_PADDING * 2.0
+                    + STROKE_THICKNESS * 2.0
+                    + FLOATING_MENU_ROW_PAD_X * 2.0
+                    + FLOATING_MENU_CHECK_GUTTER_WIDTH
+                    + label.chars().count() as f32 * 7.5
+                    + FLOATING_MENU_SUBMENU_GUTTER_WIDTH
+                    + 16.0
+            }
+        };
+        if w > best {
+            best = w;
+        }
+    }
+    best.clamp(FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_MAX_WIDTH)
 }
 
 fn estimate_menu_height(entries: &[VscMenuEntry]) -> f32 {
     let inner: f32 = entries
         .iter()
         .map(|e| match e {
-            VscMenuEntry::Separator => 9.0,
+            VscMenuEntry::Separator => SEPARATOR_BLOCK_HEIGHT,
             VscMenuEntry::Item { .. } | VscMenuEntry::Submenu { .. } => FLOATING_MENU_ROW_HEIGHT,
         })
         .sum();

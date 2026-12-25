@@ -65,7 +65,7 @@ fn m12_defaults_to_dark_2026_and_modern_default_shell() {
     assert!(!m.tab_action_reserve_space);
     assert!(!m.uppercase_view_headers);
     assert!(!m.activity_bar_compact);
-    assert_eq!(m.activity_bar_width(), 48.0);
+    assert_eq!(m.activity_bar_width(), 44.0);
 }
 
 #[test]
@@ -141,33 +141,34 @@ fn m12_six_cell_visual_regression_matrix() {
 
         match expected_mode {
             ShellMode::ModernDefault => {
-                // Uniform recessed shell backdrop on title bar, activity bar, status bar, and inter-card gap.
+                // Title bar uses live Electron `titleBar.activeBackground` (exact #191A1B / #FAFAFD).
+                let expected_title_bg = harness.app.colors.title_bar_bg.to_rgb_u32();
                 assert_eq!(
                     rgb_at(snap, 1110, 12),
-                    expected_shell_bg,
-                    "{snap_name} titleBar shell backdrop"
+                    expected_title_bg,
+                    "{snap_name} titleBar bg"
                 );
                 assert_eq!(
                     rgb_at(snap, 1000, 790),
                     expected_shell_bg,
                     "{snap_name} statusBar shell backdrop"
                 );
-                // Side bar (48..308) -> gap (308..312) -> editor (312..).
+                // Side bar (44..304) -> gap (304..308) -> editor (308..).
                 assert_eq!(
-                    rgb_at(snap, 310, 160),
+                    rgb_at(snap, 306, 160),
                     expected_shell_bg,
                     "{snap_name} vertical card gap between sidebar and editor"
                 );
                 // Connected tab trough sits on the right side of the editor tab bar.
                 assert_eq!(
-                    rgb_at(snap, 1050, 48),
+                    rgb_at(snap, 1050, 50),
                     expected_trough_bg,
                     "{snap_name} connected tabs trough bg"
                 );
-                // No hard 1px border under title bar (y=31 is uniform shell backdrop).
+                // No hard 1px border under 35px title bar (y=34 is uniform titleBar bg).
                 assert_eq!(
-                    rgb_at(snap, 200, 31),
-                    expected_shell_bg,
+                    rgb_at(snap, 200, 34),
+                    expected_title_bg,
                     "{snap_name} no hard border below titleBar"
                 );
             }
@@ -178,16 +179,16 @@ fn m12_six_cell_visual_regression_matrix() {
                     "{snap_name} compact titleBar bg"
                 );
                 assert_eq!(
-                    rgb_at(snap, 1050, 48),
+                    rgb_at(snap, 1050, 50),
                     expected_trough_bg,
                     "{snap_name} compact connected tabs trough bg"
                 );
             }
             ShellMode::Classic => {
-                // Classic retains hard 1px title bar border at y=31 and active 2px activity bar edge.
+                // Classic retains hard 1px title bar border at y=34 and active 2px activity bar edge.
                 let expected_title_border = harness.app.colors.title_bar_border.to_rgb_u32();
                 assert_eq!(
-                    rgb_at(snap, 200, 31),
+                    rgb_at(snap, 200, 34),
                     expected_title_border,
                     "{snap_name} classic 1px titleBar border"
                 );
@@ -261,8 +262,8 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     assert_eq!(harness.app.side_bar_width, DEFAULT_SIDE_BAR_WIDTH);
     assert_eq!(harness.app.panel_height, DEFAULT_PANEL_HEIGHT);
 
-    // SideBar seam sits at x = 48 (activity) + 260 (sidebar) + 2 (gap center) = 310.
-    harness.drag_at((310.0, 300.0), (380.0, 300.0));
+    // SideBar seam sits at x = 44 (modern activity) + 260 (sidebar) + 2 (gap center) = 306.
+    harness.drag_at((306.0, 300.0), (376.0, 300.0));
     harness.frame();
     assert!(
         harness.app.side_bar_width > 300.0,
@@ -271,7 +272,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     );
 
     // Double-click the moved seam resets SideBar width back to 260.0.
-    let moved_seam = 48.0 + harness.app.side_bar_width + 2.0;
+    let moved_seam = 44.0 + harness.app.side_bar_width + 2.0;
     harness.click_at((moved_seam, 300.0));
     harness.click_at((moved_seam, 300.0));
     harness.frame();
@@ -280,8 +281,8 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
         "double-click on SideBar sash must reset width to default 260.0"
     );
 
-    // Panel seam sits at y = 32 (title) + (800 - 32 - 22 - 240 - 4) + 2 = 536.
-    harness.drag_at((800.0, 536.0), (800.0, 466.0));
+    // Panel seam sits at y = 35 (title) + (800 - 35 - 28 - 240 - 4) + 2 = 530.
+    harness.drag_at((800.0, 530.0), (800.0, 460.0));
     harness.frame();
     assert!(
         harness.app.panel_height > 280.0,
@@ -289,7 +290,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
         harness.app.panel_height
     );
 
-    let moved_panel_seam = 32.0 + (800.0 - 32.0 - 22.0 - harness.app.panel_height - 4.0) + 2.0;
+    let moved_panel_seam = 35.0 + (800.0 - 35.0 - 28.0 - harness.app.panel_height - 4.0) + 2.0;
     harness.click_at((800.0, moved_panel_seam));
     harness.click_at((800.0, moved_panel_seam));
     harness.frame();
@@ -306,7 +307,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     );
     let mut h_c = Harness::with(setup_c, app_c);
     h_c.frame();
-    h_c.drag_at((308.0, 300.0), (358.0, 300.0));
+    h_c.drag_at((304.0, 300.0), (354.0, 300.0));
     h_c.frame();
     assert!(
         h_c.app.side_bar_width > 290.0,

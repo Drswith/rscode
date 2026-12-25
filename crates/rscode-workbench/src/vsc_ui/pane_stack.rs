@@ -1,6 +1,6 @@
 //! Reusable VS Code `1.151.1` vertical accordion container (`paneview.css`, `ADR-0005` Decision F).
 //!
-//! Geometry matches `specs/vscode-1.151.1-dom-metrics.json`:
+//! Geometry matches `specs/vscode-1.151.1-live-dom.json`:
 //! - `22px` collapsible pane headers (`PANE_HEADER_HEIGHT`, `--pane-header-size`)
 //! - Left `▸`/`▾` chevron, `11px` title, optional hover/right-side action icons
 //! - Horizontal `4px` drag sash between consecutive expanded panes (`sash.hoverBorder` after `300ms`)

@@ -8,8 +8,8 @@ use super::types::{
     ACTIVITY_BAR_ROW_HEIGHT, ActivityBarLocation, CENTERED_EDITOR_MAX_WIDTH,
     DEFAULT_AUXILIARY_BAR_WIDTH, DEFAULT_PANEL_WIDTH, LayoutConfig, MAX_PANEL_HEIGHT,
     MAX_PANEL_WIDTH, MAX_SIDE_BAR_WIDTH, MIN_EDITOR_HEIGHT, MIN_EDITOR_WIDTH, MIN_PANEL_HEIGHT,
-    MIN_PANEL_WIDTH, MIN_SIDE_BAR_WIDTH, PanelAlignment, PanelLocation, STATUS_BAR_HEIGHT,
-    SashSlot, SideBarLocation, TITLE_BAR_HEIGHT, WorkbenchRects,
+    MIN_PANEL_WIDTH, MIN_SIDE_BAR_WIDTH, PanelAlignment, PanelLocation, SashSlot,
+    SideBarLocation, TITLE_BAR_HEIGHT, WorkbenchRects,
 };
 use crate::sash::{DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashId};
 use crate::shell_metrics::ShellMetrics;
@@ -60,7 +60,7 @@ pub fn compute_workbench_rects(
         rem = rest;
     }
     if !config.zen_mode && config.status_bar_visible && rem.h > 0.0 {
-        let (bar, rest) = slice_bottom(rem, STATUS_BAR_HEIGHT.min(rem.h));
+        let (bar, rest) = slice_bottom(rem, metrics.status_bar_height().min(rem.h));
         out.status_bar_rect = Some(bar);
         rem = rest;
     }
