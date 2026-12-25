@@ -1,5 +1,8 @@
 //! Editor group breadcrumbs strip, active tab viewport dispatch, and external conflict banner.
 
+#[path = "breadcrumb_picker.rs"]
+pub mod breadcrumb_picker;
+
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -68,7 +71,24 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                         VscBreadcrumbSegment::path(seg_label.as_str())
                     };
                 }
-                let _ = VscBreadcrumbs::show(ui, &segs[..count]);
+                let out = VscBreadcrumbs::show(ui, &segs[..count]);
+                if let Some(clicked_idx) = out.clicked_index {
+                    let is_sym = breadcrumb_picker::is_symbol_segment_idx(
+                        tab.kind,
+                        len,
+                        path_seg_count,
+                        clicked_idx,
+                    );
+                    breadcrumb_picker::toggle_for_segment(
+                        group.id,
+                        tab.id,
+                        clicked_idx,
+                        out.bar_response.rect(),
+                        &tab.rel_path,
+                        is_sym,
+                        ctx,
+                    );
+                }
             } else {
                 ui.container(
                     Style::row()
@@ -243,6 +263,10 @@ pub(super) fn render_group_body(
                     events.close_group = Some(group.id);
                 }
             });
+    }
+
+    if let Some(act) = breadcrumb_picker::render_if_open(ui, group.id, group.active_tab, ctx) {
+        events.tab_context_action = Some((group.id, group.active_tab, act));
     }
 }
 

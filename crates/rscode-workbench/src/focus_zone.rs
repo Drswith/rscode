@@ -60,6 +60,21 @@ pub enum RowVisualState {
     InactiveBlurred,
 }
 
+/// Single-ring row paint style distinguishing an **unselected** right-click context menu target
+/// (outline-only `1px` `focusBorder`, zero blue fill) from active/inactive selections (`ADR-0009` Decision B).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowPaintStyle {
+    /// Row is neither selected nor focused.
+    None,
+    /// Active selected/focused row: `list.activeSelectionBackground` fill + `1px` `focusBorder`.
+    ActiveSelected,
+    /// Blurred selected row (or previously selected row while another row's context menu is open):
+    /// `list.inactiveSelectionBackground` gray fill, **no** `focusBorder`.
+    InactiveSelected,
+    /// Unselected right-click context menu target: **transparent fill** + `1px` `focusBorder` outline ONLY.
+    ContextMenuOutlineOnly,
+}
+
 /// Theme-exact list selection, focus border, and QuickInput match highlight colors.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListFocusColors {
@@ -246,6 +261,55 @@ pub fn row_visual_state(
         RowVisualState::ActiveFocused
     } else {
         RowVisualState::InactiveBlurred
+    }
+}
+
+fn target_belongs_to_zone(target: ContextMenuTarget, zone: FocusZone) -> bool {
+    matches!(
+        (target, zone),
+        (
+            ContextMenuTarget::ExplorerRow(_) | ContextMenuTarget::OpenEditorRow(_),
+            FocusZone::Explorer
+        ) | (ContextMenuTarget::ScmRow(_), FocusZone::Scm)
+            | (ContextMenuTarget::KeybindingsRow(_), FocusZone::Keybindings)
+            | (ContextMenuTarget::SearchRow(_), FocusZone::Search)
+    )
+}
+
+/// Computes the single-ring paint style for an Explorer/tree row (`ADR-0009` Decision B).
+///
+/// When `context_menu_target` locks an **unselected** row, returns
+/// [`RowPaintStyle::ContextMenuOutlineOnly`] (ONLY a `1px` `focusBorder` outline, NO blue fill)
+/// and simultaneously downgrades any other selected/focused row in the same zone to
+/// [`RowPaintStyle::InactiveSelected`] gray — zero "double blue row".
+#[inline]
+#[must_use]
+pub fn row_paint_style(
+    zone: FocusZone,
+    is_selected: bool,
+    is_focused: bool,
+    target: ContextMenuTarget,
+) -> RowPaintStyle {
+    let st = FOCUS_STATE.with(Cell::get);
+    if let Some(locked) = st.context_menu_target {
+        if locked == target {
+            return if is_selected {
+                RowPaintStyle::ActiveSelected
+            } else {
+                RowPaintStyle::ContextMenuOutlineOnly
+            };
+        }
+        if target_belongs_to_zone(locked, zone) && (is_selected || is_focused) {
+            return RowPaintStyle::InactiveSelected;
+        }
+    }
+    if !is_selected && !is_focused {
+        return RowPaintStyle::None;
+    }
+    if st.active_zone == zone {
+        RowPaintStyle::ActiveSelected
+    } else {
+        RowPaintStyle::InactiveSelected
     }
 }
 

@@ -7,15 +7,14 @@ use cpui::{Color, CursorIcon, Key, Side, Style, Ui};
 use lsp_types::DiagnosticSeverity;
 use rscode_syntax::LanguageId;
 use rscode_theme::{IconThemeProvider, Rgba8, ThemePackage, VsCodeIconTheme};
-use rscode_vsix::MenuLocation;
-use rscode_workspace::{CommandId, FlatTreeRow, GitFileStatus, KeychordMachine, WhenContext};
+use rscode_workspace::{FlatTreeRow, GitFileStatus, KeychordMachine, WhenContext};
 
 use crate::editor_groups::ExplorerNode;
 use crate::extensions::ExtensionsState;
-use crate::menus::builders::render_explorer_blank_menu;
-use crate::menus::ext_menus::append_ext_menu_section;
-use crate::menus::{ExplorerBlankAction, vsc_menu_item_for_cmd};
-use crate::vsc_ui::vsc_context_menu;
+use crate::menus::builders::{
+    ExplorerMenuCommand, render_explorer_blank_menu, render_explorer_row_menu,
+};
+use crate::menus::ExplorerBlankAction;
 use crate::tooltip::workbench_tooltip_owned;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
@@ -252,20 +251,23 @@ pub fn render_explorer_tree_compact(
                         let is_row_focused = ux.focused_row_idx == Some(row_idx)
                             || ux.focused_node_id == Some(row.node_id);
                         let is_selected = !row.is_dir && active_path == Some(row.rel_path.as_path());
-                        let row_visual = crate::focus_zone::row_visual_state(
+                        let row_paint = crate::focus_zone::row_paint_style(
                             crate::focus_zone::FocusZone::Explorer,
                             is_selected,
                             is_row_focused,
                             crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
                         );
-                        let (row_bg, row_border) = match row_visual {
-                            crate::focus_zone::RowVisualState::ActiveFocused => {
+                        let (row_bg, row_border) = match row_paint {
+                            crate::focus_zone::RowPaintStyle::ActiveSelected => {
                                 (list_colors.active_selection_bg, list_colors.focus_border)
                             }
-                            crate::focus_zone::RowVisualState::InactiveBlurred => {
+                            crate::focus_zone::RowPaintStyle::InactiveSelected => {
                                 (list_colors.inactive_selection_bg, transparent())
                             }
-                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+                            crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
+                                (transparent(), list_colors.focus_border)
+                            }
+                            crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                         };
                         let indent = 10.0 + f32::from(row.depth) * 14.0;
                         let badge = git_status_badge(row.git_status, theme.is_dark);
@@ -299,7 +301,7 @@ pub fn render_explorer_tree_compact(
                                     .bg(row_bg),
                             )
                             .hover(|s| {
-                                if row_visual == crate::focus_zone::RowVisualState::None {
+                                if row_paint == crate::focus_zone::RowPaintStyle::None {
                                     s.bg(hover_bg)
                                 } else {
                                     s
@@ -439,8 +441,6 @@ pub fn render_explorer_tree_compact(
                         );
 
                         if row_resp.secondary_clicked() {
-                            ux.focused_row_idx = Some(row_idx);
-                            ux.focused_node_id = Some(row.node_id);
                             crate::focus_zone::lock_context_menu_target(
                                 crate::focus_zone::FocusZone::Explorer,
                                 crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
@@ -479,70 +479,18 @@ pub fn render_explorer_tree_compact(
                             }
                         }
 
-                        let mut routes: Vec<(usize, ExplorerAction)> = Vec::new();
-                        let chosen = vsc_context_menu(ui, &row_resp, |menu| {
-                            if !row.is_dir {
-                                routes.push((
-                                    menu.item("Open to the Side").id(),
-                                    ExplorerAction::OpenToSide {
-                                        rel_path: menu_rel.to_path_buf(),
-                                    },
-                                ));
-                                menu.separator();
-                            }
-                            routes.push((
-                                vsc_menu_item_for_cmd(menu, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true),
-                                ExplorerAction::BeginCreateFile {
-                                    parent_dir: parent_dir_for_row(menu_rel, row.is_dir),
-                                },
-                            ));
-                            routes.push((
-                                vsc_menu_item_for_cmd(menu, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true),
-                                ExplorerAction::BeginCreateFolder {
-                                    parent_dir: parent_dir_for_row(menu_rel, row.is_dir),
-                                },
-                            ));
-                            routes.push((
-                                menu.item("Reveal in File Manager").id(),
-                                ExplorerAction::RevealInFileManager {
-                                    rel_path: menu_rel.to_path_buf(),
-                                },
-                            ));
-                            routes.push((
-                                menu.item("Open in Integrated Terminal").id(),
-                                ExplorerAction::OpenInTerminal {
-                                    rel_path: menu_rel.to_path_buf(),
-                                },
-                            ));
-                            menu.separator();
-                            routes.push((
-                                vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_RENAME), Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
-                                ExplorerAction::BeginRename {
-                                    rel_path: menu_rel.to_path_buf(),
-                                    current_name: menu_name.to_owned(),
-                                },
-                            ));
-                            routes.push((
-                                vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
-                                ExplorerAction::CopyRelativePath {
-                                    rel_path: menu_rel.to_path_buf(),
-                                },
-                            ));
-                            menu.separator();
-                            routes.push((
-                                menu.item("Move to Trash").danger().id(),
-                                ExplorerAction::MoveToTrash {
-                                    rel_path: menu_rel.to_path_buf(),
-                                },
-                            ));
-                            for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, when_ctx) {
-                                routes.push((id, ExplorerAction::ExtensionCommand(cmd)));
-                            }
-                        });
-                        if let Some(target_id) = chosen
-                            && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
-                        {
-                            action = act;
+                        let cmd = render_explorer_row_menu(
+                            ui,
+                            &row_resp,
+                            row.is_dir,
+                            false,
+                            false,
+                            keymap,
+                            when_ctx,
+                            extensions,
+                        );
+                        if let Some(mapped) = map_explorer_menu_command(cmd, menu_rel, menu_name, row.is_dir) {
+                            action = mapped;
                         }
 
                         if row.is_dir
@@ -816,20 +764,23 @@ fn render_single_row(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let is_selected = !is_dir && active_path == Some(rel_path);
-    let row_visual = crate::focus_zone::row_visual_state(
+    let row_paint = crate::focus_zone::row_paint_style(
         crate::focus_zone::FocusZone::Explorer,
         is_selected,
         false,
         crate::focus_zone::ContextMenuTarget::ExplorerRow(node_id),
     );
-    let (row_bg, row_border) = match row_visual {
-        crate::focus_zone::RowVisualState::ActiveFocused => {
+    let (row_bg, row_border) = match row_paint {
+        crate::focus_zone::RowPaintStyle::ActiveSelected => {
             (list_colors.active_selection_bg, list_colors.focus_border)
         }
-        crate::focus_zone::RowVisualState::InactiveBlurred => {
+        crate::focus_zone::RowPaintStyle::InactiveSelected => {
             (list_colors.inactive_selection_bg, transparent())
         }
-        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+        crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
+            (transparent(), list_colors.focus_border)
+        }
+        crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
     };
     let indent = 10.0 + f32::from(depth) * 14.0;
     let badge = git_status_badge(git_status, is_dark);
@@ -855,7 +806,7 @@ fn render_single_row(
                 .bg(row_bg),
         )
         .hover(|s| {
-            if row_visual == crate::focus_zone::RowVisualState::None {
+            if row_paint == crate::focus_zone::RowPaintStyle::None {
                 s.bg(hover_bg)
             } else {
                 s
@@ -941,71 +892,60 @@ fn render_single_row(
         }
     }
 
-    let mut routes: Vec<(usize, ExplorerAction)> = Vec::new();
-    let chosen = vsc_context_menu(ui, &row_resp, |menu| {
-        if !is_dir {
-            routes.push((
-                menu.item("Open to the Side").id(),
-                ExplorerAction::OpenToSide {
-                    rel_path: rel_path.to_path_buf(),
-                },
-            ));
-            menu.separator();
-        }
-        routes.push((
-            vsc_menu_item_for_cmd(menu, "New File...", Some(CommandId::EXPLORER_NEW_FILE), keymap, when_ctx, true),
-            ExplorerAction::BeginCreateFile {
-                parent_dir: parent_dir_for_row(rel_path, is_dir),
-            },
-        ));
-        routes.push((
-            vsc_menu_item_for_cmd(menu, "New Folder...", Some(CommandId::EXPLORER_NEW_FOLDER), keymap, when_ctx, true),
-            ExplorerAction::BeginCreateFolder {
-                parent_dir: parent_dir_for_row(rel_path, is_dir),
-            },
-        ));
-        routes.push((
-            menu.item("Reveal in File Manager").id(),
-            ExplorerAction::RevealInFileManager {
-                rel_path: rel_path.to_path_buf(),
-            },
-        ));
-        routes.push((
-            menu.item("Open in Integrated Terminal").id(),
-            ExplorerAction::OpenInTerminal {
-                rel_path: rel_path.to_path_buf(),
-            },
-        ));
-        menu.separator();
-        routes.push((
-            vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_RENAME), Some(CommandId::RENAME_FILE), keymap, when_ctx, true),
-            ExplorerAction::BeginRename {
-                rel_path: rel_path.to_path_buf(),
-                current_name: name.to_owned(),
-            },
-        ));
-        routes.push((
-            vsc_menu_item_for_cmd(menu, nls.lookup_plain(crate::nls::keys::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), keymap, when_ctx, true),
-            ExplorerAction::CopyRelativePath {
-                rel_path: rel_path.to_path_buf(),
-            },
-        ));
-        menu.separator();
-        routes.push((
-            menu.item("Move to Trash").danger().id(),
-            ExplorerAction::MoveToTrash {
-                rel_path: rel_path.to_path_buf(),
-            },
-        ));
-        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, when_ctx) {
-            routes.push((id, ExplorerAction::ExtensionCommand(cmd)));
-        }
-    });
-    if let Some(target_id) = chosen
-        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
-    {
-        action = act;
+    let _ = nls;
+    let cmd = render_explorer_row_menu(
+        ui,
+        &row_resp,
+        is_dir,
+        false,
+        false,
+        keymap,
+        when_ctx,
+        extensions,
+    );
+    if let Some(mapped) = map_explorer_menu_command(cmd, rel_path, name, is_dir) {
+        action = mapped;
     }
 
     action
+}
+
+fn map_explorer_menu_command(
+    cmd: ExplorerMenuCommand,
+    rel_path: &Path,
+    name: &str,
+    is_dir: bool,
+) -> Option<ExplorerAction> {
+    match cmd {
+        ExplorerMenuCommand::None => None,
+        ExplorerMenuCommand::ExtensionCommand(id) => Some(ExplorerAction::ExtensionCommand(id)),
+        ExplorerMenuCommand::Command(id) => match id.as_str() {
+            "explorer.openToSide" => Some(ExplorerAction::OpenToSide {
+                rel_path: rel_path.to_path_buf(),
+            }),
+            "explorer.newFile" => Some(ExplorerAction::BeginCreateFile {
+                parent_dir: parent_dir_for_row(rel_path, is_dir),
+            }),
+            "explorer.newFolder" => Some(ExplorerAction::BeginCreateFolder {
+                parent_dir: parent_dir_for_row(rel_path, is_dir),
+            }),
+            "revealFileInOS" => Some(ExplorerAction::RevealInFileManager {
+                rel_path: rel_path.to_path_buf(),
+            }),
+            "openInTerminal" => Some(ExplorerAction::OpenInTerminal {
+                rel_path: rel_path.to_path_buf(),
+            }),
+            "renameFile" => Some(ExplorerAction::BeginRename {
+                rel_path: rel_path.to_path_buf(),
+                current_name: name.to_owned(),
+            }),
+            "copyRelativeFilePath" => Some(ExplorerAction::CopyRelativePath {
+                rel_path: rel_path.to_path_buf(),
+            }),
+            "moveFileToTrash" | "deleteFile" => Some(ExplorerAction::MoveToTrash {
+                rel_path: rel_path.to_path_buf(),
+            }),
+            _ => None,
+        },
+    }
 }

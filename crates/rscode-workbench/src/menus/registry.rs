@@ -49,6 +49,8 @@ pub enum MenuId {
     EditorSplitMoveSubmenu,
     /// Extension item context menu.
     ExtensionContext,
+    /// Per-item visibility toggle entries derived from `StatusBarContext` (`ADR-0009` Decision B).
+    StatusBarItemVisibility,
 }
 
 impl MenuId {
@@ -72,6 +74,7 @@ impl MenuId {
         Self::GlobalActivity,
         Self::EditorSplitMoveSubmenu,
         Self::ExtensionContext,
+        Self::StatusBarItemVisibility,
     ];
 
     /// Upstream VS Code identifier string matching keys in `ref-menus.json`.
@@ -96,6 +99,7 @@ impl MenuId {
             Self::GlobalActivity => "GlobalActivity",
             Self::EditorSplitMoveSubmenu => "EditorSplitMoveSubmenu",
             Self::ExtensionContext => "ExtensionContext",
+            Self::StatusBarItemVisibility => "StatusBarItemVisibility",
         }
     }
 
@@ -287,20 +291,66 @@ impl MenuRegistry {
     #[must_use]
     pub fn eval_menu_grouped(&self, menu_id: MenuId, ctx: WhenContext) -> Vec<Vec<&MenuItemEntry>> {
         let flat = self.eval_menu(menu_id, ctx);
-        let mut groups: Vec<Vec<&MenuItemEntry>> = Vec::new();
-        for entry in flat {
-            let start_new = groups
-                .last()
-                .and_then(|g| g.last())
-                .is_none_or(|prev| prev.group != entry.group);
-            if start_new {
-                groups.push(vec![entry]);
-            } else if let Some(last) = groups.last_mut() {
-                last.push(entry);
-            }
-        }
-        groups
+        group_sorted_entries(flat)
     }
+
+    /// Evaluates `menu_id` against the rich [`crate::menus::when_eval::MenuWhenEnv`], filtering
+    /// out internal/Chat/Copilot commands and canonically sorting by group and order.
+    #[must_use]
+    pub fn eval_menu_with_env(
+        &self,
+        menu_id: MenuId,
+        env: &crate::menus::when_eval::MenuWhenEnv,
+    ) -> Vec<&MenuItemEntry> {
+        let mut out: Vec<&MenuItemEntry> = self
+            .entries
+            .iter()
+            .filter(|e| {
+                e.menu_id == menu_id
+                    && !crate::menus::when_eval::is_filtered_internal_command(&e.command_id)
+                    && !(menu_id == MenuId::EditorTitleContext
+                        && e.command_id.starts_with("workbench.action.terminal."))
+                    && crate::menus::when_eval::eval_menu_when(e.when_expr.as_deref(), env)
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            group_rank(&a.group)
+                .cmp(&group_rank(&b.group))
+                .then_with(|| a.group.cmp(&b.group))
+                .then_with(|| a.order.cmp(&b.order))
+                .then_with(|| a.command_id.cmp(&b.command_id))
+                .then_with(|| a.title_key.cmp(&b.title_key))
+        });
+        out
+    }
+
+    /// Evaluates `menu_id` against `env` and partitions matching entries into separator-delimited
+    /// groups sharing the same `group` name.
+    #[must_use]
+    pub fn eval_menu_grouped_with_env(
+        &self,
+        menu_id: MenuId,
+        env: &crate::menus::when_eval::MenuWhenEnv,
+    ) -> Vec<Vec<&MenuItemEntry>> {
+        let flat = self.eval_menu_with_env(menu_id, env);
+        group_sorted_entries(flat)
+    }
+}
+
+fn group_sorted_entries(flat: Vec<&MenuItemEntry>) -> Vec<Vec<&MenuItemEntry>> {
+    let mut groups: Vec<Vec<&MenuItemEntry>> = Vec::new();
+    for entry in flat {
+        let start_new = groups
+            .last()
+            .and_then(|g| g.last())
+            .is_none_or(|prev| prev.group != entry.group);
+        if start_new {
+            groups.push(vec![entry]);
+        } else if let Some(last) = groups.last_mut() {
+            last.push(entry);
+        }
+    }
+    groups
 }
 
 /// Evaluates an optional `when` clause against `ctx`.
