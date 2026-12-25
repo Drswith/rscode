@@ -40,3 +40,8 @@ Use this skill whenever working on `crates/rscode-workbench` or `crates/rscode`.
 
 - **Never** use opinionated `cpui` skinned widgets (`ui.context_menu`, `ui.menu_bar`, `ui.tabs`, `ui.select`, `ui.checkbox`, `ui.text_input`, `ui.button`, `ui.breadcrumb`, `ui.kbd`, `ui.tooltip`) in workbench views; always render through `crates/rscode-workbench/src/vsc_ui/` primitives backed directly by `rscode-theme::WorkbenchColors` (`VscPalette::from_workbench_colors`, never reverse-derived from `cpui::Theme` or hardcoded hex fallbacks).
 - **Never** hand-author or synthesize guessed geometry/color numbers in `specs/`; all layout bounds (`<= 1.0px`) and surface/border/hover RGBA swatches (`<= 2/255`) must match live Playwright `_electron.launch` captures in `specs/vscode-1.151.1-live-dom.json` and `specs/golden-crops/`.
+
+## 6. 18-Widget `cpui` Visual Wrapper Ban & Full-Workbench `ui-pair` Rule (`ADR-0008`)
+
+- Never call `ui.tooltip_with(`, raw `ui.scroll(`, `ui.badge(`, `ui.resizable(`, `ui.menu_item(`, `ui.menu_separator(`, `.shadow_lg(`, or `.shadow_md(` outside their single designated `vsc_ui/` primitive (`VscHoverTooltip`, `VscScrollArea`, `VscBadge`, `WorkbenchSash`, `VscFloatingMenu`).
+- Never use synthetic `IsolatedWidgetApp` harnesses for visual parity tests; drive full `WorkbenchApp` through interactive `specs/ui-pairs/*.steps.json` sequences covering hover, active/pressed, left-click focus, editor-click blur downgrade, 10-zone right-click context menus, submenu diagonal corridors, and scrollbars.
