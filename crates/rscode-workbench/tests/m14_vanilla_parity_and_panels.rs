@@ -295,12 +295,17 @@ fn m14_extensions_funnel_accordions_and_detail_tab() {
     assert!(harness.find(Role::Label, "INSTALLED").is_some());
     assert!(harness.find(Role::Label, "POPULAR").is_some());
 
-    // Toggle Filter Extensions preset menu and confirm `@installed` / `@category:themes`.
-    harness.app.extensions.filter_menu_open = true;
+    // Verify Filter Extensions preset filtering works without pushing list down inline
+    // (`ADR-0009` Decision D uses an anchored `VscFloatingMenu` for the funnel dropdown).
+    harness.app.extensions.search_query = "@installed".to_owned();
     harness.frame();
-    assert!(harness.find(Role::Label, "@installed").is_some());
-    assert!(harness.find(Role::Label, "@category:themes").is_some());
-    harness.app.extensions.filter_menu_open = false;
+    assert!(harness.find(Role::Label, "INSTALLED").is_some());
+    assert!(harness.find(Role::Label, "POPULAR").is_none());
+    harness.app.extensions.search_query = "@category:themes".to_owned();
+    harness.frame();
+    assert!(harness.find(Role::Label, "INSTALLED").is_some());
+    harness.app.extensions.search_query.clear();
+    harness.frame();
 
     // Seed a marketplace row and click it to open `TabKind::ExtensionDetail`.
     harness.app.extensions.marketplace_rows.push(MarketplaceRow {

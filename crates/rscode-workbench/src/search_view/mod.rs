@@ -1,9 +1,12 @@
 //! Global Search & Replace sidebar state & helpers (`Cmd/Ctrl+Shift+F` / `Cmd/Ctrl+Shift+H`).
 //!
-//! Matches Vanilla `Code - OSS 1.151.1` layout (`DRS-322`, `ADR-0004` Decision G):
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/search/browser/searchView.ts`.
+//! Matches Vanilla `Code - OSS 1.151.1` layout (`DRS-322`, `ADR-0004` Decision G, `ADR-0009` Decision D / `DRS-350`):
 //! left 2-row collapse chevron, inline `Aa`/`ab`/`.*` inside Search input, inline `AB` inside
-//! Replace input + `Replace All` icon outside, `...` details drawer with embedded
-//! `Use Exclude Settings and Ignore Files` toggle, and file rows with match count + `Replace`/`Dismiss`.
+//! Replace input + `Replace All` icon outside, `...` details drawer with `book` (`Search only in Open Editors`)
+//! and `exclude` (`Use Exclude Settings and Ignore Files`) toggles, and proportional match rows with
+//! `findMatchHighlightBackground` highlight and hover-only `×` dismiss.
 
 mod render;
 
@@ -75,8 +78,16 @@ pub struct SearchViewState {
     pub preserve_case: bool,
     /// Whether `files to include` / `files to exclude` glob inputs are visible.
     pub filters_expanded: bool,
-    /// Embedded `Use Exclude Settings and Ignore Files` toggle inside `files to exclude`.
+    /// Embedded `Search only in Open Editors` (`book`) toggle inside `files to include`.
+    pub only_open_editors: bool,
+    /// Embedded `Use Exclude Settings and Ignore Files` (`exclude`) toggle inside `files to exclude`.
     pub use_exclude_settings: bool,
+    /// Whether search results render as nested Tree (`true`) vs flat List (`false`).
+    pub view_as_tree: bool,
+    /// Row key currently selected/focused in Search results for 3-state `FocusZone::Search` rendering.
+    pub focused_row_key: Option<u64>,
+    /// Match ID currently hovered so the trailing `×` dismiss icon renders hover-only.
+    pub hovered_match_id: Option<u64>,
     /// Comma/whitespace-separated include glob patterns.
     pub include_globs: String,
     /// Comma/whitespace-separated exclude glob patterns.
@@ -110,7 +121,11 @@ impl Default for SearchViewState {
             is_regex: false,
             preserve_case: false,
             filters_expanded: false,
+            only_open_editors: false,
             use_exclude_settings: true,
+            view_as_tree: false,
+            focused_row_key: None,
+            hovered_match_id: None,
             include_globs: String::new(),
             exclude_globs: String::new(),
             results: ProjectSearchResults::default(),

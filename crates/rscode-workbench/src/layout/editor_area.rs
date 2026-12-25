@@ -443,6 +443,7 @@ impl WorkbenchApp {
             }
         }
 
+        crate::debug::panel::render_floating_debug_toolbar(self, ui, editor_w);
         self.render_m6_overlays(ui, win_size, overlay_bounds);
     }
 

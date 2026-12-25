@@ -1,6 +1,9 @@
 //! Source Control sidebar viewlet (`Ctrl+Shift+G`), commit input, staged/changes groups,
 //! discard confirmation prompt, and multi-repository `SOURCE CONTROL PROVIDERS` view
-//! (`M5-AC3`, `ADR-0005` Decision G / `DRS-330`).
+//! (`M5-AC3`, `ADR-0005` Decision G / `DRS-330`, `ADR-0009` Decision D / `DRS-350`).
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/scm/browser/scmViewPane.ts`.
 
 mod providers;
 mod repo_section;
@@ -127,10 +130,20 @@ pub struct ScmViewState {
     staged_header: String,
     /// Pre-formatted `Changes (N)` header string (zero steady-frame alloc).
     changes_header: String,
+    /// Pre-formatted staged count badge string (zero steady-frame alloc).
+    staged_count_str: String,
+    /// Pre-formatted working-tree count badge string (zero steady-frame alloc).
+    changes_count_str: String,
     /// Pre-formatted discard confirmation message for `pending_discard`.
     pending_discard_prompt: String,
+    /// Whether `resolve_git_dir` confirmed this workspace belongs to a Git repository.
+    /// Set synchronously on workspace open (zero subprocess) so SCM never flashes
+    /// `"No Git repository open."` while the first async `git` snapshot is in flight.
+    pub has_git_repo: bool,
     /// Whether `resolve_git_dir` has already been probed for the current workspace.
     pub(crate) git_probed: bool,
+    /// Whether changes are displayed in Tree mode (`true`) vs flat List mode (`false`).
+    pub view_as_tree: bool,
     /// Per-repository state entries populated in multi-root workspaces (`>= 2` Git repos).
     pub repo_entries: Vec<ScmRepoEntry>,
     /// Currently selected repository in `SOURCE CONTROL PROVIDERS`.
@@ -158,8 +171,12 @@ impl Default for ScmViewState {
             status_branch_label: String::new(),
             staged_header: "Staged Changes (0)".to_owned(),
             changes_header: "Changes (0)".to_owned(),
+            staged_count_str: "0".to_owned(),
+            changes_count_str: "0".to_owned(),
             pending_discard_prompt: String::new(),
+            has_git_repo: false,
             git_probed: false,
+            view_as_tree: false,
             repo_entries: Vec::new(),
             selected_repo: None,
             providers_expanded: true,
@@ -184,10 +201,14 @@ impl ScmViewState {
 
         self.staged_header.clear();
         self.changes_header.clear();
+        self.staged_count_str.clear();
+        self.changes_count_str.clear();
         {
             use std::fmt::Write as _;
             let _ = write!(&mut self.staged_header, "Staged Changes ({staged_len})");
             let _ = write!(&mut self.changes_header, "Changes ({wt_len})");
+            let _ = write!(&mut self.staged_count_str, "{staged_len}");
+            let _ = write!(&mut self.changes_count_str, "{wt_len}");
         }
 
         self.status_branch_label.clear();
@@ -212,6 +233,7 @@ impl ScmViewState {
             self.pending_discard_prompt.clear();
         }
 
+        self.has_git_repo = true;
         self.snapshot = Some(snap);
     }
 
@@ -267,10 +289,34 @@ impl ScmViewState {
         self.status_branch_label.clear();
         self.staged_header = "Staged Changes (0)".to_owned();
         self.changes_header = "Changes (0)".to_owned();
+        self.staged_count_str = "0".to_owned();
+        self.changes_count_str = "0".to_owned();
+        self.has_git_repo = false;
+        self.git_probed = false;
         self.pending_discard = None;
         self.pending_discard_prompt.clear();
         self.error_message = None;
         self.status_message = None;
+    }
+
+    /// Returns `true` when the active workspace is known to be a Git repository
+    /// (either via synchronous `resolve_git_dir` check or a received snapshot).
+    #[must_use]
+    pub fn has_git_repo(&self) -> bool {
+        self.has_git_repo || self.snapshot.is_some()
+    }
+
+    /// Sets the synchronous `resolve_git_dir` detection flag for the active workspace.
+    pub fn set_has_git_repo(&mut self, has: bool) {
+        self.has_git_repo = has;
+    }
+
+    /// Returns normalized `[0.0, 1.0)` progress bar offset from `elapsed` (`ui.elapsed()`).
+    /// Zero `Instant::now()` usage per deterministic frame rules.
+    #[must_use]
+    pub fn loading_bar_phase(elapsed: std::time::Duration) -> f32 {
+        let cycle_ms = (elapsed.as_millis() % 1400) as f32;
+        cycle_ms / 1400.0
     }
 
     /// Returns the latest [`GitScmSnapshot`], if a Git repository is attached.
@@ -492,124 +538,229 @@ impl ScmViewState {
         let err_bg = err_fg.alpha(0.14);
         let warn_fg = to_cpui_color(colors.editor_warning_fg);
         let warn_bg = warn_fg.alpha(0.14);
-        let accent_bg = to_cpui_color(colors.activity_bar_active_border);
+        let accent_bg = to_cpui_color(colors.button.background);
+        let accent_hover_bg = to_cpui_color(colors.button.hover_background);
+        let accent_fg = to_cpui_color(colors.button.foreground);
+        let is_loading = self.has_git_repo && self.snapshot.is_none();
+        let loading_phase = is_loading.then(|| Self::loading_bar_phase(ui.elapsed()));
 
         let mut action = ScmAction::None;
         let mut commit_focused = false;
 
-        ui.column().fill().px(8).gap(6).children(|ui| {
-            ui.row().w_fill().items_center().justify_between().children(|ui| {
-                ui.text("Changes")
-                    .text_size(11)
-                    .font_semibold()
-                    .text_color(muted);
-                let (_, refresh_r) = ui
-                    .container(Style::row().size(22, 20).rounded(3).center())
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, fg);
+        ui.column().fill().gap(4).children(|ui| {
+            // Top 2px indeterminate progress bar while awaiting first async Git snapshot.
+            if let Some(phase) = loading_phase {
+                ui.container(Style::row().w_fill().h(2).overflow_hidden().bg(hover_bg))
+                    .children(|ui| {
+                        let left_pct = (phase * 100.0).min(70.0);
+                        ui.container(
+                            Style::row()
+                                .absolute()
+                                .left(left_pct * 2.6)
+                                .top(0.0)
+                                .w(72.0)
+                                .h(2.0)
+                                .bg(accent_bg),
+                        )
+                        .children(|_| {});
                     });
-                if refresh_r.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                workbench_tooltip(ui, &refresh_r, "Refresh", Some(CommandId::GIT_REFRESH), Side::Bottom, keymap, when_ctx);
-                if refresh_r.clicked() {
-                    action = ScmAction::Refresh;
-                }
-            });
-
-            let focus_commit = self.focus_commit_pending;
-            self.focus_commit_pending = false;
-            let msg_resp = crate::vsc_ui::VscTextInput::show_multiline(
-                ui,
-                &mut self.commit_message,
-                "Message (Cmd+Enter to commit)",
-                3,
-                focus_commit,
-            )
-            .response;
-            if msg_resp.focused() {
-                commit_focused = true;
-                if ui.input().command && ui.take_key(Key::Enter) {
-                    action = ScmAction::Commit;
-                }
+                ui.request_repaint();
             }
 
-            let (_, commit_btn) = ui
-                .container(Style::row().w_fill().h(26).rounded(3).bg(accent_bg).center().gap(6))
-                .hover(|s| s.bg(accent_bg.alpha(0.85)))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "check", "✓", 13.0, Color::hex(0xFFFFFF));
-                    ui.text("Commit").text_sm().font_semibold().text_color(Color::hex(0xFFFFFF));
+            if !self.has_git_repo && self.snapshot.is_none() {
+                ui.column().fill().px(12).pt(8).gap(6).children(|ui| {
+                    ui.text("No Git repository open.")
+                        .text_size(11)
+                        .text_color(muted);
                 });
-            if commit_btn.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if commit_btn.clicked() {
-                action = ScmAction::Commit;
-            }
-
-            if let Some(err) = &self.error_message {
-                ui.container(Style::row().w_fill().px(8).py(6).rounded(3).bg(err_bg).border(1, err_fg.alpha(0.45))).children(|ui| {
-                    ui.text(err.as_str()).text_size(11).truncate().w_fill().text_color(err_fg);
-                });
-            } else if let Some(status) = &self.status_message {
-                ui.text(status.as_str()).text_size(11).truncate().w_fill().text_color(muted);
-            }
-
-            if let Some(pending_path) = self.pending_discard.clone() {
-                ui.container(Style::column().w_fill().p(8).gap(6).rounded(4).bg(warn_bg).border(1, warn_fg.alpha(0.55))).children(|ui| {
-                    ui.text(self.pending_discard_prompt.as_str()).text_size(11).font_semibold().truncate().w_fill().text_color(fg);
-                    ui.row().w_fill().gap(6).justify_end().children(|ui| {
-                        use crate::vsc_ui::{VscButton, VscButtonKind};
-                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() { action = ScmAction::CancelDiscard; }
-                        if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
-                    });
-                });
-            }
-
-            let Some(snap) = &self.snapshot else {
-                ui.text("No Git repository open.").text_size(11).text_color(muted);
                 return;
-            };
+            }
 
-            let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
-            let mut focused_row_key = self.focused_row_key;
-            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().gap(4).children(|ui| {
-                    if !snap.staged.is_empty() {
+            ui.column().fill().px(8).pt(2).gap(6).children(|ui| {
+                let focus_commit = self.focus_commit_pending;
+                self.focus_commit_pending = false;
+                let msg_resp = crate::vsc_ui::VscTextInput::show_multiline(
+                    ui,
+                    &mut self.commit_message,
+                    "Message (Cmd+Enter to commit)",
+                    3,
+                    focus_commit,
+                )
+                .response;
+                if msg_resp.focused() {
+                    commit_focused = true;
+                    if ui.input().command && ui.take_key(Key::Enter) {
+                        action = ScmAction::Commit;
+                    }
+                }
+
+                // Split `[Commit | ▾]` primary button aligned with `scmViewPane.ts`.
+                let split_act = render_split_commit_button(
+                    ui,
+                    icons,
+                    font_kinds,
+                    accent_bg,
+                    accent_hover_bg,
+                    accent_fg,
+                    keymap,
+                    when_ctx,
+                );
+                if split_act != ScmAction::None {
+                    action = split_act;
+                }
+
+                if let Some(err) = &self.error_message {
+                    ui.container(Style::row().w_fill().px(8).py(6).rounded(3).bg(err_bg).border(1, err_fg.alpha(0.45))).children(|ui| {
+                        ui.text(err.as_str()).text_size(11).truncate().w_fill().text_color(err_fg);
+                    });
+                } else if let Some(status) = &self.status_message {
+                    ui.text(status.as_str()).text_size(11).truncate().w_fill().text_color(muted);
+                }
+
+                if let Some(pending_path) = self.pending_discard.clone() {
+                    ui.container(Style::column().w_fill().p(8).gap(6).rounded(4).bg(warn_bg).border(1, warn_fg.alpha(0.55))).children(|ui| {
+                        ui.text(self.pending_discard_prompt.as_str()).text_size(11).font_semibold().truncate().w_fill().text_color(fg);
+                        ui.row().w_fill().gap(6).justify_end().children(|ui| {
+                            use crate::vsc_ui::{VscButton, VscButtonKind};
+                            if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() { action = ScmAction::CancelDiscard; }
+                            if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
+                        });
+                    });
+                }
+
+                let Some(snap) = &self.snapshot else {
+                    return;
+                };
+
+                let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+                let mut focused_row_key = self.focused_row_key;
+                let view_as_tree = self.view_as_tree;
+                crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+                    ui.column().w_fill().gap(4).children(|ui| {
+                        if !snap.staged.is_empty() {
+                            let (toggled, hdr_act) = repo_section::render_group_header(
+                                ui, "Staged Changes", self.staged_count_str.as_str(), self.staged_expanded, true, true,
+                                fg, muted, hover_bg, icons, font_kinds, keymap, when_ctx,
+                            );
+                            if toggled { self.staged_expanded = !self.staged_expanded; }
+                            if hdr_act != ScmAction::None { action = hdr_act; }
+                            if self.staged_expanded {
+                                for (idx, entry) in snap.staged.iter().enumerate() {
+                                    let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, view_as_tree, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
+                                    if row_act != ScmAction::None { action = row_act; }
+                                }
+                            }
+                        }
+
                         let (toggled, hdr_act) = repo_section::render_group_header(
-                            ui, self.staged_header.as_str(), self.staged_expanded, true, true,
+                            ui, "Changes", self.changes_count_str.as_str(), self.changes_expanded, false, !snap.working_tree.is_empty(),
                             fg, muted, hover_bg, icons, font_kinds, keymap, when_ctx,
                         );
-                        if toggled { self.staged_expanded = !self.staged_expanded; }
+                        if toggled { self.changes_expanded = !self.changes_expanded; }
                         if hdr_act != ScmAction::None { action = hdr_act; }
-                        if self.staged_expanded {
-                            for (idx, entry) in snap.staged.iter().enumerate() {
-                                let row_act = render_scm_file_row(ui, 10_000 + idx as u64, entry, true, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
+                        if self.changes_expanded {
+                            for (idx, entry) in snap.working_tree.iter().enumerate() {
+                                let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, view_as_tree, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
                                 if row_act != ScmAction::None { action = row_act; }
                             }
                         }
-                    }
-
-                    let (toggled, hdr_act) = repo_section::render_group_header(
-                        ui, self.changes_header.as_str(), self.changes_expanded, false, !snap.working_tree.is_empty(),
-                        fg, muted, hover_bg, icons, font_kinds, keymap, when_ctx,
-                    );
-                    if toggled { self.changes_expanded = !self.changes_expanded; }
-                    if hdr_act != ScmAction::None { action = hdr_act; }
-                    if self.changes_expanded {
-                        for (idx, entry) in snap.working_tree.iter().enumerate() {
-                            let row_act = render_scm_file_row(ui, 20_000 + idx as u64, entry, false, fg, muted, hover_bg, list_colors, &mut focused_row_key, theme.is_dark, icons, icon_bitmaps, font_kinds, keymap, when_ctx, extensions, nls);
-                            if row_act != ScmAction::None { action = row_act; }
-                        }
-                    }
+                    });
                 });
+                self.focused_row_key = focused_row_key;
             });
-            self.focused_row_key = focused_row_key;
         });
 
         self.commit_input_focused = commit_focused;
         action
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_split_commit_button(
+    ui: &mut Ui<'_>,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    btn_bg: Color,
+    btn_hover_bg: Color,
+    btn_fg: Color,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) -> ScmAction {
+    let mut action = ScmAction::None;
+    let mut menu_resp: Option<cpui::Response> = None;
+
+    ui.container(Style::row().w_fill().h(26).rounded(4).bg(btn_bg).overflow_hidden().items_center())
+        .children(|ui| {
+            let (_, commit_btn) = ui
+                .container(Style::row().fill().h_fill().center().gap(6))
+                .hover(|s| s.bg(btn_hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "check", "✓", 13.0, btn_fg);
+                    ui.text("Commit").text_size(12).font_medium().text_color(btn_fg);
+                });
+            if commit_btn.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            workbench_tooltip(
+                ui,
+                &commit_btn,
+                "Commit",
+                Some(CommandId::GIT_COMMIT),
+                Side::Bottom,
+                keymap,
+                when_ctx,
+            );
+            if commit_btn.clicked() {
+                action = ScmAction::Commit;
+            }
+
+            ui.container(Style::row().w(1).h_fill().bg(btn_fg.alpha(0.24)))
+                .children(|_| {});
+
+            let (_, drop_btn) = ui
+                .container(Style::row().w(24).h_fill().center())
+                .hover(|s| s.bg(btn_hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12.0, btn_fg);
+                });
+            if drop_btn.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            workbench_tooltip(
+                ui,
+                &drop_btn,
+                "More Commit Actions...",
+                None,
+                Side::Bottom,
+                keymap,
+                when_ctx,
+            );
+            menu_resp = Some(drop_btn);
+        });
+
+    if let Some(resp) = &menu_resp {
+        let mut routes: [(usize, ScmAction); 4] = [
+            (0, ScmAction::None),
+            (0, ScmAction::None),
+            (0, ScmAction::None),
+            (0, ScmAction::None),
+        ];
+        let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, resp, |menu| {
+            routes[0] = (menu.item("Commit").id(), ScmAction::Commit);
+            routes[1] = (menu.item("Stage All Changes").id(), ScmAction::StageAll);
+            routes[2] = (menu.item("Unstage All Changes").id(), ScmAction::UnstageAll);
+            menu.separator();
+            routes[3] = (menu.item("Refresh").id(), ScmAction::Refresh);
+        });
+        if let Some(id) = chosen {
+            for (rid, ract) in routes {
+                if rid == id {
+                    action = ract;
+                    break;
+                }
+            }
+        }
+    }
+
+    action
 }

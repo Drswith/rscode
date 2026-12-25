@@ -560,7 +560,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
     // Zone 4a: SCM row context menu + mounted ext item
     let scm_pos = h.find(Role::Label, "modified.rs").unwrap().center();
     h.secondary_click_at(scm_pos);
-    for expected in ["Open Changes", "Open File", "Stage Changes", "Discard Changes...", "Acme SCM Run"] {
+    for expected in ["Stage Changes", "Discard Changes", "Open Changes", "Open File", "Acme SCM Run"] {
         assert!(h.find(Role::Label, expected).is_some(), "Zone 4a missing {expected}");
     }
     let stage_pos = h.find(Role::Label, "Stage Changes").unwrap().center();

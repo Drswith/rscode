@@ -48,8 +48,19 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         let mut header_reloc = ViewRelocationAction::None;
         let mut more_btn_resp: Option<cpui::Response> = None;
+        let mut scm_more_resp: Option<cpui::Response> = None;
+        let mut ext_more_resp: Option<cpui::Response> = None;
         let mut search_hdr_action: Option<&'static str> = None;
+        let mut scm_hdr_action: Option<&'static str> = None;
+        let mut ext_hdr_action: Option<&'static str> = None;
         let is_search = active_id == ViewContainerId::Search;
+        let is_scm = active_id == ViewContainerId::SourceControl;
+        let is_ext = active_id == ViewContainerId::Extensions;
+        let search_has_query = !self.search_view.query.is_empty();
+        let search_has_results = self.search_view.results.total_files() > 0;
+        let search_view_as_tree = self.search_view.view_as_tree;
+        let scm_view_as_tree = self.scm_view.view_as_tree;
+        let ext_has_query = !self.extensions.search_query.is_empty();
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
@@ -95,32 +106,158 @@ impl WorkbenchApp {
                         );
                         more_btn_resp = Some(resp);
                     } else if is_search {
+                        let tree_icon = if search_view_as_tree { "list-flat" } else { "list-tree" };
+                        let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
                         ui.row().gap(2).items_center().children(|ui| {
-                            for (icon, fallback, tip) in [
-                                ("refresh", "↻", "Refresh"),
-                                ("clear-all", "✕", "Clear Search Results"),
-                                ("new-file", "+", "Open New Search Editor"),
-                                ("list-tree", "☰", "View as Tree"),
-                                ("collapse-all", "⊟", "Collapse All"),
+                            for (icon, fallback, tip, enabled) in [
+                                ("refresh", "↻", "Refresh", search_has_query),
+                                ("clear-all", "✕", "Clear Search Results", search_has_query || search_has_results),
+                                ("new-file", "▤", "Open New Search Editor", true),
+                                (tree_icon, "☰", tree_tip, search_has_results),
+                                ("collapse-all", "⊟", "Collapse All", search_has_results),
                             ] {
+                                let tint = if enabled { muted } else { muted.alpha(0.35) };
                                 let (_, r) = ui
                                     .container(Style::row().size(22, 22).rounded(4).center())
-                                    .hover(|s| s.bg(hover_bg))
+                                    .hover(|s| if enabled { s.bg(hover_bg) } else { s })
                                     .children_with_response(|ui| {
                                         render_codicon(
-                                            ui, icons, font_kinds, icon, fallback, 13.0, muted,
+                                            ui, icons, font_kinds, icon, fallback, 13.0, tint,
                                         );
                                     });
-                                if r.hovered() {
+                                if enabled && r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
                                 tooltip::workbench_tooltip(
                                     ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
                                 );
-                                if r.clicked() {
+                                if enabled && r.clicked() {
                                     search_hdr_action = Some(icon);
                                 }
                             }
+                        });
+                    } else if is_scm {
+                        let tree_icon = if scm_view_as_tree { "list-flat" } else { "list-tree" };
+                        let tree_tip = if scm_view_as_tree { "View as List" } else { "View as Tree" };
+                        ui.row().gap(2).items_center().children(|ui| {
+                            let (_, tree_r) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, tree_icon, "☰", 13.0, muted);
+                                });
+                            if tree_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui, &tree_r, tree_tip, None, Side::Bottom, keymap, when_ctx,
+                            );
+                            if tree_r.clicked() {
+                                scm_hdr_action = Some("toggle-tree");
+                            }
+
+                            let (_, ref_r) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, muted);
+                                });
+                            if ref_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &ref_r,
+                                "Refresh",
+                                Some(CommandId::GIT_REFRESH),
+                                Side::Bottom,
+                                keymap,
+                                when_ctx,
+                            );
+                            if ref_r.clicked() {
+                                scm_hdr_action = Some("refresh");
+                            }
+
+                            let (_, resp) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                                });
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &resp,
+                                "Views and More Actions...",
+                                None,
+                                Side::Bottom,
+                                keymap,
+                                when_ctx,
+                            );
+                            scm_more_resp = Some(resp);
+                        });
+                    } else if is_ext {
+                        ui.row().gap(2).items_center().children(|ui| {
+                            let (_, ref_r) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, muted);
+                                });
+                            if ref_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui, &ref_r, "Refresh", None, Side::Bottom, keymap, when_ctx,
+                            );
+                            if ref_r.clicked() {
+                                ext_hdr_action = Some("refresh");
+                            }
+
+                            let clr_tint = if ext_has_query { muted } else { muted.alpha(0.35) };
+                            let (_, clr_r) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| if ext_has_query { s.bg(hover_bg) } else { s })
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "clear-all", "✕", 13.0, clr_tint);
+                                });
+                            if ext_has_query && clr_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &clr_r,
+                                "Clear Extensions Search Results",
+                                None,
+                                Side::Bottom,
+                                keymap,
+                                when_ctx,
+                            );
+                            if ext_has_query && clr_r.clicked() {
+                                ext_hdr_action = Some("clear");
+                            }
+
+                            let (_, resp) = ui
+                                .container(Style::row().size(22, 22).rounded(4).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                                });
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &resp,
+                                "Views and More Actions...",
+                                None,
+                                Side::Bottom,
+                                keymap,
+                                when_ctx,
+                            );
+                            ext_more_resp = Some(resp);
                         });
                     }
                 });
@@ -130,6 +267,86 @@ impl WorkbenchApp {
                     resp,
                     explorer_panes,
                 );
+            }
+            if let Some(resp) = &scm_more_resp {
+                let env = crate::menus::MenuWhenEnv::from_when_context(when_ctx);
+                let mut routes: Vec<(usize, String)> = Vec::new();
+                let mut id_commit = 0_usize;
+                let mut id_refresh = 0_usize;
+                let mut id_stage_all = 0_usize;
+                let mut id_unstage_all = 0_usize;
+                let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, resp, |menu| {
+                    let groups = crate::menus::loader::global_menu_registry()
+                        .eval_menu_grouped_with_env(crate::menus::registry::MenuId::ScmTitle, &env);
+                    for (gi, group) in groups.iter().enumerate() {
+                        if gi > 0 {
+                            menu.separator();
+                        }
+                        for entry in group {
+                            if !entry.command_id.is_empty() {
+                                let id = menu.item(entry.title_key.as_str()).id();
+                                routes.push((id, entry.command_id.clone()));
+                            }
+                        }
+                    }
+                    if !groups.is_empty() {
+                        menu.separator();
+                    }
+                    id_commit = menu.item("Commit").id();
+                    id_stage_all = menu.item("Stage All Changes").id();
+                    id_unstage_all = menu.item("Unstage All Changes").id();
+                    menu.separator();
+                    id_refresh = menu.item("Refresh").id();
+                });
+                if let Some(id) = chosen {
+                    if id == id_commit {
+                        scm_hdr_action = Some("commit");
+                    } else if id == id_stage_all {
+                        scm_hdr_action = Some("stage-all");
+                    } else if id == id_unstage_all {
+                        scm_hdr_action = Some("unstage-all");
+                    } else if id == id_refresh {
+                        scm_hdr_action = Some("refresh");
+                    } else if let Some((_, cmd)) = routes.into_iter().find(|(rid, _)| *rid == id) {
+                        if cmd == "workbench.scm.action.collapseAllRepositories" {
+                            scm_hdr_action = Some("collapse-repos");
+                        } else if cmd == "workbench.scm.action.expandAllRepositories" {
+                            scm_hdr_action = Some("expand-repos");
+                        }
+                    }
+                }
+            }
+            if let Some(resp) = &ext_more_resp {
+                let mut id_refresh = 0_usize;
+                let mut id_vsix = 0_usize;
+                let mut id_installed = 0_usize;
+                let mut id_enabled = 0_usize;
+                let mut id_disabled = 0_usize;
+                let mut id_builtin = 0_usize;
+                let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, resp, |menu| {
+                    id_refresh = menu.item("Refresh").id();
+                    id_vsix = menu.item("Install from VSIX...").id();
+                    menu.separator();
+                    id_installed = menu.item("Show Installed Extensions").id();
+                    id_enabled = menu.item("Show Enabled Extensions").id();
+                    id_disabled = menu.item("Show Disabled Extensions").id();
+                    id_builtin = menu.item("Show Built-in Extensions").id();
+                });
+                if let Some(id) = chosen {
+                    if id == id_refresh {
+                        ext_hdr_action = Some("refresh");
+                    } else if id == id_vsix {
+                        ext_hdr_action = Some("install-vsix");
+                    } else if id == id_installed {
+                        ext_hdr_action = Some("@installed");
+                    } else if id == id_enabled {
+                        ext_hdr_action = Some("@enabled");
+                    } else if id == id_disabled {
+                        ext_hdr_action = Some("@disabled");
+                    } else if id == id_builtin {
+                        ext_hdr_action = Some("@builtin");
+                    }
+                }
             }
             if let Some(target) = crate::view_host::track_view_drag_free(
                 view_drag,
@@ -158,6 +375,58 @@ impl WorkbenchApp {
                 }
                 "refresh" if !self.search_view.query.is_empty() => {
                     self.start_project_search();
+                }
+                "list-tree" | "list-flat" => {
+                    self.search_view.view_as_tree = !self.search_view.view_as_tree;
+                }
+                "collapse-all" => {
+                    let expanded_paths: Vec<std::path::PathBuf> = self
+                        .search_view
+                        .results
+                        .groups()
+                        .iter()
+                        .filter(|g| !g.collapsed)
+                        .map(|g| g.rel_path.clone())
+                        .collect();
+                    for p in expanded_paths {
+                        self.search_view.results.toggle_file_collapsed(&p);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(act) = scm_hdr_action {
+            match act {
+                "toggle-tree" => self.scm_view.view_as_tree = !self.scm_view.view_as_tree,
+                "refresh" => self.execute_command(CommandId::GIT_REFRESH),
+                "commit" => self.execute_command(CommandId::GIT_COMMIT),
+                "stage-all" => self.execute_command(CommandId::GIT_STAGE_ALL),
+                "unstage-all" => self.execute_command(CommandId::GIT_UNSTAGE_ALL),
+                "collapse-repos" => {
+                    for entry in &mut self.scm_view.repo_entries {
+                        entry.expanded = false;
+                    }
+                }
+                "expand-repos" => {
+                    for entry in &mut self.scm_view.repo_entries {
+                        entry.expanded = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(act) = ext_hdr_action {
+            match act {
+                "refresh" => self.refresh_installed_extensions(),
+                "clear" => {
+                    self.extensions.search_query.clear();
+                    self.trigger_extensions_search("");
+                }
+                "install-vsix" => {
+                    self.open_quick_input(crate::QuickInputMode::InstallVsixPath, String::new());
+                }
+                filter if filter.starts_with('@') => {
+                    self.extensions.search_query = filter.to_owned();
                 }
                 _ => {}
             }

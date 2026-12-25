@@ -2014,7 +2014,7 @@ impl WorkbenchApp {
             return;
         }
         self.scm_view.git_probed = true;
-        if resolve_git_dir(&root).is_none() { return; }
+        self.scm_view.has_git_repo = resolve_git_dir(&root).is_some(); if !self.scm_view.has_git_repo { return; }
         if let Ok(worker) = GitScmWorker::open(root, self.make_wake_cb()) {
             worker.set_autorefresh(self.git_autorefresh);
             worker.set_git_program(self.git_program.clone());
