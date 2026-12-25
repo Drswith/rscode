@@ -143,7 +143,7 @@ fn m12_six_cell_visual_regression_matrix() {
             ShellMode::ModernDefault => {
                 // Uniform recessed shell backdrop on title bar, activity bar, status bar, and inter-card gap.
                 assert_eq!(
-                    rgb_at(snap, 200, 12),
+                    rgb_at(snap, 1110, 12),
                     expected_shell_bg,
                     "{snap_name} titleBar shell backdrop"
                 );
@@ -173,7 +173,7 @@ fn m12_six_cell_visual_regression_matrix() {
             }
             ShellMode::ModernCompact => {
                 assert_eq!(
-                    rgb_at(snap, 200, 12),
+                    rgb_at(snap, 1110, 12),
                     expected_sidebar_bg,
                     "{snap_name} compact titleBar bg"
                 );
