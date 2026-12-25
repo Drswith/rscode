@@ -1,5 +1,6 @@
 //! CLI `<dir>`/`<file:line:col>` target parsing and JSONC `WorkspaceSession` persistence.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -222,6 +223,15 @@ pub struct WorkspaceSession {
     /// Relocated view container slot assignments, order, and active view per slot.
     #[serde(default)]
     pub view_containers: Option<crate::view_containers::ViewContainerRegistry>,
+    /// Explorer accordion pane proportional height ratios keyed by pane id (`ADR-0005` Decision F).
+    #[serde(default)]
+    pub pane_ratios: BTreeMap<String, f32>,
+    /// Explorer accordion pane expanded states keyed by pane id (`ADR-0005` Decision F).
+    #[serde(default)]
+    pub pane_expanded: BTreeMap<String, bool>,
+    /// Explorer accordion pane visibility flags keyed by pane id (`ADR-0005` Decision F).
+    #[serde(default)]
+    pub pane_visible: BTreeMap<String, bool>,
 }
 
 impl Default for WorkspaceSession {
@@ -242,6 +252,9 @@ impl Default for WorkspaceSession {
             editor_groups: default_editor_groups(),
             active_group_index: 0,
             view_containers: None,
+            pane_ratios: BTreeMap::new(),
+            pane_expanded: BTreeMap::new(),
+            pane_visible: BTreeMap::new(),
         }
     }
 }
@@ -504,6 +517,7 @@ impl crate::WorkbenchApp {
             &mut leaf_counter,
             &mut active_leaf_index,
         );
+        let (pane_ratios, pane_expanded, pane_visible) = self.explorer_panes.to_session_maps();
         WorkspaceSession {
             window_size: self.window_size,
             color_theme: self.committed_theme_id.clone(),
@@ -520,6 +534,9 @@ impl crate::WorkbenchApp {
             editor_groups,
             active_group_index: active_leaf_index,
             view_containers: Some(self.view_containers.clone()),
+            pane_ratios,
+            pane_expanded,
+            pane_visible,
         }
     }
 
