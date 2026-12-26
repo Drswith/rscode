@@ -14,6 +14,7 @@
 
 pub mod archive;
 pub mod checksum;
+pub mod cua_pair;
 pub mod dist;
 pub mod dom_spec;
 pub mod elf;
@@ -28,12 +29,14 @@ pub mod pkg_managers;
 pub mod signing;
 pub mod updater;
 pub mod visual_audit;
+pub mod vscode_src_check;
 pub mod windows;
 
 pub use checksum::{
     ChecksumError, build_release_asset, format_sha256sums, sha256_bytes, sha256_file,
     verify_sha256sums,
 };
+pub use cua_pair::{CuaPairOptions, CuaPairOutcome, run_cua_pair};
 pub use dist::{DistOptions, DistOutcome, DistPlan, plan_dist, run_dist, workspace_root_from_env};
 pub use dom_spec::{
     CropRect, DEFAULT_DOM_SPEC_REL_PATH, DomRect, ExtractDomSpecOptions, ExtractDomSpecOutcome,
@@ -81,4 +84,8 @@ pub use visual_audit::{
     VisualAuditOptions, VisualAuditOutcome, has_all_126_crops, load_ui_step_suite,
     parse_glyph_boxes, pixel_check_full_window, render_diff_heatmap, run_visual_audit,
     validate_ui_step_suite,
+};
+pub use vscode_src_check::{
+    DEFAULT_OUT_REL_PATH, DEFAULT_REF_DOM_REL_PATH, LedgerPathReport, SubsystemReport,
+    VscodeSrcCheckOptions, VscodeSrcCheckReport, resolve_vscode_src_dir, run_vscode_src_check,
 };
