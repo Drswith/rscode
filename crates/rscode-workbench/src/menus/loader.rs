@@ -225,8 +225,8 @@ pub fn load_registry_with_fallbacks(
     // Augment dynamic items recorded in `ref-dom-boxes.json` `live_menus`.
     augment_from_live_menus(&mut reg, dom_val, &mut seen_cmds);
 
-    // Also include `Quick Fix...` in `EditorContext` if `live_menus.EditorContext` doesn't have
-    // a diagnostic under cursor during capture (required by `m10_tooltips_and_menus`).
+    // Include `Quick Fix...` in `EditorContext` gated on diagnostics being present in the active
+    // file (matching live Electron `03_07` when clean and preserving `m10_tooltips_and_menus`).
     if seen_cmds.insert((MenuId::EditorContext, "editor.action.quickFix".to_owned())) {
         reg.register(MenuItemEntry {
             menu_id: MenuId::EditorContext,
@@ -235,7 +235,7 @@ pub fn load_registry_with_fallbacks(
             title_key: "Quick Fix...".to_owned(),
             group: "1_modification".to_owned(),
             order: 5,
-            when_expr: None,
+            when_expr: Some("editorHasDiagnostics".to_owned()),
         });
     }
 

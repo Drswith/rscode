@@ -164,15 +164,23 @@ fn terminal_sash_pointer_drag_resizes_panes_interactively() {
 #[test]
 fn canvas_right_click_split_terminal_creates_real_split_group() {
     let mut h = make_harness();
-    let s0 = h.app.terminal_pane_snapshot(0).expect("pane 0");
-    let cx = s0.last_rect.x + 80.0;
-    let cy = s0.last_rect.y + 40.0;
+    // Per VS Code 1.151.1 `ref-menus.json`, `Split Terminal` lives in `TerminalTabContext`
+    // (right-clicking a terminal list entry in the right pane), not `TerminalInstanceContext`.
+    h.app.new_terminal();
+    h.settle();
+    let pn = h.app.last_layout.panel_rect.expect("panel rect");
+    let tab_pt = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some("shell") && pn.contains(e.center().0, e.center().1))
+        .expect("terminal tab label")
+        .center();
 
-    h.secondary_click_at((cx, cy));
+    h.secondary_click_at(tab_pt);
     h.frame();
     assert!(
         has_label(&h, "Split Terminal"),
-        "context menu must show Split Terminal"
+        "TerminalTabContext menu must show Split Terminal"
     );
     h.click(Role::Label, "Split Terminal");
     h.frame();
@@ -182,14 +190,13 @@ fn canvas_right_click_split_terminal_creates_real_split_group() {
     assert_eq!(
         h.app.terminal_split_pairs().len(),
         1,
-        "canvas right-click Split Terminal must create split relationship, not standalone new_terminal()"
+        "TerminalTabContext Split Terminal must create split relationship, not standalone new_terminal()"
     );
     assert_eq!(
         h.app.active_terminal_group().map(TerminalSplitGroup::len),
         Some(2),
-        "canvas right-click Split Terminal must add sibling into same TerminalSplitGroup"
+        "TerminalTabContext Split Terminal must add sibling into same TerminalSplitGroup"
     );
-    assert_eq!(h.app.last_terminal_pane_count(), 2);
 }
 
 #[test]

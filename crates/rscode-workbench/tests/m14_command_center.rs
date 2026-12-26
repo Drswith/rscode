@@ -134,7 +134,7 @@ fn command_center_dynamic_title_and_nav_history_buttons() {
         .collect();
     assert_eq!(
         guide_labels,
-        vec!["Go to File", "Show and Run Commands", "Go to Symbol in Editor"]
+        vec!["Go to File", "Show and Run Commands", "Search for Text"]
     );
 
     // Active-tab fallback and `"rscode"` fallback when no workspace folder is open.

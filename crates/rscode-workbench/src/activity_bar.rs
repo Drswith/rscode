@@ -121,8 +121,9 @@ impl WorkbenchApp {
                             };
                             let show_scm_badge = *id == ViewContainerId::SourceControl;
                             let (_, resp) = if is_modern {
+                                let mut hit_resp = None;
                                 ui.container(Style::row().w(inner_w).h(item_h).center())
-                                    .children_with_response(|ui| {
+                                    .children(|ui| {
                                         let chip_bg = if is_active {
                                             active_chip_bg
                                         } else if slot_hovered {
@@ -130,43 +131,50 @@ impl WorkbenchApp {
                                         } else {
                                             transparent()
                                         };
-                                        ui.container(
-                                            Style::row()
-                                                .size(chip_size, chip_size)
-                                                .rounded(if is_compact { 5 } else { 6 })
-                                                .bg(chip_bg)
-                                                .center(),
-                                        )
-                                        .children(|ui| {
-                                            if show_scm_badge
-                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
-                                            {
-                                                ui.stack().size(chip_size, chip_size).children(|ui| {
-                                                    ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
+                                        let hit_size = if is_compact { 28.0 } else { 36.0 };
+                                        let (_, r) = ui
+                                            .container(Style::row().size(hit_size, hit_size).center())
+                                            .children_with_response(|ui| {
+                                                ui.container(
+                                                    Style::row()
+                                                        .size(chip_size, chip_size)
+                                                        .rounded(if is_compact { 5 } else { 6 })
+                                                        .bg(chip_bg)
+                                                        .center(),
+                                                )
+                                                .children(|ui| {
+                                                    if show_scm_badge
+                                                        && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                                    {
+                                                        ui.stack().size(chip_size, chip_size).children(|ui| {
+                                                            ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
+                                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
+                                                            });
+                                                            // `modernUI/activityBar.css`: `top: 18px; right: 3px; height: 16px; min-width: 16px`.
+                                                            ui.container(
+                                                                Style::row()
+                                                                    .absolute()
+                                                                    .right(1.0)
+                                                                    .top(if is_compact { 12.0 } else { 15.0 })
+                                                                    .min_w(16.0)
+                                                                    .h(16.0)
+                                                                    .px(4.0)
+                                                                    .rounded(8.0)
+                                                                    .bg(badge_bg)
+                                                                    .center(),
+                                                            )
+                                                            .children(|ui| {
+                                                                ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
+                                                            });
+                                                        });
+                                                    } else {
                                                         render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
-                                                    });
-                                                    // `modernUI/activityBar.css`: `top: 18px; right: 3px; height: 16px; min-width: 16px`.
-                                                    ui.container(
-                                                        Style::row()
-                                                            .absolute()
-                                                            .right(1.0)
-                                                            .top(if is_compact { 12.0 } else { 15.0 })
-                                                            .min_w(16.0)
-                                                            .h(16.0)
-                                                            .px(4.0)
-                                                            .rounded(8.0)
-                                                            .bg(badge_bg)
-                                                            .center(),
-                                                    )
-                                                    .children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
-                                                    });
+                                                    }
                                                 });
-                                            } else {
-                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
-                                            }
-                                        });
-                                    })
+                                            });
+                                        hit_resp = Some(r);
+                                    });
+                                ((), hit_resp.expect("activity bar item response"))
                             } else {
                                 ui.container(Style::row().w(47).h(48).items_center())
                                     .children_with_response(|ui| {

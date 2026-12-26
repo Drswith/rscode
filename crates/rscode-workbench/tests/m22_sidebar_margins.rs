@@ -176,7 +176,10 @@ fn modified_folder_renders_dot_decorator_while_file_keeps_letter_m() {
         .expect("src folder row");
     let sb = h.app.last_layout.side_bar_rect.expect("side_bar_rect");
     let snap = h.snapshot();
+    // Live Electron 1.151.1 `05_02`/`05_03` renders the modified folder dot at 0.55 alpha
+    // (`0.55 * #E2C08D + 0.45 * #181818 = #877458`, dark_2026 `#E5BA7D` blends near `#897251`).
     let amber = (0xE2, 0xC0, 0x8D);
+    let amber_muted = (0x88, 0x74, 0x56);
     let mut amber_dot_px = 0_usize;
     let y0 = (src_el.rect().y).max(0.0) as u32;
     let y1 = (src_el.rect().y + src_el.rect().h + 2.0).min(snap.height as f32) as u32;
@@ -184,7 +187,8 @@ fn modified_folder_renders_dot_decorator_while_file_keeps_letter_m() {
     let x1 = (sb.x + sb.w - 4.0) as u32;
     for y in y0..y1 {
         for x in x0..x1 {
-            if rgb_near(pixel_rgb(snap, x, y), amber, 28) {
+            let px = pixel_rgb(snap, x, y);
+            if rgb_near(px, amber, 28) || rgb_near(px, amber_muted, 28) {
                 amber_dot_px += 1;
             }
         }

@@ -153,7 +153,10 @@ impl VscFloatingMenu {
         let est_w = estimate_menu_width(entries);
         let est_h = estimate_menu_height(entries);
         let x = anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0));
-        let y = if anchor.1 + est_h > win_h - 2.0 && anchor.1 >= est_h {
+        // Respect the 22px safe bottom boundary when deciding to flip upward (matching Electron
+        // 1.151.1: `03_10`/`07_02` ending at `y=773` stay downward while `fw_31` at `y=581` flips up).
+        let max_bottom = (win_h - 22.0).max(est_h + 2.0);
+        let y = if anchor.1 + est_h > max_bottom && anchor.1 >= est_h {
             (anchor.1 - est_h).clamp(2.0, (win_h - est_h - 2.0).max(2.0))
         } else {
             anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0))

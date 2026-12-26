@@ -147,13 +147,14 @@ pub fn render_editor_context_menu(
     resp: &Response,
     keymap: &KeychordMachine,
     ctx: WhenContext,
+    has_diagnostics: bool,
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> EditorContextAction {
     let t = |k| nls.lookup_plain(k);
     let _has_sel = ctx.contains(WhenContext::EDITOR_HAS_SELECTION);
     let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx);
+    let env = MenuWhenEnv::from_when_context(ctx).with_diagnostics(has_diagnostics);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::EditorContext, &env, |m, cmd_id, title, _| {
