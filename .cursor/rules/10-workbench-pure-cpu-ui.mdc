@@ -1,11 +1,12 @@
 ---
-description: Pure-CPU immediate-mode UI, $VSCODE_SRC direct CSS/TS porting, macOS cua-pair auto-diff, zero steady-frame allocation, and immutable visual gate rules for rscode-workbench
-globs: ["crates/rscode-workbench/**/*.rs", "crates/rscode/**/*.rs", "crates/xtask/src/visual_audit/**/*.rs"]
+description: Pure-CPU immediate-mode UI, $VSCODE_SRC direct CSS/TS porting, 144-crop <=0.5% zero-blindspot hard gate, 1px DOM geometry contract, zero steady-frame allocation, and coordinator-locked visual gate rules for rscode-workbench
+globs: ["crates/rscode-workbench/**/*.rs", "crates/rscode-theme/**/*.rs", "crates/rscode-vsix/**/*.rs", "crates/rscode/**/*.rs", "crates/xtask/src/visual_audit/**/*.rs"]
 alwaysApply: false
 ---
 
-When editing `rscode-workbench`, `rscode`, or `visual_audit`, follow `@AGENTS.md` §3–§5, `@docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md`, and `@.agents/skills/cpui-pure-cpu-ui/SKILL.md`:
+When editing `rscode-workbench`, `rscode-theme`, `rscode-vsix`, `rscode`, or `visual_audit`, follow `@AGENTS.md` §3–§5, `@docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md`, and `@.agents/skills/cpui-pure-cpu-ui/SKILL.md`:
 
-- **Direct `$VSCODE_SRC` Porting (`ADR-0011` Decision 0)**: Run `./scripts/bootstrap-vscode-src.sh` and port exact CSS pixel metrics, surface tokens, and interaction state-machine branches + `.test.ts` behavioral cases directly from `$VSCODE_SRC/src/vs/` — never eyeball sizes from screenshots.
-- **Zero Gate Tampering & Zero `h.app.*` Backdoors (`ADR-0011` Decision B)**: Never raise any diff ceiling in `dual_audit.rs` / `pixel_check.rs`, never mask full editor/terminal lines, and never bypass real UI mouse/keyboard events by mutating `h.app.*` fields in UI parity suites.
-- **Zero Main-Thread I/O & Zero Settled Allocations**: Never run blocking I/O or subprocesses inside `ui()`; keep settled frames at **`0` heap allocations** (`m3_steady_zero_alloc`) and decompose oversized `.rs` files (`scripts/file-size-exceptions.txt`).
+- **Mandatory `$VSCODE_SRC` Direct Porting (`ADR-0012` Lock 1)**: Ensure `./scripts/bootstrap-vscode-src.sh` has populated `$HOME/.cache/rscode/vscode-1.151.1` and port exact CSS pixel metrics, surface tokens (never blend `#000000` onto theme backgrounds!), `Codicon` glyphs, and interaction state machines directly from `$VSCODE_SRC/src/vs/`.
+- **`144/144` Widget Crops `<= 0.5%` + `1px` DOM Box Contract (`ADR-0012` Locks 2 & 3)**: Inspect `target/visual-audit/triptychs/<mode>/<frame_id>.png` (`[VS Code Golden | rscode Actual | 4x Diff]`) on every failure; satisfy `<= 1.0px` live DOM bounding-box parity, `<= 2/255` surface RGB swatch parity, and `144/144` `live_metrics.passed` (`<= 0.5%`, `missing_ink_boxes == 0`).
+- **Coordinator Gate Lock (`ADR-0012` Lock 4)**: Never edit `docs/ADR-0012-*.md` (SHA-256 locked in `scripts/guardrails.sh`), never raise any threshold in `dual_audit.rs` / `pixel_check.rs`, never sample a subset of frames, never add line/container masks, and never mutate `h.app.*` fields in parity suites.
+- **Zero Main-Thread I/O & Zero Settled Allocations**: Decode `.vsix` / Open VSX PNG & SVG icons strictly on background worker threads into `cpui::Bitmap::from_rgba` caches; keep settled `ui()` frames at **`0` heap allocations** (`m3_steady_zero_alloc`) and decompose oversized `.rs` files (`scripts/file-size-exceptions.txt`).

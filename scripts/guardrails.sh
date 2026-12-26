@@ -644,11 +644,22 @@ for req in (
     "docs/ADR-0009-v3-2-ban-self-baseline-full-activity-panels-true-split-terminal-and-180-frame-live-gate.md",
     "docs/ADR-0010-v3-3-pixel-margins-spacing-and-modal-micro-typography-parity.md",
     "docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md",
+    "docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md",
     "scripts/bootstrap-vscode-src.sh",
     "scripts/gate-lock.sha256",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")
+
+# 5b. ADR-0012 Lock 4: Coordinator-frozen ADR-0012 specification SHA-256 check (execution agents must not alter ADR-0012)
+COORDINATOR_ADR_0012_PATH = root / "docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md"
+COORDINATOR_ADR_0012_SHA256 = "d24d94bb25bd40bb3133fb3954acfdbde8df0caab64cb6aeb0b3dfb8b9c5061d"
+if COORDINATOR_ADR_0012_PATH.is_file():
+    actual_adr12_sha = hashlib.sha256(COORDINATOR_ADR_0012_PATH.read_bytes()).hexdigest()
+    if actual_adr12_sha != COORDINATOR_ADR_0012_SHA256:
+        errors.append(
+            f"Coordinator-locked specification modified: docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md (disk={actual_adr12_sha} expected={COORDINATOR_ADR_0012_SHA256}; execution agents are forbidden from editing ADR-0012)"
+        )
 
 for w in warnings:
     print(f"WARN: {w}")
