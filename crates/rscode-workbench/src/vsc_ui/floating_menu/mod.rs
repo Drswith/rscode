@@ -17,8 +17,8 @@ pub use builder::{MenuItemHandle, VscMenuBuilder, VscMenuEntry, floating_menu_ch
 pub use render::{VscFloatingMenu, VscFloatingMenuOutput};
 pub use state::{
     SUBMENU_HOVER_DELAY, active_menu_rect, active_submenu_rect,
-    clear_post_menu_close_hover_pointer, point_in_safe_triangle, post_menu_close_hover_pointer,
-    reset_floating_menu_state,
+    clear_post_menu_close_hover_pointer, is_context_menu_open, point_in_safe_triangle,
+    post_menu_close_hover_pointer, reset_floating_menu_state,
 };
 pub(crate) use state::record_close_hover_pointer;
 
@@ -127,6 +127,11 @@ fn drive_open_menu_impl(
 ) -> Option<usize> {
     let is_open = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
     if !is_open {
+        // Track Chromium `:focus-visible` modality while closed: a primary click clears it,
+        // while `Escape`/`Enter` closing a menu sets it (in `state.rs`).
+        if ui.input().pressed {
+            state::set_focus_visible_modality(false);
+        }
         return None;
     }
     let mut builder = VscMenuBuilder::new();
@@ -176,6 +181,7 @@ fn drive_open_menu_impl(
         active_sub_focus,
         state.in_submenu,
         use_list_focus_bg,
+        state.focus_visible,
     );
     state.last_menu_rect = Some(out.menu_rect);
     state.last_submenu_rect = out.submenu_rect;
