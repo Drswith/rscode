@@ -31,6 +31,7 @@ pub mod nav_history;
 pub mod notifications;
 pub mod outline_view;
 mod panels_shell;
+pub mod preferences_modal;
 pub mod preview;
 pub mod problems_panel;
 pub mod quick_input;
@@ -2931,10 +2932,8 @@ impl WorkbenchApp {
                 if ready {
                     self.lsp_status_message = Some(format!("LSP: {} ready", language.display_name()));
                     self.request_inlay_hints_for_language(language);
-                } else if let Some(msg) = message {
-                    self.lsp_status_message = Some(format!("LSP {}: {msg}", language.display_name()));
                 } else {
-                    self.lsp_status_message = None;
+                    self.lsp_status_message = message.and_then(|msg| crate::explorer::format_lsp_status_message(language, &msg));
                 }
             }
             LspEvent::DiagnosticsPublished { path, items, .. } => {
@@ -3387,6 +3386,7 @@ impl WorkbenchApp {
         if let Some(group) = self.editor_groups.active_group_mut() {
             group.open_or_focus(tab, preview);
         }
+        self.auto_reveal_in_explorer(rel_path);
         self.nav_history.record_opened_file(rel_path);
         self.find_widget.mark_dirty();
         self.terminal_focused = false;
@@ -4849,11 +4849,8 @@ impl WorkbenchApp {
     }
 
     fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
-        if self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .is_some_and(|t| t.kind == TabKind::KeybindingsEditor)
+        if (self.keybindings_editor.modal_open
+            || self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).is_some_and(|t| t.kind == TabKind::KeybindingsEditor))
             && self.keybindings_editor.recording.is_some()
         {
             return;
@@ -5124,7 +5121,7 @@ impl App for WorkbenchApp {
         self.render_six_zones(ui, win_w, win_h);
 
         // Floating Quick Input overlay (top-centered 600px wide, y = 36)
-        self.render_quick_input(ui);
+        self.render_quick_input(ui); self.render_preferences_modal(ui, win_w, win_h);
         self.render_notifications_overlay(ui, win_w, win_h);
         group_modal::render_untitled_workspace_close_modal(self, ui, Rect::new(0.0, 0.0, win_w, win_h));
 

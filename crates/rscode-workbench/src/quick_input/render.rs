@@ -328,7 +328,29 @@ impl WorkbenchApp {
                                                         .text_color(row_muted);
                                                 }
                                             });
-                                            ui.row().gap(6).items_center().children(|ui| {
+                                            let hint_caps: usize = item
+                                                .hint
+                                                .split_whitespace()
+                                                .map(|step| {
+                                                    step.split('+')
+                                                        .filter(|p| !p.is_empty())
+                                                        .map(|p| {
+                                                            let is_mac_mods = p.chars().all(|c| {
+                                                                matches!(c, '⌃' | '⌥' | '⇧' | '⌘')
+                                                            });
+                                                            if is_mac_mods { p.chars().count() } else { 1 }
+                                                        })
+                                                        .sum::<usize>()
+                                                })
+                                                .sum();
+                                            let right_w = if item.hint.is_empty() {
+                                                if gear_cmd.is_some() { 20.0 } else { 0.0 }
+                                            } else {
+                                                let hint_w = (hint_caps as f32) * 20.0
+                                                    + item.hint.split_whitespace().count().saturating_sub(1) as f32 * 6.0;
+                                                hint_w + if gear_cmd.is_some() { 6.0 + 20.0 } else { 0.0 }
+                                            };
+                                            ui.container(Style::row().min_w(right_w).gap(6).items_center().justify_end()).children(|ui| {
                                                 if !item.hint.is_empty() {
                                                     crate::vsc_ui::VscKeybindingLabel::show(
                                                         ui,

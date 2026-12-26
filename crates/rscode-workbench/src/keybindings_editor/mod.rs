@@ -200,6 +200,10 @@ pub struct KeybindingsEditorState {
     pub rows: Vec<KeybindingRow>,
     /// Parsed filter matching `synced_query`.
     pub parsed_filter: ParsedKeybindingFilter,
+    /// Whether the floating VS Code `1.151.1` Keyboard Shortcuts modal is open.
+    pub modal_open: bool,
+    /// Whether the floating Keyboard Shortcuts modal is maximized.
+    pub modal_maximized: bool,
     /// Local dirty flag forcing rebuild on next frame.
     pub dirty: bool,
     /// Prefix-jump `TypeNavigation` buffer (`800ms` reset) when search bar is unfocused.
@@ -234,6 +238,8 @@ impl KeybindingsEditorState {
             status_banner: None,
             rows: Vec::new(),
             parsed_filter: ParsedKeybindingFilter::default(),
+            modal_open: false,
+            modal_maximized: false,
             dirty: true,
             type_nav: crate::explorer::filter::TypeNavState::new(),
             synced_query: String::new(),

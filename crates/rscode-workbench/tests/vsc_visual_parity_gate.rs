@@ -422,8 +422,9 @@ fn export_all_48_rscode_crops_and_audit() {
         assert!(gh_col.a > 0.9, "group header color must be opaque pre-composited");
         exported += 1;
 
-        // Close Quick Input before triggering real WorkbenchApp overlays.
+        // Close Quick Input and any floating Preferences modal before triggering WorkbenchApp overlays.
         let _ = h.key(Key::Escape);
+        h.app.close_preferences_modal();
         h.settle();
 
         // Export remaining 5 overlay/editor regions directly on the real WorkbenchApp.

@@ -70,6 +70,14 @@ fn cmd_comma_opens_and_reuses_settings_editor_tab() {
     harness.shortcut(Shortcut::command(','));
     harness.frame();
 
+    // Default in VS Code 1.151.1: Cmd+, opens the centered floating Settings modal.
+    assert!(harness.app.settings_editor.modal_open);
+    assert!(harness.app.preferences_modal_open());
+    assert_eq!(count_settings_tabs(&harness.app), 0);
+
+    // Invoking Dock to Editor transitions into a single docked SettingsEditor tab.
+    harness.app.dock_settings_editor_to_tab();
+    assert!(!harness.app.settings_editor.modal_open);
     assert_eq!(active_tab_kind(&harness.app), Some(TabKind::SettingsEditor));
     assert_eq!(count_settings_tabs(&harness.app), 1);
 

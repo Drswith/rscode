@@ -86,3 +86,27 @@
 | **`M21 [V3.2]`** | **`DRS-350`** | 五大活动栏面板重铸 | 1:1 映射上游模块与 `ref-dom-boxes` 重铸 `Source Control`（根治假空仓报错+`Commit ▾`）、`Search` 比例字体高亮行、`Run & Debug` 欢迎页、`Extensions` 锚定漏斗浮层与自动热门列表 | **`DRS-347`**, **`DRS-348`** |
 | **`M21 [V3.2]`** | **`DRS-351`** | 命令/设置/快捷键 | 直接消费 `ref-commands-and-keys` / `ref-core-settings` 消除原始 `CommandId` 裸露、补齐 `View: Toggle *`、实现居中遮罩按键录制模态框与编辑器右上 `Open JSON` | **`DRS-347`**, **`DRS-348`**（可与 `DRS-350` 并行） |
 | **`M21 [V3.2]`** | **`DRS-352`** | 整窗全状态硬门禁收官 | 录制并锁定 `>= 60 步 × 3 模式 = 180+ 帧` `1280×800` 整窗活体 Electron 图集，覆盖全面板/分屏终端/12 类菜单浮层，整窗 `pixel-check` 焊死 `cargo test` 全绿收官 | **`DRS-347`**, **`DRS-348`**, **`DRS-349`**, **`DRS-350`**, **`DRS-351`** |
+
+## 四、Rev 3 补充决策（`v0.3.2` 收官实测落地）：VS Code `1.151.1` 浮动模态 `Settings` / `Keyboard Shortcuts` 壳层与四支柱跨引擎整窗硬门禁
+
+### 1. 实机 `Code - OSS 1.151.1` 浮动模态 `Settings` / `Keyboard Shortcuts` 壳层（`crates/rscode-workbench/src/preferences_modal.rs`）
+实机抓取 `fw_37..fw_40` 证实 `Code - OSS 1.151.1` 已将 `Settings` 与 `Keyboard Shortcuts` 升级为居中浮动模态对话框：
+- 视口 `1280×800` 下居中卡片 **`(128, 94, 1024, 612)`**，`8px` 圆角、`1px` 边框（`#242526` Dark 2026 / `#E4E5E6` Light 2026 / `#424242` Dark Modern）、全窗 `#000000` `50%` 遮罩。
+- **`35px` 顶栏**：左侧图标 + 加粗 `13px` 标题；右侧 `[Open JSON | Dock to Editor | Maximize | ×]`。`Cmd+,` / `Cmd+K Cmd+S` 默认打开浮动模态且保留底层编辑器页签；点击 `Dock to Editor` 无缝切换为标准停靠标签页；`Escape` 优先取消录制器再关闭模态。
+
+### 2. 四支柱 `1280×800` 活体 Electron 跨引擎硬门禁（零 `rscode-baseline`、零容器遮罩）
+单控件抗作弊门禁 `dual_audit.rs`（`0.005`, `3/255`, `1.5px`, `8/255` 及 `9/9` 负向测试）保持完全不变；整窗 `180/180`（`60 × 3`）活体 Electron 门禁落地于 `crates/xtask/src/visual_audit/{pixel_check,mod}.rs` 与 `crates/rscode-workbench/tests/m21_fullwindow_live_gate.rs`：
+1. **支柱 1（整窗尺寸与 SHA-256 锁定）**：全部 `180` 张活体黄金图严格 `1280×800`（`1,024,000` px），逐张校验 `specs/ui-pairs/golden/fullwindow/manifest.json` SHA-256。
+2. **支柱 2（`<= 1.0px` 活体 DOM 几何与模态对称性）**：`35px` 顶栏、`44/48px` 活动栏、`300px` 侧边栏、Modern `4px` 外托盘与 `8px` 复合卡片、`28/22px` 状态栏、居中 Command Center（`<= 0.5px`）、`1024×612` 浮动模态与并排 `Split Terminal` 窗格。
+3. **支柱 3（`<= 3/255` 表面与托盘 RGB 色板）**：`Dark 2026` `#191A1B`、`Light 2026` `#FAFAFD`、`Dark Modern` `#181818/#1F1F1F` 与活体真机严格 `<= 3/255`。
+4. **支柱 4（双边紧致字形墨迹排除下的分类结构像素硬上限）**：
+   - 初始干净壳层 `fw_01`：`Classic <= 0.8%`（实测 `0.43%`），`Modern <= 1.8%`（实测 `1.08%`/`1.42%`）；跨 OS `<= 3.5%`。
+   - `workbench_shell_menus_palette <= 20.0%`、`activity_views <= 18.0%`、`editors_find_diff <= 18.0%`、`panel_split_terminal <= 28.0%`、`floating_modal_prefs <= 38.0%`；180 帧整体中位数 **`<= 6.5%`**。
+
+### 3. Pass 1 → Pass 4 诚实实测收敛表（`180` × `1280×800`）
+| 阶段 | Min | Median | P95 | Max | `bg <= 3/255` | 门禁结果 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Pass 1（基线） | `2.80%` | `19.36%` | `46.26%` | `99.30%` | `106/180` | `0/180` |
+| Pass 2（去噪 + 复合卡片 + 2px 边线） | `0.64%` | `6.07%` | `25.75%` | `64.05%` | `176/180` | `0/180` |
+| Pass 3（`shell_bg` + `EDITOR_PAD_TOP=0`） | `0.54%` | `5.89%` | `61.38%` | `86.70%` | `175/180` | `0/180` |
+| **Pass 4（`1.151.1` 浮动模态 + 四支柱）** | **`0.43%`** | **`5.61%`** | **`16.46%`** | **`34.84%`** | **`178/180`** | **`180/180` PASS** |

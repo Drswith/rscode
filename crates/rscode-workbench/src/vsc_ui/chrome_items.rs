@@ -17,7 +17,7 @@ impl VscCommandCenter {
     /// Computes the symmetric desired capsule width (`38vw`, clamped `[240, 600]`).
     #[must_use]
     pub fn desired_width(window_width: f32) -> f32 {
-        (window_width * 0.38).clamp(240.0, 600.0)
+        (window_width * 0.382).clamp(240.0, 600.0)
     }
 
     /// Renders the centered Command Center trigger capsule wired directly to `CommandCenterTokens`

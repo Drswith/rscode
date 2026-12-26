@@ -173,6 +173,12 @@ fn quick_input_view_prefix_highlights_and_gear_opens_keybindings_editor() {
     h.click_at(gear_el.center());
     h.settle();
     assert!(!h.app.quick_input_open, "QuickInput should close on gear click");
+    // Default in VS Code 1.151.1: clicking gear opens the floating Keyboard Shortcuts modal.
+    assert!(h.app.keybindings_editor.modal_open, "Keyboard Shortcuts modal should open on gear click");
+    assert_eq!(h.app.keybindings_editor.query, first_cmd_id.0);
+    assert_eq!(current_focus_zone(), FocusZone::Keybindings);
+    // Docking transitions it into a standard TabKind::KeybindingsEditor tab.
+    h.app.dock_keybindings_editor_to_tab();
     let active_tab = h
         .app
         .editor_groups
@@ -180,8 +186,6 @@ fn quick_input_view_prefix_highlights_and_gear_opens_keybindings_editor() {
         .and_then(|g| g.active_tab_ref())
         .expect("active tab");
     assert_eq!(active_tab.kind, TabKind::KeybindingsEditor);
-    assert_eq!(h.app.keybindings_editor.query, first_cmd_id.0);
-    assert_eq!(current_focus_zone(), FocusZone::Keybindings);
 
     // Also verify Light 2026 Modern highlight token (#0069CC).
     h.app.commit_theme("2026-light");

@@ -332,12 +332,80 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         );
     }
 
+    // ADR-0009 Rev 3 Pillar 1: Verify SHA-256 digests of all 180 full-window 1280x800 live Electron goldens.
+    let fw_verified = verify_fullwindow_manifest_sha256(&opts.workspace_root)?;
+    eprintln!("visual-audit: verified {fw_verified}/180 full-window 1280x800 live Electron golden SHA-256 digests");
+
+    if !opts.skip_render {
+        let fw_status = Command::new("cargo")
+            .current_dir(&opts.workspace_root)
+            .args([
+                "test",
+                "-p",
+                "rscode-workbench",
+                "--test",
+                "m21_fullwindow_live_gate",
+                "--locked",
+            ])
+            .status()
+            .context("failed invoking m21_fullwindow_live_gate")?;
+        if !fw_status.success() {
+            bail!("m21_fullwindow_live_gate failed with {fw_status}");
+        }
+    }
+
     Ok(VisualAuditOutcome {
         summary_path,
         report_path,
         live_exact_passed,
         total_cells,
     })
+}
+
+/// Verifies `1280×800` dimensions and SHA-256 digests for all 180 full-window live Electron goldens.
+pub fn verify_fullwindow_manifest_sha256(workspace_root: &Path) -> Result<usize> {
+    use sha2::{Digest, Sha256};
+
+    let manifest_path = workspace_root.join("specs/ui-pairs/golden/fullwindow/manifest.json");
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path)
+            .with_context(|| format!("missing `{}`", manifest_path.display()))?,
+    )
+    .with_context(|| format!("invalid JSON `{}`", manifest_path.display()))?;
+
+    let mut count = 0usize;
+    for mode in REQUIRED_MODES {
+        let frames = manifest["modes"][mode]["frames"]
+            .as_object()
+            .with_context(|| format!("missing fullwindow mode `{mode}`"))?;
+        for (fid, meta) in frames {
+            let rel = meta["path"]
+                .as_str()
+                .with_context(|| format!("missing path for {mode}/{fid}"))?;
+            let expected = meta["sha256"]
+                .as_str()
+                .with_context(|| format!("missing sha256 for {mode}/{fid}"))?;
+            let bytes = fs::read(workspace_root.join(rel))
+                .with_context(|| format!("missing golden PNG `{rel}`"))?;
+            let actual = Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+            if actual != expected {
+                bail!("SHA-256 mismatch for golden `{rel}`: expected {expected}, got {actual}");
+            }
+            let w = meta["width"].as_u64().unwrap_or(0);
+            let h = meta["height"].as_u64().unwrap_or(0);
+            if w != u64::from(FULL_WINDOW_WIDTH) || h != u64::from(FULL_WINDOW_HEIGHT) {
+                bail!("golden `{rel}` must be {FULL_WINDOW_WIDTH}x{FULL_WINDOW_HEIGHT}, got {w}x{h}");
+            }
+            count += 1;
+        }
+    }
+    if count < 180 {
+        bail!("expected >= 180 full-window golden frames, found {count}");
+    }
+    Ok(count)
 }
 
 /// Checks whether a directory contains all 126 exported ui-pair crop PNGs.

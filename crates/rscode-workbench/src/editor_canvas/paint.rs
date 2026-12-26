@@ -92,6 +92,9 @@ pub fn paint_editor_viewport_with_options(
     let editor_bg = to_cpui_color(c.editor_bg);
     let editor_fg = to_cpui_color(c.editor_fg);
     let line_hi = to_cpui_color(c.editor_line_highlight_bg);
+    let line_hi_border = to_cpui_color(c.editor_line_highlight_border);
+    let line_hi_has_bg = c.editor_line_highlight_bg.a > 0;
+    let line_hi_has_border = c.editor_line_highlight_border.a > 0;
     let sel_bg = to_cpui_color(c.editor_selection_bg);
     let cursor_fg = to_cpui_color(c.editor_cursor_fg);
     let gutter_fg = to_cpui_color(c.editor_line_number_fg);
@@ -152,7 +155,7 @@ pub fn paint_editor_viewport_with_options(
             paint_wrapped_rows(
                 frame, rect, font, cell_w, baseline_offset, &layout, buf, syntax, gutter_diff,
                 folded_starts, hidden_ranges, theme, snap, opts, cols, tab_width,
-                first_display_row, visible_row_cap, primary_line, editor_fg, line_hi, sel_bg,
+                first_display_row, visible_row_cap, primary_line, editor_fg, line_hi, line_hi_border, line_hi_has_bg, line_hi_has_border, sel_bg,
                 cursor_fg, gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                 gutter_clip, code_clip, code_origin_x,
             );
@@ -184,7 +187,12 @@ pub fn paint_editor_viewport_with_options(
             let baseline = row_y + baseline_offset;
             let is_active_line = line == primary_line && snap.is_group_active;
             if is_active_line && opts.render_line_highlight {
-                frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
+                if line_hi_has_bg {
+                    frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
+                } else if line_hi_has_border {
+                    frame.rect(Rect::new(rect.x, row_y, rect.w, 1.0), line_hi_border);
+                    frame.rect(Rect::new(rect.x, row_y + layout.line_h - 1.0, rect.w, 1.0), line_hi_border);
+                }
             }
 
             paint_gutter_row(
@@ -416,6 +424,9 @@ fn paint_wrapped_rows(
     primary_line: u32,
     editor_fg: Color,
     line_hi: Color,
+    line_hi_border: Color,
+    line_hi_has_bg: bool,
+    line_hi_has_border: bool,
     sel_bg: Color,
     cursor_fg: Color,
     gutter_fg: Color,
@@ -457,7 +468,12 @@ fn paint_wrapped_rows(
             let row_y = rect.y + layout.pad_top + cur_row as f32 * layout.line_h - snap.scroll_y;
             let baseline = row_y + baseline_offset;
             if is_active_line && opts.render_line_highlight {
-                frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
+                if line_hi_has_bg {
+                    frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
+                } else if line_hi_has_border {
+                    frame.rect(Rect::new(rect.x, row_y, rect.w, 1.0), line_hi_border);
+                    frame.rect(Rect::new(rect.x, row_y + layout.line_h - 1.0, rect.w, 1.0), line_hi_border);
+                }
             }
             if seg_idx == 0 {
                 paint_gutter_row(

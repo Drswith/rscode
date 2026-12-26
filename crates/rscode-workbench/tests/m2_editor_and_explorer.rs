@@ -195,7 +195,7 @@ fn m2_cjk_native_ime_caret_tracks_split_scroll_and_preedit() {
         "right split pane should start past midpoint, got x={}",
         pane_rect.x
     );
-    let expected_y = pane_rect.y + 6.0 + 29.0 * EDITOR_LINE_HEIGHT - 200.0;
+    let expected_y = pane_rect.y + rscode_workbench::editor_canvas::EDITOR_PAD_TOP + 29.0 * EDITOR_LINE_HEIGHT - 200.0;
     assert!(
         (base_rect.y - expected_y).abs() < 1.5,
         "IME caret y={} should match scrolled row y={expected_y}",

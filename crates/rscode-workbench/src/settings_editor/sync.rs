@@ -24,11 +24,38 @@ use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
 pub const SETTINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://settings";
 
 impl WorkbenchApp {
-    /// Opens or focuses the `Settings Editor` tab (reusing an existing tab if open).
+    /// Opens the floating `1.151.1` `Settings` modal by default (focusing a docked tab if one exists).
     ///
     /// Performs **zero disk I/O and zero JSONC parsing** on the UI thread by reading pre-parsed
     /// maps directly from [`ResolvedSettings`].
     pub fn open_settings_editor(&mut self) {
+        self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
+        self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
+        if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
+            self.keybindings_editor.modal_open = false;
+            self.settings_editor.modal_open = false;
+            self.editor_groups.focus_group(gid);
+            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
+                group.active_tab = idx;
+            }
+            self.terminal_focused = false;
+            self.focus_editor_pending = false;
+            self.settings_editor.focus_search_pending = true;
+            self.settings_editor.mark_dirty();
+            self.sync_active_metadata();
+            return;
+        }
+        self.keybindings_editor.modal_open = false;
+        self.settings_editor.modal_open = true;
+        self.terminal_focused = false;
+        self.focus_editor_pending = false;
+        self.settings_editor.focus_search_pending = true;
+        self.settings_editor.mark_dirty();
+    }
+
+    /// Docks the `Settings` editor into a standard editor-group tab and closes the floating modal.
+    pub fn dock_settings_editor_to_tab(&mut self) {
+        self.settings_editor.modal_open = false;
         self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
         self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
         if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
@@ -373,7 +400,9 @@ impl WorkbenchApp {
 
     /// Renders a `Settings Editor` tab leaf inside `group_view.rs`.
     pub(crate) fn sync_settings_editor_for_render(&mut self) {
-        if find_settings_editor_tab(&self.editor_groups.root).is_none() {
+        if !self.settings_editor.modal_open
+            && find_settings_editor_tab(&self.editor_groups.root).is_none()
+        {
             return;
         }
         self.sync_settings_editor_for_test();
