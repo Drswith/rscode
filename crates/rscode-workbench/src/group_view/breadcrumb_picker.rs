@@ -16,8 +16,8 @@ use crate::group_view::GroupRenderCtx;
 use crate::menus::TabContextAction;
 use crate::outline_view::tree::nodes_from_syntax;
 use crate::vsc_ui::{
-    FLOATING_MENU_INNER_RADIUS, FLOATING_MENU_OUTER_RADIUS, STROKE_THICKNESS, VscPalette,
-    VscScrollArea, active_codicon_font, active_seti_font, codicon_glyph,
+    STROKE_THICKNESS, VscPalette, VscScrollArea, active_codicon_font, active_seti_font,
+    codicon_glyph,
 };
 use crate::{WorkbenchFontKinds, file_icon_for_path, to_cpui_color};
 
@@ -245,16 +245,19 @@ pub(super) fn render_if_open(
 
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
-        let popup_w = 280.0_f32;
+        // Live Electron `1.151.1` (`breadcrumbsControl.css` / `02_06` DOM probe): `305px` wide,
+        // `22px` rows, `82px` height for 3 symbols (`1px` border + `2px` top pad + `3*22` + `13px`),
+        // `0px` corner radius, `#3D3E3F` focused row with `1px` `focusBorder` outline.
+        let popup_w = 305.0_f32;
         let row_h = 22.0_f32;
         let max_vis = 14_usize;
         let visible_count = state.rows.len().clamp(1, max_vis);
-        let popup_h = (visible_count as f32 * row_h) + 8.0;
+        let popup_h = (visible_count as f32 * row_h) + 16.0;
         let x = state.anchor.0.clamp(4.0, (win_w - popup_w - 4.0).max(4.0));
-        let y = state.anchor.1.clamp(4.0, (win_h - popup_h - 4.0).max(4.0));
+        let y = (state.anchor.1 + 5.0).clamp(4.0, (win_h - popup_h - 4.0).max(4.0));
         let sel_bg = if pal.modern_ui {
             if pal.is_dark {
-                Color::hex(0x2B2C2D)
+                Color::hex(0x3D3E3F)
             } else {
                 Color::hex(0xE6E6E9)
             }
@@ -266,10 +269,10 @@ pub(super) fn render_if_open(
             .overlay(Place::At(x, y))
             .w(popup_w)
             .h(popup_h)
-            .p(4.0)
+            .pt(2.0)
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
-            .rounded(FLOATING_MENU_OUTER_RADIUS)
+            .rounded(0.0)
             .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
             .children_with_response(|ui| {
                 if state.rows.is_empty() {
@@ -288,6 +291,11 @@ pub(super) fn render_if_open(
                         for (idx, row) in state.rows.iter().enumerate() {
                             let is_sel = idx == state.selected_idx;
                             let fg = if is_sel { pal.menu_sel_fg } else { pal.menu_fg };
+                            let row_border = if is_sel {
+                                pal.focus_border
+                            } else {
+                                crate::transparent()
+                            };
                             let (_, row_resp) = ui
                                 .container(
                                     Style::row()
@@ -295,7 +303,8 @@ pub(super) fn render_if_open(
                                         .h(row_h)
                                         .px(6.0)
                                         .gap(5.0)
-                                        .rounded(FLOATING_MENU_INNER_RADIUS)
+                                        .rounded(if pal.modern_ui { 4.0 } else { 0.0 })
+                                        .border(STROKE_THICKNESS, row_border)
                                         .items_center()
                                         .bg(if is_sel { sel_bg } else { crate::transparent() }),
                                 )
@@ -423,11 +432,16 @@ fn render_picker_row_content(
             name,
             kind_codicon,
             depth,
-            line_1,
+            line_1: _,
         } => {
             if *depth > 0 {
                 ui.container(Style::row().w(f32::from(*depth) * 10.0).h(1.0))
                     .children(|_| {});
+            }
+            if let Some(ch) = codicon_glyph("chevron-right")
+                && codicon_font != FontKind::Ui
+            {
+                ui.text(ch).font(codicon_font).text_size(12.0).text_color(muted);
             }
             if let Some(ch) = codicon_glyph(kind_codicon)
                 && codicon_font != FontKind::Ui
@@ -437,7 +451,6 @@ fn render_picker_row_content(
             ui.container(Style::row().w_fill().items_center()).children(|ui| {
                 ui.text(name.as_str()).text_size(12.0).truncate().text_color(fg);
             });
-            ui.text(format!(":{line_1}")).text_size(10.0).text_color(muted);
         }
     }
 }

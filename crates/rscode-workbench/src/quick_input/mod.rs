@@ -203,6 +203,13 @@ pub struct QuickInputItem {
     pub hint: String,
     /// Optional section header shown above the first consecutive row in a group.
     pub group: Option<&'static str>,
+    /// Optional inline right-aligned separator label (with `1px` top border divider on the first
+    /// row of a new section), matching `quickInput.css` `.quick-input-list-separator`.
+    pub inline_group: Option<&'static str>,
+    /// Optional leading Codicon icon name rendered before `label` (e.g. `"layout-panel"`).
+    pub icon: Option<&'static str>,
+    /// When `true`, renders an inline `✓` checkmark immediately after `label`.
+    pub checked: bool,
     /// When `true`, renders the per-row `Open to the Side` (`split-horizontal`) action icon.
     pub supports_open_to_side: bool,
     /// Associated execution payload.
@@ -223,6 +230,9 @@ impl QuickInputItem {
             detail: detail.into(),
             hint: hint.into(),
             group: None,
+            inline_group: None,
+            icon: None,
+            checked: false,
             supports_open_to_side: false,
             action,
         }
@@ -232,6 +242,28 @@ impl QuickInputItem {
     #[must_use]
     pub fn with_group(mut self, group: &'static str) -> Self {
         self.group = Some(group);
+        self
+    }
+
+    /// Attaches an inline right-aligned section separator label (`quickInput.css`
+    /// `.quick-input-list-separator` + `1px` top border on group transitions).
+    #[must_use]
+    pub fn with_inline_group(mut self, group: &'static str) -> Self {
+        self.inline_group = Some(group);
+        self
+    }
+
+    /// Attaches a leading Codicon icon name rendered before the row label.
+    #[must_use]
+    pub fn with_icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Marks this row with an inline checkmark immediately following the label.
+    #[must_use]
+    pub fn with_checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
         self
     }
 
@@ -260,6 +292,7 @@ impl WorkbenchApp {
     /// Opens Quick Input in the specified mode with initial query text.
     pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
         self.quick_input_open = true;
+        render::reset_quick_input_hover();
         self.quick_input_mode = mode;
         self.quick_input_query = query;
         self.quick_input_selected = 0;

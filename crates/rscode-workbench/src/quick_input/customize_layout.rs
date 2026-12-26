@@ -51,42 +51,99 @@ pub enum CustomizeLayoutAction {
     ResetViewLocations,
 }
 
-fn mark(on: bool) -> &'static str {
-    if on { "✓" } else { "" }
-}
-
-/// Builds all 6 upstream sections of `Customize Layout...`.
+/// Builds all 6 upstream sections of `Customize Layout...` matching `Code - OSS 1.151.1`
+/// order, leading Codicons, inline right-aligned separator labels, keycaps, and checkmarks.
 #[must_use]
 pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> {
     use crate::nls::keys as nk;
     let t = |k| app.tr(k);
-    let ab_vis = !matches!(app.activity_bar_location, ActivityBarLocation::Hidden);
     let is_compact = matches!(app.shell_metrics.mode, ShellMode::ModernCompact);
+    let sb_left = app.side_bar_location == SideBarLocation::Left;
+    let platform = app.keymap.platform();
+    let key_for = |cmd: CommandId| -> String {
+        app.keymap
+            .chord_for(cmd, app.when_context())
+            .or_else(|| app.keymap.rule_for(cmd).map(|r| r.chord))
+            .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+            .unwrap_or_default()
+    };
+    let primary_key = key_for(CommandId::TOGGLE_SIDEBAR);
+    let secondary_key = key_for(CommandId::TOGGLE_AUXILIARY_BAR);
+    let panel_key = key_for(CommandId::TOGGLE_PANEL);
+    let zen_key = key_for(CommandId::TOGGLE_ZEN_MODE);
     vec![
-        // 1. Visibility
-        QuickInputItem::new(t(nk::MI_PRIMARY_SIDE_BAR), "", mark(app.side_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePrimarySideBar)).with_group("Visibility"),
-        QuickInputItem::new(t(nk::MI_SECONDARY_SIDE_BAR), "", mark(app.auxiliary_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleSecondarySideBar)).with_group("Visibility"),
-        QuickInputItem::new(t(nk::MI_PANEL), "", mark(app.panel_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePanel)).with_group("Visibility"),
-        QuickInputItem::new(t(nk::MI_STATUS_BAR), "", mark(app.status_bar_visible), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleStatusBar)).with_group("Visibility"),
-        QuickInputItem::new("Activity Bar", "", mark(ab_vis), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleActivityBar)).with_group("Visibility"),
+        // 1. Visibility (exact upstream order: Activity Bar, Primary, Secondary, Panel, Status Bar)
+        QuickInputItem::new("Activity Bar", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleActivityBar))
+            .with_inline_group("Visibility")
+            .with_icon("layout-activitybar-left"),
+        QuickInputItem::new(t(nk::MI_PRIMARY_SIDE_BAR), "", primary_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePrimarySideBar))
+            .with_inline_group("Visibility")
+            .with_icon(if app.side_bar_visible { "layout-sidebar-left" } else { "layout-sidebar-left-off" }),
+        QuickInputItem::new(t(nk::MI_SECONDARY_SIDE_BAR), "", secondary_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleSecondarySideBar))
+            .with_inline_group("Visibility")
+            .with_icon(if app.auxiliary_bar_visible { "layout-sidebar-right" } else { "layout-sidebar-right-off" }),
+        QuickInputItem::new(t(nk::MI_PANEL), "", panel_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePanel))
+            .with_inline_group("Visibility")
+            .with_icon(if app.panel_visible { "layout-panel" } else { "layout-panel-off" }),
+        QuickInputItem::new(t(nk::MI_STATUS_BAR), "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleStatusBar))
+            .with_inline_group("Visibility")
+            .with_icon("layout-statusbar"),
         // 2. Primary Side Bar Position
-        QuickInputItem::new("Left", "", mark(app.side_bar_location == SideBarLocation::Left), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::SideBarLeft)).with_group("Primary Side Bar Position"),
-        QuickInputItem::new("Right", "", mark(app.side_bar_location == SideBarLocation::Right), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::SideBarRight)).with_group("Primary Side Bar Position"),
-        // 3. Panel Alignment
-        QuickInputItem::new("Center", "", mark(app.panel_alignment == PanelAlignment::Center), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignCenter)).with_group("Panel Alignment"),
-        QuickInputItem::new("Justify", "", mark(app.panel_alignment == PanelAlignment::Justify), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignJustify)).with_group("Panel Alignment"),
-        QuickInputItem::new("Left", "", mark(app.panel_alignment == PanelAlignment::Left), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignLeft)).with_group("Panel Alignment"),
-        QuickInputItem::new("Right", "", mark(app.panel_alignment == PanelAlignment::Right), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignRight)).with_group("Panel Alignment"),
+        QuickInputItem::new("Left", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::SideBarLeft))
+            .with_inline_group("Primary Side Bar Position")
+            .with_icon("layout-sidebar-left")
+            .with_checked(sb_left),
+        QuickInputItem::new("Right", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::SideBarRight))
+            .with_inline_group("Primary Side Bar Position")
+            .with_icon("layout-sidebar-right")
+            .with_checked(!sb_left),
+        // 3. Panel Alignment (exact upstream order: Left, Right, Center, Justify)
+        QuickInputItem::new("Left", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignLeft))
+            .with_inline_group("Panel Alignment")
+            .with_icon("layout-panel-left")
+            .with_checked(app.panel_alignment == PanelAlignment::Left),
+        QuickInputItem::new("Right", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignRight))
+            .with_inline_group("Panel Alignment")
+            .with_icon("layout-panel-right")
+            .with_checked(app.panel_alignment == PanelAlignment::Right),
+        QuickInputItem::new("Center", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignCenter))
+            .with_inline_group("Panel Alignment")
+            .with_icon("layout-panel-center")
+            .with_checked(app.panel_alignment == PanelAlignment::Center),
+        QuickInputItem::new("Justify", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::PanelAlignJustify))
+            .with_inline_group("Panel Alignment")
+            .with_icon("layout-panel-justify")
+            .with_checked(app.panel_alignment == PanelAlignment::Justify),
         // 4. Quick Input Position
-        QuickInputItem::new("Top Center", "", mark(!app.quick_input_centered), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::QuickInputTopCenter)).with_group("Quick Input Position"),
-        QuickInputItem::new("Centered", "", mark(app.quick_input_centered), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::QuickInputCentered)).with_group("Quick Input Position"),
+        QuickInputItem::new("Top", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::QuickInputTopCenter))
+            .with_inline_group("Quick Input Position")
+            .with_icon("arrow-up")
+            .with_checked(!app.quick_input_centered),
+        QuickInputItem::new("Center", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::QuickInputCentered))
+            .with_inline_group("Quick Input Position")
+            .with_icon("circle")
+            .with_checked(app.quick_input_centered),
         // 5. Layout Density
-        QuickInputItem::new("Default", "", mark(!is_compact), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityDefault)).with_group("Layout Density"),
-        QuickInputItem::new("Compact", "", mark(is_compact), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityCompact)).with_group("Layout Density"),
+        QuickInputItem::new("Default", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityDefault))
+            .with_inline_group("Layout Density")
+            .with_icon("layout")
+            .with_checked(!is_compact),
+        QuickInputItem::new("Compact", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityCompact))
+            .with_inline_group("Layout Density")
+            .with_icon("layout")
+            .with_checked(is_compact),
         // 6. Modes
-        QuickInputItem::new(t(nk::MI_ZEN_MODE), "Full focus mode", mark(app.zen_mode), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode)).with_group("Modes"),
-        QuickInputItem::new(t(nk::MI_CENTERED_LAYOUT), "Center editor column", mark(app.centered_layout), QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleCenteredLayout)).with_group("Modes"),
-        QuickInputItem::new("Reset View Locations", "Restore default slot layout", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ResetViewLocations)).with_group("Modes"),
+        QuickInputItem::new(t(nk::MI_ZEN_MODE), "", zen_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode))
+            .with_inline_group("Modes")
+            .with_icon("target")
+            .with_checked(app.zen_mode),
+        QuickInputItem::new(t(nk::MI_CENTERED_LAYOUT), "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleCenteredLayout))
+            .with_inline_group("Modes")
+            .with_icon("layout-centered")
+            .with_checked(app.centered_layout),
+        QuickInputItem::new("Reset View Locations", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ResetViewLocations))
+            .with_inline_group("Modes")
+            .with_icon("discard"),
     ]
 }
 

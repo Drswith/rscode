@@ -57,10 +57,9 @@ impl WorkbenchApp {
             return;
         }
         let modern_ui = VscPalette::current().modern_ui;
-        let bg = {
-            let base = to_cpui_color(self.colors.quick_input_bg);
-            if modern_ui { base.alpha(0.92) } else { base }
-        };
+        // Pure-CPU has no backdrop-filter blur; use opaque `quickInput.background` so crisp
+        // editor glyphs do not bleed through vs Electron's blurred glass surface.
+        let bg = to_cpui_color(self.colors.quick_input_bg);
         let fg = to_cpui_color(self.colors.quick_input_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let border = to_cpui_color(self.colors.side_bar_border);
@@ -69,8 +68,15 @@ impl WorkbenchApp {
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let list_colors = list_focus_colors_for_theme(&self.active_theme);
         let toolbar_active_bg = VscPalette::current().toolbar_active_bg;
+        let sep_fg = quick_input_group_header_color(&self.colors);
+        let sep_border_color = if self.is_dark_theme {
+            cpui::Color::hex(0x3A3B3C).alpha(0.6)
+        } else {
+            cpui::Color::hex(0xE0E0E2)
+        };
         let modal_radius = if modern_ui { 8.0 } else { 12.0 };
         let row_radius = if modern_ui { 4.0 } else { 3.0 };
+        let row_right_pad = if modern_ui { 4.0 } else { 14.0 };
         let stripped_query = strip_mode_prefix(&self.quick_input_query).to_owned();
         let prev_hovered_row = QUICK_INPUT_HOVERED_ROW.with(Cell::get);
         let mut next_hovered_row: Option<usize> = None;
@@ -140,18 +146,18 @@ impl WorkbenchApp {
 
         let _overlay_top = self.last_layout.overlay_bounds().y;
         let header_h = if is_customize_layout { 30.0 } else { 32.0 };
-        let row_h = if is_customize_layout { 26.0 } else { 22.0 };
-        let avail_list_h = (win_h - 6.0 - header_h - 14.0).clamp(96.0, 420.0);
+        let row_h = 22.0_f32;
+        let avail_list_h = (win_h - 6.0 - header_h - 15.0).clamp(96.0, 420.0);
         let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 20.0;
         let max_list_h = if is_customize_layout {
-            avail_list_h
+            325.0_f32.min(avail_list_h)
         } else if group_header_count > 0 {
             310.0_f32.min(avail_list_h)
         } else {
             308.0_f32.min(avail_list_h)
         };
         let list_h = raw_h.clamp(row_h, max_list_h);
-        let modal_h = (list_h + header_h + 14.0).min((win_h - 12.0).max(140.0));
+        let modal_h = (list_h + header_h + 15.0).min((win_h - 12.0).max(140.0));
         // Live Electron `1.151.1` anchors `.quick-input-widget` at `y = 6px` overlapping Title Bar.
         let modal_y = if self.quick_input_centered {
             ((win_h - modal_h) * 0.5).max(8.0)
@@ -184,47 +190,51 @@ impl WorkbenchApp {
                 ui.container(Style::column().w_fill().px(6).pt(6))
                     .children(|ui| {
                 if is_customize_layout {
-                    // `hide_input = true` title bar with `Restore Defaults` and `Close`.
-                    ui.container(Style::row().w_fill().h(24).px(4).items_center().justify_between())
+                    // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
+                    ui.container(Style::stack().w_fill().h(24).items_center())
                         .children(|ui| {
-                            ui.text(nls.lookup_plain(crate::nls::keys::CUSTOMIZE_LAYOUT_TITLE))
-                                .text_size(12)
-                                .font_semibold()
-                                .text_color(fg);
-                            ui.row().gap(4).items_center().children(|ui| {
-                                let icons = if is_dark {
-                                    &self.icon_theme_dark
-                                } else {
-                                    &self.icon_theme_light
-                                };
-                                let (_, reset_r) = ui
-                                    .container(Style::row().size(22, 22).rounded(4).center())
-                                    .hover(|s| s.bg(hover_bg))
-                                    .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "discard", "↺", 13.0, muted);
-                                    });
-                                if reset_r.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                workbench_tooltip(ui, &reset_r, "Restore Defaults", None, Side::Bottom, &self.keymap, when_ctx);
-                                if reset_r.clicked() {
-                                    restore_defaults_clicked = true;
-                                }
+                            ui.container(Style::row().w_fill().h(24).center())
+                                .children(|ui| {
+                                    ui.text(nls.lookup_plain(crate::nls::keys::CUSTOMIZE_LAYOUT_TITLE))
+                                        .text_size(12)
+                                        .font_semibold()
+                                        .text_color(fg);
+                                });
+                            ui.container(Style::row().w_fill().h(24).pr(4).gap(4).items_center().justify_end())
+                                .children(|ui| {
+                                    let icons = if is_dark {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    };
+                                    let (_, reset_r) = ui
+                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            render_codicon(ui, icons, font_kinds, "discard", "↺", 13.0, muted);
+                                        });
+                                    if reset_r.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    workbench_tooltip(ui, &reset_r, "Restore Defaults", None, Side::Bottom, &self.keymap, when_ctx);
+                                    if reset_r.clicked() {
+                                        restore_defaults_clicked = true;
+                                    }
 
-                                let (_, close_r) = ui
-                                    .container(Style::row().size(22, 22).rounded(4).center())
-                                    .hover(|s| s.bg(hover_bg))
-                                    .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
-                                    });
-                                if close_r.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
-                                workbench_tooltip(ui, &close_r, "Close", None, Side::Bottom, &self.keymap, when_ctx);
-                                if close_r.clicked() {
-                                    close_btn_clicked = true;
-                                }
-                            });
+                                    let (_, close_r) = ui
+                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
+                                        });
+                                    if close_r.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    workbench_tooltip(ui, &close_r, "Close", None, Side::Bottom, &self.keymap, when_ctx);
+                                    if close_r.clicked() {
+                                        close_btn_clicked = true;
+                                    }
+                                });
                         });
                 } else {
                     let input_out = crate::vsc_ui::VscTextInput::show(
@@ -259,8 +269,9 @@ impl WorkbenchApp {
                     .px(6.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
-                        ui.column().w_fill().pb(7).gap(0).children(|ui| {
+                        ui.column().w_fill().pt(1).pb(7).gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
+                            let mut last_inline_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 if let Some(group_label) = item.group
                                     && item.group != last_group
@@ -276,16 +287,30 @@ impl WorkbenchApp {
                                 }
                                 last_group = item.group;
 
+                                let show_inline_sep = item.inline_group.is_some()
+                                    && item.inline_group != last_inline_group;
+                                let inline_sep_label = if show_inline_sep {
+                                    item.inline_group
+                                } else {
+                                    None
+                                };
+                                let show_sep_border = show_inline_sep && idx > 0;
+                                if item.inline_group.is_some() {
+                                    last_inline_group = item.inline_group;
+                                }
+
                                 let is_selected = idx == self.quick_input_selected;
                                 let is_hovered_row = prev_hovered_row == Some(idx);
                                 let row_fg = if is_selected { focus_fg } else { fg };
                                 let row_muted = if is_selected { focus_fg } else { muted };
+                                let row_sep_fg = if is_selected { focus_fg } else { sep_fg };
                                 let row_highlight_fg = if is_selected {
                                     list_colors.focus_highlight_fg
                                 } else {
                                     list_colors.highlight_fg
                                 };
-                                let match_mask = if show_match_highlights {
+                                let is_similar_row = item.inline_group == Some("similar commands");
+                                let match_mask = if show_match_highlights && !is_similar_row {
                                     highlight::compute_match_mask(&item.label, &stripped_query)
                                 } else {
                                     highlight::MatchMask::EMPTY
@@ -302,13 +327,19 @@ impl WorkbenchApp {
                                 let mut row_gear_clicked = false;
                                 let pressed_now = ui.input().pressed || ui.input().down;
                                 let resp = ui.key(idx, |ui| {
+                                    let icons = if is_dark {
+                                        &self.icon_theme_dark
+                                    } else {
+                                        &self.icon_theme_light
+                                    };
                                     let (_, r) = ui
                                         .container(
                                             Style::row()
                                                 .w_fill()
                                                 .h(row_h)
-                                                .px(8)
-                                                .gap(8)
+                                                .pl(6.0)
+                                                .pr(row_right_pad)
+                                                .gap(6.0)
                                                 .rounded(row_radius)
                                                 .items_center()
                                                 .justify_between()
@@ -321,14 +352,36 @@ impl WorkbenchApp {
                                         )
                                         .hover(|s| if is_selected { s } else { s.bg(hover_bg) })
                                         .children_with_response(|ui| {
+                                            if show_sep_border && !is_selected {
+                                                ui.container(
+                                                    Style::row()
+                                                        .absolute()
+                                                        .left(0.0)
+                                                        .right(0.0)
+                                                        .top(0.0)
+                                                        .h(1.0)
+                                                        .bg(sep_border_color),
+                                                );
+                                            }
                                             ui.container(
                                                 Style::row()
                                                     .w_fill()
-                                                    .gap(8)
+                                                    .gap(6.0)
                                                     .items_center()
                                                     .overflow_hidden(),
                                             )
                                             .children(|ui| {
+                                                if let Some(icon_name) = item.icon {
+                                                    render_codicon(
+                                                        ui,
+                                                        icons,
+                                                        font_kinds,
+                                                        icon_name,
+                                                        "",
+                                                        14.0,
+                                                        row_muted,
+                                                    );
+                                                }
                                                 highlight::render_highlighted_label(
                                                     ui,
                                                     &item.label,
@@ -337,6 +390,17 @@ impl WorkbenchApp {
                                                     row_highlight_fg,
                                                     13.0,
                                                 );
+                                                if item.checked {
+                                                    render_codicon(
+                                                        ui,
+                                                        icons,
+                                                        font_kinds,
+                                                        "check",
+                                                        "✓",
+                                                        13.0,
+                                                        row_muted,
+                                                    );
+                                                }
                                                 if !item.detail.is_empty() {
                                                     ui.text(&item.detail)
                                                         .text_size(11)
@@ -360,21 +424,28 @@ impl WorkbenchApp {
                                                 })
                                                 .sum();
                                             let step_count = item.hint.split_whitespace().count();
+                                            let gear_w = if gear_cmd.is_some() { 20.0 } else { 0.0 };
                                             let right_w = if item.hint.is_empty() {
-                                                if gear_cmd.is_some() { 20.0 } else { 0.0 }
+                                                gear_w
                                             } else {
                                                 let intra_gaps = hint_caps.saturating_sub(step_count) as f32 * 4.0;
                                                 let step_gaps = step_count.saturating_sub(1) as f32 * 10.0;
-                                                let hint_w = (hint_caps as f32) * 20.0 + intra_gaps + step_gaps;
-                                                hint_w + if gear_cmd.is_some() { 6.0 + 20.0 } else { 0.0 }
+                                                let hint_w = (hint_caps as f32) * 24.0 + intra_gaps + step_gaps;
+                                                hint_w + if gear_cmd.is_some() { 4.0 + 20.0 } else { 0.0 }
                                             };
-                                            ui.container(Style::row().min_w(right_w).gap(6).items_center().justify_end()).children(|ui| {
+                                            ui.container(Style::row().min_w(right_w).gap(4.0).items_center().justify_end()).children(|ui| {
                                                 if !item.hint.is_empty() {
-                                                    crate::vsc_ui::VscKeybindingLabel::show_with_focused(
+                                                    crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
                                                         ui,
                                                         &item.hint,
                                                         is_selected,
+                                                        is_hovered_row && !is_selected,
                                                     );
+                                                }
+                                                if let Some(sep_label) = inline_sep_label {
+                                                    ui.text(sep_label)
+                                                        .text_size(11.0)
+                                                        .text_color(row_sep_fg);
                                                 }
                                                 if gear_cmd.is_some() {
                                                     let (_, gear_resp) = ui
@@ -392,11 +463,6 @@ impl WorkbenchApp {
                                                             })
                                                         })
                                                         .children_with_response(|ui| {
-                                                            let icons = if is_dark {
-                                                                &self.icon_theme_dark
-                                                            } else {
-                                                                &self.icon_theme_light
-                                                            };
                                                             render_codicon(
                                                                 ui,
                                                                 icons,
@@ -423,18 +489,15 @@ impl WorkbenchApp {
                                                         row_gear_clicked = true;
                                                     }
                                                 }
-                                                if item.supports_open_to_side {
+                                                if item.supports_open_to_side
+                                                    && (is_selected || is_hovered_row)
+                                                {
                                                     let (_, side_resp) = ui
                                                         .container(
                                                             Style::row().size(20, 20).rounded(3).center(),
                                                         )
                                                         .hover(|s| s.bg(hover_bg))
                                                         .children_with_response(|ui| {
-                                                            let icons = if is_dark {
-                                                                &self.icon_theme_dark
-                                                            } else {
-                                                                &self.icon_theme_light
-                                                            };
                                                             render_codicon(
                                                                 ui,
                                                                 icons,
