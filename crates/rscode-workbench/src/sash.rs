@@ -213,7 +213,8 @@ pub fn render_sash_overlay(
         return SashOutcome::Reset;
     }
 
-    if resp.pressed() {
+    let pointer_held = ui.input().down && !ui.input().released;
+    if resp.pressed() || (drag.active == Some(id) && pointer_held) {
         if let Some((px, py)) = ui.pointer() {
             let current = match axis {
                 SashAxis::Vertical => px,
@@ -300,7 +301,8 @@ pub fn render_sash_slot(
         return SashOutcome::Reset;
     }
 
-    if resp.pressed() {
+    let pointer_held = ui.input().down && !ui.input().released;
+    if resp.pressed() || (drag.active == Some(slot.id) && pointer_held) {
         if let Some((px, py)) = ui.pointer() {
             let current = match slot.axis {
                 SashAxis::Vertical => px,

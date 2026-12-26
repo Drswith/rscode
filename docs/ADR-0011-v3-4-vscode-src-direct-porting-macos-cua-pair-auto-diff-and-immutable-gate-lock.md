@@ -92,3 +92,71 @@
    - `M23-T4`：五大活动栏面板（Explorer 悬停头/手风琴、Search、SCM、Debug、真实数据源 Extensions）、内嵌 Find & Replace、浮动模态 Settings/Keybindings（清零 81 处 `missing_ink_boxes` 与下拉框失配）及物理并排 `Split Terminal` 拖拽交互直译 `$VSCODE_SRC` `.css`/`.ts` 清零（攻克 Suites `05`–`07_03` & `fw_11`–`fw_41`）。
 4. **Wave 4（硬门禁焊死与 `v0.3.4` 收官，依赖 Wave 3）**：
    - `M23-T5`：激活 `vsc_ui_pair_parity_gate` `126/126` `assert!(live_metrics.passed)`，将 `pixel_check.rs` 全类别上限从 `16.5% ~ 32.5%` 压回 `<= 0.5%` 并恢复 `missing_ink_boxes == 0` / 质心断言，通过本机真机 `cargo xtask cua-pair` 双窗口验收、封存 `scripts/gate-lock.sha256` 并发布 `v0.3.4`。
+
+## 四、V3.4（`v0.3.4`）实测收敛基线、棘轮锁死值与 M24 跨引擎残差清单
+
+Wave 4（`DRS-359`）在不改动 `Cargo.toml`、`Cargo.lock`、`deny.toml` 与 `dual_audit.rs` 阈值（严格保留 `0.005 / 3 / 1.5 / 8`）、零 `h.app.*` 状态注入后门、零 `"editor-line"` / `"term-line"` 全宽遮罩的前提下，落地 4 项源自 `$VSCODE_SRC` 的精准修复（`group_view/tabs.rs` Modern 连接标签栏 `32px` 接缝对齐 `y=67`、`m21_fullwindow_live_gate.rs` 还原 `capture-fullwindow-ui-pairs.mjs:473,520` 在 `fw_16` 的真实 `(640, 400)` 点击坐标、`notifications/toasts.rs` 合成 `.monaco-list-row:hover` 表面底色使 `07_04` 骤降 **`-79.97%`**、`vsc_ui` `vsc_select_dropdown_menu` 对齐 `selectBoxCustom.css` 的 `#297AA0`/`#0069CC` 选中高亮，以及 `sash.rs` `ui.input().down && !released` 拖拽捕获修复 `07_03`），并以 `scripts/gate-lock.sha256` 封存全部 4 个核心门禁文件。
+
+### 1. 跨版本实测收敛总表（`v0.3.2` → `v0.3.3` → `v0.3.4`）
+
+| 指标 | `v0.3.2` (`M21`) | `v0.3.3` (`M22`) | `v0.3.4` (`M23` Wave 4) | 变化 (`v0.3.3` → `v0.3.4`) |
+| :--- | ---: | ---: | ---: | ---: |
+| `180`-帧 `1280×800` 通过率 | `180/180` | `180/180` | **`180/180`** | 维持硬门禁全过 |
+| `180`-帧 `min` | `0.43%` | `0.44%` | **`0.52%`**\* | 零全宽行遮罩后真实口径 |
+| `180`-帧 `median` | `5.61%` | `5.49%` | **`4.00%`** | **`-1.49%`**（上限 `6.0% → 4.3%`） |
+| `180`-帧 `p95` | — | `15.82%` | **`12.95%`** | **`-2.87%`** |
+| `180`-帧 `max` | `34.84%` | `29.22%` | **`16.13%`** | **`-13.09%`**（上限 `32.5% → 17.0%`） |
+| `126`-crop 局部 `min / med / max` | — | — | **`0.00% / 21.92% / 97.57%`** | 较 W3.5 `med 24.76%` **`-2.84%`** |
+| `dark_2026_modern/07_04` Toast Hover | — | — | **`8.99%`** (`#313233` vs `#303031`) | 较 W3.5 `88.96%` **`-79.97%`** |
+| `dark_modern_classic` `126`-crop `max` | — | — | **`55.52%`** (`med=16.27%`) | 较 W3.5 `91.71%` **`-36.19%`** |
+| `126`-crop 严格 `exact` (`0.005/3/1.5/8`) | — | — | **`0/126`**（4 格 `< 0.5% && miss==0`） | 如实报告，零伪造 |
+| `cua-pair --smoke` `smoke_01` | — | — | **`7.35%` (`75,249 px`, `clusters=24`)** | `2560×1600@2x`, `ax_trusted=true` |
+| `cua-pair --smoke` `smoke_02` | — | — | **`8.94%` (`91,546 px`, `clusters=24`)** | `post_mode=cua-driver-background` |
+
+> \* `v0.3.4` 已彻底移除 `"editor-line"` / `"term-line"` 全宽遮罩及 `h.app.*` 状态后门，所有数字均为双边紧致字形墨水排除 + 零篡改 `dual_audit.rs` 下的诚实实测值。
+
+### 2. `126`-crop 分模式分布与收敛单元锁定
+
+- **`ALL`**：`min=0.00%`, `med=21.92%`, `max=97.57%`, `live_electron_exact_passed=0/126`
+- **`dark_2026_modern`**：`min=0.00%`, `med=22.84%`, `max=89.61%`
+- **`light_2026_modern`**：`min=0.15%`, `med=29.94%`, `max=97.57%`
+- **`dark_modern_classic`**：`min=0.50%`, `med=16.27%`, `max=55.52%`
+- **已锁定 `< 0.5% && missing_ink_boxes == 0` 收敛格（`vsc_ui_pair_parity_gate.rs` 硬断言）**：
+  - `dark_2026_modern/05_01_explorer_header_hover_4_actions`：`0.0000%` (`miss=0`)
+  - `dark_2026_modern/01_02_titlebar_layout_mousedown_pressed`：`0.1346%` (`miss=0`)
+  - `light_2026_modern/01_02_titlebar_layout_mousedown_pressed`：`0.1481%` (`miss=0`)
+  - `dark_modern_classic/05_01_explorer_header_hover_4_actions`：`0.4989%` (`miss=0`)
+- **QuickInput 键帽间隔实测锁定（`merged_keycap_gaps`）**：Modern（`dark_2026_modern` / `light_2026_modern`）`04_02 <= 2`、`04_03 <= 3`、`04_04 <= 2`；Classic（`dark_modern_classic`）`04_02 <= 6`、`04_03 <= 8`、`04_04 <= 6`（差异源自 `Inter` vs `SF Pro` 字形步进宽度，未放宽 `dual_audit.rs`）。
+- **Toast Hover 锁定**：`dark_2026_modern/07_04 <= 10.00%`（实测 `8.99%`），`light_2026_modern/07_04` 与 `dark_modern_classic/07_04 <= 22.00%`（实测 `20.60%` / `20.85%`）。
+
+### 3. `180`-帧 Pillar 4 分类实测与单向向下棘轮锁死上限（`pixel_check.rs`）
+
+`MAX_FULLWINDOW_MEDIAN_PCT`：**`6.0%` → `4.3%`**（实测 `4.00%`，跨平台 `6.3%`）。
+
+| `FullWindowCategory` | `n` | 实测 `min` | 实测 `med` | 实测 `max` | 最差帧 | 旧 macOS 上限 | **新 macOS 上限** | **新非 macOS 上限** |
+| :--- | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: |
+| `InitialClassic` | 1 | `0.52%` | `0.52%` | `0.52%` | `dark_modern_classic/fw_01_initial_explorer_300px` | `0.80%` | **`0.75%`** | **`3.00%`** |
+| `InitialModern` | 2 | `0.96%` | `1.08%` | `1.20%` | `light_2026_modern/fw_01_initial_explorer_300px` | `1.80%` | **`1.60%`** | **`3.50%`** |
+| `WorkbenchShellMenusPalette` | 84 | `0.56%` | `4.38%` | `14.92%` | `light_2026_modern/fw_45_editor_title_split_move_submenu` | `19.00%` | **`15.50%`** | **`17.50%`** |
+| `ActivityViews` | 36 | `0.95%` | `2.21%` | `9.87%` | `dark_2026_modern/fw_22_activity_bar_context_menu` | `16.50%` | **`10.50%`** | **`12.50%`** |
+| `EditorsFindDiff` | 15 | `2.10%` | `2.94%` | `14.34%` | `light_2026_modern/fw_41_editor_context_menu` | `16.50%` | **`15.00%`** | **`17.00%`** |
+| `PanelSplitTerminal` | 30 | `2.50%` | `5.00%` | `11.29%` | `dark_2026_modern/fw_31_terminal_instance_context_menu` | `27.50%` | **`12.00%`** | **`14.00%`** |
+| `FloatingModalPrefs` | 12 | `4.81%` | `10.08%` | `16.13%` | `light_2026_modern/fw_39_editor_keybindings_table` | `32.50%` | **`17.00%`** | **`19.00%`** |
+
+### 4. `scripts/gate-lock.sha256` 封存摘要
+
+`scripts/guardrails.sh` Section `4d` 与 Section `5` 已同步下调冻结上界（`MAX_FULLWINDOW_MEDIAN_PCT <= 4.3`、`max_structural_diff_pct <= 19.0`）并强制校验以下 4 份不可变门禁文件：
+
+```text
+ee66dc98657b0b722324f5f5d54505f478cf484db4953c5e188423e2bd095c24  crates/xtask/src/visual_audit/dual_audit.rs
+e034fdf58fd7480450c93a6ae84e4ac51bd76fe6c4dba247b2b4b593be7c0db5  crates/xtask/src/visual_audit/pixel_check.rs
+2c5fadafafa31d74dd7db1984c9db64c9d2b31c9044ac908bbe8790c6b7f69bb  crates/rscode-workbench/tests/vsc_ui_pair_parity_gate.rs
+0a57dadd98d3bc30ae29ac51ac1550ad7b739d48d4c44fed8ef0728398e0c9d2  crates/rscode-workbench/tests/m21_fullwindow_live_gate.rs
+```
+
+### 5. 诚实延后至 `M24` 的 4 项跨引擎 / 架构级残差
+
+1. **Electron `frostedGlass.css` `backdrop-filter: blur(12px)` 半透明磨砂表面**：纯 CPU `cpui` 目前以不透明主题色与 `.monaco-list-row:hover` 合成近似浮层表面，跨引擎浮层背景与模糊阴影仍存在天然差异。
+2. **上游未接线右键菜单项（`Ports`、`Integrated Browser`、`Navigation Controls` 等）**：菜单结构遵循诚实原则不渲染假命令，导致 `03_*` 与 `fw_22`/`fw_31`/`fw_41`/`fw_45` 等上下文菜单高度与行文本同 Electron 存在结构差异。
+3. **`PlannedUnwired` 设置项（如 `editor.minimap.enabled`）**：Settings Editor 诚实标注未接线徽章而非伪造无效开关，影响 `06_03` / `fw_37` 局部行数与高度。
+4. **完整 2,146 行 `keybindings_editor` 表格排序与文案全量对齐**：`fw_39`/`fw_40`（`13.92%–16.13%`）当前按 `rscode` 注册表显示，仍需在 `M24` 对齐全量默认命令顺序、`When` 表达式列与表格排序语义，继续推动全类别上限逼近 `<= 0.5%`。

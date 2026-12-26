@@ -330,6 +330,26 @@ pub fn vsc_dropdown_menu(
     trigger: &Response,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
+    vsc_dropdown_menu_impl(ui, trigger, false, build)
+}
+
+/// Renders a left-click `<select>` dropdown list anchored below `trigger` using the Monaco list
+/// focus fill (`quickInputList.focusBackground`, e.g. `#297AA0` in Dark 2026 / `#0069CC` in Light 2026)
+/// matching `$VSCODE_SRC/src/vs/base/browser/ui/selectBox/selectBoxCustom.css`.
+pub fn vsc_select_dropdown_menu(
+    ui: &mut Ui<'_>,
+    trigger: &Response,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
+    vsc_dropdown_menu_impl(ui, trigger, true, build)
+}
+
+fn vsc_dropdown_menu_impl(
+    ui: &mut Ui<'_>,
+    trigger: &Response,
+    use_list_focus_bg: bool,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
     let key = MenuKey {
         id: trigger.id(),
         is_dropdown: true,
@@ -345,7 +365,7 @@ pub fn vsc_dropdown_menu(
         open_menu_state(key, (r.x, r.y + r.h + 2.0));
         opened_now = true;
     }
-    drive_open_menu(ui, key, opened_now, build)
+    drive_open_menu_impl(ui, key, opened_now, use_list_focus_bg, build)
 }
 
 fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
@@ -373,6 +393,16 @@ fn drive_open_menu(
     ui: &mut Ui<'_>,
     key: MenuKey,
     opened_now: bool,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
+    drive_open_menu_impl(ui, key, opened_now, false, build)
+}
+
+fn drive_open_menu_impl(
+    ui: &mut Ui<'_>,
+    key: MenuKey,
+    opened_now: bool,
+    use_list_focus_bg: bool,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
     let is_open = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
@@ -418,6 +448,7 @@ fn drive_open_menu(
         state.open_submenu_idx,
         state.submenu_focused_idx,
         state.in_submenu,
+        use_list_focus_bg,
     );
     state.last_menu_rect = Some(out.menu_rect);
     state.last_submenu_rect = out.submenu_rect;

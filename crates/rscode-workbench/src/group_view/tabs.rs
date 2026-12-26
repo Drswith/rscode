@@ -75,7 +75,7 @@ pub(super) fn render_group_tab_bar(
     };
     let active_idx = group.active_tab;
     let row_h = if is_modern {
-        if is_compact { 24 } else { 31 }
+        if is_compact { 24 } else { 32 }
     } else {
         34
     };
@@ -374,10 +374,11 @@ fn render_connected_tab(
     close_hovered: &mut bool,
 ) -> cpui::Response {
     // Modern UI connected tabs (`02_01_connected_tabs_idle.png`): NO 2px top blue accent bar!
-    // Active tab fills full tab bar height (`31px` / `24px` compact), rounded top corners (`6px`
-    // convex matching live Electron arc), 1px top/left/right `card_border`, 0px bottom border
-    // seamlessly merging into `editor.background`, with concave shoulders on adjacent rail edges.
-    let slot_h = if is_compact { 24 } else { 31 };
+    // Active tab fills full tab bar height (`32px` including `1px` bottom seam / `24px` compact),
+    // rounded top corners (`6px` convex matching live Electron arc), 1px top/left/right `card_border`,
+    // 0px bottom border seamlessly merging into `editor.background`, with concave shoulders on adjacent
+    // rail edges so the inactive rail's 1px bottom border lands on `y=67` (golden `fw_01`/`fw_18`).
+    let slot_h = if is_compact { 24 } else { 32 };
     let is_first = idx == 0;
     let r = SHOULDER_RADIUS;
 

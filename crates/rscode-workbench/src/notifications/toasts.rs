@@ -171,16 +171,24 @@ pub fn render_toast_stack(
     let tick = store.indeterminate_tick;
 
     // Render newest at bottom, older stacked upward (max 3).
+    let pointer = ui.pointer();
     for idx in visible_indices {
         let item = &store.items[idx];
         let est_h = estimate_card_height(item, card_w);
         let y = (bottom_y - est_h).max(8.0);
         let id = item.id;
+        let est_rect = cpui::Rect::new(x, y, card_w, est_h);
+        let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
+        let card_bg = if card_hovered {
+            composite_rgba_over(theme.colors.quick_input_bg, theme.colors.list_hover_bg)
+        } else {
+            bg
+        };
 
         let (_, card_resp) = ui
             .overlay(Place::At(x, y))
             .w(card_w)
-            .bg(bg)
+            .bg(card_bg)
             .border(STROKE_THICKNESS, border)
             .rounded(CORNER_RADIUS_LARGE)
             .shadow(12, 4, shadow)
@@ -201,6 +209,23 @@ pub fn render_toast_stack(
         store.rects.toast_rects.push((id, card_resp.rect()));
         bottom_y = y - TOAST_STACK_GAP_PX;
     }
+}
+
+/// Alpha-composites `.monaco-list-row:hover` (`list.hoverBackground`) directly over the opaque
+/// toast surface (`notificationsDialogs.css` / `notificationsList.css`) so hovered cards match
+/// live Electron `#303031` (`Dark 2026`) immediately on the hover frame.
+fn composite_rgba_over(base: Rgba8, overlay: Rgba8) -> Color {
+    let a = f32::from(overlay.a) / 255.0;
+    let inv = 1.0 - a;
+    let blend = |b: u8, o: u8| -> u8 {
+        (f32::from(o) * a + f32::from(b) * inv).round().clamp(0.0, 255.0) as u8
+    };
+    to_cpui_color(Rgba8 {
+        r: blend(base.r, overlay.r),
+        g: blend(base.g, overlay.g),
+        b: blend(base.b, overlay.b),
+        a: 255,
+    })
 }
 
 /// Shared card body rendered in both floating Toasts and `NOTIFICATIONS` Center rows.
