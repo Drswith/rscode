@@ -45,7 +45,7 @@ impl SearchViewState {
                 .w_fill()
                 .pl(2)
                 .pr(12)
-                .pt(8)
+                .pt(7)
                 .pb(2)
                 .gap(2)
                 .children(|ui| {

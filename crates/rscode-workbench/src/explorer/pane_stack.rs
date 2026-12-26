@@ -42,7 +42,17 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
 
     // Copy workspace / folder title onto a stack buffer (zero steady-frame heap allocations).
     let mut title_buf = [0u8; 64];
-    let folders_title = app.write_explorer_workspace_header(&mut title_buf);
+    let raw_folders_title = app.write_explorer_workspace_header(&mut title_buf);
+    let mut upper_buf = [0u8; 64];
+    let is_modern = app.shell_metrics.is_modern();
+    let folders_title = if !is_modern {
+        let len = raw_folders_title.len().min(upper_buf.len());
+        upper_buf[..len].copy_from_slice(&raw_folders_title.as_bytes()[..len]);
+        upper_buf[..len].make_ascii_uppercase();
+        std::str::from_utf8(&upper_buf[..len]).unwrap_or(raw_folders_title)
+    } else {
+        raw_folders_title
+    };
 
     let mut descriptors = [PaneDescriptor {
         key: "",
@@ -51,7 +61,6 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         ratio: 0.25,
         min_body_h: 44.0,
     }; 4];
-    let is_modern = app.shell_metrics.is_modern();
     let nls = std::sync::Arc::clone(&app.nls_catalog);
     for (i, &pane) in docked[..count].iter().enumerate() {
         let title = if pane == ExplorerPaneId::Folders {
@@ -80,7 +89,16 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         header_border: to_cpui_color(app.colors.side_bar_border),
         // `paneview.css` defines no background tint on `.pane-header:hover`.
         header_hover_bg: to_cpui_color(app.colors.side_bar_bg),
-        chevron_fg: to_cpui_color(app.colors.tab_inactive_fg),
+        // Live Electron 1.151.1 DOM probe (`05_01`): modern dark `#8C8C8C`, modern light `#6C6C6C`, classic `#CCCCCC`.
+        chevron_fg: if is_modern {
+            if app.is_dark_theme {
+                cpui::Color::hex(0x8C8C8C)
+            } else {
+                cpui::Color::hex(0x636363)
+            }
+        } else {
+            to_cpui_color(app.colors.side_bar_fg)
+        },
         sash_hover_border: to_cpui_color(app.colors.focus_border),
         show_header_border: true,
     };
@@ -111,7 +129,27 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 "chevron-right"
             };
             let fallback = if expanded { "▾" } else { "▸" };
-            render_codicon(ui, icons, app.font_kinds, chev, fallback, 12.0, color);
+            let modern = app.shell_metrics.is_modern();
+            ui.container(
+                Style::row()
+                    .w(if modern { 18.0 } else { 17.0 })
+                    .pl(if modern { 5.0 } else { 0.0 })
+                    .pr(if modern { 0.0 } else { 4.0 })
+                    .pt(if modern { 3.0 } else { 0.0 })
+                    .items_center()
+                    .justify_center(),
+            )
+            .children(|ui| {
+                render_codicon(
+                    ui,
+                    icons,
+                    app.font_kinds,
+                    chev,
+                    fallback,
+                    if modern && !app.is_dark_theme { 16.0 } else { 14.0 },
+                    color,
+                );
+            });
         },
         |app, ui, idx, hovered| {
             let icons = if app.is_dark_theme {

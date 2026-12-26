@@ -64,7 +64,7 @@ pub fn render_settings_editor(
                                 &mut state.query,
                                 placeholder,
                                 0.0,
-                                30.0,
+                                26.0,
                                 focus_search,
                                 |ui, _| {
                                     if has_query {
@@ -95,7 +95,7 @@ pub fn render_settings_editor(
                                             .hover(|s| s.bg(hover_bg))
                                             .children_with_response(|ui| {
                                                 render_codicon(
-                                                    ui, icons, font_kinds, "clear-all", "×", 13.0,
+                                                    ui, icons, font_kinds, "clear-all", "×", 16.0,
                                                     muted,
                                                 );
                                             });
@@ -111,7 +111,7 @@ pub fn render_settings_editor(
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
                                             render_codicon(
-                                                ui, icons, font_kinds, "filter", "∇", 13.0, muted,
+                                                ui, icons, font_kinds, "filter", "∇", 16.0, muted,
                                             );
                                         });
                                     if flt_r.hovered() {
@@ -128,9 +128,11 @@ pub fn render_settings_editor(
                             }
                         });
 
-                    // Scope tabs (`User` / `Workspace` / optional `Folder`) + active `@lang:` badge.
-                    ui.container(Style::row().w_fill().gap(4).items_center())
+                    // Scope tabs (`User` / `Workspace` / optional `Folder`) + `Backup and Sync Settings`.
+                    ui.container(Style::row().w_fill().gap(4).items_center().justify_between())
                         .children(|ui| {
+                            ui.container(Style::row().gap(4).items_center())
+                                .children(|ui| {
                             let tabs: &[SettingsScopeTab] = if state.multi_root_mode {
                                 &[
                                     SettingsScopeTab::User,
@@ -247,6 +249,27 @@ pub fn render_settings_editor(
                                     .tone(crate::vsc_ui::VscBadgeTone::Warning)
                                     .show(ui);
                             }
+                                });
+                            // Right-aligned primary action matching live Electron `06_03` (`x=836..1001, h=26`).
+                            let (_, sync_r) = ui
+                                .container(
+                                    Style::row()
+                                        .h(26.0)
+                                        .px(7.0)
+                                        .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
+                                        .bg(pal.btn_bg)
+                                        .center(),
+                                )
+                                .hover(|s| s.bg(pal.btn_hover_bg))
+                                .children_with_response(|ui| {
+                                    ui.text("Backup and Sync Settings")
+                                        .text_size(12)
+                                        .font_semibold()
+                                        .text_color(pal.btn_fg);
+                                });
+                            if sync_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
                         });
                 });
 
@@ -287,7 +310,7 @@ pub fn render_settings_editor(
                 .children(|ui| {
                     ui.container(
                         Style::column()
-                            .w(200)
+                            .w(201)
                             .h_fill()
                             .bg(bg)
                             .pl(16)
@@ -442,41 +465,44 @@ pub fn render_settings_editor(
                         .px(24.0)
                         .py(12.0)
                         .children(ui, |ui| {
-                            if state.rows.is_empty() {
-                                ui.container(Style::column().w_fill().py(28).center().gap(6))
-                                    .children(|ui| {
-                                        ui.text("No matching settings")
-                                            .text_sm()
-                                            .font_semibold()
-                                            .text_color(muted);
-                                        ui.text("Try @modified, @lang:rust, @ext:, or @unsupported")
-                                            .text_size(11)
-                                            .text_color(muted);
-                                    });
-                                return;
-                            }
-                            for row in &mut state.rows {
-                                let row_id = stable_key_hash(&row.key);
-                                ui.key(row_id, |ui| {
-                                    let row_act = render_setting_row(
-                                        ui,
-                                        row,
-                                        scope,
-                                        lang_ref,
-                                        raw_maps,
-                                        nls,
-                                        fg,
-                                        muted,
-                                        accent,
-                                        warn_fg,
-                                        err_fg,
-                                        &mut any_input_focused,
-                                    );
-                                    if row_act != SettingsEditorAction::None {
-                                        action = row_act;
+                            ui.container(Style::column().w_fill().pl(4.0))
+                                .children(|ui| {
+                                    if state.rows.is_empty() {
+                                        ui.container(Style::column().w_fill().py(28).center().gap(6))
+                                            .children(|ui| {
+                                                ui.text("No matching settings")
+                                                    .text_sm()
+                                                    .font_semibold()
+                                                    .text_color(muted);
+                                                ui.text("Try @modified, @lang:rust, @ext:, or @unsupported")
+                                                    .text_size(11)
+                                                    .text_color(muted);
+                                            });
+                                        return;
+                                    }
+                                    for row in &mut state.rows {
+                                        let row_id = stable_key_hash(&row.key);
+                                        ui.key(row_id, |ui| {
+                                            let row_act = render_setting_row(
+                                                ui,
+                                                row,
+                                                scope,
+                                                lang_ref,
+                                                raw_maps,
+                                                nls,
+                                                fg,
+                                                muted,
+                                                accent,
+                                                warn_fg,
+                                                err_fg,
+                                                &mut any_input_focused,
+                                            );
+                                            if row_act != SettingsEditorAction::None {
+                                                action = row_act;
+                                            }
+                                        });
                                     }
                                 });
-                            }
                         });
                 });
         });

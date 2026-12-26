@@ -291,24 +291,28 @@ pub(super) fn render_search_results(
                                     if !hit.is_empty() {
                                         if show_replace_preview {
                                             ui.container(
-                                                Style::row()
+                                                Style::stack()
                                                     .bg(removed_bg)
                                                     .border(1, removed_border)
-                                                    .items_center()
-                                                    .overflow_hidden(),
+                                                    .items_center(),
                                             )
                                             .children(|ui| {
                                                 ui.text(hit).text_size(12).text_color(fg);
                                                 ui.container(
                                                     Style::row()
-                                                        .absolute()
-                                                        .left(0.0)
-                                                        .top(9.0)
                                                         .w_fill()
-                                                        .h(1.0)
-                                                        .bg(fg.alpha(0.75)),
+                                                        .h_fill()
+                                                        .items_center(),
                                                 )
-                                                .children(|_| {});
+                                                .children(|ui| {
+                                                    ui.container(
+                                                        Style::row()
+                                                            .w_fill()
+                                                            .h(1.0)
+                                                            .bg(fg.alpha(0.75)),
+                                                    )
+                                                    .children(|_| {});
+                                                });
                                             });
                                             ui.container(
                                                 Style::row()

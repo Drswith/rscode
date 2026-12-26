@@ -122,6 +122,7 @@ impl VscSelect {
                     opened_now = true;
                 }
             });
+            ui.request_repaint();
         }
 
         OPEN_SELECT.with(|slot| {
@@ -139,27 +140,38 @@ impl VscSelect {
 
         if ui.take_key(Key::Escape) {
             OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+            ui.request_repaint();
             return false;
         }
         if ui.take_key(Key::Down) && !options.is_empty() {
             focused_idx = (focused_idx + 1).min(options.len() - 1);
             OPEN_SELECT.with(|s| *s.borrow_mut() = Some((key, focused_idx)));
+            ui.request_repaint();
         }
         if ui.take_key(Key::Up) {
             focused_idx = focused_idx.saturating_sub(1);
             OPEN_SELECT.with(|s| *s.borrow_mut() = Some((key, focused_idx)));
+            ui.request_repaint();
         }
 
         let tr = trigger.rect();
         let drop_x = tr.x;
         let drop_y = tr.y + tr.h;
         let drop_bg = if pal.is_dark {
-            Color::hex(0x191A1B)
+            if pal.modern_ui {
+                Color::hex(0x191A1B)
+            } else {
+                Color::hex(0x1F1F1F)
+            }
         } else {
             pal.menu_bg
         };
         let sel_bg = if pal.is_dark {
-            Color::hex(0x297AA0)
+            if pal.modern_ui {
+                Color::hex(0x297AA0)
+            } else {
+                Color::hex(0x04395E)
+            }
         } else {
             Color::hex(0x0069CC)
         };
@@ -176,7 +188,6 @@ impl VscSelect {
             .bg(drop_bg)
             .border(STROKE_THICKNESS, box_border)
             .rounded(outer_radius)
-            .overflow_hidden()
             .children(|ui| {
                 ui.column().w_fill().children(|ui| {
                     for (idx, &(_, label)) in options.iter().enumerate() {
@@ -250,6 +261,7 @@ impl VscSelect {
 
         if let Some(new_idx) = picked {
             OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+            ui.request_repaint();
             if new_idx < options.len() && new_idx != *selected {
                 *selected = new_idx;
                 return true;
@@ -259,6 +271,7 @@ impl VscSelect {
 
         if !opened_now && ui.input().pressed && !clicked_inside && !trigger.hovered() {
             OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+            ui.request_repaint();
         }
 
         false
