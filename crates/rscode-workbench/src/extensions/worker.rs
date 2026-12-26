@@ -1,5 +1,6 @@
 //! Background `std::thread` worker for Open VSX REST calls and declarative `.vsix` install/uninstall.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
@@ -10,6 +11,7 @@ use cpui::Waker;
 use rscode_theme::SvgIconCache;
 use rscode_vsix::{
     ExtensionId, ExtensionRegistry, HttpTransport, InstalledVsixPackage, OpenVsxClient, VsixError,
+    read_extension_description,
 };
 
 use crate::extensions::hot_reload::{HotReloadState, MountedPackageAssets};
@@ -43,6 +45,7 @@ pub(crate) enum WorkerRequest {
 pub(crate) struct PreloadedRecord {
     pub(crate) pkg: InstalledVsixPackage,
     pub(crate) disabled: bool,
+    pub(crate) description: Option<String>,
     pub(crate) assets: Option<Box<MountedPackageAssets>>,
 }
 
@@ -50,6 +53,7 @@ pub(crate) enum WorkerEvent {
     SearchResults {
         seq: u64,
         items: Vec<MarketplaceRow>,
+        icon_urls: HashMap<String, String>,
     },
     SearchError {
         seq: u64,
@@ -60,6 +64,7 @@ pub(crate) enum WorkerEvent {
     },
     PackageInstalled {
         pkg: Box<InstalledVsixPackage>,
+        description: Option<String>,
         assets: Box<MountedPackageAssets>,
     },
     ActionError(String),
@@ -129,14 +134,22 @@ fn handle_worker_request(
 ) -> WorkerEvent {
     match req {
         WorkerRequest::Search { seq, query, size } => match client.search(&query, size) {
-            Ok(resp) => WorkerEvent::SearchResults {
-                seq,
-                items: resp
-                    .extensions
-                    .into_iter()
-                    .map(MarketplaceRow::from)
-                    .collect(),
-            },
+            Ok(resp) => {
+                let mut icon_urls = HashMap::new();
+                let mut items = Vec::with_capacity(resp.extensions.len());
+                for ext in resp.extensions {
+                    let row = MarketplaceRow::from(ext.clone());
+                    if let Some(url) = ext.icon_url() {
+                        icon_urls.insert(row.dir_key.clone(), url.to_owned());
+                    }
+                    items.push(row);
+                }
+                WorkerEvent::SearchResults {
+                    seq,
+                    items,
+                    icon_urls,
+                }
+            }
             Err(err) => WorkerEvent::SearchError {
                 seq,
                 error: err.to_string(),
@@ -171,9 +184,11 @@ fn handle_worker_request(
             let _ = fs::remove_file(&tmp_path);
             match install_res {
                 Ok(pkg) => {
+                    let description = read_extension_description(&pkg.install_dir);
                     let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
                     WorkerEvent::PackageInstalled {
                         pkg: Box::new(pkg),
+                        description,
                         assets: Box::new(assets),
                     }
                 }
@@ -182,9 +197,11 @@ fn handle_worker_request(
         }
         WorkerRequest::InstallPath { path } => match registry.install_vsix_file(&path) {
             Ok(pkg) => {
+                let description = read_extension_description(&pkg.install_dir);
                 let assets = HotReloadState::load_package_assets(&pkg, svg_cache);
                 WorkerEvent::PackageInstalled {
                     pkg: Box::new(pkg),
+                    description,
                     assets: Box::new(assets),
                 }
             }
@@ -209,11 +226,13 @@ fn snapshot_event(registry: &ExtensionRegistry, svg_cache: &mut SvgIconCache) ->
                 .into_iter()
                 .map(|pkg| {
                     let disabled = registry.is_disabled(&pkg.id);
+                    let description = read_extension_description(&pkg.install_dir);
                     let assets = (!disabled)
                         .then(|| Box::new(HotReloadState::load_package_assets(&pkg, svg_cache)));
                     PreloadedRecord {
                         pkg,
                         disabled,
+                        description,
                         assets,
                     }
                 })

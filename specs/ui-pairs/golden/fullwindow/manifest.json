@@ -25788,7 +25788,7 @@
         },
         "fw_20_extensions_filter_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_2026_modern/fw_20_extensions_filter_menu.png",
-          "sha256": "2b297583f4ba9a4f8ecce1e09deef0e82fe9b85a6307d9eae40957487a9cd409",
+          "sha256": "b0d9dd7e64b752ad36897d7f22a1a45edb3d0808022c6c7d93cf71cfd782f83f",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -25986,11 +25986,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -25998,26 +25998,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "600"
             },
             {
@@ -26082,11 +26166,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
@@ -26101,7 +26185,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#858889",
+              "fg_hex": "#BBBEBF",
               "font_weight": "400"
             },
             {
@@ -26257,7 +26341,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#BBBEBF",
+              "fg_hex": "#858889",
               "font_weight": "400"
             },
             {
@@ -26346,19 +26430,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#8C8C8C",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Featured",
+              "local_rect": {
+                "x": 347,
+                "y": 104.5,
+                "width": 53.92,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Most Popular",
+              "local_rect": {
+                "x": 347,
+                "y": 128.5,
+                "width": 79.94,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recently Published",
+              "local_rect": {
+                "x": 347,
+                "y": 152.5,
+                "width": 115.58,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recommended",
+              "local_rect": {
+                "x": 347,
+                "y": 176.5,
+                "width": 90.89,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Category",
+              "local_rect": {
+                "x": 347,
+                "y": 211.5,
+                "width": 55.61,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Installed",
+              "local_rect": {
+                "x": 347,
+                "y": 246.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Updates",
+              "local_rect": {
+                "x": 347,
+                "y": 270.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Built-in",
+              "local_rect": {
+                "x": 347,
+                "y": 294.5,
+                "width": 43.42,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enabled",
+              "local_rect": {
+                "x": 347,
+                "y": 318.5,
+                "width": 48.66,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disabled",
+              "local_rect": {
+                "x": 347,
+                "y": 342.5,
+                "width": 52.72,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Workspace Unsupported",
+              "local_rect": {
+                "x": 347,
+                "y": 366.5,
+                "width": 150.28,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Sort By",
+              "local_rect": {
+                "x": 347,
+                "y": 401.5,
+                "width": 44.5,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -26574,12 +26802,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#8C8C8C",
               "font_weight": "400"
@@ -26654,6 +26906,18 @@
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -26742,6 +27006,30 @@
             },
             {
               "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 493.25,
+                "y": 208,
+                "width": 82.03,
+                "height": 24
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 488.81,
+                "y": 398,
+                "width": 86.47,
+                "height": 24
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 359,
@@ -26769,6 +27057,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -26780,7 +27080,7 @@
         },
         "fw_21_extensions_card_gear_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_2026_modern/fw_21_extensions_card_gear_menu.png",
-          "sha256": "2b297583f4ba9a4f8ecce1e09deef0e82fe9b85a6307d9eae40957487a9cd409",
+          "sha256": "fe15bc460ef1f13d53d97a3d6480a055440bc71e139ab2907c9f2f0fd58003ef",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -26978,11 +27278,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -26990,26 +27290,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "600"
             },
             {
@@ -27074,11 +27458,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
@@ -27093,7 +27477,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#858889",
+              "fg_hex": "#BBBEBF",
               "font_weight": "400"
             },
             {
@@ -27249,7 +27633,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#BBBEBF",
+              "fg_hex": "#858889",
               "font_weight": "400"
             },
             {
@@ -27338,19 +27722,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#8C8C8C",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Enable",
+              "local_rect": {
+                "x": 339,
+                "y": 212.5,
+                "width": 40.75,
+                "height": 16
+              },
+              "fg_hex": "#555555",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enable (Workspace)",
+              "local_rect": {
+                "x": 339,
+                "y": 236.5,
+                "width": 121.42,
+                "height": 16
+              },
+              "fg_hex": "#555555",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable",
+              "local_rect": {
+                "x": 339,
+                "y": 271.5,
+                "width": 44.81,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable (Workspace)",
+              "local_rect": {
+                "x": 339,
+                "y": 295.5,
+                "width": 125.47,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update",
+              "local_rect": {
+                "x": 339,
+                "y": 330.5,
+                "width": 75.89,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update All (From Publisher)",
+              "local_rect": {
+                "x": 339,
+                "y": 354.5,
+                "width": 198.88,
+                "height": 16
+              },
+              "fg_hex": "#555555",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Install Specific Version...",
+              "local_rect": {
+                "x": 339,
+                "y": 389.5,
+                "width": 148.09,
+                "height": 16
+              },
+              "fg_hex": "#555555",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Uninstall",
+              "local_rect": {
+                "x": 339,
+                "y": 413.5,
+                "width": 52.5,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy",
+              "local_rect": {
+                "x": 339,
+                "y": 448.5,
+                "width": 31.42,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy Extension ID",
+              "local_rect": {
+                "x": 339,
+                "y": 472.5,
+                "width": 110.16,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Apply Extension to all Profiles",
+              "local_rect": {
+                "x": 339,
+                "y": 507.5,
+                "width": 178.92,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Add to Workspace Recommendations",
+              "local_rect": {
+                "x": 339,
+                "y": 542.5,
+                "width": 226.67,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -27566,12 +28094,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#8C8C8C",
               "font_weight": "400"
@@ -27646,6 +28198,18 @@
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -27734,6 +28298,18 @@
             },
             {
               "kind": "icon",
+              "text": "menu-item-check codicon codicon-",
+              "local_rect": {
+                "x": 313,
+                "y": 351,
+                "width": 26,
+                "height": 24
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 359,
@@ -27761,6 +28337,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -124039,7 +124627,7 @@
         },
         "fw_20_extensions_filter_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/light_2026_modern/fw_20_extensions_filter_menu.png",
-          "sha256": "a5e7e0d6a574405a425d465109f8b02e1a9fde9a4278df0590909796a7d62419",
+          "sha256": "f0289e3828e0402bbe64354572fce3b84d3f4f3146d135c581fd05ad1a0bed90",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -124237,11 +124825,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -124249,26 +124837,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
               "font_weight": "600"
             },
             {
@@ -124333,11 +125005,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#606060",
@@ -124352,7 +125024,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -124508,7 +125180,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#202020",
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
@@ -124597,19 +125269,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Featured",
+              "local_rect": {
+                "x": 347,
+                "y": 104.5,
+                "width": 53.92,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Most Popular",
+              "local_rect": {
+                "x": 347,
+                "y": 128.5,
+                "width": 79.94,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recently Published",
+              "local_rect": {
+                "x": 347,
+                "y": 152.5,
+                "width": 115.58,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recommended",
+              "local_rect": {
+                "x": 347,
+                "y": 176.5,
+                "width": 90.89,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Category",
+              "local_rect": {
+                "x": 347,
+                "y": 211.5,
+                "width": 55.61,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Installed",
+              "local_rect": {
+                "x": 347,
+                "y": 246.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Updates",
+              "local_rect": {
+                "x": 347,
+                "y": 270.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Built-in",
+              "local_rect": {
+                "x": 347,
+                "y": 294.5,
+                "width": 43.42,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enabled",
+              "local_rect": {
+                "x": 347,
+                "y": 318.5,
+                "width": 48.66,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disabled",
+              "local_rect": {
+                "x": 347,
+                "y": 342.5,
+                "width": 52.72,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Workspace Unsupported",
+              "local_rect": {
+                "x": 347,
+                "y": 366.5,
+                "width": 150.28,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Sort By",
+              "local_rect": {
+                "x": 347,
+                "y": 401.5,
+                "width": 44.5,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -124825,12 +125641,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#606060",
               "font_weight": "400"
@@ -124905,6 +125745,18 @@
                 "height": 16
               },
               "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#007ACC",
               "font_weight": "400"
             },
             {
@@ -124993,6 +125845,30 @@
             },
             {
               "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 493.25,
+                "y": 208,
+                "width": 82.03,
+                "height": 24
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 488.81,
+                "y": 398,
+                "width": 86.47,
+                "height": 24
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 359,
@@ -125020,6 +125896,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -125031,7 +125919,7 @@
         },
         "fw_21_extensions_card_gear_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/light_2026_modern/fw_21_extensions_card_gear_menu.png",
-          "sha256": "a5e7e0d6a574405a425d465109f8b02e1a9fde9a4278df0590909796a7d62419",
+          "sha256": "4a988fcd276108c978e6d0e7ae4883bcd7f6602cd7392de0b9c92e03825f94ec",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -125229,11 +126117,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -125241,26 +126129,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
               "font_weight": "600"
             },
             {
@@ -125325,11 +126297,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#606060",
@@ -125344,7 +126316,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -125500,7 +126472,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#202020",
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
@@ -125589,19 +126561,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Enable",
+              "local_rect": {
+                "x": 339,
+                "y": 212.5,
+                "width": 40.75,
+                "height": 16
+              },
+              "fg_hex": "#BBBBBB",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enable (Workspace)",
+              "local_rect": {
+                "x": 339,
+                "y": 236.5,
+                "width": 121.42,
+                "height": 16
+              },
+              "fg_hex": "#BBBBBB",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable",
+              "local_rect": {
+                "x": 339,
+                "y": 271.5,
+                "width": 44.81,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable (Workspace)",
+              "local_rect": {
+                "x": 339,
+                "y": 295.5,
+                "width": 125.47,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update",
+              "local_rect": {
+                "x": 339,
+                "y": 330.5,
+                "width": 75.89,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update All (From Publisher)",
+              "local_rect": {
+                "x": 339,
+                "y": 354.5,
+                "width": 198.88,
+                "height": 16
+              },
+              "fg_hex": "#BBBBBB",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Install Specific Version...",
+              "local_rect": {
+                "x": 339,
+                "y": 389.5,
+                "width": 148.09,
+                "height": 16
+              },
+              "fg_hex": "#BBBBBB",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Uninstall",
+              "local_rect": {
+                "x": 339,
+                "y": 413.5,
+                "width": 52.5,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy",
+              "local_rect": {
+                "x": 339,
+                "y": 448.5,
+                "width": 31.42,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy Extension ID",
+              "local_rect": {
+                "x": 339,
+                "y": 472.5,
+                "width": 110.16,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Apply Extension to all Profiles",
+              "local_rect": {
+                "x": 339,
+                "y": 507.5,
+                "width": 178.92,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Add to Workspace Recommendations",
+              "local_rect": {
+                "x": 339,
+                "y": 542.5,
+                "width": 226.67,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -125817,12 +126933,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#606060",
               "font_weight": "400"
@@ -125897,6 +127037,18 @@
                 "height": 16
               },
               "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#007ACC",
               "font_weight": "400"
             },
             {
@@ -125985,6 +127137,18 @@
             },
             {
               "kind": "icon",
+              "text": "menu-item-check codicon codicon-",
+              "local_rect": {
+                "x": 313,
+                "y": 351,
+                "width": 26,
+                "height": 24
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 359,
@@ -126012,6 +127176,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -222326,7 +223502,7 @@
         },
         "fw_20_extensions_filter_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_modern_classic/fw_20_extensions_filter_menu.png",
-          "sha256": "1f9f387f4773b07504bcb8caecb3989588adaef05408cf3b74e72c1bb252b756",
+          "sha256": "87356209f5d87ac36b29ee42e6f5debff820558a2257efe6f5dc1dda7f059bc5",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -222524,11 +223700,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.52,
                 "y": 115,
-                "width": 7,
+                "width": 6.97,
                 "height": 13
               },
               "fg_hex": "#F8F8F8",
@@ -222536,27 +223712,111 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 73,
-                "y": 139,
-                "width": 127.95,
+                "x": 116,
+                "y": 139.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 116,
+                "y": 158,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 68,
-                "y": 137.5,
-                "width": 54.53,
+                "x": 116,
+                "y": 181,
+                "width": 78.73,
                 "height": 13
               },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 116,
+                "y": 211.89,
+                "width": 84.5,
+                "height": 16
+              },
               "fg_hex": "#CCCCCC",
-              "font_weight": "700"
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 116,
+                "y": 230,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 253,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 116,
+                "y": 283.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 116,
+                "y": 302,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 325,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
             },
             {
               "kind": "text",
@@ -222574,7 +223834,7 @@
               "kind": "text",
               "text": "0",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.5,
                 "y": 760.5,
                 "width": 7,
                 "height": 13
@@ -222620,11 +223880,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 474.09,
-                "y": 72.89,
-                "width": 10.39,
+                "x": 493.09,
+                "y": 73,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
@@ -222639,7 +223899,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#6E7681",
+              "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
@@ -222795,7 +224055,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#CCCCCC",
+              "fg_hex": "#6E7681",
               "font_weight": "400"
             },
             {
@@ -222884,19 +224144,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 915.78,
+                "x": 923.34,
                 "y": 781,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Featured",
+              "local_rect": {
+                "x": 344,
+                "y": 107.5,
+                "width": 53.92,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Most Popular",
+              "local_rect": {
+                "x": 344,
+                "y": 131.5,
+                "width": 79.94,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recently Published",
+              "local_rect": {
+                "x": 344,
+                "y": 155.5,
+                "width": 115.58,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Recommended",
+              "local_rect": {
+                "x": 344,
+                "y": 179.5,
+                "width": 90.89,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Category",
+              "local_rect": {
+                "x": 344,
+                "y": 214.5,
+                "width": 55.61,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Installed",
+              "local_rect": {
+                "x": 344,
+                "y": 249.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Updates",
+              "local_rect": {
+                "x": 344,
+                "y": 273.5,
+                "width": 51.02,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Built-in",
+              "local_rect": {
+                "x": 344,
+                "y": 297.5,
+                "width": 43.42,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enabled",
+              "local_rect": {
+                "x": 344,
+                "y": 321.5,
+                "width": 48.66,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disabled",
+              "local_rect": {
+                "x": 344,
+                "y": 345.5,
+                "width": 52.72,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Workspace Unsupported",
+              "local_rect": {
+                "x": 344,
+                "y": 369.5,
+                "width": 150.28,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Sort By",
+              "local_rect": {
+                "x": 344,
+                "y": 404.5,
+                "width": 44.5,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 6,
@@ -223078,7 +224482,7 @@
               "kind": "icon",
               "text": "action-label disabled codicon co",
               "local_rect": {
-                "x": 292,
+                "x": 291,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -223090,7 +224494,7 @@
               "kind": "icon",
               "text": "action-label codicon codicon-ext",
               "local_rect": {
-                "x": 314,
+                "x": 313,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -223112,12 +224516,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 50,
-                "y": 137.5,
-                "width": 16,
-                "height": 16
+                "x": 319,
+                "y": 178,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 250,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 322,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
@@ -223192,6 +224620,18 @@
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 474.09,
+                "y": 70,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -223280,6 +224720,30 @@
             },
             {
               "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 490.25,
+                "y": 211,
+                "width": 82.03,
+                "height": 24
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "submenu-indicator codicon codico",
+              "local_rect": {
+                "x": 485.81,
+                "y": 401,
+                "width": 86.47,
+                "height": 24
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 358,
@@ -223307,6 +224771,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 398.63,
+                "y": 70,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 493.09,
                 "y": 70,
                 "width": 20,
                 "height": 22
@@ -223318,7 +224794,7 @@
         },
         "fw_21_extensions_card_gear_menu": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_modern_classic/fw_21_extensions_card_gear_menu.png",
-          "sha256": "1f9f387f4773b07504bcb8caecb3989588adaef05408cf3b74e72c1bb252b756",
+          "sha256": "f94db837f2a874b593e26827a08e45687e8f4ada263a6ed2d348b0ad1f14de3c",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -223516,11 +224992,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.52,
                 "y": 115,
-                "width": 7,
+                "width": 6.97,
                 "height": 13
               },
               "fg_hex": "#F8F8F8",
@@ -223528,27 +225004,111 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 73,
-                "y": 139,
-                "width": 127.95,
+                "x": 116,
+                "y": 139.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 116,
+                "y": 158,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 68,
-                "y": 137.5,
-                "width": 54.53,
+                "x": 116,
+                "y": 181,
+                "width": 78.73,
                 "height": 13
               },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 116,
+                "y": 211.89,
+                "width": 84.5,
+                "height": 16
+              },
               "fg_hex": "#CCCCCC",
-              "font_weight": "700"
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 116,
+                "y": 230,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 253,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 116,
+                "y": 283.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 116,
+                "y": 302,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 325,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
             },
             {
               "kind": "text",
@@ -223566,7 +225126,7 @@
               "kind": "text",
               "text": "0",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.5,
                 "y": 760.5,
                 "width": 7,
                 "height": 13
@@ -223612,11 +225172,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 474.09,
-                "y": 72.89,
-                "width": 10.39,
+                "x": 493.09,
+                "y": 73,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
@@ -223631,7 +225191,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#6E7681",
+              "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
@@ -223787,7 +225347,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#CCCCCC",
+              "fg_hex": "#6E7681",
               "font_weight": "400"
             },
             {
@@ -223876,19 +225436,163 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 915.78,
+                "x": 923.34,
                 "y": 781,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
+              "kind": "text",
+              "text": "Enable",
+              "local_rect": {
+                "x": 344,
+                "y": 208.5,
+                "width": 40.75,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Enable (Workspace)",
+              "local_rect": {
+                "x": 344,
+                "y": 232.5,
+                "width": 121.42,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable",
+              "local_rect": {
+                "x": 344,
+                "y": 267.5,
+                "width": 44.81,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Disable (Workspace)",
+              "local_rect": {
+                "x": 344,
+                "y": 291.5,
+                "width": 125.47,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update",
+              "local_rect": {
+                "x": 344,
+                "y": 326.5,
+                "width": 75.89,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Auto Update All (From Publisher)",
+              "local_rect": {
+                "x": 344,
+                "y": 350.5,
+                "width": 198.88,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Install Specific Version...",
+              "local_rect": {
+                "x": 344,
+                "y": 385.5,
+                "width": 148.09,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Uninstall",
+              "local_rect": {
+                "x": 344,
+                "y": 409.5,
+                "width": 52.5,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy",
+              "local_rect": {
+                "x": 344,
+                "y": 444.5,
+                "width": 31.42,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Copy Extension ID",
+              "local_rect": {
+                "x": 344,
+                "y": 468.5,
+                "width": 110.16,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Apply Extension to all Profiles",
+              "local_rect": {
+                "x": 344,
+                "y": 503.5,
+                "width": 178.92,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "Add to Workspace Recommendations",
+              "local_rect": {
+                "x": 344,
+                "y": 538.5,
+                "width": 226.67,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 6,
@@ -224070,7 +225774,7 @@
               "kind": "icon",
               "text": "action-label disabled codicon co",
               "local_rect": {
-                "x": 292,
+                "x": 291,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -224082,7 +225786,7 @@
               "kind": "icon",
               "text": "action-label codicon codicon-ext",
               "local_rect": {
-                "x": 314,
+                "x": 313,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -224104,12 +225808,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 50,
-                "y": 137.5,
-                "width": 16,
-                "height": 16
+                "x": 319,
+                "y": 178,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 250,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 322,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
@@ -224184,6 +225912,18 @@
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 474.09,
+                "y": 70,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -224272,6 +226012,18 @@
             },
             {
               "kind": "icon",
+              "text": "menu-item-check codicon codicon-",
+              "local_rect": {
+                "x": 318,
+                "y": 347,
+                "width": 26,
+                "height": 24
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
               "text": "seti-icon",
               "local_rect": {
                 "x": 358,
@@ -224299,6 +226051,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 398.63,
+                "y": 70,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 493.09,
                 "y": 70,
                 "width": 20,
                 "height": 22

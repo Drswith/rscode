@@ -9,6 +9,7 @@
 
 mod archive;
 mod config_contrib;
+mod icon;
 mod lang_config;
 pub mod localization;
 mod menu_contrib;
@@ -22,6 +23,11 @@ pub use archive::{
 };
 pub use config_contrib::{
     ConfigurationContribution, ConfigurationProperty, extract_configuration_contributions_jsonc,
+};
+pub use icon::{
+    ExtensionIconFormat, ICON_CACHE_SUBDIR, MAX_EXTENSION_ICON_BYTES, cache_extension_icon,
+    detect_icon_format, read_extension_description, read_extension_icon,
+    validate_icon_relative_path,
 };
 pub use lang_config::{
     AutoClosingPair, CommentRule, LanguageConfiguration, load_language_configuration_jsonc,
@@ -38,7 +44,8 @@ pub use menu_contrib::{
 };
 pub use openvsx::{
     CurlTransport, HttpTransport, OPEN_VSX_API_BASE, OpenVsxClient, OpenVsxExtensionDetail,
-    OpenVsxExtensionSummary, OpenVsxSearchResponse, validate_open_vsx_url,
+    OpenVsxExtensionSummary, OpenVsxSearchResponse, validate_open_vsx_icon_url,
+    validate_open_vsx_url,
 };
 pub use registry::ExtensionRegistry;
 pub use snippets_loader::{SnippetDefinition, load_snippets_jsonc, load_snippets_path};

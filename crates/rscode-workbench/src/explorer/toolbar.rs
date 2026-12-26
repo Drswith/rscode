@@ -37,7 +37,8 @@ pub fn render_explorer_header_toolbar(
     when_ctx: WhenContext,
 ) -> ExplorerHeaderToolbarAction {
     let pal = VscPalette::current();
-    let fg = to_cpui_color(colors.side_bar_fg);
+    // Live Electron 1.151.1 DOM probe (`05_01`): toolbar icons use muted `#8C8C8C`.
+    let fg = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = pal.toolbar_hover_bg;
     let active_bg = pal.toolbar_active_bg;
     let mut act = ExplorerHeaderToolbarAction::None;

@@ -15,6 +15,7 @@ pub mod kbd;
 pub mod palette;
 pub mod pane_stack;
 pub mod scroll_area;
+pub mod select;
 pub mod split_button;
 pub mod tabs;
 pub mod text_input;
@@ -30,8 +31,9 @@ pub use chrome_items::{
     VscActivityBarItem, VscCommandCenter, VscIconButton, VscStatusBarItem,
 };
 pub use controls::{
-    VscCheckbox, VscInputBox, VscSelect, vsc_scrollbar_mode,
+    VscCheckbox, VscInputBox, vsc_scrollbar_mode,
 };
+pub use select::{VscSelect, VscSelectMeta, reset_select_dropdown_state};
 pub use floating_menu::{
     SUBMENU_HOVER_DELAY, VscFloatingMenu, VscMenuBuilder, VscMenuEntry,
     clear_post_menu_close_hover_pointer, floating_menu_check_gutter_rect, point_in_safe_triangle,

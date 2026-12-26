@@ -3,6 +3,9 @@
 
 pub mod detail;
 pub mod hot_reload;
+pub mod icon_cache;
+mod lang_bridge;
+mod png_decode;
 pub mod view;
 mod worker;
 
@@ -11,19 +14,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cpui::{Bitmap, Waker};
-use ropey::Rope;
-use rscode_core::{BufferId, CursorMotion, EditCommand, Selection, SelectionSet};
-use rscode_core::snippets::{SnippetContext, apply_snippet_to_buffer};
-use rscode_syntax::SyntaxRequest;
 use rscode_theme::{RgbaBitmap, SvgIconCache};
 use rscode_vsix::{
     CurlTransport, ExtensionId, ExtensionRegistry, HttpTransport, InstalledVsixPackage,
-    OpenVsxExtensionSummary, VsixError,
+    OpenVsxExtensionSummary, VsixError, read_extension_description,
 };
 
-use crate::{ActivityView, EDITOR_TAB_WIDTH, QuickInputMode, WorkbenchApp, empty_syntax_snapshot};
+use crate::{ActivityView, QuickInputMode, WorkbenchApp};
 pub use detail::{ExtensionDetailState, ExtensionDetailSubTab, ExtensionDocLoaded};
 pub use hot_reload::{HotReloadState, HotReloadSummary, MountedPackageAssets};
+pub use icon_cache::{DETAIL_ICON_SIZE, ExtensionIconCache, LIST_ICON_SIZE};
 use worker::{OpenVsxWorker, PreloadedRecord, WorkerEvent, WorkerRequest};
 
 /// Pre-formatted installed extension row rendered in the Extensions sidebar.
@@ -181,6 +181,12 @@ pub struct ExtensionsState {
     pub detail_tabs: HashMap<u64, ExtensionDetailState>,
     /// Empty image map passed to `render_markdown_preview` for extension READMEs.
     pub(crate) empty_images: HashMap<PathBuf, crate::preview::markdown::PreviewImageEntry>,
+    /// Off-thread pure-CPU `cpui::Bitmap` cache for extension icons (`36×36` list, `64×64` detail).
+    pub icon_cache: ExtensionIconCache,
+    /// Preloaded `package.json` `"description"` strings keyed by lowercase `dir_key`.
+    pub descriptions: HashMap<String, String>,
+    /// Open VSX `files.icon` URLs keyed by lowercase `dir_key`.
+    pub marketplace_icon_urls: HashMap<String, String>,
     next_detail_id: u64,
     doc_tx: Option<std::sync::mpsc::Sender<ExtensionDocLoaded>>,
     doc_rx: Option<std::sync::mpsc::Receiver<ExtensionDocLoaded>>,
@@ -218,6 +224,9 @@ impl ExtensionsState {
             popular_fetched: false,
             detail_tabs: HashMap::new(),
             empty_images: HashMap::new(),
+            icon_cache: ExtensionIconCache::new(),
+            descriptions: HashMap::new(),
+            marketplace_icon_urls: HashMap::new(),
             next_detail_id: 1,
             doc_tx: None,
             doc_rx: None,
@@ -252,6 +261,37 @@ impl ExtensionsState {
         self.installed_header = format!("INSTALLED ({})", self.installed.len());
         self.installed_keys = self.installed.iter().map(|r| r.pkg.id.dir_key()).collect();
     }
+
+    pub(crate) fn remote_icon_cache_dir(&self) -> PathBuf {
+        self.effective_registry_dir().join(".rscode-remote-icons")
+    }
+
+    fn queue_missing_icons(&mut self, waker: &Arc<Mutex<Option<Waker>>>) {
+        let transport = self.transport.clone();
+        for rec in &self.installed {
+            let key = rec.pkg.id.dir_key();
+            if !self.icon_cache.has_entry(&key) {
+                self.icon_cache
+                    .request_local(key, rec.pkg.install_dir.clone(), &transport, waker);
+            }
+        }
+        let cache_dir = self.remote_icon_cache_dir();
+        for row in &self.marketplace_rows {
+            if self.installed_keys.contains(&row.dir_key) || self.icon_cache.has_entry(&row.dir_key)
+            {
+                continue;
+            }
+            if let Some(url) = self.marketplace_icon_urls.get(&row.dir_key) {
+                self.icon_cache.request_remote(
+                    row.dir_key.clone(),
+                    url.clone(),
+                    cache_dir.clone(),
+                    &transport,
+                    waker,
+                );
+            }
+        }
+    }
 }
 
 impl WorkbenchApp {
@@ -259,12 +299,15 @@ impl WorkbenchApp {
     pub fn set_extensions_dir(&mut self, dir: PathBuf) {
         self.extensions.registry_dir = Some(dir);
         self.extensions.worker = None;
+        self.extensions.icon_cache.reset();
+        self.extensions.descriptions.clear();
     }
 
     /// Injects a custom [`HttpTransport`] (e.g. deterministic mock for tests).
     pub fn set_extensions_transport(&mut self, transport: Arc<dyn HttpTransport>) {
         self.extensions.transport = transport;
         self.extensions.worker = None;
+        self.extensions.icon_cache.reset();
     }
 
     /// Dispatches an asynchronous Open VSX search query on the background worker.
@@ -360,8 +403,13 @@ impl WorkbenchApp {
         }
         for ev in events {
             match ev {
-                WorkerEvent::SearchResults { seq, items } if seq == self.extensions.search_seq => {
+                WorkerEvent::SearchResults {
+                    seq,
+                    items,
+                    icon_urls,
+                } if seq == self.extensions.search_seq => {
                     self.extensions.searching = false;
+                    self.extensions.marketplace_icon_urls = icon_urls;
                     self.extensions.marketplace_rows = items;
                     self.extensions.error_message = None;
                 }
@@ -380,7 +428,16 @@ impl WorkbenchApp {
                     self.sync_installed_records(records);
                     self.sync_cached_locales_from_extensions();
                 }
-                WorkerEvent::PackageInstalled { pkg, assets } => {
+                WorkerEvent::PackageInstalled {
+                    pkg,
+                    description,
+                    assets,
+                } => {
+                    let key = pkg.id.dir_key();
+                    self.extensions.icon_cache.invalidate(&key);
+                    if let Some(desc) = description {
+                        self.extensions.descriptions.insert(key, desc);
+                    }
                     self.mount_preloaded_package(*pkg, *assets, true);
                     self.sync_cached_locales_from_extensions();
                 }
@@ -394,6 +451,13 @@ impl WorkbenchApp {
                     self.extensions.status_message = None;
                 }
             }
+        }
+        let _ = self.extensions.icon_cache.poll();
+        if !self.extensions.installed.is_empty()
+            || !self.extensions.marketplace_icon_urls.is_empty()
+        {
+            let waker = Arc::clone(&self.shared_waker);
+            self.extensions.queue_missing_icons(&waker);
         }
         if let Some(rx) = &self.extensions.doc_rx {
             while let Ok(loaded) = rx.try_recv() {
@@ -463,6 +527,7 @@ impl WorkbenchApp {
         }
 
         // 4. Update sidebar record list.
+        let install_dir = record.pkg.install_dir.clone();
         if let Some(existing) = self
             .extensions
             .installed
@@ -476,6 +541,18 @@ impl WorkbenchApp {
                 .installed
                 .sort_by_key(|a| a.pkg.id.dir_key());
         }
+        if !self.extensions.descriptions.contains_key(&ext_key)
+            && let Some(desc) = read_extension_description(&install_dir)
+        {
+            self.extensions.descriptions.insert(ext_key.clone(), desc);
+        }
+        let waker = Arc::clone(&self.shared_waker);
+        self.extensions.icon_cache.request_local(
+            ext_key,
+            install_dir,
+            &self.extensions.transport,
+            &waker,
+        );
         self.extensions.status_message = None;
         self.extensions.error_message = None;
         self.extensions.refresh_headers();
@@ -523,10 +600,15 @@ impl WorkbenchApp {
             .collect();
         for key in stale {
             self.unmount_extension_assets(&key, true);
+            self.extensions.icon_cache.invalidate(&key);
+            self.extensions.descriptions.remove(&key);
         }
         let mut next = Vec::with_capacity(records.len());
         for rec in records {
             let key = rec.pkg.id.dir_key();
+            if let Some(desc) = rec.description {
+                self.extensions.descriptions.insert(key.clone(), desc);
+            }
             if rec.disabled {
                 self.unmount_extension_assets(&key, true);
                 next.push(ExtensionRecord::from_pkg(rec.pkg, true, None));
@@ -550,295 +632,10 @@ impl WorkbenchApp {
         }
         self.extensions.installed = next;
         self.extensions.refresh_headers();
+        let waker = Arc::clone(&self.shared_waker);
+        self.extensions.queue_missing_icons(&waker);
         self.rebuild_keymap();
         self.schedule_open_buffers_textmate_rehighlight();
-    }
-
-    /// Dispatches non-blocking `SyntaxRequest::ParseTextMate` jobs to `SyntaxWorker` for all
-    /// open buffers matching active TextMate grammars (zero `syntect` work on `ui()` thread).
-    pub(crate) fn schedule_open_buffers_textmate_rehighlight(&mut self) {
-        let ids: Vec<(BufferId, PathBuf, u64, Rope)> = self
-            .buffers
-            .iter()
-            .filter_map(|(&id, entry)| {
-                entry.buffer.path().map(|p| {
-                    (
-                        id,
-                        p.to_path_buf(),
-                        entry.buffer.version(),
-                        entry.buffer.rope().clone(),
-                    )
-                })
-            })
-            .collect();
-        for (buf_id, path, ver, rope) in ids {
-            if !self.submit_textmate_parse(buf_id, ver, &path, &rope)
-                && let Some(entry) = self.buffers.get_mut(&buf_id)
-                && entry.language == rscode_syntax::LanguageId::PlainText
-                && !entry.syntax.line_highlights.is_empty()
-            {
-                entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, entry.language));
-            }
-        }
-    }
-
-    /// Enqueues a coalesced TextMate parse on `SyntaxWorker` if `path` matches a mounted grammar.
-    pub(crate) fn submit_textmate_parse(
-        &self,
-        buffer_id: BufferId,
-        version: u64,
-        path: &Path,
-        rope: &Rope,
-    ) -> bool {
-        let Some((scope_name, registry)) = self
-            .extensions
-            .hot_reload
-            .compiled_textmate_for_path(path)
-        else {
-            return false;
-        };
-        if let Some(worker) = &self.syntax_worker {
-            worker.send(SyntaxRequest::ParseTextMate {
-                buffer_id,
-                version,
-                scope_name,
-                registry,
-                rope: rope.clone(),
-            });
-        }
-        true
-    }
-
-    /// Re-runs `syntect` TextMate highlighting across all open matching buffers.
-    pub fn rehighlight_open_buffers_with_textmate(&mut self) {
-        let ids: Vec<(rscode_core::BufferId, PathBuf)> = self
-            .buffers
-            .iter()
-            .filter_map(|(&id, entry)| {
-                entry
-                    .buffer
-                    .path()
-                    .map(|p| (id, p.to_path_buf()))
-            })
-            .collect();
-        for (buf_id, path) in ids {
-            let Some(entry) = self.buffers.get_mut(&buf_id) else {
-                continue;
-            };
-            let ver = entry.buffer.version();
-            if let Some(snap) = self.extensions.hot_reload.highlight_if_matched(
-                buf_id,
-                ver,
-                &path,
-                entry.buffer.rope(),
-            ) {
-                entry.syntax = snap;
-            } else if entry.language == rscode_syntax::LanguageId::PlainText
-                && !entry.syntax.line_highlights.is_empty()
-            {
-                entry.syntax = Arc::new(empty_syntax_snapshot(buf_id, ver, entry.language));
-            }
-        }
-    }
-
-    /// Resolves the active buffer's line-comment prefix (extension `language-configuration.json` first).
-    #[must_use]
-    pub fn comment_prefix_for_active(&self) -> String {
-        if let Some(entry) = self.active_buffer_entry()
-            && let Some(path) = entry.buffer.path()
-            && let Some(prefix) = self
-                .extensions
-                .hot_reload
-                .comment_prefix_for_path(path, entry.language)
-        {
-            return prefix;
-        }
-        comment_prefix_for_language(self.active_language).to_owned()
-    }
-
-    /// Returns the active buffer's extension-contributed auto-closing string for `open`, if any.
-    #[must_use]
-    pub fn auto_closing_pair_for_active(&self, open: &str) -> Option<String> {
-        let entry = self.active_buffer_entry()?;
-        let path = entry.buffer.path()?;
-        self.extensions
-            .hot_reload
-            .auto_closing_pair_for_path(path, entry.language, open)
-            .map(str::to_owned)
-    }
-
-    /// Handles extension-contributed `autoClosingPairs` (collapsed carets only, stepping left
-    /// by `close.chars().count()`) and `surroundingPairs` (wrapping non-empty selections).
-    pub(crate) fn try_auto_close_or_surround(&mut self, committed: &str) -> bool {
-        let (all_carets, close_opt, wrap_edits) = {
-            let Some(entry) = self.active_buffer_entry() else {
-                return false;
-            };
-            let Some(path) = entry.buffer.path() else {
-                return false;
-            };
-            let sels = entry.buffer.selections();
-            let all_carets = sels.as_slice().iter().copied().all(Selection::is_caret);
-            if all_carets {
-                let close = self
-                    .extensions
-                    .hot_reload
-                    .auto_closing_pair_for_path(path, entry.language, committed)
-                    .map(str::to_owned);
-                (true, close, Vec::new())
-            } else {
-                let Some(close) = self
-                    .extensions
-                    .hot_reload
-                    .surrounding_pair_for_path(path, entry.language, committed)
-                    .map(str::to_owned)
-                else {
-                    return false;
-                };
-                let rope = entry.buffer.rope();
-                let edits: Vec<(std::ops::Range<usize>, String)> = sels
-                    .as_slice()
-                    .iter()
-                    .map(|sel| {
-                        let range = sel.start()..sel.end();
-                        let selected = rope.slice(range.clone()).to_string();
-                        (range, format!("{committed}{selected}{close}"))
-                    })
-                    .collect();
-                (false, Some(close), edits)
-            }
-        };
-        let Some(close) = close_opt else {
-            return false;
-        };
-        if all_carets {
-            let pair = format!("{committed}{close}");
-            let _ = self.apply_editor_command(EditCommand::InsertText(pair));
-            let steps = close.chars().count();
-            if let Some(entry) = self.active_buffer_entry_mut() {
-                for _ in 0..steps {
-                    entry
-                        .buffer
-                        .move_cursors(CursorMotion::Left, false, EDITOR_TAB_WIDTH);
-                }
-            }
-            true
-        } else {
-            self.apply_editor_command(EditCommand::ReplaceRanges { edits: wrap_edits })
-        }
-    }
-
-    /// Attempts to expand an active `.vsix` snippet whose prefix immediately precedes the caret(s).
-    /// Replaces the typed prefix token(s) atomically and leaves selection on `$1` (or `$0`).
-    pub(crate) fn try_expand_snippet_on_tab(&mut self) -> bool {
-        let Some(buf_id) = self.active_buffer_id() else {
-            return false;
-        };
-        let (prefix_len, body, ctx) = {
-            let Some(entry) = self.buffers.get(&buf_id) else {
-                return false;
-            };
-            let Some(path) = entry.buffer.path() else {
-                return false;
-            };
-            let sels = entry.buffer.selections();
-            if !sels.as_slice().iter().copied().all(Selection::is_caret) {
-                return false;
-            }
-            let rope = entry.buffer.rope();
-            let prefix = word_prefix_before_char(rope, sels.primary().head);
-            if prefix.is_empty() {
-                return false;
-            }
-            let Some(def) =
-                self.extensions
-                    .hot_reload
-                    .find_snippet_by_prefix(path, entry.language, &prefix)
-            else {
-                return false;
-            };
-            let prefix_chars = prefix.chars().count();
-            let all_match = sels.as_slice().iter().all(|sel| {
-                sel.head >= prefix_chars
-                    && rope.slice(sel.head - prefix_chars..sel.head) == prefix.as_str()
-            });
-            if !all_match {
-                return false;
-            }
-            (prefix_chars, def.body.clone(), SnippetContext::from_path(path))
-        };
-        let Some(entry) = self.buffers.get_mut(&buf_id) else {
-            return false;
-        };
-        let sels_slice = entry.buffer.selections().as_slice();
-        let primary_sel = entry.buffer.selections().primary();
-        let primary_idx = sels_slice
-            .iter()
-            .position(|s| *s == primary_sel)
-            .unwrap_or(0);
-        let replaced_sels: Vec<Selection> = sels_slice
-            .iter()
-            .map(|sel| Selection::range(sel.head - prefix_len, sel.head))
-            .collect();
-        entry
-            .buffer
-            .set_selections(SelectionSet::from_selections(replaced_sels, primary_idx));
-        let res = apply_snippet_to_buffer(&mut entry.buffer, &body, &ctx);
-        entry.refresh_gutter_diff();
-        if let Some(first_sels) = res.step_selections.first() {
-            entry.buffer.set_selections(first_sels.clone());
-        }
-        let changed = res.delta.changed;
-        if changed {
-            self.finish_editor_edit(buf_id, &res.delta);
-            self.focus_editor_pending = true;
-        }
-        changed
-    }
-
-    /// Expands a snippet matching `prefix` (or raw snippet body if no prefix matches) across active cursors.
-    pub fn expand_snippet_at_active_cursor(&mut self, prefix_or_body: &str) -> bool {
-        if self.try_expand_snippet_on_tab() {
-            return true;
-        }
-        let Some(buf_id) = self.active_buffer_id() else {
-            return false;
-        };
-        let (body, ctx) = {
-            let Some(entry) = self.buffers.get(&buf_id) else {
-                return false;
-            };
-            let path = entry.buffer.path();
-            let resolved_body = path
-                .and_then(|p| {
-                    self.extensions
-                        .hot_reload
-                        .find_snippet_by_prefix(p, entry.language, prefix_or_body)
-                })
-                .map_or_else(|| prefix_or_body.to_owned(), |s| s.body.clone());
-            let ctx = path.map_or_else(SnippetContext::default, SnippetContext::from_path);
-            (resolved_body, ctx)
-        };
-        let Some(entry) = self.buffers.get_mut(&buf_id) else {
-            return false;
-        };
-        let res = apply_snippet_to_buffer(&mut entry.buffer, &body, &ctx);
-        entry.refresh_gutter_diff();
-        if let Some(first_sels) = res.step_selections.first() {
-            entry.buffer.set_selections(first_sels.clone());
-        }
-        let changed = res.delta.changed;
-        if changed {
-            self.finish_editor_edit(buf_id, &res.delta);
-            self.focus_editor_pending = true;
-        }
-        changed
-    }
-
-    /// Toggles line comments in the active editor using dynamic `language-configuration.json` rules.
-    pub(crate) fn toggle_comment_active(&mut self) {
-        let prefix = self.comment_prefix_for_active();
-        let _ = self.apply_editor_command(EditCommand::ToggleLineCommentDynamic { prefix });
     }
 
     pub(crate) fn apply_extensions_action(&mut self, action: ExtensionsAction) {
@@ -1009,35 +806,6 @@ impl WorkbenchApp {
         self.terminal_focused = false;
         self.refresh_installed_extensions();
     }
-}
-
-fn comment_prefix_for_language(lang: rscode_syntax::LanguageId) -> &'static str {
-    match lang {
-        rscode_syntax::LanguageId::Python
-        | rscode_syntax::LanguageId::Toml
-        | rscode_syntax::LanguageId::Bash => "# ",
-        rscode_syntax::LanguageId::Css => "/* ",
-        rscode_syntax::LanguageId::Html | rscode_syntax::LanguageId::Markdown => "<!-- ",
-        rscode_syntax::LanguageId::PlainText => "",
-        rscode_syntax::LanguageId::Rust
-        | rscode_syntax::LanguageId::TypeScript
-        | rscode_syntax::LanguageId::Tsx
-        | rscode_syntax::LanguageId::JavaScript
-        | rscode_syntax::LanguageId::Json => "// ",
-    }
-}
-
-fn word_prefix_before_char(rope: &Rope, char_idx: usize) -> String {
-    let mut start = char_idx.min(rope.len_chars());
-    while start > 0 {
-        let ch = rope.char(start - 1);
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
-            start -= 1;
-        } else {
-            break;
-        }
-    }
-    rope.slice(start..char_idx.min(rope.len_chars())).to_string()
 }
 
 fn insert_pre_rasterized_bitmaps(

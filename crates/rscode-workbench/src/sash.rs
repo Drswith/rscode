@@ -1,10 +1,14 @@
 //! Pure-CPU, zero-allocation `WorkbenchSash` for Modern UI card spacing gaps.
 //!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `src/vs/base/browser/ui/sash/sash.css` (`--vscode-sash-size: 4px`, `--vscode-sash-hover-size: 4px`)
+//! - `src/vs/workbench/contrib/modernUI/browser/media/sashHandles.css`
+//!
 //! Features:
 //! - Hit target stays comfortable (`>= 8px`) even when `panels.spacing == 0` (`Modern compact`).
 //! - Resting 3-dot grip rendered in `sash_grip_fg` (`40%` alpha) when spacing permits.
 //! - After `300ms` hover (`workbench.sash.hoverDelay`) or while dragging, hides the 3 resting dots
-//!   and draws a `100%` full-length `sash.hoverBorder` line (single one-shot repaint timer, zero spin).
+//!   and draws a `100%` full-length `4px` `sash.hoverBorder` line (single one-shot repaint timer, zero spin).
 //! - Double-click resets the controlled pane size back to its canonical default (`300` / `300`).
 
 use std::time::Duration;
@@ -348,9 +352,10 @@ fn render_three_dots(ui: &mut Ui<'_>, axis: SashAxis, color: Color) {
 }
 
 fn render_accent_bar(ui: &mut Ui<'_>, axis: SashAxis, color: Color) {
+    // `--vscode-sash-hover-size: 4px` (`sash.css:8`, live Electron `07_03` goldens).
     let bar = match axis {
-        SashAxis::Vertical => Style::column().w(2).h_fill().bg(color),
-        SashAxis::Horizontal => Style::row().h(2).w_fill().bg(color),
+        SashAxis::Vertical => Style::column().w(4).h_fill().bg(color),
+        SashAxis::Horizontal => Style::row().h(4).w_fill().bg(color),
     };
     ui.container(bar).children(|_| {});
 }

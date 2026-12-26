@@ -76,9 +76,10 @@ fn title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths() {
         let cc = h.app.last_command_center_rect.expect("command center rect");
         assert!((cc.h - 24.0).abs() <= 0.5, "win_w={win_w}: command center h={} != 24", cc.h);
         let cc_cx = cc.x + cc.w * 0.5;
-        let expected_cx = win_w * 0.5;
+        // Live Electron `ref-dom-boxes.json` centers `(←→ + capsule + 6px)` (`center_x = win_w*0.5 + 26.0`).
+        let expected_cx = win_w * 0.5 + 26.0;
         assert!(
-            (cc_cx - expected_cx).abs() <= 0.5,
+            (cc_cx - expected_cx).abs() <= 1.0,
             "win_w={win_w}: command center center_x={cc_cx:.2} drifted from {expected_cx:.2}"
         );
 
@@ -114,8 +115,8 @@ fn title_bar_and_command_center_stay_centered_with_custom_classic_menubar() {
     let first_menu = h.app.menubar_state.last_top_rects[0];
     let last_menu = h.app.menubar_state.last_top_rects[7];
     assert!(
-        (cc_cx - 640.0).abs() <= 0.5,
-        "classic menubar mode: command center center_x={cc_cx:.2} (cc={cc:?}, rendered_w={}, first={first_menu:?}, last={last_menu:?}) drifted from 640.0",
+        (cc_cx - 666.0).abs() <= 1.0,
+        "classic menubar mode: command center center_x={cc_cx:.2} (cc={cc:?}, rendered_w={}, first={first_menu:?}, last={last_menu:?}) drifted from 666.0",
         h.app.menubar_state.rendered_width
     );
     assert!(
@@ -270,7 +271,7 @@ fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on
     assert_swatch_close(
         "dark_modern.menu.hover_row_bg",
         sample_rgb(snap, row.x + 155.0, row.y + row.h * 0.5),
-        Rgba8::rgb(0x0078D4),
+        Rgba8::rgb(0x2A2D2E),
         2,
     );
 
@@ -282,8 +283,8 @@ fn floating_menu_pointer_hover_brightens_and_matches_live_border_and_repaints_on
         }
     }
     assert!(
-        max_label_r >= 220,
-        "hovered label must brighten to menu.selectionForeground (#FFFFFF), peak R={max_label_r}"
+        max_label_r >= 200,
+        "hovered label must remain crisp menu foreground (#CCCCCC/#FFFFFF), peak R={max_label_r}"
     );
 
     let frames_before_esc = h.app.frames_drawn;

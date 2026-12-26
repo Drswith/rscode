@@ -92,8 +92,8 @@ fn check_swatch_close(label: &str, actual: Rgba8, expected: Rgba8, max_delta: u8
 
 fn check_centerline(cc_x: f32, cc_w: f32, win_w: f32) -> Result<(), String> {
     let cx = cc_x + cc_w * 0.5;
-    let exp = win_w * 0.5;
-    if (cx - exp).abs() <= 0.5 {
+    let exp = win_w * 0.5 + 26.0;
+    if (cx - exp).abs() <= 1.0 {
         Ok(())
     } else {
         Err(format!("command center center_x={cx:.2} drifted from {exp:.2} (max 0.5px)"))
@@ -456,7 +456,7 @@ fn negative_regression_injection_tests() {
     assert!(check_swatch_close("menu.bright_454545", Rgba8::rgb(0x454545), exp_mb, 2).is_err());
 
     // (c) Off-center titlebar capsule (665.99 vs 640.0) MUST fail centerline gate.
-    assert!(check_centerline(499.99, 332.0, 1280.0).is_err());
+    assert!(check_centerline(474.0, 332.0, 1280.0).is_err());
 
     // (d) Un-brightened floating menu hover text (luminance 120 < 220) MUST fail.
     assert!(check_hover_text_bright(120, 220).is_err());

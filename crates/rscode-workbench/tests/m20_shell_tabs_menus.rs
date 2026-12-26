@@ -224,14 +224,14 @@ fn modern_connected_tabs_bottomless_shoulders_and_classic_top_border() {
         "light 2026 active tab must be bottomless"
     );
 
-    // Classic mode preserves 2px activeBorderTop indicator.
+    // Classic mode preserves 1px activeBorderTop indicator matching live Electron `02_01`.
     let dm_colors = ThemePackage::dark_modern().colors;
     let mut hc = make_app(CLASSIC_DARK_JSON, vec![ws]);
     open_tabs(&mut hc, &["src/app.ts", "README.md"]);
     let cer = hc.app.last_layout.editor_rect;
     let csnap = hc.snapshot();
     let c_active = find_label_in_rect(&hc, cer, "app.ts").expect("classic active tab");
-    let top_accent = sample_rgb(csnap, c_active.center().0, cer.y + 1.0);
+    let top_accent = sample_rgb(csnap, c_active.center().0, cer.y);
     assert!(
         channel_diff(top_accent, dm_colors.tab_active_border_top) <= 3,
         "classic mode must keep activeBorderTop {:?}, got {:?}",

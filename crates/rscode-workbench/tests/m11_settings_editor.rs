@@ -212,7 +212,7 @@ fn honesty_gate_hides_tier_b_c_in_default_browsing_and_shows_readonly_on_search(
         !app.settings_editor
             .rows
             .iter()
-            .any(|r| r.key == "editor.minimap.enabled")
+            .any(|r| r.key == "editor.stickyScroll.enabled")
     );
     assert!(
         !app.settings_editor
@@ -221,20 +221,20 @@ fn honesty_gate_hides_tier_b_c_in_default_browsing_and_shows_readonly_on_search(
             .any(|r| r.key == "telemetry.telemetryLevel")
     );
 
-    // Searching `editor.minimap.enabled` shows strictly a read-only `Planned` card.
-    app.settings_editor.query = "editor.minimap.enabled".to_owned();
+    // Searching `editor.stickyScroll.enabled` shows strictly a read-only `Planned` card.
+    app.settings_editor.query = "editor.stickyScroll.enabled".to_owned();
     app.sync_settings_editor_for_test();
-    let minimap = app
+    let sticky = app
         .settings_editor
         .rows
         .iter()
-        .find(|r| r.key == "editor.minimap.enabled")
-        .expect("minimap row on exact search");
-    assert_eq!(minimap.tier, SettingSupportTier::PlannedUnwired);
-    assert!(!minimap.is_interactive());
-    assert!(matches!(minimap.widget, RowWidgetState::ReadOnly));
+        .find(|r| r.key == "editor.stickyScroll.enabled")
+        .expect("stickyScroll row on exact search");
+    assert_eq!(sticky.tier, SettingSupportTier::PlannedUnwired);
+    assert!(!sticky.is_interactive());
+    assert!(matches!(sticky.widget, RowWidgetState::ReadOnly));
     assert_eq!(
-        minimap.unsupported_badge(),
+        sticky.unsupported_badge(),
         Some("Planned — 当前版本暂未接线")
     );
 
@@ -537,8 +537,8 @@ fn commit_theme_uses_lossless_cst_and_color_theme_hot_rewires() {
 #[test]
 fn tier_a_honesty_demotes_unwired_keys_and_watcher_shuts_down_cleanly() {
     let (a, b, c) = rscode_workspace::tier_counts();
-    assert_eq!(a, 64);
-    assert_eq!(b, 50);
+    assert_eq!(a, 65);
+    assert_eq!(b, 49);
     assert_eq!(c, 12);
 
     // Keys scheduled for M14 or unimplemented must be read-only Tier B, never zombie switches.

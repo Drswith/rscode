@@ -61,12 +61,16 @@ impl WorkbenchApp {
         let mut ext_hdr_action: Option<&'static str> = None;
         let is_search = active_id == ViewContainerId::Search;
         let is_scm = active_id == ViewContainerId::SourceControl;
+        let is_debug = active_id == ViewContainerId::RunAndDebug;
         let is_ext = active_id == ViewContainerId::Extensions;
+        let header = if is_debug && nls.is_empty() && is_modern {
+            "Run and Debug: Run"
+        } else {
+            header
+        };
         let search_has_query = !self.search_view.query.is_empty();
         let search_has_results = self.search_view.results.total_files() > 0;
         let search_view_as_tree = self.search_view.view_as_tree;
-        let scm_view_as_tree = self.scm_view.view_as_tree;
-        let ext_has_query = !self.extensions.search_query.is_empty();
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
@@ -78,12 +82,19 @@ impl WorkbenchApp {
 
         let border_on_left = !is_modern
             && matches!(side_bar_location, crate::layout::SideBarLocation::Right);
-        ui.container(Style::row().w_fill().h(35).bg(bg)).children(|ui| {
+        ui.container(Style::row().w_fill().h(if is_modern { 32 } else { 35 }).bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
             let (_, hdr_resp) = ui
-                .container(Style::row().fill().pl(20).pr(8).items_center().justify_between())
+                .container(
+                    Style::row()
+                        .fill()
+                        .pl(if is_modern { 12 } else { 20 })
+                        .pr(if is_modern { 4 } else { 12 })
+                        .items_center()
+                        .justify_between(),
+                )
                 .children_with_response(|ui| {
                     let hdr = ui.text(header).text_size(if is_modern { 12 } else { 11 });
                     if is_modern {
@@ -142,48 +153,9 @@ impl WorkbenchApp {
                                 }
                             }
                         });
-                    } else if is_scm {
-                        let tree_icon = if scm_view_as_tree { "list-flat" } else { "list-tree" };
-                        let tree_tip = if scm_view_as_tree { "View as List" } else { "View as Tree" };
+                    } else if is_scm || is_debug {
+                        // Live Electron `08_02` (SCM) & `08_04` (Debug) title bars show `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
-                            let (_, tree_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, tree_icon, "☰", 13.0, muted);
-                                });
-                            if tree_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui, &tree_r, tree_tip, None, Side::Bottom, keymap, when_ctx,
-                            );
-                            if tree_r.clicked() {
-                                scm_hdr_action = Some("toggle-tree");
-                            }
-
-                            let (_, ref_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, muted);
-                                });
-                            if ref_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &ref_r,
-                                "Refresh",
-                                Some(CommandId::GIT_REFRESH),
-                                Side::Bottom,
-                                keymap,
-                                when_ctx,
-                            );
-                            if ref_r.clicked() {
-                                scm_hdr_action = Some("refresh");
-                            }
-
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
@@ -202,9 +174,12 @@ impl WorkbenchApp {
                                 keymap,
                                 when_ctx,
                             );
-                            scm_more_resp = Some(resp);
+                            if is_scm {
+                                scm_more_resp = Some(resp);
+                            }
                         });
                     } else if is_ext {
+                        // Live Electron `08_03` title bar shows `refresh` + `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
                             let (_, ref_r) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
@@ -220,29 +195,6 @@ impl WorkbenchApp {
                             );
                             if ref_r.clicked() {
                                 ext_hdr_action = Some("refresh");
-                            }
-
-                            let clr_tint = if ext_has_query { muted } else { muted.alpha(0.35) };
-                            let (_, clr_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| if ext_has_query { s.bg(hover_bg) } else { s })
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "clear-all", "✕", 13.0, clr_tint);
-                                });
-                            if ext_has_query && clr_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &clr_r,
-                                "Clear Extensions Search Results",
-                                None,
-                                Side::Bottom,
-                                keymap,
-                                when_ctx,
-                            );
-                            if ext_has_query && clr_r.clicked() {
-                                ext_hdr_action = Some("clear");
                             }
 
                             let (_, resp) = ui
@@ -488,6 +440,14 @@ impl WorkbenchApp {
         let diag_counts = self.diagnostics.counts();
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+        let panel_hover_pill_bg = to_cpui_color(
+            self.colors
+                .panel_bg
+                .opaque()
+                .mix(self.colors.panel_title_active_fg.opaque(), 0.15)
+                .opaque(),
+        );
+        let is_problems_panel = active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
         } else {
@@ -549,31 +509,6 @@ impl WorkbenchApp {
                         .items_center()
                         .overflow_hidden()
                         .children(|ui| {
-                            // Leading 8px rail margin carrying the bottom 1px border (and concave shoulder if first tab is active).
-                            if is_modern {
-                                let first_is_active = active_vis_pos == Some(0);
-                                ui.container(Style::row().w(8).h(tab_h).bg(rail_bg))
-                                    .children(|ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .absolute()
-                                                .left(0.0)
-                                                .right(0.0)
-                                                .bottom(0.0)
-                                                .h(1.0)
-                                                .bg(card_border),
-                                        );
-                                        if first_is_active {
-                                            render_panel_concave_shoulder(
-                                                ui,
-                                                false,
-                                                bg,
-                                                rail_bg,
-                                                card_border,
-                                            );
-                                        }
-                                    });
-                            }
                             let mut vis_idx = 0usize;
                             for (idx, id) in panel_ids.iter().enumerate() {
                                 if *id == ViewContainerId::Problems && !problems_visibility {
@@ -590,9 +525,11 @@ impl WorkbenchApp {
                                 let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
                                 let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
                                 let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
+                                let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
                                     render_modern_connected_panel_tab(
                                         ui,
+                                        tab_key,
                                         label,
                                         active,
                                         prev_is_active,
@@ -601,7 +538,7 @@ impl WorkbenchApp {
                                         bg,
                                         rail_bg,
                                         card_border,
-                                        hover_bg,
+                                        panel_hover_pill_bg,
                                         active_fg,
                                         inactive_fg,
                                         show_badge,
@@ -610,14 +547,16 @@ impl WorkbenchApp {
                                         badge_fg,
                                     )
                                 } else {
-                                    ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
+                                    let last_r = ui.local_mut(tab_key ^ 0x4141_u64, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+                                    let tab_hov = ui.input().pointer.is_some_and(|(px, py)| last_r.w > 0.0 && last_r.contains(px, py));
+                                    let (u, resp) = ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
                                         .children_with_response(|ui| {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
                                                 ui.text(label)
                                                     .text_size(11)
                                                     .font_semibold()
-                                                    .text_color(if active { active_fg } else { inactive_fg });
+                                                    .text_color(if active || tab_hov { active_fg } else { inactive_fg });
                                                 if show_badge {
                                                     render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                                                 }
@@ -628,7 +567,12 @@ impl WorkbenchApp {
                                                 transparent()
                                             }))
                                             .children(|_| {});
-                                        })
+                                        });
+                                    let nr = resp.rect();
+                                    if nr.w > 0.0 && nr != last_r {
+                                        ui.local_mut(tab_key ^ 0x4141_u64, || nr, |r| *r = nr);
+                                    }
+                                    (u, resp)
                                 };
                                 let tip_label = if nls.is_empty() {
                                     id.tooltip_label()
@@ -725,6 +669,15 @@ impl WorkbenchApp {
                             if ta != crate::terminal_panel::TerminalPanelAction::None {
                                 term_bar_action = ta;
                             }
+                            render_panel_action_divider(ui, tab_divider);
+                        } else if is_problems_panel {
+                            crate::problems_panel::render_problems_header_actions(
+                                ui,
+                                &mut self.diagnostics,
+                                active_theme,
+                                icons,
+                                font_kinds,
+                            );
                             render_panel_action_divider(ui, tab_divider);
                         }
 

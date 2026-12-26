@@ -445,3 +445,111 @@ fn open_vsx_client_searches_downloads_and_blocks_visualstudio_marketplace() {
     assert!(validate_open_vsx_url("https://open-vsx.org/api/-/search?query=rust").is_ok());
     assert!(validate_open_vsx_url("https://cdn.open-vsx.org/ext.vsix").is_ok());
 }
+
+#[test]
+fn vsix_extracts_safe_icon_and_rejects_icon_traversal() {
+    let dest = unique_temp_dir("rscode_vsix_icon_ok");
+    let png_1x1: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+        0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+        0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78,
+        0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99,
+        0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let good_manifest = r#"{
+        "publisher": "acme",
+        "name": "icon-demo",
+        "version": "1.0.0",
+        "description": "Demo icon extension",
+        "icon": "./images/icon.png"
+    }"#;
+    let good_zip = build_zip(&[
+        ("extension/package.json", good_manifest.as_bytes(), CompressionMethod::Stored),
+        ("extension/images/icon.png", png_1x1, CompressionMethod::Stored),
+    ]);
+    let pkg = extract_vsix_reader(Cursor::new(good_zip), &dest, ArchiveLimits::default())
+        .expect("extract icon vsix");
+    let cached = pkg.install_dir.join(rscode_vsix::ICON_CACHE_SUBDIR).join("icon.png");
+    assert!(cached.is_file(), "icon must be cached during unpack");
+    let (fmt, bytes) = rscode_vsix::read_extension_icon(&pkg.install_dir).expect("read cached icon");
+    assert_eq!(fmt, rscode_vsix::ExtensionIconFormat::Png);
+    assert_eq!(bytes, png_1x1);
+    assert_eq!(
+        rscode_vsix::read_extension_description(&pkg.install_dir).as_deref(),
+        Some("Demo icon extension")
+    );
+
+    // Path traversal inside package.json `"icon"` must be rejected.
+    let bad_manifest = r#"{
+        "publisher": "evil",
+        "name": "bad-icon",
+        "version": "1.0.0",
+        "icon": "../../secret.png"
+    }"#;
+    let bad_zip = build_zip(&[(
+        "extension/package.json",
+        bad_manifest.as_bytes(),
+        CompressionMethod::Stored,
+    )]);
+    let bad_dest = unique_temp_dir("rscode_vsix_icon_bad");
+    let err = extract_vsix_reader(Cursor::new(bad_zip), &bad_dest, ArchiveLimits::default())
+        .expect_err("traversal icon must be rejected");
+    assert!(matches!(err, VsixError::UnsafePath(_)), "got {err:?}");
+
+    let _ = fs::remove_dir_all(&dest);
+    let _ = fs::remove_dir_all(&bad_dest);
+}
+
+#[test]
+fn openvsx_icon_url_validation_and_disk_cache() {
+    use rscode_vsix::{OpenVsxExtensionSummary, validate_open_vsx_icon_url};
+
+    assert!(validate_open_vsx_icon_url("https://open-vsx.org/api/a/b/1.0/file/icon.png").is_ok());
+    assert!(validate_open_vsx_icon_url("https://openvsxorg.blob.core.windows.net/icon.svg").is_ok());
+    assert!(validate_open_vsx_icon_url("http://127.0.0.1:8080/icon.png").is_ok());
+    assert!(validate_open_vsx_icon_url("http://localhost:9000/icon.svg").is_ok());
+    for bad in [
+        "https://marketplace.visualstudio.com/icon.png",
+        "https://publisher.gallery.vsassets.io/icon.png",
+        "https://evil.example/icon.png",
+        "http://open-vsx.org/icon.png",
+        "https://user@open-vsx.org/icon.png",
+    ] {
+        assert!(
+            matches!(validate_open_vsx_icon_url(bad), Err(VsixError::ForbiddenHost(_))),
+            "expected ForbiddenHost for {bad}"
+        );
+    }
+
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#00F"/></svg>"##;
+    let icon_url = "https://open-vsx.org/api/acme/demo/1.0.0/file/icon.svg";
+    let mut responses = HashMap::new();
+    responses.insert(icon_url.to_owned(), svg.to_vec());
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let client = OpenVsxClient::with_transport(MockTransport {
+        responses,
+        recorded_urls: Arc::clone(&recorded),
+    });
+
+    let summary = OpenVsxExtensionSummary {
+        namespace: "acme".to_owned(),
+        name: "demo".to_owned(),
+        version: "1.0.0".to_owned(),
+        files: HashMap::from([("icon".to_owned(), icon_url.to_owned())]),
+        ..Default::default()
+    };
+    assert_eq!(summary.icon_url(), Some(icon_url));
+
+    let cache_dir = unique_temp_dir("rscode_openvsx_icon_cache");
+    let first = client
+        .fetch_and_cache_icon(icon_url, &cache_dir, "acme.demo")
+        .expect("fetch icon");
+    assert!(first.is_file());
+    assert_eq!(recorded.lock().unwrap().len(), 1);
+    let second = client
+        .fetch_and_cache_icon(icon_url, &cache_dir, "acme.demo")
+        .expect("reuse cached icon");
+    assert_eq!(first, second);
+    assert_eq!(recorded.lock().unwrap().len(), 1, "cached icon must not refetch");
+    let _ = fs::remove_dir_all(&cache_dir);
+}

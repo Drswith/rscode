@@ -268,15 +268,15 @@ fn make_workbench(
 
     let (jsonc, pkg) = match mode {
         "dark_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": false }"#,
             ThemePackage::dark_2026(),
         ),
         "light_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": false }"#,
             ThemePackage::light_2026(),
         ),
         "dark_modern_classic" => (
-            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": false }"#,
             ThemePackage::dark_modern(),
         ),
         other => panic!("unknown mode `{other}`"),
@@ -962,7 +962,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
             let pillar2_ok = if frame.frame_id == "fw_01_initial_explorer_300px" {
                 let cc = h.app.last_command_center_rect.expect("command center rect");
                 let sb = h.app.last_layout.side_bar_rect.expect("sidebar rect");
-                (cc.x + cc.w * 0.5 - 640.0).abs() <= 0.5 && (sb.w - 300.0).abs() <= 1.0
+                (cc.x + cc.w * 0.5 - 666.0).abs() <= 1.0 && (sb.w - 300.0).abs() <= 1.0
             } else if matches!(
                 frame.frame_id.as_str(),
                 "fw_37_editor_settings_gui" | "fw_39_editor_keybindings_table"

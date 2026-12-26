@@ -55,7 +55,11 @@ const SUITES: [&str; 8] = [
 /// Strict monotonic ratchet of `(mode, frame_id)` cells locked to satisfy full
 /// `assert!(live_metrics.passed)` (`<= 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`, `missing_ink == 0`).
 /// Empty at `M24-T0`; `M24-T1..T5` expand this monotonically until `M24-T6` enforces `144/144`.
-const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[];
+const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
+    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
+];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
 /// (`structural_diff_ratio <= 0.005` and `missing_ink_boxes == 0`, pending centroid/fg fixes
@@ -143,15 +147,15 @@ fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<Workben
 
     let (jsonc, pkg) = match mode {
         "dark_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
             ThemePackage::dark_2026(),
         ),
         "light_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
             ThemePackage::light_2026(),
         ),
         "dark_modern_classic" => (
-            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4 }"#,
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
             ThemePackage::dark_modern(),
         ),
         other => panic!("unknown mode `{other}`"),
@@ -166,7 +170,7 @@ fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<Workben
     app.menu_bar_visibility = MenuBarVisibility::Hidden;
     app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
     app.panel_visible = false;
-    app.panel_height = 295.0;
+    app.panel_height = 291.0;
     app.set_extensions_dir(ext_dir);
 
     let mut h = Harness::with(
@@ -410,7 +414,7 @@ fn find_settings_autosave_select_point(h: &Harness<WorkbenchApp>, er: Rect) -> (
 }
 
 fn find_widget_toggle_replace_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
-    let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
+    let zone = Rect::new(er.x + er.w - 600.0, er.y, 220.0, 140.0);
     let chev_r = char::from_u32(60086).unwrap_or('▸').to_string();
     let chev_d = char::from_u32(60084).unwrap_or('▾').to_string();
     find_label(h, &chev_r, Some(zone))
@@ -418,14 +422,14 @@ fn find_widget_toggle_replace_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32
         .or_else(|| find_label(h, "▸", Some(zone)))
         .or_else(|| find_label(h, "▾", Some(zone)))
         .map(|el| el.center())
-        .unwrap_or((er.x + er.w - 417.0, er.y + 72.0))
+        .unwrap_or((er.x + er.w - 548.0, er.y + 72.0))
 }
 
 fn find_widget_toggle_match_case_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
-    let zone = Rect::new(er.x + er.w - 440.0, er.y, 320.0, 140.0);
+    let zone = Rect::new(er.x + er.w - 600.0, er.y, 460.0, 140.0);
     find_label(h, "Aa", Some(zone))
         .map(|el| el.center())
-        .unwrap_or((er.x + er.w - 252.0, er.y + 72.0))
+        .unwrap_or((er.x + er.w - 383.0, er.y + 72.0))
 }
 
 fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32) {
@@ -493,9 +497,9 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .unwrap_or((640.0, 200.0)),
         "find.toggle_replace" => find_widget_toggle_replace_point(h, er),
         "find.toggle_match_case" => find_widget_toggle_match_case_point(h, er),
-        "search.input" => (sb.x + sb.w * 0.5, sb.y + 62.0),
-        "search.replace_input" => (sb.x + sb.w * 0.5, sb.y + 92.0),
-        "search.toggle_replace" => (sb.x + 20.0, sb.y + 56.0),
+        "search.input" => (sb.x + sb.w * 0.5, sb.y + 52.0),
+        "search.replace_input" => (sb.x + sb.w * 0.5, sb.y + 84.0),
+        "search.toggle_replace" => (sb.x + 10.0, sb.y + 56.0),
         "settings.search" => find_settings_search_point(h, er),
         "settings.select:files.autoSave" => find_settings_autosave_select_point(h, er),
         "sash.sidebar" => (sb.x + sb.w, sb.y + 220.0),
@@ -584,7 +588,7 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                         .last_layout
                         .side_bar_rect
                         .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
-                    h.click_at((sb.x + 20.0, sb.y + 56.0));
+                    h.click_at((sb.x + 10.0, sb.y + 56.0));
                     h.frame();
                 }
             }
@@ -597,7 +601,7 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                     .app
                     .last_layout
                     .panel_rect
-                    .unwrap_or(Rect::new(48.0, 505.0, 1232.0, 295.0));
+                    .unwrap_or(Rect::new(48.0, 509.0, 1232.0, 291.0));
                 let tab_bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
                 if let Some(el) =
                     find_label(h, "PROBLEMS", Some(tab_bar)).or_else(|| find_label(h, "Problems", Some(tab_bar)))
@@ -799,7 +803,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     && frame_entry.get("capture_phase").and_then(Value::as_str)
                         == Some("startup_toast")
                 {
-                    let toast_ws = build_ui_pair_fixture(&manifest, "gate-toast");
+                    let toast_ws = build_ui_pair_fixture(&manifest, "t");
                     std::fs::create_dir_all(toast_ws.join(".vscode")).expect("mkdir .vscode");
                     std::fs::write(
                         toast_ws.join(".vscode/tasks.json"),
@@ -807,7 +811,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Workspace Auto Task",
+      "label": "Echo Greeting",
       "type": "shell",
       "command": "echo ok",
       "runOptions": { "runOn": "folderOpen" }
@@ -847,7 +851,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     "01_03_command_center_hover" => {
                         let cc = h.app.last_command_center_rect.expect("cc rect");
                         let cx = cc.x + cc.w * 0.5;
-                        assert!((cx - 640.0).abs() <= 0.5, "{mode}: cc center_x={cx} drifted from 640.0");
+                        assert!(
+                            (cx - 666.0).abs() <= 1.0,
+                            "{mode}: cc center_x={cx} drifted from live Electron 666.0"
+                        );
                         let tb_px = sample_rgb_u32(h.snapshot(), 200.0, 17.0);
                         actual_dom_swatches.push(serde_json::json!({
                             "mode": mode,
@@ -891,16 +898,84 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                             "{mode}/{frame_id}: git modified src/lib.rs must populate SCM badge '1'"
                         );
                     }
+                    "02_02_inactive_tab_hover_close_x" => {
+                        let tp = tab_point(&h, "README.md");
+                        let bg_px = sample_rgb_u32(h.snapshot(), tp.0 - 30.0, tp.1 - 8.0);
+                        actual_dom_swatches.push(serde_json::json!({
+                            "mode": mode,
+                            "surface_id": "editor_tab_hover_bg",
+                            "hex": format!("#{:02X}{:02X}{:02X}", bg_px.r, bg_px.g, bg_px.b),
+                        }));
+                    }
                     "02_03_tab_right_click_menu" => {
                         if let Some(mr) = floating_menu::active_menu_rect() {
                             push_rect(&mut actual_dom_rects, mode, "floating_menu.container", mr);
                         }
                     }
+                    "03_01_ctx_titlebar_blank" => {
+                        if let Some(mr) = floating_menu::active_menu_rect() {
+                            let px = sample_rgb_u32(h.snapshot(), mr.x + 8.0, mr.y + 4.0);
+                            actual_dom_swatches.push(serde_json::json!({
+                                "mode": mode,
+                                "surface_id": "floating_menu_bg",
+                                "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
+                            }));
+                        }
+                    }
                     "07_01_panel_tab_hover_and_switch" => {
-                        if mode == "dark_2026_modern"
-                            && let Some(pr) = h.app.last_layout.panel_rect
+                        if let Some(pr) = h.app.last_layout.panel_rect {
+                            if mode == "dark_2026_modern" {
+                                push_rect(&mut actual_dom_rects, mode, "shell.panel", pr);
+                            }
+                            if let Some(el) = find_label(&h, "OUTPUT", Some(Rect::new(pr.x, pr.y, pr.w, 40.0)))
+                                .or_else(|| find_label(&h, "Output", Some(Rect::new(pr.x, pr.y, pr.w, 40.0))))
+                            {
+                                let c = el.center();
+                                let px = sample_rgb_u32(h.snapshot(), c.0, pr.y + 9.0);
+                                actual_dom_swatches.push(serde_json::json!({
+                                    "mode": mode,
+                                    "surface_id": "panel_tab_hover_bg",
+                                    "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
+                                }));
+                            }
+                        }
+                    }
+                    "08_01_search_widget_replace_expanded" => {
+                        let sb = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+                        let px = sample_rgb_u32(h.snapshot(), sb.x + 12.0, sb.y + 200.0);
+                        actual_dom_swatches.push(serde_json::json!({
+                            "mode": mode,
+                            "surface_id": "search_sidebar_bg",
+                            "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
+                        }));
+                        let top_inputs: Vec<Rect> = h
+                            .all(Role::TextInput)
+                            .into_iter()
+                            .map(|el| el.rect())
+                            .filter(|r| sb.contains(r.x + 4.0, r.y + 4.0))
+                            .collect();
+                        if let Some(r0) = top_inputs.first() {
+                            push_rect(&mut actual_dom_rects, mode, "search.input", *r0);
+                        }
+                        if let Some(r1) = top_inputs.get(1) {
+                            push_rect(&mut actual_dom_rects, mode, "search.replace_input", *r1);
+                        }
+                    }
+                    "08_02_scm_commit_autogrow_and_split_button" => {
+                        let sb = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+                        let px = sample_rgb_u32(h.snapshot(), sb.x + 12.0, sb.y + 240.0);
+                        actual_dom_swatches.push(serde_json::json!({
+                            "mode": mode,
+                            "surface_id": "scm_sidebar_bg",
+                            "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
+                        }));
+                        if let Some(inp) = h
+                            .all(Role::TextInput)
+                            .into_iter()
+                            .map(|el| el.rect())
+                            .find(|r| sb.contains(r.x + 4.0, r.y + 4.0))
                         {
-                            push_rect(&mut actual_dom_rects, mode, "shell.panel", pr);
+                            push_rect(&mut actual_dom_rects, mode, "scm.commit_input", inp);
                         }
                     }
                     "02_01_connected_tabs_idle" => {

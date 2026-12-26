@@ -4,6 +4,7 @@
 mod draw;
 pub mod folds;
 pub mod ink;
+pub mod minimap;
 pub mod paint;
 pub mod wrap;
 
@@ -111,6 +112,8 @@ pub struct EditorRenderOptions {
     pub cursor_style: CursorStyleMode,
     /// Soft word wrap mode (`editor.wordWrap` + `editor.wordWrapColumn`).
     pub word_wrap: WordWrapMode,
+    /// Whether the right-side pure-CPU minimap strip is rendered (`editor.minimap.enabled`).
+    pub minimap_enabled: bool,
 }
 
 impl Default for EditorRenderOptions {
@@ -127,6 +130,7 @@ impl Default for EditorRenderOptions {
             bracket_pair_colorization: true,
             cursor_style: CursorStyleMode::Line,
             word_wrap: WordWrapMode::Off,
+            minimap_enabled: true,
         }
     }
 }

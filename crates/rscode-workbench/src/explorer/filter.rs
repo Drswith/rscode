@@ -246,77 +246,96 @@ pub fn render_tree_filter_overlay(
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
     let mut action = FilterOverlayAction::None;
+    // Upstream `tree.css:76-119`: floating top-right `.monaco-tree-type-filter` pill (`max-width: 200px`).
     ui.container(
         Style::row()
             .w_fill()
             .px(6)
-            .py(4)
-            .gap(4)
-            .items_center()
-            .bg(bg)
-            .border(1, border),
+            .py(2)
+            .justify_end(),
     )
     .children(|ui| {
-        let autofocus = filter.autofocus_pending;
-        filter.autofocus_pending = false;
-        let out = VscTextInput::show_sized(
-            ui,
-            &mut filter.query,
-            "Filter (Esc to restore)",
-            0.0,
-            22.0,
-            autofocus,
-        );
-        if out.response.focused() && ui.take_key(Key::Escape) {
-            action = FilterOverlayAction::CloseAndRestore;
-        }
+        ui.container(
+            Style::row()
+                .w(200)
+                .h(29)
+                .p(3)
+                .gap(4)
+                .rounded(4)
+                .items_center()
+                .bg(bg)
+                .border(1, border),
+        )
+        .children(|ui| {
+            let autofocus = filter.autofocus_pending;
+            filter.autofocus_pending = false;
+            let out = VscTextInput::show_sized(
+                ui,
+                &mut filter.query,
+                "Filter",
+                0.0,
+                23.0,
+                autofocus,
+            );
+            if !out.response.focused() {
+                if !ui.input().command {
+                    for ch in ui.input().text.chars() {
+                        if !ch.is_control() {
+                            filter.query.push(ch);
+                        }
+                    }
+                }
+            } else if ui.take_key(Key::Escape) {
+                action = FilterOverlayAction::CloseAndRestore;
+            }
 
-        if !filter.query.trim().is_empty() {
-            ui.text(format!("{match_count}"))
-                .text_size(10)
-                .text_color(if match_count > 0 { accent } else { muted });
-        }
+            let is_filter = filter.mode == TreeFilterMode::Filter;
+            let (_, mode_resp) = ui
+                .container(
+                    Style::row()
+                        .size(20, 20)
+                        .rounded(3)
+                        .center()
+                        .bg(if is_filter {
+                            accent.alpha(0.24)
+                        } else {
+                            Color::hex(0x000000).alpha(0.0)
+                        })
+                        .border(1, if is_filter { accent } else { Color::hex(0x000000).alpha(0.0) }),
+                )
+                .hover(|s| s.bg(hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(
+                        ui,
+                        icons,
+                        font_kinds,
+                        "list-filter",
+                        "≡",
+                        13.0,
+                        if is_filter { fg } else { muted },
+                    );
+                });
+            if mode_resp.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if mode_resp.clicked() {
+                action = FilterOverlayAction::ToggleMode;
+            }
 
-        let is_filter = filter.mode == TreeFilterMode::Filter;
-        let (_, mode_resp) = ui
-            .container(
-                Style::row()
-                    .h(20)
-                    .px(5)
-                    .rounded(3)
-                    .items_center()
-                    .bg(if is_filter {
-                        accent.alpha(0.20)
-                    } else {
-                        Color::hex(0x000000).alpha(0.0)
-                    })
-                    .border(1, if is_filter { accent } else { border }),
-            )
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                ui.text(filter.mode.label())
-                    .text_size(10)
-                    .text_color(if is_filter { fg } else { muted });
-            });
-        if mode_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if mode_resp.clicked() {
-            action = FilterOverlayAction::ToggleMode;
-        }
-
-        let (_, close_resp) = ui
-            .container(Style::row().size(18, 18).rounded(3).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "close", "×", 11.0, muted);
-            });
-        if close_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if close_resp.clicked() {
-            action = FilterOverlayAction::CloseAndRestore;
-        }
+            let (_, close_resp) = ui
+                .container(Style::row().size(20, 20).rounded(3).center())
+                .hover(|s| s.bg(hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
+                });
+            if close_resp.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if close_resp.clicked() {
+                action = FilterOverlayAction::CloseAndRestore;
+            }
+            let _ = match_count;
+        });
     });
     action
 }

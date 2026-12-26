@@ -54,6 +54,8 @@ struct RawPackageJson {
     #[serde(default)]
     display_name: Option<String>,
     #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
     main: Option<String>,
     #[serde(default)]
     browser: Option<String>,
@@ -279,7 +281,15 @@ pub fn extract_vsix_reader<R: Read + Seek>(
             ));
         }
         let manifest_text = fs::read_to_string(&manifest_path)?;
-        parse_extension_manifest_jsonc(&manifest_text, canonical_dest.clone())
+        let pkg = parse_extension_manifest_jsonc(&manifest_text, canonical_dest.clone())?;
+        let stripped = strip_jsonc_utf8(&manifest_text);
+        if let Ok(raw) = serde_json::from_str::<RawPackageJson>(&stripped)
+            && let Some(icon_rel) = raw.icon.as_deref()
+            && !icon_rel.trim().is_empty()
+        {
+            let _ = crate::icon::cache_extension_icon(&canonical_dest, icon_rel)?;
+        }
+        Ok(pkg)
     })();
 
     if extract_res.is_err() {

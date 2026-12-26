@@ -435,8 +435,99 @@ pub fn severity_style(
     }
 }
 
-/// Renders the pure-CPU `PROBLEMS` bottom panel with a top `Filter` box and a 2-level
-/// collapsible tree grouped by file (file header w/ count `VscBadge` + indented diagnostic rows).
+/// Renders the inline `PROBLEMS` filter input and Collapse/Expand All controls inside the
+/// top Panel header row (`08_06_bottom_panel_problems_and_output_toolbar.png`, `markersViewActions.css`).
+pub fn render_problems_header_actions(
+    ui: &mut Ui<'_>,
+    store: &mut DiagnosticsStore,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+) {
+    let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
+    let has_groups = !store.file_groups.is_empty();
+    let all_collapsed = has_groups && store.collapsed_files.len() >= store.file_groups.len();
+    let mut collapse_all_clicked = false;
+    let mut expand_all_clicked = false;
+
+    ui.row().gap(4).items_center().children(|ui| {
+        ui.container(Style::row().w(200).h(22).items_center()).children(|ui| {
+            let _ = VscTextInput::show(
+                ui,
+                &mut store.filter_text,
+                "Filter (e.g. text, **/*.ts, !**/n...",
+                200.0,
+                false,
+            );
+            // Trailing `codicon-filter` inside input box (`08_06` live Electron `x=1138, y=484`).
+            ui.container(
+                Style::row()
+                    .absolute()
+                    .right(2.0)
+                    .top(1.0)
+                    .size(20.0, 20.0)
+                    .center(),
+            )
+            .children(|ui| {
+                render_codicon(ui, icons, font_kinds, "filter", "⏷", 13.0, muted);
+            });
+        });
+        if !store.filter_text.trim().is_empty() {
+            let q_lower = store.filter_text.trim().to_ascii_lowercase();
+            let matched = store
+                .rows
+                .iter()
+                .filter(|r| {
+                    r.message.to_ascii_lowercase().contains(&q_lower)
+                        || r.display_path.to_ascii_lowercase().contains(&q_lower)
+                })
+                .count();
+            let mut buf = [0u8; 20];
+            let txt = fmt_usize(matched, &mut buf);
+            let _ = VscBadge::new(txt).tone(VscBadgeTone::Neutral).show(ui);
+        }
+        let (icon, fallback) = if all_collapsed {
+            ("expand-all", "⊞")
+        } else {
+            ("collapse-all", "⊟")
+        };
+        let (_, btn_resp) = ui
+            .container(Style::row().size(22, 22).rounded(4).center())
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
+            });
+        if btn_resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if btn_resp.clicked() && has_groups {
+            if all_collapsed {
+                expand_all_clicked = true;
+            } else {
+                collapse_all_clicked = true;
+            }
+        }
+        let (_, tbl_resp) = ui
+            .container(Style::row().size(22, 22).rounded(4).center())
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 13.0, muted);
+            });
+        if tbl_resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+    });
+
+    if collapse_all_clicked {
+        store.collapse_all_files();
+    } else if expand_all_clicked {
+        store.expand_all_files();
+    }
+}
+
+/// Renders the pure-CPU `PROBLEMS` bottom panel body (filter & toolbar live inline in the
+/// top Panel header per `markersViewActions.css` / live Electron `08_06`).
 #[allow(clippy::too_many_arguments)]
 pub fn render_problems_panel(
     ui: &mut Ui<'_>,
@@ -450,85 +541,22 @@ pub fn render_problems_panel(
 ) -> (Option<ProblemJumpTarget>, Option<(usize, ProblemContextAction)>) {
     let fg = to_cpui_color(theme.colors.panel_title_active_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
-    let border = to_cpui_color(theme.colors.panel_border);
+    let border = to_cpui_color(theme.colors.focus_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let mut jump = None;
     let mut ctx_action = None;
     let mut toggle_group: Option<String> = None;
-    let mut collapse_all_clicked = false;
-    let mut expand_all_clicked = false;
-    let has_groups = !store.file_groups.is_empty();
-    let all_collapsed =
-        has_groups && store.collapsed_files.len() >= store.file_groups.len();
 
     ui.container(Style::column().fill().overflow_hidden()).children(|ui| {
-        // Top Filter input bar + Collapse/Expand All action (`ADR-0009` Decision C).
-        ui.container(
-            Style::row()
-                .w_fill()
-                .h(32)
-                .px(10)
-                .gap(6)
-                .items_center()
-                .justify_between(),
-        )
-        .children(|ui| {
-            ui.container(Style::row().fill().items_center()).children(|ui| {
-                let _ = VscTextInput::show(
-                    ui,
-                    &mut store.filter_text,
-                    "Filter (e.g. text, **/*.rs)",
-                    0.0,
-                    false,
-                );
-            });
-            ui.row().gap(4).items_center().children(|ui| {
-                if !store.filter_text.trim().is_empty() {
-                    let q_lower = store.filter_text.trim().to_ascii_lowercase();
-                    let matched = store
-                        .rows
-                        .iter()
-                        .filter(|r| {
-                            r.message.to_ascii_lowercase().contains(&q_lower)
-                                || r.display_path.to_ascii_lowercase().contains(&q_lower)
-                        })
-                        .count();
-                    let mut buf = [0u8; 20];
-                    let txt = fmt_usize(matched, &mut buf);
-                    let _ = VscBadge::new(txt).tone(VscBadgeTone::Neutral).show(ui);
-                }
-                let (icon, fallback) = if all_collapsed {
-                    ("expand-all", "⊞")
-                } else {
-                    ("collapse-all", "⊟")
-                };
-                let (_, btn_resp) = ui
-                    .container(Style::row().size(22, 22).rounded(4).center())
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
-                    });
-                if btn_resp.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if btn_resp.clicked() && has_groups {
-                    if all_collapsed {
-                        expand_all_clicked = true;
-                    } else {
-                        collapse_all_clicked = true;
-                    }
-                }
-            });
-        });
         ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
         if store.rows.is_empty() {
-            ui.container(Style::column().fill().px(14).py(8).gap(4))
+            ui.container(Style::column().fill().pl(20).pr(14).py(6).gap(4))
                 .children(|ui| {
                     ui.text("No problems have been detected in the workspace.")
                         .text_sm()
-                        .text_color(muted);
+                        .text_color(fg);
                 });
             return;
         }
@@ -718,11 +746,6 @@ pub fn render_problems_panel(
 
     if let Some(path) = toggle_group {
         store.toggle_file_collapsed(&path);
-    }
-    if collapse_all_clicked {
-        store.collapse_all_files();
-    } else if expand_all_clicked {
-        store.expand_all_files();
     }
 
     (jump, ctx_action)
