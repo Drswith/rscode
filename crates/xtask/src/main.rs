@@ -8,14 +8,14 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use xtask::{
-    DEFAULT_MIN_NLS_COVERAGE, DistOptions, ExtractDomSpecOptions, LedgerCheckOptions,
-    MIN_LEDGER_UNITS, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
-    VisualAuditOptions, VscodeSrcCheckOptions, check_size_ceiling, decode_key_32,
+    CuaPairOptions, DEFAULT_MIN_NLS_COVERAGE, DistOptions, ExtractDomSpecOptions,
+    LedgerCheckOptions, MIN_LEDGER_UNITS, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES,
+    ReleaseManifest, VisualAuditOptions, VscodeSrcCheckOptions, check_size_ceiling, decode_key_32,
     default_host_target,
     parity::{ParityReportOptions, run_parity_report},
-    run_dist, run_extract_dom_spec, run_ledger_check, run_nls_audit, run_visual_audit,
-    run_vscode_src_check, sign_manifest_file, verify_linux_static_musl_elf, verify_manifest_file,
-    workspace_root_from_env, write_pkg_manifests,
+    run_cua_pair, run_dist, run_extract_dom_spec, run_ledger_check, run_nls_audit,
+    run_visual_audit, run_vscode_src_check, sign_manifest_file, verify_linux_static_musl_elf,
+    verify_manifest_file, workspace_root_from_env, write_pkg_manifests,
 };
 
 const USAGE: &str = "\
@@ -30,6 +30,7 @@ USAGE:
   cargo xtask parity-report [--rscode-only | --with-vscode] [--out-dir <DIR>] [--rscode-dir <DIR>] [--vscode-dir <DIR>]
   cargo xtask extract-dom-spec --verify [--spec <PATH>]
   cargo xtask visual-audit [--out-dir <DIR>] [--rscode-crops-dir <DIR>] [--skip-render] [--strict-live]
+  cargo xtask cua-pair [--smoke] [--modes <CSV>] [--frames <CSV>] [--out-dir <DIR>] [--rscode-bin <PATH>] [--vscode-bin <PATH>]
   cargo xtask pixel-check --golden <PNG> --actual <PNG> [--glyph-boxes <JSON>] [--heatmap <PNG>]
   cargo xtask nls-audit [--pack-dir <DIR>] [--vscode-nls-dir <DIR>] [--min-coverage <PCT>]
   cargo xtask ledger-check [--ledger <PATH>] [--min-units <N>]
@@ -61,6 +62,7 @@ fn main() -> Result<()> {
         "parity-report" => cmd_parity_report(&args[1..]),
         "extract-dom-spec" => cmd_extract_dom_spec(&args[1..]),
         "visual-audit" => cmd_visual_audit(&args[1..]),
+        "cua-pair" => cmd_cua_pair(&args[1..]),
         "pixel-check" => cmd_pixel_check(&args[1..]),
         "nls-audit" => cmd_nls_audit(&args[1..]),
         "ledger-check" => cmd_ledger_check(&args[1..]),
@@ -314,6 +316,94 @@ fn cmd_visual_audit(args: &[String]) -> Result<()> {
         outcome.summary_path.display(),
         outcome.report_path.display()
     );
+    Ok(())
+}
+
+fn cmd_cua_pair(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let mut out_dir = workspace_root.join("target").join("cua-pair");
+    let mut rscode_bin = None;
+    let mut vscode_bin = None;
+    let mut smoke = false;
+    let mut modes = Vec::new();
+    let mut frames = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--smoke" => smoke = true,
+            "--modes" => {
+                modes = next_val(args, &mut i, "--modes")?
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .collect();
+            }
+            "--frames" => {
+                frames = next_val(args, &mut i, "--frames")?
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .collect();
+            }
+            "--out-dir" => out_dir = PathBuf::from(next_val(args, &mut i, "--out-dir")?),
+            "--rscode-bin" => rscode_bin = Some(PathBuf::from(next_val(args, &mut i, "--rscode-bin")?)),
+            "--vscode-bin" => vscode_bin = Some(PathBuf::from(next_val(args, &mut i, "--vscode-bin")?)),
+            other => bail!("unknown flag `{other}` for cua-pair\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+
+    let outcome = run_cua_pair(&CuaPairOptions {
+        workspace_root,
+        out_dir,
+        rscode_bin,
+        vscode_bin,
+        smoke,
+        modes,
+        frames,
+    })
+    .map_err(anyhow::Error::msg)?;
+    println!(
+        "xtask cua-pair OK: {} frame(s) -> {} (ax_trusted={}, post_mode={})",
+        outcome.manifest.frames.len(),
+        outcome.manifest_path.display(),
+        outcome.manifest.driver_ax_trusted,
+        outcome.manifest.event_post_mode,
+    );
+    for fr in &outcome.manifest.frames {
+        let top = fr
+            .clusters
+            .first()
+            .map(|c| {
+                let sel = c
+                    .dom_hints
+                    .first()
+                    .map_or("none", |h| h.node_key.as_str());
+                format!(
+                    "top=({},{} {}x{}, {} px, {})",
+                    c.bbox.x, c.bbox.y, c.bbox.width, c.bbox.height, c.mismatch_pixels, sel
+                )
+            })
+            .unwrap_or_else(|| "top=none".to_owned());
+        println!(
+            "  [{}/{}] diff={:.2}% ({} px), clusters={}, vscode={}x{}@{}x, rscode={}x{}@{}x, {}",
+            fr.mode,
+            fr.frame_id,
+            fr.mismatch_ratio * 100.0,
+            fr.total_mismatch_pixels,
+            fr.clusters.len(),
+            fr.vscode_capture.pixel_width,
+            fr.vscode_capture.pixel_height,
+            fr.vscode_capture.backing_scale,
+            fr.rscode_capture.pixel_width,
+            fr.rscode_capture.pixel_height,
+            fr.rscode_capture.backing_scale,
+            top
+        );
+    }
     Ok(())
 }
 

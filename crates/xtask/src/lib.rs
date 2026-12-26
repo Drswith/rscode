@@ -14,6 +14,7 @@
 
 pub mod archive;
 pub mod checksum;
+pub mod cua_pair;
 pub mod dist;
 pub mod dom_spec;
 pub mod elf;
@@ -35,6 +36,7 @@ pub use checksum::{
     ChecksumError, build_release_asset, format_sha256sums, sha256_bytes, sha256_file,
     verify_sha256sums,
 };
+pub use cua_pair::{CuaPairOptions, CuaPairOutcome, run_cua_pair};
 pub use dist::{DistOptions, DistOutcome, DistPlan, plan_dist, run_dist, workspace_root_from_env};
 pub use dom_spec::{
     CropRect, DEFAULT_DOM_SPEC_REL_PATH, DomRect, ExtractDomSpecOptions, ExtractDomSpecOutcome,
