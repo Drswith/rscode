@@ -357,18 +357,24 @@ pub fn render_timeline_rows(
         return TimelineAction::None;
     }
 
+    let row_radius = if crate::vsc_ui::VscPalette::current().modern_ui {
+        4.0
+    } else {
+        0.0
+    };
     let mut action = TimelineAction::None;
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.container(Style::column().w_fill().py(2)).children(|ui| {
+        ui.container(Style::column().w_fill().px(4).py(2)).children(|ui| {
             for (idx, commit) in state.commits.iter().enumerate() {
                 let (_, resp) = ui.key(idx as u64 + 40_000, |ui| {
                     ui.container(
-                        Style::row().w_fill().h(TIMELINE_ROW_HEIGHT).px(10).gap(6)
+                        Style::row().w_fill().h(TIMELINE_ROW_HEIGHT).px(6).gap(6)
+                            .rounded(row_radius)
                             .items_center().justify_between().overflow_hidden(),
                     )
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        ui.row().gap(5).items_center().overflow_hidden().children(|ui| {
+                        ui.row().gap(5).items_center().children(|ui| {
                             render_codicon(ui, icons, font_kinds, "git-commit", "●", 12.0, accent);
                             ui.text(commit.subject.as_str()).text_size(12).truncate().text_color(fg);
                         });

@@ -343,7 +343,7 @@ fn export_all_48_rscode_crops_and_audit() {
             .expect("titlebar bg");
             check_swatch_close(
                 &format!("{mode}.cc.bg"),
-                sample_rgb(snap, cc.x + 16.0, cc.y + cc.h * 0.5),
+                sample_rgb(snap, cc.x + cc.w - 16.0, cc.y + cc.h * 0.5),
                 live_swatch(&spec, mode, "titlebar_command_center_idle", "command_center", "background_hex"),
                 2,
             )

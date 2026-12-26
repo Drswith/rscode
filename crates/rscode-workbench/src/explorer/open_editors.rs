@@ -34,8 +34,14 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let mut action = OpenEditorAction::None;
     let mut rendered_any = false;
 
+    let row_radius = if crate::vsc_ui::VscPalette::current().modern_ui {
+        4.0
+    } else {
+        0.0
+    };
+
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.container(Style::column().w_fill().py(2)).children(|ui| {
+        ui.container(Style::column().w_fill().px(4).py(2)).children(|ui| {
             render_group_node(
                 ui,
                 &app.editor_groups.root,
@@ -44,6 +50,7 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 muted,
                 hover_bg,
                 sel_bg,
+                row_radius,
                 icons,
                 icon_bitmaps,
                 font_kinds,
@@ -51,7 +58,7 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 &mut action,
             );
             if !rendered_any {
-                ui.container(Style::row().w_fill().h(OPEN_EDITOR_ROW_H).px(12).items_center())
+                ui.container(Style::row().w_fill().h(OPEN_EDITOR_ROW_H).px(8).items_center())
                     .children(|ui| {
                         ui.text("No open editors").text_size(12).text_color(muted);
                     });
@@ -95,6 +102,7 @@ fn render_group_node(
     muted: cpui::Color,
     hover_bg: cpui::Color,
     sel_bg: cpui::Color,
+    row_radius: f32,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
     font_kinds: crate::WorkbenchFontKinds,
@@ -111,6 +119,7 @@ fn render_group_node(
                 muted,
                 hover_bg,
                 sel_bg,
+                row_radius,
                 icons,
                 icon_bitmaps,
                 font_kinds,
@@ -125,6 +134,7 @@ fn render_group_node(
                 muted,
                 hover_bg,
                 sel_bg,
+                row_radius,
                 icons,
                 icon_bitmaps,
                 font_kinds,
@@ -144,8 +154,9 @@ fn render_group_node(
                         Style::row()
                             .w_fill()
                             .h(OPEN_EDITOR_ROW_H)
-                            .px(10)
+                            .px(6)
                             .gap(5)
+                            .rounded(row_radius)
                             .items_center()
                             .justify_between()
                             .overflow_hidden()

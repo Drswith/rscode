@@ -15,7 +15,13 @@ use crate::vsc_ui::{
 };
 use crate::{PanelTab, ShellMetrics, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
-const PANEL_SHOULDER_RADIUS: f32 = 6.0;
+#[path = "panel_tab_bar.rs"]
+mod panel_tab_bar;
+
+use panel_tab_bar::{
+    render_modern_connected_panel_tab, render_panel_action_divider,
+    render_panel_concave_shoulder, render_panel_tab_divider, render_problem_count_badge,
+};
 
 impl WorkbenchApp {
     /// Returns the active copyable [`ShellMetrics`] geometry snapshot.
@@ -77,7 +83,7 @@ impl WorkbenchApp {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
             let (_, hdr_resp) = ui
-                .container(Style::row().fill().px(12).items_center().justify_between())
+                .container(Style::row().fill().pl(20).pr(8).items_center().justify_between())
                 .children_with_response(|ui| {
                     let hdr = ui.text(header).text_size(if is_modern { 12 } else { 11 });
                     if is_modern {
@@ -108,7 +114,7 @@ impl WorkbenchApp {
                     } else if is_search {
                         let tree_icon = if search_view_as_tree { "list-flat" } else { "list-tree" };
                         let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
-                        ui.row().gap(2).items_center().children(|ui| {
+                        ui.row().gap(4).items_center().children(|ui| {
                             for (icon, fallback, tip, enabled) in [
                                 ("refresh", "↻", "Refresh", search_has_query),
                                 ("clear-all", "✕", "Clear Search Results", search_has_query || search_has_results),
@@ -139,7 +145,7 @@ impl WorkbenchApp {
                     } else if is_scm {
                         let tree_icon = if scm_view_as_tree { "list-flat" } else { "list-tree" };
                         let tree_tip = if scm_view_as_tree { "View as List" } else { "View as Tree" };
-                        ui.row().gap(2).items_center().children(|ui| {
+                        ui.row().gap(4).items_center().children(|ui| {
                             let (_, tree_r) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
@@ -199,7 +205,7 @@ impl WorkbenchApp {
                             scm_more_resp = Some(resp);
                         });
                     } else if is_ext {
-                        ui.row().gap(2).items_center().children(|ui| {
+                        ui.row().gap(4).items_center().children(|ui| {
                             let (_, ref_r) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
@@ -520,7 +526,7 @@ impl WorkbenchApp {
                         .w_fill()
                         .h(hdr_inner_h)
                         .pl(if is_modern { 0 } else { 8 })
-                        .pr(if is_modern { 4 } else { 8 })
+                        .pr(8)
                         .items_center()
                         .justify_between(),
                 )
@@ -543,6 +549,31 @@ impl WorkbenchApp {
                         .items_center()
                         .overflow_hidden()
                         .children(|ui| {
+                            // Leading 8px rail margin carrying the bottom 1px border (and concave shoulder if first tab is active).
+                            if is_modern {
+                                let first_is_active = active_vis_pos == Some(0);
+                                ui.container(Style::row().w(8).h(tab_h).bg(rail_bg))
+                                    .children(|ui| {
+                                        ui.container(
+                                            Style::row()
+                                                .absolute()
+                                                .left(0.0)
+                                                .right(0.0)
+                                                .bottom(0.0)
+                                                .h(1.0)
+                                                .bg(card_border),
+                                        );
+                                        if first_is_active {
+                                            render_panel_concave_shoulder(
+                                                ui,
+                                                false,
+                                                bg,
+                                                rail_bg,
+                                                card_border,
+                                            );
+                                        }
+                                    });
+                            }
                             let mut vis_idx = 0usize;
                             for (idx, id) in panel_ids.iter().enumerate() {
                                 if *id == ViewContainerId::Problems && !problems_visibility {
@@ -564,7 +595,6 @@ impl WorkbenchApp {
                                         ui,
                                         label,
                                         active,
-                                        my_vis == 0,
                                         prev_is_active,
                                         next_is_active,
                                         tab_h,
@@ -580,7 +610,7 @@ impl WorkbenchApp {
                                         badge_fg,
                                     )
                                 } else {
-                                    ui.container(Style::column().h(tab_h).justify_between().items_center())
+                                    ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
                                         .children_with_response(|ui| {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
@@ -635,22 +665,9 @@ impl WorkbenchApp {
                                     pending_reloc = Some((idx, reloc));
                                 }
 
-                                // Crisp 1px `|` vertical divider between adjacent inactive Modern panel tabs.
+                                // Crisp 1px x 12px `|` vertical divider centered between adjacent inactive Modern panel tabs.
                                 if is_modern && !active && !next_is_active && my_vis + 1 < visible_tab_count {
-                                    ui.container(Style::row().w(1).h(tab_h).bg(rail_bg).center())
-                                        .children(|ui| {
-                                            ui.container(
-                                                Style::row()
-                                                    .absolute()
-                                                    .left(0.0)
-                                                    .right(0.0)
-                                                    .bottom(0.0)
-                                                    .h(1.0)
-                                                    .bg(card_border),
-                                            );
-                                            ui.container(Style::row().w(1).h(14).bg(tab_divider))
-                                                .children(|_| {});
-                                        });
+                                    render_panel_tab_divider(ui, tab_h, rail_bg, card_border, tab_divider);
                                 }
                             }
 
@@ -708,6 +725,7 @@ impl WorkbenchApp {
                             if ta != crate::terminal_panel::TerminalPanelAction::None {
                                 term_bar_action = ta;
                             }
+                            render_panel_action_divider(ui, tab_divider);
                         }
 
                         // Global Maximize/Restore Panel Size button (`screen-full` / `screen-normal`).
@@ -798,236 +816,4 @@ impl WorkbenchApp {
         }
         self.apply_chrome_context_action(chrome_action);
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_modern_connected_panel_tab(
-    ui: &mut Ui<'_>,
-    label: &str,
-    active: bool,
-    is_first: bool,
-    prev_is_active: bool,
-    next_is_active: bool,
-    slot_h: f32,
-    active_bg: cpui::Color,
-    inactive_bg: cpui::Color,
-    card_border: cpui::Color,
-    hover_bg: cpui::Color,
-    active_fg: cpui::Color,
-    inactive_fg: cpui::Color,
-    show_badge: bool,
-    problems_total: usize,
-    badge_bg: cpui::Color,
-    badge_fg: cpui::Color,
-) -> ((), cpui::Response) {
-    let r = PANEL_SHOULDER_RADIUS;
-    if active {
-        ui.container(Style::row().h(slot_h).bg(active_bg).items_center())
-            .children_with_response(|ui| {
-                if !is_first {
-                    ui.container(
-                        Style::row()
-                            .absolute()
-                            .left(0.0)
-                            .top(r)
-                            .bottom(r)
-                            .w(1.0)
-                            .bg(card_border),
-                    );
-                    render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                }
-                ui.container(Style::row().h_fill().px(10).gap(4).items_center())
-                    .children(|ui| {
-                        ui.text(label)
-                            .text_size(11)
-                            .font_medium()
-                            .text_color(active_fg);
-                        if show_badge {
-                            render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-                        }
-                    });
-                ui.container(
-                    Style::row()
-                        .absolute()
-                        .right(0.0)
-                        .top(r)
-                        .bottom(r)
-                        .w(1.0)
-                        .bg(card_border),
-                );
-                render_panel_convex_top_corner(ui, false, active_bg, inactive_bg, card_border);
-            })
-    } else {
-        ui.container(
-            Style::row()
-                .h(slot_h)
-                .px(10)
-                .gap(4)
-                .bg(inactive_bg)
-                .rounded_t(r)
-                .items_center(),
-        )
-        .hover(|s| s.bg(hover_bg))
-        .children_with_response(|ui| {
-            ui.container(
-                Style::row()
-                    .absolute()
-                    .left(0.0)
-                    .right(0.0)
-                    .bottom(0.0)
-                    .h(1.0)
-                    .bg(card_border),
-            );
-            if prev_is_active {
-                render_panel_concave_shoulder(ui, true, active_bg, inactive_bg, card_border);
-            }
-            if next_is_active {
-                render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
-            }
-            ui.text(label)
-                .text_size(11)
-                .font_medium()
-                .text_color(inactive_fg);
-            if show_badge {
-                render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-            }
-        })
-    }
-}
-
-fn render_panel_concave_shoulder(
-    ui: &mut Ui<'_>,
-    on_left_edge: bool,
-    active_bg: cpui::Color,
-    inactive_bg: cpui::Color,
-    card_border: cpui::Color,
-) {
-    let r = PANEL_SHOULDER_RADIUS;
-    let d = r * 2.0;
-    let (box_style, circle_style) = if on_left_edge {
-        (
-            Style::row()
-                .absolute()
-                .left(-1.0)
-                .bottom(0.0)
-                .size(r + 1.0, r)
-                .bg(active_bg)
-                .overflow_hidden(),
-            Style::row()
-                .absolute()
-                .left(0.0)
-                .top(-r)
-                .size(d, d)
-                .rounded(r)
-                .bg(inactive_bg)
-                .border(1.0, card_border),
-        )
-    } else {
-        (
-            Style::row()
-                .absolute()
-                .right(-1.0)
-                .bottom(0.0)
-                .size(r + 1.0, r)
-                .bg(active_bg)
-                .overflow_hidden(),
-            Style::row()
-                .absolute()
-                .left(-r + 1.0)
-                .top(-r)
-                .size(d, d)
-                .rounded(r)
-                .bg(inactive_bg)
-                .border(1.0, card_border),
-        )
-    };
-    ui.container(box_style).children(|ui| {
-        ui.container(circle_style);
-    });
-}
-
-fn render_panel_convex_top_corner(
-    ui: &mut Ui<'_>,
-    on_left: bool,
-    active_bg: cpui::Color,
-    inactive_bg: cpui::Color,
-    card_border: cpui::Color,
-) {
-    let r = PANEL_SHOULDER_RADIUS;
-    let d = r * 2.0;
-    let (box_style, circle_style) = if on_left {
-        (
-            Style::row()
-                .absolute()
-                .left(0.0)
-                .top(0.0)
-                .size(r, r)
-                .bg(inactive_bg)
-                .overflow_hidden(),
-            Style::row()
-                .absolute()
-                .left(0.0)
-                .top(0.0)
-                .size(d, d)
-                .rounded(r)
-                .bg(active_bg)
-                .border(1.0, card_border),
-        )
-    } else {
-        (
-            Style::row()
-                .absolute()
-                .right(0.0)
-                .top(0.0)
-                .size(r, r)
-                .bg(inactive_bg)
-                .overflow_hidden(),
-            Style::row()
-                .absolute()
-                .left(-r)
-                .top(0.0)
-                .size(d, d)
-                .rounded(r)
-                .bg(active_bg)
-                .border(1.0, card_border),
-        )
-    };
-    ui.container(box_style).children(|ui| {
-        ui.container(circle_style);
-    });
-}
-
-fn render_problem_count_badge(
-    ui: &mut Ui<'_>,
-    count: usize,
-    bg: cpui::Color,
-    fg: cpui::Color,
-) {
-    let mut buf = [0u8; 20];
-    let text = format_usize_stack(count, &mut buf);
-    ui.container(
-        Style::row()
-            .h(16)
-            .min_w(16)
-            .px(4)
-            .rounded(8)
-            .bg(bg)
-            .center(),
-    )
-    .children(|ui| {
-        ui.text(text).text_size(10).font_medium().text_color(fg);
-    });
-}
-
-fn format_usize_stack(mut val: usize, buf: &mut [u8; 20]) -> &str {
-    if val == 0 {
-        return "0";
-    }
-    let mut i = buf.len();
-    while val > 0 {
-        i -= 1;
-        buf[i] = b'0' + (val % 10) as u8;
-        val /= 10;
-    }
-    std::str::from_utf8(&buf[i..]).unwrap_or("0")
 }

@@ -89,8 +89,9 @@ impl VscBreadcrumbs {
                 Style::row()
                     .w_fill()
                     .h(BREADCRUMBS_HEIGHT)
-                    .px(10.0)
-                    .gap(2.0)
+                    .pl(16.0)
+                    .pr(10.0)
+                    .gap(4.0)
                     .bg(pal.breadcrumb_bg)
                     .items_center()
                     .overflow_hidden(),

@@ -98,7 +98,7 @@ pub(super) fn render_providers_overview(
     font_kinds: WorkbenchFontKinds,
 ) -> Option<RootId> {
     let mut clicked = None;
-    ui.column().w_fill().gap(1).children(|ui| {
+    ui.column().w_fill().px(4).gap(1).children(|ui| {
         let (_, hdr_resp) = ui
             .container(Style::row().w_fill().h(22).px(4).gap(4).items_center())
             .hover(|s| s.bg(hover_bg))

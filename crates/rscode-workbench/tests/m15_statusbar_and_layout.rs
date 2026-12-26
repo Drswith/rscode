@@ -161,7 +161,12 @@ fn status_bar_git_branch_picker_checks_out_real_branch() {
     assert!(app.open_file(Path::new("main.rs"), false));
     let mut h = make_harness(app, 1280, 800);
 
-    let br_pos = label_center(&h, "main");
+    let br_pos = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some("main") && e.rect().y > 700.0)
+        .expect("status bar git branch label `main`")
+        .center();
     h.click_at(br_pos);
     // Await off-thread `git for-each-ref` worker populating cached branches.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

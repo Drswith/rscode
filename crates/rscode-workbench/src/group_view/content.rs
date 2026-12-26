@@ -55,6 +55,33 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     _ => (None, None),
                 };
                 let symbol_glyph = codicon_glyph("symbol-method");
+                let active_sym = if tab.kind == TabKind::Text {
+                    ctx.path_to_buffer
+                        .get(&tab.rel_path)
+                        .and_then(|id| ctx.buffers.get(id))
+                        .and_then(|entry| {
+                            let syms = &entry.syntax.symbols;
+                            if syms.is_empty() {
+                                return None;
+                            }
+                            let cursor_line_0 = tab.cursor_line.saturating_sub(1);
+                            let upper = syms
+                                .partition_point(|s| *s.line_range.start() <= cursor_line_0);
+                            let lower = upper.saturating_sub(256);
+                            syms[lower..upper]
+                                .iter()
+                                .filter(|s| s.line_range.contains(&cursor_line_0))
+                                .min_by_key(|s| {
+                                    s.line_range.end().saturating_sub(*s.line_range.start())
+                                })
+                                .or_else(|| syms.first())
+                        })
+                } else {
+                    None
+                };
+                let active_sym_glyph = active_sym
+                    .and_then(|s| codicon_glyph(s.kind_codicon))
+                    .or(symbol_glyph);
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len
@@ -64,18 +91,29 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                         && ((len > path_seg_count && i + 1 == path_seg_count)
                             || (len == path_seg_count && i + 1 == len));
                     segs[i] = if is_symbol {
-                        VscBreadcrumbSegment::symbol(seg_label.as_str(), symbol_glyph, None)
+                        VscBreadcrumbSegment::symbol(seg_label.as_str(), active_sym_glyph, None)
                     } else if is_file {
                         VscBreadcrumbSegment::file(seg_label.as_str(), file_glyph, file_color)
                     } else {
                         VscBreadcrumbSegment::path(seg_label.as_str())
                     };
                 }
-                let out = VscBreadcrumbs::show(ui, &segs[..count]);
+                let mut total_len = count;
+                if tab.kind == TabKind::Text
+                    && len == path_seg_count
+                    && path_seg_count > 0
+                    && total_len < segs.len()
+                    && let Some(sym) = active_sym
+                {
+                    segs[total_len] =
+                        VscBreadcrumbSegment::symbol(sym.name.as_str(), active_sym_glyph, None);
+                    total_len += 1;
+                }
+                let out = VscBreadcrumbs::show(ui, &segs[..total_len]);
                 if let Some(clicked_idx) = out.clicked_index {
                     let is_sym = breadcrumb_picker::is_symbol_segment_idx(
                         tab.kind,
-                        len,
+                        total_len,
                         path_seg_count,
                         clicked_idx,
                     );

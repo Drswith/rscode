@@ -308,8 +308,26 @@ impl VscPaneStack {
                                 .hover(|s| s.bg(colors.header_hover_bg))
                                 .children_with_response(|ui| {
                                     if show_top_border {
-                                        ui.container(Style::row().w_fill().h(1).bg(colors.header_border))
+                                        if crate::vsc_ui::VscPalette::current().modern_ui {
+                                            ui.container(Style::column().w_fill().h(1).px(8))
+                                                .children(|ui| {
+                                                    ui.container(
+                                                        Style::row()
+                                                            .w_fill()
+                                                            .h(1)
+                                                            .bg(colors.header_border),
+                                                    )
+                                                    .children(|_| {});
+                                                });
+                                        } else {
+                                            ui.container(
+                                                Style::row()
+                                                    .w_fill()
+                                                    .h(1)
+                                                    .bg(colors.header_border),
+                                            )
                                             .children(|_| {});
+                                        }
                                     }
                                     let inner_h = if show_top_border {
                                         header_h - 1.0
@@ -485,9 +503,13 @@ impl VscPaneStack {
 
         state.hovered_header = next_hovered_header;
 
+        let prev_total = state.last_total_height;
         let outer_h = outer_resp.rect().h;
-        if outer_h > 1.0 && (outer_h - state.last_total_height).abs() > 0.5 {
+        if outer_h > 1.0 && (outer_h - prev_total).abs() > 0.5 {
             state.last_total_height = outer_h;
+            if prev_total > 1.0 {
+                ui.request_repaint();
+            }
         }
 
         event

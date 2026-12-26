@@ -25,8 +25,8 @@ pub const FULL_WINDOW_HEIGHT: u32 = 800;
 /// Total pixels verified in one full-window `pixel-check` pass (`1,024,000` px).
 pub const FULL_WINDOW_PIXELS: usize = (FULL_WINDOW_WIDTH as usize) * (FULL_WINDOW_HEIGHT as usize);
 
-/// Hard ceiling for the overall 180-frame cross-engine median structural diff (`ADR-0009` Rev 3).
-pub const MAX_FULLWINDOW_MEDIAN_PCT: f64 = 6.5;
+/// Hard ceiling for the overall 180-frame cross-engine median structural diff (`ADR-0010` Pass 5 ratchet).
+pub const MAX_FULLWINDOW_MEDIAN_PCT: f64 = 6.0;
 
 /// Semantic frame category for Pillar 4 tight cross-engine ceilings (`ADR-0009` Rev 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,25 +73,25 @@ impl FullWindowCategory {
     }
 
     /// Returns the Pillar 4 hard structural diff ceiling (%) calibrated right above the
-    /// measured Pass 4 macOS floor (slightly relaxed for Linux/Windows system font rasterizers).
+    /// measured Pass 5 macOS floor (`ADR-0010`), slightly relaxed for Linux/Windows system fonts.
     #[must_use]
     pub const fn max_structural_diff_pct(self, is_macos: bool) -> f64 {
         if !is_macos {
             return match self {
                 Self::InitialClassic | Self::InitialModern => 3.5,
-                Self::WorkbenchShellMenusPalette => 22.0,
-                Self::ActivityViews | Self::EditorsFindDiff => 20.0,
-                Self::PanelSplitTerminal => 30.0,
-                Self::FloatingModalPrefs => 40.0,
+                Self::WorkbenchShellMenusPalette => 21.0,
+                Self::ActivityViews | Self::EditorsFindDiff => 19.0,
+                Self::PanelSplitTerminal => 29.5,
+                Self::FloatingModalPrefs => 35.0,
             };
         }
         match self {
             Self::InitialClassic => 0.8,
             Self::InitialModern => 1.8,
-            Self::WorkbenchShellMenusPalette => 20.0,
-            Self::ActivityViews | Self::EditorsFindDiff => 18.0,
-            Self::PanelSplitTerminal => 28.0,
-            Self::FloatingModalPrefs => 38.0,
+            Self::WorkbenchShellMenusPalette => 19.0,
+            Self::ActivityViews | Self::EditorsFindDiff => 16.5,
+            Self::PanelSplitTerminal => 27.5,
+            Self::FloatingModalPrefs => 32.5,
         }
     }
 }

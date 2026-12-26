@@ -84,14 +84,22 @@ impl WorkbenchApp {
                     ui.container(Style::row().w_fill().h(1).bg(border))
                         .children(|_| {});
                 }
-                ui.container(
+                ui.container(if is_modern {
                     Style::row()
                         .w_fill()
                         .h(if hard_borders { bar_h - 1.0 } else { bar_h })
-                        .px(if is_modern { 6 } else { 2 })
+                        .px(12)
+                        .pb(4)
                         .items_center()
-                        .justify_between(),
-                )
+                        .justify_between()
+                } else {
+                    Style::row()
+                        .w_fill()
+                        .h(if hard_borders { bar_h - 1.0 } else { bar_h })
+                        .px(8)
+                        .items_center()
+                        .justify_between()
+                })
                 .children(|ui| {
                     // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
                     ui.row().gap(if is_modern { 4 } else { 6 }).items_center().children(|ui| {
@@ -188,7 +196,7 @@ impl WorkbenchApp {
                     });
 
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
-                    ui.row().gap(if is_modern { 2 } else { 4 }).items_center().children(|ui| {
+                    ui.row().gap(if is_modern { 6 } else { 4 }).items_center().children(|ui| {
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
                             let (_, cur_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
                                 ui.text(cursor_label).text_size(12).text_color(fg);
@@ -285,7 +293,7 @@ pub(crate) fn status_item_box(
     hover_bg: Color,
     content: impl FnOnce(&mut Ui<'_>),
 ) -> ((), cpui::Response) {
-    let mut style = Style::row().h(item_h).px(6).gap(4).items_center();
+    let mut style = Style::row().h(item_h).px(5).gap(4).items_center();
     if is_modern {
         style = style.rounded(STATUS_BAR_ITEM_RADIUS);
     }
