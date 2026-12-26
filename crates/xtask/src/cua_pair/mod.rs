@@ -15,7 +15,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::visual_audit::pixel_check::{FULL_WINDOW_HEIGHT, FULL_WINDOW_WIDTH};
 use crate::visual_audit::png_codec::RgbImage;
@@ -28,8 +28,8 @@ pub use cluster::{
 };
 pub use dom_map::{ClusterRect, DomSelectorHint, RefDomBoxIndex, vscode_src_hints_for};
 pub use driver::{
-    CaptureMetadata, SwiftDriver, TrafficLightInset, WindowGeometry, compile_swift_driver,
-    default_driver_bin,
+    CaptureMetadata, CuaBackend, CuaDriverCliBackend, SwiftDriver, TrafficLightInset,
+    WindowGeometry, compile_swift_driver, default_driver_bin,
 };
 
 /// Default VS Code binary path on macOS.
@@ -119,7 +119,9 @@ pub struct DiffClustersManifest {
     pub schema_version: u32,
     /// Target logical viewport (`[1280, 800]`).
     pub viewport: [u32; 2],
-    /// Whether macOS Accessibility permission was granted to the driver binary.
+    /// Backend name (`"cua-driver"` or `"swift"`).
+    pub backend: String,
+    /// Whether macOS Accessibility permission was granted to the driver backend.
     pub driver_ax_trusted: bool,
     /// Event posting mode used (`"hid"` or `"pid"`).
     pub event_post_mode: String,
@@ -277,26 +279,14 @@ pub fn run_cua_pair(opts: &CuaPairOptions) -> Result<CuaPairOutcome, String> {
     fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("failed creating `{}`: {e}", opts.out_dir.display()))?;
 
-    let mut driver = SwiftDriver::spawn(&driver_bin)?;
-    let ping = driver.ping()?;
-    let ax_trusted = ping.get("ax_trusted").and_then(Value::as_bool).unwrap_or(false);
-    let screen_capture_access = ping
-        .get("screen_capture_access")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !screen_capture_access {
-        return Err(
-            "macOS Screen Recording permission is not granted to the responsible host process (CGPreflightScreenCaptureAccess() == false). Grant it in System Settings -> Privacy & Security -> Screen & System Audio Recording for your terminal/IDE host, then re-run `cargo xtask cua-pair`."
-                .to_owned(),
-        );
-    }
-    let post_mode = if ax_trusted { "hid" } else { "pid" };
+    let (mut backend, ax_trusted, post_mode, backend_name) =
+        CuaBackend::auto_select(&swift_src, &driver_bin)?;
 
     let mut frame_reports = Vec::new();
     for mode_id in &mode_ids {
         let mode_cfg = resolve_mode(mode_id)?;
         let reports = run_single_mode(
-            &mut driver,
+            &mut backend,
             &opts.out_dir,
             &vscode_bin,
             &rscode_bin,
@@ -311,6 +301,7 @@ pub fn run_cua_pair(opts: &CuaPairOptions) -> Result<CuaPairOutcome, String> {
     let manifest = DiffClustersManifest {
         schema_version: 1,
         viewport: [FULL_WINDOW_WIDTH, FULL_WINDOW_HEIGHT],
+        backend: backend_name,
         driver_ax_trusted: ax_trusted,
         event_post_mode: post_mode.to_owned(),
         dilation_radius: DEFAULT_DILATION_RADIUS,
@@ -330,7 +321,7 @@ pub fn run_cua_pair(opts: &CuaPairOptions) -> Result<CuaPairOutcome, String> {
 
 #[allow(clippy::too_many_arguments)]
 fn run_single_mode(
-    driver: &mut SwiftDriver,
+    driver: &mut CuaBackend,
     out_dir: &Path,
     vscode_bin: &Path,
     rscode_bin: &Path,
@@ -416,18 +407,18 @@ fn run_single_mode(
     let mut vscode_win = wait_for_window(driver, vscode_pid, Duration::from_secs(25), "VS Code")?;
     let mut rscode_win = wait_for_window(driver, rscode_pid, Duration::from_secs(20), "rscode")?;
 
-    // Position/resize both windows to exact target 1280x800 (stacked slightly offset if desired).
+    // Resize/position both windows to exact 1280x800 and verify readback.
     if let Ok(g) = driver.set_window_bounds(
-        vscode_pid,
-        40.0,
-        40.0,
+        &vscode_win,
+        60.0,
+        60.0,
         f64::from(FULL_WINDOW_WIDTH),
         f64::from(FULL_WINDOW_HEIGHT),
     ) {
         vscode_win = g;
     }
     if let Ok(g) = driver.set_window_bounds(
-        rscode_pid,
+        &rscode_win,
         60.0,
         60.0,
         f64::from(FULL_WINDOW_WIDTH),
@@ -437,44 +428,32 @@ fn run_single_mode(
     }
 
     // Allow initial startup rendering and async git status to settle.
-    driver.wait_ms(3000)?;
-    let _ = driver.key(vscode_pid, "Escape", &[], post_mode);
-    let _ = driver.key(rscode_pid, "Escape", &[], post_mode);
+    driver.wait_ms(3200)?;
+    let _ = driver.key(&vscode_win, "Escape", &[], post_mode);
+    let _ = driver.key(&rscode_win, "Escape", &[], post_mode);
     driver.wait_ms(250)?;
 
     let mut reports = Vec::new();
     for frame_id in frame_ids {
         let preferred_states = prepare_frame_on_both(
             driver,
-            vscode_pid,
             &vscode_win,
-            rscode_pid,
             &rscode_win,
             frame_id,
             post_mode,
         )?;
 
         // Park cursor at fixed safe anchor and let hover/scrollbar settle before capture.
-        let _ = driver.park_cursor(
-            vscode_pid,
-            vscode_win.x + 640.0,
-            vscode_win.y + 786.0,
-            post_mode,
-        );
-        let _ = driver.park_cursor(
-            rscode_pid,
-            rscode_win.x + 640.0,
-            rscode_win.y + 786.0,
-            post_mode,
-        );
+        let _ = driver.park_cursor_local(&vscode_win, 640.0, 786.0, post_mode);
+        let _ = driver.park_cursor_local(&rscode_win, 640.0, 786.0, post_mode);
         driver.wait_ms(250)?;
 
         let raw_dir = out_dir.join("raw").join(mode.id);
         let vscode_raw_path = raw_dir.join(format!("{frame_id}_vscode.png"));
         let rscode_raw_path = raw_dir.join(format!("{frame_id}_rscode.png"));
 
-        let v_meta = driver.capture(vscode_win.window_id, vscode_pid, &vscode_raw_path)?;
-        let r_meta = driver.capture(rscode_win.window_id, rscode_pid, &rscode_raw_path)?;
+        let v_meta = driver.capture(&vscode_win, &vscode_raw_path)?;
+        let r_meta = driver.capture(&rscode_win, &rscode_raw_path)?;
 
         let v_img = RgbImage::load_png(&vscode_raw_path)?;
         let r_img = RgbImage::load_png(&rscode_raw_path)?;
@@ -517,8 +496,8 @@ fn run_single_mode(
         });
 
         // Reset transient overlays cleanly after frame capture.
-        let _ = driver.key(vscode_pid, "Escape", &[], post_mode);
-        let _ = driver.key(rscode_pid, "Escape", &[], post_mode);
+        let _ = driver.key(&vscode_win, "Escape", &[], post_mode);
+        let _ = driver.key(&rscode_win, "Escape", &[], post_mode);
         driver.wait_ms(120)?;
     }
 
@@ -527,32 +506,30 @@ fn run_single_mode(
 }
 
 fn prepare_frame_on_both(
-    driver: &mut SwiftDriver,
-    vscode_pid: u32,
+    driver: &mut CuaBackend,
     vscode_win: &WindowGeometry,
-    rscode_pid: u32,
     rscode_win: &WindowGeometry,
     frame_id: &str,
     post_mode: &str,
 ) -> Result<Vec<&'static str>, String> {
     match frame_id {
         "smoke_01_initial_explorer_300px" => {
-            let _ = driver.move_to(vscode_pid, vscode_win.x + 640.0, vscode_win.y + 786.0, post_mode);
-            let _ = driver.move_to(rscode_pid, rscode_win.x + 640.0, rscode_win.y + 786.0, post_mode);
+            let _ = driver.move_local(vscode_win, 640.0, 786.0, post_mode);
+            let _ = driver.move_local(rscode_win, 640.0, 786.0, post_mode);
             Ok(vec!["initial"])
         }
         "smoke_02_command_palette_open" => {
-            let _ = driver.click(vscode_pid, vscode_win.x + 640.0, vscode_win.y + 18.0, "left", post_mode);
-            let _ = driver.click(rscode_pid, rscode_win.x + 640.0, rscode_win.y + 18.0, "left", post_mode);
-            driver.wait_ms(180)?;
-            let _ = driver.type_text(vscode_pid, ">View: Toggle", post_mode);
-            let _ = driver.type_text(rscode_pid, ">View: Toggle", post_mode);
+            let _ = driver.click_local(vscode_win, 640.0, 18.0, "left", post_mode);
+            let _ = driver.click_local(rscode_win, 640.0, 18.0, "left", post_mode);
             driver.wait_ms(220)?;
+            let _ = driver.type_text_local(vscode_win, ">View: Toggle", None, post_mode);
+            let _ = driver.type_text_local(rscode_win, ">View: Toggle", None, post_mode);
+            driver.wait_ms(260)?;
             Ok(vec!["command_palette", "initial"])
         }
         "smoke_03_panel_terminal_open" => {
-            let _ = driver.key(vscode_pid, "`", &["ctrl"], post_mode);
-            let _ = driver.key(rscode_pid, "`", &["ctrl"], post_mode);
+            let _ = driver.key(vscode_win, "`", &["ctrl"], post_mode);
+            let _ = driver.key(rscode_win, "`", &["ctrl"], post_mode);
             driver.wait_ms(450)?;
             Ok(vec!["panel_terminal", "initial"])
         }
@@ -561,7 +538,7 @@ fn prepare_frame_on_both(
 }
 
 fn wait_for_window(
-    driver: &mut SwiftDriver,
+    driver: &mut CuaBackend,
     pid: u32,
     timeout: Duration,
     label: &str,
