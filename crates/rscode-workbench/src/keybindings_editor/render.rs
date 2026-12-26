@@ -110,7 +110,7 @@ pub fn render_keybindings_editor(
                     .pl(27)
                     .pr(10)
                     .pt(11)
-                    .pb(15)
+                    .pb(11)
                     .gap(6)
                     .bg(bg),
             )
@@ -131,11 +131,12 @@ pub fn render_keybindings_editor(
                 let record_active = state.record_filter_active;
                 let sort_active = state.sort_by_precedence;
 
-                let resp = crate::vsc_ui::VscTextInput::show_with_trailing(
+                let resp = crate::vsc_ui::VscTextInput::show_with_trailing_sized(
                     ui,
                     &mut state.query,
                     placeholder,
                     0.0,
+                    30.0,
                     focus_search,
                     |ui, p| {
                         // Record Keys icon.

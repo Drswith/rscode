@@ -97,9 +97,10 @@ pub fn derive_modern_ui_tokens(colors: &mut WorkbenchColors, inputs: &ModernUiIn
         ensure_separation(well, well.mix(base_fg, 0.20).opaque(), base_fg, 1.15)
     });
 
+    // `menuActivityBar.css:26`: `activityBar.activeBackground` takes precedence over `modernActivityBarItem.activeBackground`.
     colors.modern_activity_bar_active_bg = inputs
-        .modern_activity_bar_active_bg
-        .or(inputs.activity_bar_active_bg)
+        .activity_bar_active_bg
+        .or(inputs.modern_activity_bar_active_bg)
         .unwrap_or_else(|| {
             let ab_bg = colors.activity_bar_bg.opaque();
             let ratio = if treat_dark { 0.14 } else { 0.12 };

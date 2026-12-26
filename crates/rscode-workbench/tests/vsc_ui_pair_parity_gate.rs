@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use cpui::{Key, Rect, Shortcut, Snapshot};
 use cpui_test::{Element, Harness, Role, Setup};
-use dual_audit::{GlyphBox, GlyphBoxKind, RgbView, audit_dual};
+use dual_audit::{GlyphBox, GlyphBoxKind, RgbView, audit_dual_two_sided};
 use png_codec::RgbImage;
 use rscode_theme::{Rgba8, ThemePackage, WorkbenchColors};
 use rscode_workbench::WorkbenchApp;
@@ -266,6 +266,125 @@ fn crop_box_of(frame: &Value) -> (u32, u32, u32, u32) {
     )
 }
 
+fn collect_crop_actual_glyph_boxes(
+    h: &Harness<WorkbenchApp>,
+    crop: (u32, u32, u32, u32),
+) -> Vec<GlyphBox> {
+    let (cx, cy, cw, ch) = crop;
+    let cx0 = cx as f32;
+    let cy0 = cy as f32;
+    let cx1 = (cx + cw) as f32;
+    let cy1 = (cy + ch) as f32;
+    let mut out = Vec::new();
+    let push_clipped = |out: &mut Vec<GlyphBox>, r: Rect, text: String| {
+        if out.len() >= 5000 || r.w < 1.0 || r.h < 1.0 {
+            return;
+        }
+        let x0 = r.x.max(cx0);
+        let y0 = r.y.max(cy0);
+        let x1 = (r.x + r.w).min(cx1);
+        let y1 = (r.y + r.h).min(cy1);
+        if x1 - x0 < 1.0 || y1 - y0 < 1.0 {
+            return;
+        }
+        out.push(GlyphBox {
+            kind: GlyphBoxKind::Text,
+            text,
+            x: f64::from(x0 - cx0),
+            y: f64::from(y0 - cy0),
+            width: f64::from(x1 - x0),
+            height: f64::from(y1 - y0),
+            fg_rgb: [0xFF, 0xFF, 0xFF],
+            font_weight: 400,
+        });
+    };
+    for el in h.all(Role::Label) {
+        let r = el.rect();
+        if r.w >= 2.0 && r.h >= 2.0 {
+            push_clipped(&mut out, r, el.name().unwrap_or_default().to_owned());
+        }
+    }
+    for (r, text) in h.app.collect_visible_canvas_ink_boxes() {
+        push_clipped(&mut out, r, text);
+    }
+    out
+}
+
+fn find_explorer_blank_point(h: &Harness<WorkbenchApp>, sb: Rect) -> (f32, f32) {
+    // Target the Explorer folders pane blank area ABOVE `OUTLINE`/`TIMELINE` headers.
+    let outline_y = find_label(h, "Outline", Some(sb))
+        .or_else(|| find_label(h, "OUTLINE", Some(sb)))
+        .or_else(|| find_label(h, "Timeline", Some(sb)))
+        .or_else(|| find_label(h, "TIMELINE", Some(sb)))
+        .map(|el| el.rect().y);
+    let y = outline_y
+        .map(|oy| (oy - 36.0).max(sb.y + 160.0))
+        .unwrap_or(sb.y + sb.h - 100.0);
+    (sb.x + 100.0, y)
+}
+
+fn find_preferences_bounds(h: &Harness<WorkbenchApp>, er: Rect) -> Rect {
+    if h.app.preferences_modal_open() {
+        rscode_workbench::preferences_modal::preferences_modal_rect(
+            1280.0,
+            800.0,
+            h.app.settings_editor.modal_maximized,
+        )
+    } else {
+        er
+    }
+}
+
+fn find_settings_search_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
+    let bounds = find_preferences_bounds(h, er);
+    let top_band = Rect::new(bounds.x, bounds.y, bounds.w, 120.0);
+    h.all(Role::TextInput)
+        .into_iter()
+        .find(|el| {
+            let (cx, cy) = el.center();
+            top_band.contains(cx, cy)
+        })
+        .map(|el| el.center())
+        .unwrap_or((bounds.x + bounds.w * 0.5, bounds.y + 62.0))
+}
+
+fn find_settings_autosave_select_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
+    let bounds = find_preferences_bounds(h, er);
+    let anchor_y = find_label(h, "Auto Save", Some(bounds))
+        .or_else(|| find_label(h, "files.autoSave", Some(bounds)))
+        .map(|el| el.rect().y);
+    if let Some(ay) = anchor_y {
+        // The enum select dropdown sits just below the `Auto Save` description inside the row.
+        for candidate in ["off", "afterDelay", "onFocusChange", "onWindowChange"] {
+            let row_band = Rect::new(bounds.x + 180.0, ay, bounds.w - 180.0, 120.0);
+            if let Some(el) = find_label(h, candidate, Some(row_band)) {
+                return el.center();
+            }
+        }
+        return (bounds.x + 320.0, ay + 54.0);
+    }
+    (bounds.x + 320.0, bounds.y + 220.0)
+}
+
+fn find_widget_toggle_replace_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
+    let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
+    let chev_r = char::from_u32(60086).unwrap_or('▸').to_string();
+    let chev_d = char::from_u32(60084).unwrap_or('▾').to_string();
+    find_label(h, &chev_r, Some(zone))
+        .or_else(|| find_label(h, &chev_d, Some(zone)))
+        .or_else(|| find_label(h, "▸", Some(zone)))
+        .or_else(|| find_label(h, "▾", Some(zone)))
+        .map(|el| el.center())
+        .unwrap_or((er.x + er.w - 417.0, er.y + 72.0))
+}
+
+fn find_widget_toggle_match_case_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32) {
+    let zone = Rect::new(er.x + er.w - 440.0, er.y, 320.0, 140.0);
+    find_label(h, "Aa", Some(zone))
+        .map(|el| el.center())
+        .unwrap_or((er.x + er.w - 252.0, er.y + 72.0))
+}
+
 fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32) {
     let semantic = target["semantic"].as_str().unwrap_or_default();
     let ox = target["offset_x"].as_f64().unwrap_or(0.0) as f32;
@@ -295,7 +414,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .unwrap_or((st.x + st.w - 180.0, st.y + st.h * 0.5)),
         "titlebar.customize_layout" => (tb.x + tb.w - 101.0, tb.y + tb.h * 0.5),
         "titlebar.layout_toggle_primary" => (tb.x + tb.w - 75.0, tb.y + tb.h * 0.5),
-        "titlebar.blank" => (tb.x + tb.w - 140.0, tb.y + tb.h * 0.5),
+        "titlebar.blank" => (tb.x + tb.w - 101.0, tb.y + tb.h * 0.5),
         "titlebar.command_center" => (cc.x + cc.w * 0.5, cc.y + cc.h * 0.5),
         "activitybar.explorer" => (ab.x + ab.w * 0.5, ab.y + 24.0),
         "activitybar.search" => (ab.x + ab.w * 0.5, ab.y + 68.0),
@@ -307,11 +426,17 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "explorer.row:src" => sidebar_row_point(h, "src"),
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
         "explorer.row:src/modules" => sidebar_row_point(h, "modules"),
-        "explorer.blank" => (sb.x + 100.0, sb.y + sb.h - 40.0),
+        "explorer.blank" => find_explorer_blank_point(h, sb),
         "explorer.tree" => (sb.x + sb.w * 0.5, sb.y + 200.0),
         "editor.canvas" => editor_point(h, ox.max(80.0), oy.max(40.0)),
         "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
-        "panel.header" => (pn.x + 48.0, pn.y + 18.0),
+        "panel.header" => {
+            let bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
+            find_label(h, "PROBLEMS", Some(bar))
+                .or_else(|| find_label(h, "Problems", Some(bar)))
+                .map(|e| e.center())
+                .unwrap_or((pn.x + 48.0, pn.y + 18.0))
+        }
         "panel.tab:OUTPUT" => find_label(h, "OUTPUT", Some(pn))
             .or_else(|| find_label(h, "Output", Some(pn)))
             .map(|e| e.center())
@@ -323,11 +448,11 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .quick_input_rect()
             .map(|r| (r.x + r.w * 0.5, r.y + r.h * 0.5))
             .unwrap_or((640.0, 200.0)),
-        "find.toggle_replace" => (er.x + er.w - 422.0, er.y + 82.0),
-        "find.toggle_match_case" => (er.x + er.w - 252.0, er.y + 82.0),
+        "find.toggle_replace" => find_widget_toggle_replace_point(h, er),
+        "find.toggle_match_case" => find_widget_toggle_match_case_point(h, er),
         "search.input" => (sb.x + sb.w * 0.5, sb.y + 62.0),
-        "settings.search" => (er.x + er.w * 0.5, er.y + 78.0),
-        "settings.select:files.autoSave" => (er.x + 220.0, er.y + 220.0),
+        "settings.search" => find_settings_search_point(h, er),
+        "settings.select:files.autoSave" => find_settings_autosave_select_point(h, er),
         "sash.sidebar" => (sb.x + sb.w, sb.y + 220.0),
         "sash.sidebar_dragged" => (sb.x + sb.w + ox, sb.y + 220.0),
         "toast.primary_button" => (1130.0, 725.0),
@@ -362,7 +487,7 @@ fn expand_folder_by_name(h: &mut Harness<WorkbenchApp>, name: &str) {
     }
 }
 
-fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
+fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f32, f32)) {
     match step["action"].as_str().unwrap_or_default() {
         "open_file" => {
             if let Some(f) = step["file"].as_str() {
@@ -402,15 +527,17 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
             let pt = resolve_target_point(h, &step["target"]);
             let steps = step["steps"].as_u64().unwrap_or(1).max(1) as usize;
             if steps > 1 {
-                let start = (pt.0 - 80.0, pt.1 - 12.0);
+                let start = *last_mouse_pos;
                 for i in 1..=steps {
                     let t = i as f32 / steps as f32;
-                    h.move_to((start.0 + (pt.0 - start.0) * t, start.1 + (pt.1 - start.1) * t));
+                    let cur = (start.0 + (pt.0 - start.0) * t, start.1 + (pt.1 - start.1) * t);
+                    h.move_to(cur);
                     h.advance(Duration::from_millis(20));
                 }
             } else {
                 h.move_to(pt);
             }
+            *last_mouse_pos = pt;
             h.frame();
         }
         "hover_dwell_ms" => {
@@ -420,21 +547,25 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
         "mouse_down" => {
             let pt = resolve_target_point(h, &step["target"]);
             h.press_at(pt);
+            *last_mouse_pos = pt;
             h.frame();
         }
         "mouse_up" => {
             let pt = resolve_target_point(h, &step["target"]);
             h.release_at(pt);
+            *last_mouse_pos = pt;
             h.frame();
         }
         "click" => {
             let pt = resolve_target_point(h, &step["target"]);
             h.click_at(pt);
+            *last_mouse_pos = pt;
             h.frame();
         }
         "right_click" => {
             let pt = resolve_target_point(h, &step["target"]);
             h.secondary_click_at(pt);
+            *last_mouse_pos = pt;
             h.frame();
         }
         "type_text" => {
@@ -522,6 +653,7 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                     })
                 });
             let (mut h, colors) = make_workbench(mode, ws.clone());
+            let mut last_mouse_pos = (640.0_f32, 400.0_f32);
             let is_tabs_suite =
                 suite_json["suite"].as_str() == Some("02_modern_connected_tabs_breadcrumbs");
             if is_tabs_suite {
@@ -533,10 +665,11 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                 h.click_at(pt);
                 h.settle();
                 h.move_to((640.0, 786.0));
+                last_mouse_pos = (640.0, 786.0);
                 h.advance(Duration::from_millis(300));
             } else if let Some(setup_steps) = suite_json["setup"].as_array() {
                 for step in setup_steps {
-                    run_step(&mut h, step);
+                    run_step(&mut h, step, &mut last_mouse_pos);
                 }
             }
             for frame_entry in suite_json["frames"].as_array().expect("suite.frames") {
@@ -583,7 +716,7 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                 }
 
                 for step in frame_entry["steps"].as_array().expect("frame.steps") {
-                    run_step(&mut h, step);
+                    run_step(&mut h, step, &mut last_mouse_pos);
                 }
 
                 let crop = crop_box_of(mframe);
@@ -704,13 +837,34 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                     _ => {}
                 }
 
-                // Compare directly against live VS Code 1.151.1 Electron golden PNG (no self-baseline).
+                // Compare directly against live VS Code 1.151.1 Electron golden PNG (no self-baseline),
+                // using two-sided tight glyph-ink exclusion (matching `m21_fullwindow_live_gate`).
                 let golden = RgbImage::load_png(&golden_path).expect("decode live Electron golden PNG");
                 let glyph_boxes = parse_glyph_boxes(mframe);
-                let live_metrics = audit_dual(
+                let actual_boxes = collect_crop_actual_glyph_boxes(&h, crop);
+                let actual_boxes_json: Vec<Value> = actual_boxes
+                    .iter()
+                    .map(|b| {
+                        serde_json::json!({
+                            "kind": b.kind.as_str(),
+                            "text": b.text,
+                            "x": b.x,
+                            "y": b.y,
+                            "width": b.width,
+                            "height": b.height,
+                        })
+                    })
+                    .collect();
+                let boxes_path = out_root.join(mode).join(format!("{frame_id}.actual_boxes.json"));
+                let _ = std::fs::write(
+                    &boxes_path,
+                    serde_json::to_string(&actual_boxes_json).expect("serialize actual_boxes"),
+                );
+                let live_metrics = audit_dual_two_sided(
                     RgbView { width: golden.width, height: golden.height, data: &golden.data },
                     RgbView { width: actual.width, height: actual.height, data: &actual.data },
                     &glyph_boxes,
+                    &actual_boxes,
                 );
                 if live_metrics.passed {
                     live_exact_passed += 1;
@@ -719,7 +873,7 @@ fn replay_all_126_ui_pair_frames_and_audit() {
 
                 if let Some(teardown) = frame_entry.get("teardown").and_then(Value::as_array) {
                     for step in teardown {
-                        run_step(&mut h, step);
+                        run_step(&mut h, step, &mut last_mouse_pos);
                     }
                 }
             }

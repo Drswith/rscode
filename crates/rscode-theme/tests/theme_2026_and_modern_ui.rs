@@ -249,10 +249,10 @@ fn embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens() {
     assert_eq!(dark_2026.colors.quick_input_list_focus_bg, Rgba8::rgb(0x297AA0));
     assert_eq!(dark_2026.colors.badge_bg, Rgba8::rgb(0x307E9F));
     assert_eq!(dark_2026.colors.card_border, Rgba8::rgb(0x242526));
-    // Inherited from `./dark_modern.json` in VS Code 1.151.1's include chain.
+    // `menuActivityBar.css:26`: `activityBar.activeBackground` overrides `modernActivityBarItem.activeBackground`.
     assert_eq!(
         dark_2026.colors.modern_activity_bar_active_bg,
-        Rgba8::rgba(0xFFFFFF22)
+        Rgba8::rgb(0x313233)
     );
     // `foreground` in 2026-dark.json is `#bfbfbf`, so sash grip is 40% alpha (`0x66`).
     assert_eq!(dark_2026.colors.sash_grip_fg, Rgba8::rgba(0xBFBFBF66));
@@ -292,10 +292,10 @@ fn embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens() {
     assert_eq!(light_2026.colors.tab_divider, Rgba8::rgb(0xCECECE));
     assert_eq!(light_2026.colors.focus_border, Rgba8::rgb(0x0069CC));
     assert_eq!(light_2026.colors.card_border, Rgba8::rgb(0xE4E5E6));
-    // Inherited from `./light_modern.json` in VS Code 1.151.1's include chain.
+    // `menuActivityBar.css:26`: `activityBar.activeBackground` overrides `modernActivityBarItem.activeBackground`.
     assert_eq!(
         light_2026.colors.modern_activity_bar_active_bg,
-        Rgba8::rgb(0xE4E6F1)
+        Rgba8::rgb(0xD6D6D6)
     );
     assert_eq!(light_2026.colors.sash_grip_fg, Rgba8::rgba(0x20202066));
     assert_ne!(light_2026.colors.shell_bg, light_2026.colors.editor_bg);

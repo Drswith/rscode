@@ -107,7 +107,11 @@ impl VscFloatingMenu {
         let est_w = estimate_menu_width(entries);
         let est_h = estimate_menu_height(entries);
         let x = anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0));
-        let y = anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0));
+        let y = if anchor.1 + est_h > win_h - 2.0 && anchor.1 >= est_h {
+            (anchor.1 - est_h).clamp(2.0, (win_h - est_h - 2.0).max(2.0))
+        } else {
+            anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0))
+        };
         let pointer = ui.pointer();
         let row_w = (est_w - 2.0 * (STROKE_THICKNESS + ROW_OUTER_INSET_X)).max(0.0);
         let row_x = x + STROKE_THICKNESS + ROW_OUTER_INSET_X;
@@ -190,7 +194,11 @@ impl VscFloatingMenu {
             } else {
                 sub_pos.0
             };
-            let sy = sub_pos.1.clamp(2.0, (win_h - sub_h - 2.0).max(2.0));
+            let sy = if sub_pos.1 + sub_h > win_h - 2.0 && sub_pos.1 >= sub_h {
+                (sub_pos.1 - sub_h).clamp(2.0, (win_h - sub_h - 2.0).max(2.0))
+            } else {
+                sub_pos.1.clamp(2.0, (win_h - sub_h - 2.0).max(2.0))
+            };
             let sub_row_x = sx + STROKE_THICKNESS + ROW_OUTER_INSET_X;
             let sub_row_w = (sub_w - 2.0 * (STROKE_THICKNESS + ROW_OUTER_INSET_X)).max(0.0);
             let (_, sub_resp) = ui

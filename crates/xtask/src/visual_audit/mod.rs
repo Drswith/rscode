@@ -26,7 +26,7 @@ pub use dual_audit::{
     DualAuditMetrics, GlyphBox, GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA,
     MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
 };
-use metrics::{compare_crops_dual, render_triptych};
+use metrics::{compare_crops_dual_two_sided, render_triptych_two_sided};
 pub use pixel_check::{
     ALLOWED_STEP_ACTIONS, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, UiStepAction,
     UiStepFrame, UiStepSuite, load_ui_step_suite, pixel_check_full_window, render_diff_heatmap,
@@ -130,6 +130,38 @@ pub struct VisualAuditOutcome {
     pub live_exact_passed: usize,
     /// Total cells evaluated (`126`).
     pub total_cells: usize,
+}
+
+/// Parses crop-local actual tight `GlyphBox`es exported by `vsc_ui_pair_parity_gate`.
+fn load_actual_glyph_boxes(path: &Path) -> Vec<GlyphBox> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    let Some(arr) = val.as_array() else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|item| {
+            let kind = GlyphBoxKind::parse(item.get("kind")?.as_str()?)?;
+            Some(GlyphBox {
+                kind,
+                text: item
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                x: item.get("x")?.as_f64()?,
+                y: item.get("y")?.as_f64()?,
+                width: item.get("width")?.as_f64()?,
+                height: item.get("height")?.as_f64()?,
+                fg_rgb: [0xFF, 0xFF, 0xFF],
+                font_weight: 400,
+            })
+        })
+        .collect()
 }
 
 /// Parses `glyph_boxes` from a frame JSON entry in `specs/vscode-1.151.1-ui-pairs.json`.
@@ -264,11 +296,13 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
 
             // Honest un-faked comparison + red-box triptych directly vs live VS Code 1.151.1.
             let glyph_boxes = parse_glyph_boxes(frame);
-            let live_m = compare_crops_dual(&golden, &rscode, &glyph_boxes);
+            let actual_boxes_path = crops_dir.join(mode).join(format!("{frame_id}.actual_boxes.json"));
+            let actual_boxes = load_actual_glyph_boxes(&actual_boxes_path);
+            let live_m = compare_crops_dual_two_sided(&golden, &rscode, &glyph_boxes, &actual_boxes);
             if live_m.passed {
                 live_exact_passed += 1;
             }
-            let trip = render_triptych(&golden, &rscode, &glyph_boxes);
+            let trip = render_triptych_two_sided(&golden, &rscode, &glyph_boxes, &actual_boxes);
             trip.save_png(&triptych_root.join(mode).join(format!("{frame_id}.png")))
                 .map_err(anyhow::Error::msg)?;
 

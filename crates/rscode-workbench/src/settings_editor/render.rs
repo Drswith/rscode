@@ -61,11 +61,12 @@ pub fn render_settings_editor(
                         } else {
                             nls.lookup_plain(crate::nls::keys::SETTINGS_SEARCH_PLACEHOLDER)
                         };
-                        let search_resp = VscTextInput::show_clearable(
+                        let search_resp = VscTextInput::show_clearable_sized(
                             ui,
                             &mut state.query,
                             placeholder,
                             0.0,
+                            30.0,
                             focus_search,
                         )
                         .response;

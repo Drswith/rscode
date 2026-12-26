@@ -371,12 +371,18 @@ impl WorkbenchApp {
         } else {
             47.0
         };
-        let item_h = if is_compact {
-            36.0
+        let item_h = if is_modern { 36.0 } else { 48.0 };
+        let item_gap = if is_compact {
+            2.0
         } else if is_modern {
-            40.0
+            8.0
         } else {
-            48.0
+            0.0
+        };
+        let ab_pad_y = if is_modern && !is_compact && metrics.is_floating_cards() {
+            3.0
+        } else {
+            4.0
         };
         let icon_size = if is_compact { 18.0 } else { 24.0 };
         let chip_size = if is_compact { 28.0 } else { 36.0 };
@@ -416,7 +422,7 @@ impl WorkbenchApp {
                     Style::column()
                         .w(inner_w)
                         .h_fill()
-                        .py(4)
+                        .py(ab_pad_y)
                         .justify_between()
                         .items_center(),
                 )
@@ -424,7 +430,7 @@ impl WorkbenchApp {
                     let hover_bg = to_cpui_color(self.colors.list_hover_bg);
                     let pointer = ui.pointer();
                     let ab_rect = self.last_layout.activity_bar_rect;
-                    ui.column().w_fill().gap(2).items_center().children(|ui| {
+                    ui.column().w_fill().gap(item_gap).items_center().children(|ui| {
                         let icons = if self.is_dark_theme {
                             &self.icon_theme_dark
                         } else {
@@ -437,8 +443,8 @@ impl WorkbenchApp {
                             }
                             let is_active = self.side_bar_visible && active_primary_id == Some(id);
                             let slot_hovered = ab_rect.is_some_and(|ab| {
-                                let step_h = item_h + if is_modern { 2.0 } else { 0.0 };
-                                let sy = ab.y + 4.0 + (slot_ordinal as f32) * step_h;
+                                let step_h = item_h + item_gap;
+                                let sy = ab.y + ab_pad_y + (slot_ordinal as f32) * step_h;
                                 pointer.is_some_and(|(px, py)| {
                                     px >= ab.x && px <= ab.x + ab.w && py >= sy && py < sy + item_h
                                 })

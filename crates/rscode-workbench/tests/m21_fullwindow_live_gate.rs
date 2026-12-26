@@ -401,7 +401,15 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "explorer.row:src" => sidebar_row_point(h, "src"),
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
         "explorer.row:README.md" => sidebar_row_point(h, "README.md"),
-        "explorer.blank" => (sb.x + 100.0, sb.y + sb.h - 40.0),
+        "explorer.blank" => {
+            let oy = find_label(h, "Outline", Some(sb))
+                .or_else(|| find_label(h, "OUTLINE", Some(sb)))
+                .or_else(|| find_label(h, "Timeline", Some(sb)))
+                .or_else(|| find_label(h, "TIMELINE", Some(sb)))
+                .map(|el| el.rect().y);
+            let y = oy.map(|v| (v - 36.0).max(sb.y + 160.0)).unwrap_or(sb.y + sb.h - 100.0);
+            (sb.x + 100.0, y)
+        }
         "scm.title_more" => (sb.x + sb.w - 18.0, sb.y + 18.0),
         "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
         "search.input" => (sb.x + sb.w * 0.5, sb.y + 56.0),
@@ -418,9 +426,43 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             }
         }
         "editor.canvas" => (er.x + ox.max(80.0), er.y + 64.0 + oy.max(40.0)),
-        "find.toggle_replace" => (er.x + er.w - 422.0, er.y + 82.0),
-        "find.toggle_match_case" => (er.x + er.w - 252.0, er.y + 82.0),
-        "settings.search" => (er.x + er.w * 0.5, er.y + 78.0),
+        "find.toggle_replace" => {
+            let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
+            let chev_r = char::from_u32(60086).unwrap_or('▸').to_string();
+            let chev_d = char::from_u32(60084).unwrap_or('▾').to_string();
+            find_label(h, &chev_r, Some(zone))
+                .or_else(|| find_label(h, &chev_d, Some(zone)))
+                .or_else(|| find_label(h, "▸", Some(zone)))
+                .or_else(|| find_label(h, "▾", Some(zone)))
+                .map(|el| el.center())
+                .unwrap_or((er.x + er.w - 417.0, er.y + 72.0))
+        }
+        "find.toggle_match_case" => {
+            let zone = Rect::new(er.x + er.w - 440.0, er.y, 320.0, 140.0);
+            find_label(h, "Aa", Some(zone))
+                .map(|el| el.center())
+                .unwrap_or((er.x + er.w - 252.0, er.y + 72.0))
+        }
+        "settings.search" => {
+            let bounds = if h.app.preferences_modal_open() {
+                rscode_workbench::preferences_modal::preferences_modal_rect(
+                    FULL_WINDOW_WIDTH as f32,
+                    FULL_WINDOW_HEIGHT as f32,
+                    h.app.settings_editor.modal_maximized,
+                )
+            } else {
+                er
+            };
+            let top_band = Rect::new(bounds.x, bounds.y, bounds.w, 120.0);
+            h.all(Role::TextInput)
+                .into_iter()
+                .find(|el| {
+                    let (cx, cy) = el.center();
+                    top_band.contains(cx, cy)
+                })
+                .map(|el| el.center())
+                .unwrap_or((bounds.x + bounds.w * 0.5, bounds.y + 62.0))
+        }
         "breadcrumb.segment:1" => (er.x + 110.0, er.y + 44.0),
         "breadcrumb.segment:2" => (er.x + 180.0, er.y + 44.0),
         "tab:app.ts" => tab_point(h, "app.ts"),
@@ -948,6 +990,21 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
                 h.frame();
                 let _ = h.key(Key::Escape);
                 h.settle();
+            } else if frame.frame_id == "fw_52_notifications_center_nonempty" {
+                // Match golden `fw_53..60` lifecycle: dismiss the demo toast via real UI dismiss button
+                // (Escape closes center, then click each lingering toast's dismiss `×` button).
+                let _ = h.key(Key::Escape);
+                h.settle();
+                for _ in 0..8 {
+                    let Some((_, rect)) = h.app.notifications.rects.dismiss_rects.first().copied() else {
+                        break;
+                    };
+                    if rect.w <= 0.0 || rect.h <= 0.0 {
+                        break;
+                    }
+                    h.click_at((rect.x + rect.w * 0.5, rect.y + rect.h * 0.5));
+                    h.settle();
+                }
             }
         }
         let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));

@@ -417,7 +417,9 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                         app.explorer_panes.stack.header_rects[idx].contains(px, py)
                             || app.explorer_panes.stack.body_rects[idx].contains(px, py)
                     });
-                    if hovered || ptr_in_folders {
+                    let explorer_focused = crate::focus_zone::current_focus_zone()
+                        == crate::focus_zone::FocusZone::Explorer;
+                    if hovered || ptr_in_folders || explorer_focused {
                         let act = render_explorer_header_toolbar(
                             ui,
                             &app.colors,

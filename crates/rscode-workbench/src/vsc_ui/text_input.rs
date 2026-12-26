@@ -160,6 +160,19 @@ impl VscTextInput {
         width: f32,
         autofocus: bool,
     ) -> VscTextInputOutput {
+        Self::show_clearable_sized(ui, value, placeholder, width, INPUT_BOX_HEIGHT, autofocus)
+    }
+
+    /// Renders a custom-height single-line text input with an inline `20x20` clear button
+    /// (e.g. `30px` Settings search bar per `settingsEditor2.css`).
+    pub fn show_clearable_sized(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        height: f32,
+        autofocus: bool,
+    ) -> VscTextInputOutput {
         let mut do_clear = false;
         let has_value = !value.is_empty();
         let out = Self::show_inner(
@@ -167,7 +180,7 @@ impl VscTextInput {
             value,
             placeholder,
             width,
-            INPUT_BOX_HEIGHT,
+            height,
             autofocus,
             false,
             &[],
@@ -238,12 +251,34 @@ impl VscTextInput {
         autofocus: bool,
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
     ) -> VscTextInputOutput {
-        Self::show_inner(
+        Self::show_with_trailing_sized(
             ui,
             value,
             placeholder,
             width,
             INPUT_BOX_HEIGHT,
+            autofocus,
+            trailing,
+        )
+    }
+
+    /// Renders a custom-height single-line text input with custom trailing inline controls
+    /// (e.g. `30px` Keyboard Shortcuts search bar per `keybindingsEditor.css`).
+    pub fn show_with_trailing_sized(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        height: f32,
+        autofocus: bool,
+        trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
+    ) -> VscTextInputOutput {
+        Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            height,
             autofocus,
             false,
             &[],
