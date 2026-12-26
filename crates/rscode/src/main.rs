@@ -38,9 +38,35 @@ pub enum CliAction {
         remote: Option<RemoteSshTarget>,
         /// Optional explicit display locale override (`--locale <tag>`).
         locale: Option<String>,
+        /// Optional isolated user data directory (`--user-data-dir <dir>`).
+        user_data_dir: Option<PathBuf>,
+        /// Optional isolated extensions directory (`--extensions-dir <dir>`).
+        extensions_dir: Option<PathBuf>,
+        /// Force opening a new isolated window (`-n`, `--new-window`), bypassing single-instance forwarding.
+        new_window: bool,
     },
     /// Invalid CLI flag or malformed `--remote` URI.
     Error(String),
+}
+
+fn parse_path_flag(
+    flag_name: &str,
+    inline: Option<&str>,
+    iter: &mut impl Iterator<Item = OsString>,
+) -> Result<PathBuf, String> {
+    if let Some(val) = inline {
+        if val.trim().is_empty() {
+            return Err(format!("{flag_name} requires a directory path"));
+        }
+        return Ok(PathBuf::from(val));
+    }
+    let Some(val_os) = iter.next() else {
+        return Err(format!("{flag_name} requires a directory path"));
+    };
+    if val_os.is_empty() {
+        return Err(format!("{flag_name} requires a directory path"));
+    }
+    Ok(PathBuf::from(val_os))
 }
 
 /// Parses raw CLI arguments (excluding `argv[0]`).
@@ -50,11 +76,37 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
     let mut add_folders = Vec::new();
     let mut remote: Option<RemoteSshTarget> = None;
     let mut locale: Option<String> = None;
+    let mut user_data_dir: Option<PathBuf> = None;
+    let mut extensions_dir: Option<PathBuf> = None;
+    let mut new_window = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
             Some("-v" | "--version") => return CliAction::ShowVersion,
             Some("-h" | "--help") => return CliAction::ShowHelp,
+            Some("-n" | "--new-window") => new_window = true,
+            Some("--user-data-dir") => match parse_path_flag("--user-data-dir", None, &mut iter) {
+                Ok(dir) => user_data_dir = Some(dir),
+                Err(err) => return CliAction::Error(err),
+            },
+            Some(flag) if flag.starts_with("--user-data-dir=") => {
+                let raw = flag.trim_start_matches("--user-data-dir=");
+                match parse_path_flag("--user-data-dir", Some(raw), &mut iter) {
+                    Ok(dir) => user_data_dir = Some(dir),
+                    Err(err) => return CliAction::Error(err),
+                }
+            }
+            Some("--extensions-dir") => match parse_path_flag("--extensions-dir", None, &mut iter) {
+                Ok(dir) => extensions_dir = Some(dir),
+                Err(err) => return CliAction::Error(err),
+            },
+            Some(flag) if flag.starts_with("--extensions-dir=") => {
+                let raw = flag.trim_start_matches("--extensions-dir=");
+                match parse_path_flag("--extensions-dir", Some(raw), &mut iter) {
+                    Ok(dir) => extensions_dir = Some(dir),
+                    Err(err) => return CliAction::Error(err),
+                }
+            }
             Some("--locale") => {
                 let Some(tag_os) = iter.next() else {
                     return CliAction::Error("--locale requires a language tag".to_owned());
@@ -114,7 +166,18 @@ pub fn parse_cli_args<I: IntoIterator<Item = OsString>>(args: I) -> CliAction {
         add_folders,
         remote,
         locale,
+        user_data_dir,
+        extensions_dir,
+        new_window,
     }
+}
+
+fn should_bypass_single_instance(
+    remote: Option<&RemoteSshTarget>,
+    user_data_dir: Option<&std::path::Path>,
+    new_window: bool,
+) -> bool {
+    remote.is_some() || user_data_dir.is_some() || new_window
 }
 
 fn main() -> ExitCode {
@@ -128,6 +191,9 @@ fn main() -> ExitCode {
                 "rscode {APP_VERSION} — Pure-CPU lightweight code editor\n\
                  Usage: rscode [OPTIONS] [PATH...]\n\
                  Options:\n\
+                   -n, --new-window          Force opening a new window (bypass single-instance)\n\
+                   --user-data-dir <dir>     Isolate settings, keybindings, session, and extensions\n\
+                   --extensions-dir <dir>    Set the root folder for installed extensions\n\
                    --add <dir>               Add folder to the active multi-root workspace\n\
                    --locale <tag>            Override display language (e.g. zh-cn, en, ja)\n\
                    --remote ssh://host/path  Connect to a remote workspace via rscode-server\n\
@@ -145,19 +211,35 @@ fn main() -> ExitCode {
             add_folders,
             remote,
             locale,
+            user_data_dir,
+            extensions_dir,
+            new_window,
         } => {
-            let held_instance = if remote.is_none() {
+            let bypass_single_instance =
+                should_bypass_single_instance(remote.as_ref(), user_data_dir.as_deref(), new_window);
+            let held_instance = if bypass_single_instance {
+                None
+            } else {
                 match SingleInstance::acquire(APP_INSTANCE_ID) {
                     Ok(Acquired::Held(instance)) => Some(instance),
                     Ok(Acquired::Forwarded) => return ExitCode::SUCCESS,
                     Err(_) => None,
                 }
-            } else {
-                None
             };
-            let mut app = WorkbenchApp::new_desktop(paths, held_instance);
+            let mut app = if user_data_dir.is_some() || extensions_dir.is_some() {
+                WorkbenchApp::new_desktop_isolated(
+                    paths,
+                    user_data_dir.as_deref(),
+                    extensions_dir.as_deref(),
+                    held_instance,
+                )
+            } else {
+                WorkbenchApp::new_desktop(paths, held_instance)
+            };
             app.init_desktop_locale(locale.as_deref());
-            app.maybe_offer_settings_import_once();
+            if user_data_dir.is_none() {
+                app.maybe_offer_settings_import_once();
+            }
             for dir in add_folders {
                 let abs = if dir.is_absolute() {
                     dir
@@ -279,6 +361,9 @@ mod tests {
                 add_folders: Vec::new(),
                 remote: None,
                 locale: None,
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
     }
@@ -300,6 +385,9 @@ mod tests {
                     workspace_path: "/workspace/app".to_owned(),
                 }),
                 locale: None,
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert_eq!(
@@ -314,6 +402,9 @@ mod tests {
                     workspace_path: "/srv/repo".to_owned(),
                 }),
                 locale: None,
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert!(matches!(
@@ -339,6 +430,9 @@ mod tests {
                 add_folders: Vec::new(),
                 remote: None,
                 locale: None,
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert_eq!(
@@ -353,6 +447,9 @@ mod tests {
                 add_folders: vec![PathBuf::from("beta"), PathBuf::from("gamma")],
                 remote: None,
                 locale: None,
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert!(matches!(
@@ -374,6 +471,9 @@ mod tests {
                 add_folders: Vec::new(),
                 remote: None,
                 locale: Some("zh-cn".to_owned()),
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert_eq!(
@@ -383,6 +483,9 @@ mod tests {
                 add_folders: Vec::new(),
                 remote: None,
                 locale: Some("ja".to_owned()),
+                user_data_dir: None,
+                extensions_dir: None,
+                new_window: false,
             }
         );
         assert!(matches!(
@@ -393,5 +496,61 @@ mod tests {
             parse_cli_args([OsString::from("--locale=")]),
             CliAction::Error(_)
         ));
+    }
+
+    #[test]
+    fn parses_isolation_and_new_window_flags() {
+        assert_eq!(
+            parse_cli_args([
+                OsString::from("-n"),
+                OsString::from("--user-data-dir"),
+                OsString::from("/tmp/rscode-ud"),
+                OsString::from("--extensions-dir=/tmp/rscode-ext"),
+                OsString::from("/tmp/ws"),
+            ]),
+            CliAction::Launch {
+                paths: vec![PathBuf::from("/tmp/ws")],
+                add_folders: Vec::new(),
+                remote: None,
+                locale: None,
+                user_data_dir: Some(PathBuf::from("/tmp/rscode-ud")),
+                extensions_dir: Some(PathBuf::from("/tmp/rscode-ext")),
+                new_window: true,
+            }
+        );
+        assert_eq!(
+            parse_cli_args([
+                OsString::from("--new-window"),
+                OsString::from("--user-data-dir=/tmp/ud2"),
+            ]),
+            CliAction::Launch {
+                paths: Vec::new(),
+                add_folders: Vec::new(),
+                remote: None,
+                locale: None,
+                user_data_dir: Some(PathBuf::from("/tmp/ud2")),
+                extensions_dir: None,
+                new_window: true,
+            }
+        );
+        assert!(matches!(
+            parse_cli_args([OsString::from("--user-data-dir")]),
+            CliAction::Error(_)
+        ));
+        assert!(matches!(
+            parse_cli_args([OsString::from("--user-data-dir=")]),
+            CliAction::Error(_)
+        ));
+        assert!(matches!(
+            parse_cli_args([OsString::from("--extensions-dir")]),
+            CliAction::Error(_)
+        ));
+        assert!(matches!(
+            parse_cli_args([OsString::from("--extensions-dir=")]),
+            CliAction::Error(_)
+        ));
+        assert!(!should_bypass_single_instance(None, None, false));
+        assert!(should_bypass_single_instance(None, Some(std::path::Path::new("/tmp/ud")), false));
+        assert!(should_bypass_single_instance(None, None, true));
     }
 }

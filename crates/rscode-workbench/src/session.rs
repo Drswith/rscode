@@ -561,11 +561,90 @@ impl crate::WorkbenchApp {
         };
         save_session(path, &self.snapshot_session())
     }
+
+    /// Creates an isolated desktop `WorkbenchApp` rooted under `user_data_dir` and/or
+    /// `extensions_dir` so `settings.json`, `keybindings.json`, `session.jsonc`, `argv.json`,
+    /// and extensions never leak from or pollute global user config directories.
+    #[must_use]
+    pub fn new_desktop_isolated(
+        workspace_paths: Vec<PathBuf>,
+        user_data_dir: Option<&Path>,
+        extensions_dir: Option<&Path>,
+        single_instance: Option<cpui_desktop::SingleInstance>,
+    ) -> Self {
+        let (settings_path, session_path, argv_path, default_ext_dir) =
+            if let Some(dir) = user_data_dir {
+                let user_dir = dir.join("User");
+                (
+                    Some(user_dir.join("settings.json")),
+                    Some(user_dir.join("session.jsonc")),
+                    Some(dir.join("argv.json")),
+                    Some(dir.join("extensions")),
+                )
+            } else {
+                (
+                    crate::settings::default_settings_path(),
+                    default_session_path(),
+                    None,
+                    None,
+                )
+            };
+        let mut app = Self::with_options(
+            workspace_paths,
+            rscode_workspace::Platform::host(),
+            settings_path,
+            session_path,
+            true,
+        );
+        if let Some(argv) = argv_path {
+            app.set_argv_path(Some(argv));
+        }
+        if let Some(ext) = extensions_dir.map(Path::to_path_buf).or(default_ext_dir) {
+            app.set_extensions_dir(ext);
+        }
+        app.single_instance = single_instance;
+        app
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_desktop_app_scopes_config_and_extensions_under_temp_dirs() {
+        let base = std::env::temp_dir().join(format!("rscode-iso-test-{}", std::process::id()));
+        let user_data = base.join("user-data");
+        let ext_dir = base.join("exts");
+        let app = crate::WorkbenchApp::new_desktop_isolated(
+            Vec::new(),
+            Some(&user_data),
+            Some(&ext_dir),
+            None,
+        );
+        assert_eq!(
+            app.settings_path.as_deref(),
+            Some(user_data.join("User").join("settings.json").as_path())
+        );
+        assert_eq!(
+            app.keybindings_path.as_deref(),
+            Some(user_data.join("User").join("keybindings.json").as_path())
+        );
+        assert_eq!(
+            app.session_path.as_deref(),
+            Some(user_data.join("User").join("session.jsonc").as_path())
+        );
+        assert_eq!(app.argv_path(), Some(user_data.join("argv.json").as_path()));
+        assert_eq!(app.extensions_registry_dir(), ext_dir);
+
+        let default_ext_app =
+            crate::WorkbenchApp::new_desktop_isolated(Vec::new(), Some(&user_data), None, None);
+        assert_eq!(
+            default_ext_app.extensions_registry_dir(),
+            user_data.join("extensions")
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn parses_cli_targets_with_line_and_col() {
