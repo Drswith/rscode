@@ -1,0 +1,398 @@
+//! Off-thread pure-CPU extension icon decoding and `cpui::Bitmap::from_rgba` cache (`ADR-0012`).
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! - `src/vs/workbench/contrib/extensions/browser/media/extensionsWidgets.css` (`36×36` list icon)
+//! - `src/vs/workbench/contrib/extensions/browser/extensionsWidgets.ts` (`ExtensionIconWidget`)
+//!
+//! Zero disk I/O, zero network, zero PNG/SVG decoding, and zero heap allocations occur inside
+//! `ui()` during steady frames: all decoding and premultiplied-alpha area scaling execute on a
+//! dedicated background `std::thread` worker (`rscode-ext-icons`) publishing RGBA buffers over a
+//! bounded channel and calling `Waker::wake`.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use cpui::{Bitmap, Waker};
+use rscode_theme::SvgIconCache;
+use rscode_vsix::{
+    ExtensionIconFormat, HttpTransport, OpenVsxClient, VsixError, detect_icon_format,
+    read_extension_icon,
+};
+
+use super::png_decode::{decode_png_rgba, scale_rgba_contain};
+
+/// List row extension icon edge length matching `extensionsWidgets.css` (`36×36` logical px)
+/// and live Electron `08_03_extensions_list_item_real_icon` (`icon_0: 36×36`).
+pub const LIST_ICON_SIZE: u32 = 36;
+/// Extension detail tab header icon edge length (`64×64` logical px).
+pub const DETAIL_ICON_SIZE: u32 = 64;
+const ICON_CHANNEL_CAPACITY: usize = 64;
+const SVG_SUPERSAMPLE_FACTOR: u16 = 2;
+
+enum IconRequest {
+    Local {
+        dir_key: String,
+        install_dir: PathBuf,
+    },
+    Remote {
+        dir_key: String,
+        url: String,
+        cache_dir: PathBuf,
+    },
+}
+
+struct DecodedIconResult {
+    dir_key: String,
+    list_rgba: Option<Arc<[u8]>>,
+    detail_rgba: Option<Arc<[u8]>>,
+}
+
+enum IconEntry {
+    Pending,
+    Ready {
+        list: Bitmap,
+        detail: Option<Bitmap>,
+    },
+    Unavailable,
+}
+
+struct IconWorker {
+    tx: SyncSender<IconRequest>,
+    rx: Receiver<DecodedIconResult>,
+}
+
+struct SharedIconTransport(Arc<dyn HttpTransport>);
+
+impl HttpTransport for SharedIconTransport {
+    fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        self.0.get_bytes(url)
+    }
+
+    fn get_icon_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        self.0.get_icon_bytes(url)
+    }
+}
+
+impl IconWorker {
+    fn spawn(transport: Arc<dyn HttpTransport>, waker: Arc<Mutex<Option<Waker>>>) -> Self {
+        let (req_tx, req_rx) = mpsc::sync_channel::<IconRequest>(ICON_CHANNEL_CAPACITY);
+        let (res_tx, res_rx) = mpsc::sync_channel::<DecodedIconResult>(ICON_CHANNEL_CAPACITY);
+
+        let _ = thread::Builder::new()
+            .name("rscode-ext-icons".to_owned())
+            .spawn(move || {
+                let client = OpenVsxClient::with_transport(SharedIconTransport(transport));
+                while let Ok(req) = req_rx.recv() {
+                    let result = match req {
+                        IconRequest::Local {
+                            dir_key,
+                            install_dir,
+                        } => {
+                            let decoded = read_extension_icon(&install_dir)
+                                .and_then(|(fmt, bytes)| decode_icon_pair(fmt, &bytes));
+                            DecodedIconResult {
+                                dir_key,
+                                list_rgba: decoded.as_ref().map(|d| Arc::clone(&d.0)),
+                                detail_rgba: decoded.map(|d| d.1),
+                            }
+                        }
+                        IconRequest::Remote {
+                            dir_key,
+                            url,
+                            cache_dir,
+                        } => {
+                            let decoded = client
+                                .fetch_and_cache_icon(&url, &cache_dir, &dir_key)
+                                .ok()
+                                .and_then(|p| fs::read(p).ok())
+                                .and_then(|bytes| {
+                                    let fmt = detect_icon_format(&bytes)?;
+                                    decode_icon_pair(fmt, &bytes)
+                                });
+                            DecodedIconResult {
+                                dir_key,
+                                list_rgba: decoded.as_ref().map(|d| Arc::clone(&d.0)),
+                                detail_rgba: decoded.map(|d| d.1),
+                            }
+                        }
+                    };
+                    if res_tx.send(result).is_err() {
+                        break;
+                    }
+                    if let Ok(guard) = waker.lock()
+                        && let Some(w) = guard.as_ref()
+                    {
+                        w.wake();
+                    }
+                }
+            });
+
+        Self {
+            tx: req_tx,
+            rx: res_rx,
+        }
+    }
+}
+
+/// Decodes raw PNG or SVG icon bytes into `(LIST_ICON_SIZE, DETAIL_ICON_SIZE)` RGBA buffers.
+#[must_use]
+pub fn decode_icon_bytes_to_rgba(
+    format: ExtensionIconFormat,
+    bytes: &[u8],
+    target_size: u32,
+) -> Option<Arc<[u8]>> {
+    match format {
+        ExtensionIconFormat::Png => {
+            let img = decode_png_rgba(bytes).ok()?;
+            let scaled = scale_rgba_contain(&img.rgba, img.width, img.height, target_size, target_size);
+            Some(Arc::from(scaled))
+        }
+        ExtensionIconFormat::Svg => {
+            let raw = std::str::from_utf8(bytes).ok()?;
+            let mut cache = SvgIconCache::new();
+            let supersample = (target_size as u16).saturating_mul(SVG_SUPERSAMPLE_FACTOR).max(32);
+            let key = cache.insert_svg("ext-icon", raw, supersample)?;
+            let hi = cache.get(key)?;
+            let scaled = scale_rgba_contain(
+                &hi.rgba,
+                u32::from(hi.width),
+                u32::from(hi.height),
+                target_size,
+                target_size,
+            );
+            Some(Arc::from(scaled))
+        }
+    }
+}
+
+type DecodedIconPair = (Arc<[u8]>, Arc<[u8]>);
+
+fn decode_icon_pair(format: ExtensionIconFormat, bytes: &[u8]) -> Option<DecodedIconPair> {
+    match format {
+        ExtensionIconFormat::Png => {
+            let img = decode_png_rgba(bytes).ok()?;
+            let list = scale_rgba_contain(
+                &img.rgba,
+                img.width,
+                img.height,
+                LIST_ICON_SIZE,
+                LIST_ICON_SIZE,
+            );
+            let detail = scale_rgba_contain(
+                &img.rgba,
+                img.width,
+                img.height,
+                DETAIL_ICON_SIZE,
+                DETAIL_ICON_SIZE,
+            );
+            Some((Arc::from(list), Arc::from(detail)))
+        }
+        ExtensionIconFormat::Svg => {
+            let raw = std::str::from_utf8(bytes).ok()?;
+            let mut cache = SvgIconCache::new();
+            let hi_size = (DETAIL_ICON_SIZE as u16)
+                .saturating_mul(SVG_SUPERSAMPLE_FACTOR)
+                .max(64);
+            let key = cache.insert_svg("ext-icon", raw, hi_size)?;
+            let hi = cache.get(key)?;
+            let list = scale_rgba_contain(
+                &hi.rgba,
+                u32::from(hi.width),
+                u32::from(hi.height),
+                LIST_ICON_SIZE,
+                LIST_ICON_SIZE,
+            );
+            let detail = scale_rgba_contain(
+                &hi.rgba,
+                u32::from(hi.width),
+                u32::from(hi.height),
+                DETAIL_ICON_SIZE,
+                DETAIL_ICON_SIZE,
+            );
+            Some((Arc::from(list), Arc::from(detail)))
+        }
+    }
+}
+
+/// Thread-offloaded cache of `cpui::Bitmap` extension icons keyed by normalized `dir_key`.
+#[derive(Default)]
+pub struct ExtensionIconCache {
+    entries: HashMap<String, IconEntry>,
+    worker: Option<IconWorker>,
+}
+
+impl ExtensionIconCache {
+    /// Creates an empty cache with zero spawned threads and zero allocations.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Resets the cache and drops any active worker (e.g. when switching extensions directory or transport).
+    pub fn reset(&mut self) {
+        self.entries.clear();
+        self.worker = None;
+    }
+
+    /// Returns the decoded `36×36` list icon bitmap if ready (zero I/O, zero allocations).
+    #[inline]
+    #[must_use]
+    pub fn get_list_icon(&self, dir_key: &str) -> Option<&Bitmap> {
+        match self.entries.get(dir_key)? {
+            IconEntry::Ready { list, .. } => Some(list),
+            IconEntry::Pending | IconEntry::Unavailable => None,
+        }
+    }
+
+    /// Returns the decoded `64×64` detail icon bitmap if ready (zero I/O, zero allocations).
+    #[inline]
+    #[must_use]
+    pub fn get_detail_icon(&self, dir_key: &str) -> Option<&Bitmap> {
+        match self.entries.get(dir_key)? {
+            IconEntry::Ready {
+                detail: Some(bmp), ..
+            } => Some(bmp),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` if `dir_key` has already been queued, loaded, or marked unavailable.
+    #[inline]
+    #[must_use]
+    pub fn has_entry(&self, dir_key: &str) -> bool {
+        self.entries.contains_key(dir_key)
+    }
+
+    /// Queues off-thread decoding for a locally unpacked extension icon.
+    pub fn request_local(
+        &mut self,
+        dir_key: String,
+        install_dir: PathBuf,
+        transport: &Arc<dyn HttpTransport>,
+        waker: &Arc<Mutex<Option<Waker>>>,
+    ) {
+        if self.entries.contains_key(&dir_key) {
+            return;
+        }
+        let worker = self.ensure_worker(transport, waker);
+        if worker
+            .tx
+            .try_send(IconRequest::Local {
+                dir_key: dir_key.clone(),
+                install_dir,
+            })
+            .is_ok()
+        {
+            self.entries.insert(dir_key, IconEntry::Pending);
+        }
+    }
+
+    /// Queues off-thread fetching and decoding for an Open VSX `files.icon` URL.
+    pub fn request_remote(
+        &mut self,
+        dir_key: String,
+        url: String,
+        cache_dir: PathBuf,
+        transport: &Arc<dyn HttpTransport>,
+        waker: &Arc<Mutex<Option<Waker>>>,
+    ) {
+        if self.entries.contains_key(&dir_key) {
+            return;
+        }
+        let worker = self.ensure_worker(transport, waker);
+        if worker
+            .tx
+            .try_send(IconRequest::Remote {
+                dir_key: dir_key.clone(),
+                url,
+                cache_dir,
+            })
+            .is_ok()
+        {
+            self.entries.insert(dir_key, IconEntry::Pending);
+        }
+    }
+
+    /// Removes a stale cache entry (e.g. after reinstall or uninstall).
+    pub fn invalidate(&mut self, dir_key: &str) {
+        self.entries.remove(dir_key);
+    }
+
+    /// Non-blockingly drains completed icon decodes into `cpui::Bitmap::from_rgba` entries.
+    pub fn poll(&mut self) -> bool {
+        let Some(worker) = &self.worker else {
+            return false;
+        };
+        let mut updated = false;
+        while let Ok(res) = worker.rx.try_recv() {
+            let entry = match res.list_rgba {
+                Some(rgba) => {
+                    if let Some(list) = Bitmap::from_rgba(LIST_ICON_SIZE, LIST_ICON_SIZE, rgba) {
+                        let detail = res.detail_rgba.and_then(|d| {
+                            Bitmap::from_rgba(DETAIL_ICON_SIZE, DETAIL_ICON_SIZE, d)
+                        });
+                        IconEntry::Ready { list, detail }
+                    } else {
+                        IconEntry::Unavailable
+                    }
+                }
+                None => IconEntry::Unavailable,
+            };
+            self.entries.insert(res.dir_key, entry);
+            updated = true;
+        }
+        updated
+    }
+
+    fn ensure_worker(
+        &mut self,
+        transport: &Arc<dyn HttpTransport>,
+        waker: &Arc<Mutex<Option<Waker>>>,
+    ) -> &IconWorker {
+        if self.worker.is_none() {
+            self.worker = Some(IconWorker::spawn(Arc::clone(transport), Arc::clone(waker)));
+        }
+        self.worker.as_ref().expect("icon worker spawned")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_vsix_icon_fixtures_png_and_svg_to_36x36_rgba() {
+        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ui-pairs/fixtures/vsix");
+        for name in [
+            "rscode-fixture.atlas-theme-1.0.0.vsix",
+            "rscode-fixture.beacon-icons-1.0.0.vsix",
+            "rscode-fixture.prism-lang-1.0.0.vsix",
+        ] {
+            let tmp = std::env::temp_dir().join(format!(
+                "rscode-icon-test-{name}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&tmp);
+            let pkg = rscode_vsix::extract_vsix_file(
+                &fixtures.join(name),
+                &tmp,
+                rscode_vsix::ArchiveLimits::default(),
+            )
+            .expect("extract fixture vsix");
+            let (fmt, bytes) =
+                read_extension_icon(&pkg.install_dir).expect("read cached fixture icon");
+            let rgba = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE)
+                .expect("decode icon to 36x36 RGBA");
+            assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
+            // Center pixel must be opaque and colorful, not empty placeholder.
+            let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;
+            assert!(rgba[mid + 3] > 200, "{name}: center pixel should be opaque");
+            let _ = fs::remove_dir_all(&tmp);
+        }
+    }
+}

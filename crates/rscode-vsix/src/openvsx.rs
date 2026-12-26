@@ -1,10 +1,13 @@
 //! Open VSX REST API client enforcing the `ADR-0002` `open-vsx.org`-only domain policy.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::icon::{MAX_EXTENSION_ICON_BYTES, detect_icon_format};
 use crate::VsixError;
 
 /// Canonical Eclipse Foundation Open VSX REST API root.
@@ -14,15 +17,20 @@ pub const OPEN_VSX_API_BASE: &str = "https://open-vsx.org/api";
 pub trait HttpTransport: Send + Sync {
     /// Fetches raw response bytes from `url`.
     fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError>;
+
+    /// Fetches raw extension icon bytes from `url` validated via [`validate_open_vsx_icon_url`].
+    fn get_icon_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        validate_open_vsx_icon_url(url)?;
+        self.get_bytes(url)
+    }
 }
 
 /// Default live HTTPS transport backed by the system `curl` binary.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CurlTransport;
 
-impl HttpTransport for CurlTransport {
-    fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
-        validate_open_vsx_url(url)?;
+impl CurlTransport {
+    fn fetch_https_bytes(url: &str) -> Result<Vec<u8>, VsixError> {
         let output = Command::new("curl")
             .args([
                 "-fsSL",
@@ -48,6 +56,41 @@ impl HttpTransport for CurlTransport {
     }
 }
 
+impl HttpTransport for CurlTransport {
+    fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        validate_open_vsx_url(url)?;
+        Self::fetch_https_bytes(url)
+    }
+
+    fn get_icon_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        validate_open_vsx_icon_url(url)?;
+        if url.trim().starts_with("http://") {
+            let output = Command::new("curl")
+                .args([
+                    "-fsSL",
+                    "--max-time",
+                    "10",
+                    "--proto",
+                    "=http",
+                    "--",
+                    url,
+                ])
+                .output()
+                .map_err(|e| VsixError::Transport(format!("failed to launch curl: {e}")))?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(VsixError::Transport(format!(
+                    "curl failed ({}): {}",
+                    output.status,
+                    stderr.trim()
+                )));
+            }
+            return Ok(output.stdout);
+        }
+        Self::fetch_https_bytes(url)
+    }
+}
+
 /// Search hit returned by Open VSX `GET /api/-/search`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,9 +113,17 @@ pub struct OpenVsxExtensionSummary {
     /// Total download count.
     #[serde(default)]
     pub download_count: u64,
-    /// Download links map (contains `"download"` for the `.vsix` artifact).
+    /// Download links map (contains `"download"` for the `.vsix` artifact and optional `"icon"`).
     #[serde(default)]
     pub files: HashMap<String, String>,
+}
+
+impl OpenVsxExtensionSummary {
+    /// Returns the extension icon URL (`files.icon`) if present.
+    #[must_use]
+    pub fn icon_url(&self) -> Option<&str> {
+        self.files.get("icon").map(String::as_str).filter(|s| !s.trim().is_empty())
+    }
 }
 
 /// Response envelope returned by Open VSX `GET /api/-/search`.
@@ -117,6 +168,75 @@ impl OpenVsxExtensionDetail {
     pub fn download_url(&self) -> Option<&str> {
         self.files.get("download").map(String::as_str)
     }
+
+    /// Returns the extension icon URL (`files.icon`) if present.
+    #[must_use]
+    pub fn icon_url(&self) -> Option<&str> {
+        self.files.get("icon").map(String::as_str).filter(|s| !s.trim().is_empty())
+    }
+}
+
+/// Validates an Open VSX `files.icon` URL against `ADR-0002`.
+///
+/// Permits:
+/// - `https://open-vsx.org/...` and `https://*.open-vsx.org/...`
+/// - `https://openvsxorg.blob.core.windows.net/...` (official Open VSX static storage host)
+/// - `http://127.0.0.1[:port]/...`, `http://localhost[:port]/...`, `http://[::1][:port]/...`
+///   strictly for local unit tests.
+///
+/// Rejects `visualstudio.com`, `vsassets.io`, userinfo (`@`), and any other host.
+pub fn validate_open_vsx_icon_url(url: &str) -> Result<(), VsixError> {
+    let trimmed = url.trim();
+    if let Some(after_http) = trimmed.strip_prefix("http://") {
+        let authority = after_http
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default();
+        if authority.is_empty() || authority.contains('@') {
+            return Err(VsixError::ForbiddenHost(trimmed.to_owned()));
+        }
+        let host = if let Some(rest) = authority.strip_prefix('[') {
+            rest.split(']').next().unwrap_or_default()
+        } else {
+            authority.split(':').next().unwrap_or_default()
+        }
+        .to_ascii_lowercase();
+        if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+            return Ok(());
+        }
+        return Err(VsixError::ForbiddenHost(host));
+    }
+
+    let Some(after_scheme) = trimmed.strip_prefix("https://") else {
+        return Err(VsixError::ForbiddenHost(trimmed.to_owned()));
+    };
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return Err(VsixError::ForbiddenHost(trimmed.to_owned()));
+    }
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+
+    if host == "visualstudio.com"
+        || host.ends_with(".visualstudio.com")
+        || host == "vsassets.io"
+        || host.ends_with(".vsassets.io")
+    {
+        return Err(VsixError::ForbiddenHost(host));
+    }
+    if host == "open-vsx.org"
+        || host.ends_with(".open-vsx.org")
+        || host == "openvsxorg.blob.core.windows.net"
+    {
+        return Ok(());
+    }
+    Err(VsixError::ForbiddenHost(host))
 }
 
 /// Validates that `url` uses HTTPS, targets `open-vsx.org` (or a subdomain), and never points
@@ -254,5 +374,52 @@ impl<T: HttpTransport> OpenVsxClient<T> {
     pub fn download_vsix(&self, download_url: &str) -> Result<Vec<u8>, VsixError> {
         validate_open_vsx_url(download_url)?;
         self.transport.get_bytes(download_url)
+    }
+
+    /// Fetches and caches an Open VSX `files.icon` asset into `cache_dir/<dir_key>.<ext>`.
+    ///
+    /// Reuses an existing cached file without hitting the network. Validates URL host via
+    /// [`validate_open_vsx_icon_url`], enforces [`MAX_EXTENSION_ICON_BYTES`], and sniffs PNG/SVG
+    /// magic bytes before writing atomically.
+    pub fn fetch_and_cache_icon(
+        &self,
+        icon_url: &str,
+        cache_dir: &Path,
+        dir_key: &str,
+    ) -> Result<PathBuf, VsixError> {
+        validate_open_vsx_icon_url(icon_url)?;
+        if dir_key.is_empty()
+            || !dir_key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+            || dir_key.contains("..")
+        {
+            return Err(VsixError::UnsafePath(dir_key.to_owned()));
+        }
+        for ext in ["png", "svg"] {
+            let existing = cache_dir.join(format!("{dir_key}.{ext}"));
+            if existing.is_file() {
+                return Ok(existing);
+            }
+        }
+        let bytes = self.transport.get_icon_bytes(icon_url)?;
+        if bytes.len() as u64 > MAX_EXTENSION_ICON_BYTES {
+            return Err(VsixError::ZipBomb(format!(
+                "extension icon exceeds max {} bytes",
+                MAX_EXTENSION_ICON_BYTES
+            )));
+        }
+        let format = detect_icon_format(&bytes).ok_or_else(|| {
+            VsixError::InvalidManifest(format!("extension icon is not valid PNG or SVG: {icon_url}"))
+        })?;
+        fs::create_dir_all(cache_dir)?;
+        let final_path = cache_dir.join(format!("{dir_key}.{}", format.extension()));
+        let tmp_path = cache_dir.join(format!(
+            ".{dir_key}.{}.tmp",
+            std::process::id()
+        ));
+        fs::write(&tmp_path, &bytes)?;
+        fs::rename(&tmp_path, &final_path)?;
+        Ok(final_path)
     }
 }

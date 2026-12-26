@@ -304,18 +304,18 @@ fn m14_extensions_funnel_accordions_and_detail_tab() {
 
     harness.shortcut(Shortcut::command('x').shift());
     assert_eq!(harness.app.activity_view, ActivityView::Extensions);
-    assert!(harness.find(Role::Label, "INSTALLED").is_some());
-    assert!(harness.find(Role::Label, "POPULAR").is_some());
+    assert!(harness.find(Role::Label, "Installed").is_some());
+    assert!(harness.find(Role::Label, "Popular").is_some());
 
     // Verify Filter Extensions preset filtering works without pushing list down inline
     // (`ADR-0009` Decision D uses an anchored `VscFloatingMenu` for the funnel dropdown).
     harness.app.extensions.search_query = "@installed".to_owned();
     harness.frame();
-    assert!(harness.find(Role::Label, "INSTALLED").is_some());
-    assert!(harness.find(Role::Label, "POPULAR").is_none());
+    assert!(harness.find(Role::Label, "Installed").is_some());
+    assert!(harness.find(Role::Label, "Popular").is_none());
     harness.app.extensions.search_query = "@category:themes".to_owned();
     harness.frame();
-    assert!(harness.find(Role::Label, "INSTALLED").is_some());
+    assert!(harness.find(Role::Label, "Installed").is_some());
     harness.app.extensions.search_query.clear();
     harness.frame();
 
