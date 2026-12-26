@@ -73,7 +73,7 @@ pub fn render_explorer_header_toolbar(
         ),
     ];
 
-    ui.row().gap(2.0).items_center().children(|ui| {
+    ui.row().gap(4.0).items_center().children(|ui| {
         for (idx, (icon, fallback, tip, cmd, emit)) in specs.into_iter().enumerate() {
             let pressed_now = ui.input().pressed || ui.input().down;
             let (_, btn_r) = ui.key(910_000 + idx as u64, |ui| {

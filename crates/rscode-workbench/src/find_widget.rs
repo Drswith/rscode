@@ -238,7 +238,7 @@ impl FindWidgetState {
             .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
             .pt(3)
             .pb(4)
-            .pl(4)
+            .pl(9)
             .pr(4)
             .gap(3)
             .children(|ui| {

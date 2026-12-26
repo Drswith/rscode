@@ -460,8 +460,10 @@ impl WorkbenchApp {
         } else {
             auto_labels.join(", ")
         };
+        // Exact upstream message from `$VSCODE_SRC/src/vs/workbench/contrib/tasks/browser/runAutomaticTasks.ts:210`.
+        let tasks_path_str = tasks_path.display();
         let message = format!(
-            "This workspace has tasks ({labels_str}) configured to run automatically on folder open."
+            "This workspace has tasks ({labels_str}) defined ({tasks_path_str}) that can launch processes automatically when you open this workspace. Do you want to allow automatic tasks to run in all trusted workspaces?"
         );
         self.notifications.push(
             NotificationSeverity::Info,

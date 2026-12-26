@@ -15,7 +15,7 @@ use super::store::{
 };
 use crate::vsc_ui::{
     CORNER_RADIUS_LARGE, CORNER_RADIUS_SMALL, NOTIFICATION_TOAST_WIDTH, STATUS_BAR_HEIGHT,
-    STROKE_THICKNESS,
+    STATUS_BAR_MODERN_HEIGHT, STROKE_THICKNESS, VscPalette,
 };
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
@@ -127,8 +127,8 @@ pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
     let footer_h = 28.0;
-    let body_h = (lines.min(10) as f32) * 18.0;
-    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 8.0).max(70.0)
+    let body_h = (lines.min(10) as f32) * 20.0;
+    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 14.0).max(70.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
@@ -158,7 +158,12 @@ pub fn render_toast_stack(
 
     let card_w = NOTIFICATION_TOAST_WIDTH.min((win_w - 16.0).max(280.0));
     let x = (win_w - card_w - TOAST_INSET_PX).max(TOAST_INSET_PX);
-    let mut bottom_y = (win_h - STATUS_BAR_HEIGHT - TOAST_INSET_PX).max(TOAST_INSET_PX);
+    let status_h = if VscPalette::current().modern_ui {
+        STATUS_BAR_MODERN_HEIGHT
+    } else {
+        STATUS_BAR_HEIGHT
+    };
+    let mut bottom_y = (win_h - status_h - TOAST_INSET_PX).max(TOAST_INSET_PX);
     let is_dark = theme.is_dark;
     let bg = notification_bg(theme);
     let border = notification_border(theme);

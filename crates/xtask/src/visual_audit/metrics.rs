@@ -6,8 +6,8 @@
 //!   centroid (`<= 1.5px`) and peak foreground RGB delta (`<= 8/255`).
 
 use super::dual_audit::{
-    DualAuditMetrics, GlyphBox, RgbView, audit_dual, build_tight_ink_exclusion, channel_diff,
-    MAX_STRUCTURAL_CHANNEL_DELTA,
+    DualAuditMetrics, GlyphBox, RgbView, audit_dual, audit_dual_two_sided,
+    build_tight_ink_exclusion, channel_diff, MAX_STRUCTURAL_CHANNEL_DELTA,
 };
 use super::png_codec::RgbImage;
 
@@ -21,6 +21,18 @@ pub fn compare_crops_dual(
     audit_dual(as_view(golden), as_view(actual), glyph_boxes)
 }
 
+/// Runs the unmasked two-sided dual audit with crop-local actual glyph boxes to exclude
+/// cross-engine glyph-advance ink differences without altering structural thresholds.
+#[must_use]
+pub fn compare_crops_dual_two_sided(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> DualAuditMetrics {
+    audit_dual_two_sided(as_view(golden), as_view(actual), golden_boxes, actual_boxes)
+}
+
 /// Renders a 3-panel triptych image:
 /// `VS Code 1.151.1 Live | rscode WorkbenchApp | Unmasked Red-Box Diff Heatmap`.
 ///
@@ -32,13 +44,31 @@ pub fn render_triptych(
     actual: &RgbImage,
     glyph_boxes: &[GlyphBox],
 ) -> RgbImage {
+    render_triptych_two_sided(golden, actual, glyph_boxes, &[])
+}
+
+/// Two-sided variant of [`render_triptych`] using crop-local actual tight glyph-ink boxes.
+#[must_use]
+pub fn render_triptych_two_sided(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> RgbImage {
     let w = golden.width.max(actual.width);
     let h = golden.height.max(actual.height);
     let gap = 4u32;
     let out_w = w * 3 + gap * 2;
     let mut out = RgbImage::filled(out_w, h, [0x2A, 0x2B, 0x2C]);
 
-    let exclude = build_tight_ink_exclusion(as_view(golden), as_view(actual), w, h, glyph_boxes);
+    let mut exclude = build_tight_ink_exclusion(as_view(golden), as_view(actual), w, h, golden_boxes);
+    if !actual_boxes.is_empty() {
+        let excl_actual =
+            build_tight_ink_exclusion(as_view(golden), as_view(actual), w, h, actual_boxes);
+        for (dst, src) in exclude.iter_mut().zip(excl_actual) {
+            *dst |= src;
+        }
+    }
     let wu = w as usize;
 
     for y in 0..h {
@@ -73,7 +103,7 @@ pub fn render_triptych(
     }
 
     // Draw 1px amber outlines around failed glyph_boxes on the diff panel.
-    let m = compare_crops_dual(golden, actual, glyph_boxes);
+    let m = compare_crops_dual_two_sided(golden, actual, golden_boxes, actual_boxes);
     let ox = w * 2 + gap * 2;
     for chk in &m.glyph_checks {
         if chk.passed {
