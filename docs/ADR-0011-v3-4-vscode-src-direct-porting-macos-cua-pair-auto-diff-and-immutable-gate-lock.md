@@ -37,12 +37,12 @@
 
 | `rscode-workbench` 子系统 | 必读 `$VSCODE_SRC` 权威规范路径（`Code - OSS 1.151.1`） |
 | :--- | :--- |
-| 浮层菜单、二级子菜单、分割线、键帽间距 | `src/vs/base/browser/ui/menu/menu.css`, `menu.ts`, `menubar.ts`, `src/vs/base/browser/ui/keybindingLabel/` |
-| 悬停 Tooltip（尖角矩形、边框、行内快捷键） | `src/vs/base/browser/ui/hover/hoverWidget.css`, `src/vs/workbench/services/hover/` |
+| 浮层菜单、二级子菜单、分割线、键帽间距 | `src/vs/base/browser/ui/menu/menu.ts`（inline CSS）, `menubar.css`, `menubar.ts`, `src/vs/base/browser/ui/keybindingLabel/` |
+| 悬停 Tooltip（尖角矩形、边框、行内快捷键） | `src/vs/base/browser/ui/hover/hoverWidget.css`, `src/vs/platform/hover/browser/hover.css`, `src/vs/editor/contrib/hover/browser/hover.css` |
 | 零内缩贴边滚动条与淡入淡出状态机 | `src/vs/base/browser/ui/scrollbar/media/scrollbars.css`, `scrollableElement.ts` |
 | 顶栏、Command Center、布局开关按钮 | `src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css`, `titlebarPart.ts`, `commandCenterControl.ts` |
-| Modern 卡片壳层、Activity Bar、连通凹肩标签栏 | `src/vs/workbench/browser/media/style.css`, `src/vs/workbench/browser/parts/editor/media/tabsTitleControl.css` |
-| 面包屑栏与文件/目录/符号下拉树选择器 | `src/vs/workbench/browser/parts/editor/media/breadcrumbsControl.css`, `breadcrumbsPicker.ts` |
+| Modern 卡片壳层、Activity Bar、连通凹肩标签栏 | `src/vs/workbench/browser/media/style.css`, `src/vs/workbench/browser/parts/editor/media/editortabscontrol.css`, `src/vs/workbench/contrib/modernUI/browser/media/tabs.css` |
+| 面包屑栏与文件/目录/符号下拉树选择器 | `src/vs/workbench/browser/parts/editor/media/breadcrumbscontrol.css`, `breadcrumbsPicker.ts` |
 | QuickInput 命令面板（命中高亮、齿轮、拆分键帽） | `src/vs/platform/quickinput/browser/media/quickInput.css`, `quickInputList.ts` |
 | Explorer 手风琴栈（Folders / Outline / Timeline） | `src/vs/workbench/contrib/files/browser/media/`, `src/vs/base/browser/ui/splitview/paneview.css` |
 | Search / Source Control / Run & Debug / Extensions | `src/vs/workbench/contrib/{search,scm,debug,extensions}/browser/media/` |
