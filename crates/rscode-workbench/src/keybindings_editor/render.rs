@@ -103,13 +103,14 @@ pub fn render_keybindings_editor(
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
             // Top search bar with inline `Record Keys`, `Clear`, and `Sort by Precedence` icons.
-            // (`Open Keyboard Shortcuts (JSON)` lives in the tab bar top-right `editor-actions`.)
+            // (`keybindingsEditor.css`: padding 11px 10px 11px 27px).
             ui.container(
                 Style::column()
                     .w_fill()
-                    .px(26)
+                    .pl(27)
+                    .pr(10)
                     .pt(11)
-                    .pb(11)
+                    .pb(15)
                     .gap(6)
                     .bg(bg),
             )
@@ -371,8 +372,11 @@ pub fn render_keybindings_editor(
                 }
             });
 
-            // Column header row (`headerRowHeight = 30` per `$VSCODE_SRC/.../keybindingsEditor.ts:848`).
-            render_header_row(ui, bg, fg, muted, border, nls);
+            // Column widths from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
+            let table_w = 1022.0 - 27.0 - 26.0;
+            let col_widths = keybinding_column_widths(table_w);
+            // Column header row (`headerRowHeight = 30`, no bottom border line).
+            render_header_row(ui, bg, fg, nls, col_widths);
 
             // Keyboard row navigation + Enter to open centered recorder when unfocused.
             if !state.search_focused
@@ -381,16 +385,23 @@ pub fn render_keybindings_editor(
                 && state.editing_when.is_none()
             {
                 if ui.key_pressed(Key::Down) && !state.rows.is_empty() {
-                    state.selected_row = (state.selected_row + 1).min(state.rows.len() - 1);
+                    state.selected_row = if state.has_selection {
+                        (state.selected_row + 1).min(state.rows.len() - 1)
+                    } else {
+                        0
+                    };
+                    state.has_selection = true;
                     ensure_selected_visible(state);
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 } else if ui.key_pressed(Key::Up) && !state.rows.is_empty() {
                     state.selected_row = state.selected_row.saturating_sub(1);
+                    state.has_selection = true;
                     ensure_selected_visible(state);
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 } else if ui.key_pressed(Key::Enter)
                     && let Some(row) = state.rows.get(state.selected_row)
                 {
+                    state.has_selection = true;
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                     action = KeybindingsEditorAction::StartRecord(row.command, row.chord);
                 } else if let Some(prefix) = state.type_nav.poll_ui(ui, std::time::Instant::now())
@@ -400,12 +411,13 @@ pub fn render_keybindings_editor(
                     )
                 {
                     state.selected_row = hit;
+                    state.has_selection = true;
                     ensure_selected_visible(state);
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Keybindings);
                 }
             }
 
-            // Virtualized table body with subtle zebra row striping and row-start hover pencil.
+            // Virtualized table body with exact `tableOddRowsBackgroundColor` zebra striping.
             let total_rows = state.rows.len();
             let viewport_h = state.last_viewport_h.max(260.0);
             let first_idx =
@@ -414,7 +426,7 @@ pub fn render_keybindings_editor(
             let end_idx = (first_idx + visible_count).min(total_rows);
 
             let (_, scroll_resp) = ui
-                .container(Style::column().fill().px(26).overflow_hidden())
+                .container(Style::column().fill().pl(27).pr(26).pt(1).overflow_hidden())
                 .children_with_response(|ui| {
                     if total_rows == 0 {
                         ui.container(Style::row().w_fill().py(24))
@@ -426,7 +438,7 @@ pub fn render_keybindings_editor(
                         return;
                     }
                     for idx in first_idx..end_idx {
-                        let is_selected = idx == state.selected_row;
+                        let is_selected = state.has_selection && idx == state.selected_row;
                         let is_hovered = prev_hovered_row == Some(idx);
                         let row = &state.rows[idx];
                         let row_act = render_row(
@@ -435,6 +447,7 @@ pub fn render_keybindings_editor(
                             row,
                             is_selected,
                             is_hovered,
+                            col_widths,
                             fg,
                             muted,
                             list_colors,
@@ -449,6 +462,7 @@ pub fn render_keybindings_editor(
                         }
                         if row_act.select {
                             state.selected_row = idx;
+                            state.has_selection = true;
                         }
                         if row_act.action != KeybindingsEditorAction::None {
                             action = row_act.action;
@@ -642,53 +656,63 @@ fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
     }
 }
 
+fn keybinding_column_widths(table_w: f32) -> (f32, f32, f32, f32) {
+    // Exact weights from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
+    let usable = (table_w - 40.0).max(200.0);
+    let col_cmd = (usable * 0.30).round();
+    let col_key = (usable * 0.20).round();
+    let col_when = (usable * 0.35).round();
+    let col_src = (usable - col_cmd - col_key - col_when).max(60.0);
+    (col_cmd, col_key, col_when, col_src)
+}
+
 fn render_header_row(
     ui: &mut Ui<'_>,
     bg: Color,
     fg: Color,
-    muted: Color,
-    border: Color,
     nls: &rscode_workspace::nls::NlsCatalog,
+    (col_cmd, col_key, col_when, col_src): (f32, f32, f32, f32),
 ) {
     use crate::nls::keys as nk;
-    let header_bg = fg.alpha(0.035);
-    ui.container(Style::column().w_fill().px(26).bg(bg))
+    // VS Code `keybindingTable.headerBackground` = `transparent(foreground, 0.04)`.
+    let header_bg = fg.alpha(0.04);
+    ui.container(Style::column().w_fill().pl(27).pr(26).bg(bg))
         .children(|ui| {
             ui.container(
                 Style::row()
                     .w_fill()
                     .h(30)
-                    .px(4)
-                    .gap(12)
                     .items_center()
                     .bg(header_bg),
             )
             .children(|ui| {
-                // Spacer aligned with leading row hover-pencil column.
-                ui.container(Style::row().w(20).h(1)).children(|_| {});
-                ui.container(Style::row().w(320)).children(|ui| {
+                // Fixed 40px actions column (`minimumWidth: 40, maximumWidth: 40`).
+                ui.container(Style::row().w(40).h(1)).children(|_| {});
+                ui.container(Style::row().w(col_cmd).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
-                        .text_size(11)
-                        .text_color(muted);
+                        .text_size(12)
+                        .font_semibold()
+                        .text_color(fg);
                 });
-                ui.container(Style::row().w(180)).children(|ui| {
+                ui.container(Style::row().w(col_key).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_KEYBINDING))
-                        .text_size(11)
-                        .text_color(muted);
+                        .text_size(12)
+                        .font_semibold()
+                        .text_color(fg);
                 });
-                ui.container(Style::row().w_fill()).children(|ui| {
+                ui.container(Style::row().w(col_when).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_WHEN))
-                        .text_size(11)
-                        .text_color(muted);
+                        .text_size(12)
+                        .font_semibold()
+                        .text_color(fg);
                 });
-                ui.container(Style::row().w(90)).children(|ui| {
+                ui.container(Style::row().w(col_src).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_SOURCE))
-                        .text_size(11)
-                        .text_color(muted);
+                        .text_size(12)
+                        .font_semibold()
+                        .text_color(fg);
                 });
             });
-            ui.container(Style::row().w_fill().h(1).bg(border.alpha(0.6)))
-                .children(|_| {});
         });
 }
 
@@ -705,6 +729,7 @@ fn render_row(
     row: &KeybindingRow,
     is_selected: bool,
     is_hovered: bool,
+    (col_cmd, col_key, col_when, col_src): (f32, f32, f32, f32),
     fg: Color,
     muted: Color,
     list_colors: crate::focus_zone::ListFocusColors,
@@ -722,8 +747,9 @@ fn render_row(
         is_selected,
         crate::focus_zone::ContextMenuTarget::KeybindingsRow(idx),
     );
+    // VS Code `keybindingTable.rowsBackground` = `transparent(foreground, 0.04)` on odd rows.
     let zebra_bg = if idx % 2 == 1 {
-        fg.alpha(0.035)
+        fg.alpha(0.04)
     } else {
         transparent()
     };
@@ -741,9 +767,6 @@ fn render_row(
             Style::row()
                 .w_fill()
                 .h(ROW_HEIGHT)
-                .px(4)
-                .gap(12)
-                .rounded(4)
                 .border(1, row_border)
                 .items_center()
                 .bg(row_bg),
@@ -756,10 +779,10 @@ fn render_row(
             }
         })
         .children_with_response(|ui| {
-            // Row-start hover pencil edit icon (`20x20`).
+            // Fixed 40px actions column (`pl(20)` on col 0 per `keybindingsEditor.css:259`).
             let show_pencil = is_hovered || is_selected;
             let (_, edit_r) = ui
-                .container(Style::row().size(20, 20).rounded(3).center())
+                .container(Style::row().w(40).h(ROW_HEIGHT).pl(20).items_center())
                 .hover(|s| {
                     if show_pencil {
                         s.bg(hover_bg)
@@ -791,25 +814,25 @@ fn render_row(
             }
 
             // Clean human-readable command title only — zero raw `CommandId` string leak.
-            ui.container(Style::row().w(320).items_center().overflow_hidden())
+            ui.container(Style::row().w(col_cmd).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
-                    ui.text(&row.title).text_size(11).text_color(fg).truncate();
+                    ui.text(&row.title).text_size(12).text_color(fg).truncate();
                 });
-            ui.container(Style::row().w(180).gap(4).items_center())
+            ui.container(Style::row().w(col_key).pl(10).gap(4).items_center())
                 .children(|ui| {
                     if !row.key_display.is_empty() {
                         crate::vsc_ui::VscKeybindingLabel::show(ui, &row.key_display);
                     }
                 });
-            ui.container(Style::row().w_fill().items_center().overflow_hidden())
+            ui.container(Style::row().w(col_when).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
                     if !row.raw_when.is_empty() {
-                        ui.text(&row.raw_when).text_size(11).text_color(muted).truncate();
+                        ui.text(&row.raw_when).text_size(12).text_color(muted).truncate();
                     }
                 });
-            ui.container(Style::row().w(90).items_center())
+            ui.container(Style::row().w(col_src).pl(10).items_center())
                 .children(|ui| {
-                    ui.text(row.source.label()).text_size(11).text_color(muted);
+                    ui.text(row.source.label()).text_size(12).text_color(muted);
                 });
         });
 

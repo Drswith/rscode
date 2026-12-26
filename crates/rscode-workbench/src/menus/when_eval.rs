@@ -71,6 +71,8 @@ pub struct MenuWhenEnv {
     pub is_fullscreen: bool,
     /// Multi-root workspace mode is active.
     pub is_multi_root_workspace: bool,
+    /// Source Control resource row is in the Staged group.
+    pub scm_resource_staged: bool,
 }
 
 impl MenuWhenEnv {
@@ -109,7 +111,15 @@ impl MenuWhenEnv {
             task_terminal_active: false,
             is_fullscreen: false,
             is_multi_root_workspace: false,
+            scm_resource_staged: false,
         }
+    }
+
+    /// Configures this environment for a Source Control row context menu.
+    #[must_use]
+    pub fn for_scm_row(mut self, staged: bool) -> Self {
+        self.scm_resource_staged = staged;
+        self
     }
 
     /// Configures this environment for an Explorer context menu target.
@@ -204,6 +214,7 @@ impl MenuWhenEnv {
             "pi.splitTerminalTabFocused" => self.split_terminal_tab_focused,
             "taskTerminalActive" => self.task_terminal_active,
             "isFullscreen" => self.is_fullscreen,
+            "scmResourceStaged" => self.scm_resource_staged,
             // Explicitly blocked Chat/Copilot/internal keys
             "re.enabled"
             | "re.inChatSession"

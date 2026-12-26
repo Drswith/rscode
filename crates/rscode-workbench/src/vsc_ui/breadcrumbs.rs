@@ -113,12 +113,7 @@ impl VscBreadcrumbs {
                         }
                     }
 
-                    let is_last = idx + 1 == segments.len();
-                    let base_fg = if is_last {
-                        pal.breadcrumb_active_sel_fg
-                    } else {
-                        pal.breadcrumb_fg
-                    };
+                    let base_fg = pal.breadcrumb_fg;
 
                     let (_, seg_resp) = ui
                         .container(

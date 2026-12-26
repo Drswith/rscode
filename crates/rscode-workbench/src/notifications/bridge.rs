@@ -426,6 +426,21 @@ impl WorkbenchApp {
         let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&cleaned) else {
             return false;
         };
+        let auto_labels: Vec<&str> = parsed
+            .get("tasks")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter(|t| {
+                        t.get("runOptions")
+                            .and_then(|ro| ro.get("runOn"))
+                            .and_then(serde_json::Value::as_str)
+                            == Some("folderOpen")
+                    })
+                    .filter_map(|t| t.get("label").and_then(serde_json::Value::as_str))
+                    .collect()
+            })
+            .unwrap_or_default();
         let has_folder_open = parsed
             .get("tasks")
             .and_then(serde_json::Value::as_array)
@@ -440,15 +455,22 @@ impl WorkbenchApp {
         if !has_folder_open {
             return false;
         }
+        let labels_str = if auto_labels.is_empty() {
+            "tasks".to_owned()
+        } else {
+            auto_labels.join(", ")
+        };
+        let message = format!(
+            "This workspace has tasks ({labels_str}) configured to run automatically on folder open."
+        );
         self.notifications.push(
             NotificationSeverity::Info,
-            "This workspace has tasks that are configured to run automatically on folder open."
-                .to_owned(),
+            message,
             NotificationSource::Tasks,
             NotificationProgress::None,
             vec![
                 NotificationAction {
-                    label: "Allow and Run".to_owned(),
+                    label: "Allow".to_owned(),
                     is_primary: true,
                     kind: NotificationActionKind::Command(rscode_workspace::CommandId::RUN_TASK),
                 },
@@ -456,6 +478,15 @@ impl WorkbenchApp {
                     label: "Disallow".to_owned(),
                     is_primary: false,
                     kind: NotificationActionKind::Custom("tasks.disallowAutoRun".to_owned()),
+                },
+                NotificationAction {
+                    label: "Open File".to_owned(),
+                    is_primary: false,
+                    kind: NotificationActionKind::OpenLocation {
+                        path: tasks_path,
+                        line_1: 1,
+                        col_1: 1,
+                    },
                 },
             ],
             Vec::new(),

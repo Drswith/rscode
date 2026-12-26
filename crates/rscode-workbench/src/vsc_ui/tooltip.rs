@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use cpui::{Color, Id, Key, Place, Rect, Response, Side, Ui};
 
-use super::{CORNER_RADIUS_SMALL, STROKE_THICKNESS, VscPalette};
+use super::{STROKE_THICKNESS, VscPalette};
 
 /// Cold initial hover delay before showing a tooltip (`100ms`).
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(100);
@@ -61,14 +61,10 @@ pub fn is_tooltip_alt_locked() -> bool {
 pub struct VscHoverTooltip;
 
 impl VscHoverTooltip {
-    /// Outer corner radius (`4px` Modern, `3px` Classic per `ADR-0009` Decision A & `ref-dom-boxes.json`).
+    /// Outer corner radius (`3px` with caret pointer per `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css` & `ref-dom-boxes.json`).
     #[must_use]
-    pub const fn corner_radius(modern_ui: bool) -> f32 {
-        if modern_ui {
-            CORNER_RADIUS_SMALL
-        } else {
-            TOOLTIP_RADIUS_CLASSIC
-        }
+    pub const fn corner_radius(_modern_ui: bool) -> f32 {
+        TOOLTIP_RADIUS_CLASSIC
     }
 
     /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
@@ -206,8 +202,8 @@ impl VscHoverTooltip {
         let (raw_x, raw_y) = match side {
             Side::Top => (ar.x, ar.y - est_h - gap),
             Side::Bottom => (ar.x, ar.y + ar.h + gap),
-            Side::Left => (ar.x - est_w - gap, ar.y),
-            Side::Right => (ar.x + ar.w + gap, ar.y),
+            Side::Left => (ar.x - est_w - gap, ar.y + (ar.h - est_h) * 0.5),
+            Side::Right => (ar.x + ar.w + gap, ar.y + (ar.h - est_h) * 0.5),
         };
         let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
         let (y, resolved_side) = match side {
@@ -354,7 +350,7 @@ impl VscHoverTooltip {
             .border(STROKE_THICKNESS, pal.hover_widget_border)
             .rounded(radius)
             .shadow(8, 2, shadow_color)
-            .px(6.0)
+            .px(8.0)
             .py(2.0)
             .children_with_response(content);
         resp.rect()

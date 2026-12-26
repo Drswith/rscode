@@ -228,7 +228,8 @@ impl App for TooltipCaretCheckApp {
 
 #[test]
 fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
-    assert_eq!(VscHoverTooltip::corner_radius(true), 4.0);
+    // `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css:23` `.with-pointer { border-radius: 3px; }`.
+    assert_eq!(VscHoverTooltip::corner_radius(true), 3.0);
     assert_eq!(VscHoverTooltip::corner_radius(false), 3.0);
     assert_eq!(TOOLTIP_CARET_SIZE, 5.0);
 

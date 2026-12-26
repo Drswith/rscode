@@ -245,7 +245,7 @@ impl WorkbenchApp {
                     .px(6.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
-                        ui.column().w_fill().pb(6).gap(0).children(|ui| {
+                        ui.column().w_fill().pb(7).gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
                                 if let Some(group_label) = item.group
@@ -345,18 +345,21 @@ impl WorkbenchApp {
                                                         .sum::<usize>()
                                                 })
                                                 .sum();
+                                            let step_count = item.hint.split_whitespace().count();
                                             let right_w = if item.hint.is_empty() {
                                                 if gear_cmd.is_some() { 20.0 } else { 0.0 }
                                             } else {
-                                                let hint_w = (hint_caps as f32) * 20.0
-                                                    + item.hint.split_whitespace().count().saturating_sub(1) as f32 * 6.0;
+                                                let intra_gaps = hint_caps.saturating_sub(step_count) as f32 * 4.0;
+                                                let step_gaps = step_count.saturating_sub(1) as f32 * 10.0;
+                                                let hint_w = (hint_caps as f32) * 20.0 + intra_gaps + step_gaps;
                                                 hint_w + if gear_cmd.is_some() { 6.0 + 20.0 } else { 0.0 }
                                             };
                                             ui.container(Style::row().min_w(right_w).gap(6).items_center().justify_end()).children(|ui| {
                                                 if !item.hint.is_empty() {
-                                                    crate::vsc_ui::VscKeybindingLabel::show(
+                                                    crate::vsc_ui::VscKeybindingLabel::show_with_focused(
                                                         ui,
                                                         &item.hint,
+                                                        is_selected,
                                                     );
                                                 }
                                                 if gear_cmd.is_some() {
