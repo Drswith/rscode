@@ -150,7 +150,7 @@ impl WorkbenchApp {
                             .w_fill()
                             .h(PREFERENCES_MODAL_HEADER_H)
                             .pl(14)
-                            .pr(8)
+                            .pr(10)
                             .bg(header_bg)
                             .items_center()
                             .justify_between(),
@@ -306,6 +306,10 @@ impl WorkbenchApp {
                             }
                         });
                     });
+
+                    // 1px bottom border under the 35px modal header bar.
+                    ui.container(Style::row().w_fill().h(1).bg(modal_border))
+                        .children(|_| {});
 
                     // Body region (zero-alloc on settled frames — borrow theme & nls without cloning).
                     if is_settings {
