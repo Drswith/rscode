@@ -32,7 +32,7 @@ impl WorkbenchApp {
                 let cmd_query = if needle_lower.contains(':') {
                     needle_lower.replace(':', " ")
                 } else {
-                    needle_lower
+                    needle_lower.clone()
                 };
                 let platform = self.keymap.platform();
                 let mut seen: HashSet<&'static str> = HashSet::new();
@@ -89,6 +89,46 @@ impl WorkbenchApp {
                         else if q_norm.split_whitespace().all(|tok| lbl.contains(tok)) { 2u8 }
                         else { 3u8 }
                     });
+                }
+                // Append `"similar commands"` tier when a `Category: Title` query has a
+                // strong title-only match in another category (e.g. `>View: Close All` ->
+                // `Git: Close All Diff Editors`, matching live Electron `04_03`).
+                if needle_lower.contains(':')
+                    && let Some((_, title_part)) = needle_lower.split_once(':')
+                {
+                    let title_q = title_part.trim();
+                    if title_q.len() >= 4 {
+                        let mut similar_added = 0usize;
+                        for entry in crate::quick_input::ref_command_catalog().entries() {
+                            if similar_added >= 1 {
+                                break;
+                            }
+                            let id_str: &'static str = entry.id.as_str();
+                            if seen.contains(id_str) {
+                                continue;
+                            }
+                            if entry.title.to_ascii_lowercase().contains(title_q) {
+                                seen.insert(id_str);
+                                similar_added += 1;
+                                let hint = entry
+                                    .key_for_platform(platform)
+                                    .and_then(|spec| {
+                                        rscode_workspace::KeyChord::parse_for_platform(spec, platform).ok()
+                                    })
+                                    .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                                    .unwrap_or_default();
+                                items.push(
+                                    QuickInputItem::new(
+                                        entry.palette_label.clone(),
+                                        "",
+                                        hint,
+                                        QuickInputAction::RunCommand(rscode_workspace::CommandId(id_str)),
+                                    )
+                                    .with_inline_group("similar commands"),
+                                );
+                            }
+                        }
+                    }
                 }
                 items
             }
@@ -198,35 +238,77 @@ impl WorkbenchApp {
         let path_lower = parsed.path_query.to_ascii_lowercase();
         let mut items = Vec::new();
 
-        // Command Center top mode guide rows when opened by clicking the Title Bar capsule.
-        if self.quick_input_from_command_center && self.quick_input_query.trim().is_empty() {
-            items.push(
-                QuickInputItem::new(
-                    "Go to File",
-                    "Search files by name (MRU pinned below)",
-                    "",
-                    QuickInputAction::SetQuery(String::new()),
-                )
-                .with_group("Command Center"),
-            );
-            items.push(
-                QuickInputItem::new(
-                    "Show and Run Commands",
-                    "Open Command Palette",
-                    ">",
-                    QuickInputAction::SetQuery(">".to_owned()),
-                )
-                .with_group("Command Center"),
-            );
-            items.push(
-                QuickInputItem::new(
-                    "Go to Symbol in Editor",
-                    "Search symbols in active file",
-                    "@",
-                    QuickInputAction::SetQuery("@".to_owned()),
-                )
-                .with_group("Command Center"),
-            );
+        // Command Center top mode guide rows when opened by clicking the Title Bar capsule
+        // (`04_01_quick_input_initial_help`, exact upstream VS Code `1.151.1` order).
+        let is_cc_empty =
+            self.quick_input_from_command_center && self.quick_input_query.trim().is_empty();
+        if is_cc_empty {
+            let platform = self.keymap.platform();
+            let key_for = |cmd: rscode_workspace::CommandId| -> String {
+                self.keymap
+                    .chord_for(cmd, self.when_context())
+                    .or_else(|| self.keymap.rule_for(cmd).map(|r| r.chord))
+                    .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                    .unwrap_or_default()
+            };
+            items.push(QuickInputItem::new(
+                "Go to File",
+                "",
+                "",
+                QuickInputAction::SetQuery(String::new()),
+            ));
+            let show_cmd_hint = if platform == rscode_workspace::Platform::MacOs {
+                self.keymap
+                    .rules()
+                    .iter()
+                    .filter(|r| r.command == rscode_workspace::CommandId::SHOW_COMMANDS)
+                    .map(|r| crate::tooltip::DisplayChord::new(r.chord, platform).to_string())
+                    .find(|s| s.contains('⌘'))
+                    .unwrap_or_else(|| key_for(rscode_workspace::CommandId::SHOW_COMMANDS))
+            } else {
+                key_for(rscode_workspace::CommandId::SHOW_COMMANDS)
+            };
+            items.push(QuickInputItem::new(
+                "Show and Run Commands",
+                ">",
+                show_cmd_hint,
+                QuickInputAction::SetQuery(">".to_owned()),
+            ));
+            items.push(QuickInputItem::new(
+                "Search for Text",
+                "%",
+                "",
+                QuickInputAction::RunCommand(rscode_workspace::CommandId::VIEW_SEARCH),
+            ));
+            items.push(QuickInputItem::new(
+                "Go to Symbol in Editor",
+                "@",
+                crate::quick_input::ref_command_catalog()
+                    .get("workbench.action.gotoSymbol")
+                    .and_then(|e| e.key_for_platform(platform))
+                    .and_then(|spec| rscode_workspace::KeyChord::parse_for_platform(spec, platform).ok())
+                    .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                    .unwrap_or_default(),
+                QuickInputAction::SetQuery("@".to_owned()),
+            ));
+            items.push(QuickInputItem::new(
+                "Start Debugging",
+                "debug",
+                "",
+                QuickInputAction::RunCommand(rscode_workspace::CommandId::VIEW_DEBUG),
+            ));
+            items.push(QuickInputItem::new(
+                "Run Task",
+                "task",
+                "",
+                QuickInputAction::SetQuery("task ".to_owned()),
+            ));
+            items.push(QuickInputItem::new(
+                "More",
+                "?",
+                "",
+                QuickInputAction::SetQuery("?".to_owned()),
+            ));
         }
 
         // Pin Recently Opened (MRU) files at the top for empty file queries.
@@ -235,16 +317,19 @@ impl WorkbenchApp {
             for rel in self.nav_history.recent_files() {
                 if let Some((label, lang_name)) = self.describe_known_file(rel) {
                     seen_mru.insert(rel.clone());
-                    items.push(
-                        QuickInputItem::new(
-                            label,
-                            rel.to_string_lossy().into_owned(),
-                            lang_name,
-                            QuickInputAction::OpenFile(rel.clone()),
-                        )
-                        .with_group("Recently Opened")
-                        .allow_open_to_side(),
-                    );
+                    let item = QuickInputItem::new(
+                        label,
+                        rel.to_string_lossy().into_owned(),
+                        if is_cc_empty { String::new() } else { lang_name },
+                        QuickInputAction::OpenFile(rel.clone()),
+                    )
+                    .allow_open_to_side();
+                    let item = if is_cc_empty {
+                        item.with_inline_group("recently opened")
+                    } else {
+                        item.with_group("Recently Opened")
+                    };
+                    items.push(item);
                 }
             }
         }
