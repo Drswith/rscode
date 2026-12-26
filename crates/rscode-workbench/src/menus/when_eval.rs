@@ -190,7 +190,7 @@ impl MenuWhenEnv {
             "explorerResourceAvailableEditorIds" => self.explorer_has_open_with,
             "isFileSystemResource" => self.is_filesystem_resource,
             "listDoubleSelection" => self.list_double_selection,
-            "enterMultiRootWorkspaceSupport" => false,
+            "enterMultiRootWorkspaceSupport" => self.explorer_is_root,
             "editorTabsVisible" => self.editor_tabs_visible,
             "activeEditorIsPinned" => self.editor_is_pinned,
             "activeEditorCannotClose" => self.editor_cannot_close,
@@ -246,10 +246,8 @@ pub fn is_filtered_internal_command(command_id: &str) -> bool {
         || command_id.starts_with("inlineChat.")
         || command_id.starts_with("chat.internal.")
         || command_id.starts_with("agent-debug-log")
-        || command_id == "workbench.action.openImagesInCarousel"
         || command_id == "workbench.action.editorDictation.start"
         || command_id == "workbench.action.terminal.startVoice"
-        || command_id == "workbench.action.terminal.copySelectionAsHtml"
         || command_id == "explorer.download"
         || command_id == "explorer.upload"
 }
