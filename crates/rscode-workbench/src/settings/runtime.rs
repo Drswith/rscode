@@ -169,6 +169,10 @@ impl EffectiveEditorSettings {
             Some(TypedSettingValue::Bool(b)) => b,
             _ => false,
         };
+        let minimap_enabled = match settings.get_typed_value("editor.minimap.enabled", lang_id) {
+            Some(TypedSettingValue::Bool(b)) => b,
+            _ => true,
+        };
         let eol = match settings.get_typed_value("files.eol", lang_id) {
             Some(TypedSettingValue::String(s)) => match s.as_str() {
                 "\n" => EolMode::Lf,
@@ -191,6 +195,7 @@ impl EffectiveEditorSettings {
                 bracket_pair_colorization,
                 cursor_style,
                 word_wrap,
+                minimap_enabled,
             },
             font_family: settings.editor_font_family(),
             insert_spaces: settings.editor_insert_spaces(lang_id),
@@ -220,6 +225,7 @@ impl EffectiveEditorSettings {
         r.rulers.hash(hasher);
         r.bracket_pair_colorization.hash(hasher);
         (r.cursor_style as u8).hash(hasher);
+        r.minimap_enabled.hash(hasher);
         match r.word_wrap {
             WordWrapMode::Off => 0_u8.hash(hasher),
             WordWrapMode::Viewport => 1_u8.hash(hasher),

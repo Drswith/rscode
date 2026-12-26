@@ -144,8 +144,8 @@ fn cst_handles_empty_whitespace_comment_only_and_malformed_jsonc() {
 #[test]
 fn exhaustive_tier_a_descriptors_map_to_typed_accessors_without_duplicates() {
     let (tier_a, tier_b, tier_c) = tier_counts();
-    assert_eq!(tier_a, 64, "expected 64 Tier A descriptors");
-    assert_eq!(tier_b, 50, "expected 50 Tier B descriptors");
+    assert_eq!(tier_a, 65, "expected 65 Tier A descriptors");
+    assert_eq!(tier_b, 49, "expected 49 Tier B descriptors");
     assert_eq!(tier_c, 12, "expected 12 Tier C descriptors");
     assert_eq!(SETTING_DESCRIPTORS.len(), 126);
 
@@ -390,9 +390,9 @@ fn honesty_gate_hides_tier_b_and_c_when_browsing_and_merges_vsix_configs() {
     assert_eq!(browsing.len(), tier_counts().0);
 
     // Exact search surfaces Tier B with PlannedUnwired badge intact.
-    let minimap = search_descriptors("editor.minimap.enabled", false);
-    assert_eq!(minimap.len(), 1);
-    assert_eq!(minimap[0].tier, SettingSupportTier::PlannedUnwired);
+    let sticky = search_descriptors("editor.stickyScroll.enabled", false);
+    assert_eq!(sticky.len(), 1);
+    assert_eq!(sticky[0].tier, SettingSupportTier::PlannedUnwired);
 
     // Tier C hidden unless explicitly requested.
     assert!(search_descriptors("telemetry.telemetryLevel", false).is_empty());

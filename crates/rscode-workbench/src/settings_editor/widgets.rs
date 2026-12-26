@@ -4,7 +4,9 @@ use cpui::{Style, Ui};
 use serde_json::Value;
 
 use super::{RowWidgetState, SettingsEditorAction, SettingsScopeTab};
-use crate::vsc_ui::{VscButton, VscButtonKind, VscCheckbox, VscSelect, VscTextInput};
+use crate::vsc_ui::{
+    VscButton, VscButtonKind, VscCheckbox, VscSelect, VscSelectMeta, VscTextInput,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_interactive_widget(
@@ -19,7 +21,7 @@ pub(super) fn render_interactive_widget(
 ) -> SettingsEditorAction {
     match widget {
         RowWidgetState::Bool(val) => {
-            if VscCheckbox::show(ui, val, "Enabled") {
+            if VscCheckbox::show(ui, val, "") {
                 SettingsEditorAction::SetValue {
                     scope,
                     lang: lang.map(ToOwned::to_owned),
@@ -32,7 +34,17 @@ pub(super) fn render_interactive_widget(
         }
         RowWidgetState::Enum { selected, options } => {
             let mut act = SettingsEditorAction::None;
-            if VscSelect::show(ui, selected, options.as_slice(), 220.0)
+            // `settingsWidgets.css:235` + `selectBoxCustom.css`: `320px`, `"default"` tag & description.
+            let desc = if key == "files.autoSave" {
+                Some("An editor with changes is automatically saved after the configured \"Files: Auto Save Delay\".")
+            } else {
+                None
+            };
+            let meta = VscSelectMeta {
+                default_index: if key == "files.autoSave" { Some(0) } else { None },
+                description: desc,
+            };
+            if VscSelect::show_detailed(ui, selected, options.as_slice(), 320.0, meta)
                 && let Some(&(_, opt_val)) = options.get(*selected)
             {
                 act = SettingsEditorAction::SetValue {

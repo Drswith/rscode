@@ -9,6 +9,7 @@
 //! `findMatchHighlightBackground` highlight and hover-only `×` dismiss.
 
 mod render;
+mod results;
 
 use std::path::{Path, PathBuf};
 

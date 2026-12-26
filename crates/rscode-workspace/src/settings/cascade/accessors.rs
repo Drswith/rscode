@@ -133,6 +133,7 @@ impl ResolvedSettings {
             // Problems (2)
             "problems.visibility" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
             "problems.decorations.enabled" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
+            "editor.minimap.enabled" => TypedSettingValue::Bool(self.bool_or(key, None, true)),
 
             // LSP (1)
             "lsp.servers" => TypedSettingValue::Json(self.lsp_servers()),

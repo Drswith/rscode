@@ -303,8 +303,8 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: LSP (1) ---
     setting!(WiredAndTested, Application, "lsp.servers", "LSP", "Language Server Overrides", "Per-language stdio LSP executable overrides (User only).", SettingValueType::Object, "{}", ["lsp", "security"]),
 
-    // --- Tier B: Planned / Unwired (24) ---
-    setting!(PlannedUnwired, UserOrWorkspace, "editor.minimap.enabled", "Text Editor", "Minimap Enabled", "Minimap overview bar is planned but not yet rendered.", SettingValueType::Bool, "true", ["planned"]),
+    // --- Tier B: Planned / Unwired (23) ---
+    setting!(WiredAndTested, UserOrWorkspace, "editor.minimap.enabled", "Text Editor", "Minimap Enabled", "Controls whether the minimap is shown.", SettingValueType::Bool, "true", ["minimap", "m24"]),
     setting!(PlannedUnwired, UserOrWorkspace, "editor.minimap.maxColumn", "Text Editor", "Minimap Max Column", "Maximum width of minimap rendering.", SettingValueType::Int { min: Some(1), max: Some(500) }, "120", ["planned"]),
     setting!(PlannedUnwired, UserOrWorkspace, "editor.minimap.showSlider", "Text Editor", "Minimap Slider", "Controls visibility of minimap viewport slider.", SettingValueType::Enum { options: SLIDER_OPTS }, "\"mouseover\"", ["planned"]),
     setting!(PlannedUnwired, UserOrWorkspace, "editor.minimap.scale", "Text Editor", "Minimap Scale", "Scale factor for characters rendered in minimap.", SettingValueType::Int { min: Some(1), max: Some(3) }, "1", ["planned"]),

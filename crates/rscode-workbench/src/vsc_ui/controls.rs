@@ -3,11 +3,11 @@
 
 use cpui::{Color, CursorIcon, FontKind, Response, Scrollbar, Style, Ui};
 
-use super::floating_menu::vsc_select_dropdown_menu;
+pub use super::select::VscSelect;
 use super::text_input::VscTextInput;
 use super::{
-    CHECKBOX_RADIUS, CHECKBOX_SIZE, SELECT_BOX_HEIGHT, SELECT_BOX_RADIUS, STROKE_THICKNESS,
-    VscPalette, active_codicon_font, codicon_glyph,
+    CHECKBOX_RADIUS, CHECKBOX_SIZE, STROKE_THICKNESS, VscPalette, active_codicon_font,
+    codicon_glyph,
 };
 
 /// Returns the flat edge-docked scrollbar mode locked to VS Code `1.151.1` conventions.
@@ -93,72 +93,6 @@ impl VscCheckbox {
         }
         if resp.clicked() {
             *checked = !*checked;
-            return true;
-        }
-        false
-    }
-}
-
-/// Locked VS Code select dropdown (`26px` height, `4px` radius, `1px` border) backed by
-/// [`vsc_select_dropdown_menu`] so its open list uses the exact left `20px` check gutter.
-pub struct VscSelect;
-
-impl VscSelect {
-    /// Renders a dropdown select returning `true` when `selected` changes.
-    pub fn show<T: Copy + Eq>(
-        ui: &mut Ui<'_>,
-        selected: &mut usize,
-        options: &[(T, &str)],
-        width: f32,
-    ) -> bool {
-        let pal = VscPalette::current();
-        let current_label = options
-            .get(*selected)
-            .map_or("", |&(_, label)| label);
-        let (_, trigger) = ui
-            .container(
-                Style::row()
-                    .w(width.max(100.0))
-                    .h(SELECT_BOX_HEIGHT)
-                    .px(8.0)
-                    .gap(4.0)
-                    .rounded(SELECT_BOX_RADIUS)
-                    .bg(pal.input_bg)
-                    .border(STROKE_THICKNESS, pal.input_border)
-                    .items_center()
-                    .justify_between(),
-            )
-            .hover(|s| s.border(STROKE_THICKNESS, pal.focus_border))
-            .children_with_response(|ui| {
-                ui.text(current_label)
-                    .text_size(13)
-                    .truncate()
-                    .text_color(pal.input_fg);
-                let codicon_font = active_codicon_font();
-                if let Some(ch) = codicon_glyph("chevron-down")
-                    && codicon_font != FontKind::Ui
-                {
-                    ui.text(ch)
-                        .font(codicon_font)
-                        .text_size(12.0)
-                        .text_color(pal.muted_fg);
-                } else {
-                    ui.text("v").text_size(11.0).text_color(pal.muted_fg);
-                }
-            });
-        if trigger.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        let chosen = vsc_select_dropdown_menu(ui, &trigger, |menu| {
-            for (idx, &(_, label)) in options.iter().enumerate() {
-                menu.item(label).checked(idx == *selected);
-            }
-        });
-        if let Some(new_idx) = chosen
-            && new_idx < options.len()
-            && new_idx != *selected
-        {
-            *selected = new_idx;
             return true;
         }
         false

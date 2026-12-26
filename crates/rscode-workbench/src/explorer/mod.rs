@@ -9,6 +9,7 @@ pub mod filter;
 pub mod multi_root;
 pub mod open_editors;
 pub mod pane_stack;
+mod pane_state;
 pub mod toolbar;
 pub mod tree;
 

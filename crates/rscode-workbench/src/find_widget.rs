@@ -1,4 +1,7 @@
 //! Floating top-right in-file Find & Replace widget anchored to the active editor group.
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/editor/contrib/find/browser/findWidget.css`.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -55,6 +58,8 @@ pub struct FindWidgetState {
     pub focus_replace_pending: bool,
     /// Tracks whether either Find/Replace text input currently owns focus.
     pub input_focused: bool,
+    /// Whether the editor right-side minimap is enabled (shifts find widget left of minimap).
+    pub minimap_enabled: bool,
     last_buffer_id: Option<BufferId>,
     last_buffer_version: u64,
     dirty: bool,
@@ -216,7 +221,10 @@ impl FindWidgetState {
         } else {
             4.0
         };
-        let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
+        // When minimap + overview ruler are visible, reserve 131px right gutter so widget matches
+        // live Electron `06_01` (`x = 726`, `w = 419` in `1280x800`).
+        let right_inset = if self.minimap_enabled { 131.0 } else { 16.0 };
+        let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
             raw_x,
@@ -229,6 +237,8 @@ impl FindWidgetState {
 
         let mut action = FindWidgetAction::None;
         let mut any_focused = false;
+        let input_w = (widget_w - 203.0).clamp(120.0, 216.0);
+        let no_results = self.error.is_some() || (!self.query.is_empty() && self.matches.is_empty());
 
         ui.overlay(Place::At(x, y))
             .size(widget_w, widget_h)
@@ -236,189 +246,214 @@ impl FindWidgetState {
             .border(1, border)
             .rounded(radius)
             .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
-            .pt(3)
-            .pb(4)
-            .pl(9)
-            .pr(4)
-            .gap(3)
+            .overflow_hidden()
             .children(|ui| {
-                // Row 1: expand replace chevron, Find input, toggles (Aa/ab/.*), count, ↑/↓/×
-                ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
-                    let (_, toggle_rep) = ui
-                        .container(Style::row().size(18, 24).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(
-                                ui,
-                                icons,
-                                font_kinds,
-                                if self.replace_expanded {
-                                    "chevron-down"
-                                } else {
-                                    "chevron-right"
-                                },
-                                if self.replace_expanded { "▾" } else { "▸" },
-                                12.0,
-                                muted,
-                            );
-                        });
-                    if toggle_rep.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if toggle_rep.clicked() {
-                        self.replace_expanded = !self.replace_expanded;
-                    }
-
-                    let focus_find = self.focus_find_pending;
-                    self.focus_find_pending = false;
-                    let find_opts = [
-                        crate::vsc_ui::VscInputOptionToggle::codicon(
-                            "case-sensitive",
-                            "Aa",
-                            "Match Case",
-                            self.case_sensitive,
-                        ),
-                        crate::vsc_ui::VscInputOptionToggle::codicon(
-                            "whole-word",
-                            "ab",
-                            "Match Whole Word",
-                            self.whole_word,
-                        ),
-                        crate::vsc_ui::VscInputOptionToggle::codicon(
-                            "regex",
-                            ".*",
-                            "Use Regular Expression",
-                            self.is_regex,
-                        ),
-                    ];
-                    let find_out = crate::vsc_ui::VscTextInput::show_with_options(
-                        ui,
-                        &mut self.query,
-                        "Find",
-                        224.0,
-                        focus_find,
-                        &find_opts,
-                    );
-                    if let Some(opt_idx) = find_out.toggled_option {
-                        match opt_idx {
-                            0 => self.case_sensitive = !self.case_sensitive,
-                            1 => self.whole_word = !self.whole_word,
-                            2 => self.is_regex = !self.is_regex,
-                            _ => {}
-                        }
-                        self.dirty = true;
-                    }
-                    let find_resp = find_out.response;
-                    if find_resp.changed() {
-                        self.dirty = true;
-                        self.active_match = 0;
-                    }
-                    if find_resp.focused() {
-                        any_focused = true;
-                        if ui.take_key(Key::Enter) {
-                            action = if ui.input().shift {
-                                FindWidgetAction::PrevMatch
-                            } else {
-                                FindWidgetAction::NextMatch
-                            };
-                        } else if ui.take_key(Key::Escape) {
-                            action = FindWidgetAction::Close;
-                        }
-                    }
-
-                    ui.container(Style::row().w(62).h(25).items_center().justify_end().overflow_hidden())
-                        .children(|ui| {
-                            let color = if self.error.is_some() {
-                                to_cpui_color(colors.editor_error_fg)
-                            } else {
-                                muted
-                            };
-                            if let Some(err) = &self.error {
-                                ui.text(err.as_str()).text_size(12).truncate().text_color(color);
-                            } else if self.query.is_empty() || self.matches.is_empty() {
-                                ui.text("No results").text_size(12).truncate().text_color(color);
-                            } else {
-                                ui.text(format_args!(
-                                    "{} of {}",
-                                    self.active_match + 1,
-                                    self.matches.len()
-                                ))
-                                .text_size(12)
-                                .truncate()
-                                .text_color(color);
-                            }
-                        });
-
-                    for (icon, fallback, evt) in [
-                        ("arrow-up", "↑", FindWidgetAction::PrevMatch),
-                        ("arrow-down", "↓", FindWidgetAction::NextMatch),
-                        ("selection", "≡", FindWidgetAction::None),
-                        ("close", "×", FindWidgetAction::Close),
-                    ] {
-                        let (_, r) = ui
-                            .container(Style::row().size(22, 22).rounded(5).center())
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
-                            });
-                        if r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if r.clicked() {
-                            action = evt;
-                        }
-                    }
-                });
-
-                // Row 2: Replace input, Replace, Replace All
-                if self.replace_expanded {
-                    ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
-                        ui.container(Style::row().w(18)).children(|_| {});
-                        let focus_rep = self.focus_replace_pending;
-                        self.focus_replace_pending = false;
-                        let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
-                            "preserve-case",
-                            "AB",
-                            "Preserve Case",
-                            false,
-                        )];
-                        let rep_resp = crate::vsc_ui::VscTextInput::show_with_options(
+                // Full-height left `.button.toggle` (`findWidget.css:160`: `width: 18px`, `top: 0`, `left: 0`).
+                let (_, toggle_rep) = ui
+                    .container(
+                        Style::row()
+                            .absolute()
+                            .left(0.0)
+                            .top(0.0)
+                            .w(18.0)
+                            .h(widget_h)
+                            .rounded(3.0)
+                            .center(),
+                    )
+                    .hover(|s| s.bg(hover_bg))
+                    .children_with_response(|ui| {
+                        render_codicon(
                             ui,
-                            &mut self.replace_text,
-                            "Replace",
-                            224.0,
-                            focus_rep,
-                            &rep_opts,
-                        )
-                        .response;
-                        if rep_resp.focused() {
-                            any_focused = true;
-                            if ui.take_key(Key::Enter) {
-                                action = FindWidgetAction::ReplaceCurrent;
-                            } else if ui.take_key(Key::Escape) {
-                                action = FindWidgetAction::Close;
-                            }
-                        }
+                            icons,
+                            font_kinds,
+                            if self.replace_expanded {
+                                "chevron-down"
+                            } else {
+                                "chevron-right"
+                            },
+                            if self.replace_expanded { "▾" } else { "▸" },
+                            12.0,
+                            muted,
+                        );
+                    });
+                if toggle_rep.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if toggle_rep.clicked() {
+                    self.replace_expanded = !self.replace_expanded;
+                }
 
-                        for (icon, fallback, evt) in [
-                            ("replace", "↳", FindWidgetAction::ReplaceCurrent),
-                            ("replace-all", "⇒", FindWidgetAction::ReplaceAll),
-                        ] {
-                            let (_, r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
-                                });
-                            if r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
+                // Inner stacked rows: `margin: 3px 4px 0 26px` (`findWidget.css:14,64`: `9px + 17px = 26px`).
+                ui.column()
+                    .fill()
+                    .pl(26.0)
+                    .pr(4.0)
+                    .pt(3.0)
+                    .pb(3.0)
+                    .gap(3.0)
+                    .children(|ui| {
+                        // Row 1 (`.find-part`): Find input (`216x25`), count (`69x25`), ↑/↓/≡/× (`22x22`).
+                        ui.row().w_fill().h(25.0).items_center().children(|ui| {
+                            let focus_find = self.focus_find_pending;
+                            self.focus_find_pending = false;
+                            let find_opts = [
+                                crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    "case-sensitive",
+                                    "Aa",
+                                    "Match Case",
+                                    self.case_sensitive,
+                                ),
+                                crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    "whole-word",
+                                    "ab",
+                                    "Match Whole Word",
+                                    self.whole_word,
+                                ),
+                                crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    "regex",
+                                    ".*",
+                                    "Use Regular Expression",
+                                    self.is_regex,
+                                ),
+                            ];
+                            let find_out = crate::vsc_ui::VscTextInput::show_with_options(
+                                ui,
+                                &mut self.query,
+                                "Find",
+                                input_w,
+                                focus_find,
+                                &find_opts,
+                            );
+                            if let Some(opt_idx) = find_out.toggled_option {
+                                match opt_idx {
+                                    0 => self.case_sensitive = !self.case_sensitive,
+                                    1 => self.whole_word = !self.whole_word,
+                                    2 => self.is_regex = !self.is_regex,
+                                    _ => {}
+                                }
+                                self.dirty = true;
                             }
-                            if r.clicked() {
-                                action = evt;
+                            let find_resp = find_out.response;
+                            if find_resp.changed() {
+                                self.dirty = true;
+                                self.active_match = 0;
                             }
+                            if find_resp.focused() {
+                                any_focused = true;
+                                if ui.take_key(Key::Enter) {
+                                    action = if ui.input().shift {
+                                        FindWidgetAction::PrevMatch
+                                    } else {
+                                        FindWidgetAction::NextMatch
+                                    };
+                                } else if ui.take_key(Key::Escape) {
+                                    action = FindWidgetAction::Close;
+                                }
+                            }
+
+                            ui.container(
+                                Style::row()
+                                    .w(69.0)
+                                    .h(25.0)
+                                    .pl(5.0)
+                                    .items_center()
+                                    .justify_start()
+                                    .overflow_hidden(),
+                            )
+                            .children(|ui| {
+                                let color = if no_results {
+                                    to_cpui_color(colors.editor_error_fg)
+                                } else {
+                                    fg
+                                };
+                                if let Some(err) = &self.error {
+                                    ui.text(err.as_str()).text_size(12).truncate().text_color(color);
+                                } else if self.query.is_empty() || self.matches.is_empty() {
+                                    ui.text("No results").text_size(12).truncate().text_color(color);
+                                } else {
+                                    ui.text(format_args!(
+                                        "{} of {}",
+                                        self.active_match + 1,
+                                        self.matches.len()
+                                    ))
+                                    .text_size(12)
+                                    .truncate()
+                                    .text_color(color);
+                                }
+                            });
+
+                            ui.row().gap(3.0).items_center().children(|ui| {
+                                for (icon, fallback, evt) in [
+                                    ("arrow-up", "↑", FindWidgetAction::PrevMatch),
+                                    ("arrow-down", "↓", FindWidgetAction::NextMatch),
+                                    ("selection", "≡", FindWidgetAction::None),
+                                    ("close", "×", FindWidgetAction::Close),
+                                ] {
+                                    let (_, r) = ui
+                                        .container(Style::row().size(22, 22).rounded(5).center())
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, fg);
+                                        });
+                                    if r.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if r.clicked() {
+                                        action = evt;
+                                    }
+                                }
+                            });
+                        });
+
+                        // Row 2 (`.replace-part`): Replace input (`216x25`), Replace, Replace All (`22x22`).
+                        if self.replace_expanded {
+                            ui.row().w_fill().h(25.0).gap(3.0).items_center().children(|ui| {
+                                let focus_rep = self.focus_replace_pending;
+                                self.focus_replace_pending = false;
+                                let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    "preserve-case",
+                                    "AB",
+                                    "Preserve Case",
+                                    false,
+                                )];
+                                let rep_resp = crate::vsc_ui::VscTextInput::show_with_options(
+                                    ui,
+                                    &mut self.replace_text,
+                                    "Replace",
+                                    input_w,
+                                    focus_rep,
+                                    &rep_opts,
+                                )
+                                .response;
+                                if rep_resp.focused() {
+                                    any_focused = true;
+                                    if ui.take_key(Key::Enter) {
+                                        action = FindWidgetAction::ReplaceCurrent;
+                                    } else if ui.take_key(Key::Escape) {
+                                        action = FindWidgetAction::Close;
+                                    }
+                                }
+
+                                for (icon, fallback, evt) in [
+                                    ("replace", "↳", FindWidgetAction::ReplaceCurrent),
+                                    ("replace-all", "⇒", FindWidgetAction::ReplaceAll),
+                                ] {
+                                    let (_, r) = ui
+                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, fg);
+                                        });
+                                    if r.hovered() {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if r.clicked() {
+                                        action = evt;
+                                    }
+                                }
+                            });
                         }
                     });
-                }
             });
 
         self.input_focused = any_focused;

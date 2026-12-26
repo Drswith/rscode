@@ -342,6 +342,19 @@ pub(super) fn render_scm_file_row(
                 });
 
             ui.row().gap(2).items_center().children(|ui| {
+                let (_, open_r) = ui
+                    .container(Style::row().size(18, 18).rounded(3).center())
+                    .hover(|s| s.bg(hover_bg))
+                    .children_with_response(|ui| {
+                        render_codicon(ui, icons, font_kinds, "go-to-file", "↗", 13.0, fg);
+                    });
+                if open_r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if open_r.clicked() {
+                    act = ScmAction::OpenFile(entry.rel_path.clone());
+                }
+
                 if staged {
                     let (_, unstage_r) = ui
                         .container(Style::row().size(18, 18).rounded(3).center())
@@ -500,6 +513,8 @@ pub(super) fn render_group_header(
     when_ctx: WhenContext,
 ) -> (bool, ScmAction) {
     let mut act = ScmAction::None;
+    let hdr_key = if is_staged { 0x5100_0001_u64 } else { 0x5100_0002_u64 };
+    let prev_hovered = ui.local_mut(hdr_key, || false, |v| *v);
     let (_, hdr_resp) = ui
         .container(Style::row().w_fill().h(22).px(4).gap(4).items_center().justify_between())
         .hover(|s| s.bg(hover_bg))
@@ -514,32 +529,52 @@ pub(super) fn render_group_header(
                     12.0,
                     muted,
                 );
-                ui.text(label).text_size(11).font_semibold().text_color(fg);
-                let _ = crate::vsc_ui::VscBadge::new(count_str)
-                    .tone(crate::vsc_ui::VscBadgeTone::Neutral)
-                    .show(ui);
+                ui.text(label).text_size(13).text_color(fg);
             });
-            if show_bulk_action {
-                let (icon, fallback, tip, cmd, emit) = if is_staged {
-                    ("remove", "-", "Unstage All Changes", rscode_workspace::CommandId::GIT_UNSTAGE_ALL, ScmAction::UnstageAll)
-                } else {
-                    ("add", "+", "Stage All Changes", rscode_workspace::CommandId::GIT_STAGE_ALL, ScmAction::StageAll)
-                };
-                let (_, btn) = ui
-                    .container(Style::row().size(20, 18).rounded(3).center())
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
-                    });
-                if btn.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
+            ui.row().gap(4).items_center().children(|ui| {
+                if show_bulk_action && prev_hovered {
+                    let (icon, fallback, tip, cmd, emit) = if is_staged {
+                        ("remove", "-", "Unstage All Changes", rscode_workspace::CommandId::GIT_UNSTAGE_ALL, ScmAction::UnstageAll)
+                    } else {
+                        ("add", "+", "Stage All Changes", rscode_workspace::CommandId::GIT_STAGE_ALL, ScmAction::StageAll)
+                    };
+                    let (_, btn) = ui
+                        .container(Style::row().size(20, 18).rounded(3).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
+                        });
+                    if btn.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
+                    if btn.clicked() {
+                        act = emit;
+                    }
                 }
-                crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
-                if btn.clicked() {
-                    act = emit;
-                }
-            }
+                let pal = crate::vsc_ui::VscPalette::current();
+                ui.container(
+                    Style::row()
+                        .min_w(16)
+                        .h(16)
+                        .px(5)
+                        .rounded(8)
+                        .bg(pal.badge_bg)
+                        .center(),
+                )
+                .children(|ui| {
+                    ui.text(count_str)
+                        .text_size(11)
+                        .font_semibold()
+                        .text_color(pal.badge_fg);
+                });
+            });
         });
+    let now_hovered = hdr_resp.hovered();
+    if now_hovered != prev_hovered {
+        ui.local_mut(hdr_key, || now_hovered, |v| *v = now_hovered);
+        ui.request_repaint();
+    }
     if hdr_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
