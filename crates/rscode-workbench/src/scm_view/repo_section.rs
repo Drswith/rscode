@@ -513,6 +513,8 @@ pub(super) fn render_group_header(
     when_ctx: WhenContext,
 ) -> (bool, ScmAction) {
     let mut act = ScmAction::None;
+    let hdr_key = if is_staged { 0x5100_0001_u64 } else { 0x5100_0002_u64 };
+    let prev_hovered = ui.local_mut(hdr_key, || false, |v| *v);
     let (_, hdr_resp) = ui
         .container(Style::row().w_fill().h(22).px(4).gap(4).items_center().justify_between())
         .hover(|s| s.bg(hover_bg))
@@ -530,7 +532,7 @@ pub(super) fn render_group_header(
                 ui.text(label).text_size(13).text_color(fg);
             });
             ui.row().gap(4).items_center().children(|ui| {
-                if show_bulk_action {
+                if show_bulk_action && prev_hovered {
                     let (icon, fallback, tip, cmd, emit) = if is_staged {
                         ("remove", "-", "Unstage All Changes", rscode_workspace::CommandId::GIT_UNSTAGE_ALL, ScmAction::UnstageAll)
                     } else {
@@ -568,6 +570,11 @@ pub(super) fn render_group_header(
                 });
             });
         });
+    let now_hovered = hdr_resp.hovered();
+    if now_hovered != prev_hovered {
+        ui.local_mut(hdr_key, || now_hovered, |v| *v = now_hovered);
+        ui.request_repaint();
+    }
     if hdr_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }

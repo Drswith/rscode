@@ -277,7 +277,15 @@ pub fn render_tree_filter_overlay(
                 23.0,
                 autofocus,
             );
-            if out.response.focused() && ui.take_key(Key::Escape) {
+            if !out.response.focused() {
+                if !ui.input().command {
+                    for ch in ui.input().text.chars() {
+                        if !ch.is_control() {
+                            filter.query.push(ch);
+                        }
+                    }
+                }
+            } else if ui.take_key(Key::Escape) {
                 action = FilterOverlayAction::CloseAndRestore;
             }
 

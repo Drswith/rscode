@@ -117,8 +117,10 @@ pub fn paint_editor_viewport_with_options(
     let tab_width = opts.tab_width.max(1);
 
     hidden_ranges_into(&syntax.folds, folded_starts, hidden_ranges);
+    let minimap_w = super::minimap::minimap_gutter_width(opts.minimap_enabled)
+        .min((rect.w - layout.gutter_w - 40.0).max(0.0));
     let code_x = rect.x + layout.gutter_w;
-    let code_w = (rect.w - layout.gutter_w).max(0.0);
+    let code_w = (rect.w - layout.gutter_w - minimap_w).max(0.0);
     let wrap_cols = effective_wrap_columns(opts.word_wrap, code_w - CODE_PAD_LEFT, cell_w);
     let eff_scroll_x = if wrap_cols.is_some() { 0.0 } else { snap.scroll_x };
 
@@ -292,6 +294,13 @@ pub fn paint_editor_viewport_with_options(
                 frame.rect_clipped(Rect::new(ex - 2.0, row_y + 2.0, cell_w * 3.0 + 4.0, layout.line_h - 4.0), 0.0, sel_bg, code_clip);
                 frame.cell_ascii_run(font, (ex, baseline), cell_w, "...", gutter_active_fg, code_clip);
             }
+        }
+
+        if minimap_w >= 16.0 {
+            let minimap_rect = Rect::new(rect.x + rect.w - minimap_w, rect.y, minimap_w, rect.h);
+            super::minimap::paint_editor_minimap(
+                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h,
+            );
         }
 
         if snap.is_group_active {

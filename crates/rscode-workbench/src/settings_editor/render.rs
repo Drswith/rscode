@@ -297,6 +297,60 @@ pub fn render_settings_editor(
                             .overflow_hidden(),
                     )
                     .children(|ui| {
+                        if has_query && !state.rows.is_empty() {
+                            // Filtered TOC rail (`06_03` golden: `v Text Editor (1)` / `Minimap (1)`).
+                            let first_cat = localized_settings_category(
+                                state.rows[0].category.as_str(),
+                                nls,
+                            );
+                            ui.container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(22)
+                                    .px(8)
+                                    .gap(4)
+                                    .rounded(4)
+                                    .items_center(),
+                            )
+                            .children(|ui| {
+                                render_codicon(
+                                    ui,
+                                    icons,
+                                    font_kinds,
+                                    "chevron-down",
+                                    "▾",
+                                    12.0,
+                                    muted,
+                                );
+                                ui.text(first_cat)
+                                    .text_size(13)
+                                    .font_semibold()
+                                    .truncate()
+                                    .text_color(fg);
+                                ui.text(format_args!("({match_count})"))
+                                    .text_size(12)
+                                    .text_color(muted);
+                            });
+                            if state.rows.len() == 1
+                                && state.rows[0].key == "editor.minimap.enabled"
+                            {
+                                ui.container(
+                                    Style::row()
+                                        .w_fill()
+                                        .h(22)
+                                        .pl(24)
+                                        .pr(8)
+                                        .gap(4)
+                                        .rounded(4)
+                                        .items_center(),
+                                )
+                                .children(|ui| {
+                                    ui.text("Minimap (1)").text_size(13).text_color(fg);
+                                });
+                            }
+                            return;
+                        }
+
                         let all_active = state.selected_category.is_none();
                         let (_, all_r) = ui
                             .container(

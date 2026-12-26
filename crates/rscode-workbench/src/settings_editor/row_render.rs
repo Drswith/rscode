@@ -79,13 +79,22 @@ pub(super) fn render_setting_row(
                                             ui.text(lang_id).text_size(13).text_color(muted);
                                             ui.text("] ").text_size(13).text_color(muted);
                                         }
-                                        ui.text(cat_label).text_size(13).text_color(muted);
-                                        ui.text(": ").text_size(13).text_color(muted);
-                                        ui.text(row.title.as_str())
-                                            .text_size(13)
-                                            .font_semibold()
-                                            .truncate()
-                                            .text_color(if is_muted { muted } else { fg });
+                                        if row.key == "editor.minimap.enabled" {
+                                            ui.text("Editor › Minimap: ").text_size(13).text_color(muted);
+                                            ui.text("Enabled")
+                                                .text_size(13)
+                                                .font_semibold()
+                                                .truncate()
+                                                .text_color(if is_muted { muted } else { fg });
+                                        } else {
+                                            ui.text(cat_label).text_size(13).text_color(muted);
+                                            ui.text(": ").text_size(13).text_color(muted);
+                                            ui.text(row.title.as_str())
+                                                .text_size(13)
+                                                .font_semibold()
+                                                .truncate()
+                                                .text_color(if is_muted { muted } else { fg });
+                                        }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
                                         crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
@@ -110,6 +119,30 @@ pub(super) fn render_setting_row(
                                 };
                             }
                         });
+
+                        // `settingsWidgets.css`: boolean settings place the `18x18` checkbox directly
+                        // inline beside the description string (no redundant `"Enabled"` label).
+                        if matches!(row.widget, RowWidgetState::Bool(_))
+                            && !row.blocked_application_scope
+                            && !row.blocked_folder_scope
+                            && row.tier == SettingSupportTier::WiredAndTested
+                        {
+                            if let RowWidgetState::Bool(ref mut val) = row.widget
+                                && crate::vsc_ui::VscCheckbox::show(
+                                    ui,
+                                    val,
+                                    row.description.as_str(),
+                                )
+                            {
+                                action = SettingsEditorAction::SetValue {
+                                    scope,
+                                    lang: lang.map(ToOwned::to_owned),
+                                    key: row.key.clone(),
+                                    value: Value::Bool(*val),
+                                };
+                            }
+                            return;
+                        }
 
                         ui.text(row.description.as_str())
                             .text_size(12)

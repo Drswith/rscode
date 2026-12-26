@@ -75,7 +75,7 @@ pub fn render_debug_sidebar(
     let border = to_cpui_color(theme.colors.side_bar_border);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let active_bg = to_cpui_color(theme.colors.list_active_selection_bg);
-    let accent = to_cpui_color(theme.colors.activity_bar_active_border);
+    let accent = to_cpui_color(theme.colors.tab_active_border_top);
     let stop_fg = to_cpui_color(theme.colors.editor_error_fg);
 
     let is_active = state.is_session_active();
@@ -146,6 +146,58 @@ pub fn render_debug_sidebar(
                                 action = DebugSidebarAction::CreateLaunchJson;
                             }
                         });
+                        // `debugViewlet.ts` / `welcomeView.ts` (`08_04` golden):
+                        // Secondary welcome actions for JS Debug Terminal & Debug URL.
+                        let (_, js_btn) = ui
+                            .container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(26)
+                                    .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
+                                    .bg(pal.btn_bg)
+                                    .border(crate::vsc_ui::STROKE_THICKNESS, pal.btn_border)
+                                    .center(),
+                            )
+                            .hover(|s| s.bg(pal.btn_hover_bg))
+                            .children_with_response(|ui| {
+                                ui.text("JavaScript Debug Terminal")
+                                    .text_size(12)
+                                    .font_medium()
+                                    .text_color(pal.btn_fg);
+                            });
+                        if js_btn.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if crate::vsc_ui::VscButton::clicked_inside(ui, &js_btn, true) {
+                            action = DebugSidebarAction::CreateLaunchJson;
+                        }
+                        ui.text("You can use the JavaScript Debug Terminal to debug Node.js processes run on the command line.")
+                            .text_size(13)
+                            .w_fill()
+                            .text_color(fg);
+                        let (_, url_btn) = ui
+                            .container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(26)
+                                    .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
+                                    .bg(pal.btn_bg)
+                                    .border(crate::vsc_ui::STROKE_THICKNESS, pal.btn_border)
+                                    .center(),
+                            )
+                            .hover(|s| s.bg(pal.btn_hover_bg))
+                            .children_with_response(|ui| {
+                                ui.text("Debug URL")
+                                    .text_size(12)
+                                    .font_medium()
+                                    .text_color(pal.btn_fg);
+                            });
+                        if url_btn.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if crate::vsc_ui::VscButton::clicked_inside(ui, &url_btn, true) {
+                            action = DebugSidebarAction::CreateLaunchJson;
+                        }
                         if let Some(err) = state.last_error.as_deref() {
                             ui.text(err).text_size(11).w_fill().text_color(stop_fg);
                         }

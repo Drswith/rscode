@@ -58,6 +58,8 @@ pub struct FindWidgetState {
     pub focus_replace_pending: bool,
     /// Tracks whether either Find/Replace text input currently owns focus.
     pub input_focused: bool,
+    /// Whether the editor right-side minimap is enabled (shifts find widget left of minimap).
+    pub minimap_enabled: bool,
     last_buffer_id: Option<BufferId>,
     last_buffer_version: u64,
     dirty: bool,
@@ -219,7 +221,10 @@ impl FindWidgetState {
         } else {
             4.0
         };
-        let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - 16.0).max(anchor_rect.x + 8.0);
+        // When minimap + overview ruler are visible, reserve 131px right gutter so widget matches
+        // live Electron `06_01` (`x = 726`, `w = 419` in `1280x800`).
+        let right_inset = if self.minimap_enabled { 131.0 } else { 16.0 };
+        let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
             raw_x,

@@ -362,6 +362,10 @@ impl WorkbenchApp {
             } else {
                 &self.icon_theme_light
             };
+            self.find_widget.minimap_enabled = self
+                .resolved_settings
+                .get_typed_value("editor.minimap.enabled", None)
+                .is_none_or(|v| !matches!(v, rscode_workspace::TypedSettingValue::Bool(false)));
             self.find_widget.render_overlay(
                 ui,
                 active_anchor_rect,

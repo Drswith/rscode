@@ -294,9 +294,14 @@ pub fn render_explorer_tree_compact(
                             crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
                         );
                         let (row_bg, row_border) = match row_paint {
-                            crate::focus_zone::RowPaintStyle::ActiveSelected => {
-                                (list_colors.active_selection_bg, list_colors.focus_border)
-                            }
+                            crate::focus_zone::RowPaintStyle::ActiveSelected => (
+                                list_colors.active_selection_bg,
+                                if is_row_focused {
+                                    list_colors.focus_border
+                                } else {
+                                    transparent()
+                                },
+                            ),
                             crate::focus_zone::RowPaintStyle::InactiveSelected => {
                                 (list_colors.inactive_selection_bg, transparent())
                             }
