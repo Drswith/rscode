@@ -84,8 +84,9 @@ impl VscEditorTab {
                 64.0
             })
             .max_w(240.0)
-            .px(10.0)
-            .gap(6.0)
+            .pl(10.0)
+            .pr(8.0)
+            .gap(8.0)
             .items_center()
             .bg(bg);
         if r > 0.0 {

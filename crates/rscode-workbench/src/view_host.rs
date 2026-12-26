@@ -467,6 +467,7 @@ impl WorkbenchApp {
 
     fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
+        let panel_bg = to_cpui_color(self.colors.panel_bg);
         let border_color = to_cpui_color(self.colors.panel_border);
         let focus_border = to_cpui_color(self.colors.focus_border);
         let sash_accent = to_cpui_color(self.colors.widget_surface.sash_hover_border);
@@ -630,7 +631,7 @@ impl WorkbenchApp {
                             };
                             let resp = ui.key(sess.id, |ui| {
                                 let (canvas_resp, _) = ui
-                                    .container(pane_style.border(
+                                    .container(pane_style.bg(panel_bg).border(
                                         if is_multi_pane { 1.0 } else { 0.0 },
                                         pane_border,
                                     ))

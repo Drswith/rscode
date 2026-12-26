@@ -227,8 +227,9 @@ fn render_pill_tab(
     let slot_h = if is_compact { 24 } else { 28 };
     let mut style = Style::row()
         .h(tab_h)
-        .px(10)
-        .gap(6)
+        .pl(10)
+        .pr(8)
+        .gap(8)
         .items_center()
         .rounded(CORNER_RADIUS_SMALL);
     if is_active {
@@ -404,7 +405,7 @@ fn render_connected_tab(
                         );
                         render_convex_top_corner(ui, true, pal);
                     }
-                    ui.container(Style::row().h_fill().px(10).gap(6).items_center())
+                    ui.container(Style::row().h_fill().pl(10).pr(8).gap(8).items_center())
                         .children(|ui| {
                             render_tab_inner(
                                 ui, group_id, idx, tab, true, show_close_glyph,
@@ -426,8 +427,9 @@ fn render_connected_tab(
                 ui.container(
                     Style::row()
                         .h(slot_h)
-                        .px(10)
-                        .gap(6)
+                        .pl(10)
+                        .pr(8)
+                        .gap(8)
                         .bg(pal.inactive_bg)
                         .rounded_t(r)
                         .items_center(),
@@ -484,7 +486,7 @@ fn render_classic_tab(
             } else {
                 transparent()
             }));
-            ui.container(Style::row().h(32).px(10).gap(6).items_center())
+            ui.container(Style::row().h(32).pl(10).pr(8).gap(8).items_center())
                 .children(|ui| {
                     render_tab_inner(
                         ui, group_id, idx, tab, is_active, true, true, ctx, pal, events,
@@ -510,17 +512,19 @@ fn render_tab_inner(
     close_hovered: &mut bool,
 ) {
     let icon = file_icon_for_path(ctx.icons, &tab.rel_path, tab.language);
-    render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 14.0);
-    let title_el = ui.text(&tab.title).text_sm().text_color(if is_active {
-        pal.active_fg
-    } else {
-        pal.inactive_fg
+    ui.row().gap(6).items_center().children(|ui| {
+        render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 14.0);
+        let title_el = ui.text(&tab.title).text_sm().text_color(if is_active {
+            pal.active_fg
+        } else {
+            pal.inactive_fg
+        });
+        if tab.is_preview {
+            let _ = title_el.italic();
+        } else {
+            let _ = title_el.not_italic();
+        }
     });
-    if tab.is_preview {
-        let _ = title_el.italic();
-    } else {
-        let _ = title_el.not_italic();
-    }
     if reserve_close_slot {
         let (_, close_r) = ui
             .container(Style::row().size(18, 18).rounded(4).center())
@@ -568,9 +572,9 @@ fn render_group_actions(
     let group_id = group.id;
     let active_kind = group.active_tab_ref().map(|t| t.kind);
     let container_style = if is_connected {
-        Style::row().h(row_h).pr(6).gap(2).bg(pal.inactive_bg).items_center()
+        Style::row().h(row_h).pr(8).gap(4).bg(pal.inactive_bg).items_center()
     } else {
-        Style::row().pr(6).gap(2).items_center()
+        Style::row().pr(8).gap(4).items_center()
     };
     ui.container(container_style).children(|ui| {
         if is_connected {
@@ -684,30 +688,116 @@ fn render_group_actions(
             if close_g_r.clicked() {
                 events.close_group = Some(group_id);
             }
+        }
 
-            let (_, more_r) = ui
-                .container(Style::row().size(22, 22).rounded(4).center())
-                .hover(|s| s.bg(pal.hover_bg))
-                .active(|s| s.bg(pal.toolbar_active_bg))
-                .children_with_response(|ui| {
-                    render_codicon(
-                        ui, ctx.icons, ctx.font_kinds, "ellipsis", "…", 14.0, pal.inactive_fg,
-                    );
-                });
-            let more_rect = more_r.rect();
-            group_more_rects.push((group_id, more_rect));
-            if more_r.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
+        let (_, more_r) = ui
+            .container(Style::row().size(22, 22).rounded(4).center())
+            .hover(|s| s.bg(pal.hover_bg))
+            .active(|s| s.bg(pal.toolbar_active_bg))
+            .children_with_response(|ui| {
+                render_codicon(
+                    ui, ctx.icons, ctx.font_kinds, "ellipsis", "⋯", 14.0, pal.inactive_fg,
+                );
+            });
+        let more_rect = more_r.rect();
+        group_more_rects.push((group_id, more_rect));
+        if more_r.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        workbench_tooltip(
+            ui, &more_r, "More Actions...", None, Side::Bottom, ctx.keymap, ctx.when_ctx,
+        );
+        if let Some(act) = render_editor_title_context_dropdown(
+            ui,
+            &more_r,
+            group.active_tab_ref().is_some_and(|t| t.is_preview),
+            ctx,
+        ) {
+            events.tab_context_action = Some((group_id, group.active_tab, act));
+        }
+        if ctx.leaf_count > 1 && ctx.group_more_menu_open == Some(group_id) {
+            render_group_more_menu(ui, group_id, more_rect, ctx, events);
+        }
+    });
+}
+
+fn render_editor_title_context_dropdown(
+    ui: &mut Ui<'_>,
+    trigger: &cpui::Response,
+    is_preview: bool,
+    ctx: &GroupRenderCtx<'_>,
+) -> Option<TabContextAction> {
+    use crate::menus::loader::global_menu_registry;
+    use crate::menus::registry::{MenuId, SubmenuId};
+    use crate::menus::vsc_menu_item_for_cmd;
+    use crate::menus::when_eval::MenuWhenEnv;
+    use crate::nls::keys as nk;
+    use crate::vsc_ui::vsc_dropdown_menu;
+
+    let env = MenuWhenEnv::from_when_context(ctx.when_ctx).for_editor_tab(is_preview, !is_preview, false);
+    let mut routes: Vec<(usize, TabContextAction)> = Vec::new();
+    let t = |k| ctx.nls.lookup_plain(k);
+    let chosen = vsc_dropdown_menu(ui, trigger, |menu| {
+        let groups =
+            global_menu_registry().eval_menu_grouped_with_env(MenuId::EditorTitleContext, &env);
+        for (g_idx, group) in groups.iter().enumerate() {
+            if g_idx > 0 {
+                menu.separator();
             }
-            workbench_tooltip(
-                ui, &more_r, "More Actions...", None, Side::Bottom, ctx.keymap, ctx.when_ctx,
-            );
-            if more_r.clicked() {
-                events.toggle_more_menu = Some(group_id);
-            }
-            if ctx.group_more_menu_open == Some(group_id) {
-                render_group_more_menu(ui, group_id, more_rect, ctx, events);
+            for entry in group {
+                if entry.submenu_id == Some(SubmenuId::EditorSplitMoveSubmenu) {
+                    menu.submenu(entry.title_key.as_str(), |sub| {
+                        let sub_groups = global_menu_registry()
+                            .eval_menu_grouped_with_env(MenuId::EditorSplitMoveSubmenu, &env);
+                        for (sg_idx, sg) in sub_groups.iter().enumerate() {
+                            if sg_idx > 0 {
+                                sub.separator();
+                            }
+                            for se in sg {
+                                let mapped = match se.command_id.as_str() {
+                                    "workbench.action.splitEditorUp" => Some((TabContextAction::SplitUp, None)),
+                                    "workbench.action.splitEditorDown" => Some((TabContextAction::SplitDown, Some(CommandId::SPLIT_EDITOR_DOWN))),
+                                    "workbench.action.splitEditorLeft" => Some((TabContextAction::SplitLeft, None)),
+                                    "workbench.action.splitEditorRight" => Some((TabContextAction::SplitRight, Some(CommandId::SPLIT_EDITOR))),
+                                    "workbench.action.moveEditorToAboveGroup" => Some((TabContextAction::MoveAbove, None)),
+                                    "workbench.action.moveEditorToBelowGroup" => Some((TabContextAction::MoveBelow, None)),
+                                    "workbench.action.moveEditorToLeftGroup" => Some((TabContextAction::MoveLeft, Some(CommandId::MOVE_EDITOR_LEFT_GROUP))),
+                                    "workbench.action.moveEditorToRightGroup" => Some((TabContextAction::MoveRight, Some(CommandId::MOVE_EDITOR_RIGHT_GROUP))),
+                                    "workbench.action.splitEditorInGroup" => Some((TabContextAction::SplitInGroup, None)),
+                                    "workbench.action.joinEditorInGroup" => Some((TabContextAction::JoinInGroup, None)),
+                                    _ => None,
+                                };
+                                if let Some((act, cmd)) = mapped {
+                                    let id = vsc_menu_item_for_cmd(sub, se.title_key.as_str(), cmd, ctx.keymap, ctx.when_ctx, true);
+                                    routes.push((id, act));
+                                }
+                            }
+                        }
+                    });
+                    continue;
+                }
+                let mapped = match entry.command_id.as_str() {
+                    "workbench.action.closeActiveEditor" => Some((t(nk::CTX_CLOSE), Some(CommandId::CLOSE_ACTIVE_EDITOR), true, TabContextAction::Close)),
+                    "workbench.action.closeOtherEditors" => Some((t(nk::CTX_CLOSE_OTHERS), Some(CommandId::CLOSE_OTHER_EDITORS), true, TabContextAction::CloseOthers)),
+                    "workbench.action.closeEditorsToTheRight" => Some((t(nk::CTX_CLOSE_RIGHT), Some(CommandId::CLOSE_EDITORS_TO_THE_RIGHT), true, TabContextAction::CloseToRight)),
+                    "workbench.action.closeUnmodifiedEditors" => Some((t(nk::CTX_CLOSE_SAVED), Some(CommandId::CLOSE_SAVED_EDITORS), true, TabContextAction::CloseSaved)),
+                    "workbench.action.closeEditorsInGroup" => Some((entry.title_key.as_str(), Some(CommandId::CLOSE_ALL_EDITORS), ctx.leaf_count > 0, TabContextAction::CloseAll)),
+                    "copyFilePath" => Some((entry.title_key.as_str(), None, true, TabContextAction::CopyPath)),
+                    "copyRelativeFilePath" => Some((t(nk::EXPLORER_COPY_REL_PATH), Some(CommandId::COPY_RELATIVE_FILE_PATH), true, TabContextAction::CopyRelativePath)),
+                    "breadcrumbs.copyPath" => Some((entry.title_key.as_str(), None, true, TabContextAction::CopyBreadcrumbsPath)),
+                    "revealFileInOS" => Some((entry.title_key.as_str(), None, true, TabContextAction::RevealInFinder)),
+                    "revealInExplorer" => Some((entry.title_key.as_str(), None, true, TabContextAction::RevealInExplorerView)),
+                    "workbench.action.keepEditor" => Some((entry.title_key.as_str(), None, is_preview, TabContextAction::KeepOpen)),
+                    "workbench.action.pinEditor" | "workbench.action.unpinEditor" => Some((entry.title_key.as_str(), None, true, TabContextAction::TogglePin)),
+                    "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),
+                    _ => None,
+                };
+                if let Some((label, cmd, enabled, act)) = mapped {
+                    let id = vsc_menu_item_for_cmd(menu, label, cmd, ctx.keymap, ctx.when_ctx, enabled);
+                    routes.push((id, act));
+                }
             }
         }
     });
+    chosen.and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
 }

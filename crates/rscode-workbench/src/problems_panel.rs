@@ -560,61 +560,67 @@ pub fn render_problems_panel(
                     let file_key = 0x5000_0000_u64 + g_idx as u64;
 
                     // Level 1: collapsible file header row with count VscBadge.
-                    let (_, hdr_resp) = ui.key(file_key, |ui| {
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(22)
-                                .px(8)
-                                .gap(6)
-                                .items_center()
-                                .justify_between()
-                                .overflow_hidden()
-                                .bg(transparent()),
-                        )
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            ui.container(
-                                Style::row().fill().gap(5).items_center().overflow_hidden(),
-                            )
-                            .children(|ui| {
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    if collapsed {
-                                        "chevron-right"
-                                    } else {
-                                        "chevron-down"
-                                    },
-                                    if collapsed { "▸" } else { "▾" },
-                                    12.0,
-                                    muted,
-                                );
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    sev_icon,
-                                    sev_fallback,
-                                    13.0,
-                                    to_cpui_color(sev_color),
-                                );
-                                ui.text(group.file_name.as_str())
-                                    .text_sm()
-                                    .font_medium()
-                                    .text_color(fg);
-                                if !group.parent_dir.is_empty() {
-                                    ui.text(group.parent_dir.as_str())
-                                        .text_size(11)
-                                        .truncate()
-                                        .text_color(muted);
-                                }
-                            });
-                            let _ = VscBadge::new(group.count_label.as_str())
-                                .tone(VscBadgeTone::Neutral)
-                                .show(ui);
-                        })
+                    let (hdr_resp, _) = ui.key(file_key, |ui| {
+                        ui.container(Style::row().w_fill().px(4))
+                            .children_with_response(|ui| {
+                                let (_, resp) = ui
+                                    .container(
+                                        Style::row()
+                                            .w_fill()
+                                            .h(22)
+                                            .px(8)
+                                            .gap(6)
+                                            .rounded(4)
+                                            .items_center()
+                                            .justify_between()
+                                            .overflow_hidden()
+                                            .bg(transparent()),
+                                    )
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        ui.container(
+                                            Style::row().fill().gap(5).items_center().overflow_hidden(),
+                                        )
+                                        .children(|ui| {
+                                            render_codicon(
+                                                ui,
+                                                icons,
+                                                font_kinds,
+                                                if collapsed {
+                                                    "chevron-right"
+                                                } else {
+                                                    "chevron-down"
+                                                },
+                                                if collapsed { "▸" } else { "▾" },
+                                                12.0,
+                                                muted,
+                                            );
+                                            render_codicon(
+                                                ui,
+                                                icons,
+                                                font_kinds,
+                                                sev_icon,
+                                                sev_fallback,
+                                                13.0,
+                                                to_cpui_color(sev_color),
+                                            );
+                                            ui.text(group.file_name.as_str())
+                                                .text_sm()
+                                                .font_medium()
+                                                .text_color(fg);
+                                            if !group.parent_dir.is_empty() {
+                                                ui.text(group.parent_dir.as_str())
+                                                    .text_size(11)
+                                                    .truncate()
+                                                    .text_color(muted);
+                                            }
+                                        });
+                                        let _ = VscBadge::new(group.count_label.as_str())
+                                            .tone(VscBadgeTone::Neutral)
+                                            .show(ui);
+                                    });
+                                resp
+                            })
                     });
                     if hdr_resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -637,44 +643,50 @@ pub fn render_problems_panel(
                             continue;
                         }
                         let (icon_name, fallback, color) = severity_style(row.severity, theme);
-                        let (_, resp) = ui.key(idx as u64, |ui| {
-                            ui.container(
-                                Style::row()
-                                    .w_fill()
-                                    .h(22)
-                                    .pl(28)
-                                    .pr(12)
-                                    .gap(8)
-                                    .items_center()
-                                    .justify_between()
-                                    .overflow_hidden()
-                                    .bg(transparent()),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                ui.container(
-                                    Style::row().fill().gap(6).items_center().overflow_hidden(),
-                                )
-                                .children(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        icon_name,
-                                        fallback,
-                                        13.0,
-                                        to_cpui_color(color),
-                                    );
-                                    ui.text(row.message.as_str())
-                                        .text_sm()
-                                        .truncate()
-                                        .w_fill()
-                                        .text_color(fg);
-                                });
-                                ui.text(format_args!("[{}, {}]", row.line_1, row.col_1))
-                                    .text_size(11)
-                                    .text_color(muted);
-                            })
+                        let (resp, _) = ui.key(idx as u64, |ui| {
+                            ui.container(Style::row().w_fill().px(4))
+                                .children_with_response(|ui| {
+                                    let (_, resp) = ui
+                                        .container(
+                                            Style::row()
+                                                .w_fill()
+                                                .h(22)
+                                                .pl(28)
+                                                .pr(12)
+                                                .gap(8)
+                                                .rounded(4)
+                                                .items_center()
+                                                .justify_between()
+                                                .overflow_hidden()
+                                                .bg(transparent()),
+                                        )
+                                        .hover(|s| s.bg(hover_bg))
+                                        .children_with_response(|ui| {
+                                            ui.container(
+                                                Style::row().fill().gap(6).items_center().overflow_hidden(),
+                                            )
+                                            .children(|ui| {
+                                                render_codicon(
+                                                    ui,
+                                                    icons,
+                                                    font_kinds,
+                                                    icon_name,
+                                                    fallback,
+                                                    13.0,
+                                                    to_cpui_color(color),
+                                                );
+                                                ui.text(row.message.as_str())
+                                                    .text_sm()
+                                                    .truncate()
+                                                    .w_fill()
+                                                    .text_color(fg);
+                                            });
+                                            ui.text(format_args!("[{}, {}]", row.line_1, row.col_1))
+                                                .text_size(11)
+                                                .text_color(muted);
+                                        });
+                                    resp
+                                })
                         });
                         if resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);

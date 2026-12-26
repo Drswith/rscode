@@ -61,31 +61,35 @@ impl VscCommandCenter {
         hover_bg: Color,
         hover_border: Color,
     ) -> Response {
+        let is_modern = VscPalette::current().modern_ui;
         let codicon_font = active_codicon_font();
         let search_glyph = codicon_glyph("search");
+        let mut style = Style::row()
+            .w(width.clamp(0.0, 600.0))
+            .h(COMMAND_CENTER_HEIGHT)
+            .rounded(COMMAND_CENTER_RADIUS)
+            .border(STROKE_THICKNESS, border)
+            .bg(bg);
+        style = if is_modern {
+            style.pl(8.0).pr(8.0).items_center().justify_start()
+        } else {
+            style.px(10.0).gap(6.0).center()
+        };
         let (_, resp) = ui
-            .container(
-                Style::row()
-                    .w(width.clamp(0.0, 600.0))
-                    .h(COMMAND_CENTER_HEIGHT)
-                    .px(10.0)
-                    .gap(6.0)
-                    .rounded(COMMAND_CENTER_RADIUS)
-                    .border(STROKE_THICKNESS, border)
-                    .bg(bg)
-                    .center(),
-            )
+            .container(style)
             .hover(|s| s.bg(hover_bg).border(STROKE_THICKNESS, hover_border))
             .children_with_response(|ui| {
-                if let Some(ch) = search_glyph
-                    && codicon_font != FontKind::Ui
-                {
-                    ui.text(ch)
-                        .font(codicon_font)
-                        .text_size(12.0)
-                        .text_color(fg);
-                } else {
-                    ui.text("Q").text_size(11.0).text_color(fg);
+                if !is_modern {
+                    if let Some(ch) = search_glyph
+                        && codicon_font != FontKind::Ui
+                    {
+                        ui.text(ch)
+                            .font(codicon_font)
+                            .text_size(12.0)
+                            .text_color(fg);
+                    } else {
+                        ui.text("Q").text_size(11.0).text_color(fg);
+                    }
                 }
                 ui.text(label).text_size(12).truncate().text_color(fg);
             });

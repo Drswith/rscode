@@ -265,95 +265,101 @@ fn render_terminal_tab_row(
 ) -> TerminalPanelAction {
     ui.key(sess.id, |ui| {
         let mut local = TerminalPanelAction::None;
-        let (_, row_resp) = ui
-            .container(
-                Style::row()
-                    .w_fill()
-                    .h(22)
-                    .px(6)
-                    .gap(4)
-                    .items_center()
-                    .justify_between()
-                    .bg(if is_active { active_bg } else { transparent() }),
-            )
-            .hover(|s| if is_active { s } else { s.bg(hover_bg) })
+        let (row_resp, _) = ui
+            .container(Style::row().w_fill().px(4))
             .children_with_response(|ui| {
-                ui.container(Style::row().fill().gap(4).items_center().overflow_hidden())
-                    .children(|ui| {
-                        if let Some(cue) = connector_cue {
-                            ui.container(
-                                Style::column().w(8).h(18).items_center().justify_center(),
-                            )
-                            .children(|ui| {
-                                ui.text(cue)
-                                    .mono()
-                                    .text_size(10)
-                                    .text_color(if is_active { accent } else { muted });
-                            });
-                        }
-                        render_codicon(
-                            ui,
-                            icons,
-                            font_kinds,
-                            "terminal",
-                            "$",
-                            12.0,
-                            if is_active { fg } else { muted },
-                        );
-                        ui.text(sess.title.as_str())
-                            .text_size(11)
-                            .truncate()
+                let (_, row_resp) = ui
+                    .container(
+                        Style::row()
                             .w_fill()
-                            .text_color(if is_active { fg } else { muted });
-                    });
+                            .h(22)
+                            .px(6)
+                            .gap(4)
+                            .rounded(4)
+                            .items_center()
+                            .justify_between()
+                            .bg(if is_active { active_bg } else { transparent() }),
+                    )
+                    .hover(|s| if is_active { s } else { s.bg(hover_bg) })
+                    .children_with_response(|ui| {
+                        ui.container(Style::row().fill().gap(4).items_center().overflow_hidden())
+                            .children(|ui| {
+                                if let Some(cue) = connector_cue {
+                                    ui.container(
+                                        Style::column().w(8).h(18).items_center().justify_center(),
+                                    )
+                                    .children(|ui| {
+                                        ui.text(cue)
+                                            .mono()
+                                            .text_size(10)
+                                            .text_color(if is_active { accent } else { muted });
+                                    });
+                                }
+                                render_codicon(
+                                    ui,
+                                    icons,
+                                    font_kinds,
+                                    "terminal",
+                                    "$",
+                                    12.0,
+                                    if is_active { fg } else { muted },
+                                );
+                                ui.text(sess.title.as_str())
+                                    .text_size(11)
+                                    .truncate()
+                                    .w_fill()
+                                    .text_color(if is_active { fg } else { muted });
+                            });
 
-                ui.row().gap(2).items_center().children(|ui| {
-                    let (_, sp_r) = ui
-                        .container(Style::row().size(16, 16).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(
-                                ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
+                        ui.row().gap(2).items_center().children(|ui| {
+                            let (_, sp_r) = ui
+                                .container(Style::row().size(16, 16).rounded(3).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(
+                                        ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
+                                    );
+                                });
+                            workbench_tooltip(
+                                ui,
+                                &sp_r,
+                                "Split Terminal",
+                                Some(CommandId::TERMINAL_SPLIT),
+                                Side::Top,
+                                keymap,
+                                when_ctx,
                             );
-                        });
-                    workbench_tooltip(
-                        ui,
-                        &sp_r,
-                        "Split Terminal",
-                        Some(CommandId::TERMINAL_SPLIT),
-                        Side::Top,
-                        keymap,
-                        when_ctx,
-                    );
-                    if sp_r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if sp_r.clicked() {
-                        local = TerminalPanelAction::SplitTerminal(Some(idx));
-                    }
+                            if sp_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if sp_r.clicked() {
+                                local = TerminalPanelAction::SplitTerminal(Some(idx));
+                            }
 
-                    let (_, tr_r) = ui
-                        .container(Style::row().size(16, 16).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
+                            let (_, tr_r) = ui
+                                .container(Style::row().size(16, 16).rounded(3).center())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
+                                });
+                            workbench_tooltip(
+                                ui,
+                                &tr_r,
+                                "Kill Terminal",
+                                Some(CommandId::TERMINAL_KILL),
+                                Side::Top,
+                                keymap,
+                                when_ctx,
+                            );
+                            if tr_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if tr_r.clicked() {
+                                local = TerminalPanelAction::KillSession(idx);
+                            }
                         });
-                    workbench_tooltip(
-                        ui,
-                        &tr_r,
-                        "Kill Terminal",
-                        Some(CommandId::TERMINAL_KILL),
-                        Side::Top,
-                        keymap,
-                        when_ctx,
-                    );
-                    if tr_r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if tr_r.clicked() {
-                        local = TerminalPanelAction::KillSession(idx);
-                    }
-                });
+                    });
+                row_resp
             });
         if row_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
