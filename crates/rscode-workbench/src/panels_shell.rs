@@ -488,6 +488,14 @@ impl WorkbenchApp {
         let diag_counts = self.diagnostics.counts();
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+        let panel_hover_pill_bg = to_cpui_color(
+            self.colors
+                .panel_bg
+                .opaque()
+                .mix(self.colors.panel_title_active_fg.opaque(), 0.15)
+                .opaque(),
+        );
+        let is_problems_panel = active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
         } else {
@@ -549,31 +557,6 @@ impl WorkbenchApp {
                         .items_center()
                         .overflow_hidden()
                         .children(|ui| {
-                            // Leading 8px rail margin carrying the bottom 1px border (and concave shoulder if first tab is active).
-                            if is_modern {
-                                let first_is_active = active_vis_pos == Some(0);
-                                ui.container(Style::row().w(8).h(tab_h).bg(rail_bg))
-                                    .children(|ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .absolute()
-                                                .left(0.0)
-                                                .right(0.0)
-                                                .bottom(0.0)
-                                                .h(1.0)
-                                                .bg(card_border),
-                                        );
-                                        if first_is_active {
-                                            render_panel_concave_shoulder(
-                                                ui,
-                                                false,
-                                                bg,
-                                                rail_bg,
-                                                card_border,
-                                            );
-                                        }
-                                    });
-                            }
                             let mut vis_idx = 0usize;
                             for (idx, id) in panel_ids.iter().enumerate() {
                                 if *id == ViewContainerId::Problems && !problems_visibility {
@@ -590,9 +573,11 @@ impl WorkbenchApp {
                                 let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
                                 let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
                                 let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
+                                let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
                                     render_modern_connected_panel_tab(
                                         ui,
+                                        tab_key,
                                         label,
                                         active,
                                         prev_is_active,
@@ -601,7 +586,7 @@ impl WorkbenchApp {
                                         bg,
                                         rail_bg,
                                         card_border,
-                                        hover_bg,
+                                        panel_hover_pill_bg,
                                         active_fg,
                                         inactive_fg,
                                         show_badge,
@@ -610,14 +595,16 @@ impl WorkbenchApp {
                                         badge_fg,
                                     )
                                 } else {
-                                    ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
+                                    let last_r = ui.local_mut(tab_key ^ 0x4141_u64, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+                                    let tab_hov = ui.input().pointer.is_some_and(|(px, py)| last_r.w > 0.0 && last_r.contains(px, py));
+                                    let (u, resp) = ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
                                         .children_with_response(|ui| {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
                                                 ui.text(label)
                                                     .text_size(11)
                                                     .font_semibold()
-                                                    .text_color(if active { active_fg } else { inactive_fg });
+                                                    .text_color(if active || tab_hov { active_fg } else { inactive_fg });
                                                 if show_badge {
                                                     render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                                                 }
@@ -628,7 +615,12 @@ impl WorkbenchApp {
                                                 transparent()
                                             }))
                                             .children(|_| {});
-                                        })
+                                        });
+                                    let nr = resp.rect();
+                                    if nr.w > 0.0 && nr != last_r {
+                                        ui.local_mut(tab_key ^ 0x4141_u64, || nr, |r| *r = nr);
+                                    }
+                                    (u, resp)
                                 };
                                 let tip_label = if nls.is_empty() {
                                     id.tooltip_label()
@@ -725,6 +717,15 @@ impl WorkbenchApp {
                             if ta != crate::terminal_panel::TerminalPanelAction::None {
                                 term_bar_action = ta;
                             }
+                            render_panel_action_divider(ui, tab_divider);
+                        } else if is_problems_panel {
+                            crate::problems_panel::render_problems_header_actions(
+                                ui,
+                                &mut self.diagnostics,
+                                active_theme,
+                                icons,
+                                font_kinds,
+                            );
                             render_panel_action_divider(ui, tab_divider);
                         }
 

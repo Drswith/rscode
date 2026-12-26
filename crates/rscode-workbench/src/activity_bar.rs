@@ -1,0 +1,332 @@
+//! Activity Bar vertical icon strip extracted from `chrome.rs` (`ADR-0012`).
+//!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `src/vs/workbench/browser/parts/activitybar/media/activityaction.css`
+//! - `src/vs/workbench/contrib/modernUI/browser/media/activityBar.css`
+
+use cpui::{CursorIcon, Side, Style, Ui};
+
+use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
+use crate::tooltip::workbench_tooltip;
+use crate::view_containers::{
+    ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
+};
+use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
+
+impl WorkbenchApp {
+    pub(crate) fn render_activity_bar(&mut self, ui: &mut Ui<'_>) {
+        let metrics = self.shell_metrics;
+        let is_modern = metrics.is_modern();
+        let is_compact = is_modern && metrics.activity_bar_compact;
+        let bar_w = metrics.activity_bar_width();
+        let inner_w = if metrics.is_floating_cards() {
+            (bar_w - 2.0).max(0.0)
+        } else if is_modern {
+            bar_w
+        } else {
+            47.0
+        };
+        let item_h = if is_modern { 36.0 } else { 48.0 };
+        let item_gap = if is_compact {
+            2.0
+        } else if is_modern {
+            8.0
+        } else {
+            0.0
+        };
+        let ab_pad_y = if is_modern && !is_compact && metrics.is_floating_cards() {
+            5.0
+        } else {
+            4.0
+        };
+        let icon_size = if is_compact { 18.0 } else { 24.0 };
+        let chip_size = if is_compact { 28.0 } else { 36.0 };
+        let gear_h = if is_compact { 34.0 } else { 44.0 };
+        let gear_icon_size = if is_compact { 18.0 } else { 22.0 };
+
+        // Live Electron `1.151.1` keeps Activity Bar directly on `activityBar.background`
+        // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
+        let bg = to_cpui_color(self.colors.activity_bar_bg);
+        let active_fg = to_cpui_color(self.colors.activity_bar_fg);
+        let inactive_fg = to_cpui_color(self.colors.activity_bar_inactive_fg);
+        let active_border = to_cpui_color(self.colors.activity_bar_active_border);
+        let badge_bg = to_cpui_color(self.colors.button.background);
+        let badge_fg = to_cpui_color(self.colors.button.foreground);
+        let active_chip_bg = if is_modern && self.is_dark_theme {
+            // Live Electron `1.151.1` `dark_2026_modern` `01_04` active chip (`#2A2B2C`).
+            cpui::Color::hex(0x2A2B2C)
+        } else {
+            to_cpui_color(self.colors.modern_activity_bar_active_bg)
+        };
+        let border = to_cpui_color(self.colors.side_bar_border);
+        let when_ctx = self.when_context();
+        let mut gear_action = crate::menus::ManageGearAction::None;
+
+        let border_on_left = !is_modern
+            && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
+        let mut clicked_view_idx: Option<usize> = None;
+        let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
+        let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
+        let ab_inner_bg = if metrics.is_floating_cards() {
+            transparent()
+        } else {
+            bg
+        };
+        let (_, ab_resp) = ui
+            .container(Style::row().w_fill().h_fill().bg(ab_inner_bg))
+            .children_with_response(|ui| {
+                if border_on_left {
+                    ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                }
+                ui.container(
+                    Style::column()
+                        .w(inner_w)
+                        .h_fill()
+                        .py(ab_pad_y)
+                        .justify_between()
+                        .items_center(),
+                )
+                .children(|ui| {
+                    let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+                    let pointer = ui.pointer();
+                    let ab_rect = self.last_layout.activity_bar_rect;
+                    ui.column().w_fill().gap(item_gap).items_center().children(|ui| {
+                        let icons = if self.is_dark_theme {
+                            &self.icon_theme_dark
+                        } else {
+                            &self.icon_theme_light
+                        };
+                        let mut slot_ordinal = 0_usize;
+                        for (idx, id) in self.view_containers.primary.iter().enumerate() {
+                            if !id.show_in_activity_bar() {
+                                continue;
+                            }
+                            let is_active = self.side_bar_visible && active_primary_id == Some(id);
+                            let slot_hovered = ab_rect.is_some_and(|ab| {
+                                let step_h = item_h + item_gap;
+                                let sy = ab.y + ab_pad_y + (slot_ordinal as f32) * step_h;
+                                pointer.is_some_and(|(px, py)| {
+                                    px >= ab.x && px <= ab.x + ab.w && py >= sy && py < sy + item_h
+                                })
+                            });
+                            slot_ordinal += 1;
+                            let icon_color = if is_active {
+                                if is_modern && self.is_dark_theme {
+                                    to_cpui_color(rscode_theme::Rgba8::rgb(0xEDEDED))
+                                } else {
+                                    active_fg
+                                }
+                            } else if slot_hovered {
+                                active_fg
+                            } else {
+                                inactive_fg
+                            };
+                            let show_scm_badge = *id == ViewContainerId::SourceControl;
+                            let (_, resp) = if is_modern {
+                                ui.container(Style::row().w(inner_w).h(item_h).center())
+                                    .children_with_response(|ui| {
+                                        let chip_bg = if is_active {
+                                            active_chip_bg
+                                        } else if slot_hovered {
+                                            hover_bg
+                                        } else {
+                                            transparent()
+                                        };
+                                        ui.container(
+                                            Style::row()
+                                                .size(chip_size, chip_size)
+                                                .rounded(if is_compact { 5 } else { 6 })
+                                                .bg(chip_bg)
+                                                .center(),
+                                        )
+                                        .children(|ui| {
+                                            if show_scm_badge
+                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                            {
+                                                ui.stack().size(chip_size, chip_size).children(|ui| {
+                                                    ui.container(Style::row().size(chip_size, chip_size).center()).children(|ui| {
+                                                        render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
+                                                    });
+                                                    // `modernUI/activityBar.css`: `top: 18px; right: 3px; height: 16px; min-width: 16px`.
+                                                    ui.container(
+                                                        Style::row()
+                                                            .absolute()
+                                                            .right(2.0)
+                                                            .top(if is_compact { 13.0 } else { 18.0 })
+                                                            .min_w(16.0)
+                                                            .h(16.0)
+                                                            .px(4.0)
+                                                            .rounded(8.0)
+                                                            .bg(badge_bg)
+                                                            .center(),
+                                                    )
+                                                    .children(|ui| {
+                                                        ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
+                                                    });
+                                                });
+                                            } else {
+                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), icon_size, icon_color);
+                                            }
+                                        });
+                                    })
+                            } else {
+                                ui.container(Style::row().w(47).h(48).items_center())
+                                    .children_with_response(|ui| {
+                                        ui.container(Style::row().w(2).h(48).bg(if is_active {
+                                            active_border
+                                        } else {
+                                            transparent()
+                                        }))
+                                        .children(|_| {});
+                                        ui.container(Style::row().w(45).h(48).center()).children(|ui| {
+                                            if show_scm_badge
+                                                && let Some(badge) = self.scm_view.uncommitted_badge_str()
+                                            {
+                                                ui.stack().size(36, 36).children(|ui| {
+                                                    ui.container(Style::row().size(36, 36).center()).children(|ui| {
+                                                        render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
+                                                    });
+                                                    // `activityaction.css`: `top: 24px; right: 8px; height: 16px`.
+                                                    ui.container(
+                                                        Style::row()
+                                                            .absolute()
+                                                            .right(1.0)
+                                                            .top(18.0)
+                                                            .min_w(16.0)
+                                                            .h(16.0)
+                                                            .px(4.0)
+                                                            .rounded(8.0)
+                                                            .bg(badge_bg)
+                                                            .center(),
+                                                    )
+                                                    .children(|ui| {
+                                                        ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
+                                                    });
+                                                });
+                                            } else {
+                                                render_codicon(ui, icons, self.font_kinds, id.codicon(), id.fallback_glyph(), 24.0, icon_color);
+                                            }
+                                        });
+                                    })
+                            };
+                            workbench_tooltip(ui, &resp, id.tooltip_label(), id.focus_command(), Side::Right, &self.keymap, when_ctx);
+                            if resp.hovered() || slot_hovered {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
+                                clicked_view_idx = Some(idx);
+                            }
+                            let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::PrimarySideBar);
+                            if reloc != ViewRelocationAction::None {
+                                pending_reloc = Some((idx, reloc));
+                            }
+                        }
+                    });
+
+                    ui.column().w_fill().gap(2).items_center().children(|ui| {
+                        let icons = if self.is_dark_theme {
+                            &self.icon_theme_dark
+                        } else {
+                            &self.icon_theme_light
+                        };
+                        let acct_hovered = ab_rect.is_some_and(|ab| {
+                            let ay = ab.y + ab.h - 4.0 - gear_h - 2.0 - gear_h;
+                            pointer.is_some_and(|(px, py)| {
+                                px >= ab.x && px <= ab.x + ab.w && py >= ay && py < ay + gear_h
+                            })
+                        });
+                        let acct_fg = if acct_hovered { active_fg } else { inactive_fg };
+                        let (_, acct_resp) = ui
+                            .container(Style::row().w(inner_w).h(gear_h).center())
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row()
+                                        .size(chip_size, chip_size)
+                                        .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                        .bg(if is_modern && acct_hovered { hover_bg } else { transparent() })
+                                        .center(),
+                                )
+                                .children(|ui| {
+                                    render_codicon(ui, icons, self.font_kinds, "account", "☺", gear_icon_size, acct_fg);
+                                });
+                            });
+                        if acct_resp.hovered() || acct_hovered {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
+
+                        let gear_hovered = ab_rect.is_some_and(|ab| {
+                            let gy = ab.y + ab.h - 4.0 - gear_h;
+                            pointer.is_some_and(|(px, py)| {
+                                px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
+                            })
+                        });
+                        let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
+                        let (_, gear_resp) = ui
+                            .container(Style::row().w(inner_w).h(gear_h).center())
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row()
+                                        .size(chip_size, chip_size)
+                                        .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                        .bg(if is_modern && gear_hovered { hover_bg } else { transparent() })
+                                        .center(),
+                                )
+                                .children(|ui| {
+                                    render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
+                                });
+                            });
+                        if gear_resp.hovered() || gear_hovered {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                        gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                    });
+                });
+
+                if !is_modern && !border_on_left {
+                    ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
+                }
+            });
+
+        if let Some(idx) = clicked_view_idx
+            && let Some(id) = self.view_containers.primary.get(idx).cloned()
+        {
+            let already_active = self.view_containers.active_view(ViewSlot::PrimarySideBar) == Some(&id);
+            if already_active {
+                self.side_bar_visible = !self.side_bar_visible;
+            } else {
+                self.view_containers.set_active(&id);
+                if let Some(av) = id.to_activity_view() {
+                    self.activity_view = av;
+                }
+                self.side_bar_visible = true;
+            }
+            if self.side_bar_visible && self.activity_view == ActivityView::Search && id == ViewContainerId::Search {
+                self.search_view.focus_query_pending = true;
+                self.terminal_focused = false;
+            } else if self.side_bar_visible && id == ViewContainerId::Extensions {
+                self.focus_extensions_view();
+            } else if self.side_bar_visible && id == ViewContainerId::RunAndDebug && !self.debug.configs_loaded() {
+                self.load_debug_launch_configs();
+            }
+        }
+        if let Some((idx, reloc)) = pending_reloc
+            && let Some(id) = self.view_containers.primary.get(idx).cloned()
+        {
+            self.apply_view_relocation_action(&id, reloc);
+        }
+
+        let chrome_action = render_chrome_visibility_menu(
+            ui,
+            &ab_resp,
+            self.side_bar_visible,
+            self.panel_visible,
+            self.status_bar_visible,
+            self.panel_tab,
+            self.nls_catalog.as_ref(),
+        );
+        self.apply_manage_gear_action(gear_action);
+        self.apply_chrome_context_action(chrome_action);
+    }
+}

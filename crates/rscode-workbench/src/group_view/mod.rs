@@ -2,6 +2,8 @@
 //! (`ADR-0005` Decision B, `DRS-323`).
 
 mod content;
+mod tab_actions;
+mod tab_geometry;
 mod tabs;
 
 use std::cell::RefCell;
@@ -87,6 +89,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) debug_gutter_revision: u64,
     pub(crate) settings_revision: u64,
     pub(crate) workspace_root: Option<&'a Path>,
+    pub(crate) workspace_index: Option<&'a crate::WorkspaceIndex>,
     pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,
     pub(crate) active_find_match: usize,
     pub(crate) focus_editor_pending: bool,

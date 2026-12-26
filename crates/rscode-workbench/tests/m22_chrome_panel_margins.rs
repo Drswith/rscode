@@ -321,8 +321,8 @@ fn sidebar_header_20px_padding_and_trailing_editor_more_actions_button() {
         .expect("trailing More Actions button rect with single editor group");
     let er = h.app.last_layout.editor_rect;
     assert!(
-        more_rect.x + more_rect.w <= er.x + er.w - 7.0,
-        "More Actions button should respect pr(8): more={more_rect:?}, editor={er:?}"
+        more_rect.x + more_rect.w <= er.x + er.w - 4.0,
+        "More Actions button should respect live Electron pr(5) (x=1249, w=22): more={more_rect:?}, editor={er:?}"
     );
 
     // Clicking `More Actions...` opens the EditorTitleContext dropdown menu.

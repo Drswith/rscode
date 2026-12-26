@@ -94,6 +94,7 @@ impl WorkbenchApp {
             debug_gutter_revision: self.debug.gutter_revision,
             settings_revision: self.settings_revision,
             workspace_root,
+            workspace_index: self.workspace_index.as_ref(),
             find_matches: find_matches.as_ref(),
             active_find_match,
             focus_editor_pending: self.focus_editor_pending,
