@@ -8,9 +8,7 @@ use cpui::{CursorIcon, Side, Style, Ui};
 
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
 use crate::tooltip::workbench_tooltip;
-use crate::view_containers::{
-    ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
-};
+use crate::view_containers::{ViewContainerId, ViewRelocationAction, ViewSlot};
 use crate::{ActivityView, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 impl WorkbenchApp {
@@ -19,9 +17,7 @@ impl WorkbenchApp {
         let is_modern = metrics.is_modern();
         let is_compact = is_modern && metrics.activity_bar_compact;
         let bar_w = metrics.activity_bar_width();
-        let inner_w = if metrics.is_floating_cards() {
-            (bar_w - 2.0).max(0.0)
-        } else if is_modern {
+        let inner_w = if is_modern {
             bar_w
         } else {
             47.0
@@ -34,13 +30,10 @@ impl WorkbenchApp {
         } else {
             0.0
         };
-        let ab_pad_y = if is_modern && !is_compact && metrics.is_floating_cards() {
-            5.0
-        } else {
-            4.0
-        };
+        let ab_pad_y = if is_modern { 4.0 } else { 0.0 };
         let icon_size = if is_compact { 18.0 } else { 24.0 };
-        let chip_size = if is_compact { 28.0 } else { 36.0 };
+        // `activityBar.css:21,49`: `calc(36px - 4px) = 32px` normal, `calc(28px - 4px) = 24px` compact.
+        let chip_size = if is_compact { 24.0 } else { 32.0 };
         let gear_h = if is_compact { 34.0 } else { 44.0 };
         let gear_icon_size = if is_compact { 18.0 } else { 22.0 };
 
@@ -66,6 +59,11 @@ impl WorkbenchApp {
             && matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
         let mut clicked_view_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
+        let mut icon_secondary_clicked = false;
+        let mut toggle_side_bar_pos = false;
+        let mut hide_activity_bar = false;
+        let mut open_keybindings = false;
+        let mut toggle_compact_ab = None;
         let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
         let ab_inner_bg = if metrics.is_floating_cards() {
             transparent()
@@ -151,8 +149,8 @@ impl WorkbenchApp {
                                                     ui.container(
                                                         Style::row()
                                                             .absolute()
-                                                            .right(2.0)
-                                                            .top(if is_compact { 13.0 } else { 18.0 })
+                                                            .right(1.0)
+                                                            .top(if is_compact { 12.0 } else { 15.0 })
                                                             .min_w(16.0)
                                                             .h(16.0)
                                                             .px(4.0)
@@ -161,7 +159,7 @@ impl WorkbenchApp {
                                                             .center(),
                                                     )
                                                     .children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
+                                                        ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
                                                     });
                                                 });
                                             } else {
@@ -200,7 +198,7 @@ impl WorkbenchApp {
                                                             .center(),
                                                     )
                                                     .children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
+                                                        ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
                                                     });
                                                 });
                                             } else {
@@ -216,9 +214,30 @@ impl WorkbenchApp {
                             if resp.clicked() {
                                 clicked_view_idx = Some(idx);
                             }
-                            let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::PrimarySideBar);
-                            if reloc != ViewRelocationAction::None {
-                                pending_reloc = Some((idx, reloc));
+                            if resp.secondary_clicked() {
+                                icon_secondary_clicked = true;
+                            }
+                            let ab_act = render_activity_bar_item_context_menu(
+                                ui,
+                                &resp,
+                                id.title(),
+                                &self.keymap,
+                                when_ctx,
+                                is_compact,
+                                matches!(self.side_bar_location, crate::layout::SideBarLocation::Right),
+                            );
+                            match ab_act {
+                                ActivityBarItemMenuAction::None => {}
+                                ActivityBarItemMenuAction::ConfigureKeybinding => open_keybindings = true,
+                                ActivityBarItemMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
+                                ActivityBarItemMenuAction::FocusView(view_id) => {
+                                    if let Some(target_idx) = self.view_containers.primary.iter().position(|v| v == &view_id) {
+                                        clicked_view_idx = Some(target_idx);
+                                    }
+                                }
+                                ActivityBarItemMenuAction::MoveSideBarOpposite => toggle_side_bar_pos = true,
+                                ActivityBarItemMenuAction::HideActivityBar => hide_activity_bar = true,
+                                ActivityBarItemMenuAction::SetCompact(compact) => toggle_compact_ab = Some(compact),
                             }
                         }
                     });
@@ -317,16 +336,132 @@ impl WorkbenchApp {
             self.apply_view_relocation_action(&id, reloc);
         }
 
-        let chrome_action = render_chrome_visibility_menu(
-            ui,
-            &ab_resp,
-            self.side_bar_visible,
-            self.panel_visible,
-            self.status_bar_visible,
-            self.panel_tab,
-            self.nls_catalog.as_ref(),
-        );
+        if toggle_side_bar_pos {
+            self.side_bar_location = match self.side_bar_location {
+                crate::layout::SideBarLocation::Left => crate::layout::SideBarLocation::Right,
+                crate::layout::SideBarLocation::Right => crate::layout::SideBarLocation::Left,
+            };
+        }
+        if hide_activity_bar {
+            self.activity_bar_location = crate::layout::ActivityBarLocation::Hidden;
+        }
+        if let Some(compact) = toggle_compact_ab {
+            self.shell_metrics.activity_bar_compact = compact;
+        }
+        if open_keybindings {
+            self.execute_command(rscode_workspace::CommandId::OPEN_GLOBAL_KEYBINDINGS);
+        }
+
+        let chrome_action = if !icon_secondary_clicked {
+            render_chrome_visibility_menu(
+                ui,
+                &ab_resp,
+                self.side_bar_visible,
+                self.panel_visible,
+                self.status_bar_visible,
+                self.panel_tab,
+                self.nls_catalog.as_ref(),
+            )
+        } else {
+            crate::menus::ChromeContextAction::None
+        };
         self.apply_manage_gear_action(gear_action);
         self.apply_chrome_context_action(chrome_action);
     }
+}
+
+enum ActivityBarItemMenuAction {
+    None,
+    ConfigureKeybinding,
+    Relocate(ViewRelocationAction),
+    FocusView(ViewContainerId),
+    MoveSideBarOpposite,
+    HideActivityBar,
+    SetCompact(bool),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_activity_bar_item_context_menu(
+    ui: &mut Ui<'_>,
+    resp: &cpui::Response,
+    view_label: &str,
+    keymap: &rscode_workspace::KeychordMachine,
+    ctx: rscode_workspace::WhenContext,
+    is_compact: bool,
+    sb_on_right: bool,
+) -> ActivityBarItemMenuAction {
+    use rscode_workspace::CommandId;
+
+    let mut routes: Vec<(usize, ActivityBarItemMenuAction)> = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+        routes.push((menu.item("Configure Keybinding").id(), ActivityBarItemMenuAction::ConfigureKeybinding));
+        let mut hide_buf = [0u8; 64];
+        let hide_label = fmt_hide_quoted(view_label, &mut hide_buf);
+        routes.push((menu.item(hide_label).id(), ActivityBarItemMenuAction::None));
+        routes.push((menu.item("Hide Badge").id(), ActivityBarItemMenuAction::None));
+        menu.separator();
+        menu.submenu("Move To", |sub| {
+            for (target, label) in [
+                (ViewSlot::PrimarySideBar, "Primary Side Bar"),
+                (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
+                (ViewSlot::Panel, "Panel"),
+            ] {
+                let id = sub.item(label).disabled(target == ViewSlot::PrimarySideBar).id();
+                routes.push((id, ActivityBarItemMenuAction::Relocate(ViewRelocationAction::MoveTo(target))));
+            }
+            sub.separator();
+            routes.push((
+                sub.item("Reset View Locations").id(),
+                ActivityBarItemMenuAction::Relocate(ViewRelocationAction::ResetLocations),
+            ));
+        });
+        menu.separator();
+        for (vid, label, cmd) in [
+            (ViewContainerId::Explorer, "Explorer", CommandId::VIEW_EXPLORER),
+            (ViewContainerId::Search, "Search", CommandId::VIEW_SEARCH),
+            (ViewContainerId::SourceControl, "Source Control", CommandId::VIEW_SCM),
+            (ViewContainerId::RunAndDebug, "Run and Debug", CommandId::VIEW_DEBUG),
+            (ViewContainerId::Extensions, "Extensions", CommandId::VIEW_EXTENSIONS),
+        ] {
+            let mut item = menu.item(label).checked(true);
+            if let Some(chord) = crate::tooltip::resolve_command_chord(keymap, cmd, ctx) {
+                item = item.shortcut(crate::tooltip::DisplayChord::new(chord, keymap.platform()).to_string());
+            }
+            routes.push((item.id(), ActivityBarItemMenuAction::FocusView(vid)));
+        }
+        menu.separator();
+        routes.push((menu.item("Accounts").checked(true).id(), ActivityBarItemMenuAction::None));
+        menu.separator();
+        menu.submenu("Activity Bar Position", |sub| {
+            routes.push((sub.item("Default").checked(true).id(), ActivityBarItemMenuAction::None));
+            routes.push((sub.item("Top").id(), ActivityBarItemMenuAction::None));
+            routes.push((sub.item("Bottom").id(), ActivityBarItemMenuAction::None));
+            routes.push((sub.item("Hidden").id(), ActivityBarItemMenuAction::HideActivityBar));
+        });
+        menu.submenu("Activity Bar Size", |sub| {
+            routes.push((sub.item("Default").checked(!is_compact).id(), ActivityBarItemMenuAction::SetCompact(false)));
+            routes.push((sub.item("Compact").checked(is_compact).id(), ActivityBarItemMenuAction::SetCompact(true)));
+        });
+        let move_label = if sb_on_right {
+            "Move Primary Side Bar Left"
+        } else {
+            "Move Primary Side Bar Right"
+        };
+        routes.push((menu.item(move_label).id(), ActivityBarItemMenuAction::MoveSideBarOpposite));
+    });
+    chosen
+        .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
+        .unwrap_or(ActivityBarItemMenuAction::None)
+}
+
+fn fmt_hide_quoted<'a>(label: &str, buf: &'a mut [u8; 64]) -> &'a str {
+    let prefix = b"Hide '";
+    let suffix = b"'";
+    let lb = label.as_bytes();
+    let max_l = buf.len().saturating_sub(prefix.len() + suffix.len());
+    let l = lb.len().min(max_l);
+    buf[..prefix.len()].copy_from_slice(prefix);
+    buf[prefix.len()..prefix.len() + l].copy_from_slice(&lb[..l]);
+    buf[prefix.len() + l..prefix.len() + l + suffix.len()].copy_from_slice(suffix);
+    std::str::from_utf8(&buf[..prefix.len() + l + suffix.len()]).unwrap_or("Hide")
 }

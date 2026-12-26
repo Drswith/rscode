@@ -87,7 +87,12 @@ pub(super) fn render_group_tab_bar(
         } else {
             colors.tab_active_bg
         }),
-        active_fg: to_cpui_color(colors.tab_active_fg),
+        active_fg: if is_modern && ctx.theme.is_dark {
+            // Live Electron `1.151.1` `dark_2026_modern` active connected tab peak (`#EDEDED`, `02_01`/`08_05`).
+            Color::hex(0xEDEDED)
+        } else {
+            to_cpui_color(colors.tab_active_fg)
+        },
         inactive_bg: to_cpui_color(if is_modern {
             colors.connected_tabs_bg
         } else {
@@ -350,7 +355,7 @@ fn render_connected_tab(
                     );
                     render_convex_top_corner(ui, true, pal);
                 }
-                ui.container(Style::row().h_fill().pl(10).pr(6).gap(6).items_center())
+                ui.container(Style::row().h_fill().pl(7).pr(6).gap(9).items_center())
                     .children(|ui| {
                         render_tab_inner(
                             ui, group_id, idx, tab, true, is_hovered, show_close_glyph,
@@ -373,8 +378,32 @@ fn render_connected_tab(
     } else {
         let mut inner_resp = None;
         let (_, outer_resp) = ui
-            .container(Style::row().h(slot_h).px(2.0).bg(pal.inactive_bg).items_center())
+            .container(Style::row().h(slot_h).bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
+                // `connectedEditorTabs.css:213`: non-wrapping hovered inactive tab fills full row
+                // height (`inset-block: 0 calc(-1 * strokeThickness)`) with rounded top corners
+                // sitting flush on the bottom `card_border` line (`02_02`, `08_05`).
+                // Always emit both layers so positional child IDs stay stable on hover enter/leave.
+                let hover_fill = if is_hovered { pal.hover_bg } else { transparent() };
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .top(0.0)
+                        .bottom(1.0)
+                        .rounded(r)
+                        .bg(hover_fill),
+                );
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .bottom(1.0)
+                        .h(r)
+                        .bg(hover_fill),
+                );
                 ui.container(
                     Style::row()
                         .absolute()
@@ -393,10 +422,10 @@ fn render_connected_tab(
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: if is_compact { 2.0 } else { 4.0 },
-                    pad_x: 11.0,
+                    pad_x: 6.0,
                     radius: 5.0,
-                    bg: if is_hovered { pal.hover_bg } else { transparent() },
-                    hover_bg: pal.hover_bg,
+                    bg: transparent(),
+                    hover_bg: transparent(),
                     fg: if is_hovered { pal.hover_fg } else { pal.inactive_fg },
                     hover_fg: pal.hover_fg,
                     active: false,
@@ -465,7 +494,7 @@ fn render_classic_tab(
             } else {
                 transparent()
             }));
-            ui.container(Style::row().h(33).w_fill().pl(10).pr(4).pt(2).gap(6).items_center().justify_between())
+            ui.container(Style::row().h(33).w_fill().pl(10).pr(0).pt(0).gap(6).items_center().justify_between())
                 .children(|ui| {
                     render_tab_inner(
                         ui, group_id, idx, tab, is_active, is_hovered, show_close_glyph,
@@ -483,14 +512,22 @@ fn render_classic_tab(
     resp
 }
 
-fn git_tab_decoration(status: GitFileStatus, is_dark: bool) -> Option<(&'static str, Color)> {
+fn git_tab_decoration(
+    status: GitFileStatus,
+    is_dark: bool,
+    is_modern: bool,
+) -> Option<(&'static str, Color)> {
     match status {
         GitFileStatus::Modified => Some((
             "M",
             to_cpui_color(if is_dark {
-                Rgba8::rgb(0xE2C08D)
+                if is_modern {
+                    Rgba8::rgb(0xE5BA7D)
+                } else {
+                    Rgba8::rgb(0xE2C08D)
+                }
             } else {
-                Rgba8::rgb(0x895503)
+                Rgba8::rgb(0x667309)
             }),
         )),
         GitFileStatus::Untracked => Some((
@@ -532,7 +569,7 @@ fn render_tab_inner(
     close_hovered: &mut bool,
 ) {
     let icon = file_icon_for_path(ctx.icons, &tab.rel_path, tab.language);
-    let git_dec = git_tab_decoration(git_status, pal.is_dark);
+    let git_dec = git_tab_decoration(git_status, pal.is_dark, ctx.shell_metrics.is_modern());
     let text_color = if is_active {
         pal.active_fg
     } else if let Some((_, c)) = git_dec {
@@ -567,7 +604,11 @@ fn render_tab_inner(
                 );
             } else if show_close_glyph {
                 let close_fg = if is_active && pal.is_dark {
-                    Color::hex(0xEDEDED)
+                    if ctx.shell_metrics.is_modern() {
+                        Color::hex(0xEDEDED)
+                    } else {
+                        Color::hex(0xFFFFFF)
+                    }
                 } else {
                     base_fg
                 };
