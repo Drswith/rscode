@@ -83,10 +83,10 @@ pub fn render_debug_sidebar(
 
     let mut action = DebugSidebarAction::None;
 
-    if show_welcome {
+            if show_welcome {
         ui.container(Style::column().fill().justify_between().overflow_hidden())
             .children(|ui| {
-                ui.container(Style::column().w_fill().px(20).pt(14).gap(12))
+                ui.container(Style::column().w_fill().px(20).pt(13).gap(12))
                     .children(|ui| {
                         // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`).
                         let pal = crate::vsc_ui::VscPalette::current();
@@ -102,7 +102,10 @@ pub fn render_debug_sidebar(
                             )
                             .hover(|s| s.bg(pal.btn_hover_bg))
                             .children_with_response(|ui| {
-                                ui.text("Run and Debug").text_size(12).text_color(pal.btn_fg);
+                                ui.text("Run and Debug")
+                                    .text_size(12)
+                                    .font_medium()
+                                    .text_color(pal.btn_fg);
                             });
                         if run_r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
@@ -110,22 +113,39 @@ pub fn render_debug_sidebar(
                         if crate::vsc_ui::VscButton::clicked_inside(ui, &run_r, true) {
                             action = DebugSidebarAction::StartOrContinue;
                         }
-                        ui.text("To customize Run and Debug ")
-                            .text_size(12)
-                            .text_color(fg);
-                        let (_, link_r) = ui
-                            .container(Style::row().items_center())
-                            .children_with_response(|ui| {
-                                ui.text("create a launch.json file.")
-                                    .text_size(12)
-                                    .text_color(accent);
+                        ui.column().w_fill().gap(2).children(|ui| {
+                            ui.row().w_fill().gap(4).items_center().children(|ui| {
+                                ui.text("To customize Run and Debug")
+                                    .text_size(13)
+                                    .text_color(fg);
+                                let (_, link_top) = ui
+                                    .container(Style::row().items_center())
+                                    .children_with_response(|ui| {
+                                        ui.text("create a")
+                                            .text_size(13)
+                                            .text_color(accent);
+                                    });
+                                if link_top.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if link_top.clicked() {
+                                    action = DebugSidebarAction::CreateLaunchJson;
+                                }
                             });
-                        if link_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if link_r.clicked() {
-                            action = DebugSidebarAction::CreateLaunchJson;
-                        }
+                            let (_, link_r) = ui
+                                .container(Style::row().items_center())
+                                .children_with_response(|ui| {
+                                    ui.text("launch.json file.")
+                                        .text_size(13)
+                                        .text_color(accent);
+                                });
+                            if link_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if link_r.clicked() {
+                                action = DebugSidebarAction::CreateLaunchJson;
+                            }
+                        });
                         if let Some(err) = state.last_error.as_deref() {
                             ui.text(err).text_size(11).w_fill().text_color(stop_fg);
                         }
@@ -227,6 +247,15 @@ pub fn render_debug_sidebar(
             // Launch config selector + Reload button (NO permanent fake sidebar debug toolbar!).
             ui.container(Style::row().w_fill().h(26).gap(4).items_center())
                 .children(|ui| {
+                    let play_fg = to_cpui_color(if theme.is_dark {
+                        Rgba8::rgb(0x89D185)
+                    } else {
+                        Rgba8::rgb(0x388A34)
+                    });
+                    if icon_btn(ui, icons, font_kinds, "debug-start", "▶", play_fg, hover_bg) {
+                        action = DebugSidebarAction::StartOrContinue;
+                    }
+
                     let config_label = state
                         .selected_config()
                         .map_or("Select launch config", |c| c.name.as_str());
@@ -266,8 +295,8 @@ pub fn render_debug_sidebar(
                         action = DebugSidebarAction::SelectNextConfig;
                     }
 
-                    if icon_btn(ui, icons, font_kinds, "refresh", "↻", muted, hover_bg) {
-                        action = DebugSidebarAction::ReloadConfigs;
+                    if icon_btn(ui, icons, font_kinds, "gear", "⚙", muted, hover_bg) {
+                        action = DebugSidebarAction::CreateLaunchJson;
                     }
                 });
 

@@ -11,6 +11,7 @@
 mod filter;
 pub(crate) mod io_worker;
 pub mod render;
+mod row_render;
 pub mod sync;
 mod widgets;
 mod workspace_file;

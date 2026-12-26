@@ -32,7 +32,8 @@ pub(super) fn render_interactive_widget(
         }
         RowWidgetState::Enum { selected, options } => {
             let mut act = SettingsEditorAction::None;
-            if VscSelect::show(ui, selected, options.as_slice(), 220.0)
+            // `settingsWidgets.css:235`: select dropdown width is `320px`.
+            if VscSelect::show(ui, selected, options.as_slice(), 320.0)
                 && let Some(&(_, opt_val)) = options.get(*selected)
             {
                 act = SettingsEditorAction::SetValue {
