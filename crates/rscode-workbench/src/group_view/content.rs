@@ -31,7 +31,6 @@ use crate::{
 pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
-    let tab_inactive_fg = to_cpui_color(ctx.theme.colors.tab_inactive_fg);
 
     ui.container(Style::column().w_fill().h(22).overflow_hidden())
         .children(|ui| {
@@ -128,22 +127,13 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     );
                 }
             } else {
+                // Keep empty editor area clean (`#121314` / `editor.background`, zero fake "No open editor" strip).
                 ui.container(
                     Style::row()
                         .w_fill()
                         .h(if is_modern { 22 } else { 21 })
-                        .px(12)
-                        .bg(to_cpui_color(ctx.theme.colors.editor_bg))
-                        .items_center()
-                        .overflow_hidden(),
-                )
-                .children(|ui| {
-                    ui.text("No open editor")
-                        .text_size(11)
-                        .truncate()
-                        .w_fill()
-                        .text_color(tab_inactive_fg);
-                });
+                        .bg(to_cpui_color(ctx.theme.colors.editor_bg)),
+                );
             }
             if !is_modern {
                 ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});

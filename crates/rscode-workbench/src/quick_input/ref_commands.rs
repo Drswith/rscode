@@ -134,6 +134,14 @@ pub fn parse_catalog(root: &Value) -> RefCommandCatalog {
         if id.is_empty() || id.chars().any(char::is_whitespace) || id.starts_with('_') {
             continue;
         }
+        // Filter out Copilot/Chat/Agents commands per pure-CPU clean-room policy (`ADR-0009` Decision B).
+        if crate::menus::when_eval::is_filtered_internal_command(id)
+            || id.starts_with("workbench.action.agentsView.")
+            || id.starts_with("workbench.action.sessions.")
+            || id.starts_with("workbench.panel.chat.")
+        {
+            continue;
+        }
         if by_id.contains_key(id) {
             continue;
         }
@@ -150,16 +158,23 @@ pub fn parse_catalog(root: &Value) -> RefCommandCatalog {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(strip_mnemonics);
-        let palette_label = match &category {
-            Some(cat) if !cat.is_empty() => format!("{cat}: {title}"),
-            _ => title.clone(),
-        };
         let when = item
             .get("when")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        if when
+            .as_deref()
+            .is_some_and(|w| w == "re.enabled" || w.contains("&& re.enabled") || w.starts_with("re.enabled &&"))
+        {
+            continue;
+        }
+        let palette_label = match &category {
+            Some(cat) if !cat.is_empty() => format!("{cat}: {title}"),
+            _ if id == "workbench.action.closeEditorsInGroup" => format!("View: {title}"),
+            _ => title.clone(),
+        };
         let kb = item.get("keybindings").and_then(Value::as_object);
         let mac_key = extract_non_empty(kb.and_then(|m| m.get("mac")));
         let win_key = extract_non_empty(kb.and_then(|m| m.get("win")));

@@ -35,7 +35,7 @@ pub struct VscFloatingMenuOutput {
     pub should_close: bool,
 }
 
-const SEPARATOR_BLOCK_HEIGHT: f32 = 9.0;
+const SEPARATOR_BLOCK_HEIGHT: f32 = 11.0;
 const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X;
 
 pub(crate) struct MenuRenderTelemetry {
@@ -303,8 +303,8 @@ fn render_menu_entry(
 ) -> RowRenderOutcome {
     match entry {
         VscMenuEntry::Separator => {
-            // Full-bleed 1px separator spanning edge-to-edge inside the 1px outer border (menu_w - 2px).
-            ui.container(Style::row().w_fill().py(4).px(0.0).items_center())
+            // Full-bleed 1px separator spanning edge-to-edge (`menu.ts`: `margin: 5px 0 !important;`).
+            ui.container(Style::row().w_fill().py(5).px(0.0).items_center())
                 .children(|ui| {
                     ui.container(
                         Style::row()

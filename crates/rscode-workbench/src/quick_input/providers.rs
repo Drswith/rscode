@@ -77,6 +77,19 @@ impl WorkbenchApp {
                         QuickInputAction::RunCommand(rscode_workspace::CommandId(id_str)),
                     ));
                 }
+                // Rank command palette items per VS Code fuzzy scoring tiers:
+                // 0) prefix of normalized label, 1) contiguous substring of label,
+                // 2) multi-token match in label, 3) ID-only match.
+                if !cmd_query.trim().is_empty() {
+                    let q_norm = cmd_query.trim();
+                    items.sort_by_key(|it| {
+                        let lbl = it.label.to_ascii_lowercase().replace(':', " ");
+                        if lbl.starts_with(q_norm) { 0u8 }
+                        else if lbl.contains(q_norm) { 1u8 }
+                        else if q_norm.split_whitespace().all(|tok| lbl.contains(tok)) { 2u8 }
+                        else { 3u8 }
+                    });
+                }
                 items
             }
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),

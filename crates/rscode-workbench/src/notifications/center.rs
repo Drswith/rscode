@@ -38,7 +38,7 @@ pub fn render_notifications_center(
     }
 
     let width = NOTIFICATIONS_CENTER_WIDTH
-        .clamp(320.0, 450.0)
+        .clamp(320.0, 452.0)
         .min((win_w - 16.0).max(280.0));
     let max_total_h = (win_h - STATUS_BAR_HEIGHT - 48.0).max(120.0);
     let max_list_h = (max_total_h - CENTER_HEADER_HEIGHT).max(42.0);
@@ -85,7 +85,8 @@ pub fn render_notifications_center(
                 Style::row()
                     .w_fill()
                     .h(CENTER_HEADER_HEIGHT)
-                    .px(10.0)
+                    .pl(8.0)
+                    .pr(2.0)
                     .bg(header_bg)
                     .items_center()
                     .justify_between(),
