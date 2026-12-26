@@ -42,8 +42,9 @@ impl SearchViewState {
         let mut action = SearchViewAction::None;
         let mut any_focused = false;
 
-        ui.column().fill().px(8).gap(5).children(|ui| {
-            // Top composite block: left 2-row-spanning collapse chevron + stacked Search / Replace inputs.
+        ui.column().fill().gap(5).children(|ui| {
+            ui.column().w_fill().px(12).pt(8).gap(5).children(|ui| {
+                // Top composite block: left 2-row-spanning collapse chevron + stacked Search / Replace inputs.
             ui.container(Style::row().w_fill().gap(4).items_stretch())
                 .children(|ui| {
                     let (_, rep_toggle) = ui
@@ -350,14 +351,16 @@ impl SearchViewState {
                 });
             }
 
-            // Scrolled grouped result tree.
+            });
+
+            // Scrolled grouped result tree (`VscScrollArea` stays 0px flush; inner list is 4px inset).
             let groups = self.results.groups();
             let prev_hovered = self.hovered_match_id;
             let mut next_hovered: Option<u64> = None;
             let mut focused_row_key = self.focused_row_key;
             let view_as_tree = self.view_as_tree;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().children(|ui| {
+                ui.column().w_fill().px(4).children(|ui| {
                     for (g_idx, group) in groups.iter().enumerate() {
                         let file_name = group
                             .rel_path
@@ -563,7 +566,7 @@ impl SearchViewState {
                                     Style::row()
                                         .w_fill()
                                         .h(22)
-                                        .pl(24.0 + tree_indent)
+                                        .pl(20.0 + tree_indent)
                                         .pr(4)
                                         .gap(4)
                                         .rounded(list_colors.row_radius)

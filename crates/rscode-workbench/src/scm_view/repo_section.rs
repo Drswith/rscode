@@ -102,35 +102,37 @@ pub(super) fn render_repo_section(
                 return;
             }
 
-            // Per-repo commit message box + button.
-            let msg_resp = crate::vsc_ui::VscTextInput::show(
-                ui,
-                &mut entry.commit_message,
-                "Message (Cmd+Enter to commit)",
-                0.0,
-                false,
-            )
-            .response;
-            if msg_resp.focused() {
-                focused = true;
-                if ui.input().command && ui.take_key(Key::Enter) {
+            // Per-repo commit message box + button (`4px` parent + `8px` = `12px` margin).
+            ui.column().w_fill().px(8).gap(4).children(|ui| {
+                let msg_resp = crate::vsc_ui::VscTextInput::show(
+                    ui,
+                    &mut entry.commit_message,
+                    "Message (Cmd+Enter to commit)",
+                    0.0,
+                    false,
+                )
+                .response;
+                if msg_resp.focused() {
+                    focused = true;
+                    if ui.input().command && ui.take_key(Key::Enter) {
+                        act = ScmAction::CommitRepo(root_id);
+                    }
+                }
+
+                let (_, commit_btn) = ui
+                    .container(Style::row().w_fill().h(22).rounded(3).bg(accent_bg).center().gap(4))
+                    .hover(|s| s.bg(accent_bg.alpha(0.85)))
+                    .children_with_response(|ui| {
+                        render_codicon(ui, icons, font_kinds, "check", "✓", 12.0, Color::hex(0xFFFFFF));
+                        ui.text("Commit").text_size(11).font_semibold().text_color(Color::hex(0xFFFFFF));
+                    });
+                if commit_btn.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if commit_btn.clicked() {
                     act = ScmAction::CommitRepo(root_id);
                 }
-            }
-
-            let (_, commit_btn) = ui
-                .container(Style::row().w_fill().h(22).rounded(3).bg(accent_bg).center().gap(4))
-                .hover(|s| s.bg(accent_bg.alpha(0.85)))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "check", "✓", 12.0, Color::hex(0xFFFFFF));
-                    ui.text("Commit").text_size(11).font_semibold().text_color(Color::hex(0xFFFFFF));
-                });
-            if commit_btn.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if commit_btn.clicked() {
-                act = ScmAction::CommitRepo(root_id);
-            }
+            });
 
             let Some(snap) = &entry.snapshot else {
                 return;
@@ -278,7 +280,7 @@ pub(super) fn render_scm_file_row(
     } else {
         0
     };
-    let indent_left = 12.0 + (depth as f32) * 10.0;
+    let indent_left = 8.0 + (depth as f32) * 10.0;
     let (badge, badge_color) = scm_status_badge(entry.status, is_dark);
     let lang = LanguageId::from_path(&entry.rel_path);
     let file_icon = file_icon_for_path(icons, &entry.rel_path, lang);
@@ -499,7 +501,7 @@ pub(super) fn render_group_header(
 ) -> (bool, ScmAction) {
     let mut act = ScmAction::None;
     let (_, hdr_resp) = ui
-        .container(Style::row().w_fill().h(22).px(2).gap(4).items_center().justify_between())
+        .container(Style::row().w_fill().h(22).px(4).gap(4).items_center().justify_between())
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             ui.row().gap(4).items_center().children(|ui| {

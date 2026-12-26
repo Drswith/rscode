@@ -66,9 +66,10 @@ pub fn render_extensions_sidebar(
     let filter_themes_only = query_lower.contains("@category:themes");
     let filter_builtin_only = query_lower.contains("@builtin");
 
-    ui.container(Style::column().fill().px(8).gap(5).overflow_hidden())
+    ui.container(Style::column().fill().gap(5).overflow_hidden())
         .children(|ui| {
-            // Search input box with embedded Clear (`×`) and Filter Extensions funnel floating menu.
+            ui.column().w_fill().px(12).pt(8).gap(5).children(|ui| {
+                // Search input box with embedded Clear (`×`) and Filter Extensions funnel floating menu.
             let focus_search = state.focus_search_pending;
             state.focus_search_pending = false;
             let has_query = !state.search_query.is_empty();
@@ -200,6 +201,8 @@ pub fn render_extensions_sidebar(
                     .text_color(muted);
             }
 
+            });
+
             let show_installed = !filter_builtin_only;
             let show_popular = !filter_installed_only
                 && !filter_enabled_only
@@ -207,7 +210,7 @@ pub fn render_extensions_sidebar(
                 && !filter_builtin_only;
 
             crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
-                ui.column().w_fill().gap(4).children(|ui| {
+                ui.column().w_fill().px(4).gap(4).children(|ui| {
                     // Accordion 1: INSTALLED
                     if show_installed {
                         let visible_installed: Vec<usize> = state
@@ -246,9 +249,11 @@ pub fn render_extensions_sidebar(
 
                         if state.installed_expanded {
                             if visible_installed.is_empty() {
-                                ui.text("No extensions installed")
-                                    .text_size(11)
-                                    .text_color(muted);
+                                ui.container(Style::row().w_fill().px(8)).children(|ui| {
+                                    ui.text("No extensions installed")
+                                        .text_size(11)
+                                        .text_color(muted);
+                                });
                             } else {
                                 for idx in visible_installed {
                                     let rec = &state.installed[idx];
@@ -295,9 +300,11 @@ pub fn render_extensions_sidebar(
 
                         if state.popular_expanded {
                             if state.marketplace_rows.is_empty() {
-                                ui.text("Type to search Open VSX")
-                                    .text_size(11)
-                                    .text_color(muted);
+                                ui.container(Style::row().w_fill().px(8)).children(|ui| {
+                                    ui.text("Type to search Open VSX")
+                                        .text_size(11)
+                                        .text_color(muted);
+                                });
                             } else {
                                 for (idx, row) in state.marketplace_rows.iter().enumerate() {
                                     let installed = state.installed_keys.contains(&row.dir_key);
@@ -324,9 +331,11 @@ pub fn render_extensions_sidebar(
                     }
 
                     if filter_builtin_only {
-                        ui.text("Built-in themes & grammars are bundled in pure Rust.")
-                            .text_size(11)
-                            .text_color(muted);
+                        ui.container(Style::row().w_fill().px(8)).children(|ui| {
+                            ui.text("Built-in themes & grammars are bundled in pure Rust.")
+                                .text_size(11)
+                                .text_color(muted);
+                        });
                     }
                 });
             });
@@ -353,7 +362,7 @@ fn accordion_header(
             Style::row()
                 .w_fill()
                 .h(22)
-                .px(2)
+                .px(4)
                 .gap(4)
                 .rounded(3)
                 .items_center()

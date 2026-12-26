@@ -39,7 +39,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
     let roots = app.multi_root.workspace.roots();
 
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().children(|ui| {
+        ui.column().w_fill().px(4).children(|ui| {
             for (r_idx, root) in roots.iter().enumerate() {
                 let rid = root.id;
                 let expanded = app.multi_root.is_root_expanded(rid);
@@ -47,7 +47,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                     .and_then(|p| p.strip_prefix(&root.root_path).ok());
 
                 let (_, hdr_resp) = ui.key(700_000 + rid.0, |ui| {
-                    ui.container(Style::row().w_fill().h(22).pl(6).pr(8).gap(4).items_center())
+                    ui.container(Style::row().w_fill().h(22).pl(2).pr(4).gap(4).items_center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(
@@ -113,18 +113,21 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                             }
                             crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
                         };
-                        let indent = 16.0 + f32::from(row.depth) * 12.0;
+                        let badge = super::tree::git_status_badge(row.git_status, app.is_dark_theme);
+                        let label_fg = badge.map_or(fg, |(_, c)| c);
                         let (_, row_r) = ui.key(row_key, |ui| {
                             ui.container(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(indent)
-                                    .pr(8)
+                                    .pl(2.0)
+                                    .pr(4.0)
                                     .gap(4)
                                     .rounded(list_colors.row_radius)
                                     .border(1, row_border)
                                     .items_center()
+                                    .justify_between()
+                                    .overflow_hidden()
                                     .bg(row_bg),
                             )
                             .hover(|s| {
@@ -135,18 +138,43 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                                 }
                             })
                             .children_with_response(|ui| {
-                                if row.is_dir {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        app.font_kinds,
-                                        if row.is_expanded { "chevron-down" } else { "chevron-right" },
-                                        if row.is_expanded { "▾" } else { "▸" },
-                                        12.0,
-                                        muted,
-                                    );
-                                }
-                                ui.text(row.name.as_str()).text_sm().truncate().text_color(fg);
+                                ui.container(
+                                    Style::row().w_fill().gap(4).items_center().overflow_hidden(),
+                                )
+                                .children(|ui| {
+                                    for _ in 0..=row.depth {
+                                        ui.container(Style::row().w(9).h(22).pl(5).items_center())
+                                            .children(|ui| {
+                                                ui.container(
+                                                    Style::row().w(1).h(22).bg(muted.alpha(0.24)),
+                                                )
+                                                .children(|_| {});
+                                            });
+                                    }
+                                    if row.is_dir {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            app.font_kinds,
+                                            if row.is_expanded { "chevron-down" } else { "chevron-right" },
+                                            if row.is_expanded { "▾" } else { "▸" },
+                                            12.0,
+                                            muted,
+                                        );
+                                    }
+                                    ui.text(row.name.as_str())
+                                        .text_sm()
+                                        .truncate()
+                                        .w_fill()
+                                        .text_color(label_fg);
+                                });
+                                super::tree::render_git_status_decorator(
+                                    ui,
+                                    row.is_dir,
+                                    badge,
+                                    icons,
+                                    app.font_kinds,
+                                );
                             })
                         });
                         if row_r.hovered() {

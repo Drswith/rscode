@@ -119,7 +119,7 @@ pub enum ExplorerAction {
     CancelInline,
 }
 
-fn git_status_badge(status: GitFileStatus, is_dark: bool) -> Option<(&'static str, Color)> {
+pub(super) fn git_status_badge(status: GitFileStatus, is_dark: bool) -> Option<(&'static str, Color)> {
     match status {
         GitFileStatus::Clean | GitFileStatus::Ignored => None,
         GitFileStatus::Modified => Some((
@@ -170,6 +170,39 @@ fn git_status_badge(status: GitFileStatus, is_dark: bool) -> Option<(&'static st
                 Rgba8::rgb(0xAD0707)
             }),
         )),
+    }
+}
+
+/// Renders `codicon-circle-small-filled` dot for modified folders, or letter badges
+/// (`M`/`U`/`A`/`D`/`R`/`!`) strictly for file rows (matching VS Code `1.151.1` `fw_01`).
+pub(super) fn render_git_status_decorator(
+    ui: &mut Ui<'_>,
+    is_dir: bool,
+    badge: Option<(&'static str, Color)>,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+) {
+    let Some((letter, color)) = badge else {
+        return;
+    };
+    if is_dir {
+        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 11.0, color);
+    } else {
+        ui.text(letter)
+            .text_size(11)
+            .font_semibold()
+            .text_color(color);
+    }
+}
+
+/// Renders consistent `1px` vertical tree indent guide lines centered beneath expanded chevrons.
+pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color) {
+    for _ in 0..depth {
+        ui.container(Style::row().w(9).h(22).pl(6).items_center())
+            .children(|ui| {
+                ui.container(Style::row().w(1).h(22).bg(guide_color))
+                    .children(|_| {});
+            });
     }
 }
 
@@ -226,7 +259,7 @@ pub fn render_explorer_tree_compact(
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column()
                     .w_fill()
-                    .px(if list_colors.row_radius > 0.0 { 4 } else { 0 })
+                    .px(4)
                     .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
                         && edit.kind != InlineEditKind::Rename
@@ -272,7 +305,6 @@ pub fn render_explorer_tree_compact(
                             }
                             crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                         };
-                        let indent = 10.0 + f32::from(row.depth) * 14.0;
                         let badge = git_status_badge(row.git_status, theme.is_dark);
                         let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
                             Some(DiagnosticSeverity::ERROR) => error_fg,
@@ -293,8 +325,8 @@ pub fn render_explorer_tree_compact(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(if row.depth == 0 { indent } else { 10.0 })
-                                    .pr(8)
+                                    .pl(6.0)
+                                    .pr(4.0)
                                     .gap(5)
                                     .rounded(list_colors.row_radius)
                                     .border(1, row_border)
@@ -315,15 +347,7 @@ pub fn render_explorer_tree_compact(
                                     Style::row().w_fill().gap(5).items_center().overflow_hidden(),
                                 )
                                 .children(|ui| {
-                                    for _ in 0..row.depth {
-                                        ui.container(Style::row().w(9).h(22).items_center())
-                                            .children(|ui| {
-                                                ui.container(
-                                                    Style::row().w(1).h(22).bg(muted.alpha(0.18)),
-                                                )
-                                                .children(|_| {});
-                                            });
-                                    }
+                                    render_tree_indent_guides(ui, row.depth, muted.alpha(0.24));
                                     if row.is_dir {
                                         if !icons.hides_explorer_arrows() {
                                             render_codicon(
@@ -407,11 +431,14 @@ pub fn render_explorer_tree_compact(
                                                 colors.widget_surface.badge_foreground,
                                             ));
                                     });
-                                } else if let Some((letter, color)) = badge {
-                                    ui.text(letter)
-                                        .text_size(11)
-                                        .font_semibold()
-                                        .text_color(color);
+                                } else {
+                                    render_git_status_decorator(
+                                        ui,
+                                        row.is_dir,
+                                        badge,
+                                        icons,
+                                        font_kinds,
+                                    );
                                 }
                             })
                         });
@@ -562,7 +589,7 @@ pub fn render_explorer_tree(
         .container(Style::column().fill())
         .children_with_response(|ui| {
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().children(|ui| {
+        ui.column().w_fill().px(4).children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
                 && edit.kind != InlineEditKind::Rename
@@ -707,14 +734,14 @@ fn render_inline_input(
     edit: &mut ExplorerInlineEdit,
     depth: u16,
 ) -> ExplorerAction {
-    let indent = 10.0 + f32::from(depth) * 14.0;
+    let indent = 6.0 + f32::from(depth) * 14.0;
     let placeholder = match edit.kind {
         InlineEditKind::NewFile => "New file name...",
         InlineEditKind::NewFolder => "New folder name...",
         InlineEditKind::Rename => "Rename...",
     };
     let mut act = ExplorerAction::None;
-    ui.container(Style::row().w_fill().h(24).pl(indent).pr(8).items_center())
+    ui.container(Style::row().w_fill().h(24).pl(indent).pr(4).items_center())
         .children(|ui| {
             let autofocus = edit.autofocus_pending;
             edit.autofocus_pending = false;
@@ -785,7 +812,6 @@ fn render_single_row(
         }
         crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
     };
-    let indent = 10.0 + f32::from(depth) * 14.0;
     let badge = git_status_badge(git_status, is_dark);
     let label_fg = match diag_severity {
         Some(DiagnosticSeverity::ERROR) => error_fg,
@@ -798,8 +824,8 @@ fn render_single_row(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(if depth == 0 { indent } else { 10.0 })
-                .pr(8)
+                .pl(6.0)
+                .pr(4.0)
                 .gap(5)
                 .rounded(list_colors.row_radius)
                 .border(1, row_border)
@@ -818,13 +844,7 @@ fn render_single_row(
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
                 .children(|ui| {
-                    for _ in 0..depth {
-                        ui.container(Style::row().w(9).h(22).items_center())
-                            .children(|ui| {
-                                ui.container(Style::row().w(1).h(22).bg(muted.alpha(0.18)))
-                                    .children(|_| {});
-                            });
-                    }
+                    render_tree_indent_guides(ui, depth, muted.alpha(0.24));
                     if is_dir {
                         if !icons.hides_explorer_arrows() {
                             let chevron = if is_expanded {
@@ -856,12 +876,7 @@ fn render_single_row(
                         .w_fill()
                         .text_color(label_fg);
                 });
-            if let Some((letter, color)) = badge {
-                ui.text(letter)
-                    .text_size(11)
-                    .font_semibold()
-                    .text_color(color);
-            }
+            render_git_status_decorator(ui, is_dir, badge, icons, font_kinds);
         })
     });
 
