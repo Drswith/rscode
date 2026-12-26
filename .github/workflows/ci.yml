@@ -38,7 +38,7 @@ jobs:
         run: python3 scripts/ci-platforms.py >> "$GITHUB_OUTPUT"
 
       - name: Run zero-Cargo structural & architecture guardrails
-        run: ./scripts/guardrails.sh
+        run: sh ./scripts/guardrails.sh
 
       - name: Enforce Apache-2.0 allowlist & zero GPU/WebView crate bans
         if: steps.plan.outputs.platforms != '[]'

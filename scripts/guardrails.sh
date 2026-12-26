@@ -544,6 +544,63 @@ else:
                     f"ref-dump JSON SHA-256 mismatch for {rel_json}: disk={disk_sha} manifest={expected_sha}"
                 )
 
+# 4d. ADR-0011 Decision B: Anti-relaxation monotonic threshold freeze & optional gate-lock.sha256 verifier
+dual_audit_path = root / "crates" / "xtask" / "src" / "visual_audit" / "dual_audit.rs"
+pixel_check_path = root / "crates" / "xtask" / "src" / "visual_audit" / "pixel_check.rs"
+if not dual_audit_path.is_file() or not pixel_check_path.is_file():
+    errors.append("Missing required visual audit sources: crates/xtask/src/visual_audit/{dual_audit,pixel_check}.rs")
+else:
+    da_text = dual_audit_path.read_text(encoding="utf-8")
+    pc_text = pixel_check_path.read_text(encoding="utf-8")
+    const_limits = [
+        (da_text, "dual_audit.rs", "MAX_STRUCTURAL_DIFF_RATIO", 0.005),
+        (da_text, "dual_audit.rs", "MAX_STRUCTURAL_CHANNEL_DELTA", 3.0),
+        (da_text, "dual_audit.rs", "MAX_CENTROID_DELTA_PX", 1.5),
+        (da_text, "dual_audit.rs", "MAX_FG_PEAK_DELTA", 8.0),
+        (pc_text, "pixel_check.rs", "MAX_FULLWINDOW_MEDIAN_PCT", 6.0),
+    ]
+    for src_txt, fname, cname, hard_max in const_limits:
+        m = re.search(rf"pub\s+const\s+{cname}\s*:\s*[A-Za-z0-9_]+\s*=\s*([0-9]+(?:\.[0-9]+)?)", src_txt)
+        if not m:
+            errors.append(f"{fname}: missing required constant `{cname}` (ADR-0011 Decision B)")
+        else:
+            val = float(m.group(1))
+            if val > hard_max + 1e-9:
+                errors.append(
+                    f"{fname}: forbidden threshold relaxation on `{cname}` ({val} > frozen upper bound {hard_max}; ADR-0011 allows downward-only ratcheting)"
+                )
+    fn_idx = pc_text.find("fn max_structural_diff_pct")
+    if fn_idx == -1:
+        errors.append("pixel_check.rs: missing `max_structural_diff_pct` (ADR-0011 Decision B)")
+    else:
+        fn_slice = pc_text[fn_idx:fn_idx + 1200]
+        floats = [float(x) for x in re.findall(r"(?<![A-Za-z0-9_])([0-9]+\.[0-9]+)", fn_slice)]
+        if not floats or max(floats) > 35.0 + 1e-9:
+            errors.append(
+                f"pixel_check.rs: forbidden threshold relaxation inside `max_structural_diff_pct` (max={max(floats) if floats else 'none'} > 35.0; ADR-0011 allows downward-only ratcheting toward 0.5%)"
+            )
+
+gate_lock_path = root / "scripts" / "gate-lock.sha256"
+if gate_lock_path.is_file():
+    for raw_line in gate_lock_path.read_text(encoding="utf-8").splitlines():
+        s = raw_line.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split()
+        if len(parts) != 2:
+            errors.append(f"scripts/gate-lock.sha256: invalid entry {raw_line!r}")
+            continue
+        expected_sha, locked_rel = parts[0], parts[1]
+        locked_abs = root / locked_rel
+        if not locked_abs.is_file():
+            errors.append(f"scripts/gate-lock.sha256: missing locked gate file {locked_rel}")
+            continue
+        actual_sha = hashlib.sha256(locked_abs.read_bytes()).hexdigest()
+        if actual_sha != expected_sha:
+            errors.append(
+                f"Immutable gate lock violation on {locked_rel}: disk={actual_sha} lock={expected_sha} (ADR-0011 Decision B forbids weakening visual gates)"
+            )
+
 # 5. Required root compliance & architecture files
 for req in (
     "LICENSE",
@@ -562,6 +619,8 @@ for req in (
     "docs/ADR-0008-v3-1-18-widget-cpui-skin-ban-42-frame-ui-pair-and-unmasked-pixel-gate.md",
     "docs/ADR-0009-v3-2-ban-self-baseline-full-activity-panels-true-split-terminal-and-180-frame-live-gate.md",
     "docs/ADR-0010-v3-3-pixel-margins-spacing-and-modal-micro-typography-parity.md",
+    "docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md",
+    "scripts/bootstrap-vscode-src.sh",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")

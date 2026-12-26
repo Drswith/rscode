@@ -1,11 +1,11 @@
 ---
-description: Pure-CPU immediate-mode UI, Frame::cell_* grid rendering, zero steady-frame allocation, and monolith decomposition rules for rscode-workbench
-globs: ["crates/rscode-workbench/**/*.rs", "crates/rscode/**/*.rs"]
+description: Pure-CPU immediate-mode UI, $VSCODE_SRC direct CSS/TS porting, macOS cua-pair auto-diff, zero steady-frame allocation, and immutable visual gate rules for rscode-workbench
+globs: ["crates/rscode-workbench/**/*.rs", "crates/rscode/**/*.rs", "crates/xtask/src/visual_audit/**/*.rs"]
 alwaysApply: false
 ---
 
-When editing `rscode-workbench` or `rscode`, follow `@AGENTS.md` §3 and `@.agents/skills/cpui-pure-cpu-ui/SKILL.md`:
+When editing `rscode-workbench`, `rscode`, or `visual_audit`, follow `@AGENTS.md` §3–§5, `@docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md`, and `@.agents/skills/cpui-pure-cpu-ui/SKILL.md`:
 
-- Never perform file I/O, JSONC parsing, regex search, syntax parsing, PTY reads, LSP `stdio`, or `git` calls on the immediate-mode `ui()` thread.
-- Keep settled workbench frames at **`0` heap allocations** and `repaint == false` (verify via `cargo test -p rscode-workbench --test m3_steady_zero_alloc`).
-- Do not grow `crates/rscode-workbench/src/lib.rs`; extract new UI panels, overlays, or state machines into dedicated submodules and ratchet down `scripts/file-size-exceptions.txt`.
+- **Direct `$VSCODE_SRC` Porting (`ADR-0011` Decision 0)**: Run `./scripts/bootstrap-vscode-src.sh` and port exact CSS pixel metrics, surface tokens, and interaction state-machine branches + `.test.ts` behavioral cases directly from `$VSCODE_SRC/src/vs/` — never eyeball sizes from screenshots.
+- **Zero Gate Tampering & Zero `h.app.*` Backdoors (`ADR-0011` Decision B)**: Never raise any diff ceiling in `dual_audit.rs` / `pixel_check.rs`, never mask full editor/terminal lines, and never bypass real UI mouse/keyboard events by mutating `h.app.*` fields in UI parity suites.
+- **Zero Main-Thread I/O & Zero Settled Allocations**: Never run blocking I/O or subprocesses inside `ui()`; keep settled frames at **`0` heap allocations** (`m3_steady_zero_alloc`) and decompose oversized `.rs` files (`scripts/file-size-exceptions.txt`).

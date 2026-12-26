@@ -1,6 +1,6 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.3）
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.4）
 
-> **状态**：`V1.0–V3.3`（`M0–M22`，`DRS-290–DRS-355`，`v0.3.3`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0010`）
+> **状态**：`V1.0–V3.3`（`M0–M22`，`DRS-290–DRS-355`，`v0.3.3`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0011`；`M23 / V3.4` 进行中）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -110,3 +110,4 @@
   - `M20 [V3.1]`（`DRS-340`–`DRS-344`，Done）：18 类 `cpui` 视觉包装器全封禁（`VscScrollArea` / 暖态 `VscHoverTooltip` / `VscBadge` / 单键拆分 `VscKeybindingLabel`）及 `IsolatedWidgetApp` 清零；42 帧 × 3 模式（126 帧）双端交互对拍剧本与 Playwright 真机黄金图集（`specs/ui-pairs/`）；Modern UI 凹肩连通标签栏、Activity Bar 圆角竖卡、顶栏 `TitleBarContext` 右键菜单与 `VscFloatingMenu` 贴边分割线/子菜单 `250ms` 斜向安全三角走廊；`QuickInput` 字符级高亮 + 行尾 `⚙` 齿轮 + macOS 单键拆分键帽 + `Close All Editor Groups`/`Close All Editors`、全局 `FocusZone` 三态聚焦/失焦退色与 Explorer 目录头 4 图标悬停工具栏；废除 `glyph_interior_mask` 涂抹遮罩并落地两层诚实无掩码门禁（`v0.3.1`）。
   - `M21 [V3.2]`（`DRS-346`–`DRS-352`，Done）：`scripts/ref-dump/` 活体真源倾倒（`specs/vscode-1.151.1-ref/*.json`）与单表 `MenuRegistry`、永久封禁 `rscode-baseline`、真物理并排分屏终端 `TerminalSplitGroup`、五大活动栏面板 1:1 重铸、命令面板/快捷键表清退原始 ID 并落地 `1.151.1` 浮动模态 `Settings`/`Keyboard Shortcuts` 壳层（`1024×612`、`35px` 顶栏 `[Open JSON | Dock to Editor | Maximize | ×]`、居中 `Define Keybinding` 录制器）；对齐 `Dark/Light 2026` 托盘色 `#191A1B`/`#FAFAFD`、`4px` 外边距、`8px` 复合 `ActivityBar+SideBar` 卡片与 `EDITOR_PAD_TOP = 0.0`；焊死四支柱 `180/180`（`60 × 3`）`1280×800` 活体 Electron 硬门禁（`min=0.43%`, `med=5.61%`, `max=34.84%`，升版 `v0.3.2`）。
   - `M22 [V3.3]`（`DRS-353`–`DRS-355`，Done）：侧栏列表行 `4px` 水平内缩、修改目录 `•` 圆点装饰、一致树缩进导轨、Modern `8px` 内缩手风琴分隔线、`12px` 输入/提交边距；`20px` 侧栏标题栏留白、Modern 命令中心左对齐去放大镜、宽松标签与尾随 `⋯`、`16px` 面包屑、`28px` 状态栏 `pb(4)`、拆分独立 `panel_tab_bar.rs`、底栏 `8px/12px` 与终端 `10px/8px` 内边距；浮动模态顶栏分隔与底边、`Settings` 全宽搜索/内缩 TOC、`Keyboard Shortcuts` `26px` 行边距；Pass 5 四支柱 `180/180` 收敛（`min=0.44%`, `med=5.49%`, `p95=15.82%`, `max=29.22%`）并向下棘轮收紧 Pillar 4 上限（中位数 `<= 6.0%`，`FloatingModalPrefs <= 32.5%`，升版 `v0.3.3`）。
+  - `M23 [V3.4]`（进行中，详见 `docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md`）：本地只读挂载 `$VSCODE_SRC`（`Code - OSS 1.151.1` MIT）直接移植 `.css`/`.ts`/`.test.ts`；构建 macOS 真机双窗口 `CGEvent` 物理输入驱动与 `CGWindowID` 独立抓图 + 连通域自动差异切片器（`scripts/macos-cua-pair/` + `cargo xtask cua-pair`，自动产出 `diff-clusters.json` 与三联局部对比图供 Codex 自闭环清零）；彻底清除测试 `h.app.*` 状态注入后门与全宽代码/终端行遮罩，启用 `126/126` 局部裁剪硬断言，将 `180/180` 整窗分类上限从 `16.5%–32.5%` 压回 `<= 0.5%`（`missing_ink_boxes == 0`），并以 `scripts/gate-lock.sha256` 焊死门禁防篡改锁。
