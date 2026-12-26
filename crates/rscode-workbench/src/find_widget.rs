@@ -202,14 +202,15 @@ impl FindWidgetState {
         }
 
         let colors = &theme.colors;
-        let bg = to_cpui_color(colors.quick_input_bg);
-        let fg = to_cpui_color(colors.quick_input_fg);
+        let bg = to_cpui_color(colors.widget_surface.editor_widget_background);
+        let fg = to_cpui_color(colors.widget_surface.editor_widget_foreground);
         let muted = to_cpui_color(colors.tab_inactive_fg);
-        let border = to_cpui_color(colors.side_bar_border);
+        let border = to_cpui_color(colors.widget_surface.editor_widget_border);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
 
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
-        let widget_h = if self.replace_expanded { 62.0 } else { 36.0 };
+        // `findWidget.css`: 34px single row (collapsed) / 62px with Replace expanded.
+        let widget_h = if self.replace_expanded { 62.0 } else { 34.0 };
         let radius = if crate::vsc_ui::VscPalette::current().modern_ui {
             8.0
         } else {
@@ -235,8 +236,11 @@ impl FindWidgetState {
             .border(1, border)
             .rounded(radius)
             .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
-            .p(4)
-            .gap(2)
+            .pt(3)
+            .pb(4)
+            .pl(4)
+            .pr(4)
+            .gap(3)
             .children(|ui| {
                 // Row 1: expand replace chevron, Find input, toggles (Aa/ab/.*), count, ↑/↓/×
                 ui.row().w_fill().h(26).gap(4).items_center().children(|ui| {
@@ -319,7 +323,7 @@ impl FindWidgetState {
                         }
                     }
 
-                    ui.container(Style::row().w(62).justify_end().overflow_hidden())
+                    ui.container(Style::row().w(62).h(25).items_center().justify_end().overflow_hidden())
                         .children(|ui| {
                             let color = if self.error.is_some() {
                                 to_cpui_color(colors.editor_error_fg)
@@ -327,16 +331,16 @@ impl FindWidgetState {
                                 muted
                             };
                             if let Some(err) = &self.error {
-                                ui.text(err.as_str()).text_size(10).truncate().text_color(color);
+                                ui.text(err.as_str()).text_size(12).truncate().text_color(color);
                             } else if self.query.is_empty() || self.matches.is_empty() {
-                                ui.text("No results").text_size(10).truncate().text_color(color);
+                                ui.text("No results").text_size(12).truncate().text_color(color);
                             } else {
                                 ui.text(format_args!(
                                     "{} of {}",
                                     self.active_match + 1,
                                     self.matches.len()
                                 ))
-                                .text_size(10)
+                                .text_size(12)
                                 .truncate()
                                 .text_color(color);
                             }
@@ -349,10 +353,10 @@ impl FindWidgetState {
                         ("close", "×", FindWidgetAction::Close),
                     ] {
                         let (_, r) = ui
-                            .container(Style::row().size(20, 22).rounded(3).center())
+                            .container(Style::row().size(22, 22).rounded(5).center())
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, icon, fallback, 12.0, fg);
+                                render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
                             });
                         if r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);

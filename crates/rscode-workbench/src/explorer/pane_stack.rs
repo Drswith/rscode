@@ -370,7 +370,8 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         header_bg: to_cpui_color(app.colors.side_bar_bg),
         header_fg: to_cpui_color(app.colors.side_bar_fg),
         header_border: to_cpui_color(app.colors.side_bar_border),
-        header_hover_bg: to_cpui_color(app.colors.list_hover_bg),
+        // `paneview.css` defines no background tint on `.pane-header:hover`.
+        header_hover_bg: to_cpui_color(app.colors.side_bar_bg),
         chevron_fg: to_cpui_color(app.colors.tab_inactive_fg),
         sash_hover_border: to_cpui_color(app.colors.focus_border),
         show_header_border: true,

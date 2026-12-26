@@ -367,6 +367,28 @@ fn render_terminal_tab_row(
         if row_resp.clicked() && local == TerminalPanelAction::None {
             local = TerminalPanelAction::SelectSession(idx);
         }
+        let mut id_new = 0_usize;
+        let mut id_split = 0_usize;
+        let mut id_clear = 0_usize;
+        let mut id_kill = 0_usize;
+        let chosen = crate::vsc_ui::vsc_context_menu(ui, &row_resp, |menu| {
+            id_new = menu.item("New Terminal").id();
+            id_split = menu.item("Split Terminal").id();
+            id_clear = menu.item("Clear").id();
+            menu.separator();
+            id_kill = menu.item("Kill Terminal").id();
+        });
+        if let Some(target_id) = chosen {
+            if target_id == id_new {
+                local = TerminalPanelAction::NewTerminal;
+            } else if target_id == id_split {
+                local = TerminalPanelAction::SplitTerminal(Some(idx));
+            } else if target_id == id_clear {
+                local = TerminalPanelAction::ClearTerminal;
+            } else if target_id == id_kill {
+                local = TerminalPanelAction::KillSession(idx);
+            }
+        }
         local
     })
 }
