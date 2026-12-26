@@ -48,10 +48,10 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                ui.container(Style::row().h_fill().px(12).gap(4).items_center())
+                ui.container(Style::row().h_fill().px(16).gap(4).items_center())
                     .children(|ui| {
                         ui.text(label)
-                            .text_size(12)
+                            .text_size(13)
                             .font_medium()
                             .text_color(active_fg);
                         if show_badge {
@@ -93,7 +93,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: 5.0,
-                    pad_x: 10.0,
+                    pad_x: 14.0,
                     radius: 4.0,
                     bg: Color::hex(0x000000).alpha(0.0),
                     hover_bg: hover_pill_bg,
@@ -103,7 +103,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 };
                 inner_resp = Some(VscInsetTabPill::show(ui, id, pill_style, |ui, fg| {
                     ui.text(label)
-                        .text_size(12)
+                        .text_size(13)
                         .font_normal()
                         .text_color(fg);
                     if show_badge {

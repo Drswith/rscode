@@ -460,6 +460,18 @@ pub fn render_problems_header_actions(
                 200.0,
                 false,
             );
+            // Trailing `codicon-filter` inside input box (`08_06` live Electron `x=1138, y=484`).
+            ui.container(
+                Style::row()
+                    .absolute()
+                    .right(2.0)
+                    .top(1.0)
+                    .size(20.0, 20.0)
+                    .center(),
+            )
+            .children(|ui| {
+                render_codicon(ui, icons, font_kinds, "filter", "⏷", 13.0, muted);
+            });
         });
         if !store.filter_text.trim().is_empty() {
             let q_lower = store.filter_text.trim().to_ascii_lowercase();

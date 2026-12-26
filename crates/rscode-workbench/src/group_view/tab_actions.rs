@@ -39,22 +39,24 @@ pub(super) fn render_group_actions(
         crate::to_cpui_color(ctx.theme.colors.editor_fg)
     };
     let container_style = if is_connected {
-        Style::row().h(row_h).pr(8).gap(4).bg(pal.inactive_bg).items_center()
+        Style::row().h(row_h).pr(5).gap(4).bg(pal.inactive_bg).items_center()
     } else {
-        Style::row().pr(12).pt(2).gap(4).items_center()
+        Style::row().h(35.0).pr(12).pt(2).gap(4).items_center()
     };
     ui.container(container_style).children(|ui| {
-        if is_connected {
-            ui.container(
-                Style::row()
-                    .absolute()
-                    .left(0.0)
-                    .right(0.0)
-                    .bottom(0.0)
-                    .h(1.0)
-                    .bg(pal.card_border),
-            );
-        }
+        ui.container(
+            Style::row()
+                .absolute()
+                .left(0.0)
+                .right(0.0)
+                .bottom(0.0)
+                .h(1.0)
+                .bg(if is_connected {
+                    pal.card_border
+                } else {
+                    pal.border
+                }),
+        );
         // Top-right `editor-actions` Open JSON buttons for Settings & Keyboard Shortcuts tabs
         // (`ADR-0009` Decision E / `DRS-351`).
         match active_kind {

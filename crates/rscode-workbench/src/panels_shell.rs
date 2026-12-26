@@ -492,10 +492,9 @@ impl WorkbenchApp {
             self.colors
                 .panel_bg
                 .opaque()
-                .mix(self.colors.panel_title_active_fg.opaque(), 0.14)
+                .mix(self.colors.panel_title_active_fg.opaque(), 0.15)
                 .opaque(),
         );
-        let focus_border = to_cpui_color(self.colors.focus_border);
         let is_problems_panel = active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
@@ -558,31 +557,6 @@ impl WorkbenchApp {
                         .items_center()
                         .overflow_hidden()
                         .children(|ui| {
-                            // Leading 4px rail margin carrying the bottom 1px border (and concave shoulder if first tab is active).
-                            if is_modern {
-                                let first_is_active = active_vis_pos == Some(0);
-                                ui.container(Style::row().w(4).h(tab_h).bg(rail_bg))
-                                    .children(|ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .absolute()
-                                                .left(0.0)
-                                                .right(0.0)
-                                                .bottom(0.0)
-                                                .h(1.0)
-                                                .bg(if is_problems_panel { focus_border } else { card_border }),
-                                        );
-                                        if first_is_active {
-                                            render_panel_concave_shoulder(
-                                                ui,
-                                                false,
-                                                bg,
-                                                rail_bg,
-                                                card_border,
-                                            );
-                                        }
-                                    });
-                            }
                             let mut vis_idx = 0usize;
                             for (idx, id) in panel_ids.iter().enumerate() {
                                 if *id == ViewContainerId::Problems && !problems_visibility {
