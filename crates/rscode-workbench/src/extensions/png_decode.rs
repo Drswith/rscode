@@ -227,6 +227,79 @@ fn sample_to_rgba(color_type: u8, s: &[u8], palette: &[[u8; 3]], trns: &[u8]) ->
 }
 
 /// Scales a non-premultiplied RGBA8 image to `target_w x target_h` using premultiplied-alpha
+/// bilinear interpolation (used for `64→72` upscale before `2×2` box downscale to `36×36`).
+pub(crate) fn scale_rgba_bilinear(
+    src: &[u8],
+    src_w: u32,
+    src_h: u32,
+    target_w: u32,
+    target_h: u32,
+) -> Vec<u8> {
+    if src_w == 0 || src_h == 0 || target_w == 0 || target_h == 0 {
+        return vec![0u8; (target_w * target_h * 4) as usize];
+    }
+    if src_w == target_w && src_h == target_h {
+        return src.to_vec();
+    }
+    let mut out = vec![0u8; (target_w * target_h * 4) as usize];
+    let sw_f = src_w as f64;
+    let sh_f = src_h as f64;
+    let tw_f = target_w as f64;
+    let th_f = target_h as f64;
+
+    for dy in 0..target_h {
+        let fy = ((dy as f64 + 0.5) * sh_f / th_f - 0.5).max(0.0);
+        let y0 = (fy.floor() as u32).min(src_h - 1);
+        let y1 = (y0 + 1).min(src_h - 1);
+        let ty = (fy - y0 as f64).clamp(0.0, 1.0);
+
+        for dx in 0..target_w {
+            let fx = ((dx as f64 + 0.5) * sw_f / tw_f - 0.5).max(0.0);
+            let x0 = (fx.floor() as u32).min(src_w - 1);
+            let x1 = (x0 + 1).min(src_w - 1);
+            let tx = (fx - x0 as f64).clamp(0.0, 1.0);
+
+            let w00 = (1.0 - tx) * (1.0 - ty);
+            let w10 = tx * (1.0 - ty);
+            let w01 = (1.0 - tx) * ty;
+            let w11 = tx * ty;
+
+            let i00 = ((y0 * src_w + x0) * 4) as usize;
+            let i10 = ((y0 * src_w + x1) * 4) as usize;
+            let i01 = ((y1 * src_w + x0) * 4) as usize;
+            let i11 = ((y1 * src_w + x1) * 4) as usize;
+
+            let a00 = f64::from(src[i00 + 3]) / 255.0;
+            let a10 = f64::from(src[i10 + 3]) / 255.0;
+            let a01 = f64::from(src[i01 + 3]) / 255.0;
+            let a11 = f64::from(src[i11 + 3]) / 255.0;
+
+            let pa = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+            if pa > 1e-6 {
+                let pr = f64::from(src[i00]) * a00 * w00
+                    + f64::from(src[i10]) * a10 * w10
+                    + f64::from(src[i01]) * a01 * w01
+                    + f64::from(src[i11]) * a11 * w11;
+                let pg = f64::from(src[i00 + 1]) * a00 * w00
+                    + f64::from(src[i10 + 1]) * a10 * w10
+                    + f64::from(src[i01 + 1]) * a01 * w01
+                    + f64::from(src[i11 + 1]) * a11 * w11;
+                let pb = f64::from(src[i00 + 2]) * a00 * w00
+                    + f64::from(src[i10 + 2]) * a10 * w10
+                    + f64::from(src[i01 + 2]) * a01 * w01
+                    + f64::from(src[i11 + 2]) * a11 * w11;
+                let dst = ((dy * target_w + dx) * 4) as usize;
+                out[dst] = (pr / pa).round().clamp(0.0, 255.0) as u8;
+                out[dst + 1] = (pg / pa).round().clamp(0.0, 255.0) as u8;
+                out[dst + 2] = (pb / pa).round().clamp(0.0, 255.0) as u8;
+                out[dst + 3] = (pa * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    out
+}
+
+/// Scales a non-premultiplied RGBA8 image to `target_w x target_h` using premultiplied-alpha
 /// area averaging (for downscaling) or bilinear sampling (for upscaling) with `object-fit: contain`.
 pub(crate) fn scale_rgba_contain(
     src: &[u8],

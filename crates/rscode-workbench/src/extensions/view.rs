@@ -67,12 +67,19 @@ pub fn render_extensions_sidebar(
     let popular_label = if modern { "Popular" } else { "POPULAR" };
     let header_h = if modern { 28.0 } else { 22.0 };
     let list_pad_l = if modern { 5.0 } else { 0.0 };
-    let list_pad_r = 0.0;
+    let list_pad_r = if modern { 6.0 } else { 1.0 };
     let search_header_h = if modern { 39.0 } else { 41.0 };
     let search_pl = if modern { 9.0 } else { 20.0 };
     let search_pr = if modern { 10.0 } else { 12.0 };
     let search_pt = if modern { 2.0 } else { 5.0 };
     let search_pb = 6.0;
+    let clear_disabled_alpha = if modern {
+        if pal.is_dark { 0.53 } else { 0.40 }
+    } else {
+        0.66
+    };
+    let chevron_fg = if modern { muted } else { fg };
+    let gear_fg = if modern { desc_fg } else { fg };
 
     let mut action = ExtensionsAction::None;
 
@@ -120,78 +127,84 @@ pub fn render_extensions_sidebar(
                     0.0,
                     focus_search,
                     |ui, _| {
-                        // Upstream `extensions-search-actions-container`: Clear Extensions Search + Filter.
-                        let (_, clr_r) = ui
-                            .container(Style::row().size(20, 20).rounded(3).center())
-                            .hover(|s| {
-                                if has_query {
-                                    s.bg(hover_bg)
-                                } else {
-                                    s
-                                }
-                            })
-                            .children_with_response(|ui| {
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    "clear-all",
-                                    "×",
-                                    14.0,
-                                    if has_query { fg } else { muted.alpha(0.65) },
-                                );
-                            });
-                        if has_query && clr_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if has_query && clr_r.clicked() {
-                            clear_clicked = true;
-                        }
-
-                        let active_filter = has_query && query_lower.starts_with('@');
-                        let (_, funnel_r) = ui
-                            .container(
-                                Style::row()
-                                    .size(20, 20)
-                                    .rounded(3)
-                                    .center()
-                                    .bg(if active_filter {
-                                        accent_bg.alpha(0.28)
+                        // Upstream `extensions-search-actions-container`: two flush `22×22` actions (`16px` codicon).
+                        ui.row().gap(0.0).items_center().children(|ui| {
+                            let (_, clr_r) = ui
+                                .container(Style::row().size(22, 22).rounded(3).center())
+                                .hover(|s| {
+                                    if has_query {
+                                        s.bg(hover_bg)
                                     } else {
-                                        transparent()
-                                    }),
-                            )
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    "filter",
-                                    "▽",
-                                    14.0,
-                                    if active_filter { fg } else { muted },
-                                );
+                                        s
+                                    }
+                                })
+                                .children_with_response(|ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        "clear-all",
+                                        "×",
+                                        16.0,
+                                        if has_query {
+                                            fg
+                                        } else {
+                                            muted.alpha(clear_disabled_alpha)
+                                        },
+                                    );
+                                });
+                            if has_query && clr_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if has_query && clr_r.clicked() {
+                                clear_clicked = true;
+                            }
+
+                            let active_filter = has_query && query_lower.starts_with('@');
+                            let (_, funnel_r) = ui
+                                .container(
+                                    Style::row()
+                                        .size(22, 22)
+                                        .rounded(3)
+                                        .center()
+                                        .bg(if active_filter {
+                                            accent_bg.alpha(0.28)
+                                        } else {
+                                            transparent()
+                                        }),
+                                )
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(
+                                        ui,
+                                        icons,
+                                        font_kinds,
+                                        "filter",
+                                        "▽",
+                                        16.0,
+                                        if active_filter { fg } else { muted },
+                                    );
+                                });
+                            if funnel_r.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            let mut routes = [(0_usize, ""); FILTER_PRESETS.len()];
+                            let chosen = vsc_dropdown_menu(ui, &funnel_r, |menu| {
+                                for (i, (token, label)) in FILTER_PRESETS.iter().enumerate() {
+                                    let is_active = query_lower == *token;
+                                    let id = menu.item(*label).checked(is_active).id();
+                                    routes[i] = (id, *token);
+                                }
                             });
-                        if funnel_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        let mut routes = [(0_usize, ""); FILTER_PRESETS.len()];
-                        let chosen = vsc_dropdown_menu(ui, &funnel_r, |menu| {
-                            for (i, (token, label)) in FILTER_PRESETS.iter().enumerate() {
-                                let is_active = query_lower == *token;
-                                let id = menu.item(*label).checked(is_active).id();
-                                routes[i] = (id, *token);
+                            if let Some(target_id) = chosen {
+                                for (id, token) in routes {
+                                    if id == target_id {
+                                        selected_filter = Some(token);
+                                        break;
+                                    }
+                                }
                             }
                         });
-                        if let Some(target_id) = chosen {
-                            for (id, token) in routes {
-                                if id == target_id {
-                                    selected_filter = Some(token);
-                                    break;
-                                }
-                            }
-                        }
                     },
                 )
                 .response;
@@ -307,7 +320,7 @@ pub fn render_extensions_sidebar(
                                             icons,
                                             font_kinds,
                                             fg,
-                                            muted,
+                                            chevron_fg,
                                             count_bg,
                                             count_fg,
                                         ) {
@@ -346,6 +359,7 @@ pub fn render_extensions_sidebar(
                                                             fg,
                                                             desc_fg,
                                                             muted,
+                                                            gear_fg,
                                                             badge_bg,
                                                             badge_fg,
                                                             hover_bg,
@@ -373,7 +387,7 @@ pub fn render_extensions_sidebar(
                                             icons,
                                             font_kinds,
                                             fg,
-                                            muted,
+                                            chevron_fg,
                                             count_bg,
                                             count_fg,
                                         ) {
@@ -446,7 +460,7 @@ pub fn render_extensions_sidebar(
                                 icons,
                                 font_kinds,
                                 fg,
-                                muted,
+                                chevron_fg,
                                 count_bg,
                                 count_fg,
                             ) {
@@ -476,13 +490,14 @@ fn accordion_header(
     count_fg: cpui::Color,
 ) -> bool {
     let radius = if modern { 4.0 } else { 0.0 };
-    let pr = if modern { 11.0 } else { 12.0 };
+    let pl = if modern { 6.0 } else { 2.0 };
+    let pr = if modern { 5.0 } else { 11.0 };
     let (_, resp) = ui
         .container(
             Style::row()
                 .w_fill()
                 .h(height)
-                .pl(4.0)
+                .pl(pl)
                 .pr(pr)
                 .rounded(radius)
                 .items_center()
@@ -563,6 +578,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
             .container(
                 Style::row()
                     .w(EXTENSION_ICON_CONTAINER_WIDTH)
+                    .min_w(EXTENSION_ICON_CONTAINER_WIDTH)
                     .h(EXTENSION_LIST_ROW_HEIGHT)
                     .items_center(),
             )
@@ -647,6 +663,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
             ui.container(
                 Style::row()
                     .w_fill()
+                    .min_w(0.0)
                     .pr(8.0)
                     .items_center()
                     .overflow_hidden(),
@@ -655,6 +672,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
                 ui.text(description)
                     .text_size(13)
                     .truncate()
+                    .w_fill()
                     .text_color(if disabled { muted } else { desc_fg });
             });
         });
@@ -665,13 +683,13 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
             open_detail = true;
         }
 
-        // `.footer`: height 24px, padding-top 2px, padding-right 10px (aligns gear with badge).
+        // `.footer`: height 24px, padding-top 2px, padding-right 6px (2px + 4px actionbar margin).
         ui.container(
             Style::row()
                 .w_fill()
                 .h(24.0)
                 .pt(2.0)
-                .pr(10.0)
+                .pr(6.0)
                 .items_center()
                 .justify_between()
                 .overflow_hidden(),
@@ -711,6 +729,7 @@ fn render_installed_card(
     fg: cpui::Color,
     desc_fg: cpui::Color,
     muted: cpui::Color,
+    gear_fg: cpui::Color,
     badge_bg: cpui::Color,
     badge_fg: cpui::Color,
     hover_bg: cpui::Color,
@@ -739,7 +758,7 @@ fn render_installed_card(
                 .container(Style::row().size(22.0, 22.0).rounded(4.0).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 14.0, muted);
+                    render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 16.0, gear_fg);
                 });
             if gear_r.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);

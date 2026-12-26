@@ -23,7 +23,7 @@ use rscode_vsix::{
     read_extension_icon,
 };
 
-use super::png_decode::{decode_png_rgba, scale_rgba_contain};
+use super::png_decode::{decode_png_rgba, scale_rgba_bilinear, scale_rgba_contain};
 
 /// List row extension icon edge length matching `extensionsWidgets.css` (`36×36` logical px)
 /// and live Electron `08_03_extensions_list_item_real_icon` (`icon_0: 36×36`).
@@ -171,17 +171,21 @@ pub fn decode_icon_bytes_to_rgba(
 
 type DecodedIconPair = (Arc<[u8]>, Arc<[u8]>);
 
+fn scale_png_list_icon(src: &[u8], src_w: u32, src_h: u32) -> Vec<u8> {
+    // Match macOS 2×→1× backing-store downsampling when source is between 1× and 2× target size.
+    let hi_size = LIST_ICON_SIZE * 2;
+    if src_w == src_h && src_w > LIST_ICON_SIZE && src_w < hi_size {
+        let up = scale_rgba_bilinear(src, src_w, src_h, hi_size, hi_size);
+        return scale_rgba_contain(&up, hi_size, hi_size, LIST_ICON_SIZE, LIST_ICON_SIZE);
+    }
+    scale_rgba_contain(src, src_w, src_h, LIST_ICON_SIZE, LIST_ICON_SIZE)
+}
+
 fn decode_icon_pair(format: ExtensionIconFormat, bytes: &[u8]) -> Option<DecodedIconPair> {
     match format {
         ExtensionIconFormat::Png => {
             let img = decode_png_rgba(bytes).ok()?;
-            let list = scale_rgba_contain(
-                &img.rgba,
-                img.width,
-                img.height,
-                LIST_ICON_SIZE,
-                LIST_ICON_SIZE,
-            );
+            let list = scale_png_list_icon(&img.rgba, img.width, img.height);
             let detail = scale_rgba_contain(
                 &img.rgba,
                 img.width,
@@ -194,26 +198,11 @@ fn decode_icon_pair(format: ExtensionIconFormat, bytes: &[u8]) -> Option<Decoded
         ExtensionIconFormat::Svg => {
             let raw = std::str::from_utf8(bytes).ok()?;
             let mut cache = SvgIconCache::new();
-            let hi_size = (DETAIL_ICON_SIZE as u16)
-                .saturating_mul(SVG_SUPERSAMPLE_FACTOR)
-                .max(64);
-            let key = cache.insert_svg("ext-icon", raw, hi_size)?;
-            let hi = cache.get(key)?;
-            let list = scale_rgba_contain(
-                &hi.rgba,
-                u32::from(hi.width),
-                u32::from(hi.height),
-                LIST_ICON_SIZE,
-                LIST_ICON_SIZE,
-            );
-            let detail = scale_rgba_contain(
-                &hi.rgba,
-                u32::from(hi.width),
-                u32::from(hi.height),
-                DETAIL_ICON_SIZE,
-                DETAIL_ICON_SIZE,
-            );
-            Some((Arc::from(list), Arc::from(detail)))
+            let list_key = cache.insert_svg("ext-icon-list", raw, LIST_ICON_SIZE as u16)?;
+            let list = cache.get(list_key)?.rgba.clone();
+            let detail_key = cache.insert_svg("ext-icon-detail", raw, DETAIL_ICON_SIZE as u16)?;
+            let detail = cache.get(detail_key)?.rgba.clone();
+            Some((list, detail))
         }
     }
 }
