@@ -441,19 +441,23 @@ fn render_menu_entry(
                         .container(styled)
                         .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                         .children_with_response(|ui| {
-                            let (_, g_resp) = ui
-                                .container(
-                                    Style::row()
-                                        .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
-                                        .h(FLOATING_MENU_ROW_HEIGHT)
-                                        .center(),
-                                )
-                                .children_with_response(|ui| {
-                                    if *checked {
-                                        render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
-                                    }
-                                });
-                            gutter_rect = Some(g_resp.rect());
+                            if !use_list_focus_bg {
+                                let (_, g_resp) = ui
+                                    .container(
+                                        Style::row()
+                                            .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)
+                                            .h(FLOATING_MENU_ROW_HEIGHT)
+                                            .center(),
+                                    )
+                                    .children_with_response(|ui| {
+                                        if *checked {
+                                            render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
+                                        }
+                                    });
+                                gutter_rect = Some(g_resp.rect());
+                            } else {
+                                ui.container(Style::row().w(4.0).h(FLOATING_MENU_ROW_HEIGHT));
+                            }
 
                             ui.container(Style::row().w_fill().items_center())
                                 .children(|ui| {
@@ -587,7 +591,7 @@ fn estimate_menu_width(entries: &[VscMenuEntry]) -> f32 {
                     + FLOATING_MENU_CHECK_GUTTER_WIDTH
                     + label.chars().count() as f32 * 8.0
                     + sc_w
-                    + 26.0
+                    + 30.0
             }
             VscMenuEntry::Submenu { label, .. } => {
                 FLOATING_MENU_ROW_PAD_X * 2.0

@@ -157,33 +157,81 @@ pub fn render_editor_context_menu(
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::EditorContext, &env, |m, cmd_id, title, _| {
-            let (label, cmd, act, enabled, sc) = match cmd_id {
+            let (label, cmd, act, enabled, explicit_sc) = match cmd_id {
                 "editor.action.revealDefinition" => (t(nk::MI_GOTO_DEFINITION), Some(CommandId::REVEAL_DEFINITION), EditorContextAction::GoToDefinition, true, None),
                 "editor.action.goToTypeDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.goToTypeDefinition".to_owned()), true, None),
                 "editor.action.sourceDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceDefinition".to_owned()), true, None),
-                "editor.action.goToImplementation" => (title, None, EditorContextAction::ExtensionCommand("editor.action.goToImplementation".to_owned()), true, None),
-                "editor.action.goToReferences" => (title, Some(CommandId::FIND_REFERENCES), EditorContextAction::FindReferences, true, None),
-                "references-view.findReferences" => (t(nk::MI_GOTO_REFERENCES), Some(CommandId::FIND_REFERENCES), EditorContextAction::FindReferences, true, None),
+                "editor.action.goToImplementation" => (
+                    title,
+                    None,
+                    EditorContextAction::ExtensionCommand("editor.action.goToImplementation".to_owned()),
+                    true,
+                    Some(if platform == Platform::MacOs { "⌘F12".to_owned() } else { "Ctrl+F12".to_owned() }),
+                ),
+                "editor.action.goToReferences" => (
+                    title,
+                    Some(CommandId::FIND_REFERENCES),
+                    EditorContextAction::FindReferences,
+                    true,
+                    Some(if platform == Platform::MacOs { "⇧F12".to_owned() } else { "Shift+F12".to_owned() }),
+                ),
+                "references-view.findReferences" => (
+                    t(nk::MI_GOTO_REFERENCES),
+                    Some(CommandId::FIND_REFERENCES),
+                    EditorContextAction::FindReferences,
+                    true,
+                    Some(if platform == Platform::MacOs { "⇧⌥F12".to_owned() } else { "Shift+Alt+F12".to_owned() }),
+                ),
                 "references-view.findImplementations" => (title, None, EditorContextAction::ExtensionCommand("references-view.findImplementations".to_owned()), true, None),
-                "editor.showCallHierarchy" => (title, None, EditorContextAction::ExtensionCommand("editor.showCallHierarchy".to_owned()), true, None),
+                "editor.showCallHierarchy" => (
+                    title,
+                    None,
+                    EditorContextAction::ExtensionCommand("editor.showCallHierarchy".to_owned()),
+                    true,
+                    Some(if platform == Platform::MacOs { "⇧⌥H".to_owned() } else { "Shift+Alt+H".to_owned() }),
+                ),
                 "editor.action.rename" => (t(nk::CTX_RENAME_SYMBOL), Some(CommandId::RENAME_SYMBOL), EditorContextAction::RenameSymbol, true, None),
-                "editor.action.changeAll" => (title, None, EditorContextAction::ExtensionCommand("editor.action.changeAll".to_owned()), true, None),
+                "editor.action.changeAll" => (
+                    title,
+                    None,
+                    EditorContextAction::ExtensionCommand("editor.action.changeAll".to_owned()),
+                    true,
+                    Some(if platform == Platform::MacOs { "⌘F2".to_owned() } else { "Ctrl+F2".to_owned() }),
+                ),
                 "editor.action.quickFix" => (t(nk::CTX_QUICK_FIX), Some(CommandId::QUICK_FIX), EditorContextAction::QuickFix, true, None),
                 "editor.action.formatDocument" => (t(nk::CTX_FORMAT_DOC), Some(CommandId::FORMAT_DOCUMENT), EditorContextAction::FormatDocument, true, None),
-                "editor.action.refactor" => (title, None, EditorContextAction::ExtensionCommand("editor.action.refactor".to_owned()), true, None),
+                "editor.action.refactor" => (
+                    title,
+                    None,
+                    EditorContextAction::ExtensionCommand("editor.action.refactor".to_owned()),
+                    true,
+                    Some(if platform == Platform::MacOs { "⌃⇧R".to_owned() } else { "Ctrl+Shift+R".to_owned() }),
+                ),
                 "editor.action.sourceAction" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceAction".to_owned()), true, None),
-                "editor.action.clipboardCutAction" => (t(nk::MI_CUT), None, EditorContextAction::Cut, has_sel, Some('x')),
-                "editor.action.clipboardCopyAction" => (t(nk::MI_COPY), None, EditorContextAction::Copy, has_sel, Some('c')),
-                "editor.action.clipboardPasteAction" => (t(nk::MI_PASTE), None, EditorContextAction::Paste, true, Some('v')),
-                "workbench.action.showCommands" => (t(nk::MI_COMMAND_PALETTE), Some(CommandId::SHOW_COMMANDS), EditorContextAction::CommandPalette, true, None),
+                "editor.action.clipboardCutAction" => (t(nk::MI_CUT), None, EditorContextAction::Cut, has_sel, Some(shortcut_text(platform, 'x'))),
+                "editor.action.clipboardCopyAction" => (t(nk::MI_COPY), None, EditorContextAction::Copy, has_sel, Some(shortcut_text(platform, 'c'))),
+                "editor.action.clipboardPasteAction" => (t(nk::MI_PASTE), None, EditorContextAction::Paste, true, Some(shortcut_text(platform, 'v'))),
+                "workbench.action.showCommands" => (
+                    t(nk::MI_COMMAND_PALETTE),
+                    Some(CommandId::SHOW_COMMANDS),
+                    EditorContextAction::CommandPalette,
+                    true,
+                    Some(if platform == Platform::MacOs { "⇧⌘P".to_owned() } else { "Ctrl+Shift+P".to_owned() }),
+                ),
                 _ => return,
             };
-            let id = if let Some(ch) = sc {
-                m.item(label).shortcut(shortcut_text(platform, ch)).disabled(!enabled).id()
+            let id = if let Some(sc) = explicit_sc {
+                m.item(label).shortcut(sc).disabled(!enabled).id()
             } else {
                 vsc_menu_item_for_cmd(m, label, cmd, keymap, ctx, enabled)
             };
             routes.push((id, act));
+            if cmd_id == "editor.action.goToReferences" {
+                m.submenu("Peek", |sm| {
+                    routes.push((vsc_menu_item_for_cmd(sm, "Peek Definition", Some(CommandId::REVEAL_DEFINITION), keymap, ctx, true), EditorContextAction::GoToDefinition));
+                    routes.push((vsc_menu_item_for_cmd(sm, "Peek References", Some(CommandId::FIND_REFERENCES), keymap, ctx, true), EditorContextAction::FindReferences));
+                });
+            }
         });
         for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorContext, ctx) {
             routes.push((id, EditorContextAction::ExtensionCommand(cmd)));
@@ -204,7 +252,7 @@ pub fn render_tab_context_menu(
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
-    let env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, !is_preview, false);
+    let env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::EditorTitleContext, &env, |m, cmd_id, title, sub| {

@@ -215,12 +215,19 @@ pub fn render_toast_stack(
             .rounded(toast_radius)
             .shadow(12, 4, shadow)
             .children_with_response(|ui| {
-                render_notification_card_body(
+                // `notificationsToasts.css` / `notificationsList.css`: only reveal gear & collapse
+                // icons while hovering the toast's main header band (keep layout slots & hit rects
+                // for `m16_notifications.rs` deterministic clicks).
+                let header_hovered = pointer.is_some_and(|(px, py)| {
+                    px >= x && px <= x + card_w && py >= y && py <= y + (est_h - 42.0).max(28.0)
+                });
+                render_notification_card_body_inner(
                     ui,
                     item,
                     card_w,
                     tick,
                     true,
+                    header_hovered,
                     theme,
                     icons,
                     font_kinds,
@@ -264,6 +271,35 @@ pub fn render_notification_card_body(
     rects: &mut super::store::NotificationLayoutRects,
     actions: &mut NotificationUiActions,
 ) {
+    render_notification_card_body_inner(
+        ui,
+        item,
+        card_w,
+        indeterminate_tick,
+        is_toast,
+        true,
+        theme,
+        icons,
+        font_kinds,
+        rects,
+        actions,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_notification_card_body_inner(
+    ui: &mut Ui<'_>,
+    item: &NotificationItem,
+    card_w: f32,
+    indeterminate_tick: u32,
+    is_toast: bool,
+    show_secondary_toolbar: bool,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    rects: &mut super::store::NotificationLayoutRects,
+    actions: &mut NotificationUiActions,
+) {
     let fg = to_cpui_color(theme.colors.quick_input_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
@@ -280,7 +316,7 @@ pub fn render_notification_card_body(
     let border = notification_border(theme);
     let pal = VscPalette::current();
     let (pad_x, pad_y, btn_gap) = if pal.modern_ui {
-        (2.0, 8.0, 4.0)
+        (2.0, 7.0, 4.0)
     } else {
         (5.0, 10.0, 10.0)
     };
@@ -351,30 +387,34 @@ pub fn render_notification_card_body(
                         .children(|ui| {
                             if is_toast {
                                 let (_, dnd_r) = micro_icon_btn(ui, hover_bg, |ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        "settings-gear",
-                                        "⚙",
-                                        13.0,
-                                        muted,
-                                    );
+                                    if show_secondary_toolbar {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            font_kinds,
+                                            "settings-gear",
+                                            "⚙",
+                                            13.0,
+                                            muted,
+                                        );
+                                    }
                                 });
                                 if dnd_r.clicked() {
                                     actions.toggle_dnd = true;
                                 }
 
                                 let (_, col_r) = micro_icon_btn(ui, hover_bg, |ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        "chevron-down",
-                                        "∨",
-                                        13.0,
-                                        muted,
-                                    );
+                                    if show_secondary_toolbar {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            font_kinds,
+                                            "chevron-down",
+                                            "∨",
+                                            13.0,
+                                            muted,
+                                        );
+                                    }
                                 });
                                 rects.collapse_rects.push((id, col_r.rect()));
                                 if col_r.clicked() {
