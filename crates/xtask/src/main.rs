@@ -10,10 +10,11 @@ use anyhow::{Context, Result, bail};
 use xtask::{
     DEFAULT_MIN_NLS_COVERAGE, DistOptions, ExtractDomSpecOptions, LedgerCheckOptions,
     MIN_LEDGER_UNITS, NlsAuditOptions, REMOTE_SERVER_MAX_BYTES, ReleaseManifest,
-    VisualAuditOptions, check_size_ceiling, decode_key_32, default_host_target,
+    VisualAuditOptions, VscodeSrcCheckOptions, check_size_ceiling, decode_key_32,
+    default_host_target,
     parity::{ParityReportOptions, run_parity_report},
     run_dist, run_extract_dom_spec, run_ledger_check, run_nls_audit, run_visual_audit,
-    sign_manifest_file, verify_linux_static_musl_elf, verify_manifest_file,
+    run_vscode_src_check, sign_manifest_file, verify_linux_static_musl_elf, verify_manifest_file,
     workspace_root_from_env, write_pkg_manifests,
 };
 
@@ -32,6 +33,7 @@ USAGE:
   cargo xtask pixel-check --golden <PNG> --actual <PNG> [--glyph-boxes <JSON>] [--heatmap <PNG>]
   cargo xtask nls-audit [--pack-dir <DIR>] [--vscode-nls-dir <DIR>] [--min-coverage <PCT>]
   cargo xtask ledger-check [--ledger <PATH>] [--min-units <N>]
+  cargo xtask vscode-src-check [--vscode-src <DIR>] [--out <PATH>]
 
 DIST OPTIONS:
   --target <TRIPLE>     Target triple (default: host triple)
@@ -62,6 +64,7 @@ fn main() -> Result<()> {
         "pixel-check" => cmd_pixel_check(&args[1..]),
         "nls-audit" => cmd_nls_audit(&args[1..]),
         "ledger-check" => cmd_ledger_check(&args[1..]),
+        "vscode-src-check" => cmd_vscode_src_check(&args[1..]),
         other => bail!("unknown xtask subcommand `{other}`\n\n{USAGE}"),
     }
 }
@@ -521,6 +524,30 @@ fn cmd_ledger_check(args: &[String]) -> Result<()> {
         .collect::<Vec<_>>()
         .join(", ");
     println!("xtask ledger-check areas: {area_summary}");
+    Ok(())
+}
+
+fn cmd_vscode_src_check(args: &[String]) -> Result<()> {
+    let workspace_root = workspace_root_from_env();
+    let (mut vscode_src, mut out_path, mut i) = (None, None, 0);
+    while i < args.len() {
+        match args[i].as_str() {
+            "--vscode-src" => vscode_src = Some(PathBuf::from(next_val(args, &mut i, "--vscode-src")?)),
+            "--out" => out_path = Some(PathBuf::from(next_val(args, &mut i, "--out")?)),
+            other => bail!("unknown flag `{other}` for vscode-src-check\n\n{USAGE}"),
+        }
+        i += 1;
+    }
+    let (report, written) = run_vscode_src_check(&VscodeSrcCheckOptions {
+        workspace_root, vscode_src, out_path,
+    })?;
+    println!(
+        "xtask vscode-src-check OK: v{} (MIT, read_only={}, anchors={}/{}, css_metrics={}, tokens={}, ledger={}/{}) -> {}",
+        report.vscode_version, report.src_vs_read_only,
+        report.anchors_checked - report.anchors_broken, report.anchors_checked,
+        report.total_css_metrics_extracted, report.total_color_tokens_indexed,
+        report.ledger.resolved_units, report.ledger.total_units, written.display(),
+    );
     Ok(())
 }
 

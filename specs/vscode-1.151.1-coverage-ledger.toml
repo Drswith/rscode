@@ -189,7 +189,7 @@ tests = ["m7_offline_vsix_hot_reload_theme_svg_syntect_lang_config_and_snippets"
 notes = "Hot-reload watcher signaling"
 
 [[units]]
-id = "src/vs/base/common/iconv"
+id = "src/vs/workbench/services/textfile/common/encoding"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
 tests = ["encoding_round_trip_and_atomic_save"]
@@ -699,7 +699,7 @@ tests = ["substitutes_package_nls_placeholders_with_base_fallback"]
 notes = "package.nls.%key% substitution"
 
 [[units]]
-id = "src/vs/platform/extensionManagement/common/localizations"
+id = "src/vs/platform/extensionManagement/common/extensionManagementUtil"
 area = "platform"
 state = "verified_1_to_1"
 tests = ["parses_official_style_language_pack_vsix_and_extension_bundles"]
@@ -720,7 +720,7 @@ tests = ["tree_sort_expand_collapse_and_crud_update_immediately"]
 notes = "Workspace file CRUD contracts"
 
 [[units]]
-id = "src/vs/platform/files/node/watcher/watcherService"
+id = "src/vs/platform/files/node/watcher/watcher"
 area = "platform"
 state = "pure_cpu_semantic_equivalent"
 tests = ["notify_watcher_wakes_and_poll_updates_picks_up_new_file"]
@@ -978,7 +978,7 @@ adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
 notes = "System WebView banned (deny.toml)"
 
 [[units]]
-id = "src/vs/platform/windows/electron-main/window"
+id = "src/vs/platform/window/electron-main/window"
 area = "platform"
 state = "pure_cpu_semantic_equivalent"
 tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
@@ -1041,7 +1041,7 @@ tests = ["apply_lsp_text_edits_is_atomic_and_handles_utf16_and_crlf"]
 notes = "Atomic multi-range text edits"
 
 [[units]]
-id = "src/vs/editor/common/core/eol"
+id = "src/vs/editor/common/core/text/abstractText"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["encoding_round_trip_and_atomic_save"]
@@ -1062,7 +1062,7 @@ tests = ["viewport_accessors_cursor_motion_and_hit_testing"]
 notes = "Tab-width visual column math"
 
 [[units]]
-id = "src/vs/editor/common/core/textLength"
+id = "src/vs/editor/common/core/text/textLength"
 area = "editor"
 state = "pure_cpu_semantic_equivalent"
 tests = ["shadow_rope_builds_exact_incremental_did_change_for_emoji_cjk_and_multicursor"]
@@ -1104,7 +1104,7 @@ tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
 notes = "tree-sitter/syntect token spans"
 
 [[units]]
-id = "src/vs/editor/common/model/indentRanges"
+id = "src/vs/editor/contrib/folding/browser/indentRangeProvider"
 area = "editor"
 state = "pure_cpu_semantic_equivalent"
 tests = ["all_eleven_grammars_compile_and_extract_highlights_folds_and_symbols"]
@@ -1295,7 +1295,7 @@ tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
 notes = "Frame::cell_* pure-CPU line renderer"
 
 [[units]]
-id = "src/vs/editor/common/viewLayout/whitespaceComputer"
+id = "src/vs/editor/browser/viewParts/whitespace/whitespace"
 area = "editor"
 state = "pure_cpu_semantic_equivalent"
 tests = ["font_size_line_height_and_language_overrides_hot_rewire"]
@@ -1425,7 +1425,7 @@ state = "open_gap"
 notes = "Stacked multi-file diff editor"
 
 [[units]]
-id = "src/vs/editor/browser/controller/textAreaInput"
+id = "src/vs/editor/browser/controller/editContext"
 area = "editor"
 state = "pure_cpu_semantic_equivalent"
 tests = ["m2_cjk_native_ime_caret_tracks_split_scroll_and_preedit"]
@@ -1568,7 +1568,7 @@ tests = ["m6_ac1_twelve_file_rename_preview_selective_checkbox_and_zero_drift_ro
 notes = "Multi-file rename preview"
 
 [[units]]
-id = "src/vs/editor/contrib/semanticTokens/browser/semanticTokens"
+id = "src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens"
 area = "editor"
 state = "open_gap"
 notes = "LSP semantic token delta coloring"
@@ -1697,7 +1697,7 @@ tests = ["group_management_commands_and_k_u_chord"]
 notes = "Split/join/move/close group commands"
 
 [[units]]
-id = "src/vs/workbench/browser/parts/editor/tabsTitleControl"
+id = "src/vs/workbench/browser/parts/editor/editorTabsControl"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m12_hover_reveals_and_closes_inactive_clean_tab_without_flicker"]
@@ -1718,7 +1718,7 @@ tests = ["status_bar_removes_placeholder_and_wires_all_buffer_pickers"]
 notes = "Status bar Ln/Col/Indent/Encoding/EOL/Lang"
 
 [[units]]
-id = "src/vs/workbench/browser/parts/editor/editorGroupsService"
+id = "src/vs/workbench/services/editor/common/editorGroupsService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["deleting_only_open_file_in_split_auto_collapses_empty_group"]
@@ -1829,7 +1829,7 @@ tests = ["accordion_sash_drag_adjusts_ratios_and_persists_across_session_roundtr
 notes = "Resizable PaneView headers"
 
 [[units]]
-id = "src/vs/workbench/browser/workbench.zenMode"
+id = "src/vs/workbench/browser/workbench.zenMode.contribution"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["cpui_zen_centered_auxiliary_command_center_and_sash_on_relocated_edges"]
@@ -1850,7 +1850,7 @@ tests = ["relocating_outline_and_scm_persists_4col_session_and_resets_defaults"]
 notes = "Composite bar slots"
 
 [[units]]
-id = "src/vs/workbench/browser/parts/editor/watermark"
+id = "src/vs/workbench/browser/parts/editor/editorGroupWatermark"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["empty_window_split_closes_via_header_and_watermark_clicks"]
@@ -1987,7 +1987,7 @@ tests = ["mock_dap_full_debug_lifecycle_e2e"]
 notes = "F5/F9/F10/F11 debug commands"
 
 [[units]]
-id = "src/vs/workbench/contrib/debug/common/debugConfigurationManager"
+id = "src/vs/workbench/contrib/debug/browser/debugConfigurationManager"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["parses_jsonc_launch_file_with_workspace_substitution_and_adapter_mapping"]
@@ -2083,14 +2083,14 @@ tests = ["m17_promote_disambiguate_tabs_and_multi_repo_scm"]
 notes = "Multi-root Explorer tree"
 
 [[units]]
-id = "src/vs/workbench/contrib/files/common/editors/fileEditorInput"
+id = "src/vs/workbench/contrib/files/browser/editors/fileEditorInput"
 area = "workbench"
 state = "pure_cpu_semantic_equivalent"
 tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
 notes = "Preview vs pinned EditorTab model"
 
 [[units]]
-id = "src/vs/workbench/contrib/files/browser/autoSave"
+id = "src/vs/workbench/services/filesConfiguration/common/filesConfigurationService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["auto_save_state_machine_and_save_transforms"]
@@ -2159,14 +2159,14 @@ tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
 notes = "Local History snapshots in TIMELINE"
 
 [[units]]
-id = "src/vs/workbench/contrib/localHistory/browser/localHistoryActions"
+id = "src/vs/workbench/contrib/localHistory/browser/localHistoryCommands"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
 notes = "Find Entry to Restore command"
 
 [[units]]
-id = "src/vs/workbench/contrib/localHistory/common/localHistory"
+id = "src/vs/workbench/contrib/localHistory/browser/localHistory"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["local_history_save_timeline_diff_restore_rename_and_max_entries"]
@@ -2180,7 +2180,7 @@ tests = ["configure_locale_downloads_from_openvsx_writes_argv_cst_and_hot_swaps"
 notes = "Configure Display Language picker"
 
 [[units]]
-id = "src/vs/workbench/contrib/localization/browser/localizations.contribution"
+id = "src/vs/workbench/contrib/localization/browser/localization.contribution"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["zh_cn_localizes_menus_views_headers_and_invalidates_macos_fingerprint"]
@@ -2194,7 +2194,7 @@ tests = ["parses_server_cli_flags"]
 notes = "Diagnostic logging channels"
 
 [[units]]
-id = "src/vs/workbench/contrib/markdown/browser/markdownPreview"
+id = "src/vs/workbench/contrib/markdown/browser/markdownSettingRenderer"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["markdown_live_split_preview_renders_tables_code_svg_and_syncs_scroll"]
@@ -2304,14 +2304,14 @@ tests = ["cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_w
 notes = "Keyboard Shortcuts virtualized table"
 
 [[units]]
-id = "src/vs/workbench/contrib/preferences/browser/keybindingRecorder"
+id = "src/vs/workbench/contrib/preferences/browser/keybindingWidgets"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["record_keys_detects_conflicts_and_escape_cancels_without_writing"]
 notes = "Record Keys modal & conflict check"
 
 [[units]]
-id = "src/vs/workbench/contrib/preferences/browser/preferencesService"
+id = "src/vs/workbench/services/preferences/browser/preferencesService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["saving_open_settings_json_buffer_updates_settings_editor_and_live_runtime"]
@@ -2484,7 +2484,7 @@ tests = ["matches_rustc_tsc_and_gcc_diagnostics"]
 notes = "rustc/tsc/gcc problem matchers"
 
 [[units]]
-id = "src/vs/workbench/contrib/tasks/node/taskSystem"
+id = "src/vs/workbench/contrib/tasks/common/taskSystem"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["task_runner_streams_output_and_emits_diagnostics"]
@@ -2532,7 +2532,7 @@ state = "open_gap"
 notes = "Clickable terminal file/URL links"
 
 [[units]]
-id = "src/vs/workbench/contrib/terminalContrib/shellIntegration/browser"
+id = "src/vs/workbench/contrib/terminal/common/scripts"
 area = "workbench"
 state = "open_gap"
 notes = "OSC 633 shell command decorations"
@@ -2627,14 +2627,14 @@ adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
 notes = "WebView walkthrough excluded"
 
 [[units]]
-id = "src/vs/workbench/contrib/workspace/browser/workspaces.contribution"
+id = "src/vs/workbench/contrib/workspaces/browser/workspaces.contribution"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m17_save_workspace_as_and_reopen_plus_cli_add"]
 notes = "Multi-root workspace UI"
 
 [[units]]
-id = "src/vs/workbench/contrib/workspaces/browser/workspacesEditingService"
+id = "src/vs/workbench/services/workspaces/browser/abstractWorkspaceEditingService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m17_add_remove_root_emits_did_change_workspace_folders_without_restart"]
@@ -2655,7 +2655,7 @@ tests = ["off_thread_settings_watcher_reloads_user_and_workspace_layers"]
 notes = "Off-thread settings watcher"
 
 [[units]]
-id = "src/vs/workbench/services/decoration/browser"
+id = "src/vs/workbench/services/decorations/browser/decorationsService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m4_e2e_diagnostics_squiggles_explorer_status_and_problems_jump"]
@@ -2690,7 +2690,7 @@ adr = "docs/ADR-0002-declarative-vsix-and-three-tier-plugin-architecture.md"
 notes = "Proposed JS APIs excluded"
 
 [[units]]
-id = "src/vs/workbench/services/files/common/fileService"
+id = "src/vs/platform/files/common/fileService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m5_external_disk_modification_silent_and_conflict"]
@@ -2745,7 +2745,7 @@ tests = ["locale_priority_respects_four_tiers"]
 notes = "4-tier locale resolution"
 
 [[units]]
-id = "src/vs/workbench/services/menubar/electron-sandbox/menubarService"
+id = "src/vs/workbench/services/menubar/electron-browser/menubarService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["hidden_mode_and_native_menubar_active_suppress_title_bar_menus"]
@@ -2822,21 +2822,21 @@ tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
 notes = "Persistent layout/session JSON"
 
 [[units]]
-id = "src/vs/workbench/services/telemetry/common/telemetryService"
+id = "src/vs/platform/telemetry/common/telemetryService"
 area = "workbench"
 state = "excluded_by_adr"
 adr = "docs/ADR-0004-v2-1-modern-ui-settings-layout-and-context-ux.md"
 notes = "Zero telemetry policy"
 
 [[units]]
-id = "src/vs/workbench/services/textfile/common/textFileService"
+id = "src/vs/workbench/services/textfile/browser/textFileService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["encoding_round_trip_and_atomic_save"]
 notes = "Atomic UTF-8/CRLF text save"
 
 [[units]]
-id = "src/vs/workbench/services/themes/common/themeService"
+id = "src/vs/workbench/services/themes/browser/workbenchThemeService"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["m12_defaults_to_dark_2026_and_modern_default_shell"]
@@ -2850,7 +2850,7 @@ tests = ["m12_color_and_token_customizations_overlay_live_and_revert"]
 notes = "colorCustomizations overlay"
 
 [[units]]
-id = "src/vs/workbench/services/themes/common/fileIconThemeData"
+id = "src/vs/workbench/services/themes/browser/fileIconThemeData"
 area = "workbench"
 state = "verified_1_to_1"
 tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
@@ -3238,7 +3238,7 @@ adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
 notes = "WebView KaTeX math renderer excluded"
 
 [[units]]
-id = "extensions/media-preview"
+id = "extensions/pdf-preview"
 area = "extensions"
 state = "excluded_by_adr"
 adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
@@ -3462,7 +3462,7 @@ state = "open_gap"
 notes = "Built-in Tomorrow Night Blue theme"
 
 [[units]]
-id = "extensions/toml"
+id = "extensions/dotenv"
 area = "extensions"
 state = "verified_1_to_1"
 tests = ["maps_cargo_lock_to_toml"]
@@ -3629,14 +3629,14 @@ tests = ["verifies_m14_and_existing_command_ids_registered"]
 notes = "Action descriptor abstraction"
 
 [[units]]
-id = "src/vs/base/common/cancellationTokenSource"
+id = "src/vs/base/common/observableInternal"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
 tests = ["project_search_matches_regex_and_supports_cancellation"]
 notes = "Atomic cancellation token source"
 
 [[units]]
-id = "src/vs/base/common/decorators/throttle"
+id = "src/vs/base/common/decorators/cancelPreviousCalls"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
 tests = ["worker_send_is_non_blocking_coalesces_and_wakes_caller"]
@@ -3678,7 +3678,7 @@ tests = ["extracts_single_object_configuration_contribution"]
 notes = "Settings JSON schema metadata"
 
 [[units]]
-id = "src/vs/base/common/keyCodes/scanCode"
+id = "src/vs/base/common/keybindingParser"
 area = "base"
 state = "pure_cpu_semantic_equivalent"
 tests = ["verifies_all_16_core_shortcuts_on_macos_and_windows_linux"]
@@ -3692,7 +3692,7 @@ tests = ["custom_svg_icon_theme_rasterizes_and_caches_cpu_bitmaps"]
 notes = "Lazy initialized caches"
 
 [[units]]
-id = "src/vs/base/common/natural"
+id = "src/vs/base/common/tfIdf"
 area = "base"
 state = "open_gap"
 notes = "Natural numeric string comparator"
@@ -3835,7 +3835,7 @@ tests = ["default_explorer_accordion_outline_jump_follow_sort_and_filter"]
 notes = "Hierarchical Outline object tree"
 
 [[units]]
-id = "src/vs/base/browser/ui/tree/treeIcons"
+id = "src/vs/base/browser/ui/tree/media/tree.css"
 area = "base"
 state = "verified_1_to_1"
 tests = ["drs323_seti_folder_icon_and_third_party_hides_arrows"]
@@ -3922,14 +3922,14 @@ tests = ["encoding_round_trip_and_atomic_save"]
 notes = "Local disk filesystem provider"
 
 [[units]]
-id = "src/vs/platform/history/common/history"
+id = "src/vs/platform/history"
 area = "platform"
 state = "verified_1_to_1"
 tests = ["mru_ordering_compound_location_jumps_and_open_to_side"]
 notes = "Recent workspaces history"
 
 [[units]]
-id = "src/vs/platform/ipc/common/ipc"
+id = "src/vs/base/parts/ipc/common/ipc"
 area = "platform"
 state = "pure_cpu_semantic_equivalent"
 tests = ["stdio_protocol_covers_handshake_fs_search_git_and_forwarding"]
@@ -3950,7 +3950,7 @@ tests = ["m3_session_restore_and_single_instance_cli_file_line_col"]
 notes = "Single-instance lifecycle"
 
 [[units]]
-id = "src/vs/platform/localPty/node/localPty"
+id = "src/vs/workbench/contrib/terminal/electron-browser/localPty"
 area = "platform"
 state = "verified_1_to_1"
 tests = ["live_pty_ansi_wake_resize_alt_screen_and_process_tree_cleanup"]
@@ -3998,7 +3998,7 @@ adr = "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-
 notes = "Cloud dev tunnels excluded"
 
 [[units]]
-id = "src/vs/platform/sandbox/common/sandbox"
+id = "src/vs/platform/sandbox"
 area = "platform"
 state = "pure_cpu_semantic_equivalent"
 tests = ["capability_policy_denies_escapes_and_allows_workspace_read"]
@@ -4025,7 +4025,7 @@ state = "open_gap"
 notes = "Terminal shell integration caps"
 
 [[units]]
-id = "src/vs/platform/terminal/common/xterm/xtermAddon"
+id = "src/vs/platform/terminal/common/xterm/shellIntegrationAddon"
 area = "platform"
 state = "pure_cpu_semantic_equivalent"
 tests = ["sgr_16_256_truecolor_and_live_palette_switch"]
@@ -4053,7 +4053,7 @@ tests = ["parses_remote_ssh_uris_and_rejects_invalid_ones"]
 notes = "CLI URI scheme dispatch"
 
 [[units]]
-id = "src/vs/platform/utilityProcess/common/utilityProcess"
+id = "src/vs/platform/utilityProcess/electron-main/utilityProcess"
 area = "platform"
 state = "excluded_by_adr"
 adr = "docs/ADR-0001-pure-cpu-and-clean-room-baselines.md"
@@ -4067,14 +4067,14 @@ tests = ["title_bar_is_35px_symmetric_and_removes_fake_brand_across_widths"]
 notes = "Title bar & window chrome options"
 
 [[units]]
-id = "src/vs/platform/workspaces/common/workspaceFile"
+id = "src/vs/platform/workspaces/common/workspaceIdentifier"
 area = "platform"
 state = "verified_1_to_1"
 tests = ["single_folder_promotes_to_untitled_supports_session_roundtrip_reorder_and_cst_save"]
 notes = ".code-workspace JSONC parser"
 
 [[units]]
-id = "src/vs/editor/common/core/editBuilder"
+id = "src/vs/editor/common/core/edits/textEdit"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["apply_lsp_text_edits_is_atomic_and_handles_utf16_and_crlf"]
@@ -4088,14 +4088,14 @@ tests = ["embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens"]
 notes = "Editor color tokens"
 
 [[units]]
-id = "src/vs/editor/common/core/lineRange"
+id = "src/vs/editor/common/core/ranges/lineRange"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["collapse_unchanged_runs_preserves_context_and_hunk_first_row"]
 notes = "1-based LineRange helpers"
 
 [[units]]
-id = "src/vs/editor/common/core/offsetRange"
+id = "src/vs/editor/common/core/ranges/offsetRange"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["inline_char_highlights_are_utf8_safe_for_ascii_cjk_and_emoji"]
@@ -4130,7 +4130,7 @@ tests = ["syntect_dual_track_highlights_vue_prisma_dockerfile_wgsl_and_plist"]
 notes = "syntect TextMate tokenization"
 
 [[units]]
-id = "src/vs/editor/common/model/textModelEvents"
+id = "src/vs/editor/common/textModelEvents"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["shadow_rope_builds_exact_incremental_did_change_for_emoji_cjk_and_multicursor"]
@@ -4165,7 +4165,7 @@ tests = ["m1_six_zone_commands_quick_input_and_theme_persistence"]
 notes = "Text model resolver"
 
 [[units]]
-id = "src/vs/editor/common/viewLayout/viewLine"
+id = "src/vs/editor/browser/viewParts/viewLines/viewLine"
 area = "editor"
 state = "verified_1_to_1"
 tests = ["soft_word_wrap_bidirectional_mapping_hit_test_and_vertical_motion"]
@@ -4198,7 +4198,7 @@ state = "open_gap"
 notes = "Scrollbar overview ruler ticks"
 
 [[units]]
-id = "src/vs/editor/browser/widget/codeEditor/editorScrollbar"
+id = "src/vs/editor/browser/viewParts/editorScrollbar/editorScrollbar"
 area = "editor"
 state = "pure_cpu_semantic_equivalent"
 tests = ["m2_benchmark_100k_line_rust_and_json_render_under_2ms"]
@@ -4367,7 +4367,7 @@ state = "open_gap"
 notes = "LS/PS terminator warning"
 
 [[units]]
-id = "src/vs/editor/contrib/whitespace/browser"
+id = "src/vs/editor/browser/viewParts/whitespace"
 area = "editor"
 state = "open_gap"
 notes = "Whitespace highlight mode"
