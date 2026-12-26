@@ -506,8 +506,8 @@ async function resolveTargetPos(win, target) {
       return rectCenter(row, 0.4, 0.5);
     }
     if (sem === "search.input") return rectCenter(document.querySelector(".search-widget textarea"));
-    if (sem === "extensions.filter") return rectCenter(document.querySelector(".extensions-search-actions .codicon-filter, .suggest-input-container .codicon-filter"));
-    if (sem === "extensions.card_gear") return rectCenter(document.querySelector(".extension-list-item .codicon-gear"));
+    if (sem === "extensions.filter") return rectCenter(document.querySelector(".extensions-search-actions-container .codicon-extensions-filter, .extensions-search-actions .codicon-filter, .suggest-input-container .codicon-filter"));
+    if (sem === "extensions.card_gear") return rectCenter(document.querySelector(".extension-list-item .codicon-extensions-manage, .extension-list-item .codicon-gear"));
     if (sem === "terminal.split_sash" || sem === "terminal.split_sash_dragged") {
       const sash = document.querySelector(".part.panel .monaco-sash.vertical:not(.disabled)");
       return rectCenter(sash, 0.5, 0.5);
@@ -750,6 +750,11 @@ async function main() {
       }
       for (const f of targetFrames) {
         idx++;
+        // Guarantee Extensions viewlet + 300ms settle when recapturing fw_20/fw_21 standalone.
+        if (onlyFrame && (f.frame_id === "fw_20_extensions_filter_menu" || f.frame_id === "fw_21_extensions_card_gear_menu")) {
+          await execStep(sess.win, { action: "ensure_activity_view", label: "Extensions" });
+          await execStep(sess.win, { action: "hover_dwell_ms", ms: 300 });
+        }
         // Guarantee bottom panel is closed before editor-only frames fw_33..fw_60.
         if (f.frame_id === "fw_33_editor_tab_readme" || f.frame_id === "fw_37_editor_settings_gui" || f.frame_id === "fw_40_editor_keybindings_modal") {
           await ensurePanelVisible(sess.win, false);
