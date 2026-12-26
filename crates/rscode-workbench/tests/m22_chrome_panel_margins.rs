@@ -309,8 +309,8 @@ fn sidebar_header_20px_padding_and_trailing_editor_more_actions_button() {
         .expect("Explorer sidebar header label");
     let left_pad = exp_hdr.rect().x - sb_rect.x;
     assert!(
-        (19.0..=23.0).contains(&left_pad),
-        "sidebar header `Explorer` must align at 20px left padding, got {left_pad:.2}px"
+        (12.0..=15.0).contains(&left_pad),
+        "Modern sidebar header `Explorer` must align at 13px (1px border + pl 12) matching live Electron, got {left_pad:.2}px"
     );
 
     // Trailing `More Actions...` (`⋯`) button must exist even with a single editor group.

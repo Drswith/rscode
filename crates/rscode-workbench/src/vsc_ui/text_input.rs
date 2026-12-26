@@ -528,7 +528,7 @@ impl VscTextInput {
         let mut outer_style = Style::row()
             .h(height)
             .pl(6.0)
-            .pr(3.0)
+            .pr(0.0)
             .gap(2.0)
             .rounded(radius)
             .bg(pal.input_bg)

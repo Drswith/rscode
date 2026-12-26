@@ -365,7 +365,7 @@ pub fn render_explorer_tree_compact(
                                                     "chevron-right"
                                                 },
                                                 if row.is_expanded { "▾" } else { "▸" },
-                                                14.0,
+                                                12.0,
                                                 muted,
                                             );
                                         }

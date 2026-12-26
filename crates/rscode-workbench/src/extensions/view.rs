@@ -68,10 +68,10 @@ pub fn render_extensions_sidebar(
     let header_h = if modern { 28.0 } else { 22.0 };
     let list_pad_l = if modern { 5.0 } else { 0.0 };
     let list_pad_r = if modern { 6.0 } else { 1.0 };
-    let search_header_h = if modern { 39.0 } else { 41.0 };
+    let search_header_h = 41.0;
     let search_pl = if modern { 9.0 } else { 20.0 };
     let search_pr = if modern { 10.0 } else { 12.0 };
-    let search_pt = if modern { 2.0 } else { 5.0 };
+    let search_pt = if modern { 4.0 } else { 5.0 };
     let search_pb = 6.0;
     let clear_disabled_alpha = if modern {
         if pal.is_dark { 0.53 } else { 0.40 }
@@ -763,26 +763,49 @@ fn render_installed_card(
             if gear_r.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            let mut id_toggle = 0_usize;
+            let mut id_enable = 0_usize;
+            let mut id_disable = 0_usize;
             let mut id_uninstall = 0_usize;
             let mut id_copy = 0_usize;
+            let mut id_copy_id = 0_usize;
             let chosen = vsc_dropdown_menu(ui, &gear_r, |menu| {
-                id_toggle = menu
-                    .item(if rec.disabled { "Enable" } else { "Disable" })
-                    .id();
+                // Match live Electron `1.151.1` Extensions manage menu (`fw_21`);
+                // unimplemented actions stay honestly `.disabled(true)`.
+                id_enable = menu.item("Enable").disabled(!rec.disabled).id();
+                menu.item("Enable (Workspace)").disabled(true);
+                menu.separator();
+                id_disable = menu.item("Disable").disabled(rec.disabled).id();
+                menu.item("Disable (Workspace)").disabled(true);
+                menu.separator();
+                menu.item("Auto Update").disabled(true);
+                menu.item("Auto Update All (From Publisher)").checked(true).disabled(true);
+                menu.separator();
+                menu.item("Install Specific Version...").disabled(true);
                 id_uninstall = menu.item("Uninstall").danger().id();
                 menu.separator();
-                id_copy = menu.item("Copy Extension ID").id();
+                id_copy = menu.item("Copy").id();
+                id_copy_id = menu.item("Copy Extension ID").id();
+                menu.separator();
+                menu.item("Apply Extension to all Profiles").disabled(true);
+                menu.separator();
+                menu.item("Add to Workspace Recommendations").disabled(true);
             });
             if let Some(id) = chosen {
-                if id == id_toggle {
+                if id == id_enable && rec.disabled {
                     action = ExtensionsAction::SetDisabled {
                         id: rec.pkg.id.clone(),
-                        disabled: !rec.disabled,
+                        disabled: false,
+                    };
+                } else if id == id_disable && !rec.disabled {
+                    action = ExtensionsAction::SetDisabled {
+                        id: rec.pkg.id.clone(),
+                        disabled: true,
                     };
                 } else if id == id_uninstall {
                     action = ExtensionsAction::Uninstall(rec.pkg.id.clone());
                 } else if id == id_copy {
+                    ui.copy_text(format!("{} ({})", rec.pkg.display_name, rec.pkg.id));
+                } else if id == id_copy_id {
                     ui.copy_text(rec.pkg.id.to_string());
                 }
             }

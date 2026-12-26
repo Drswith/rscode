@@ -61,12 +61,16 @@ impl WorkbenchApp {
         let mut ext_hdr_action: Option<&'static str> = None;
         let is_search = active_id == ViewContainerId::Search;
         let is_scm = active_id == ViewContainerId::SourceControl;
+        let is_debug = active_id == ViewContainerId::RunAndDebug;
         let is_ext = active_id == ViewContainerId::Extensions;
+        let header = if is_debug && nls.is_empty() && is_modern {
+            "Run and Debug: Run"
+        } else {
+            header
+        };
         let search_has_query = !self.search_view.query.is_empty();
         let search_has_results = self.search_view.results.total_files() > 0;
         let search_view_as_tree = self.search_view.view_as_tree;
-        let scm_view_as_tree = self.scm_view.view_as_tree;
-        let ext_has_query = !self.extensions.search_query.is_empty();
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
@@ -78,12 +82,19 @@ impl WorkbenchApp {
 
         let border_on_left = !is_modern
             && matches!(side_bar_location, crate::layout::SideBarLocation::Right);
-        ui.container(Style::row().w_fill().h(35).bg(bg)).children(|ui| {
+        ui.container(Style::row().w_fill().h(if is_modern { 32 } else { 35 }).bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
             let (_, hdr_resp) = ui
-                .container(Style::row().fill().pl(20).pr(8).items_center().justify_between())
+                .container(
+                    Style::row()
+                        .fill()
+                        .pl(if is_modern { 12 } else { 20 })
+                        .pr(if is_modern { 4 } else { 12 })
+                        .items_center()
+                        .justify_between(),
+                )
                 .children_with_response(|ui| {
                     let hdr = ui.text(header).text_size(if is_modern { 12 } else { 11 });
                     if is_modern {
@@ -142,48 +153,9 @@ impl WorkbenchApp {
                                 }
                             }
                         });
-                    } else if is_scm {
-                        let tree_icon = if scm_view_as_tree { "list-flat" } else { "list-tree" };
-                        let tree_tip = if scm_view_as_tree { "View as List" } else { "View as Tree" };
+                    } else if is_scm || is_debug {
+                        // Live Electron `08_02` (SCM) & `08_04` (Debug) title bars show `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
-                            let (_, tree_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, tree_icon, "☰", 13.0, muted);
-                                });
-                            if tree_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui, &tree_r, tree_tip, None, Side::Bottom, keymap, when_ctx,
-                            );
-                            if tree_r.clicked() {
-                                scm_hdr_action = Some("toggle-tree");
-                            }
-
-                            let (_, ref_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, muted);
-                                });
-                            if ref_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &ref_r,
-                                "Refresh",
-                                Some(CommandId::GIT_REFRESH),
-                                Side::Bottom,
-                                keymap,
-                                when_ctx,
-                            );
-                            if ref_r.clicked() {
-                                scm_hdr_action = Some("refresh");
-                            }
-
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
@@ -202,9 +174,12 @@ impl WorkbenchApp {
                                 keymap,
                                 when_ctx,
                             );
-                            scm_more_resp = Some(resp);
+                            if is_scm {
+                                scm_more_resp = Some(resp);
+                            }
                         });
                     } else if is_ext {
+                        // Live Electron `08_03` title bar shows `refresh` + `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
                             let (_, ref_r) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
@@ -220,29 +195,6 @@ impl WorkbenchApp {
                             );
                             if ref_r.clicked() {
                                 ext_hdr_action = Some("refresh");
-                            }
-
-                            let clr_tint = if ext_has_query { muted } else { muted.alpha(0.35) };
-                            let (_, clr_r) = ui
-                                .container(Style::row().size(22, 22).rounded(4).center())
-                                .hover(|s| if ext_has_query { s.bg(hover_bg) } else { s })
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "clear-all", "✕", 13.0, clr_tint);
-                                });
-                            if ext_has_query && clr_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &clr_r,
-                                "Clear Extensions Search Results",
-                                None,
-                                Side::Bottom,
-                                keymap,
-                                when_ctx,
-                            );
-                            if ext_has_query && clr_r.clicked() {
-                                ext_hdr_action = Some("clear");
                             }
 
                             let (_, resp) = ui

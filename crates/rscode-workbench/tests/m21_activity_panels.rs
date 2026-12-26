@@ -146,10 +146,14 @@ fn debug_welcome_view_replaces_fake_sidebar_toolbar_until_session_active() {
     // No launch.json and Idle session -> welcome view visible (header + primary blue button),
     // fake sidebar "Idle" bar gone.
     assert!(
-        count_labels(&h, "Run and Debug") >= 2,
-        "Expected sidebar header + welcome primary blue 'Run and Debug' button"
+        h.all(Role::Label)
+            .iter()
+            .filter(|e| e.name().is_some_and(|n| n.starts_with("Run and Debug")))
+            .count()
+            >= 2,
+        "Expected sidebar header ('Run and Debug: Run') + welcome primary blue 'Run and Debug' button"
     );
-    assert!(has_label(&h, "create a launch.json file."));
+    assert!(has_label(&h, "create a") && has_label(&h, "launch.json file."));
     assert!(has_label(&h, "BREAKPOINTS"));
     assert!(
         !has_label(&h, "Idle"),

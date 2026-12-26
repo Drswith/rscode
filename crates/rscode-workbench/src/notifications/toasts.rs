@@ -140,8 +140,8 @@ pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
     let footer_h = 26.0;
-    let body_h = (lines.min(10) as f32) * 20.0;
-    (pad_y + body_h + detail_h + links_h + progress_h + footer_h + 18.0).max(70.0)
+    let body_h = (lines.min(10) as f32) * 22.0;
+    (pad_y + body_h + detail_h + links_h + progress_h + footer_h + 28.0).max(70.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.

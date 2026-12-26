@@ -203,7 +203,7 @@ fn render_editor_title_context_dropdown(
     use crate::nls::keys as nk;
     use crate::vsc_ui::vsc_dropdown_menu;
 
-    let env = MenuWhenEnv::from_when_context(ctx.when_ctx).for_editor_tab(is_preview, !is_preview, false);
+    let env = MenuWhenEnv::from_when_context(ctx.when_ctx).for_editor_tab(is_preview, false, false);
     let mut routes: Vec<(usize, TabContextAction)> = Vec::new();
     let t = |k| ctx.nls.lookup_plain(k);
     let chosen = vsc_dropdown_menu(ui, trigger, |menu| {

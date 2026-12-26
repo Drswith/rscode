@@ -86,7 +86,7 @@ pub fn render_debug_sidebar(
             if show_welcome {
         ui.container(Style::column().fill().justify_between().overflow_hidden())
             .children(|ui| {
-                ui.container(Style::column().w_fill().px(20).pt(13).gap(12))
+                ui.container(Style::column().w_fill().px(20).pt(13).gap(14))
                     .children(|ui| {
                         // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`).
                         let pal = crate::vsc_ui::VscPalette::current();

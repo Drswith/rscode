@@ -128,6 +128,7 @@ impl WorkbenchApp {
         };
         let right_w = right_content_w + right_pad;
         let nav_group_w = 22.0 + 4.0 + 22.0 + 10.0;
+        let center_right_pad = 6.0;
         const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
         let expected_menubar_w = if self.native_menubar_active {
             0.0
@@ -150,15 +151,17 @@ impl WorkbenchApp {
         let side_clearance = (left_w + nav_group_w + 8.0).max(right_w + 8.0);
         let max_capsule_w = (win_w - side_clearance * 2.0).max(0.0);
         let capsule_w = desired_capsule_w.min(max_capsule_w);
-        // Keep capsule center_x at `win_w * 0.5` (`640.0`) per locked parity assertion.
-        let left_spacer = (win_w * 0.5 - capsule_w * 0.5 - nav_group_w - left_w).max(0.0);
-        let right_spacer = (win_w * 0.5 - capsule_w * 0.5 - right_w).max(0.0);
+        // Center `(←→ + capsule + 6px)` together matching live Electron `ref-dom-boxes.json`
+        // (`titlebar_center` `x=363.8, w=552.39`, `command_center` `center_x=666.0`).
+        let center_group_w = nav_group_w + capsule_w + center_right_pad;
+        let left_spacer = (win_w * 0.5 - center_group_w * 0.5 - left_w).max(0.0);
+        let right_spacer = (win_w * 0.5 - center_group_w * 0.5 - right_w).max(0.0);
 
         let when_ctx = self.when_context();
         self.last_command_center_rect = None;
         let mut child_secondary_clicked = false;
-        // `modernUI/titlebar.css`: `padding-top: var(--vscode-spacing-size20)` (`2px` -> `y=6.5`).
-        let modern_pt = if is_modern { 2.0 } else { 0.0 };
+        // Center capsule vertically at `y=6.5` matching live Electron `ref-dom-boxes.json` (`dy = 0.0`).
+        let modern_pt = if is_modern { 1.0 } else { 0.0 };
 
         let (_, tb_resp) = ui
             .container(Style::column().w_fill().h(TITLE_BAR_HEIGHT).bg(bg))
@@ -272,6 +275,9 @@ impl WorkbenchApp {
                             if capsule_resp.clicked() {
                                 capsule_clicked = true;
                             }
+                            if center_right_pad > 0.0 {
+                                ui.container(Style::row().w(center_right_pad).h(row_h));
+                            }
                         });
 
                         if right_spacer > 0.0 {
@@ -294,7 +300,11 @@ impl WorkbenchApp {
 
                     // Zone 3 (Right): exact 4 `22x22` upstream `MenuId.LayoutControlMenu` items.
                     if layout_controls_visible {
-                        ui.row().items_center().gap(4).children(|ui| {
+                        ui.row()
+                            .pt(if is_modern { 1.0 } else { 0.0 })
+                            .items_center()
+                            .gap(4)
+                            .children(|ui| {
                             let mut clicked_cmd = None;
                             let sb_right = matches!(self.side_bar_location, crate::layout::SideBarLocation::Right);
                             let (l_tip, l_cmd, r_tip, r_cmd) = if sb_right {
