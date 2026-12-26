@@ -303,12 +303,34 @@ impl VscTextInput {
         autofocus: bool,
         options: &[VscInputOptionToggle<'_>],
     ) -> VscTextInputOutput {
-        Self::show_inner(
+        Self::show_with_options_sized(
             ui,
             value,
             placeholder,
             width,
             INPUT_BOX_HEIGHT,
+            autofocus,
+            options,
+        )
+    }
+
+    /// Renders a custom-height single-line text input with trailing `20x20`
+    /// [`VscInputOptionToggle`] buttons (e.g. `25px` Find widget per `findWidget.css`).
+    pub fn show_with_options_sized(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        width: f32,
+        height: f32,
+        autofocus: bool,
+        options: &[VscInputOptionToggle<'_>],
+    ) -> VscTextInputOutput {
+        Self::show_inner(
+            ui,
+            value,
+            placeholder,
+            width,
+            height,
             autofocus,
             false,
             options,

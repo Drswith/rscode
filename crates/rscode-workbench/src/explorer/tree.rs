@@ -186,7 +186,7 @@ pub(super) fn render_git_status_decorator(
         return;
     };
     if is_dir {
-        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 11.0, color);
+        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 11.0, color.alpha(0.55));
     } else {
         ui.text(letter)
             .text_size(11)
@@ -198,9 +198,9 @@ pub(super) fn render_git_status_decorator(
 /// Renders consistent `1px` vertical tree indent guide lines centered beneath expanded chevrons.
 pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color) {
     for _ in 0..depth {
-        ui.container(Style::row().w(9).h(22).pl(6).items_center())
+        ui.container(Style::row().w(9).h(22).items_center())
             .children(|ui| {
-                ui.container(Style::row().w(1).h(22).bg(guide_color))
+                ui.container(Style::row().absolute().left(11.0).top(0.0).w(1).h(22).bg(guide_color))
                     .children(|_| {});
             });
     }
@@ -416,27 +416,31 @@ pub fn render_explorer_tree_compact(
                                         ui.text(row.name.as_str())
                                             .text_sm()
                                             .truncate()
-                                            .w_fill()
                                             .text_color(label_fg);
                                     }
+                                    if let Some(cnt) = match_badge {
+                                        ui.container(
+                                            Style::row()
+                                                .min_w(16)
+                                                .h(16)
+                                                .px(5)
+                                                .rounded(8)
+                                                .bg(to_cpui_color(
+                                                    colors.widget_surface.badge_background,
+                                                ))
+                                                .center(),
+                                        )
+                                        .children(|ui| {
+                                            ui.text(format!("{cnt}"))
+                                                .text_size(10)
+                                                .font_semibold()
+                                                .text_color(to_cpui_color(
+                                                    colors.widget_surface.badge_foreground,
+                                                ));
+                                        });
+                                    }
                                 });
-                                if let Some(cnt) = match_badge {
-                                    ui.container(
-                                        Style::row()
-                                            .px(4)
-                                            .h(15)
-                                            .rounded(7)
-                                            .bg(to_cpui_color(colors.widget_surface.badge_background))
-                                            .center(),
-                                    )
-                                    .children(|ui| {
-                                        ui.text(format!("{cnt}"))
-                                            .text_size(9)
-                                            .text_color(to_cpui_color(
-                                                colors.widget_surface.badge_foreground,
-                                            ));
-                                    });
-                                } else {
+                                if match_badge.is_none() {
                                     render_git_status_decorator(
                                         ui,
                                         row.is_dir,

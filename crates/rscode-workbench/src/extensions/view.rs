@@ -71,7 +71,7 @@ pub fn render_extensions_sidebar(
     let search_header_h = 41.0;
     let search_pl = if modern { 9.0 } else { 20.0 };
     let search_pr = if modern { 10.0 } else { 12.0 };
-    let search_pt = if modern { 4.0 } else { 5.0 };
+    let search_pt = 5.0;
     let search_pb = 6.0;
     let clear_disabled_alpha = if modern {
         if pal.is_dark { 0.53 } else { 0.40 }
