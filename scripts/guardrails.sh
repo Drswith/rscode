@@ -561,6 +561,7 @@ for req in (
     "docs/ADR-0007-v3-0-openvsx-nls-language-packs-coverage-ledger-and-vscode-import.md",
     "docs/ADR-0008-v3-1-18-widget-cpui-skin-ban-42-frame-ui-pair-and-unmasked-pixel-gate.md",
     "docs/ADR-0009-v3-2-ban-self-baseline-full-activity-panels-true-split-terminal-and-180-frame-live-gate.md",
+    "docs/ADR-0010-v3-3-pixel-margins-spacing-and-modal-micro-typography-parity.md",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")

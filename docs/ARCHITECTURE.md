@@ -1,6 +1,6 @@
-# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.2）
+# `rscode` 纯 CPU 渲染轻量版 VS Code 架构设计方案与演进蓝图（V1.0 – V3.3）
 
-> **状态**：`V1.0–V3.2`（`M0–M21`，`DRS-290–DRS-352`，`v0.3.2`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0009`）
+> **状态**：`V1.0–V3.3`（`M0–M22`，`DRS-290–DRS-355`，`v0.3.3`）及跨平台桌面打包签名发行体系已**全部已完成 / Done**（对应 Linear `P-DRS-15` 原生规范、`ADR-0001`–`ADR-0010`）
 > **开源协议**：`Apache-2.0`
 
 ## 一、项目定位与核心刚性红线
@@ -109,3 +109,4 @@
   - `M19 [V3.0]`（`DRS-336`–`DRS-339`，Done）：`rscode-vsix::localization` + `rscode-workspace::nls` 稳态零分配 `NlsCatalog`；全工作台 NLS 接入、`Configure Display Language` 热切换与 `cargo xtask nls-audit`（`>= 95%`，`unreferenced=0`）；`Preferences: Import from VS Code, Cursor or VSCodium…` 跨平台无损迁移向导（`rscode-workspace::import` + `rscode-workbench::settings_import`）；机读 `specs/vscode-1.151.1-coverage-ledger.toml`（638 真实上游单元，`cargo xtask ledger-check` 零断链）+ `explorer.compactFolders`、树 `TypeNavigation`（`800ms`）/ `Cmd/Ctrl+Alt+F` 筛选浮层与 `Local History`（驱动 `TIMELINE`，升版 `v0.3.0`）。
   - `M20 [V3.1]`（`DRS-340`–`DRS-344`，Done）：18 类 `cpui` 视觉包装器全封禁（`VscScrollArea` / 暖态 `VscHoverTooltip` / `VscBadge` / 单键拆分 `VscKeybindingLabel`）及 `IsolatedWidgetApp` 清零；42 帧 × 3 模式（126 帧）双端交互对拍剧本与 Playwright 真机黄金图集（`specs/ui-pairs/`）；Modern UI 凹肩连通标签栏、Activity Bar 圆角竖卡、顶栏 `TitleBarContext` 右键菜单与 `VscFloatingMenu` 贴边分割线/子菜单 `250ms` 斜向安全三角走廊；`QuickInput` 字符级高亮 + 行尾 `⚙` 齿轮 + macOS 单键拆分键帽 + `Close All Editor Groups`/`Close All Editors`、全局 `FocusZone` 三态聚焦/失焦退色与 Explorer 目录头 4 图标悬停工具栏；废除 `glyph_interior_mask` 涂抹遮罩并落地两层诚实无掩码门禁（`v0.3.1`）。
   - `M21 [V3.2]`（`DRS-346`–`DRS-352`，Done）：`scripts/ref-dump/` 活体真源倾倒（`specs/vscode-1.151.1-ref/*.json`）与单表 `MenuRegistry`、永久封禁 `rscode-baseline`、真物理并排分屏终端 `TerminalSplitGroup`、五大活动栏面板 1:1 重铸、命令面板/快捷键表清退原始 ID 并落地 `1.151.1` 浮动模态 `Settings`/`Keyboard Shortcuts` 壳层（`1024×612`、`35px` 顶栏 `[Open JSON | Dock to Editor | Maximize | ×]`、居中 `Define Keybinding` 录制器）；对齐 `Dark/Light 2026` 托盘色 `#191A1B`/`#FAFAFD`、`4px` 外边距、`8px` 复合 `ActivityBar+SideBar` 卡片与 `EDITOR_PAD_TOP = 0.0`；焊死四支柱 `180/180`（`60 × 3`）`1280×800` 活体 Electron 硬门禁（`min=0.43%`, `med=5.61%`, `max=34.84%`，升版 `v0.3.2`）。
+  - `M22 [V3.3]`（`DRS-353`–`DRS-355`，Done）：侧栏列表行 `4px` 水平内缩、修改目录 `•` 圆点装饰、一致树缩进导轨、Modern `8px` 内缩手风琴分隔线、`12px` 输入/提交边距；`20px` 侧栏标题栏留白、Modern 命令中心左对齐去放大镜、宽松标签与尾随 `⋯`、`16px` 面包屑、`28px` 状态栏 `pb(4)`、拆分独立 `panel_tab_bar.rs`、底栏 `8px/12px` 与终端 `10px/8px` 内边距；浮动模态顶栏分隔与底边、`Settings` 全宽搜索/内缩 TOC、`Keyboard Shortcuts` `26px` 行边距；Pass 5 四支柱 `180/180` 收敛（`min=0.44%`, `med=5.49%`, `p95=15.82%`, `max=29.22%`）并向下棘轮收紧 Pillar 4 上限（中位数 `<= 6.0%`，`FloatingModalPrefs <= 32.5%`，升版 `v0.3.3`）。

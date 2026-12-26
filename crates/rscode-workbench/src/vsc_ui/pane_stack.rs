@@ -503,10 +503,13 @@ impl VscPaneStack {
 
         state.hovered_header = next_hovered_header;
 
+        let prev_total = state.last_total_height;
         let outer_h = outer_resp.rect().h;
-        if outer_h > 1.0 && (outer_h - state.last_total_height).abs() > 0.5 {
+        if outer_h > 1.0 && (outer_h - prev_total).abs() > 0.5 {
             state.last_total_height = outer_h;
-            ui.request_repaint();
+            if prev_total > 1.0 {
+                ui.request_repaint();
+            }
         }
 
         event
