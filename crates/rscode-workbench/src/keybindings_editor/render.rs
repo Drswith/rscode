@@ -109,7 +109,7 @@ pub fn render_keybindings_editor(
                     .w_fill()
                     .px(26)
                     .pt(11)
-                    .pb(10)
+                    .pb(11)
                     .gap(6)
                     .bg(bg),
             )
@@ -371,8 +371,8 @@ pub fn render_keybindings_editor(
                 }
             });
 
-            // Column header row (`26px` horizontal inset matching live Electron `1.151.1`).
-            render_header_row(ui, bg, muted, border, nls);
+            // Column header row (`headerRowHeight = 30` per `$VSCODE_SRC/.../keybindingsEditor.ts:848`).
+            render_header_row(ui, bg, fg, muted, border, nls);
 
             // Keyboard row navigation + Enter to open centered recorder when unfocused.
             if !state.search_focused
@@ -645,20 +645,23 @@ fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
 fn render_header_row(
     ui: &mut Ui<'_>,
     bg: Color,
+    fg: Color,
     muted: Color,
     border: Color,
     nls: &rscode_workspace::nls::NlsCatalog,
 ) {
     use crate::nls::keys as nk;
+    let header_bg = fg.alpha(0.035);
     ui.container(Style::column().w_fill().px(26).bg(bg))
         .children(|ui| {
             ui.container(
                 Style::row()
                     .w_fill()
-                    .h(24)
+                    .h(30)
                     .px(4)
                     .gap(12)
-                    .items_center(),
+                    .items_center()
+                    .bg(header_bg),
             )
             .children(|ui| {
                 // Spacer aligned with leading row hover-pencil column.

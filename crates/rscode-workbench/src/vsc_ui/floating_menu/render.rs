@@ -225,7 +225,12 @@ impl VscFloatingMenu {
                         }
                     }
                 });
-            let sr = sub_resp.rect();
+            let raw_sr = sub_resp.rect();
+            let sr = if raw_sr.w > 0.0 && raw_sr.h > 0.0 {
+                raw_sr
+            } else {
+                Rect::new(sx, sy, sub_w, sub_h)
+            };
             pointer_in_submenu = pointer.is_some_and(|(px, py)| sr.contains(px, py));
             submenu_rect = Some(sr);
         }
@@ -235,10 +240,16 @@ impl VscFloatingMenu {
             super::record_close_hover_pointer(pointer);
             ui.request_repaint();
         }
+        let raw_mr = menu_resp.rect();
+        let mr = if raw_mr.w > 0.0 && raw_mr.h > 0.0 {
+            raw_mr
+        } else {
+            Rect::new(x, y, est_w, est_h)
+        };
         (
             VscFloatingMenuOutput {
                 activated_id,
-                menu_rect: menu_resp.rect(),
+                menu_rect: mr,
                 submenu_rect,
                 first_row_rect,
                 first_gutter_rect,

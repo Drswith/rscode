@@ -43,7 +43,7 @@ impl WorkbenchApp {
             side_bar_width: self.side_bar_width,
             auxiliary_bar_width: self.auxiliary_bar_width,
             panel_height: if self.terminal_panel_maximized {
-                MAX_PANEL_HEIGHT
+                f32::INFINITY
             } else {
                 self.panel_height
             },
@@ -178,36 +178,38 @@ impl WorkbenchApp {
 
                 let er = layout.editor_rect;
                 let ec = layout.editor_content_rect;
-                let editor_card_style = if !config.zen_mode {
-                    metrics.apply_card_style(
-                        Style::column().absolute().left(er.x).top(er.y).w(er.w).h(er.h),
-                        editor_bg,
-                        card_border,
-                    )
-                } else {
-                    Style::column()
-                        .absolute()
-                        .left(er.x)
-                        .top(er.y)
-                        .w(er.w)
-                        .h(er.h)
-                        .bg(editor_bg)
-                        .overflow_hidden()
-                };
-                ui.container(editor_card_style).children(|ui| {
-                    if layout.centered_gutter_left.is_some() {
-                        let pad_x = (ec.x - er.x).max(0.0);
-                        ui.container(Style::row().fill().px(pad_x).bg(editor_bg))
-                            .children(|ui| {
-                                ui.container(Style::column().w(ec.w).h_fill().overflow_hidden())
-                                    .children(|ui| {
-                                        self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
-                                    });
-                            });
+                if er.w > 1.0 && er.h > 1.0 {
+                    let editor_card_style = if !config.zen_mode {
+                        metrics.apply_card_style(
+                            Style::column().absolute().left(er.x).top(er.y).w(er.w).h(er.h),
+                            editor_bg,
+                            card_border,
+                        )
                     } else {
-                        self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
-                    }
-                });
+                        Style::column()
+                            .absolute()
+                            .left(er.x)
+                            .top(er.y)
+                            .w(er.w)
+                            .h(er.h)
+                            .bg(editor_bg)
+                            .overflow_hidden()
+                    };
+                    ui.container(editor_card_style).children(|ui| {
+                        if layout.centered_gutter_left.is_some() {
+                            let pad_x = (ec.x - er.x).max(0.0);
+                            ui.container(Style::row().fill().px(pad_x).bg(editor_bg))
+                                .children(|ui| {
+                                    ui.container(Style::column().w(ec.w).h_fill().overflow_hidden())
+                                        .children(|ui| {
+                                            self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
+                                        });
+                                });
+                        } else {
+                            self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
+                        }
+                    });
+                }
 
                 if let Some(pr) = layout.panel_rect {
                     let style = metrics.apply_card_style(

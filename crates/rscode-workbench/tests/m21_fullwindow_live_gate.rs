@@ -17,9 +17,12 @@ mod pixel_check;
 #[path = "../../xtask/src/visual_audit/png_codec.rs"]
 mod png_codec;
 
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use cpui::{Key, Rect, Snapshot};
@@ -31,15 +34,10 @@ use pixel_check::{
 };
 use png_codec::RgbImage;
 use rscode_theme::{Rgba8, ThemePackage};
+use rscode_vsix::{HttpTransport, VsixError};
 use rscode_workbench::explorer::ExplorerPaneId;
-use rscode_workbench::extensions::MarketplaceRow;
 use rscode_workbench::focus_zone::reset_focus_zone_state;
-use rscode_workbench::keybindings_editor::record::RecordKeysState;
 use rscode_workbench::menubar::MenuBarVisibility;
-use rscode_workbench::notifications::{
-    NotificationAction, NotificationActionKind, NotificationProgress, NotificationSeverity,
-    NotificationSource,
-};
 use rscode_workbench::vsc_ui::{
     clear_post_menu_close_hover_pointer, floating_menu, reset_floating_menu_state,
     reset_hover_tooltip_state,
@@ -123,33 +121,119 @@ fn build_fixture() -> PathBuf {
     ws
 }
 
-fn seed_mock_popular_extensions(app: &mut WorkbenchApp) {
-    app.extensions.popular_fetched = true;
-    app.extensions.popular_expanded = true;
-    app.extensions.marketplace_header = "POPULAR".to_owned();
-    app.extensions.marketplace_rows = vec![
-        MarketplaceRow {
-            namespace: "rust-lang".to_owned(),
-            name: "rust-analyzer".to_owned(),
-            version: "0.4.2200".to_owned(),
-            title: "rust-analyzer".to_owned(),
-            meta_line: "rust-lang.rust-analyzer · v0.4.2200".to_owned(),
-            dir_key: "rust-lang.rust-analyzer".to_owned(),
-            description: "Rust language support for Visual Studio Code".to_owned(),
-        },
-        MarketplaceRow {
-            namespace: "esbenp".to_owned(),
-            name: "prettier-vscode".to_owned(),
-            version: "11.0.0".to_owned(),
-            title: "Prettier - Code formatter".to_owned(),
-            meta_line: "esbenp.prettier-vscode · v11.0.0".to_owned(),
-            dir_key: "esbenp.prettier-vscode".to_owned(),
-            description: "Code formatter using prettier".to_owned(),
-        },
-    ];
+const OPEN_VSX_SEARCH_BODY: &str = r#"{
+  "totalSize": 2,
+  "extensions": [
+    {
+      "namespace": "rust-lang",
+      "name": "rust-analyzer",
+      "version": "0.4.2200",
+      "displayName": "rust-analyzer",
+      "description": "Rust language support for Visual Studio Code",
+      "downloadCount": 1200000,
+      "files": {}
+    },
+    {
+      "namespace": "esbenp",
+      "name": "prettier-vscode",
+      "version": "11.0.0",
+      "displayName": "Prettier - Code formatter",
+      "description": "Code formatter using prettier",
+      "downloadCount": 950000,
+      "files": {}
+    }
+  ]
+}"#;
+
+struct LoopbackOpenVsxServer {
+    addr: SocketAddr,
+    stop: Arc<AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
 }
 
-fn make_workbench(mode: &str, ws: PathBuf) -> (Harness<WorkbenchApp>, ThemePackage) {
+impl LoopbackOpenVsxServer {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback Open VSX server");
+        let addr = listener.local_addr().expect("local_addr");
+        listener.set_nonblocking(true).expect("set_nonblocking");
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = Arc::clone(&stop);
+        let handle = std::thread::Builder::new()
+            .name("rscode-test-openvsx-server".to_owned())
+            .spawn(move || {
+                while !stop_bg.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                            let mut buf = [0u8; 2048];
+                            let _ = stream.read(&mut buf);
+                            let body = OPEN_VSX_SEARCH_BODY.as_bytes();
+                            let resp = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            );
+                            let _ = stream.write_all(resp.as_bytes());
+                            let _ = stream.write_all(body);
+                            let _ = stream.flush();
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            })
+            .expect("spawn loopback Open VSX server");
+        Self { addr, stop, handle: Some(handle) }
+    }
+
+    fn transport(&self) -> Arc<dyn HttpTransport> {
+        Arc::new(LoopbackOpenVsxTransport { addr: self.addr })
+    }
+}
+
+impl Drop for LoopbackOpenVsxServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+struct LoopbackOpenVsxTransport {
+    addr: SocketAddr,
+}
+
+impl HttpTransport for LoopbackOpenVsxTransport {
+    fn get_bytes(&self, url: &str) -> Result<Vec<u8>, VsixError> {
+        let path = url
+            .strip_prefix("https://open-vsx.org")
+            .ok_or_else(|| VsixError::ForbiddenHost(url.to_owned()))?;
+        let mut stream = TcpStream::connect(self.addr)
+            .map_err(|e| VsixError::Transport(format!("loopback connect failed: {e}")))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        stream
+            .write_all(req.as_bytes())
+            .map_err(|e| VsixError::Transport(format!("loopback write failed: {e}")))?;
+        let mut raw = Vec::new();
+        stream
+            .read_to_end(&mut raw)
+            .map_err(|e| VsixError::Transport(format!("loopback read failed: {e}")))?;
+        let split = raw
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .ok_or_else(|| VsixError::Transport("invalid HTTP response".to_owned()))?;
+        Ok(raw[split + 4..].to_vec())
+    }
+}
+
+fn make_workbench(
+    mode: &str,
+    ws: PathBuf,
+    openvsx_transport: Arc<dyn HttpTransport>,
+) -> (Harness<WorkbenchApp>, ThemePackage) {
     reset_focus_zone_state();
     reset_floating_menu_state();
     reset_hover_tooltip_state();
@@ -180,7 +264,7 @@ fn make_workbench(mode: &str, ws: PathBuf) -> (Harness<WorkbenchApp>, ThemePacka
     app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
     app.panel_visible = false;
     app.panel_height = 295.0;
-    seed_mock_popular_extensions(&mut app);
+    app.set_extensions_transport(openvsx_transport);
 
     let mut h = Harness::with(
         Setup::new()
@@ -326,7 +410,12 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "panel.header" => (pn.x + pn.w * 0.65, pn.y + 18.0),
         "terminal.canvas" => (pn.x + 140.0, pn.y + 88.0),
         "terminal.split_sash" | "terminal.split_sash_dragged" => {
-            (pn.x + pn.w * 0.44 + ox, pn.y + 120.0)
+            if let Some(p0) = h.app.terminal_pane_snapshot(0) {
+                let r = p0.last_rect;
+                (r.x + r.w + ox, r.y + r.h * 0.5)
+            } else {
+                (pn.x + pn.w * 0.44 + ox, pn.y + 120.0)
+            }
         }
         "editor.canvas" => (er.x + ox.max(80.0), er.y + 64.0 + oy.max(40.0)),
         "find.toggle_replace" => (er.x + er.w - 422.0, er.y + 82.0),
@@ -353,58 +442,116 @@ fn expand_folder(h: &mut Harness<WorkbenchApp>, name: &str) {
         "modules" => PathBuf::from("src/modules"),
         other => PathBuf::from(other),
     };
-    if let Some(idx) = &mut h.app.workspace_index {
-        idx.expand_ancestors(&rel);
-        if !idx.expanded_paths().iter().any(|p| p == &rel) {
-            idx.toggle_dir_path(&rel);
-        }
-        h.app.explorer_panes.ux.invalidate_filter_cache();
-        h.frame();
+    let already_expanded = h
+        .app
+        .workspace_index
+        .as_ref()
+        .is_some_and(|idx| idx.expanded_paths().iter().any(|p| p == &rel));
+    if !already_expanded {
+        let pt = sidebar_row_point(h, name);
+        h.click_at(pt);
+        h.settle();
+    }
+}
+
+fn click_explorer_pane_header(h: &mut Harness<WorkbenchApp>, pane: ExplorerPaneId, want_expanded: bool) {
+    h.app.execute_command(CommandId::VIEW_EXPLORER);
+    h.settle();
+    if h.app.explorer_panes.is_expanded(pane) == want_expanded {
+        return;
+    }
+    let sb = h
+        .app
+        .last_layout
+        .side_bar_rect
+        .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+    let (upper, title) = match pane {
+        ExplorerPaneId::Outline => ("OUTLINE", "Outline"),
+        ExplorerPaneId::Timeline => ("TIMELINE", "Timeline"),
+        ExplorerPaneId::OpenEditors => ("OPEN EDITORS", "Open Editors"),
+        ExplorerPaneId::Folders => ("FILES", "Files"),
+    };
+    if let Some(el) = find_label(h, upper, Some(sb)).or_else(|| find_label(h, title, Some(sb))) {
+        h.click_at(el.center());
+        h.settle();
+    }
+}
+
+fn click_panel_tab(h: &mut Harness<WorkbenchApp>, target: PanelTab) {
+    if !h.app.panel_visible {
+        h.app.execute_command(CommandId::TOGGLE_PANEL);
+        h.settle();
+    }
+    if h.app.panel_tab == target {
+        return;
+    }
+    let pn = h
+        .app
+        .last_layout
+        .panel_rect
+        .unwrap_or(Rect::new(48.0, 505.0, 1232.0, 295.0));
+    let tab_bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
+    let (upper, title) = match target {
+        PanelTab::Problems => ("PROBLEMS", "Problems"),
+        PanelTab::Output => ("OUTPUT", "Output"),
+        PanelTab::DebugConsole => ("DEBUG CONSOLE", "Debug Console"),
+        PanelTab::Terminal => ("TERMINAL", "Terminal"),
+    };
+    if let Some(el) =
+        find_label(h, upper, Some(tab_bar)).or_else(|| find_label(h, title, Some(tab_bar)))
+    {
+        h.click_at(el.center());
+        h.settle();
     }
 }
 
 fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
     match cmd {
         "Explorer: Expand Outline" => {
-            h.app.execute_command(CommandId::VIEW_EXPLORER);
-            h.app.explorer_panes.set_expanded(ExplorerPaneId::Outline, true);
+            click_explorer_pane_header(h, ExplorerPaneId::Outline, true);
         }
         "Explorer: Collapse Outline" => {
-            h.app.explorer_panes.set_expanded(ExplorerPaneId::Outline, false);
+            click_explorer_pane_header(h, ExplorerPaneId::Outline, false);
         }
         "Explorer: Expand Timeline" => {
-            h.app.execute_command(CommandId::VIEW_EXPLORER);
-            h.app.explorer_panes.set_expanded(ExplorerPaneId::Timeline, true);
+            click_explorer_pane_header(h, ExplorerPaneId::Timeline, true);
         }
         "Explorer: Collapse Timeline" => {
-            h.app.explorer_panes.set_expanded(ExplorerPaneId::Timeline, false);
+            click_explorer_pane_header(h, ExplorerPaneId::Timeline, false);
         }
         "Search: Toggle Replace" => {
-            h.app.search_view.replace_expanded = !h.app.search_view.replace_expanded;
+            let sb = h
+                .app
+                .last_layout
+                .side_bar_rect
+                .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+            // Left collapse chevron inside Search view top composite block (`px(12), pt(8), w(16)`).
+            h.click_at((sb.x + 20.0, sb.y + 56.0));
         }
         "Search: Toggle Query Details" => {
-            h.app.search_view.filters_expanded = !h.app.search_view.filters_expanded;
+            let sb = h
+                .app
+                .last_layout
+                .side_bar_rect
+                .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+            let y_off = if h.app.search_view.replace_expanded { 109.0 } else { 81.0 };
+            h.click_at((sb.x + sb.w - 23.0, sb.y + y_off));
         }
         "View: Show Problems" => {
-            h.app.panel_visible = true;
-            h.app.panel_tab = PanelTab::Problems;
+            click_panel_tab(h, PanelTab::Problems);
         }
         "View: Show Output" => {
-            h.app.panel_visible = true;
-            h.app.panel_tab = PanelTab::Output;
+            click_panel_tab(h, PanelTab::Output);
         }
         "View: Show Debug Console" => {
-            h.app.panel_visible = true;
-            h.app.panel_tab = PanelTab::DebugConsole;
+            click_panel_tab(h, PanelTab::DebugConsole);
         }
         "View: Show Terminal" => {
-            h.app.panel_visible = true;
-            h.app.panel_tab = PanelTab::Terminal;
+            click_panel_tab(h, PanelTab::Terminal);
         }
         "Terminal: Split Terminal" => {
-            h.app.panel_visible = true;
-            h.app.panel_tab = PanelTab::Terminal;
-            h.app.split_terminal(None);
+            click_panel_tab(h, PanelTab::Terminal);
+            h.app.execute_command(CommandId::TERMINAL_SPLIT);
         }
         "View: Toggle Maximized Panel" => {
             let max_btn = h
@@ -425,38 +572,47 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
         "Preferences: Open Keyboard Shortcuts" => h.app.open_keybindings_editor(),
         "Preferences: Define Keybinding" => {
             h.app.open_keybindings_editor();
-            h.app.keybindings_editor.recording = Some(RecordKeysState::start(
-                CommandId::TOGGLE_SIDEBAR,
-                "View: Toggle Primary Side Bar Visibility".to_owned(),
-                None,
-                String::new(),
-            ));
+            h.settle();
+            let modal_body = Rect::new(128.0, 180.0, 1024.0, 480.0);
+            if let Some(el) = find_label(h, "Toggle", Some(modal_body))
+                .or_else(|| find_label(h, "View:", Some(modal_body)))
+            {
+                let pt = el.center();
+                h.click_at(pt);
+                h.advance(Duration::from_millis(50));
+                h.click_at(pt);
+            }
         }
         "Notifications: Show Notifications" => {
-            h.app.notifications.center_open = true;
+            let st = h
+                .app
+                .last_layout
+                .status_bar_rect
+                .unwrap_or(Rect::new(0.0, 778.0, 1280.0, 22.0));
+            h.click_at((st.x + st.w - 16.0, st.y + st.h * 0.5));
         }
         "Notifications: Push Demo" => {
-            h.app.notifications.push(
-                NotificationSeverity::Info,
-                "This workspace has tasks that are configured to run automatically.".into(),
-                NotificationSource::System("Tasks".into()),
-                NotificationProgress::None,
-                vec![
-                    NotificationAction {
-                        label: "Allow and Run".into(),
-                        is_primary: true,
-                        kind: NotificationActionKind::Custom("allow".into()),
-                    },
-                    NotificationAction {
-                        label: "Disallow".into(),
-                        is_primary: false,
-                        kind: NotificationActionKind::Custom("disallow".into()),
-                    },
-                ],
-                Vec::new(),
-                true,
-                None,
-            );
+            if let Some(ws_root) = h
+                .app
+                .workspace_index
+                .as_ref()
+                .map(|i| i.root().to_path_buf())
+            {
+                let tasks_json = r#"{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Workspace Auto Task",
+      "type": "shell",
+      "command": "echo ok",
+      "runOptions": { "runOn": "folderOpen" }
+    }
+  ]
+}"#;
+                let _ = std::fs::create_dir_all(ws_root.join(".vscode"));
+                let _ = std::fs::write(ws_root.join(".vscode/tasks.json"), tasks_json);
+                let _ = h.app.maybe_notify_folder_open_tasks();
+            }
         }
         "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
         "View: Split Editor Right" => h.app.execute_command(CommandId::SPLIT_EDITOR),
@@ -490,7 +646,13 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
                 "Run and Debug" => h.app.execute_command(CommandId::VIEW_DEBUG),
                 "Extensions" => {
                     h.app.execute_command(CommandId::VIEW_EXTENSIONS);
-                    seed_mock_popular_extensions(&mut h.app);
+                    for _ in 0..80 {
+                        std::thread::sleep(Duration::from_millis(10));
+                        h.advance(Duration::from_millis(20));
+                        if !h.app.extensions.marketplace_rows.is_empty() {
+                            break;
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -622,45 +784,29 @@ fn collect_actual_glyph_boxes(h: &Harness<WorkbenchApp>) -> Vec<GlyphBox> {
             font_weight: 400,
         });
     }
-    // Include actual editor line rects (Frame::cell_* canvas has no Role::Label nodes).
-    let ec = h.app.last_layout.editor_content_rect;
-    let code_top = ec.y + 54.0;
-    let code_bot = (ec.y + ec.h).min(FULL_WINDOW_HEIGHT as f32);
-    let mut ly = code_top;
-    while ly + 20.0 <= code_bot && out.len() < 4900 {
+    // Append tight non-whitespace cell-ink boxes for visible editor/diff/terminal canvases
+    // (replaces full-width row masks; backgrounds, borders, guides, sashes, scrollbars stay unmasked).
+    for (r, text) in h.app.collect_visible_canvas_ink_boxes() {
+        if out.len() >= 5000 {
+            break;
+        }
+        let x = r.x.max(0.0);
+        let y = r.y.max(0.0);
+        let w = r.w.min(FULL_WINDOW_WIDTH as f32 - x);
+        let h_px = r.h.min(FULL_WINDOW_HEIGHT as f32 - y);
+        if w < 1.0 || h_px < 1.0 {
+            continue;
+        }
         out.push(GlyphBox {
             kind: GlyphBoxKind::Text,
-            text: "editor-line".to_owned(),
-            x: f64::from(ec.x + 8.0),
-            y: f64::from(ly),
-            width: f64::from((ec.w - 16.0).max(0.0)),
-            height: 20.0,
+            text,
+            x: f64::from(x),
+            y: f64::from(y),
+            width: f64::from(w),
+            height: f64::from(h_px),
             fg_rgb: [0xFF, 0xFF, 0xFF],
             font_weight: 400,
         });
-        ly += 20.0;
-    }
-    // Include actual terminal pane line rects when panel is visible.
-    if h.app.panel_visible && h.app.panel_tab == PanelTab::Terminal {
-        for slot in 0..h.app.last_terminal_pane_count() {
-            if let Some(snap) = h.app.terminal_pane_snapshot(slot) {
-                let pr = snap.last_rect;
-                let mut ty = pr.y;
-                while ty + 18.0 <= pr.y + pr.h && out.len() < 5000 {
-                    out.push(GlyphBox {
-                        kind: GlyphBoxKind::Text,
-                        text: "term-line".to_owned(),
-                        x: f64::from(pr.x),
-                        y: f64::from(ty),
-                        width: f64::from(pr.w),
-                        height: 18.0,
-                        fg_rgb: [0xFF, 0xFF, 0xFF],
-                        font_weight: 400,
-                    });
-                    ty += 18.0;
-                }
-            }
-        }
     }
     out
 }
@@ -687,7 +833,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
     let out_root = repo_root().join("target/visual-audit");
     let rscode_root = out_root.join("fullwindow-rscode");
     let heatmap_root = out_root.join("fullwindow-heatmaps");
-    let ws = build_fixture();
+    let openvsx_server = LoopbackOpenVsxServer::start();
 
     let mut total = 0usize;
     let mut passed = 0usize;
@@ -698,7 +844,8 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
         let mode_frames = manifest["modes"][mode]["frames"]
             .as_object()
             .unwrap_or_else(|| panic!("missing manifest mode `{mode}`"));
-        let (mut h, _pkg) = make_workbench(mode, ws.clone());
+        let ws = build_fixture();
+        let (mut h, _pkg) = make_workbench(mode, ws.clone(), openvsx_server.transport());
         for s in &suite.setup {
             let v = serde_json::to_value(s).expect("step value");
             run_step(&mut h, &v);
@@ -708,10 +855,6 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
             for s in &frame.steps {
                 let v = serde_json::to_value(s).expect("step value");
                 run_step(&mut h, &v);
-            }
-            if frame.frame_id == "fw_29_panel_terminal_split_sash_drag" {
-                let _ = h.app.drag_terminal_split_sash(0, 0, -0.10);
-                h.settle();
             }
 
             let actual = snapshot_to_rgb(h.snapshot());
@@ -797,13 +940,17 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
                 let v = serde_json::to_value(s).expect("teardown value");
                 run_step(&mut h, &v);
             }
-            if frame.frame_id == "fw_38_editor_settings_search"
-                || frame.frame_id == "fw_40_editor_keybindings_modal"
-            {
-                h.app.close_preferences_modal();
+            if frame.frame_id == "fw_38_editor_settings_search" {
+                let _ = h.key(Key::Escape);
+                h.settle();
+            } else if frame.frame_id == "fw_40_editor_keybindings_modal" {
+                let _ = h.key(Key::Escape);
+                h.frame();
+                let _ = h.key(Key::Escape);
                 h.settle();
             }
         }
+        let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
     }
 
     ratios.sort_by(|a, b| a.total_cmp(b));
@@ -822,8 +969,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
     std::fs::write(&summary_path, serde_json::to_string_pretty(&summary).expect("serialize summary"))
         .expect("write fullwindow-summary.json");
 
-    let _ = Arc::new(ws.clone());
-    let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
+    let _ = Arc::new(());
     eprintln!(
         "FULLWINDOW 180-FRAME LIVE CHECK: passed={passed}/{total}, min={:.2}%, median={:.2}%, p95={:.2}%, max={:.2}% -> {}",
         ratios.first().copied().unwrap_or(0.0),

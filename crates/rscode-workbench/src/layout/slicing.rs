@@ -154,17 +154,23 @@ pub fn compute_workbench_rects(
     let (left_w, right_w, side_panel_w) =
         budget_three(raw_left_w, raw_right_w, panel_raw_w, available_for_sides);
 
-    let vert_gap = if has_panel && config.panel_location.is_horizontal() {
+    let vert_gap = if has_panel && config.panel_location.is_horizontal() && !config.panel_height.is_infinite() {
         gap
     } else {
         0.0
     };
-    let raw_panel_h = if has_panel && config.panel_location.is_horizontal() {
-        config.panel_height.clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
+    let panel_h = if has_panel && config.panel_location.is_horizontal() {
+        if config.panel_height.is_infinite() {
+            rem.h.max(0.0)
+        } else {
+            config
+                .panel_height
+                .clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
+                .min((rem.h - MIN_EDITOR_HEIGHT - vert_gap).max(0.0))
+        }
     } else {
         0.0
     };
-    let panel_h = raw_panel_h.min((rem.h - MIN_EDITOR_HEIGHT - vert_gap).max(0.0));
 
     let mut left_bar_rect: Option<Rect> = None;
     let mut right_bar_rect: Option<Rect> = None;

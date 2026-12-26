@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use cpui::Snapshot;
 use cpui_test::{Harness, Role, Setup};
@@ -311,20 +312,23 @@ fn outline_expanded_renders_visible_symbol_ink_pixels() {
     assert!(app.open_file(Path::new("src/app.ts"), false));
     app.explorer_panes.set_expanded(ExplorerPaneId::Outline, true);
     let mut h = Harness::with(setup, app);
-    h.settle();
-    h.frame();
-
-    let sb = h.app.last_layout.side_bar_rect.expect("side_bar_rect");
-    let badge_el = h
-        .all(Role::Label)
-        .into_iter()
-        .find(|el| {
+    let mut badge_el = None;
+    for _ in 0..300 {
+        h.advance(Duration::from_millis(10));
+        let sb = h.app.last_layout.side_bar_rect.expect("side_bar_rect");
+        if let Some(el) = h.all(Role::Label).into_iter().find(|el| {
             el.name() == Some(":1")
                 && el.rect().x >= sb.x
                 && el.rect().x <= sb.x + sb.w
                 && el.rect().y >= sb.y
-        })
-        .expect("Outline `:1` line badge");
+        }) {
+            badge_el = Some(el);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let sb = h.app.last_layout.side_bar_rect.expect("side_bar_rect");
+    let badge_el = badge_el.expect("Outline `:1` line badge");
     let br = badge_el.rect();
     let y0 = (br.y - 3.0).max(0.0) as u32;
     let y1 = (br.y + br.h + 3.0).min(799.0) as u32;

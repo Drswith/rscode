@@ -70,9 +70,7 @@ pub use editor_canvas::{CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, E
 pub use settings::runtime::{AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings, EffectiveTerminalSettings, EolMode, apply_save_transforms, language_id_to_setting_key, resolve_line_height};
 pub use editor_groups::{EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol, PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry};
 pub use ext_ui::{ExtensionCommandEntry, ExtensionMarkdownCard, ExtensionQuickPick, ExtensionStatusBarItem, ExtensionTreeView, ExtensionUiState};
-pub use remote::{RemoteConnectionState, RemoteEvent, RemoteFileEntry, RemoteGrepHit, RemoteQuickOpenHit, RemoteRequest, RemoteSessionState, RemoteSshClient, RemoteSshTarget, RemoteTransport,
-    build_ssh_command_args, parse_remote_ssh_uri, shell_single_quote,
-};
+pub use remote::{RemoteConnectionState, RemoteEvent, RemoteFileEntry, RemoteGrepHit, RemoteQuickOpenHit, RemoteRequest, RemoteSessionState, RemoteSshClient, RemoteSshTarget, RemoteTransport, build_ssh_command_args, parse_remote_ssh_uri, shell_single_quote};
 pub use extensions::{
     ExtensionRecord, ExtensionsAction, ExtensionsState, HotReloadState, HotReloadSummary,
     MarketplaceRow, MountedPackageAssets,
@@ -1453,7 +1451,7 @@ impl WorkbenchApp {
         for target in cli_files {
             app.open_cli_target(&target);
         }
-
+        let _ = app.maybe_notify_folder_open_tasks();
         app
     }
 
@@ -5108,7 +5106,7 @@ impl App for WorkbenchApp {
         self.sync_theme_and_palette(ui);
 
         self.in_ui_frame = true;
-        if self.notifications.center_open && ui.take_key(Key::Escape) {
+        if !self.notifications_escape_blocked() && self.notifications.center_open && ui.take_key(Key::Escape) {
             self.notifications.close_center();
         } else if !self.poll_menubar_keys(ui) {
             if !self.quick_input_open {
