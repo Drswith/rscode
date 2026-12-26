@@ -1,5 +1,13 @@
 //! Floating bottom-right notification Toast stack (`DRS-327`, `ADR-0005` Decision E).
 //!
+//! Ported from:
+//! - `$VSCODE_SRC/src/vs/workbench/browser/parts/notifications/media/notificationsToasts.css`
+//!   (`8px` Modern / `4px` Classic toast radius, `452px` width)
+//! - `$VSCODE_SRC/src/vs/workbench/browser/parts/notifications/media/notificationsList.css`
+//!   (`6px 2px` Modern / `10px 5px` Classic card padding, `4px` Modern / `10px` Classic button gap)
+//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:14` (`92%`
+//!   alpha `notifications.background` in Modern UI)
+//!
 //! Positioned `8px` above Status Bar, `8px` inset from right edge, `420px` wide,
 //! stacking at most 3 cards with zero timers or heap allocations when idle.
 
@@ -109,26 +117,31 @@ fn wrap_toast_message(message: &str, max_chars: usize) -> Vec<String> {
     lines
 }
 
-/// Computes the text column width for a toast/center card.
+/// Computes the text column width for a toast/center card matching `notificationsList.css`.
 #[inline]
 fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
-    let right_btns_w = if is_toast { 64.0 } else { 22.0 };
-    (card_w - 16.0 - 16.0 - 16.0 - right_btns_w).max(120.0)
+    let modern_ui = VscPalette::current().modern_ui;
+    let pad_x = if modern_ui { 4.0 } else { 10.0 };
+    // `notificationsList.css`: icon `16px` + `4px` left/right margins (`24px`), plus micro toolbar.
+    let right_btns_w = if is_toast { 54.0 } else { 22.0 };
+    (card_w - 2.0 - pad_x - 24.0 - right_btns_w).max(120.0)
 }
 
 /// Estimates card height deterministically from content so the bottom-right stack anchors cleanly
 /// without ever overflowing over the Status Bar.
 #[must_use]
 pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
+    let modern_ui = VscPalette::current().modern_ui;
+    let pad_y = if modern_ui { 16.0 } else { 20.0 };
     let text_w = toast_msg_width(card_w, true);
-    let chars_per_line = (text_w / 6.8).max(16.0) as usize;
+    let chars_per_line = (text_w / 7.2).max(16.0) as usize;
     let lines = wrap_toast_message(&item.message, chars_per_line).len().max(1);
     let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
-    let footer_h = 28.0;
+    let footer_h = 26.0;
     let body_h = (lines.min(10) as f32) * 20.0;
-    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 14.0).max(70.0)
+    (pad_y + body_h + detail_h + links_h + progress_h + footer_h + 18.0).max(70.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
@@ -165,6 +178,12 @@ pub fn render_toast_stack(
     };
     let mut bottom_y = (win_h - status_h - TOAST_INSET_PX).max(TOAST_INSET_PX);
     let is_dark = theme.is_dark;
+    let modern_ui = VscPalette::current().modern_ui;
+    let toast_radius = if modern_ui {
+        CORNER_RADIUS_LARGE
+    } else {
+        CORNER_RADIUS_SMALL
+    };
     let bg = notification_bg(theme);
     let border = notification_border(theme);
     let shadow = Color::hex(0x000000).alpha(if is_dark { 0.42 } else { 0.16 });
@@ -181,6 +200,8 @@ pub fn render_toast_stack(
         let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
         let card_bg = if card_hovered {
             composite_rgba_over(theme.colors.quick_input_bg, theme.colors.list_hover_bg)
+        } else if modern_ui {
+            bg.alpha(0.92)
         } else {
             bg
         };
@@ -188,17 +209,25 @@ pub fn render_toast_stack(
         let (_, card_resp) = ui
             .overlay(Place::At(x, y))
             .w(card_w)
+            .h(est_h)
             .bg(card_bg)
             .border(STROKE_THICKNESS, border)
-            .rounded(CORNER_RADIUS_LARGE)
+            .rounded(toast_radius)
             .shadow(12, 4, shadow)
             .children_with_response(|ui| {
-                render_notification_card_body(
+                // `notificationsToasts.css` / `notificationsList.css`: only reveal gear & collapse
+                // icons while hovering the toast's main header band (keep layout slots & hit rects
+                // for `m16_notifications.rs` deterministic clicks).
+                let header_hovered = pointer.is_some_and(|(px, py)| {
+                    px >= x && px <= x + card_w && py >= y && py <= y + (est_h - 42.0).max(28.0)
+                });
+                render_notification_card_body_inner(
                     ui,
                     item,
                     card_w,
                     tick,
                     true,
+                    header_hovered,
                     theme,
                     icons,
                     font_kinds,
@@ -242,6 +271,35 @@ pub fn render_notification_card_body(
     rects: &mut super::store::NotificationLayoutRects,
     actions: &mut NotificationUiActions,
 ) {
+    render_notification_card_body_inner(
+        ui,
+        item,
+        card_w,
+        indeterminate_tick,
+        is_toast,
+        true,
+        theme,
+        icons,
+        font_kinds,
+        rects,
+        actions,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_notification_card_body_inner(
+    ui: &mut Ui<'_>,
+    item: &NotificationItem,
+    card_w: f32,
+    indeterminate_tick: u32,
+    is_toast: bool,
+    show_secondary_toolbar: bool,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    rects: &mut super::store::NotificationLayoutRects,
+    actions: &mut NotificationUiActions,
+) {
     let fg = to_cpui_color(theme.colors.quick_input_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
@@ -256,7 +314,21 @@ pub fn render_notification_card_body(
     let id = item.id;
 
     let border = notification_border(theme);
-    ui.container(Style::column().w_fill().px(8.0).py(8.0).gap(6.0))
+    let pal = VscPalette::current();
+    let (pad_x, pad_y, btn_gap) = if pal.modern_ui {
+        (2.0, 7.0, 4.0)
+    } else {
+        (5.0, 10.0, 10.0)
+    };
+    let body_style = {
+        let base = Style::column().w_fill().px(pad_x).py(pad_y).gap(6.0);
+        if is_toast {
+            base.h_fill().justify_between()
+        } else {
+            base
+        }
+    };
+    ui.container(body_style)
         .children(|ui| {
             // Top row: severity icon + wrapping message + micro icon buttons.
             let msg_w = toast_msg_width(card_w, is_toast);
@@ -275,15 +347,11 @@ pub fn render_notification_card_body(
                             );
                         });
 
-                    let wrap_chars = (msg_w / 6.8).max(16.0) as usize;
-                    let wrapped = wrap_toast_message(item.message.as_str(), wrap_chars);
                     ui.container(Style::column().w(msg_w).gap(2.0))
                         .children(|ui| {
-                            for line in wrapped.iter().take(10) {
-                                ui.text(line.as_str())
-                                    .text_size(13)
-                                    .text_color(fg);
-                            }
+                            ui.text(item.message.as_str())
+                                .text_size(13)
+                                .text_color(fg);
                             if let Some(detail) = &item.progress_message {
                                 ui.text(detail.as_str())
                                     .text_size(12)
@@ -315,34 +383,38 @@ pub fn render_notification_card_body(
                             }
                         });
 
-                    ui.container(Style::row().gap(2.0).items_center())
+                    ui.container(Style::row().gap(0.0).items_center())
                         .children(|ui| {
                             if is_toast {
                                 let (_, dnd_r) = micro_icon_btn(ui, hover_bg, |ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        "settings-gear",
-                                        "⚙",
-                                        13.0,
-                                        muted,
-                                    );
+                                    if show_secondary_toolbar {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            font_kinds,
+                                            "settings-gear",
+                                            "⚙",
+                                            13.0,
+                                            muted,
+                                        );
+                                    }
                                 });
                                 if dnd_r.clicked() {
                                     actions.toggle_dnd = true;
                                 }
 
                                 let (_, col_r) = micro_icon_btn(ui, hover_bg, |ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        "chevron-down",
-                                        "∨",
-                                        13.0,
-                                        muted,
-                                    );
+                                    if show_secondary_toolbar {
+                                        render_codicon(
+                                            ui,
+                                            icons,
+                                            font_kinds,
+                                            "chevron-down",
+                                            "∨",
+                                            13.0,
+                                            muted,
+                                        );
+                                    }
                                 });
                                 rects.collapse_rects.push((id, col_r.rect()));
                                 if col_r.clicked() {
@@ -419,10 +491,12 @@ pub fn render_notification_card_body(
                 }
 
                 if !item.actions.is_empty() {
-                    ui.container(Style::row().gap(4.0).items_center())
+                    // `notificationsList.css:106`: `.monaco-button { margin: 4px 5px; }`.
+                    ui.container(Style::row().pr(5.0).gap(btn_gap).items_center())
                         .children(|ui| {
                             let sec_fg = to_cpui_color(theme.colors.editor_fg);
                             let pri_fg = pri_btn_fg;
+                            let pri_hover = pal.btn_hover_bg;
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg, btn_border) = if act.is_primary {
                                     (accent, pri_fg, accent)
@@ -441,7 +515,7 @@ pub fn render_notification_card_body(
                                     )
                                     .hover(|s| {
                                         s.bg(if act.is_primary {
-                                            btn_bg.mix(Color::hex(0xFFFFFF), 0.10)
+                                            pri_hover
                                         } else {
                                             hover_bg
                                         })
@@ -473,7 +547,7 @@ fn micro_icon_btn(
     let (_, resp) = ui
         .container(
             Style::row()
-                .size(20.0, 20.0)
+                .size(18.0, 20.0)
                 .rounded(CORNER_RADIUS_SMALL)
                 .center(),
         )

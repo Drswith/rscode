@@ -1,6 +1,13 @@
 //! Skinless VS Code `1.151.1` compact directional hover tooltip primitive (`ADR-0008` Decision A,
 //! `ADR-0009` Decision A).
 //!
+//! Ported from:
+//! - `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css` (`.with-pointer` `3px` radius,
+//!   `.compact` `12px` font / `19px` line-height / `2px 8px` padding -> `25px` outer height)
+//! - `$VSCODE_SRC/src/vs/base/browser/ui/hover/hoverWidget.css`
+//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:12` (`92%`
+//!   alpha `editorHoverWidget.background` in Modern UI)
+//!
 //! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `4px` (Modern) /
 //! `3px` (Classic) corner radius + `5px` directional caret triangle pointing toward the anchor +
 //! inline parenthesized plain text `Label (⌘B)` (zero 3D keycap badges, zero `8px` pill), backed
@@ -339,6 +346,11 @@ impl VscHoverTooltip {
     ) -> Rect {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
+        let bg = if pal.modern_ui {
+            pal.hover_widget_bg.alpha(0.92)
+        } else {
+            pal.hover_widget_bg
+        };
         let shadow_color = if pal.is_dark {
             Color::hex(0x000000).alpha(0.36)
         } else {
@@ -346,12 +358,14 @@ impl VscHoverTooltip {
         };
         let (_, resp) = ui
             .overlay(Place::At(pos.0, pos.1))
-            .bg(pal.hover_widget_bg)
+            .min_h(25.0)
+            .bg(bg)
             .border(STROKE_THICKNESS, pal.hover_widget_border)
             .rounded(radius)
             .shadow(8, 2, shadow_color)
             .px(8.0)
             .py(2.0)
+            .items_center()
             .children_with_response(content);
         resp.rect()
     }
@@ -365,8 +379,13 @@ impl VscHoverTooltip {
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let pal = VscPalette::current();
+        let bg = if pal.modern_ui {
+            pal.hover_widget_bg.alpha(0.92)
+        } else {
+            pal.hover_widget_bg
+        };
         let card_rect = Self::show_at(ui, pos, content);
-        Self::render_caret(ui, card_rect, anchor, side, pal.hover_widget_bg, pal.hover_widget_border);
+        Self::render_caret(ui, card_rect, anchor, side, bg, pal.hover_widget_border);
         card_rect
     }
 
