@@ -160,6 +160,12 @@ impl WorkbenchApp {
         let when_ctx = self.when_context();
         self.last_command_center_rect = None;
         let mut child_secondary_clicked = false;
+        let mut open_keybindings = false;
+        let mut toggle_sb_cmd = false;
+        let mut toggle_panel_cmd = false;
+        let mut toggle_aux_cmd = false;
+        let mut toggle_cc_from_lc = false;
+        let mut toggle_lc_from_lc = false;
         // Center capsule vertically at `y=6.5` matching live Electron `ref-dom-boxes.json` (`dy = 0.0`).
         let modern_pt = if is_modern { 1.0 } else { 0.0 };
 
@@ -263,6 +269,13 @@ impl WorkbenchApp {
                             if capsule_resp.secondary_clicked() {
                                 child_secondary_clicked = true;
                             }
+                            if crate::vsc_ui::vsc_context_menu(ui, &capsule_resp, |menu| {
+                                let _ = menu.item("Configure Keybinding");
+                            })
+                            .is_some()
+                            {
+                                open_keybindings = true;
+                            }
                             workbench_tooltip(
                                 ui,
                                 &capsule_resp,
@@ -354,6 +367,26 @@ impl WorkbenchApp {
                                 if r.secondary_clicked() {
                                     child_secondary_clicked = true;
                                 }
+                                let lc_act = render_layout_control_context_menu(
+                                    ui,
+                                    &r,
+                                    tip,
+                                    layout_controls_visible,
+                                    self.side_bar_visible,
+                                    self.panel_visible,
+                                    self.auxiliary_bar_visible,
+                                    self.window_command_center,
+                                );
+                                match lc_act {
+                                    LayoutControlMenuAction::None => {}
+                                    LayoutControlMenuAction::ConfigureKeybinding => open_keybindings = true,
+                                    LayoutControlMenuAction::CustomizeLayout => clicked_cmd = Some(CommandId::CUSTOMIZE_LAYOUT),
+                                    LayoutControlMenuAction::TogglePrimarySideBar => toggle_sb_cmd = true,
+                                    LayoutControlMenuAction::TogglePanel => toggle_panel_cmd = true,
+                                    LayoutControlMenuAction::ToggleSecondarySideBar => toggle_aux_cmd = true,
+                                    LayoutControlMenuAction::ToggleCommandCenter => toggle_cc_from_lc = true,
+                                    LayoutControlMenuAction::ToggleLayoutControls => toggle_lc_from_lc = true,
+                                }
                                 workbench_tooltip(
                                     ui,
                                     &r,
@@ -384,18 +417,40 @@ impl WorkbenchApp {
             });
 
         let menu_bar_visible = self.menu_bar_visibility != MenuBarVisibility::Hidden;
-        let tb_secondary = child_secondary_clicked
-            || (ui.input().secondary
-                && ui.pointer().is_some_and(|(px, py)| tb_resp.rect().contains(px, py)));
-        let tb_ctx_action = render_title_bar_context_menu(
-            ui,
-            &tb_resp,
-            tb_secondary,
-            self.window_command_center,
-            layout_controls_visible,
-            menu_bar_visible,
-            self.nls_catalog.as_ref(),
-        );
+        let tb_secondary = !child_secondary_clicked
+            && ui.input().secondary
+            && ui.pointer().is_some_and(|(px, py)| tb_resp.rect().contains(px, py));
+        let tb_ctx_action = if !child_secondary_clicked {
+            render_title_bar_context_menu(
+                ui,
+                &tb_resp,
+                tb_secondary,
+                self.window_command_center,
+                layout_controls_visible,
+                menu_bar_visible,
+                self.nls_catalog.as_ref(),
+            )
+        } else {
+            TitleBarContextAction::None
+        };
+        if open_keybindings {
+            self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
+        }
+        if toggle_sb_cmd {
+            self.execute_command(CommandId::TOGGLE_SIDEBAR);
+        }
+        if toggle_panel_cmd {
+            self.execute_command(CommandId::TOGGLE_PANEL);
+        }
+        if toggle_aux_cmd {
+            self.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+        }
+        if toggle_cc_from_lc {
+            self.window_command_center = !self.window_command_center;
+        }
+        if toggle_lc_from_lc {
+            ui.local_mut(tb_state_id, || true, |v| *v = !*v);
+        }
         match tb_ctx_action {
             TitleBarContextAction::None => {}
             TitleBarContextAction::ToggleCommandCenter => {
@@ -417,4 +472,51 @@ impl WorkbenchApp {
             ui.request_repaint();
         }
     }
+}
+
+enum LayoutControlMenuAction {
+    None,
+    ConfigureKeybinding,
+    CustomizeLayout,
+    TogglePrimarySideBar,
+    TogglePanel,
+    ToggleSecondarySideBar,
+    ToggleCommandCenter,
+    ToggleLayoutControls,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_layout_control_context_menu(
+    ui: &mut Ui<'_>,
+    resp: &cpui::Response,
+    tip: &str,
+    layout_controls_visible: bool,
+    _side_bar_visible: bool,
+    _panel_visible: bool,
+    _aux_visible: bool,
+    command_center_visible: bool,
+) -> LayoutControlMenuAction {
+    let mut routes: Vec<(usize, LayoutControlMenuAction)> = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+        routes.push((menu.item("Configure Keybinding").id(), LayoutControlMenuAction::ConfigureKeybinding));
+        let label = if tip == "Customize Layout" {
+            "Hide 'Customize Layout...'"
+        } else {
+            "Hide 'Layout Control'"
+        };
+        routes.push((menu.item(label).id(), LayoutControlMenuAction::ToggleLayoutControls));
+        menu.separator();
+        routes.push((menu.item("Customize Layout...").checked(true).id(), LayoutControlMenuAction::CustomizeLayout));
+        routes.push((menu.item("Toggle Primary Side Bar").checked(true).id(), LayoutControlMenuAction::TogglePrimarySideBar));
+        routes.push((menu.item("Toggle Panel").checked(true).id(), LayoutControlMenuAction::TogglePanel));
+        routes.push((menu.item("Toggle Secondary Side Bar").checked(true).id(), LayoutControlMenuAction::ToggleSecondarySideBar));
+        menu.separator();
+        routes.push((menu.item("Command Center").checked(command_center_visible).id(), LayoutControlMenuAction::ToggleCommandCenter));
+        routes.push((menu.item("Navigation Controls").checked(true).id(), LayoutControlMenuAction::None));
+        routes.push((menu.item("Layout Controls").checked(layout_controls_visible).id(), LayoutControlMenuAction::ToggleLayoutControls));
+        routes.push((menu.item("Integrated Browser").checked(true).id(), LayoutControlMenuAction::None));
+    });
+    chosen
+        .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
+        .unwrap_or(LayoutControlMenuAction::None)
 }

@@ -28,6 +28,7 @@ pub(super) fn render_modern_connected_panel_tab(
     card_border: Color,
     hover_pill_bg: Color,
     active_fg: Color,
+    hover_fg: Color,
     inactive_fg: Color,
     show_badge: bool,
     problems_total: usize,
@@ -98,7 +99,7 @@ pub(super) fn render_modern_connected_panel_tab(
                     bg: Color::hex(0x000000).alpha(0.0),
                     hover_bg: hover_pill_bg,
                     fg: inactive_fg,
-                    hover_fg: active_fg,
+                    hover_fg,
                     active: false,
                 };
                 inner_resp = Some(VscInsetTabPill::show(ui, id, pill_style, |ui, fg| {
