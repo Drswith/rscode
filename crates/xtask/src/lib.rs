@@ -28,6 +28,7 @@ pub mod pkg_managers;
 pub mod signing;
 pub mod updater;
 pub mod visual_audit;
+pub mod vscode_src_check;
 pub mod windows;
 
 pub use checksum::{
@@ -81,4 +82,8 @@ pub use visual_audit::{
     VisualAuditOptions, VisualAuditOutcome, has_all_126_crops, load_ui_step_suite,
     parse_glyph_boxes, pixel_check_full_window, render_diff_heatmap, run_visual_audit,
     validate_ui_step_suite,
+};
+pub use vscode_src_check::{
+    DEFAULT_OUT_REL_PATH, DEFAULT_REF_DOM_REL_PATH, LedgerPathReport, SubsystemReport,
+    VscodeSrcCheckOptions, VscodeSrcCheckReport, resolve_vscode_src_dir, run_vscode_src_check,
 };
