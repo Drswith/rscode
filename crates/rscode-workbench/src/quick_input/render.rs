@@ -160,7 +160,9 @@ impl WorkbenchApp {
             .gap(6)
             .overflow_hidden()
             .children_with_response(|ui| {
-                self.poll_quick_input_keys(ui);
+                if !self.notifications_escape_blocked() && !self.notifications.center_open {
+                    self.poll_quick_input_keys(ui);
+                }
                 if !self.quick_input_open {
                     return;
                 }

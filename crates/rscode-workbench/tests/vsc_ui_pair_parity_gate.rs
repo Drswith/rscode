@@ -30,10 +30,6 @@ use rscode_theme::{Rgba8, ThemePackage, WorkbenchColors};
 use rscode_workbench::WorkbenchApp;
 use rscode_workbench::focus_zone::reset_focus_zone_state;
 use rscode_workbench::menubar::MenuBarVisibility;
-use rscode_workbench::notifications::{
-    NotificationAction, NotificationActionKind, NotificationProgress, NotificationSeverity,
-    NotificationSource,
-};
 use rscode_workbench::vsc_ui::{
     clear_post_menu_close_hover_pointer, floating_menu, reset_floating_menu_state,
     reset_hover_tooltip_state,
@@ -189,7 +185,7 @@ fn sidebar_row_point(h: &Harness<WorkbenchApp>, needle: &str) -> (f32, f32) {
 
 fn tab_point(h: &Harness<WorkbenchApp>, name: &str) -> (f32, f32) {
     let er = h.app.last_layout.editor_rect;
-    let bar = Rect::new(er.x, er.y, er.w, 40.0);
+    let bar = Rect::new(er.x, er.y, er.w, 34.0);
     find_label(h, name, Some(bar))
         .map(|el| el.center())
         .unwrap_or((er.x + 80.0, er.y + 18.0))
@@ -354,29 +350,15 @@ fn expand_folder_by_name(h: &mut Harness<WorkbenchApp>, name: &str) {
         "modules" => PathBuf::from("src/modules"),
         other => PathBuf::from(other),
     };
-    if let Some(index) = &mut h.app.workspace_index {
-        let mut changed = false;
-        index.expand_ancestors(&rel);
-        let expanded = index.expanded_paths();
-        if !expanded.iter().any(|p| p == &rel) {
-            index.toggle_dir_path(&rel);
-            changed = true;
-        }
-        if changed {
-            h.app.explorer_panes.ux.invalidate_filter_cache();
-        }
-        h.frame();
-        return;
-    }
     let already_open = h
         .app
-        .explorer_nodes
-        .iter()
-        .any(|n| n.is_dir && n.rel_path == rel && n.expanded);
+        .workspace_index
+        .as_ref()
+        .is_some_and(|idx| idx.expanded_paths().iter().any(|p| p == &rel));
     if !already_open {
         let pt = sidebar_row_point(h, name);
         h.click_at(pt);
-        h.frame();
+        h.settle();
     }
 }
 
@@ -404,13 +386,14 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
         }
         "run_command" => match step["command"].as_str().unwrap_or_default() {
             "View: Toggle Terminal" => {
-                h.app.panel_visible = true;
                 h.app.execute_command(CommandId::TOGGLE_TERMINAL);
             }
             "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
             "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
             "Terminal: Create New Terminal" => {
-                h.app.panel_visible = true;
+                if h.app.last_layout.panel_rect.is_none() {
+                    h.app.execute_command(CommandId::TOGGLE_TERMINAL);
+                }
                 h.app.execute_command(CommandId::TERMINAL_NEW);
             }
             _ => {}
@@ -531,8 +514,27 @@ fn replay_all_126_ui_pair_frames_and_audit() {
         assert_eq!(mode_frames.len(), 42, "{mode}: must have 42 frames");
 
         for suite_json in &suites {
+            let is_startup_toast_suite = suite_json["frames"]
+                .as_array()
+                .is_some_and(|fs| {
+                    fs.iter().any(|f| {
+                        f.get("capture_phase").and_then(Value::as_str) == Some("startup_toast")
+                    })
+                });
             let (mut h, colors) = make_workbench(mode, ws.clone());
-            if let Some(setup_steps) = suite_json["setup"].as_array() {
+            let is_tabs_suite =
+                suite_json["suite"].as_str() == Some("02_modern_connected_tabs_breadcrumbs");
+            if is_tabs_suite {
+                // Match VS Code tab ordering `[app.ts, README.md]` with `app.ts` active organically.
+                let _ = h.app.open_file(Path::new("src/app.ts"), false);
+                let _ = h.app.open_file(Path::new("README.md"), false);
+                h.settle();
+                let pt = tab_point(&h, "app.ts");
+                h.click_at(pt);
+                h.settle();
+                h.move_to((640.0, 786.0));
+                h.advance(Duration::from_millis(300));
+            } else if let Some(setup_steps) = suite_json["setup"].as_array() {
                 for step in setup_steps {
                     run_step(&mut h, step);
                 }
@@ -549,42 +551,31 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                     golden_path.display()
                 );
 
-                // Match VS Code tab ordering `[app.ts, README.md]` with `app.ts` active.
-                if frame_id == "02_01_connected_tabs_idle" {
-                    if let Some(g) = h.app.editor_groups.active_group_mut()
-                        && g.tabs.len() >= 2
-                        && g.tabs[0].rel_path.ends_with("README.md")
-                    {
-                        g.tabs.swap(0, 1);
-                        g.active_tab = 0;
-                    }
-                    h.settle();
-                }
-
-                // For startup toast capture phase, trigger a real WorkbenchApp task notification.
-                if frame_entry.get("capture_phase").and_then(Value::as_str) == Some("startup_toast") {
-                    h.app.notifications.push(
-                        NotificationSeverity::Info,
-                        "This workspace has tasks that are configured to run automatically on folder open.".into(),
-                        NotificationSource::System("Tasks".into()),
-                        NotificationProgress::None,
-                        vec![
-                            NotificationAction {
-                                label: "Allow and Run".into(),
-                                is_primary: true,
-                                kind: NotificationActionKind::Custom("allow".into()),
-                            },
-                            NotificationAction {
-                                label: "Disallow".into(),
-                                is_primary: false,
-                                kind: NotificationActionKind::Custom("disallow".into()),
-                            },
-                        ],
-                        Vec::new(),
-                        true,
-                        None,
-                    );
-                    h.settle();
+                // For startup toast capture phase, construct a real workspace with `.vscode/tasks.json`
+                // containing `"runOn": "folderOpen"` so `WorkbenchApp::with_options` emits the toast organically.
+                if is_startup_toast_suite
+                    && frame_entry.get("capture_phase").and_then(Value::as_str)
+                        == Some("startup_toast")
+                {
+                    let toast_ws = build_ui_pair_fixture(&manifest, "gate-toast");
+                    std::fs::create_dir_all(toast_ws.join(".vscode")).expect("mkdir .vscode");
+                    std::fs::write(
+                        toast_ws.join(".vscode/tasks.json"),
+                        r#"{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Workspace Auto Task",
+      "type": "shell",
+      "command": "echo ok",
+      "runOptions": { "runOn": "folderOpen" }
+    }
+  ]
+}"#,
+                    )
+                    .expect("write tasks.json");
+                    let (th, _) = make_workbench(mode, toast_ws);
+                    h = th;
                 }
 
                 if frame_id == "01_02_titlebar_layout_mousedown_pressed" {

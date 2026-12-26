@@ -13,6 +13,81 @@ use super::store::{
 };
 use crate::WorkbenchApp;
 
+fn strip_jsonc_comments_and_trailing_commas(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut in_str = false;
+    let mut escape = false;
+    while i < bytes.len() {
+        let ch = bytes[i] as char;
+        if in_str {
+            out.push(ch);
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            i += 1;
+        } else if ch == '"' {
+            in_str = true;
+            out.push(ch);
+            i += 1;
+        } else if ch == '/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else if ch == '/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+        } else {
+            out.push(ch);
+            i += 1;
+        }
+    }
+    let ob = out.as_bytes();
+    let mut clean = String::with_capacity(out.len());
+    in_str = false;
+    escape = false;
+    i = 0;
+    while i < ob.len() {
+        let b = ob[i];
+        if in_str {
+            clean.push(b as char);
+            if escape {
+                escape = false;
+            } else if b == b'\\' {
+                escape = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else if b == b'"' {
+            in_str = true;
+            clean.push('"');
+        } else if b == b',' {
+            let mut j = i + 1;
+            while j < ob.len() && ob[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < ob.len() && (ob[j] == b'}' || ob[j] == b']') {
+                i += 1;
+                continue;
+            }
+            clean.push(',');
+        } else {
+            clean.push(b as char);
+        }
+        i += 1;
+    }
+    clean
+}
+
 /// Parses `path/to/file.ext:line[:col]` tokens inside notification text into clickable links.
 ///
 /// Called once when inserting a notification (never during steady `ui()` frames).
@@ -330,6 +405,70 @@ impl WorkbenchApp {
             }
             other => self.handle_m6_lsp_event(other),
         }
+    }
+
+    /// Checks `.vscode/tasks.json` for `"runOptions": { "runOn": "folderOpen" }` tasks and
+    /// emits the organic VS Code automatic-tasks confirmation notification toast.
+    pub fn maybe_notify_folder_open_tasks(&mut self) -> bool {
+        let Some(root) = self
+            .workspace_index
+            .as_ref()
+            .map(rscode_workspace::WorkspaceIndex::root)
+            .or_else(|| self.workspace_paths.first().map(std::path::PathBuf::as_path))
+        else {
+            return false;
+        };
+        let tasks_path = root.join(".vscode").join("tasks.json");
+        let Ok(raw) = std::fs::read_to_string(&tasks_path) else {
+            return false;
+        };
+        let cleaned = strip_jsonc_comments_and_trailing_commas(&raw);
+        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&cleaned) else {
+            return false;
+        };
+        let has_folder_open = parsed
+            .get("tasks")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|arr| {
+                arr.iter().any(|t| {
+                    t.get("runOptions")
+                        .and_then(|ro| ro.get("runOn"))
+                        .and_then(serde_json::Value::as_str)
+                        == Some("folderOpen")
+                })
+            });
+        if !has_folder_open {
+            return false;
+        }
+        self.notifications.push(
+            NotificationSeverity::Info,
+            "This workspace has tasks that are configured to run automatically on folder open."
+                .to_owned(),
+            NotificationSource::Tasks,
+            NotificationProgress::None,
+            vec![
+                NotificationAction {
+                    label: "Allow and Run".to_owned(),
+                    is_primary: true,
+                    kind: NotificationActionKind::Command(rscode_workspace::CommandId::RUN_TASK),
+                },
+                NotificationAction {
+                    label: "Disallow".to_owned(),
+                    is_primary: false,
+                    kind: NotificationActionKind::Custom("tasks.disallowAutoRun".to_owned()),
+                },
+            ],
+            Vec::new(),
+            true,
+            None,
+        );
+        true
+    }
+
+    pub(crate) fn notifications_escape_blocked(&self) -> bool {
+        self.keybindings_editor.recording.is_some()
+            || self.preferences_modal_open()
+            || crate::vsc_ui::floating_menu::active_menu_rect().is_some()
     }
 
     /// Drains any pending Tasks failure alert and queued LSP events into the workbench.

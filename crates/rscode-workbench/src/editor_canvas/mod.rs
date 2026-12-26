@@ -3,6 +3,7 @@
 
 mod draw;
 pub mod folds;
+pub mod ink;
 pub mod paint;
 pub mod wrap;
 

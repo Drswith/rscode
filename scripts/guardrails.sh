@@ -175,6 +175,30 @@ for rs_path in sorted(crates_dir.rglob("*.rs")):
                     f"{rel}:{idx}: forbidden smear-masking helper `{banned_mask}` (unmasked dual audit required per ADR-0008 Decision D)"
                 )
 
+        # ADR-0011 Decision B: statically ban h.app.* backdoors and full-width row masks in parity gates.
+        if rel in (
+            "crates/rscode-workbench/tests/m21_fullwindow_live_gate.rs",
+            "crates/rscode-workbench/tests/vsc_ui_pair_parity_gate.rs",
+        ):
+            for banned_tok in (
+                "seed_mock_",
+                '"editor-line"',
+                '"term-line"',
+                "notifications.push(",
+                "drag_terminal_split_sash(",
+                "explorer_panes.set_expanded(",
+                "tabs.swap(",
+                "close_preferences_modal(",
+            ):
+                if banned_tok in code_only:
+                    errors.append(
+                        f"{rel}:{idx}: forbidden parity-gate backdoor/mask `{banned_tok}` (ADR-0011 Decision B)"
+                    )
+            if re.search(r"\bh\.app(?:\.[a-zA-Z0-9_]+)+\s*(?:=|\+=|-=)(?!=)", code_only):
+                errors.append(
+                    f"{rel}:{idx}: forbidden direct `h.app.<field> =` state injection in parity gate (drive real UI events per ADR-0011 Decision B)"
+                )
+
     # Multiline regex ban catches line-wrapped `ui\n    .scroll(` etc.
     if not is_test_file and rel.startswith("crates/rscode-workbench/src/"):
         is_text_input_prim = rel == "crates/rscode-workbench/src/vsc_ui/text_input.rs"

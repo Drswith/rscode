@@ -166,11 +166,23 @@ fn m14_multi_terminal_vertical_instance_tree_and_tabs_location() {
         TerminalTabsLocation::Left
     );
 
-    // Toggle maximize expands panel height to MAX_PANEL_HEIGHT.
+    // Toggle maximize expands panel to full available workbench height (above MAX_PANEL_HEIGHT).
     harness.app.toggle_panel_maximized();
+    harness.frame();
     assert!(harness.app.is_panel_maximized());
-    assert!((harness.app.layout_config().panel_height - MAX_PANEL_HEIGHT).abs() < 0.01);
+    assert!(harness.app.layout_config().panel_height.is_infinite());
+    let max_pr = harness
+        .app
+        .last_layout
+        .panel_rect
+        .expect("maximized panel_rect");
+    assert!(
+        max_pr.h > MAX_PANEL_HEIGHT,
+        "maximized panel height ({}) must exceed MAX_PANEL_HEIGHT ({MAX_PANEL_HEIGHT})",
+        max_pr.h
+    );
     harness.app.toggle_panel_maximized();
+    harness.frame();
     assert!(!harness.app.is_panel_maximized());
 
     // Kill 2nd instance -> returns to 1 session & full-width canvas.

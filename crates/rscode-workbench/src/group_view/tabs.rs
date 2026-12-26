@@ -381,84 +381,78 @@ fn render_connected_tab(
     let is_first = idx == 0;
     let r = SHOULDER_RADIUS;
 
-    let (_, resp) = ui
-        .container(Style::row().h(slot_h).items_center())
-        .children_with_response(|ui| {
-            if is_active {
-                ui.container(
-                    Style::row()
-                        .h(slot_h)
-                        .bg(pal.active_bg)
-                        .items_center(),
-                )
-                .children(|ui| {
-                    // Omit left stroke when flush against the editor card's rounded left border.
-                    if !is_first {
-                        ui.container(
-                            Style::row()
-                                .absolute()
-                                .left(0.0)
-                                .top(r)
-                                .bottom(r)
-                                .w(1.0)
-                                .bg(pal.card_border),
-                        );
-                        render_convex_top_corner(ui, true, pal);
-                    }
-                    ui.container(Style::row().h_fill().pl(10).pr(8).gap(8).items_center())
-                        .children(|ui| {
-                            render_tab_inner(
-                                ui, group_id, idx, tab, true, show_close_glyph,
-                                reserve_close_slot, ctx, pal, events, close_hovered,
-                            );
-                        });
+    if is_active {
+        let (_, resp) = ui
+            .container(Style::row().h(slot_h).bg(pal.active_bg).items_center())
+            .children_with_response(|ui| {
+                // Omit left stroke when flush against the editor card's rounded left border.
+                if !is_first {
                     ui.container(
                         Style::row()
                             .absolute()
-                            .right(0.0)
+                            .left(0.0)
                             .top(r)
                             .bottom(r)
                             .w(1.0)
                             .bg(pal.card_border),
                     );
-                    render_convex_top_corner(ui, false, pal);
-                });
-            } else {
+                    render_convex_top_corner(ui, true, pal);
+                }
+                ui.container(Style::row().h_fill().pl(10).pr(8).gap(8).items_center())
+                    .children(|ui| {
+                        render_tab_inner(
+                            ui, group_id, idx, tab, true, show_close_glyph,
+                            reserve_close_slot, ctx, pal, events, close_hovered,
+                        );
+                    });
                 ui.container(
                     Style::row()
-                        .h(slot_h)
-                        .pl(10)
-                        .pr(8)
-                        .gap(8)
-                        .bg(pal.inactive_bg)
-                        .rounded_t(r)
-                        .items_center(),
-                )
-                .hover(|s| s.bg(pal.hover_bg))
-                .children(|ui| {
-                    ui.container(
-                        Style::row()
-                            .absolute()
-                            .left(0.0)
-                            .right(0.0)
-                            .bottom(0.0)
-                            .h(1.0)
-                            .bg(pal.card_border),
-                    );
-                    if prev_is_active {
-                        render_concave_shoulder(ui, true, pal);
-                    }
-                    if next_is_active {
-                        render_concave_shoulder(ui, false, pal);
-                    }
-                    render_tab_inner(
-                        ui, group_id, idx, tab, false, show_close_glyph,
-                        reserve_close_slot, ctx, pal, events, close_hovered,
-                    );
-                });
-            }
-        });
-    resp
+                        .absolute()
+                        .right(0.0)
+                        .top(r)
+                        .bottom(r)
+                        .w(1.0)
+                        .bg(pal.card_border),
+                );
+                render_convex_top_corner(ui, false, pal);
+            });
+        resp
+    } else {
+        let (_, resp) = ui
+            .container(
+                Style::row()
+                    .h(slot_h)
+                    .pl(10)
+                    .pr(8)
+                    .gap(8)
+                    .bg(pal.inactive_bg)
+                    .rounded_t(r)
+                    .items_center(),
+            )
+            .hover(|s| s.bg(pal.hover_bg))
+            .children_with_response(|ui| {
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .bottom(0.0)
+                        .h(1.0)
+                        .bg(pal.card_border),
+                );
+                if prev_is_active {
+                    render_concave_shoulder(ui, true, pal);
+                }
+                if next_is_active {
+                    render_concave_shoulder(ui, false, pal);
+                }
+                render_tab_inner(
+                    ui, group_id, idx, tab, false, show_close_glyph,
+                    reserve_close_slot, ctx, pal, events, close_hovered,
+                );
+            });
+        resp
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
