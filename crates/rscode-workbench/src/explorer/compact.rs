@@ -209,7 +209,7 @@ pub fn render_highlighted_label(
             let before = &text[..start];
             let hit = &text[start..end];
             let after = &text[end..];
-            ui.row().items_center().overflow_hidden().children(|ui| {
+            ui.row().items_center().children(|ui| {
                 if !before.is_empty() {
                     ui.text(before).text_sm().text_color(fg);
                 }

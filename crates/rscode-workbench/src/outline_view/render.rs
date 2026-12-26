@@ -274,7 +274,6 @@ pub fn render_outline_rows(
                                 ui.row()
                                     .gap(4)
                                     .items_center()
-                                    .overflow_hidden()
                                     .children(|ui| {
                                         if row.has_children {
                                             let chev = if row.is_expanded {

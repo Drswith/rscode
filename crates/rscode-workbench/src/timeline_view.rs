@@ -374,7 +374,7 @@ pub fn render_timeline_rows(
                     )
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        ui.row().gap(5).items_center().overflow_hidden().children(|ui| {
+                        ui.row().gap(5).items_center().children(|ui| {
                             render_codicon(ui, icons, font_kinds, "git-commit", "●", 12.0, accent);
                             ui.text(commit.subject.as_str()).text_size(12).truncate().text_color(fg);
                         });

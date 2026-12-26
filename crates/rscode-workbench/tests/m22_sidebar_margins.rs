@@ -290,3 +290,74 @@ fn modern_pane_stack_top_border_is_inset_8px_while_classic_is_full_width() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn outline_expanded_renders_visible_symbol_ink_pixels() {
+    reset_focus_zone_state();
+    let dir = temp_workspace("outline-ink");
+    let ts_src = "export interface Greeting {\n  name: string;\n}\n\nexport function greet(g: Greeting): string {\n  return g.name;\n}\n";
+    fs::write(dir.join("src/app.ts"), ts_src).unwrap();
+
+    let (setup, kinds) = make_setup(1280, 800);
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.set_font_kinds(kinds);
+    app.apply_settings_jsonc(
+        Some(r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default" }"#),
+        None,
+    )
+    .expect("apply modern dark settings");
+    app.side_bar_visible = true;
+    app.panel_visible = false;
+    assert!(app.open_file(Path::new("src/app.ts"), false));
+    app.explorer_panes.set_expanded(ExplorerPaneId::Outline, true);
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    h.frame();
+
+    let sb = h.app.last_layout.side_bar_rect.expect("side_bar_rect");
+    let badge_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|el| {
+            el.name() == Some(":1")
+                && el.rect().x >= sb.x
+                && el.rect().x <= sb.x + sb.w
+                && el.rect().y >= sb.y
+        })
+        .expect("Outline `:1` line badge");
+    let br = badge_el.rect();
+    let y0 = (br.y - 3.0).max(0.0) as u32;
+    let y1 = (br.y + br.h + 3.0).min(799.0) as u32;
+    let x0 = (sb.x + 12.0) as u32;
+    let x1 = (sb.x + 160.0) as u32;
+    let side_bar_bg = rgba_to_rgb(h.app.colors.side_bar_bg);
+    let sel_bg = composite_over(
+        h.app.colors.list_active_selection_bg,
+        h.app.colors.side_bar_bg,
+    );
+    let hover_bg = composite_over(
+        h.app.colors.list_hover_bg,
+        h.app.colors.side_bar_bg,
+    );
+    let snap = h.snapshot();
+    let mut ink_pixels = 0usize;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let px = pixel_rgb(snap, x, y);
+            let dist_bg = |c: (u8, u8, u8)| {
+                (px.0 as i16 - c.0 as i16).abs()
+                    + (px.1 as i16 - c.1 as i16).abs()
+                    + (px.2 as i16 - c.2 as i16).abs()
+            };
+            if dist_bg(side_bar_bg) > 80 && dist_bg(sel_bg) > 80 && dist_bg(hover_bg) > 80 {
+                ink_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        ink_pixels >= 20,
+        "Outline symbol row must render visible icon/name ink pixels (found {ink_pixels} in x={x0}..={x1}, y={y0}..={y1})"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

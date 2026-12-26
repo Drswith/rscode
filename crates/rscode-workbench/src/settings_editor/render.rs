@@ -405,11 +405,11 @@ fn render_setting_row(
                     .children(|ui| {
                         // Single-line `Category: Title` header + modified-only `Reset Setting`.
                         let cat_label = localized_settings_category(row.category.as_str(), nls);
-                        ui.container(Style::row().w_fill().gap(8).items_center().justify_between())
+                        ui.container(Style::row().w_fill().h(22).gap(8).items_center().justify_between())
                             .children(|ui| {
-                                ui.container(Style::row().fill().gap(6).items_center().overflow_hidden())
+                                ui.container(Style::row().fill().gap(6).items_center())
                                     .children(|ui| {
-                                        ui.container(Style::row().items_center().overflow_hidden())
+                                        ui.container(Style::row().items_center())
                                             .children(|ui| {
                                                 if let Some(lang_id) = lang {
                                                     ui.text("[").text_size(13).text_color(muted);

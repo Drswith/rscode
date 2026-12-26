@@ -271,11 +271,34 @@ fn settings_modal_full_width_search_inset_toc_and_dirty_only_apply() {
     );
 
     // Single-line `Category: Title` header check (no stacked `Text Editor · editor.fontSize` meta line).
+    let sep_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|el| el.name() == Some(": "))
+        .expect("expected single-line `Category: Title` separator in Settings items");
+    let sep_rect = sep_el.rect();
     assert!(
-        h.all(Role::Label)
-            .iter()
-            .any(|el| el.name() == Some(": ")),
-        "expected single-line `Category: Title` separator in Settings items"
+        sep_rect.h >= 10.0,
+        "Settings `Category: Title` header must not collapse vertically (got h={})",
+        sep_rect.h
+    );
+    let img = h.snapshot();
+    let editor_bg = 0x121314_u32;
+    let y0 = sep_rect.y.max(0.0) as u32;
+    let y1 = (sep_rect.y + sep_rect.h).min(img.height as f32 - 1.0) as u32;
+    let x0 = (sep_rect.x - 100.0).max(0.0) as u32;
+    let x1 = (sep_rect.x + 160.0).min(img.width as f32 - 1.0) as u32;
+    let mut ink_pixels = 0usize;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if color_dist(snap_px(img, x, y), editor_bg) > 40 {
+                ink_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        ink_pixels >= 20,
+        "Settings `Category: Title` header must render visible text ink pixels (found {ink_pixels} in x={x0}..={x1}, y={y0}..={y1})"
     );
     assert!(
         h.all(Role::Label)
