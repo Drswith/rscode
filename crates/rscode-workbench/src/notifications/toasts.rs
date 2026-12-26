@@ -123,7 +123,7 @@ fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
     let modern_ui = VscPalette::current().modern_ui;
     let pad_x = if modern_ui { 4.0 } else { 10.0 };
     // `notificationsList.css`: icon `16px` + `4px` left/right margins (`24px`), plus micro toolbar.
-    let right_btns_w = if is_toast { 54.0 } else { 22.0 };
+    let right_btns_w = if is_toast { 60.0 } else { 22.0 };
     (card_w - 2.0 - pad_x - 24.0 - right_btns_w).max(120.0)
 }
 
@@ -219,7 +219,7 @@ pub fn render_toast_stack(
                 // icons while hovering the toast's main header band (keep layout slots & hit rects
                 // for `m16_notifications.rs` deterministic clicks).
                 let header_hovered = pointer.is_some_and(|(px, py)| {
-                    px >= x && px <= x + card_w && py >= y && py <= y + (est_h - 42.0).max(28.0)
+                    px >= x && px <= x + card_w && py >= y && py <= y + (est_h - 56.0).max(28.0)
                 });
                 render_notification_card_body_inner(
                     ui,
@@ -316,10 +316,11 @@ fn render_notification_card_body_inner(
     let border = notification_border(theme);
     let pal = VscPalette::current();
     let (pad_x, pad_y, btn_gap) = if pal.modern_ui {
-        (2.0, 7.0, 4.0)
+        (5.0, 7.0, 7.0)
     } else {
-        (5.0, 10.0, 10.0)
+        (6.0, 10.0, 10.0)
     };
+    let icon_sz = if pal.modern_ui { 14.0 } else { 16.0 };
     let body_style = {
         let base = Style::column().w_fill().px(pad_x).py(pad_y).gap(6.0);
         if is_toast {
@@ -332,9 +333,9 @@ fn render_notification_card_body_inner(
         .children(|ui| {
             // Top row: severity icon + wrapping message + micro icon buttons.
             let msg_w = toast_msg_width(card_w, is_toast);
-            ui.container(Style::row().w_fill().gap(8.0).items_start())
+            ui.container(Style::row().w_fill().gap(4.0).items_start())
                 .children(|ui| {
-                    ui.container(Style::row().pt(2.0).w(16.0))
+                    ui.container(Style::row().pt(4.0).pl(4.0).pr(4.0).w(24.0))
                         .children(|ui| {
                             render_codicon(
                                 ui,
@@ -342,7 +343,7 @@ fn render_notification_card_body_inner(
                                 font_kinds,
                                 item.severity.icon_name(),
                                 item.severity.fallback_glyph(),
-                                14.0,
+                                icon_sz,
                                 sev_fg,
                             );
                         });
@@ -383,7 +384,7 @@ fn render_notification_card_body_inner(
                             }
                         });
 
-                    ui.container(Style::row().gap(0.0).items_center())
+                    ui.container(Style::row().pr(12.0).gap(0.0).items_center())
                         .children(|ui| {
                             if is_toast {
                                 let (_, dnd_r) = micro_icon_btn(ui, hover_bg, |ui| {
@@ -492,22 +493,38 @@ fn render_notification_card_body_inner(
 
                 if !item.actions.is_empty() {
                     // `notificationsList.css:106`: `.monaco-button { margin: 4px 5px; }`.
-                    ui.container(Style::row().pr(5.0).gap(btn_gap).items_center())
+                    let btn_pb = if pal.modern_ui { 0.0 } else { 4.0 };
+                    ui.container(Style::row().pr(0.0).pb(btn_pb).gap(btn_gap).items_center())
                         .children(|ui| {
                             let sec_fg = to_cpui_color(theme.colors.editor_fg);
+                            let sec_border = if pal.is_dark {
+                                pal.input_border
+                            } else if pal.modern_ui {
+                                pal.btn_secondary_bg
+                            } else {
+                                border
+                            };
                             let pri_fg = pri_btn_fg;
-                            let pri_hover = pal.btn_hover_bg;
+                            let pri_hover = if pal.modern_ui {
+                                if pal.is_dark {
+                                    Color::hex(0x2B7DA3) // `2026-dark.json:23` `button.hoverBackground`
+                                } else {
+                                    Color::hex(0x0063C1) // `2026-light.json:21` `button.hoverBackground`
+                                }
+                            } else {
+                                pal.btn_hover_bg
+                            };
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg, btn_border) = if act.is_primary {
                                     (accent, pri_fg, accent)
                                 } else {
-                                    (Color::hex(0x000000).alpha(0.0), sec_fg, border)
+                                    (Color::hex(0x000000).alpha(0.0), sec_fg, sec_border)
                                 };
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
                                             .h(26.0)
-                                            .px(8.0)
+                                            .px(10.0)
                                             .rounded(CORNER_RADIUS_SMALL)
                                             .border(STROKE_THICKNESS, btn_border)
                                             .bg(btn_bg)
@@ -571,11 +588,18 @@ pub fn notification_border(theme: &ThemePackage) -> Color {
     to_cpui_color(theme.colors.side_bar_border)
 }
 
-/// Severity icon color matching VS Code Light/Dark defaults.
+/// Severity icon color matching VS Code `1.151.1` `2026-dark.json` / `2026-light.json` / Classic.
 #[must_use]
 pub fn severity_color(severity: NotificationSeverity, is_dark: bool) -> Color {
+    let modern_ui = VscPalette::current().modern_ui;
     match severity {
-        NotificationSeverity::Info => to_cpui_color(if is_dark {
+        NotificationSeverity::Info => to_cpui_color(if modern_ui {
+            if is_dark {
+                Rgba8::rgb(0x3A94BC) // `2026-dark.json:232` `notificationsInfoIcon.foreground`
+            } else {
+                Rgba8::rgb(0x0069CC) // `2026-light.json:237` `notificationsInfoIcon.foreground`
+            }
+        } else if is_dark {
             Rgba8::rgb(0x3794FF)
         } else {
             Rgba8::rgb(0x1A85FF)

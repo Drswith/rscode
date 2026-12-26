@@ -244,8 +244,12 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     app.panel_tab = PanelTab::Problems;
     seed_demo_ext_menus(&mut app);
 
-    // Seed one diagnostic row for Zone 5 (Problems).
-    let diag_file = PathBuf::from("src/main.rs");
+    // Seed one diagnostic row on the active editor file for Zone 1 (`Quick Fix...`) & Zone 5 (Problems).
+    let diag_file = app
+        .editor_groups
+        .active_group()
+        .and_then(|g| g.active_tab_ref())
+        .map_or_else(|| PathBuf::from("src/main.rs"), |t| t.rel_path.clone());
     app.diagnostics_mut_for_test().set_diagnostics(
         diag_file,
         None,
@@ -411,7 +415,8 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     h.app.panel_tab = PanelTab::Terminal;
     h.settle();
     h.secondary_click_at((650.0, 700.0));
-    for expected in ["Paste", "Select All", "Clear", "Split Terminal", "Kill Terminal"] {
+    // `Split Terminal` lives in `TerminalTabContext` (not `TerminalInstanceContext`) per ref-menus.json.
+    for expected in ["Copy", "Paste", "Select All", "Clear", "Kill Terminal"] {
         assert!(has_menu_item(&h, expected), "Zone 6 missing {expected}");
     }
     h.key(Key::Escape);

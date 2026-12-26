@@ -89,6 +89,18 @@ impl VscKeybindingLabel {
 
     /// Renders a shortcut chord with optional focused-row high-contrast foreground (`#FFFFFF`).
     pub fn show_with_focused(ui: &mut Ui<'_>, chord: &str, focused: bool) -> Response {
+        Self::show_with_row_state(ui, chord, focused, false)
+    }
+
+    /// Renders a shortcut chord honoring `quickInput.css` row states:
+    /// - `focused`: transparent bg, `#FFFFFF` fg, `30%` white border, `36%` black bottom bevel (dark)
+    /// - `hovered`: transparent bg, normal fg, `30%` fg border
+    pub fn show_with_row_state(
+        ui: &mut Ui<'_>,
+        chord: &str,
+        focused: bool,
+        hovered: bool,
+    ) -> Response {
         let mut first_outer = true;
         let (_, resp) = ui
             .container(Style::row().gap(10.0).items_center())
@@ -105,7 +117,7 @@ impl VscKeybindingLabel {
                             }
                             first = false;
                             for_each_mac_or_plain_key(part, |cap| {
-                                Self::show_keycap_styled(ui, cap, focused);
+                                Self::show_keycap_row_state(ui, cap, focused, hovered);
                             });
                         }
                     });
@@ -116,53 +128,72 @@ impl VscKeybindingLabel {
 
     /// Renders a single `18px`-tall beveled keycap with `1px` `border` and `1px` `bottomBorder`.
     pub fn show_keycap(ui: &mut Ui<'_>, key: &str) -> Response {
-        Self::show_keycap_styled(ui, key, false)
+        Self::show_keycap_row_state(ui, key, false, false)
     }
 
     /// Renders a single `18px`-tall beveled keycap with optional focused-row white foreground.
     pub fn show_keycap_styled(ui: &mut Ui<'_>, key: &str, focused: bool) -> Response {
+        Self::show_keycap_row_state(ui, key, focused, false)
+    }
+
+    /// Renders a single `24x18` (min-width `24px`, height `18px`) beveled keycap matching
+    /// `keybindingLabel.css` (`content-box`: `min-width: 12px; padding: 3px 5px; border: 1px`)
+    /// and `quickInput.css` focused/hover overrides (no double-composited border/bg).
+    pub fn show_keycap_row_state(
+        ui: &mut Ui<'_>,
+        key: &str,
+        focused: bool,
+        hovered: bool,
+    ) -> Response {
         let pal = VscPalette::current();
-        let fg = if focused { cpui::Color::hex(0xFFFFFF) } else { pal.kbd_fg };
-        // Outer column paints `1px` top/left/right `kbd_border`, with an explicit `1px` bottom
-        // strip painted in `kbd_bottom_border` for an exact pixel-level 3D keycap bevel.
+        let transparent = cpui::Color::hex(0x000000).alpha(0.0);
+        let (bg, fg, border, bottom_border) = if focused {
+            let white = cpui::Color::hex(0xFFFFFF);
+            let bot = if pal.is_dark {
+                cpui::Color::hex(0x000000).alpha(0.36)
+            } else {
+                transparent
+            };
+            (transparent, white, white.alpha(0.30), bot)
+        } else if hovered {
+            let bot = if pal.is_dark {
+                cpui::Color::hex(0x000000).alpha(0.36)
+            } else {
+                transparent
+            };
+            (transparent, pal.kbd_fg, pal.kbd_fg.alpha(0.30), bot)
+        } else {
+            (pal.kbd_bg, pal.kbd_fg, pal.kbd_border, pal.kbd_bottom_border)
+        };
         let (_, resp) = ui
             .container(
-                Style::column()
+                Style::stack()
                     .h(KEYBINDING_LABEL_HEIGHT)
-                    .min_w(18.0)
+                    .min_w(24.0)
                     .rounded(KEYBINDING_LABEL_RADIUS)
-                    .bg(pal.kbd_border)
-                    .overflow_hidden()
-                    .justify_between(),
+                    .border(STROKE_THICKNESS, border)
+                    .bg(bg)
+                    .overflow_hidden(),
             )
             .children_with_response(|ui| {
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .h(KEYBINDING_LABEL_HEIGHT - STROKE_THICKNESS)
-                        .pt(STROKE_THICKNESS)
-                        .px(STROKE_THICKNESS),
-                )
-                .children(|ui| {
-                    ui.container(
-                        Style::row()
-                            .w_fill()
-                            .h(KEYBINDING_LABEL_HEIGHT - STROKE_THICKNESS * 2.0)
-                            .px(5.0)
-                            .rounded(2.0)
-                            .bg(pal.kbd_bg)
-                            .center(),
-                    )
+                ui.container(Style::row().w_fill().h_fill().px(5.0).center())
                     .children(|ui| {
                         ui.text(key).text_size(11.0).text_color(fg);
                     });
-                });
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .h(STROKE_THICKNESS)
-                        .bg(pal.kbd_bottom_border),
-                );
+                if bottom_border != transparent {
+                    // Place the `1px` inset bottom bevel strictly *inside* the `1px` outer border
+                    // (`bottom(1.0)`) so `borderColor` stays intact on the bottom edge (`quickInput.css`
+                    // `box-shadow: rgba(0,0,0,0.36) 0 -1px 0 0 inset`).
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(STROKE_THICKNESS)
+                            .right(STROKE_THICKNESS)
+                            .bottom(STROKE_THICKNESS)
+                            .h(STROKE_THICKNESS)
+                            .bg(bottom_border),
+                    );
+                }
             });
         resp
     }

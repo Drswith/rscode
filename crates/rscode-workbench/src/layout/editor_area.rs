@@ -193,11 +193,32 @@ impl WorkbenchApp {
 
         for (group_id, tab_id, resp) in canvas_responses.drain(..) {
             let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
+            let buf_id_opt = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
+            let has_diagnostics = self
+                .editor_groups
+                .root
+                .find_group(group_id)
+                .and_then(EditorGroup::active_tab_ref)
+                .is_some_and(|t| {
+                    !self
+                        .diagnostics
+                        .diagnostics_for_path(
+                            &t.rel_path,
+                            self.workspace_index.as_ref().map(WorkspaceIndex::root),
+                        )
+                        .is_empty()
+                });
             let ctx_act = menus::builders::render_editor_context_menu(
                 ui,
                 &resp,
                 &self.keymap,
                 menu_when_ctx,
+                has_diagnostics,
                 Some(&self.extensions),
                 self.nls_catalog.as_ref(),
             );
@@ -208,12 +229,6 @@ impl WorkbenchApp {
             if group_id == self.editor_groups.active_group_id && rect.w > 0.0 && rect.h > 0.0 {
                 active_anchor_rect = rect;
             }
-            let buf_id_opt = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .and_then(|t| self.path_to_buffer.get(&t.rel_path).copied());
             if let Some(buf_id) = buf_id_opt {
                 let (scroll_x, scroll_y) = self
                     .tab_views

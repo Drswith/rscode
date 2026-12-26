@@ -100,24 +100,8 @@ pub(super) fn render_setting_row(
                                         crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
                                     }
                                 });
-                            if row.modified_in_active_scope
-                                && !row.blocked_application_scope
-                                && !row.blocked_folder_scope
-                                && row.tier == SettingSupportTier::WiredAndTested
-                                && VscButton::show(
-                                    ui,
-                                    "Reset Setting",
-                                    VscButtonKind::Secondary,
-                                    true,
-                                )
-                                .clicked()
-                            {
-                                action = SettingsEditorAction::ResetSetting {
-                                    scope,
-                                    lang: lang.map(ToOwned::to_owned),
-                                    key: row.key.clone(),
-                                };
-                            }
+                            // Per `Code - OSS 1.151.1` `settingsEditor2.css`, `Reset Setting` lives
+                            // inside the hover gear menu rather than permanently visible at rest.
                         });
 
                         // `settingsWidgets.css`: boolean settings place the `18x18` checkbox directly

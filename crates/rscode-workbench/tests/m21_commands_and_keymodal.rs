@@ -237,8 +237,8 @@ fn quick_input_scrollbar_is_edge_flush_zero_px_inset() {
         // Check `10px` left of the inner border: for a `6px` flush thumb this lies in the
         // empty gutter (only lit if an outer `.p(8)` inset pushed the thumb inward!).
         let inset_px = snap_px(img, modal_right_inner.saturating_sub(10), y);
-        // Ignore row 0's blue focus fill (`y < qi_rect.y + 62`) when checking inset.
-        if y >= (qi_rect.y + 64.0).round() as u32 && color_dist(inset_px, bg_px) > 10 {
+        // Ignore row 0's blue focus fill (`y < qi_rect.y + 68`) when checking inset.
+        if y >= (qi_rect.y + 68.0).round() as u32 && color_dist(inset_px, bg_px) > 10 {
             found_thumb_inset = true;
         }
     }

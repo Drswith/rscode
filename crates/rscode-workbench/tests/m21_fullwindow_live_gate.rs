@@ -447,7 +447,8 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "extensions.filter" => (sb.x + sb.w - 30.0, sb.y + 54.0),
         "extensions.card_gear" => (sb.x + sb.w - 22.0, sb.y + 150.0),
         "panel.header" => (pn.x + pn.w * 0.65, pn.y + 18.0),
-        "terminal.canvas" => (pn.x + 140.0, pn.y + 88.0),
+        // Match live Electron `fw_31_terminal_instance_context_menu` right-click anchor (`y=581`).
+        "terminal.canvas" => (pn.x + 140.0, pn.y + 109.0),
         "terminal.split_sash" | "terminal.split_sash_dragged" => {
             if let Some(p0) = h.app.terminal_pane_snapshot(0) {
                 let r = p0.last_rect;

@@ -287,17 +287,17 @@ fn menu_registry_evaluates_all_canonical_menus_from_ref_json() {
         }
     }
 
-    // Verify TerminalInstanceContext emits canonical `workbench.action.terminal.split`
-    // and resolves fallback `Kill Terminal`.
+    // Per VS Code 1.151.1 `ref-menus.json` & golden `03_10`, `Split Terminal` lives in
+    // `TerminalTabContext` (not `TerminalInstanceContext`), while `Kill Terminal` lives in both.
     let term_items = reg.eval_menu_with_env(
         MenuId::TerminalInstanceContext,
         &MenuWhenEnv::from_when_context(WhenContext::TERMINAL_FOCUS),
     );
     assert!(
-        term_items
+        !term_items
             .iter()
             .any(|e| e.command_id == "workbench.action.terminal.split"),
-        "TerminalInstanceContext must include canonical workbench.action.terminal.split"
+        "TerminalInstanceContext must not include workbench.action.terminal.split per ref-menus.json"
     );
     assert!(
         term_items.iter().any(|e| e.title_key == "Kill Terminal"),

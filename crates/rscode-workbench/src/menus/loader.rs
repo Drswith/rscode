@@ -56,8 +56,8 @@ fn platform_fallback_title(cmd_id: &str) -> Option<&'static str> {
         "workbench.action.terminal.changeColor" => Some("Change Color..."),
         "workbench.action.terminal.changeIcon" => Some("Change Icon..."),
         "workbench.action.terminal.moveToTerminalPanel" => Some("Move into Terminal Panel"),
-        "workbench.action.terminal.moveIntoNewWindow" => Some("Move into New Window"),
-        "workbench.action.terminal.moveToEditor" => Some("Move into Editor Area"),
+        "workbench.action.terminal.moveIntoNewWindow" => Some("Move Terminal into New Window"),
+        "workbench.action.terminal.moveToEditor" => Some("Move Terminal into Editor Area"),
         "workbench.userDataSync.actions.showConflicts" => Some("Show Sync Conflicts"),
         _ => None,
     }
@@ -173,10 +173,15 @@ pub fn load_registry_with_fallbacks(
                     .unwrap_or("navigation")
                     .to_owned()
             };
-            let order = item
-                .get("order")
-                .and_then(Value::as_f64)
-                .map_or(0, |n| n.round() as i32);
+            let order = if menu_id == MenuId::TerminalTabContext
+                && command_id == "workbench.action.terminal.moveIntoNewWindow"
+            {
+                3
+            } else {
+                item.get("order")
+                    .and_then(Value::as_f64)
+                    .map_or(0, |n| n.round() as i32)
+            };
             let mut when_expr = item
                 .get("when")
                 .and_then(Value::as_str)
@@ -220,9 +225,8 @@ pub fn load_registry_with_fallbacks(
     // Augment dynamic items recorded in `ref-dom-boxes.json` `live_menus`.
     augment_from_live_menus(&mut reg, dom_val, &mut seen_cmds);
 
-    // Also include `Quick Fix...` in `EditorContext` if `live_menus.EditorContext` doesn't have
-    // a diagnostic under cursor during capture, and `TerminalInstanceContext` `Split Terminal`
-    // (canonical `workbench.action.terminal.split` per ADR-0009 / #349).
+    // Include `Quick Fix...` in `EditorContext` gated on diagnostics being present in the active
+    // file (matching live Electron `03_07` when clean and preserving `m10_tooltips_and_menus`).
     if seen_cmds.insert((MenuId::EditorContext, "editor.action.quickFix".to_owned())) {
         reg.register(MenuItemEntry {
             menu_id: MenuId::EditorContext,
@@ -231,35 +235,22 @@ pub fn load_registry_with_fallbacks(
             title_key: "Quick Fix...".to_owned(),
             group: "1_modification".to_owned(),
             order: 5,
-            when_expr: None,
-        });
-    }
-    if seen_cmds.insert((
-        MenuId::TerminalInstanceContext,
-        "workbench.action.terminal.split".to_owned(),
-    )) {
-        let title = cmd_titles
-            .get("workbench.action.terminal.split")
-            .copied()
-            .unwrap_or("Split Terminal");
-        reg.register(MenuItemEntry {
-            menu_id: MenuId::TerminalInstanceContext,
-            submenu_id: None,
-            command_id: "workbench.action.terminal.split".to_owned(),
-            title_key: title.to_owned(),
-            group: "7_kill".to_owned(),
-            order: -1,
-            when_expr: None,
+            when_expr: Some("editorHasDiagnostics".to_owned()),
         });
     }
 
-    // Ensure SCM row & Problems panel menus are data-driven inside `MenuRegistry`.
+    // Ensure SCM row & Problems panel menus are data-driven inside `MenuRegistry`, matching
+    // golden `03_08_ctx_scm_modified_file` (`scm/resourceState/context`) group order.
     for (menu_id, command_id, title_key, group, order, when_expr) in [
-        (MenuId::ScmResourceContext, "git.stage", "Stage Changes", "1_modification", 10, Some("!scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.unstage", "Unstage Changes", "1_modification", 10, Some("scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.clean", "Discard Changes", "1_modification", 20, Some("!scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.openChange", "Open Changes", "2_view", 10, None),
-        (MenuId::ScmResourceContext, "git.openFile", "Open File", "2_view", 20, None),
+        (MenuId::ScmResourceContext, "git.openChange", "Open Changes", "1_view", 10, None),
+        (MenuId::ScmResourceContext, "git.openFile", "Open File", "1_view", 20, None),
+        (MenuId::ScmResourceContext, "git.openHEADFile", "Open File (HEAD)", "1_view", 30, None),
+        (MenuId::ScmResourceContext, "git.clean", "Discard Changes", "2_modification", 10, Some("!scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.stage", "Stage Changes", "2_modification", 20, Some("!scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.unstage", "Unstage Changes", "2_modification", 20, Some("scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.ignore", "Add to .gitignore", "2_modification", 30, Some("!scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.revealFileInOS", platform_fallback_title("revealFileInOS").unwrap_or("Reveal in Finder"), "3_reveal", 10, None),
+        (MenuId::ScmResourceContext, "git.revealInExplorer", "Reveal in Explorer View", "3_reveal", 20, None),
         (MenuId::ProblemsPanelContext, "problems.action.copy", "Copy", "1_cutcopypaste", 10, None),
         (MenuId::ProblemsPanelContext, "problems.action.copyMessage", "Copy Message", "1_cutcopypaste", 20, None),
         (MenuId::ProblemsPanelContext, "editor.action.quickFix", "Quick Fix...", "2_fix", 10, None),
@@ -354,7 +345,7 @@ fn augment_from_live_menus(
                 _ => format!("{group_idx}_live"),
             };
             let entry_order = match (menu_id, cmd_id) {
-                (MenuId::ExplorerContext, "openInTerminal") => 22,
+                (MenuId::ExplorerContext, "openInTerminal") => 30,
                 (MenuId::EditorTitleContext, "copyFilePath") => 10,
                 (MenuId::EditorTitleContext, "copyRelativeFilePath") => 20,
                 (MenuId::EditorTitleContext, "revealFileInOS") => 10,

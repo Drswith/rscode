@@ -242,100 +242,121 @@ pub fn render_tree_filter_overlay(
     let border = to_cpui_color(colors.widget_surface.editor_widget_border);
     let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
-    let accent = to_cpui_color(colors.activity_bar_active_border);
+    let accent = to_cpui_color(colors.focus_border);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
     let mut action = FilterOverlayAction::None;
-    // Upstream `tree.css:76-119`: floating top-right `.monaco-tree-type-filter` pill (`max-width: 200px`).
+    // Upstream `tree.css:76-119`: top-right `.monaco-tree-type-filter` pill (`max-width: 200px`).
+    // Keeping it in flow shifts rows down by the exact `33px` clearance seen in golden `05_04`.
     ui.container(
         Style::row()
             .w_fill()
-            .px(6)
-            .py(2)
+            .pl(6.0)
+            .pr(10.0)
+            .pt(1.0)
+            .pb(2.0)
             .justify_end(),
     )
     .children(|ui| {
-        ui.container(
-            Style::row()
-                .w(200)
-                .h(29)
-                .p(3)
-                .gap(4)
-                .rounded(4)
-                .items_center()
-                .bg(bg)
-                .border(1, border),
-        )
-        .children(|ui| {
-            let autofocus = filter.autofocus_pending;
-            filter.autofocus_pending = false;
-            let out = VscTextInput::show_sized(
-                ui,
-                &mut filter.query,
-                "Filter",
-                0.0,
-                23.0,
-                autofocus,
-            );
-            if !out.response.focused() {
-                if !ui.input().command {
-                    for ch in ui.input().text.chars() {
-                        if !ch.is_control() {
-                            filter.query.push(ch);
-                        }
-                    }
+    ui.container(
+        Style::row()
+            .w(200.0)
+            .h(30.0)
+            .p(3.0)
+            .gap(4.0)
+            .rounded(4.0)
+            .items_center()
+            .bg(bg)
+            .border(1, border),
+    )
+    .children(|ui| {
+        let autofocus = filter.autofocus_pending;
+        filter.autofocus_pending = false;
+        let is_filter = filter.mode == TreeFilterMode::Filter;
+        let out = VscTextInput::show_with_trailing_sized(
+            ui,
+            &mut filter.query,
+            "Filter",
+            0.0,
+            23.0,
+            autofocus,
+            |ui, _| {
+                let (_, mode_resp) = ui
+                    .container(
+                        Style::row()
+                            .size(20, 20)
+                            .rounded(3)
+                            .center()
+                            .bg(if is_filter {
+                                accent.alpha(0.24)
+                            } else {
+                                Color::hex(0x000000).alpha(0.0)
+                            })
+                            .border(
+                                1,
+                                if is_filter {
+                                    accent
+                                } else {
+                                    Color::hex(0x000000).alpha(0.0)
+                                },
+                            ),
+                    )
+                    .hover(|s| s.bg(hover_bg))
+                    .children_with_response(|ui| {
+                        render_codicon(
+                            ui,
+                            icons,
+                            font_kinds,
+                            "list-filter",
+                            "≡",
+                            13.0,
+                            if is_filter { fg } else { muted },
+                        );
+                    });
+                if mode_resp.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
                 }
-            } else if ui.take_key(Key::Escape) {
-                action = FilterOverlayAction::CloseAndRestore;
-            }
-
-            let is_filter = filter.mode == TreeFilterMode::Filter;
-            let (_, mode_resp) = ui
-                .container(
+                if mode_resp.clicked() {
+                    action = FilterOverlayAction::ToggleMode;
+                }
+                ui.container(
                     Style::row()
                         .size(20, 20)
                         .rounded(3)
-                        .center()
-                        .bg(if is_filter {
-                            accent.alpha(0.24)
-                        } else {
-                            Color::hex(0x000000).alpha(0.0)
-                        })
-                        .border(1, if is_filter { accent } else { Color::hex(0x000000).alpha(0.0) }),
+                        .bg(accent.alpha(0.22))
+                        .center(),
                 )
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(
-                        ui,
-                        icons,
-                        font_kinds,
-                        "list-filter",
-                        "≡",
-                        13.0,
-                        if is_filter { fg } else { muted },
-                    );
+                .children(|ui| {
+                    render_codicon(ui, icons, font_kinds, "search-fuzzy", "⌕", 13.0, fg);
                 });
-            if mode_resp.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
+            },
+        );
+        if !out.response.focused() {
+            if !ui.input().command {
+                for ch in ui.input().text.chars() {
+                    if !ch.is_control() {
+                        filter.query.push(ch);
+                    }
+                }
             }
-            if mode_resp.clicked() {
-                action = FilterOverlayAction::ToggleMode;
-            }
+        } else if ui.take_key(Key::Escape) {
+            action = FilterOverlayAction::CloseAndRestore;
+        }
 
-            let (_, close_resp) = ui
-                .container(Style::row().size(20, 20).rounded(3).center())
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
-                });
-            if close_resp.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if close_resp.clicked() {
-                action = FilterOverlayAction::CloseAndRestore;
-            }
-            let _ = match_count;
-        });
+        let (_, close_resp) = ui
+            .container(Style::row().size(20, 20).rounded(3).center())
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                render_codicon(ui, icons, font_kinds, "close", "×", 14.0, muted);
+            });
+        if close_resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if close_resp.clicked() {
+            action = FilterOverlayAction::CloseAndRestore;
+        }
+        let _ = match_count;
+    });
     });
     action
 }

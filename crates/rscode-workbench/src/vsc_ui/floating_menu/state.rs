@@ -4,7 +4,7 @@
 //! Ported from `$VSCODE_SRC/src/vs/base/browser/ui/menu/menu.ts` (safe-triangle submenu delay
 //! and `:focus-visible` keyboard-vs-pointer focus distinction).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use cpui::{Id, Key, Rect, Ui};
@@ -56,6 +56,10 @@ pub(super) struct FloatingMenuState {
     /// `true` only after keyboard arrow navigation (`menu.ts` `.mouse-navigation` prevents
     /// simultaneous keyboard focus fill + pointer hover fill when opened via mouse click).
     pub(super) keyboard_nav: bool,
+    /// `true` when Chromium's `:focus-visible` modality is active (e.g. menu opened after `Escape`
+    /// or `Enter` without an intervening primary mouse click), drawing the `1px` `focusBorder`
+    /// outline on the hovered/focused row in Modern UI (`menu.ts:1852`).
+    pub(super) focus_visible: bool,
     pub(super) open_submenu_idx: Option<usize>,
     pub(super) submenu_focused_idx: usize,
     pub(super) in_submenu: bool,
@@ -73,6 +77,11 @@ pub(super) struct FloatingMenuState {
 
 thread_local! {
     pub(super) static MENU_STATE: RefCell<FloatingMenuState> = RefCell::new(FloatingMenuState::default());
+    static FOCUS_VISIBLE_MODALITY: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn set_focus_visible_modality(active: bool) {
+    FOCUS_VISIBLE_MODALITY.with(|c| c.set(active));
 }
 
 pub(crate) fn record_close_hover_pointer(ptr: Option<(f32, f32)>) {
@@ -84,6 +93,7 @@ pub(crate) fn record_close_hover_pointer(ptr: Option<(f32, f32)>) {
 /// Clears any open floating menu state (useful in isolated headless tests).
 pub fn reset_floating_menu_state() {
     MENU_STATE.with(|s| *s.borrow_mut() = FloatingMenuState::default());
+    FOCUS_VISIBLE_MODALITY.with(|c| c.set(false));
 }
 
 /// Returns the stationary pointer coordinates captured when a floating menu closed on the
@@ -121,6 +131,17 @@ pub fn active_submenu_rect() -> Option<Rect> {
     MENU_STATE.with(|s| s.borrow().last_submenu_rect)
 }
 
+/// Returns `true` when the context menu attached to `target_id` is currently open.
+#[must_use]
+pub fn is_context_menu_open(target_id: Id) -> bool {
+    MENU_STATE.with(|s| {
+        s.borrow().open_key == Some(MenuKey {
+            id: target_id,
+            is_dropdown: false,
+        })
+    })
+}
+
 pub(super) fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
     MENU_STATE.with(|s| {
         *s.borrow_mut() = FloatingMenuState {
@@ -128,6 +149,7 @@ pub(super) fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
             anchor,
             focused_idx: usize::MAX,
             keyboard_nav: false,
+            focus_visible: FOCUS_VISIBLE_MODALITY.with(Cell::get),
             open_submenu_idx: None,
             submenu_focused_idx: usize::MAX,
             in_submenu: false,
@@ -280,6 +302,7 @@ pub(super) fn handle_menu_keys(
     state: &mut FloatingMenuState,
 ) -> Option<Option<usize>> {
     if ui.take_key(Key::Escape) {
+        set_focus_visible_modality(true);
         if state.in_submenu {
             state.in_submenu = false;
             state.open_submenu_idx = None;
@@ -311,6 +334,7 @@ pub(super) fn handle_menu_keys(
         state.open_submenu_idx = None;
     }
     if ui.take_key(Key::Enter) {
+        set_focus_visible_modality(true);
         return activate_focused(entries, state);
     }
     None

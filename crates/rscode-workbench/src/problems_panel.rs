@@ -444,7 +444,11 @@ pub fn render_problems_header_actions(
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) {
-    let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let icon_fg = if theme.is_dark && theme.id.contains("modern") {
+        to_cpui_color(theme.colors.panel_title_active_fg)
+    } else {
+        to_cpui_color(theme.colors.panel_title_inactive_fg)
+    };
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let has_groups = !store.file_groups.is_empty();
     let all_collapsed = has_groups && store.collapsed_files.len() >= store.file_groups.len();
@@ -470,7 +474,7 @@ pub fn render_problems_header_actions(
                     .center(),
             )
             .children(|ui| {
-                render_codicon(ui, icons, font_kinds, "filter", "⏷", 13.0, muted);
+                render_codicon(ui, icons, font_kinds, "filter", "⏷", 15.0, icon_fg);
             });
         });
         if !store.filter_text.trim().is_empty() {
@@ -496,7 +500,7 @@ pub fn render_problems_header_actions(
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, muted);
+                render_codicon(ui, icons, font_kinds, icon, fallback, 15.0, icon_fg);
             });
         if btn_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
@@ -512,7 +516,7 @@ pub fn render_problems_header_actions(
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 13.0, muted);
+                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 15.0, icon_fg);
             });
         if tbl_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);

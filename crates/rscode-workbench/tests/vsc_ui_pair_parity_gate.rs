@@ -57,8 +57,13 @@ const SUITES: [&str; 8] = [
 /// Empty at `M24-T0`; `M24-T1..T5` expand this monotonically until `M24-T6` enforces `144/144`.
 const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_2026_modern", "01_04_activity_bar_card_idle"),
+    ("dark_2026_modern", "02_01_connected_tabs_idle"),
+    ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "02_01_connected_tabs_idle"),
     ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_modern_classic", "02_01_connected_tabs_idle"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -218,11 +223,6 @@ fn submenu_item_point(nth: usize) -> Option<(f32, f32)> {
     Some((sr.x + sr.w * 0.5, sr.y + 6.0 + (nth as f32 + 0.5) * 24.0))
 }
 
-fn editor_point(h: &Harness<WorkbenchApp>, ox: f32, oy: f32) -> (f32, f32) {
-    let er = h.app.last_layout.editor_rect;
-    (er.x + ox, er.y + 64.0 + oy)
-}
-
 fn sidebar_row_point(h: &Harness<WorkbenchApp>, needle: &str) -> (f32, f32) {
     let sr = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 740.0));
     find_label(h, needle, Some(sr))
@@ -357,8 +357,34 @@ fn collect_crop_actual_glyph_boxes(
     out
 }
 
+fn dismiss_startup_toast_via_ui(h: &mut Harness<WorkbenchApp>) {
+    let close_ch = char::from_u32(60022).unwrap_or('×').to_string();
+    let corner = Rect::new(1180.0, 560.0, 100.0, 220.0);
+    for _ in 0..3 {
+        let dismiss_pt = h
+            .all(Role::Label)
+            .into_iter()
+            .filter(|el| {
+                let (cx, cy) = el.center();
+                corner.contains(cx, cy)
+                    && el
+                        .name()
+                        .is_some_and(|n| n == close_ch.as_str() || n == "×")
+            })
+            .max_by(|a, b| a.center().0.total_cmp(&b.center().0))
+            .map(|el| el.center());
+        if let Some(pt) = dismiss_pt {
+            h.click_at(pt);
+            h.settle();
+        } else {
+            break;
+        }
+    }
+}
+
 fn find_explorer_blank_point(h: &Harness<WorkbenchApp>, sb: Rect) -> (f32, f32) {
-    // Target the Explorer folders pane blank area ABOVE `OUTLINE`/`TIMELINE` headers.
+    // Target the Explorer folders pane blank area ABOVE `OUTLINE`/`TIMELINE` headers
+    // (`anchor: bottom_center`).
     let outline_y = find_label(h, "Outline", Some(sb))
         .or_else(|| find_label(h, "OUTLINE", Some(sb)))
         .or_else(|| find_label(h, "Timeline", Some(sb)))
@@ -367,7 +393,7 @@ fn find_explorer_blank_point(h: &Harness<WorkbenchApp>, sb: Rect) -> (f32, f32) 
     let y = outline_y
         .map(|oy| (oy - 36.0).max(sb.y + 160.0))
         .unwrap_or(sb.y + sb.h - 100.0);
-    (sb.x + 100.0, y)
+    (sb.x + sb.w * 0.5, y)
 }
 
 fn find_preferences_bounds(h: &Harness<WorkbenchApp>, er: Rect) -> Rect {
@@ -470,13 +496,22 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "breadcrumb.segment:1" => (er.x + 110.0, er.y + 44.0),
         "breadcrumb.segment:2" => (er.x + 180.0, er.y + 44.0),
         "explorer.header" => (sb.x + sb.w * 0.5, sb.y + 48.0),
-        "explorer.row:src" => sidebar_row_point(h, "src"),
+        "explorer.row:src" => {
+            let cy = sidebar_row_point(h, "src").1;
+            (sb.x + ox.max(40.0), cy)
+        }
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
         "explorer.row:src/modules" => sidebar_row_point(h, "modules"),
         "explorer.blank" => find_explorer_blank_point(h, sb),
         "explorer.tree" => (sb.x + sb.w * 0.5, sb.y + 200.0),
-        "editor.canvas" => editor_point(h, ox.max(80.0), oy.max(40.0)),
-        "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
+        "editor.canvas" => {
+            let er = h.app.last_layout.editor_rect;
+            (er.x + 70.0 + ox.max(80.0), er.y + 64.0 + oy.max(40.0))
+        }
+        "scm.row:src/lib.rs" => {
+            let cy = sidebar_row_point(h, "lib.rs").1;
+            (sb.x + ox.max(60.0), cy)
+        }
         "panel.header" => {
             let bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
             find_label(h, "PROBLEMS", Some(bar))
@@ -488,7 +523,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .or_else(|| find_label(h, "Output", Some(pn)))
             .map(|e| e.center())
             .unwrap_or((pn.x + 110.0, pn.y + 18.0)),
-        "terminal.canvas" => (pn.x + ox.max(120.0), pn.y + 44.0 + oy.max(40.0)),
+        "terminal.canvas" => (pn.x + ox.max(120.0), pn.y + 34.0 + oy.max(50.0)),
         "terminal.list_item:1" => (pn.x + pn.w - 80.0, pn.y + 78.0),
         "quickinput.list" => h
             .app
@@ -545,13 +580,46 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
             }
         }
         "ensure_activity_view" => {
-            match step["label"].as_str().unwrap_or_default() {
-                "Explorer" => h.app.execute_command(CommandId::VIEW_EXPLORER),
-                "Search" => h.app.execute_command(CommandId::VIEW_SEARCH),
-                "Source Control" => h.app.execute_command(CommandId::VIEW_SCM),
-                "Run and Debug" => h.app.execute_command(CommandId::VIEW_DEBUG),
-                "Extensions" => {
-                    h.app.execute_command(CommandId::VIEW_EXTENSIONS);
+            let label = step["label"].as_str().unwrap_or_default();
+            let ab = h
+                .app
+                .last_layout
+                .activity_bar_rect
+                .unwrap_or(Rect::new(0.0, 35.0, 48.0, 743.0));
+            let is_modern = h.app.shell_metrics().is_modern();
+            let pad_y = if is_modern { 4.0 } else { 0.0 };
+            let step_h = if is_modern { 44.0 } else { 48.0 };
+            let item_h = if is_modern { 36.0 } else { 48.0 };
+            let slot_idx = match label {
+                "Explorer" => Some(0_usize),
+                "Search" => Some(1),
+                "Source Control" => Some(2),
+                "Run and Debug" => Some(3),
+                "Extensions" => Some(4),
+                _ => None,
+            };
+            let target_view = match label {
+                "Explorer" => Some(rscode_workbench::ActivityView::Explorer),
+                "Search" => Some(rscode_workbench::ActivityView::Search),
+                "Source Control" => Some(rscode_workbench::ActivityView::SourceControl),
+                "Run and Debug" => Some(rscode_workbench::ActivityView::Debug),
+                "Extensions" => Some(rscode_workbench::ActivityView::Extensions),
+                _ => None,
+            };
+            if let (Some(idx), Some(want)) = (slot_idx, target_view)
+                && !(h.app.side_bar_visible && h.app.activity_view == want)
+            {
+                let pt = (
+                    ab.x + ab.w * 0.5,
+                    ab.y + pad_y + (idx as f32) * step_h + item_h * 0.5,
+                );
+                h.click_at(pt);
+                // Park pointer off the Activity Bar icon so its hover tooltip never occludes
+                // the newly opened viewlet (e.g. `08_02` SCM / `08_04` Run and Debug).
+                let neutral = (640.0, 786.0);
+                h.move_to(neutral);
+                *last_mouse_pos = neutral;
+                if want == rscode_workbench::ActivityView::Extensions {
                     for _ in 0..80 {
                         std::thread::sleep(Duration::from_millis(10));
                         h.advance(Duration::from_millis(20));
@@ -560,7 +628,6 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                         }
                     }
                 }
-                _ => {}
             }
             h.settle();
         }
@@ -755,6 +822,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     })
                 });
             let (mut h, colors) = make_workbench(mode, ws.clone(), ext_dir.clone());
+            // Match `capture-vscode-ui-pairs.mjs:1181-1189`: dismiss the `runOn:folderOpen`
+            // startup toast via real UI click on its `×` button before running Suites 01..08
+            // (frame `07_04` constructs a fresh workspace below to capture the live toast).
+            dismiss_startup_toast_via_ui(&mut h);
             let mut last_mouse_pos = (640.0_f32, 400.0_f32);
             let suite_name = suite_json["suite"].as_str().unwrap_or_default();
             let is_tabs_suite = suite_name == "02_modern_connected_tabs_breadcrumbs";

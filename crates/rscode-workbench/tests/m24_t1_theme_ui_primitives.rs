@@ -3,7 +3,7 @@
 //! - `tab.hover*`, `panelTitle.*`, `menu.*`, `button.separator` plumbed through `VscPalette`
 //! - `VscInputOptionToggle` real Codicon codepoints (`60081`, `60286`, `60216`, `60206`)
 //! - `VscTextInput::show_autogrow` height `26.0px ± 0.5px` empty/single-line, capped at `max_height_px`
-//! - `VscSplitButton` height `28.0px ± 0.5px`, `22px` chevron trigger, independent hover/click
+//! - `VscSplitButton` height `26.0px ± 0.5px`, `22px` chevron trigger, independent hover/click
 //! - `VscInsetTabPill` uniform inset pill with `0px` neighbor shift
 
 use cpui::{App, Color, Rect, Style, Ui};
@@ -139,8 +139,8 @@ fn split_button_height_is_28px_with_independent_22px_chevron_trigger() {
     h.frame();
     h.frame();
     assert!(
-        (h.app.outer_rect.h - 28.0).abs() <= 0.5,
-        "VscSplitButton height must be 28.0 ± 0.5px, got {}",
+        (h.app.outer_rect.h - 26.0).abs() <= 0.5,
+        "VscSplitButton height must be 26.0 ± 0.5px, got {}",
         h.app.outer_rect.h
     );
     assert!(

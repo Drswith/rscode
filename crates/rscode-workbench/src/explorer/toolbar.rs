@@ -37,8 +37,16 @@ pub fn render_explorer_header_toolbar(
     when_ctx: WhenContext,
 ) -> ExplorerHeaderToolbarAction {
     let pal = VscPalette::current();
-    // Live Electron 1.151.1 DOM probe (`05_01`): toolbar icons use muted `#8C8C8C`.
-    let fg = to_cpui_color(colors.tab_inactive_fg);
+    // Live Electron 1.151.1 DOM probe (`05_01`): modern dark `#8C8C8C`, modern light `#606060`, classic `#CCCCCC`.
+    let fg = if pal.modern_ui {
+        if pal.is_dark {
+            cpui::Color::hex(0x8C8C8C)
+        } else {
+            cpui::Color::hex(0x606060)
+        }
+    } else {
+        to_cpui_color(colors.side_bar_fg)
+    };
     let hover_bg = pal.toolbar_hover_bg;
     let active_bg = pal.toolbar_active_bg;
     let mut act = ExplorerHeaderToolbarAction::None;
@@ -87,7 +95,7 @@ pub fn render_explorer_header_toolbar(
                 )
                 .hover(|s| s.bg(if pressed_now { active_bg } else { hover_bg }))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, fg);
+                    render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, fg);
                 })
             });
             if btn_r.hovered() {

@@ -28,8 +28,9 @@ use super::{STROKE_THICKNESS, VscPalette};
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(100);
 /// Warm neighbor handoff window after a tooltip was shown (`500ms`).
 pub const TOOLTIP_WARM_WINDOW: Duration = Duration::from_millis(500);
-/// Directional pointer caret height pointing toward the anchor element (`5px`).
-pub const TOOLTIP_CARET_SIZE: f32 = 5.0;
+/// Directional pointer caret height pointing toward the anchor element (`3px` protrusion
+/// matching `hover.css`: `6px` rotated square at `left/top/right/bottom: -3px`).
+pub const TOOLTIP_CARET_SIZE: f32 = 3.0;
 /// Classic hover tooltip corner radius (`3px`, matching `ref-dom-boxes.json`).
 const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 
@@ -205,12 +206,12 @@ impl VscHoverTooltip {
     ) -> ((f32, f32), Side) {
         let ar = anchor.rect();
         let (win_w, win_h) = ui.window_size();
-        let gap = TOOLTIP_CARET_SIZE + 1.0;
+        let gap = TOOLTIP_CARET_SIZE;
         let (raw_x, raw_y) = match side {
             Side::Top => (ar.x, ar.y - est_h - gap),
             Side::Bottom => (ar.x, ar.y + ar.h + gap),
-            Side::Left => (ar.x - est_w - gap, ar.y + (ar.h - est_h) * 0.5),
-            Side::Right => (ar.x + ar.w + gap, ar.y + (ar.h - est_h) * 0.5),
+            Side::Left => (ar.x - est_w - gap, (ar.y + (ar.h - est_h) * 0.5).floor() - 1.0),
+            Side::Right => (ar.x + ar.w + gap, (ar.y + (ar.h - est_h) * 0.5).floor() - 1.0),
         };
         let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
         let (y, resolved_side) = match side {
@@ -245,8 +246,8 @@ impl VscHoverTooltip {
         }
         let anchor_cx = anchor.x + anchor.w * 0.5;
         let anchor_cy = anchor.y + anchor.h * 0.5;
-        let span = TOOLTIP_CARET_SIZE * 2.0 + 1.0; // 11px wide base for symmetric 5px peak
-        let depth = TOOLTIP_CARET_SIZE + 1.0; // 6px (5px peak + 1px seam cover)
+        let span = TOOLTIP_CARET_SIZE * 2.0 + 1.0; // 7px wide base for symmetric 3px peak
+        let depth = TOOLTIP_CARET_SIZE + 1.0; // 4px (3px peak + 1px seam cover)
 
         match side {
             Side::Bottom => {
@@ -255,7 +256,7 @@ impl VscHoverTooltip {
                 let cy = card.y - TOOLTIP_CARET_SIZE;
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(span, depth).paint(|p| {
-                        for r in 0..5_usize {
+                        for r in 0..3_usize {
                             let rf = r as f32;
                             let outer_w = rf * 2.0 + 1.0;
                             let outer_x = (span - outer_w) * 0.5;
@@ -277,8 +278,8 @@ impl VscHoverTooltip {
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(span, depth).paint(|p| {
                         p.rect(Rect::new(1.0, 0.0, span - 2.0, 1.0), bg);
-                        for r in 0..5_usize {
-                            let inv = 4 - r;
+                        for r in 0..3_usize {
+                            let inv = 2 - r;
                             let rf = (r + 1) as f32;
                             let outer_w = inv as f32 * 2.0 + 1.0;
                             let outer_x = (span - outer_w) * 0.5;
@@ -298,7 +299,7 @@ impl VscHoverTooltip {
                     .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(depth, span).paint(|p| {
-                        for c in 0..5_usize {
+                        for c in 0..3_usize {
                             let cf = c as f32;
                             let outer_h = cf * 2.0 + 1.0;
                             let outer_y = (span - outer_h) * 0.5;
@@ -320,8 +321,8 @@ impl VscHoverTooltip {
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(depth, span).paint(|p| {
                         p.rect(Rect::new(0.0, 1.0, 1.0, span - 2.0), bg);
-                        for c in 0..5_usize {
-                            let inv = 4 - c;
+                        for c in 0..3_usize {
+                            let inv = 2 - c;
                             let cf = (c + 1) as f32;
                             let outer_h = inv as f32 * 2.0 + 1.0;
                             let outer_y = (span - outer_h) * 0.5;
@@ -346,11 +347,9 @@ impl VscHoverTooltip {
     ) -> Rect {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
-        let bg = if pal.modern_ui {
-            pal.hover_widget_bg.alpha(0.92)
-        } else {
-            pal.hover_widget_bg
-        };
+        // Use opaque `editorHoverWidget.background` (pure-CPU has no backdrop blur; translucent
+        // alpha leaks crisp explorer/editor glyphs behind the card vs Electron's blurred glass).
+        let bg = pal.hover_widget_bg;
         let shadow_color = if pal.is_dark {
             Color::hex(0x000000).alpha(0.36)
         } else {
@@ -379,11 +378,7 @@ impl VscHoverTooltip {
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let pal = VscPalette::current();
-        let bg = if pal.modern_ui {
-            pal.hover_widget_bg.alpha(0.92)
-        } else {
-            pal.hover_widget_bg
-        };
+        let bg = pal.hover_widget_bg;
         let card_rect = Self::show_at(ui, pos, content);
         Self::render_caret(ui, card_rect, anchor, side, bg, pal.hover_widget_border);
         card_rect

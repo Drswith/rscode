@@ -103,11 +103,12 @@ impl WorkbenchApp {
                         hdr.font_semibold().text_color(muted);
                     }
                     if is_explorer {
+                        let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
                         let (_, resp) = ui
                             .container(Style::row().size(22, 22).rounded(4).center())
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, more_fg);
                             });
                         if resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
@@ -155,12 +156,13 @@ impl WorkbenchApp {
                         });
                     } else if is_scm || is_debug {
                         // Live Electron `08_02` (SCM) & `08_04` (Debug) title bars show `...` only.
+                        let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
                         ui.row().gap(4).items_center().children(|ui| {
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, more_fg);
                                 });
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -197,11 +199,12 @@ impl WorkbenchApp {
                                 ext_hdr_action = Some("refresh");
                             }
 
+                            let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, more_fg);
                                 });
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -404,8 +407,20 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_panel(&mut self, ui: &mut Ui<'_>) {
+        let is_modern = self.shell_metrics.is_modern();
         let bg = to_cpui_color(self.colors.panel_bg);
-        let active_fg = to_cpui_color(self.colors.panel_title_active_fg);
+        let active_fg = if is_modern && self.is_dark_theme {
+            // Live Electron `1.151.1` `dark_2026_modern` active panel tab peak (`#EDEDED`, `08_06`).
+            cpui::Color::hex(0xEDEDED)
+        } else {
+            to_cpui_color(self.colors.panel_title_active_fg)
+        };
+        let panel_hover_fg = to_cpui_color(self.colors.panel_title_active_fg);
+        let panel_action_fg = if !is_modern && self.is_dark_theme {
+            to_cpui_color(self.colors.panel_title_active_fg)
+        } else {
+            to_cpui_color(self.colors.panel_title_inactive_fg)
+        };
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
         let border = to_cpui_color(self.colors.panel_border);
         let accent = to_cpui_color(self.colors.panel_title_active_border);
@@ -416,7 +431,6 @@ impl WorkbenchApp {
         let tab_divider = to_cpui_color(self.colors.tab_divider);
 
         let when_ctx = self.when_context();
-        let is_modern = self.shell_metrics.is_modern();
         let active_panel_id = self
             .view_containers
             .active_view(ViewSlot::Panel)
@@ -424,6 +438,8 @@ impl WorkbenchApp {
             .unwrap_or_else(|| ViewContainerId::from_panel_tab(self.panel_tab));
         let mut clicked_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
+        let mut tab_secondary_clicked = false;
+        let mut open_keybindings = false;
         let mut chrome_action = menus::ChromeContextAction::None;
         let mut close_clicked = false;
         let mut maximize_clicked = false;
@@ -540,6 +556,7 @@ impl WorkbenchApp {
                                         card_border,
                                         panel_hover_pill_bg,
                                         active_fg,
+                                        panel_hover_fg,
                                         inactive_fg,
                                         show_badge,
                                         problems_total,
@@ -594,6 +611,9 @@ impl WorkbenchApp {
                                 if resp.clicked() {
                                     clicked_idx = Some(idx);
                                 }
+                                if resp.secondary_clicked() {
+                                    tab_secondary_clicked = true;
+                                }
                                 if let Some(target) = crate::view_host::track_view_drag_free(
                                     view_drag,
                                     last_layout,
@@ -604,9 +624,23 @@ impl WorkbenchApp {
                                 ) {
                                     pending_reloc = Some((idx, ViewRelocationAction::MoveTo(target)));
                                 }
-                                let reloc = render_view_relocation_menu(ui, &resp, ViewSlot::Panel);
-                                if reloc != ViewRelocationAction::None {
-                                    pending_reloc = Some((idx, reloc));
+                                let pt_act = render_panel_title_context_menu(
+                                    ui,
+                                    &resp,
+                                    id.title(),
+                                    keymap,
+                                    when_ctx,
+                                );
+                                match pt_act {
+                                    PanelTitleMenuAction::None => {}
+                                    PanelTitleMenuAction::ConfigureKeybinding => open_keybindings = true,
+                                    PanelTitleMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
+                                    PanelTitleMenuAction::SelectTab(tab) => {
+                                        chrome_action = menus::ChromeContextAction::SelectPanelTab(tab);
+                                    }
+                                    PanelTitleMenuAction::HidePanel => {
+                                        close_clicked = true;
+                                    }
                                 }
 
                                 // Crisp 1px x 12px `|` vertical divider centered between adjacent inactive Modern panel tabs.
@@ -691,7 +725,7 @@ impl WorkbenchApp {
                             .container(Style::row().size(22, 22).rounded(4).center())
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 13.0, inactive_fg);
+                                render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
                             });
                         tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
                         if max_resp.hovered() {
@@ -705,7 +739,7 @@ impl WorkbenchApp {
                             .container(Style::row().size(22, 22).rounded(4).center())
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, "close", "×", 14.0, inactive_fg);
+                                render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
                             });
                         tooltip::workbench_tooltip(
                             ui,
@@ -724,20 +758,28 @@ impl WorkbenchApp {
                         }
                     });
                 });
-            chrome_action = menus::builders::render_chrome_visibility_menu(
-                ui,
-                &panel_hdr_resp,
-                sb_vis,
-                panel_vis,
-                status_vis,
-                panel_tab,
-                nls.as_ref(),
-            );
+            if !tab_secondary_clicked {
+                let ca = menus::builders::render_chrome_visibility_menu(
+                    ui,
+                    &panel_hdr_resp,
+                    sb_vis,
+                    panel_vis,
+                    status_vis,
+                    panel_tab,
+                    nls.as_ref(),
+                );
+                if ca != menus::ChromeContextAction::None {
+                    chrome_action = ca;
+                }
+            }
         });
 
         ui.container(Style::column().fill().bg(bg))
             .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
 
+        if open_keybindings {
+            self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
+        }
         if maximize_clicked {
             self.terminal_panel_maximized = !self.terminal_panel_maximized;
         }
@@ -769,4 +811,84 @@ impl WorkbenchApp {
         }
         self.apply_chrome_context_action(chrome_action);
     }
+}
+
+enum PanelTitleMenuAction {
+    None,
+    ConfigureKeybinding,
+    Relocate(ViewRelocationAction),
+    SelectTab(PanelTab),
+    HidePanel,
+}
+
+fn render_panel_title_context_menu(
+    ui: &mut Ui<'_>,
+    resp: &cpui::Response,
+    tab_label: &str,
+    keymap: &rscode_workspace::KeychordMachine,
+    ctx: rscode_workspace::WhenContext,
+) -> PanelTitleMenuAction {
+    let mut routes: Vec<(usize, PanelTitleMenuAction)> = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+        routes.push((menu.item("Configure Keybinding").id(), PanelTitleMenuAction::ConfigureKeybinding));
+        let mut hide_buf = [0u8; 64];
+        let hide_label = fmt_hide_panel_tab(tab_label, &mut hide_buf);
+        routes.push((menu.item(hide_label).id(), PanelTitleMenuAction::None));
+        routes.push((menu.item("Hide Badge").id(), PanelTitleMenuAction::None));
+        menu.separator();
+        menu.submenu("Move To", |sub| {
+            for (target, label) in [
+                (ViewSlot::PrimarySideBar, "Primary Side Bar"),
+                (ViewSlot::SecondarySideBar, "Secondary Side Bar"),
+                (ViewSlot::Panel, "Panel"),
+            ] {
+                let id = sub.item(label).disabled(target == ViewSlot::Panel).id();
+                routes.push((id, PanelTitleMenuAction::Relocate(ViewRelocationAction::MoveTo(target))));
+            }
+            sub.separator();
+            routes.push((
+                sub.item("Reset View Locations").id(),
+                PanelTitleMenuAction::Relocate(ViewRelocationAction::ResetLocations),
+            ));
+        });
+        menu.separator();
+        for (tab, label) in [
+            (PanelTab::Problems, "Problems"),
+            (PanelTab::Output, "Output"),
+            (PanelTab::DebugConsole, "Debug Console"),
+            (PanelTab::Terminal, "Terminal"),
+        ] {
+            routes.push((menu.item(label).checked(true).id(), PanelTitleMenuAction::SelectTab(tab)));
+        }
+        routes.push((menu.item("Ports").checked(true).id(), PanelTitleMenuAction::None));
+        menu.separator();
+        menu.submenu("Panel Position", |sub| {
+            for label in ["Top", "Bottom", "Left", "Right"] {
+                let _ = sub.item(label).checked(label == "Bottom");
+            }
+        });
+        menu.submenu("Align Panel", |sub| {
+            for label in ["Left", "Right", "Center", "Justify"] {
+                let _ = sub.item(label).checked(label == "Center");
+            }
+        });
+        let _ = menu.item("Show Icons");
+        let id = menus::vsc_menu_item_for_cmd(menu, "Hide Panel", Some(CommandId::TOGGLE_PANEL), keymap, ctx, true);
+        routes.push((id, PanelTitleMenuAction::HidePanel));
+    });
+    chosen
+        .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
+        .unwrap_or(PanelTitleMenuAction::None)
+}
+
+fn fmt_hide_panel_tab<'a>(label: &str, buf: &'a mut [u8; 64]) -> &'a str {
+    let prefix = b"Hide '";
+    let suffix = b"'";
+    let lb = label.as_bytes();
+    let max_l = buf.len().saturating_sub(prefix.len() + suffix.len());
+    let l = lb.len().min(max_l);
+    buf[..prefix.len()].copy_from_slice(prefix);
+    buf[prefix.len()..prefix.len() + l].copy_from_slice(&lb[..l]);
+    buf[prefix.len() + l..prefix.len() + l + suffix.len()].copy_from_slice(suffix);
+    std::str::from_utf8(&buf[..prefix.len() + l + suffix.len()]).unwrap_or("Hide")
 }

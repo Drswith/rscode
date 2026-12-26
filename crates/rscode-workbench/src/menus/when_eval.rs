@@ -61,6 +61,8 @@ pub struct MenuWhenEnv {
     pub editor_read_only: bool,
     /// Active editor holds text focus.
     pub editor_text_focus: bool,
+    /// Active editor file has one or more diagnostics (`Quick Fix...` visibility).
+    pub editor_has_diagnostics: bool,
     /// Terminal tab context refers to a single selected tab.
     pub terminal_tabs_singular: bool,
     /// Focused terminal tab is part of a split terminal group.
@@ -106,6 +108,7 @@ impl MenuWhenEnv {
             editor_writable: !ro,
             editor_read_only: ro,
             editor_text_focus: base.contains(WhenContext::EDITOR_FOCUS),
+            editor_has_diagnostics: false,
             terminal_tabs_singular: true,
             split_terminal_tab_focused: false,
             task_terminal_active: false,
@@ -137,6 +140,13 @@ impl MenuWhenEnv {
         self.explorer_moveable_to_trash = true;
         self.explorer_has_open_with = !is_folder;
         self.is_filesystem_resource = true;
+        self
+    }
+
+    /// Configures this environment for an Editor context menu with diagnostic availability.
+    #[must_use]
+    pub fn with_diagnostics(mut self, has_diagnostics: bool) -> Self {
+        self.editor_has_diagnostics = has_diagnostics;
         self
     }
 
@@ -190,8 +200,9 @@ impl MenuWhenEnv {
             "explorerResourceAvailableEditorIds" => self.explorer_has_open_with,
             "isFileSystemResource" => self.is_filesystem_resource,
             "listDoubleSelection" => self.list_double_selection,
-            "enterMultiRootWorkspaceSupport" => false,
+            "enterMultiRootWorkspaceSupport" => self.explorer_is_root,
             "editorTabsVisible" => self.editor_tabs_visible,
+            "editorHasDiagnostics" => self.editor_has_diagnostics,
             "activeEditorIsPinned" => self.editor_is_pinned,
             "activeEditorCannotClose" => self.editor_cannot_close,
             "activeEditorAvailableEditorIds" => self.editor_has_available_ids,
@@ -246,10 +257,8 @@ pub fn is_filtered_internal_command(command_id: &str) -> bool {
         || command_id.starts_with("inlineChat.")
         || command_id.starts_with("chat.internal.")
         || command_id.starts_with("agent-debug-log")
-        || command_id == "workbench.action.openImagesInCarousel"
         || command_id == "workbench.action.editorDictation.start"
         || command_id == "workbench.action.terminal.startVoice"
-        || command_id == "workbench.action.terminal.copySelectionAsHtml"
         || command_id == "explorer.download"
         || command_id == "explorer.upload"
 }

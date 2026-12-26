@@ -1,4 +1,4 @@
-//! Skinless VS Code `1.151.1` split action button (`28px` height, `1px` separator,
+//! Skinless VS Code `1.151.1` split action button (`26px` height, `1px` separator,
 //! `22px` `codicon-chevron-down` trigger) (`ADR-0012`).
 //!
 //! Upstream references (`Code - OSS 1.151.1`, MIT):
@@ -17,7 +17,7 @@ pub struct VscSplitButtonOutput {
     pub primary_resp: Response,
     /// Interaction response of the right `22px` chevron dropdown button.
     pub chevron_resp: Response,
-    /// Outer composite button bounding rect (`28.0px` height).
+    /// Outer composite button bounding rect (`26.0px` height).
     pub outer_rect: Rect,
     /// `true` when the primary action was clicked inside bounds without drag-out cancel.
     pub primary_clicked: bool,
@@ -29,8 +29,9 @@ pub struct VscSplitButtonOutput {
 pub struct VscSplitButton;
 
 impl VscSplitButton {
-    /// Exact outer height (`28.0px`, matching `.monaco-text-button-with-short-label` in `button.css:54`).
-    pub const HEIGHT: f32 = 28.0;
+    /// Exact outer height (`26.0px`, matching `.monaco-text-button` in `button.css:6-19`
+    /// and live Electron `1.151.1` `08_02_scm_commit_autogrow_and_split_button`).
+    pub const HEIGHT: f32 = 26.0;
     /// Exact width of the right dropdown chevron trigger (`22.0px`).
     pub const CHEVRON_WIDTH: f32 = 22.0;
     /// Exact width of the inner vertical separator (`1.0px`).

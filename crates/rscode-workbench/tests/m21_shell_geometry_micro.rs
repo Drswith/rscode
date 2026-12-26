@@ -231,7 +231,7 @@ fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
     // `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css:23` `.with-pointer { border-radius: 3px; }`.
     assert_eq!(VscHoverTooltip::corner_radius(true), 3.0);
     assert_eq!(VscHoverTooltip::corner_radius(false), 3.0);
-    assert_eq!(TOOLTIP_CARET_SIZE, 5.0);
+    assert_eq!(TOOLTIP_CARET_SIZE, 3.0);
 
     reset_hover_tooltip_state();
     let colors = WorkbenchColors::dark_modern();
@@ -280,13 +280,13 @@ fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
     );
 
     let snap = h.snapshot();
-    // Caret peak sits above the card aligned to anchor center (x = 50, y = tip.y - 5).
+    // Caret peak sits above the card aligned to anchor center (x = 50, y = tip.y - TOOLTIP_CARET_SIZE).
     let expected_border = colors.widget_surface.editor_hover_widget_border;
-    let caret_tip = sample_rgba(snap, 50.0, tip.y - 5.0);
+    let caret_tip = sample_rgba(snap, 50.0, tip.y - TOOLTIP_CARET_SIZE);
     assert!(
         channel_diff(caret_tip, expected_border) <= 3,
         "caret tip pixel at (50, {}) = {caret_tip:?}, expected border {expected_border:?}",
-        tip.y - 5.0
+        tip.y - TOOLTIP_CARET_SIZE
     );
     // Card border outside caret remains crisp 1px editorHoverWidget.border.
     let card_border = sample_rgba(snap, tip.x + tip.w * 0.5, tip.y);

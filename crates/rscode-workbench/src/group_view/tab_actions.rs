@@ -159,13 +159,14 @@ pub(super) fn render_group_actions(
             }
         }
 
+        let more_fg = action_fg.alpha(0.85);
         let (_, more_r) = ui
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(pal.toolbar_hover_bg))
             .active(|s| s.bg(pal.toolbar_active_bg))
             .children_with_response(|ui| {
                 render_codicon(
-                    ui, ctx.icons, ctx.font_kinds, "ellipsis", "⋯", 16.0, action_fg,
+                    ui, ctx.icons, ctx.font_kinds, "ellipsis", "⋯", 16.0, more_fg,
                 );
             });
         let more_rect = more_r.rect();
