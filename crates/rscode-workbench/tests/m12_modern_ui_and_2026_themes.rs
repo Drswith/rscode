@@ -59,7 +59,7 @@ fn m12_defaults_to_dark_2026_and_modern_default_shell() {
 
     let m = app.shell_metrics();
     assert_eq!(m.mode, ShellMode::ModernDefault);
-    assert_eq!(m.corner_radius, 6.0);
+    assert_eq!(m.corner_radius, 8.0);
     assert_eq!(m.spacing, 4.0);
     assert_eq!(m.tab_style, EditorTabStyle::Connected);
     assert!(!m.tab_action_reserve_space);
@@ -154,9 +154,9 @@ fn m12_six_cell_visual_regression_matrix() {
                     expected_status_bg,
                     "{snap_name} statusBar bg"
                 );
-                // Side bar (44..344) -> gap (344..348) -> editor (348..).
+                // Side bar (48..348) -> gap (348..352) -> editor (352..).
                 assert_eq!(
-                    rgb_at(snap, 346, 160),
+                    rgb_at(snap, 350, 160),
                     expected_shell_bg,
                     "{snap_name} vertical card gap between sidebar and editor"
                 );
@@ -264,8 +264,8 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     assert_eq!(harness.app.side_bar_width, DEFAULT_SIDE_BAR_WIDTH);
     assert_eq!(harness.app.panel_height, DEFAULT_PANEL_HEIGHT);
 
-    // SideBar seam sits at x = 44 (modern activity) + 300 (sidebar) + 2 (gap center) = 346.
-    harness.drag_at((346.0, 300.0), (416.0, 300.0));
+    // SideBar seam sits at x = 4 (outer pad) + 44 (modern activity) + 300 (sidebar) + 2 (gap center) = 350.
+    harness.drag_at((350.0, 300.0), (420.0, 300.0));
     harness.frame();
     assert!(
         harness.app.side_bar_width > 340.0,
@@ -274,7 +274,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     );
 
     // Double-click the moved seam resets SideBar width back to 300.0.
-    let moved_seam = 44.0 + harness.app.side_bar_width + 2.0;
+    let moved_seam = 4.0 + 44.0 + harness.app.side_bar_width + 2.0;
     harness.click_at((moved_seam, 300.0));
     harness.click_at((moved_seam, 300.0));
     harness.frame();
@@ -283,8 +283,8 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
         "double-click on SideBar sash must reset width to default 300.0"
     );
 
-    // Panel seam sits at y = 35 (title) + (800 - 35 - 28 - 300 - 4) + 2 = 470.
-    harness.drag_at((800.0, 470.0), (800.0, 400.0));
+    // Panel seam sits at y = 35 (title) + (800 - 35 - 28 - 4 - 300 - 4) + 2 = 466.
+    harness.drag_at((800.0, 466.0), (800.0, 396.0));
     harness.frame();
     assert!(
         harness.app.panel_height > 340.0,
@@ -292,7 +292,7 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
         harness.app.panel_height
     );
 
-    let moved_panel_seam = 35.0 + (800.0 - 35.0 - 28.0 - harness.app.panel_height - 4.0) + 2.0;
+    let moved_panel_seam = 35.0 + (800.0 - 35.0 - 28.0 - 4.0 - harness.app.panel_height - 4.0) + 2.0;
     harness.click_at((800.0, moved_panel_seam));
     harness.click_at((800.0, moved_panel_seam));
     harness.frame();

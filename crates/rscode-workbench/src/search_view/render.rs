@@ -36,7 +36,7 @@ impl SearchViewState {
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
         let err_color = to_cpui_color(colors.editor_error_fg);
         let badge_bg = to_cpui_color(colors.list_active_selection_bg);
-        let match_hl_bg = to_cpui_color(rscode_theme::Rgba8::rgba(0xEA5C0055));
+        let match_hl_bg = to_cpui_color(colors.editor_find_match_highlight_bg);
         let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
 
         let mut action = SearchViewAction::None;
@@ -394,6 +394,7 @@ impl SearchViewState {
                             crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
                         };
 
+                        let show_file_actions = prev_hovered == Some(file_row_key);
                         let (_, file_resp) = ui.key(g_idx, |ui| {
                             ui.container(
                                 Style::row()
@@ -457,45 +458,49 @@ impl SearchViewState {
                                     }
                                 });
                                 ui.row().gap(3).items_center().children(|ui| {
-                                    if self.replace_expanded {
-                                        let (_, rep_file_r) = ui
+                                    if show_file_actions {
+                                        if self.replace_expanded {
+                                            let (_, rep_file_r) = ui
+                                                .container(Style::row().size(16, 16).rounded(3).center())
+                                                .hover(|s| s.bg(hover_bg))
+                                                .children_with_response(|ui| {
+                                                    render_codicon(
+                                                        ui,
+                                                        icons,
+                                                        font_kinds,
+                                                        "replace-all",
+                                                        "⇄",
+                                                        10.0,
+                                                        muted,
+                                                    );
+                                                });
+                                            if rep_file_r.hovered() {
+                                                next_hovered = Some(file_row_key);
+                                                ui.set_cursor(CursorIcon::Pointer);
+                                            }
+                                            if rep_file_r.clicked() {
+                                                action = SearchViewAction::ReplaceFile {
+                                                    rel_path: group.rel_path.clone(),
+                                                };
+                                            }
+                                        }
+                                        let (_, dismiss_r) = ui
                                             .container(Style::row().size(16, 16).rounded(3).center())
                                             .hover(|s| s.bg(hover_bg))
                                             .children_with_response(|ui| {
                                                 render_codicon(
-                                                    ui,
-                                                    icons,
-                                                    font_kinds,
-                                                    "replace-all",
-                                                    "⇄",
-                                                    10.0,
-                                                    muted,
+                                                    ui, icons, font_kinds, "close", "×", 11.0, muted,
                                                 );
                                             });
-                                        if rep_file_r.hovered() {
+                                        if dismiss_r.hovered() {
+                                            next_hovered = Some(file_row_key);
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
-                                        if rep_file_r.clicked() {
-                                            action = SearchViewAction::ReplaceFile {
+                                        if dismiss_r.clicked() {
+                                            action = SearchViewAction::DismissFile {
                                                 rel_path: group.rel_path.clone(),
                                             };
                                         }
-                                    }
-                                    let (_, dismiss_r) = ui
-                                        .container(Style::row().size(16, 16).rounded(3).center())
-                                        .hover(|s| s.bg(hover_bg))
-                                        .children_with_response(|ui| {
-                                            render_codicon(
-                                                ui, icons, font_kinds, "close", "×", 11.0, muted,
-                                            );
-                                        });
-                                    if dismiss_r.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if dismiss_r.clicked() {
-                                        action = SearchViewAction::DismissFile {
-                                            rel_path: group.rel_path.clone(),
-                                        };
                                     }
                                     ui.container(
                                         Style::row()
@@ -514,6 +519,7 @@ impl SearchViewState {
                             })
                         });
                         if file_resp.hovered() {
+                            next_hovered = Some(file_row_key);
                             ui.set_cursor(CursorIcon::Pointer);
                         }
                         if file_resp.clicked() && action == SearchViewAction::None {

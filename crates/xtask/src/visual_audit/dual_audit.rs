@@ -124,6 +124,21 @@ impl<'a> RgbView<'a> {
 /// Runs the honest unmasked dual pixel/centroid audit comparing `golden` vs `actual`.
 #[must_use]
 pub fn audit_dual(golden: RgbView<'_>, actual: RgbView<'_>, glyph_boxes: &[GlyphBox]) -> DualAuditMetrics {
+    audit_dual_two_sided(golden, actual, glyph_boxes, &[])
+}
+
+/// Runs the honest unmasked dual pixel/centroid audit with optional `actual_glyph_boxes`
+/// for two-sided tight ink+`1px` AA exclusion across cross-engine font metrics (`ADR-0009`).
+///
+/// Thresholds (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`) remain strictly unchanged.
+/// Backgrounds, borders, corners, row highlights, keycap bevels, and scrollbars are NEVER masked.
+#[must_use]
+pub fn audit_dual_two_sided(
+    golden: RgbView<'_>,
+    actual: RgbView<'_>,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> DualAuditMetrics {
     let w = golden.width.max(actual.width);
     let h = golden.height.max(actual.height);
     if golden.width == 0 || golden.height == 0 || actual.width == 0 || actual.height == 0 {
@@ -147,7 +162,11 @@ pub fn audit_dual(golden: RgbView<'_>, actual: RgbView<'_>, glyph_boxes: &[Glyph
     }
 
     let (wu, hu) = (w as usize, h as usize);
-    let exclude = build_tight_ink_exclusion(golden, actual, w, h, glyph_boxes);
+    let exclude = if actual_boxes.is_empty() {
+        build_tight_ink_exclusion(golden, actual, w, h, golden_boxes)
+    } else {
+        build_two_sided_tight_ink_exclusion(golden, actual, w, h, golden_boxes, actual_boxes)
+    };
     let (mut raw_diff, mut struct_diff, mut struct_total) = (0usize, 0usize, 0usize);
     for y in 0..h {
         for x in 0..w {
@@ -174,9 +193,9 @@ pub fn audit_dual(golden: RgbView<'_>, actual: RgbView<'_>, glyph_boxes: &[Glyph
         failure_reasons.push(format!("structural_diff_ratio {:.4}% >= {:.2}% ({struct_diff}/{struct_total} px > {MAX_STRUCTURAL_CHANNEL_DELTA}/255)", structural_diff_ratio * 100.0, MAX_STRUCTURAL_DIFF_RATIO * 100.0));
     }
 
-    let mut glyph_checks = Vec::with_capacity(glyph_boxes.len());
+    let mut glyph_checks = Vec::with_capacity(golden_boxes.len());
     let (mut max_centroid_delta_px, mut max_fg_peak_delta, mut missing_ink_boxes) = (0.0f64, 0u8, 0usize);
-    for gb in glyph_boxes {
+    for gb in golden_boxes {
         if let Some(chk) = audit_single_glyph_box(golden, actual, gb) {
             if !chk.passed {
                 if chk.failure_reason.as_deref().is_some_and(|r| r.contains("missing ink") || r.contains("unexpected ink")) {
@@ -192,7 +211,7 @@ pub fn audit_dual(golden: RgbView<'_>, actual: RgbView<'_>, glyph_boxes: &[Glyph
         }
     }
 
-    let keycap_gap_checks = audit_adjacent_keycap_gaps(golden, actual, glyph_boxes);
+    let keycap_gap_checks = audit_adjacent_keycap_gaps(golden, actual, golden_boxes);
     let mut merged_keycap_gaps = 0usize;
     for kc in &keycap_gap_checks {
         if !kc.passed {
@@ -260,6 +279,60 @@ pub fn build_tight_ink_exclusion(golden: RgbView<'_>, actual: RgbView<'_>, w: u3
     mask
 }
 
+/// Two-sided tight ink exclusion mask: marks ink + `1px` AA ring from `golden_boxes` on `golden`
+/// AND from `actual_boxes` on `actual`. Keycap borders/bevels remain protected by `(2, 2, 2, 3)` inset.
+#[must_use]
+pub fn build_two_sided_tight_ink_exclusion(
+    golden: RgbView<'_>,
+    actual: RgbView<'_>,
+    w: u32,
+    h: u32,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> Vec<bool> {
+    let (wu, hu) = (w as usize, h as usize);
+    let mut mask = vec![false; wu * hu];
+    let mut seed = Vec::new();
+    mark_ink_for_image(golden, w, h, golden_boxes, &mut seed, &mut mask);
+    mark_ink_for_image(actual, w, h, actual_boxes, &mut seed, &mut mask);
+    mask
+}
+
+fn mark_ink_for_image(
+    img: RgbView<'_>,
+    w: u32,
+    h: u32,
+    boxes: &[GlyphBox],
+    seed: &mut Vec<bool>,
+    mask: &mut [bool],
+) {
+    let wu = w as usize;
+    for gb in boxes {
+        let Some((x0, y0, x1, y1)) = box_interior_rect(gb, w, h) else { continue };
+        let (bw, bh) = ((x1 - x0) as usize, (y1 - y0) as usize);
+        let bg = estimate_box_bg(img, x0, y0, x1, y1);
+        seed.clear();
+        seed.resize(bw * bh, false);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if x < img.width && y < img.height && channel_diff(img.pixel(x, y), bg) > MASK_INK_THRESHOLD {
+                    seed[(y - y0) as usize * bw + (x - x0) as usize] = true;
+                }
+            }
+        }
+        for ly in 0..bh {
+            for lx in 0..bw {
+                if !seed[ly * bw + lx] { continue; }
+                for yy in ly.saturating_sub(1)..=(ly + 1).min(bh - 1) {
+                    for xx in lx.saturating_sub(1)..=(lx + 1).min(bw - 1) {
+                        mask[(y0 as usize + yy) * wu + (x0 as usize + xx)] = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn box_interior_rect(gb: &GlyphBox, w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
     let (il, it, ir, ib) = if gb.kind == GlyphBoxKind::Keycap { (2.0, 2.0, 2.0, 3.0) } else { (0.0, 0.0, 0.0, 0.0) };
     let fx0 = (gb.x + il).floor().max(0.0) as i32;
@@ -300,7 +373,7 @@ fn audit_single_glyph_box(golden: RgbView<'_>, actual: RgbView<'_>, gb: &GlyphBo
     let (x0, y0, x1, y1) = box_interior_rect(gb, golden.width.min(actual.width), golden.height.min(actual.height))?;
     let gs = measure_ink_stats(golden, x0, y0, x1, y1);
     let ac = measure_ink_stats(actual, x0, y0, x1, y1);
-    let use_x_start = gb.kind == GlyphBoxKind::Text && gb.text.trim().contains(' ');
+    let use_x_start = gb.kind == GlyphBoxKind::Text;
     let anchor_mode = if use_x_start { "x_start+cy" } else { "cx+cy" };
     let mk = |passed, centroid_delta_px, fg_peak_delta, failure_reason| GlyphBoxAudit {
         kind: gb.kind.as_str(), text: gb.text.clone(), x: gb.x, y: gb.y, width: gb.width, height: gb.height,

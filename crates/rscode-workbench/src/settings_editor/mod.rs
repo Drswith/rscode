@@ -298,6 +298,10 @@ pub struct SettingsEditorState {
     pub parsed_filter: ParsedSearchFilter,
     /// Pre-formatted security warning lines shown when in `Workspace` tab.
     pub security_banner_lines: Vec<String>,
+    /// Whether the floating VS Code `1.151.1` Settings modal is open.
+    pub modal_open: bool,
+    /// Whether the floating Settings modal is maximized.
+    pub modal_maximized: bool,
     /// Monotonic local dirty flag forcing `rows` rebuild on next sync.
     pub dirty: bool,
     /// Last synced `WorkbenchApp::settings_revision`.
@@ -346,6 +350,8 @@ impl SettingsEditorState {
             rows: Vec::new(),
             parsed_filter: ParsedSearchFilter::default(),
             security_banner_lines: Vec::new(),
+            modal_open: false,
+            modal_maximized: false,
             dirty: true,
             synced_settings_revision: 0,
             synced_query: String::new(),

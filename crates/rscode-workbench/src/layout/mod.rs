@@ -94,37 +94,76 @@ impl WorkbenchApp {
                         .children(|ui| self.render_title_bar(ui));
                 }
 
-                if matches!(config.activity_bar_location, ActivityBarLocation::Default)
-                    && let Some(r) = layout.activity_bar_rect
-                {
-                    let ab_style = metrics.apply_card_style(
-                        Style::row().absolute().left(r.x).top(r.y).w(r.w).h(r.h),
-                        to_cpui_color(self.colors.activity_bar_bg),
-                        card_border,
-                    );
-                    ui.container(ab_style)
-                        .children(|ui| self.render_activity_bar(ui));
-                }
+                let compound_ab_sb = metrics.is_floating_cards()
+                    && matches!(config.activity_bar_location, ActivityBarLocation::Default)
+                    && config.side_bar_visible
+                    && !config.zen_mode
+                    && layout.activity_bar_rect.is_some()
+                    && layout.primary_outer_rect.is_some();
 
-                if let Some(pr) = layout.primary_outer_rect {
-                    let style = metrics.apply_card_style(
-                        Style::column().absolute().left(pr.x).top(pr.y).w(pr.w).h(pr.h),
+                if compound_ab_sb
+                    && let (Some(ab), Some(pr)) = (layout.activity_bar_rect, layout.primary_outer_rect)
+                {
+                    let cx = ab.x.min(pr.x);
+                    let cw = (ab.x + ab.w).max(pr.x + pr.w) - cx;
+                    let cy = ab.y;
+                    let ch = ab.h;
+                    let outer_style = metrics.apply_card_style(
+                        Style::row().absolute().left(cx).top(cy).w(cw).h(ch),
                         side_bar_bg,
                         card_border,
                     );
-                    ui.container(style).children(|ui| match config.activity_bar_location {
-                        ActivityBarLocation::Top if !config.zen_mode => {
-                            self.render_activity_bar_horizontal(ui, false);
-                            ui.container(Style::column().fill().overflow_hidden())
+                    let ab_on_left = ab.x <= pr.x;
+                    ui.container(outer_style).children(|ui| {
+                        if ab_on_left {
+                            ui.container(Style::row().w(ab.w - 1.0).h_fill().bg(to_cpui_color(self.colors.activity_bar_bg)))
+                                .children(|ui| self.render_activity_bar(ui));
+                            ui.container(Style::row().w(1.0).h_fill().bg(card_border))
+                                .children(|_| {});
+                            ui.container(Style::column().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| self.render_side_bar(ui));
-                        }
-                        ActivityBarLocation::Bottom if !config.zen_mode => {
-                            ui.container(Style::column().fill().overflow_hidden())
+                        } else {
+                            ui.container(Style::column().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| self.render_side_bar(ui));
-                            self.render_activity_bar_horizontal(ui, true);
+                            ui.container(Style::row().w(1.0).h_fill().bg(card_border))
+                                .children(|_| {});
+                            ui.container(Style::row().w(ab.w - 1.0).h_fill().bg(to_cpui_color(self.colors.activity_bar_bg)))
+                                .children(|ui| self.render_activity_bar(ui));
                         }
-                        _ => self.render_side_bar(ui),
                     });
+                } else {
+                    if matches!(config.activity_bar_location, ActivityBarLocation::Default)
+                        && let Some(r) = layout.activity_bar_rect
+                    {
+                        let ab_style = metrics.apply_card_style(
+                            Style::row().absolute().left(r.x).top(r.y).w(r.w).h(r.h),
+                            to_cpui_color(self.colors.activity_bar_bg),
+                            card_border,
+                        );
+                        ui.container(ab_style)
+                            .children(|ui| self.render_activity_bar(ui));
+                    }
+
+                    if let Some(pr) = layout.primary_outer_rect {
+                        let style = metrics.apply_card_style(
+                            Style::column().absolute().left(pr.x).top(pr.y).w(pr.w).h(pr.h),
+                            side_bar_bg,
+                            card_border,
+                        );
+                        ui.container(style).children(|ui| match config.activity_bar_location {
+                            ActivityBarLocation::Top if !config.zen_mode => {
+                                self.render_activity_bar_horizontal(ui, false);
+                                ui.container(Style::column().fill().overflow_hidden())
+                                    .children(|ui| self.render_side_bar(ui));
+                            }
+                            ActivityBarLocation::Bottom if !config.zen_mode => {
+                                ui.container(Style::column().fill().overflow_hidden())
+                                    .children(|ui| self.render_side_bar(ui));
+                                self.render_activity_bar_horizontal(ui, true);
+                            }
+                            _ => self.render_side_bar(ui),
+                        });
+                    }
                 }
 
                 if let Some(sr) = layout.secondary_side_bar_rect {

@@ -142,6 +142,8 @@ pub struct DebugState {
     configs_loaded: bool,
     /// Active background `launch.json` loader receiver.
     config_rx: Option<std::sync::mpsc::Receiver<Result<Vec<DapLaunchConfig>, String>>>,
+    /// Active background `.vscode/launch.json` creator receiver.
+    create_launch_rx: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     /// Whether `F5` should automatically start debugging once async config loading completes.
     start_after_config_load: bool,
 }
@@ -188,6 +190,7 @@ impl DebugState {
             breakpoints_open: true,
             configs_loaded: false,
             config_rx: None,
+            create_launch_rx: None,
             start_after_config_load: false,
         }
     }
@@ -705,14 +708,32 @@ impl WorkbenchApp {
                     .map(|i| i.root().to_path_buf())
                     .or_else(|| self.workspace_paths.first().cloned())
                 {
-                    let vscode_dir = root.join(".vscode");
-                    let launch_path = vscode_dir.join("launch.json");
-                    if !launch_path.exists() {
-                        let _ = std::fs::create_dir_all(&vscode_dir);
-                        let template = "{\n  \"version\": \"0.2.0\",\n  \"configurations\": []\n}\n";
-                        let _ = std::fs::write(&launch_path, template);
-                    }
-                    let _ = self.open_file(Path::new(".vscode/launch.json"), false);
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let waker_slot = Arc::clone(&self.shared_waker);
+                    self.debug.create_launch_rx = Some(rx);
+                    let _ = std::thread::Builder::new()
+                        .name("rscode-dap-create-launch".into())
+                        .spawn(move || {
+                            let vscode_dir = root.join(".vscode");
+                            let launch_path = vscode_dir.join("launch.json");
+                            let res = if launch_path.exists() {
+                                Ok(())
+                            } else {
+                                std::fs::create_dir_all(&vscode_dir)
+                                    .and_then(|()| {
+                                        let template =
+                                            "{\n  \"version\": \"0.2.0\",\n  \"configurations\": []\n}\n";
+                                        std::fs::write(&launch_path, template)
+                                    })
+                                    .map_err(|e| e.to_string())
+                            };
+                            let _ = tx.send(res);
+                            if let Ok(guard) = waker_slot.lock()
+                                && let Some(w) = guard.as_ref()
+                            {
+                                w.wake();
+                            }
+                        });
                 }
             }
         }
@@ -720,6 +741,22 @@ impl WorkbenchApp {
 
     /// Drains async `launch.json` results and pending [`DapEvent`]s from background threads.
     pub(crate) fn drain_dap_events(&mut self) {
+        if let Some(rx) = &self.debug.create_launch_rx {
+            match rx.try_recv() {
+                Ok(Ok(())) => {
+                    self.debug.create_launch_rx = None;
+                    let _ = self.open_file(Path::new(".vscode/launch.json"), false);
+                }
+                Ok(Err(err)) => {
+                    self.debug.create_launch_rx = None;
+                    self.debug.last_error = Some(err);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.debug.create_launch_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(rx) = &self.debug.config_rx {
             match rx.try_recv() {
                 Ok(res) => {

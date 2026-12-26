@@ -82,6 +82,10 @@ pub struct WorkbenchColors {
     pub editor_line_number_active_fg: Rgba8,
     /// `editor.lineHighlightBackground`
     pub editor_line_highlight_bg: Rgba8,
+    /// `editor.lineHighlightBorder`
+    pub editor_line_highlight_border: Rgba8,
+    /// `editor.findMatchHighlightBackground`
+    pub editor_find_match_highlight_bg: Rgba8,
     /// `editor.selectionBackground`
     pub editor_selection_bg: Rgba8,
     /// `editorCursor.foreground`
@@ -206,7 +210,9 @@ impl WorkbenchColors {
             editor_fg: Rgba8::rgb(0xCCCCCC),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
             editor_line_number_active_fg: Rgba8::rgb(0xCCCCCC),
-            editor_line_highlight_bg: Rgba8::rgba(0xFFFFFF0A),
+            editor_line_highlight_bg: Rgba8::rgba(0x00000000),
+            editor_line_highlight_border: Rgba8::rgb(0x282828),
+            editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0055),
             editor_selection_bg: Rgba8::rgba(0x264F78CC),
             editor_cursor_fg: Rgba8::rgb(0xAEAFAD),
             editor_error_fg: Rgba8::rgb(0xF14C4C),
@@ -295,7 +301,9 @@ impl WorkbenchColors {
             editor_fg: Rgba8::rgb(0x3B3B3B),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
             editor_line_number_active_fg: Rgba8::rgb(0x171184),
-            editor_line_highlight_bg: Rgba8::rgba(0x0000000A),
+            editor_line_highlight_bg: Rgba8::rgba(0x00000000),
+            editor_line_highlight_border: Rgba8::rgb(0xEEEEEE),
+            editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0033),
             editor_selection_bg: Rgba8::rgba(0xADD6FFCC),
             editor_cursor_fg: Rgba8::rgb(0x000000),
             editor_error_fg: Rgba8::rgb(0xE51400),
@@ -435,6 +443,8 @@ pub(crate) fn apply_color_key(
         "editorLineNumber.foreground" => colors.editor_line_number_fg = value,
         "editorLineNumber.activeForeground" => colors.editor_line_number_active_fg = value,
         "editor.lineHighlightBackground" => colors.editor_line_highlight_bg = value,
+        "editor.lineHighlightBorder" => colors.editor_line_highlight_border = value,
+        "editor.findMatchHighlightBackground" => colors.editor_find_match_highlight_bg = value,
         "editor.selectionBackground" => colors.editor_selection_bg = value,
         "editorCursor.foreground" => colors.editor_cursor_fg = value,
         "editorError.foreground" => colors.editor_error_fg = value,

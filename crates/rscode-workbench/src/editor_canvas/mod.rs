@@ -31,7 +31,7 @@ pub const EDITOR_FONT_SIZE: f32 = 13.0;
 /// Default line height of every row in the pure-CPU editor viewport (logical pixels).
 pub const EDITOR_LINE_HEIGHT: f32 = 20.0;
 /// Top padding inside the editor viewport before line 0 (logical pixels).
-pub const EDITOR_PAD_TOP: f32 = 6.0;
+pub const EDITOR_PAD_TOP: f32 = 0.0;
 /// Left padding before the gutter line-diff bar (logical pixels).
 pub const GUTTER_PAD_LEFT: f32 = 6.0;
 /// Width of the Git/saved line-diff bar inside the gutter (logical pixels).

@@ -1,0 +1,621 @@
+{
+  "schema_version": 1,
+  "suite": "fullwindow_180",
+  "description": "60-frame x 3-mode (180 frames) 1280x800 full-window dual-runner parity suite for DRS-352 (ADR-0009 Decision F).",
+  "viewport": [1280, 800],
+  "modes": [
+    "dark_2026_modern",
+    "light_2026_modern",
+    "dark_modern_classic"
+  ],
+  "setup": [
+    { "action": "ensure_activity_view", "label": "Explorer" },
+    { "action": "open_file", "file": "src/app.ts" }
+  ],
+  "frames": [
+    {
+      "frame_id": "fw_01_initial_explorer_300px",
+      "description": "Initial 1280x800 workbench with 300px Explorer and src/app.ts active.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "point", "x": 640, "y": 786, "semantic": "statusbar.blank" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "fw_01_initial_explorer_300px" }
+      ]
+    },
+    {
+      "frame_id": "fw_02_explorer_src_expanded",
+      "description": "Explorer with src and src/modules expanded deterministically.",
+      "steps": [
+        { "action": "expand_explorer_folder", "name": "src" },
+        { "action": "expand_explorer_folder", "name": "modules" },
+        { "action": "capture_full_window", "frame_id": "fw_02_explorer_src_expanded" }
+      ]
+    },
+    {
+      "frame_id": "fw_03_explorer_outline_expanded",
+      "description": "Explorer OUTLINE accordion pane expanded showing document symbols.",
+      "steps": [
+        { "action": "run_command", "command": "Explorer: Expand Outline" },
+        { "action": "capture_full_window", "frame_id": "fw_03_explorer_outline_expanded" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "Explorer: Collapse Outline" }
+      ]
+    },
+    {
+      "frame_id": "fw_04_explorer_timeline_expanded",
+      "description": "Explorer TIMELINE accordion pane expanded.",
+      "steps": [
+        { "action": "run_command", "command": "Explorer: Expand Timeline" },
+        { "action": "capture_full_window", "frame_id": "fw_04_explorer_timeline_expanded" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "Explorer: Collapse Timeline" }
+      ]
+    },
+    {
+      "frame_id": "fw_05_hover_tooltip_activity_bar",
+      "description": "Activity Bar Explorer icon hover tooltip with 5px caret and inline shortcut.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".part.activitybar .action-item", "semantic": "activitybar.explorer" } },
+        { "action": "hover_dwell_ms", "ms": 750 },
+        { "action": "capture_full_window", "frame_id": "fw_05_hover_tooltip_activity_bar" }
+      ]
+    },
+    {
+      "frame_id": "fw_06_hover_tooltip_sidebar_toggle",
+      "description": "Titlebar Toggle Primary Side Bar hover tooltip with 5px caret and inline (Cmd+B).",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".codicon-layout-sidebar-left", "semantic": "titlebar.layout_toggle_primary" } },
+        { "action": "hover_dwell_ms", "ms": 750 },
+        { "action": "capture_full_window", "frame_id": "fw_06_hover_tooltip_sidebar_toggle" }
+      ]
+    },
+    {
+      "frame_id": "fw_07_explorer_row_selected_active",
+      "description": "Explorer row src/app.ts selected with active focusBorder ring.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".monaco-list-row", "semantic": "explorer.row:src/app.ts" } },
+        { "action": "capture_full_window", "frame_id": "fw_07_explorer_row_selected_active" }
+      ]
+    },
+    {
+      "frame_id": "fw_08_explorer_context_blank",
+      "description": "ExplorerContext menu on blank area.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".explorer-folders-view", "semantic": "explorer.blank" } },
+        { "action": "capture_full_window", "frame_id": "fw_08_explorer_context_blank" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_09_explorer_context_folder",
+      "description": "ExplorerContext menu on folder src with single-ring right-click focus.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".monaco-list-row", "semantic": "explorer.row:src" } },
+        { "action": "capture_full_window", "frame_id": "fw_09_explorer_context_folder" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_10_explorer_context_file",
+      "description": "ExplorerContext menu on file README.md with single-ring focus and no New File/Folder.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".monaco-list-row", "semantic": "explorer.row:README.md" } },
+        { "action": "capture_full_window", "frame_id": "fw_10_explorer_context_file" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_11_search_empty",
+      "description": "Search Activity Bar view empty state with disabled header icons.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Search" },
+        { "action": "capture_full_window", "frame_id": "fw_11_search_empty" }
+      ]
+    },
+    {
+      "frame_id": "fw_12_search_results_highlight",
+      "description": "Search Activity Bar view with query greet and match highlight.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".search-widget textarea", "semantic": "search.input" } },
+        { "action": "type_text", "text": "greet" },
+        { "action": "key_press", "key": "Enter" },
+        { "action": "hover_dwell_ms", "ms": 400 },
+        { "action": "capture_full_window", "frame_id": "fw_12_search_results_highlight" }
+      ]
+    },
+    {
+      "frame_id": "fw_13_search_replace_expanded",
+      "description": "Search Activity Bar view with Replace row expanded.",
+      "steps": [
+        { "action": "run_command", "command": "Search: Toggle Replace" },
+        { "action": "capture_full_window", "frame_id": "fw_13_search_replace_expanded" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "Search: Toggle Replace" }
+      ]
+    },
+    {
+      "frame_id": "fw_14_search_files_filter_expanded",
+      "description": "Search Activity Bar view with files to include/exclude detail toggles.",
+      "steps": [
+        { "action": "run_command", "command": "Search: Toggle Query Details" },
+        { "action": "capture_full_window", "frame_id": "fw_14_search_files_filter_expanded" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "Search: Toggle Query Details" }
+      ]
+    },
+    {
+      "frame_id": "fw_15_scm_changes_badges",
+      "description": "Source Control view with split [Commit | v] and pill badges.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Source Control" },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        { "action": "capture_full_window", "frame_id": "fw_15_scm_changes_badges" }
+      ]
+    },
+    {
+      "frame_id": "fw_16_scm_title_menu",
+      "description": "Source Control titlebar ... menu (MenuId::SCMTitle).",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".part.sidebar .title-actions .codicon-more", "semantic": "scm.title_more" } },
+        { "action": "capture_full_window", "frame_id": "fw_16_scm_title_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_17_scm_resource_context",
+      "description": "Source Control SCMResourceContext menu on modified src/lib.rs.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".scm-view .monaco-list-row", "semantic": "scm.row:src/lib.rs" } },
+        { "action": "capture_full_window", "frame_id": "fw_17_scm_resource_context" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_18_debug_welcome_view",
+      "description": "Run & Debug welcome view with Run and Debug button and BREAKPOINTS.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Run and Debug" },
+        { "action": "capture_full_window", "frame_id": "fw_18_debug_welcome_view" }
+      ]
+    },
+    {
+      "frame_id": "fw_19_extensions_popular",
+      "description": "Extensions view POPULAR list header and cards.",
+      "steps": [
+        { "action": "ensure_activity_view", "label": "Extensions" },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        { "action": "capture_full_window", "frame_id": "fw_19_extensions_popular" }
+      ]
+    },
+    {
+      "frame_id": "fw_20_extensions_filter_menu",
+      "description": "Extensions anchored Filter funnel menu.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".extensions-search-actions .codicon-filter", "semantic": "extensions.filter" } },
+        { "action": "capture_full_window", "frame_id": "fw_20_extensions_filter_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_21_extensions_card_gear_menu",
+      "description": "Extensions card gear anchored management menu.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".extension-list-item .codicon-gear", "semantic": "extensions.card_gear" } },
+        { "action": "capture_full_window", "frame_id": "fw_21_extensions_card_gear_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_22_activity_bar_context_menu",
+      "description": "ActivityBarContext right-click menu.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".part.activitybar", "semantic": "activitybar.blank" } },
+        { "action": "capture_full_window", "frame_id": "fw_22_activity_bar_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "ensure_activity_view", "label": "Explorer" }
+      ]
+    },
+    {
+      "frame_id": "fw_23_panel_problems_empty_filter",
+      "description": "Bottom panel Problems tab with Filter bar.",
+      "steps": [
+        { "action": "run_command", "command": "View: Show Problems" },
+        { "action": "capture_full_window", "frame_id": "fw_23_panel_problems_empty_filter" }
+      ]
+    },
+    {
+      "frame_id": "fw_24_panel_problems_tree",
+      "description": "Bottom panel Problems tab showing 2-level file tree.",
+      "steps": [
+        { "action": "run_command", "command": "View: Show Problems" },
+        { "action": "capture_full_window", "frame_id": "fw_24_panel_problems_tree" }
+      ]
+    },
+    {
+      "frame_id": "fw_25_panel_output_dropdown",
+      "description": "Bottom panel Output tab with channel dropdown.",
+      "steps": [
+        { "action": "run_command", "command": "View: Show Output" },
+        { "action": "capture_full_window", "frame_id": "fw_25_panel_output_dropdown" }
+      ]
+    },
+    {
+      "frame_id": "fw_26_panel_debug_console_dropdown",
+      "description": "Bottom panel Debug Console tab with filter/channel bar.",
+      "steps": [
+        { "action": "run_command", "command": "View: Show Debug Console" },
+        { "action": "capture_full_window", "frame_id": "fw_26_panel_debug_console_dropdown" }
+      ]
+    },
+    {
+      "frame_id": "fw_27_panel_terminal_single",
+      "description": "Bottom panel Terminal tab single pane.",
+      "steps": [
+        { "action": "run_command", "command": "View: Show Terminal" },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        { "action": "capture_full_window", "frame_id": "fw_27_panel_terminal_single" }
+      ]
+    },
+    {
+      "frame_id": "fw_28_panel_terminal_split",
+      "description": "Bottom panel Terminal tab side-by-side Split Terminal with vertical sash.",
+      "steps": [
+        { "action": "run_command", "command": "Terminal: Split Terminal" },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        { "action": "capture_full_window", "frame_id": "fw_28_panel_terminal_split" }
+      ]
+    },
+    {
+      "frame_id": "fw_29_panel_terminal_split_sash_drag",
+      "description": "Split Terminal after dragging vertical WorkbenchSash left.",
+      "steps": [
+        { "action": "mouse_down", "target": { "kind": "selector", "selector": ".terminal-split-pane .monaco-sash.vertical", "semantic": "terminal.split_sash" } },
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".terminal-split-pane .monaco-sash.vertical", "semantic": "terminal.split_sash_dragged", "offset_x": -80 } },
+        { "action": "mouse_up", "target": { "kind": "selector", "selector": ".terminal-split-pane .monaco-sash.vertical", "semantic": "terminal.split_sash_dragged", "offset_x": -80 } },
+        { "action": "capture_full_window", "frame_id": "fw_29_panel_terminal_split_sash_drag" }
+      ]
+    },
+    {
+      "frame_id": "fw_30_panel_title_context_menu",
+      "description": "PanelTitleContext right-click menu on panel header.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".part.panel .composite.title", "semantic": "panel.header" } },
+        { "action": "capture_full_window", "frame_id": "fw_30_panel_title_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_31_terminal_instance_context_menu",
+      "description": "TerminalInstanceContext right-click menu on terminal canvas.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".xterm-screen", "semantic": "terminal.canvas" } },
+        { "action": "capture_full_window", "frame_id": "fw_31_terminal_instance_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_32_panel_maximized",
+      "description": "Bottom panel maximized.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Maximized Panel" },
+        { "action": "capture_full_window", "frame_id": "fw_32_panel_maximized" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "View: Toggle Maximized Panel" },
+        { "action": "run_command", "command": "View: Toggle Panel" }
+      ]
+    },
+    {
+      "frame_id": "fw_33_editor_tab_readme",
+      "description": "Active tab switched to README.md.",
+      "steps": [
+        { "action": "open_file", "file": "README.md" },
+        { "action": "capture_full_window", "frame_id": "fw_33_editor_tab_readme" }
+      ],
+      "teardown": [
+        { "action": "open_file", "file": "src/app.ts" }
+      ]
+    },
+    {
+      "frame_id": "fw_34_editor_find_widget_open",
+      "description": "Editor Find widget open.",
+      "steps": [
+        { "action": "run_command", "command": "Find" },
+        { "action": "capture_full_window", "frame_id": "fw_34_editor_find_widget_open" }
+      ]
+    },
+    {
+      "frame_id": "fw_35_editor_find_replace_aa",
+      "description": "Editor Find & Replace open with Match Case active.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".find-widget .toggle", "semantic": "find.toggle_replace" } },
+        { "action": "click", "target": { "kind": "selector", "selector": ".find-widget .monaco-custom-toggle", "semantic": "find.toggle_match_case" } },
+        { "action": "capture_full_window", "frame_id": "fw_35_editor_find_replace_aa" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_36_editor_diff_side_by_side",
+      "description": "Side-by-side Diff editor on modified src/lib.rs.",
+      "steps": [
+        { "action": "run_command", "command": "Git: Open Changes" },
+        { "action": "capture_full_window", "frame_id": "fw_36_editor_diff_side_by_side" }
+      ]
+    },
+    {
+      "frame_id": "fw_37_editor_settings_gui",
+      "description": "Settings GUI editor with top-right Open Settings (JSON) icon.",
+      "steps": [
+        { "action": "run_command", "command": "Preferences: Open Settings (UI)" },
+        { "action": "capture_full_window", "frame_id": "fw_37_editor_settings_gui" }
+      ]
+    },
+    {
+      "frame_id": "fw_38_editor_settings_search",
+      "description": "Settings GUI editor filtered for fontSize.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".settings-header .search-container input", "semantic": "settings.search" } },
+        { "action": "type_text", "text": "fontSize" },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "fw_38_editor_settings_search" }
+      ]
+    },
+    {
+      "frame_id": "fw_39_editor_keybindings_table",
+      "description": "Keyboard Shortcuts editor table with top-right Open Keyboard Shortcuts (JSON).",
+      "steps": [
+        { "action": "run_command", "command": "Preferences: Open Keyboard Shortcuts" },
+        { "action": "capture_full_window", "frame_id": "fw_39_editor_keybindings_table" }
+      ]
+    },
+    {
+      "frame_id": "fw_40_editor_keybindings_modal",
+      "description": "Centered translucent-backdrop Define Keybinding modal recorder.",
+      "steps": [
+        { "action": "run_command", "command": "Preferences: Define Keybinding" },
+        { "action": "capture_full_window", "frame_id": "fw_40_editor_keybindings_modal" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "open_file", "file": "src/app.ts" }
+      ]
+    },
+    {
+      "frame_id": "fw_41_editor_context_menu",
+      "description": "EditorContext right-click menu inside editor canvas.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".monaco-editor .view-lines", "semantic": "editor.canvas", "offset_x": 140, "offset_y": 80 } },
+        { "action": "capture_full_window", "frame_id": "fw_41_editor_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_42_breadcrumb_file_picker",
+      "description": "BreadcrumbPickerOverlay directory/file tree picker.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".monaco-breadcrumb-item", "semantic": "breadcrumb.segment:1" } },
+        { "action": "capture_full_window", "frame_id": "fw_42_breadcrumb_file_picker" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_43_breadcrumb_symbol_picker",
+      "description": "BreadcrumbPickerOverlay Outline symbol tree picker.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".monaco-breadcrumb-item", "semantic": "breadcrumb.segment:2" } },
+        { "action": "capture_full_window", "frame_id": "fw_43_breadcrumb_symbol_picker" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_44_editor_title_context_menu",
+      "description": "EditorTitleContext right-click menu on app.ts tab.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".tab", "semantic": "tab:app.ts" } },
+        { "action": "capture_full_window", "frame_id": "fw_44_editor_title_context_menu" }
+      ]
+    },
+    {
+      "frame_id": "fw_45_editor_title_split_move_submenu",
+      "description": "EditorTitleContext Split & Move > diagonal submenu.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".monaco-menu .action-item", "semantic": "menu.item:split_move", "text_match": "Split & Move" } },
+        { "action": "hover_dwell_ms", "ms": 300 },
+        { "action": "capture_full_window", "frame_id": "fw_45_editor_title_split_move_submenu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_46_titlebar_context_menu",
+      "description": "TitleBarContext right-click menu.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".part.titlebar", "semantic": "titlebar.blank" } },
+        { "action": "capture_full_window", "frame_id": "fw_46_titlebar_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_47_statusbar_context_menu",
+      "description": "StatusBarContext right-click menu with item checkmarks.",
+      "steps": [
+        { "action": "right_click", "target": { "kind": "selector", "selector": ".part.statusbar", "semantic": "statusbar.blank" } },
+        { "action": "capture_full_window", "frame_id": "fw_47_statusbar_context_menu" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_48_command_palette_view_toggle",
+      "description": "Command Palette >View: Toggle with 0px edge-flush scrollbar and zero raw CommandId leak.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".command-center-quick-pick", "semantic": "titlebar.command_center" } },
+        { "action": "type_text", "text": ">View: Toggle" },
+        { "action": "capture_full_window", "frame_id": "fw_48_command_palette_view_toggle" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_49_command_palette_close_all",
+      "description": "Command Palette >View: Close All with split macOS keycaps.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".command-center-quick-pick", "semantic": "titlebar.command_center" } },
+        { "action": "type_text", "text": ">View: Close All" },
+        { "action": "capture_full_window", "frame_id": "fw_49_command_palette_close_all" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_50_quick_open_files",
+      "description": "Quick Open file picker.",
+      "steps": [
+        { "action": "click", "target": { "kind": "selector", "selector": ".command-center-quick-pick", "semantic": "titlebar.command_center" } },
+        { "action": "type_text", "text": "app" },
+        { "action": "capture_full_window", "frame_id": "fw_50_quick_open_files" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_51_notifications_center_empty",
+      "description": "Notifications Center empty state (NO NEW NOTIFICATIONS).",
+      "steps": [
+        { "action": "run_command", "command": "Notifications: Show Notifications" },
+        { "action": "capture_full_window", "frame_id": "fw_51_notifications_center_empty" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_52_notifications_center_nonempty",
+      "description": "Notifications Center with active notification item.",
+      "steps": [
+        { "action": "run_command", "command": "Notifications: Push Demo" },
+        { "action": "run_command", "command": "Notifications: Show Notifications" },
+        { "action": "capture_full_window", "frame_id": "fw_52_notifications_center_nonempty" }
+      ]
+    },
+    {
+      "frame_id": "fw_53_notifications_escape_dismiss",
+      "description": "Workbench immediately after Escape dismisses Notifications Center.",
+      "steps": [
+        { "action": "key_press", "key": "Escape" },
+        { "action": "capture_full_window", "frame_id": "fw_53_notifications_escape_dismiss" }
+      ]
+    },
+    {
+      "frame_id": "fw_54_customize_layout_popup",
+      "description": "Customize Layout quick-pick popup.",
+      "steps": [
+        { "action": "run_command", "command": "View: Customize Layout" },
+        { "action": "capture_full_window", "frame_id": "fw_54_customize_layout_popup" }
+      ],
+      "teardown": [
+        { "action": "key_press", "key": "Escape" }
+      ]
+    },
+    {
+      "frame_id": "fw_55_editor_split_right",
+      "description": "Editor split into two side-by-side groups.",
+      "steps": [
+        { "action": "run_command", "command": "View: Split Editor Right" },
+        { "action": "capture_full_window", "frame_id": "fw_55_editor_split_right" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "View: Close Active Editor" }
+      ]
+    },
+    {
+      "frame_id": "fw_56_sidebar_hidden_zen_editor",
+      "description": "Primary side bar collapsed via Cmd+B.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Primary Side Bar Visibility" },
+        { "action": "capture_full_window", "frame_id": "fw_56_sidebar_hidden_zen_editor" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "View: Toggle Primary Side Bar Visibility" }
+      ]
+    },
+    {
+      "frame_id": "fw_57_command_center_hover",
+      "description": "Command Center pill hovered state.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".command-center-quick-pick", "semantic": "titlebar.command_center" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "fw_57_command_center_hover" }
+      ]
+    },
+    {
+      "frame_id": "fw_58_statusbar_indentation_hover",
+      "description": "Status Bar indentation item hovered state.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".part.statusbar .statusbar-item", "semantic": "statusbar.indentation" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "fw_58_statusbar_indentation_hover" }
+      ]
+    },
+    {
+      "frame_id": "fw_59_aux_sidebar_open",
+      "description": "Secondary (Auxiliary) Side Bar toggled open.",
+      "steps": [
+        { "action": "run_command", "command": "View: Toggle Secondary Side Bar Visibility" },
+        { "action": "capture_full_window", "frame_id": "fw_59_aux_sidebar_open" }
+      ],
+      "teardown": [
+        { "action": "run_command", "command": "View: Toggle Secondary Side Bar Visibility" }
+      ]
+    },
+    {
+      "frame_id": "fw_60_editor_second_tab_close_hover",
+      "description": "Hover over inactive README.md tab close button.",
+      "steps": [
+        { "action": "move_to", "target": { "kind": "selector", "selector": ".tab", "semantic": "tab:README.md" } },
+        { "action": "hover_dwell_ms", "ms": 200 },
+        { "action": "capture_full_window", "frame_id": "fw_60_editor_second_tab_close_hover" }
+      ]
+    }
+  ]
+}

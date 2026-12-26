@@ -29,7 +29,7 @@ pub enum EditorTabStyle {
 }
 
 /// Default rounded corner radius (logical px) for floating Modern UI cards.
-pub const DEFAULT_CARD_RADIUS: f32 = 6.0;
+pub const DEFAULT_CARD_RADIUS: f32 = 8.0;
 /// Default spacing gap (logical px) between floating Modern UI cards.
 pub const DEFAULT_CARD_SPACING: f32 = 4.0;
 /// Standard Classic Activity Bar width in logical pixels.
@@ -275,7 +275,7 @@ mod tests {
         let default_res = ResolvedSettings::from_jsonc_layers(None, None).unwrap();
         let m_def = ShellMetrics::from_resolved(&default_res);
         assert_eq!(m_def.mode, ShellMode::ModernDefault);
-        assert_eq!(m_def.corner_radius, 6.0);
+        assert_eq!(m_def.corner_radius, 8.0);
         assert_eq!(m_def.spacing, 4.0);
         assert_eq!(m_def.tab_style, EditorTabStyle::Connected);
         assert!(!m_def.uppercase_view_headers);

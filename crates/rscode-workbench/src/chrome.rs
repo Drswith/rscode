@@ -535,37 +535,65 @@ impl WorkbenchApp {
                         }
                     });
 
-                    let gear_hovered = ab_rect.is_some_and(|ab| {
-                        let gy = ab.y + ab.h - 4.0 - gear_h;
-                        pointer.is_some_and(|(px, py)| {
-                            px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
-                        })
-                    });
-                    let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
-                    let (_, gear_resp) = ui
-                        .container(Style::row().w(inner_w).h(gear_h).center())
-                        .children_with_response(|ui| {
-                            let icons = if self.is_dark_theme {
-                                &self.icon_theme_dark
-                            } else {
-                                &self.icon_theme_light
-                            };
-                            ui.container(
-                                Style::row()
-                                    .size(chip_size, chip_size)
-                                    .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
-                                    .bg(if is_modern && gear_hovered { hover_bg } else { transparent() })
-                                    .center(),
-                            )
-                            .children(|ui| {
-                                render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
-                            });
+                    ui.column().w_fill().gap(2).items_center().children(|ui| {
+                        let icons = if self.is_dark_theme {
+                            &self.icon_theme_dark
+                        } else {
+                            &self.icon_theme_light
+                        };
+                        let acct_hovered = ab_rect.is_some_and(|ab| {
+                            let ay = ab.y + ab.h - 4.0 - gear_h - 2.0 - gear_h;
+                            pointer.is_some_and(|(px, py)| {
+                                px >= ab.x && px <= ab.x + ab.w && py >= ay && py < ay + gear_h
+                            })
                         });
-                    if gear_resp.hovered() || gear_hovered {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
-                    gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                        let acct_fg = if acct_hovered { active_fg } else { inactive_fg };
+                        let (_, acct_resp) = ui
+                            .container(Style::row().w(inner_w).h(gear_h).center())
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row()
+                                        .size(chip_size, chip_size)
+                                        .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                        .bg(if is_modern && acct_hovered { hover_bg } else { transparent() })
+                                        .center(),
+                                )
+                                .children(|ui| {
+                                    render_codicon(ui, icons, self.font_kinds, "account", "☺", gear_icon_size, acct_fg);
+                                });
+                            });
+                        if acct_resp.hovered() || acct_hovered {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
+
+                        let gear_hovered = ab_rect.is_some_and(|ab| {
+                            let gy = ab.y + ab.h - 4.0 - gear_h;
+                            pointer.is_some_and(|(px, py)| {
+                                px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
+                            })
+                        });
+                        let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
+                        let (_, gear_resp) = ui
+                            .container(Style::row().w(inner_w).h(gear_h).center())
+                            .children_with_response(|ui| {
+                                ui.container(
+                                    Style::row()
+                                        .size(chip_size, chip_size)
+                                        .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                        .bg(if is_modern && gear_hovered { hover_bg } else { transparent() })
+                                        .center(),
+                                )
+                                .children(|ui| {
+                                    render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
+                                });
+                            });
+                        if gear_resp.hovered() || gear_hovered {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                        gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                    });
                 });
 
                 if !is_modern && !border_on_left {

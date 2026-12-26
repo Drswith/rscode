@@ -510,7 +510,7 @@ fn render_define_keybinding_modal(
     };
     let card_x = ((win_w - card_w) * 0.5).max(8.0);
     let card_y = ((win_h - card_h) * 0.5).max(8.0);
-    let backdrop = Color::hex(0x000000).alpha(if pal.is_dark { 0.48 } else { 0.24 });
+    let backdrop = crate::transparent();
 
     let mut filter_query: Option<String> = None;
 

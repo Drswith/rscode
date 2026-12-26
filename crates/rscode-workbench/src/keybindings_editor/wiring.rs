@@ -92,8 +92,34 @@ impl WorkbenchApp {
         out
     }
 
-    /// Opens or focuses the `Keyboard Shortcuts` editor tab (`Cmd/Ctrl+K Cmd/Ctrl+S`).
+    /// Opens the floating `1.151.1` `Keyboard Shortcuts` modal (`Cmd/Ctrl+K Cmd/Ctrl+S`),
+    /// focusing an existing docked tab if already open.
     pub fn open_keybindings_editor(&mut self) {
+        if let Some((gid, idx)) = find_keybindings_tab(&self.editor_groups.root) {
+            self.settings_editor.modal_open = false;
+            self.keybindings_editor.modal_open = false;
+            self.editor_groups.focus_group(gid);
+            if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
+                group.active_tab = idx;
+            }
+            self.terminal_focused = false;
+            self.focus_editor_pending = false;
+            self.keybindings_editor.focus_search_pending = true;
+            self.keybindings_editor.mark_dirty();
+            self.sync_active_metadata();
+            return;
+        }
+        self.settings_editor.modal_open = false;
+        self.keybindings_editor.modal_open = true;
+        self.terminal_focused = false;
+        self.focus_editor_pending = false;
+        self.keybindings_editor.focus_search_pending = true;
+        self.keybindings_editor.mark_dirty();
+    }
+
+    /// Docks the `Keyboard Shortcuts` editor into an editor-group tab and closes the modal.
+    pub fn dock_keybindings_editor_to_tab(&mut self) {
+        self.keybindings_editor.modal_open = false;
         if let Some((gid, idx)) = find_keybindings_tab(&self.editor_groups.root) {
             self.editor_groups.focus_group(gid);
             if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
@@ -484,6 +510,12 @@ impl WorkbenchApp {
             .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
         {
             ctx |= WhenContext::EDITOR_HAS_SELECTION;
+        }
+        if self.settings_editor.modal_open {
+            ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;
+        }
+        if self.keybindings_editor.modal_open {
+            ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
         }
         if let Some(tab) = self
             .editor_groups

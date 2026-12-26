@@ -1,5 +1,8 @@
 //! Explorer sidebar module: virtual file tree, vertical accordion `PaneView` stack,
 //! optional `Open Editors` pane, and inline rename/create handlers (`ADR-0005` Decision F).
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/files/browser/explorerViewlet.ts`.
 
 pub mod compact;
 pub mod filter;
@@ -18,12 +21,34 @@ pub use filter::{TreeFilterMode, TreeFilterState, TypeNavState};
 pub use open_editors::render_open_editors_pane;
 pub use pane_stack::{ExplorerPaneId, ExplorerPaneState, render_explorer_header_more_menu};
 pub(crate) use pane_stack::render_explorer_pane_stack;
+pub(crate) fn format_lsp_status_message(
+    language: rscode_syntax::LanguageId,
+    msg: &str,
+) -> Option<String> {
+    let is_not_found = msg.contains("failed to spawn")
+        && (msg.contains("os error 2") || msg.contains("No such file or directory"));
+    if is_not_found {
+        None
+    } else {
+        Some(format!("LSP {}: {msg}", language.display_name()))
+    }
+}
 pub use toolbar::{ExplorerHeaderToolbarAction, render_explorer_header_toolbar};
 pub use tree::{ExplorerAction, ExplorerInlineEdit, InlineEditKind, render_explorer_tree};
 
 use crate::WorkbenchApp;
 
 impl WorkbenchApp {
+    pub(crate) fn auto_reveal_in_explorer(&mut self, rel_path: &Path) {
+        if let Some(index) = &mut self.workspace_index
+            && let Some(parent) = rel_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            index.expand_ancestors(parent);
+            self.explorer_panes.ux.invalidate_filter_cache();
+        }
+    }
+
     pub(crate) fn apply_explorer_action(&mut self, action: ExplorerAction, ui: &mut Ui<'_>) {
         match action {
             ExplorerAction::None => {}

@@ -257,7 +257,8 @@ fn embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens() {
     // `foreground` in 2026-dark.json is `#bfbfbf`, so sash grip is 40% alpha (`0x66`).
     assert_eq!(dark_2026.colors.sash_grip_fg, Rgba8::rgba(0xBFBFBF66));
     // Derived tokens are distinct from adjacent card/well surfaces.
-    assert_ne!(dark_2026.colors.shell_bg, dark_2026.colors.side_bar_bg);
+    assert_eq!(dark_2026.colors.shell_bg, dark_2026.colors.side_bar_bg);
+    assert_eq!(dark_2026.colors.shell_bg, Rgba8::rgb(0x191A1B));
     assert_ne!(dark_2026.colors.shell_bg, dark_2026.colors.editor_bg);
     assert_ne!(dark_2026.colors.tab_divider, dark_2026.colors.connected_tabs_bg);
     // Token colors from 2026-dark.json (GitHub Dark-inspired palette).
@@ -298,7 +299,8 @@ fn embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens() {
     );
     assert_eq!(light_2026.colors.sash_grip_fg, Rgba8::rgba(0x20202066));
     assert_ne!(light_2026.colors.shell_bg, light_2026.colors.editor_bg);
-    assert_ne!(light_2026.colors.shell_bg, light_2026.colors.side_bar_bg);
+    assert_eq!(light_2026.colors.shell_bg, light_2026.colors.side_bar_bg);
+    assert_eq!(light_2026.colors.shell_bg, Rgba8::rgb(0xFAFAFD));
     assert_eq!(
         light_2026.style_for(SyntaxCapture::String.style_id()).fg,
         Some(Rgba8::rgb(0x0A3069))
@@ -367,7 +369,9 @@ fn derives_modern_ui_contrast_fallbacks_for_legacy_vsix_themes() {
         let c = &pkg.colors;
 
         assert_eq!(c.sash_grip_fg.a, 0x66, "sash grip alpha 40% for {id}");
-        assert_ne!(c.shell_bg, c.side_bar_bg, "shell_bg distinct from sideBar for {id}");
+        if !matches!(id, "dark-2026" | "light-2026") {
+            assert_ne!(c.shell_bg, c.side_bar_bg, "shell_bg distinct from sideBar for {id}");
+        }
         assert_ne!(c.shell_bg, c.editor_bg, "shell_bg distinct from editor for {id}");
         assert_ne!(c.card_border, c.shell_bg, "card_border distinct from shell_bg for {id}");
         assert_ne!(

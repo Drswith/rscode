@@ -63,6 +63,11 @@ pub fn compute_workbench_rects(
         let (bar, rest) = slice_bottom(rem, metrics.status_bar_height().min(rem.h));
         out.status_bar_rect = Some(bar);
         rem = rest;
+        if outer_pad > 0.0 && rem.h > outer_pad {
+            let (pad_b, rest_b) = slice_bottom(rem, outer_pad);
+            out.push_gap(pad_b);
+            rem = rest_b;
+        }
     }
 
     let use_outer_ab =
@@ -71,6 +76,11 @@ pub fn compute_workbench_rects(
         let ab_w = metrics.activity_bar_width().min(rem.w);
         match config.side_bar_location {
             SideBarLocation::Left => {
+                if outer_pad > 0.0 && rem.w > outer_pad {
+                    let (pad_l, rest_l) = slice_left(rem, outer_pad);
+                    out.push_gap(pad_l);
+                    rem = rest_l;
+                }
                 let (ab, rest) = slice_left(rem, ab_w);
                 out.activity_bar_rect = Some(ab);
                 rem = rest;
@@ -81,6 +91,11 @@ pub fn compute_workbench_rects(
                 }
             }
             SideBarLocation::Right => {
+                if outer_pad > 0.0 && rem.w > outer_pad {
+                    let (pad_r, rest_r) = slice_right(rem, outer_pad);
+                    out.push_gap(pad_r);
+                    rem = rest_r;
+                }
                 let (ab, rest) = slice_right(rem, ab_w);
                 out.activity_bar_rect = Some(ab);
                 rem = rest;

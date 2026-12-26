@@ -1,4 +1,7 @@
 //! Explorer virtual tree rendering, Git status decorations, context menu, and inline rename/create.
+//!
+//! Aligned with upstream `Code - OSS 1.151.1`:
+//! `src/vs/workbench/contrib/files/browser/explorerViewlet.ts`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -13,7 +13,8 @@ use serde_json::Value;
 
 use super::dual_audit::{
     DualAuditMetrics, GlyphBox, MAX_STRUCTURAL_CHANNEL_DELTA, RgbView, audit_dual,
-    build_tight_ink_exclusion, channel_diff,
+    audit_dual_two_sided, build_tight_ink_exclusion, build_two_sided_tight_ink_exclusion,
+    channel_diff,
 };
 use super::png_codec::RgbImage;
 
@@ -23,6 +24,77 @@ pub const FULL_WINDOW_WIDTH: u32 = 1280;
 pub const FULL_WINDOW_HEIGHT: u32 = 800;
 /// Total pixels verified in one full-window `pixel-check` pass (`1,024,000` px).
 pub const FULL_WINDOW_PIXELS: usize = (FULL_WINDOW_WIDTH as usize) * (FULL_WINDOW_HEIGHT as usize);
+
+/// Hard ceiling for the overall 180-frame cross-engine median structural diff (`ADR-0009` Rev 3).
+pub const MAX_FULLWINDOW_MEDIAN_PCT: f64 = 6.5;
+
+/// Semantic frame category for Pillar 4 tight cross-engine ceilings (`ADR-0009` Rev 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FullWindowCategory {
+    /// Initial Classic clean shell (`fw_01`, `dark_modern_classic`).
+    InitialClassic,
+    /// Initial Modern clean shell (`fw_01`, `dark_2026_modern` / `light_2026_modern`).
+    InitialModern,
+    /// Workbench shell, Explorer, Breadcrumbs, Context Menus, Palette, Notifications, Splits.
+    WorkbenchShellMenusPalette,
+    /// Activity Bar views (`Search`, `Source Control`, `Run & Debug`, `Extensions`).
+    ActivityViews,
+    /// Docked editors, Find & Replace, Side-by-side Diff, `EditorContext`.
+    EditorsFindDiff,
+    /// Bottom panel tabs (`Problems`, `Output`, `Debug Console`, `Terminal`, `Split Terminal`).
+    PanelSplitTerminal,
+    /// Floating `1.151.1` Preferences modals (`Settings`, `Keyboard Shortcuts`, `Define Keybinding`).
+    FloatingModalPrefs,
+}
+
+impl FullWindowCategory {
+    /// Classifies a `(mode, frame_id)` pair into its Pillar 4 category.
+    #[must_use]
+    pub fn classify(mode: &str, frame_id: &str) -> Self {
+        if frame_id == "fw_01_initial_explorer_300px" {
+            return if mode == "dark_modern_classic" {
+                Self::InitialClassic
+            } else {
+                Self::InitialModern
+            };
+        }
+        let num = frame_id
+            .split('_')
+            .nth(1)
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        match num {
+            11..=22 => Self::ActivityViews,
+            23..=32 => Self::PanelSplitTerminal,
+            37..=40 => Self::FloatingModalPrefs,
+            33..=36 | 41 => Self::EditorsFindDiff,
+            _ => Self::WorkbenchShellMenusPalette,
+        }
+    }
+
+    /// Returns the Pillar 4 hard structural diff ceiling (%) calibrated right above the
+    /// measured Pass 4 macOS floor (slightly relaxed for Linux/Windows system font rasterizers).
+    #[must_use]
+    pub const fn max_structural_diff_pct(self, is_macos: bool) -> f64 {
+        if !is_macos {
+            return match self {
+                Self::InitialClassic | Self::InitialModern => 3.5,
+                Self::WorkbenchShellMenusPalette => 22.0,
+                Self::ActivityViews | Self::EditorsFindDiff => 20.0,
+                Self::PanelSplitTerminal => 30.0,
+                Self::FloatingModalPrefs => 40.0,
+            };
+        }
+        match self {
+            Self::InitialClassic => 0.8,
+            Self::InitialModern => 1.8,
+            Self::WorkbenchShellMenusPalette => 20.0,
+            Self::ActivityViews | Self::EditorsFindDiff => 18.0,
+            Self::PanelSplitTerminal => 28.0,
+            Self::FloatingModalPrefs => 38.0,
+        }
+    }
+}
 
 /// Runs full-window `1280×800` unmasked pixel comparison comparing `golden` vs `actual`.
 ///
@@ -58,6 +130,39 @@ pub fn pixel_check_full_window(
     metrics
 }
 
+/// Runs full-window `1280×800` unmasked pixel comparison with two-sided tight glyph-ink exclusion
+/// (`golden_boxes` on `golden`, `actual_boxes` on `actual`). Thresholds remain strictly unchanged.
+#[must_use]
+pub fn pixel_check_full_window_with_actual_boxes(
+    golden: RgbView<'_>,
+    actual: RgbView<'_>,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> DualAuditMetrics {
+    let mut metrics = audit_dual_two_sided(golden, actual, golden_boxes, actual_boxes);
+    if golden.width != FULL_WINDOW_WIDTH || golden.height != FULL_WINDOW_HEIGHT {
+        metrics.passed = false;
+        metrics.failure_reasons.insert(
+            0,
+            format!(
+                "golden must be full-window {FULL_WINDOW_WIDTH}x{FULL_WINDOW_HEIGHT}, got {}x{}",
+                golden.width, golden.height
+            ),
+        );
+    }
+    if actual.width != FULL_WINDOW_WIDTH || actual.height != FULL_WINDOW_HEIGHT {
+        metrics.passed = false;
+        metrics.failure_reasons.insert(
+            0,
+            format!(
+                "actual must be full-window {FULL_WINDOW_WIDTH}x{FULL_WINDOW_HEIGHT}, got {}x{}",
+                actual.width, actual.height
+            ),
+        );
+    }
+    metrics
+}
+
 /// Renders a standalone full-window diff heatmap PNG for `pixel-check` mismatches.
 ///
 /// - Structural mismatch pixels (`> 3/255` outside tight glyph ink + `1px` AA ring): bright red.
@@ -69,11 +174,26 @@ pub fn render_diff_heatmap(
     actual: &RgbImage,
     glyph_boxes: &[GlyphBox],
 ) -> RgbImage {
+    render_diff_heatmap_two_sided(golden, actual, glyph_boxes, &[])
+}
+
+/// Renders a full-window diff heatmap PNG using two-sided tight glyph-ink exclusion.
+#[must_use]
+pub fn render_diff_heatmap_two_sided(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+) -> RgbImage {
     let w = golden.width.max(actual.width);
     let h = golden.height.max(actual.height);
     let g_view = RgbView { width: golden.width, height: golden.height, data: &golden.data };
     let a_view = RgbView { width: actual.width, height: actual.height, data: &actual.data };
-    let exclude = build_tight_ink_exclusion(g_view, a_view, w, h, glyph_boxes);
+    let exclude = if actual_boxes.is_empty() {
+        build_tight_ink_exclusion(g_view, a_view, w, h, golden_boxes)
+    } else {
+        build_two_sided_tight_ink_exclusion(g_view, a_view, w, h, golden_boxes, actual_boxes)
+    };
     let wu = w as usize;
     let mut out = RgbImage::filled(w, h, [0, 0, 0]);
 

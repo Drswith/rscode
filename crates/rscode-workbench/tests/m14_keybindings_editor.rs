@@ -148,6 +148,16 @@ fn cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_when_fla
     harness.frame();
     harness.shortcut(Shortcut::command('s'));
     harness.frame();
+    // Default in VS Code 1.151.1: Cmd+K Cmd+S opens the centered floating Keyboard Shortcuts modal.
+    assert!(harness.app.keybindings_editor.modal_open);
+    assert!(harness.app.preferences_modal_open());
+    let wctx_modal = harness.app.when_context();
+    assert!(wctx_modal.contains(WhenContext::IN_KEYBINDINGS_EDITOR));
+    assert!(wctx_modal.contains(WhenContext::EDITOR_READONLY));
+
+    // Docking transitions into a standard TabKind::KeybindingsEditor tab.
+    harness.app.dock_keybindings_editor_to_tab();
+    assert!(!harness.app.keybindings_editor.modal_open);
     assert_eq!(active_tab_kind(&harness.app), Some(TabKind::KeybindingsEditor));
     assert_eq!(
         harness
@@ -210,7 +220,7 @@ fn cmd_k_cmd_s_opens_editor_filters_source_and_key_lookup_and_populates_when_fla
     assert!(harness.app.when_context().contains(WhenContext::IN_SETTINGS_EDITOR));
     assert!(harness.app.when_context().contains(WhenContext::EDITOR_READONLY));
 
-    // Manage gear action opens KeybindingsEditor directly.
+    // Manage gear action focuses the already-docked KeybindingsEditor tab directly.
     harness
         .app
         .apply_manage_gear_action(ManageGearAction::KeyboardShortcuts);

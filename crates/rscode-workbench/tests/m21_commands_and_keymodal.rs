@@ -418,11 +418,27 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
     );
     let icon_rect = settings_json_icons[0].rect();
     assert!(
-        icon_rect.y < 72.0 && icon_rect.x > 1100.0,
-        "expected Open Settings (JSON) icon in top-right tab bar, got {icon_rect:?}"
+        icon_rect.y >= 94.0 && icon_rect.y < 129.0 && icon_rect.x > 1000.0,
+        "expected Open Settings (JSON) icon in 35px floating modal header, got {icon_rect:?}"
     );
 
-    // Keyboard Shortcuts tab: exactly 1 `go-to-file` icon in top-right tab bar, zero inline `"Open JSON"`.
+    // Docked mode keeps the single `go-to-file` icon inside the top-right tab bar (y < 72, x > 1100).
+    h.app.dock_settings_editor_to_tab();
+    h.settle();
+    let docked_icons: Vec<_> = h
+        .all(Role::Label)
+        .into_iter()
+        .filter(|el| el.name() == Some(go_to_file_char.as_str()))
+        .collect();
+    assert_eq!(docked_icons.len(), 1);
+    let docked_rect = docked_icons[0].rect();
+    assert!(
+        docked_rect.y < 72.0 && docked_rect.x > 1100.0,
+        "expected docked Open Settings (JSON) icon in top-right tab bar, got {docked_rect:?}"
+    );
+
+    // Close docked Settings tab, then verify floating Keyboard Shortcuts modal header icon.
+    h.app.execute_command(CommandId("workbench.action.closeActiveEditor"));
     h.app.open_keybindings_editor();
     h.settle();
     assert!(
@@ -439,13 +455,13 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
     assert_eq!(
         kb_json_icons.len(),
         1,
-        "expected exactly 1 Open Keyboard Shortcuts (JSON) icon in top-right editor-actions, found {}",
+        "expected exactly 1 Open Keyboard Shortcuts (JSON) icon in modal header, found {}",
         kb_json_icons.len()
     );
     let kb_icon_rect = kb_json_icons[0].rect();
     assert!(
-        kb_icon_rect.y < 72.0 && kb_icon_rect.x > 1100.0,
-        "expected Open Keyboard Shortcuts (JSON) icon in top-right tab bar, got {kb_icon_rect:?}"
+        kb_icon_rect.y >= 94.0 && kb_icon_rect.y < 129.0 && kb_icon_rect.x > 1000.0,
+        "expected Open Keyboard Shortcuts (JSON) icon in 35px modal header, got {kb_icon_rect:?}"
     );
 
     // Clicking the top-right icon opens `keybindings.json` in a text tab.
