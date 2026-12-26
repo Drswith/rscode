@@ -45,6 +45,11 @@ const MODES = [
   { id: "dark_modern_classic", colorTheme: "Dark Modern", modernUI: false },
 ];
 
+const DEFAULT_VSCODE_CLI =
+  process.env.VSCODE_CLI_BIN ||
+  path.join(path.dirname(DEFAULT_VSCODE_BIN), "..", "Resources", "app", "bin", "code");
+const VSIX_FIXTURES_DIR = path.join(REPO_ROOT, "specs", "ui-pairs", "fixtures", "vsix");
+
 const SUITE_FILES = [
   "01_shell_hover_active_tooltips.steps.json",
   "02_modern_connected_tabs_breadcrumbs.steps.json",
@@ -53,7 +58,32 @@ const SUITE_FILES = [
   "05_explorer_focus_blur_toolbar_scroll.steps.json",
   "06_find_search_settings_forms.steps.json",
   "07_panel_terminal_sash_notifications.steps.json",
+  "08_blindspot_panels_and_extensions.steps.json",
 ];
+
+function preinstallVsixFixtures(userData, extDir) {
+  if (!fs.existsSync(VSIX_FIXTURES_DIR)) return 0;
+  const vsixFiles = fs
+    .readdirSync(VSIX_FIXTURES_DIR)
+    .filter((f) => f.endsWith(".vsix"))
+    .sort()
+    .map((f) => path.join(VSIX_FIXTURES_DIR, f));
+  if (vsixFiles.length === 0) return 0;
+  const cli = fs.existsSync(DEFAULT_VSCODE_CLI) ? DEFAULT_VSCODE_CLI : DEFAULT_VSCODE_BIN;
+  for (const vsix of vsixFiles) {
+    execFileSync(
+      cli,
+      [
+        `--user-data-dir=${userData}`,
+        `--extensions-dir=${extDir}`,
+        `--install-extension=${vsix}`,
+        "--force",
+      ],
+      { stdio: "pipe" }
+    );
+  }
+  return vsixFiles.length;
+}
 
 function loadPlaywright() {
   const req = createRequire(import.meta.url);
@@ -240,8 +270,8 @@ function loadSuites() {
     suites.push({ file, ...data });
     totalFrames += data.frames.length;
   }
-  if (totalFrames !== 42) {
-    throw new Error(`Expected exactly 42 frames across 7 suites, found ${totalFrames}`);
+  if (totalFrames !== 48) {
+    throw new Error(`Expected exactly 48 frames across 8 suites, found ${totalFrames}`);
   }
   return suites;
 }
@@ -795,6 +825,30 @@ async function openFileViaQuickOpen(win, filename) {
 }
 
 async function runCommand(win, command) {
+  if (command === "Problems: Focus on Problems View") {
+    await win.keyboard.press("Escape");
+    await win.waitForTimeout(100);
+    await win.keyboard.press("Meta+Shift+M");
+    await win.waitForTimeout(450);
+    return;
+  }
+  if (command === "Search: Ensure Replace Expanded") {
+    const info = await win.evaluate(() => {
+      const b = document.querySelector(".search-widget .toggle-replace-button");
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return {
+        expanded: b.getAttribute("aria-expanded") === "true",
+        x: r.x + r.width / 2,
+        y: r.y + r.height / 2,
+      };
+    });
+    if (info && !info.expanded) {
+      await win.mouse.click(info.x, info.y);
+      await win.waitForTimeout(250);
+    }
+    return;
+  }
   await win.keyboard.press("Escape");
   await win.waitForTimeout(120);
   const cc = await resolveTargetPoint(win, {
@@ -950,6 +1004,23 @@ async function executeStepList(win, steps, ctx) {
         dom_probes: domProbes,
         glyph_boxes: glyphBoxes,
       };
+      // Assert real CSS `:hover` state matched on hover-critical frames so unfocused captures can't silently pass.
+      if (step.frame_id === "02_02_inactive_tab_hover_close_x" || step.frame_id === "08_05_classic_and_modern_tab_close_visibility") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".tabs-container > .tab:not(.active):hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected .tab:not(.active):hover to match before capture!`);
+        }
+      } else if (step.frame_id === "05_01_explorer_header_hover_4_actions") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".part.sidebar .pane-header:hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected .part.sidebar .pane-header:hover to match before capture!`);
+        }
+      } else if (step.frame_id === "07_01_panel_tab_hover_and_switch" || step.frame_id === "08_06_bottom_panel_problems_and_output_toolbar") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".part.panel .composite-bar .action-item:hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected panel tab :hover to match before capture!`);
+        }
+      }
       resolved.push({ action, frame_id: step.frame_id, crop_box: clip });
     } else {
       throw new Error(`Unknown step action: ${action}`);
@@ -957,6 +1028,41 @@ async function executeStepList(win, steps, ctx) {
   }
 
   return { resolved, captured };
+}
+
+async function resetSidebarWidthToFactory(win, targetWidth = 300) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await win.evaluate(() => {
+      const sb = document.querySelector(".part.sidebar");
+      const sash = document.querySelector(".monaco-sash.vertical:not(.disabled)");
+      if (!sb || !sash) return null;
+      const sr = sb.getBoundingClientRect();
+      const sh = sash.getBoundingClientRect();
+      return {
+        sbWidth: sr.width,
+        sashX: sh.x + sh.width / 2,
+        sashY: sh.y + Math.min(sh.height / 2, 220),
+      };
+    });
+    if (!cur) return;
+    const dx = targetWidth - cur.sbWidth;
+    if (Math.abs(dx) <= 1.0) {
+      console.log(`  [sash-reset] sidebar width=${cur.sbWidth.toFixed(1)}px (OK)`);
+      return;
+    }
+    await win.mouse.move(cur.sashX, cur.sashY);
+    await win.mouse.down();
+    await win.mouse.move(cur.sashX + dx, cur.sashY, { steps: 6 });
+    await win.mouse.up();
+    await win.waitForTimeout(200);
+  }
+  const finalW = await win.evaluate(() => {
+    const sb = document.querySelector(".part.sidebar");
+    return sb ? sb.getBoundingClientRect().width : -1;
+  });
+  if (Math.abs(finalW - targetWidth) > 2.0) {
+    throw new Error(`Failed to reset sidebar width to ${targetWidth}px (got ${finalW}px)`);
+  }
 }
 
 async function captureMode(playwright, mode, suites, recipe) {
@@ -967,6 +1073,7 @@ async function captureMode(playwright, mode, suites, recipe) {
   fs.mkdirSync(path.join(userData, "User"), { recursive: true });
   fs.mkdirSync(extDir, { recursive: true });
   createFixtureWorkspace(wsDir, recipe);
+  preinstallVsixFixtures(userData, extDir);
 
   fs.writeFileSync(
     path.join(userData, "User", "settings.json"),
@@ -1019,6 +1126,10 @@ async function captureMode(playwright, mode, suites, recipe) {
 
     const win = await app.firstWindow({ timeout: 30000 });
     await win.waitForSelector(".part.titlebar", { timeout: 30000 });
+    // Non-intrusive Chromium focus emulation so macOS background Electron keeps CSS `:hover` active
+    // on synthetic Playwright `mouse.move` without calling `open`, `osascript`, or `BrowserWindow.focus()`.
+    const cdp = await win.context().newCDPSession(win);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
     const versions = await app.evaluate(({ app: electronApp }) => ({
       vscode_version: electronApp.getVersion(),
@@ -1082,8 +1193,12 @@ async function captureMode(playwright, mode, suites, recipe) {
       };
     }
 
-    // Run all 7 suites in canonical order, skipping startup_toast already captured.
+    // Run all 8 suites in canonical order, skipping startup_toast already captured.
     for (const suite of suites) {
+      if (suite.suite === "08_blindspot_panels_and_extensions") {
+        // Undo 07_03 sash drag (+40px) before capturing Suite 08 so every crop uses factory width.
+        await resetSidebarWidthToFactory(win, 300);
+      }
       if (suite.setup && suite.setup.length) {
         await executeStepList(win, suite.setup, ctx);
       }
@@ -1168,7 +1283,7 @@ async function main() {
     versions = res.versions;
     modesOut[mode.id] = res.mode_data;
     console.log(
-      `[ui-pair] mode=${mode.id}: ${res.mode_data.frame_count}/42 frames captured OK`
+      `[ui-pair] mode=${mode.id}: ${res.mode_data.frame_count}/48 frames captured OK`
     );
   }
 
@@ -1180,8 +1295,8 @@ async function main() {
   }
 
   const totalPngs = Object.values(modesOut).reduce((acc, m) => acc + m.frame_count, 0);
-  if (totalPngs !== 126) {
-    throw new Error(`Expected 126 total golden PNGs, got ${totalPngs}`);
+  if (totalPngs !== 144) {
+    throw new Error(`Expected 144 total golden PNGs, got ${totalPngs}`);
   }
 
   const doc = {
@@ -1202,7 +1317,7 @@ async function main() {
       frame_ids: s.frames.map((f) => f.frame_id),
     })),
     total_suites: suites.length,
-    total_frames_per_mode: 42,
+    total_frames_per_mode: 48,
     total_pngs: totalPngs,
     fixture: recipe,
     modes: modesOut,
@@ -1211,7 +1326,7 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
   fs.writeFileSync(OUT_JSON, JSON.stringify(doc, null, 2) + "\n", "utf8");
   console.log(
-    `[ui-pair] wrote ${OUT_JSON} (${Object.keys(modesOut).length} modes x 42 frames = ${totalPngs} PNGs)`
+    `[ui-pair] wrote ${OUT_JSON} (${Object.keys(modesOut).length} modes x 48 frames = ${totalPngs} PNGs)`
   );
 }
 

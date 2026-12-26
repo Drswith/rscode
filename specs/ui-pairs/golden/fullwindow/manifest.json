@@ -24664,7 +24664,7 @@
         },
         "fw_19_extensions_popular": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_2026_modern/fw_19_extensions_popular.png",
-          "sha256": "94f015c692304fe7f8a6747c55d38e3c1047f572f7d50a6966b464e34427992e",
+          "sha256": "dcc399c53429567ffb63516f3ef147b018d3ad8dd7752edd3fe0b2cf8ce45561",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -24862,11 +24862,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -24874,26 +24874,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#8C8C8C",
               "font_weight": "600"
             },
             {
@@ -24958,11 +25042,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
@@ -24977,7 +25061,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#858889",
+              "fg_hex": "#BBBEBF",
               "font_weight": "400"
             },
             {
@@ -25133,7 +25217,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#BBBEBF",
+              "fg_hex": "#858889",
               "font_weight": "400"
             },
             {
@@ -25222,11 +25306,11 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#8C8C8C",
@@ -25234,7 +25318,7 @@
             },
             {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -25450,12 +25534,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#8C8C8C",
               "font_weight": "400"
@@ -25530,6 +25638,18 @@
                 "height": 16
               },
               "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -25645,6 +25765,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#8C8C8C",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -122783,7 +122915,7 @@
         },
         "fw_19_extensions_popular": {
           "path": "specs/ui-pairs/golden/fullwindow/light_2026_modern/fw_19_extensions_popular.png",
-          "sha256": "7e65dd976701b1b34ad4e4cbc419e7ddcb37eb10e546854dce34e35e2d7ff12d",
+          "sha256": "38688511bfff0d699e56eb98f676415e2cf46d5adaad7c9abcadabe04ce46d3a",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -122981,11 +123113,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.28,
+                "x": 323.3,
                 "y": 117,
-                "width": 6.42,
+                "width": 6.39,
                 "height": 12
               },
               "fg_hex": "#FFFFFF",
@@ -122993,26 +123125,110 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 74,
-                "y": 143,
-                "width": 127.95,
+                "x": 121,
+                "y": 143.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 121,
+                "y": 162,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 77,
-                "y": 143,
-                "width": 45.34,
-                "height": 15
+                "x": 121,
+                "y": 185,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 121,
+                "y": 215.89,
+                "width": 84.5,
+                "height": 16
               },
               "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 121,
+                "y": 234,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 257,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 121,
+                "y": 287.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#202020",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 121,
+                "y": 306,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 121,
+                "y": 329,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#606060",
               "font_weight": "600"
             },
             {
@@ -123077,11 +123293,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 479.09,
-                "y": 70.89,
-                "width": 10.39,
+                "x": 498.09,
+                "y": 71,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#606060",
@@ -123096,7 +123312,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -123252,7 +123468,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#202020",
+              "fg_hex": "#606060",
               "font_weight": "400"
             },
             {
@@ -123341,11 +123557,11 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 909.78,
+                "x": 917.34,
                 "y": 776,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#606060",
@@ -123353,7 +123569,7 @@
             },
             {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 7.5,
@@ -123569,12 +123785,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 59,
-                "y": 144,
-                "width": 16,
-                "height": 16
+                "x": 314,
+                "y": 182,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 254,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 314,
+                "y": 326,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#606060",
               "font_weight": "400"
@@ -123649,6 +123889,18 @@
                 "height": 16
               },
               "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 479.09,
+                "y": 68,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#007ACC",
               "font_weight": "400"
             },
             {
@@ -123764,6 +124016,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 403.63,
+                "y": 68,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 498.09,
                 "y": 68,
                 "width": 20,
                 "height": 22
@@ -220938,7 +221202,7 @@
         },
         "fw_19_extensions_popular": {
           "path": "specs/ui-pairs/golden/fullwindow/dark_modern_classic/fw_19_extensions_popular.png",
-          "sha256": "d511bd344217ef0b9f0fb57b4ade411dca3b6b667b96312df305d5d893dc2e2f",
+          "sha256": "19eff26419d13e339636477c7a16aa07daeda1ecb607e86a7001eb36e2668379",
           "width": 1280,
           "height": 800,
           "glyph_boxes": [
@@ -221136,11 +221400,11 @@
             },
             {
               "kind": "text",
-              "text": "0",
+              "text": "3",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.52,
                 "y": 115,
-                "width": 7,
+                "width": 6.97,
                 "height": 13
               },
               "fg_hex": "#F8F8F8",
@@ -221148,27 +221412,111 @@
             },
             {
               "kind": "text",
-              "text": "No extensions found.",
+              "text": "Atlas Theme",
               "local_rect": {
-                "x": 73,
-                "y": 139,
-                "width": 127.95,
+                "x": 116,
+                "y": 139.89,
+                "width": 78.7,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Colorful dark and light theme fixture for visual parity testing.",
+              "local_rect": {
+                "x": 116,
+                "y": 158,
+                "width": 364.69,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
               "font_weight": "400"
             },
             {
               "kind": "text",
-              "text": "Popular",
+              "text": "rscode-fixture",
               "local_rect": {
-                "x": 68,
-                "y": 137.5,
-                "width": 54.53,
+                "x": 116,
+                "y": 181,
+                "width": 78.73,
                 "height": 13
               },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Beacon Icons",
+              "local_rect": {
+                "x": 116,
+                "y": 211.89,
+                "width": 84.5,
+                "height": 16
+              },
               "fg_hex": "#CCCCCC",
-              "font_weight": "700"
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vibrant icon pack fixture with crisp 64x64 PNG artwork.",
+              "local_rect": {
+                "x": 116,
+                "y": 230,
+                "width": 337.56,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 253,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Prism Language",
+              "local_rect": {
+                "x": 116,
+                "y": 283.89,
+                "width": 101.7,
+                "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "600"
+            },
+            {
+              "kind": "text",
+              "text": "Vector SVG icon language fixture for cross-engine icon parity.",
+              "local_rect": {
+                "x": 116,
+                "y": 302,
+                "width": 373.36,
+                "height": 16
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
+              "text": "rscode-fixture",
+              "local_rect": {
+                "x": 116,
+                "y": 325,
+                "width": 78.73,
+                "height": 13
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "600"
             },
             {
               "kind": "text",
@@ -221186,7 +221534,7 @@
               "kind": "text",
               "text": "0",
               "local_rect": {
-                "x": 323.5,
+                "x": 322.5,
                 "y": 760.5,
                 "width": 7,
                 "height": 13
@@ -221232,11 +221580,11 @@
             },
             {
               "kind": "text",
-              "text": "…",
+              "text": "Greeting",
               "local_rect": {
-                "x": 474.09,
-                "y": 72.89,
-                "width": 10.39,
+                "x": 493.09,
+                "y": 73,
+                "width": 52.16,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
@@ -221251,7 +221599,7 @@
                 "width": 7.83,
                 "height": 15
               },
-              "fg_hex": "#6E7681",
+              "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
@@ -221407,7 +221755,7 @@
                 "width": 15.66,
                 "height": 15
               },
-              "fg_hex": "#CCCCCC",
+              "fg_hex": "#6E7681",
               "font_weight": "400"
             },
             {
@@ -221496,11 +221844,11 @@
             },
             {
               "kind": "text",
-              "text": "Ln 14, Col 1",
+              "text": "Ln 1, Col 1",
               "local_rect": {
-                "x": 915.78,
+                "x": 923.34,
                 "y": 781,
-                "width": 68.91,
+                "width": 61.34,
                 "height": 15
               },
               "fg_hex": "#CCCCCC",
@@ -221508,7 +221856,7 @@
             },
             {
               "kind": "icon",
-              "text": "action-label codicon codicon-arr",
+              "text": "action-label disabled codicon co",
               "local_rect": {
                 "x": 363.8,
                 "y": 6,
@@ -221690,7 +222038,7 @@
               "kind": "icon",
               "text": "action-label disabled codicon co",
               "local_rect": {
-                "x": 292,
+                "x": 291,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -221702,7 +222050,7 @@
               "kind": "icon",
               "text": "action-label codicon codicon-ext",
               "local_rect": {
-                "x": 314,
+                "x": 313,
                 "y": 77,
                 "width": 22,
                 "height": 22
@@ -221724,12 +222072,36 @@
             },
             {
               "kind": "icon",
-              "text": "twisty-container codicon-view-pa",
+              "text": "action-label codicon extension-a",
               "local_rect": {
-                "x": 50,
-                "y": 137.5,
-                "width": 16,
-                "height": 16
+                "x": 319,
+                "y": 178,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 250,
+                "width": 22,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "action-label codicon extension-a",
+              "local_rect": {
+                "x": 319,
+                "y": 322,
+                "width": 22,
+                "height": 22
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
@@ -221804,6 +222176,18 @@
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "outline-element-icon inline codi",
+              "local_rect": {
+                "x": 474.09,
+                "y": 70,
+                "width": 19,
+                "height": 22
+              },
+              "fg_hex": "#75BEFF",
               "font_weight": "400"
             },
             {
@@ -221919,6 +222303,18 @@
               "text": "seti-icon",
               "local_rect": {
                 "x": 398.63,
+                "y": 70,
+                "width": 20,
+                "height": 22
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "seti-icon",
+              "local_rect": {
+                "x": 493.09,
                 "y": 70,
                 "width": 20,
                 "height": 22

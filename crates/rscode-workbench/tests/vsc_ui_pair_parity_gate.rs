@@ -1,12 +1,12 @@
-//! Unmasked 126-frame full-`WorkbenchApp` interactive `ui-pair` parity gate (`ADR-0009` Decision 0).
+//! Unmasked 144-frame full-`WorkbenchApp` interactive `ui-pair` parity gate (`ADR-0012` Lock 2/4).
 //!
 //! All self-snapshot baseline comparisons have been permanently removed. Replays all
-//! 7 suites × 42 interactive frames × 3 modes = **126 frames** from `specs/ui-pairs/*.steps.json`
+//! 8 suites × 48 interactive frames × 3 modes = **144 frames** from `specs/ui-pairs/*.steps.json`
 //! and `specs/vscode-1.151.1-ui-pairs.json` directly on a real `WorkbenchApp` (pinned to
 //! `Platform::MacOs` + native menubar across all host OSes), exports every crop to
-//! `target/visual-audit/ui-pair-crops/<mode>/<frame_id>.png`, enforces live-Electron structural,
-//! swatch, geometry, and state-machine invariants, and validates the `1280×800` full-window
-//! `pixel-check` engine & `specs/ui-steps/smoke.steps.json` schema.
+//! `target/visual-audit/ui-pair-crops/<mode>/<frame_id>.png`, emits failing 3-up diagnostic
+//! triptychs under `target/visual-audit/triptychs/<mode>/<frame_id>.png`, enforces the monotonic
+//! `LOCKED_PASSING_CELLS` ratchet, and validates the `1280×800` full-window `pixel-check` engine.
 
 #[allow(dead_code)]
 #[path = "../../xtask/src/visual_audit/dual_audit.rs"]
@@ -17,6 +17,9 @@ mod pixel_check;
 #[allow(dead_code)]
 #[path = "../../xtask/src/visual_audit/png_codec.rs"]
 mod png_codec;
+#[allow(dead_code)]
+#[path = "../../xtask/src/visual_audit/triptych.rs"]
+mod triptych;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -38,7 +41,7 @@ use rscode_workspace::{CommandId, Platform};
 use serde_json::Value;
 
 const MODES: [&str; 3] = ["dark_2026_modern", "light_2026_modern", "dark_modern_classic"];
-const SUITES: [&str; 7] = [
+const SUITES: [&str; 8] = [
     "01_shell_hover_active_tooltips",
     "02_modern_connected_tabs_breadcrumbs",
     "03_ten_zone_context_menus_and_submenus",
@@ -46,6 +49,22 @@ const SUITES: [&str; 7] = [
     "05_explorer_focus_blur_toolbar_scroll",
     "06_find_search_settings_forms",
     "07_panel_terminal_sash_notifications",
+    "08_blindspot_panels_and_extensions",
+];
+
+/// Strict monotonic ratchet of `(mode, frame_id)` cells locked to satisfy full
+/// `assert!(live_metrics.passed)` (`<= 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`, `missing_ink == 0`).
+/// Empty at `M24-T0`; `M24-T1..T5` expand this monotonically until `M24-T6` enforces `144/144`.
+const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[];
+
+/// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
+/// (`structural_diff_ratio <= 0.005` and `missing_ink_boxes == 0`, pending centroid/fg fixes
+/// into `LOCKED_PASSING_CELLS`).
+const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
+    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -93,7 +112,30 @@ fn build_ui_pair_fixture(spec: &Value, tag: &str) -> PathBuf {
     ws
 }
 
-fn make_workbench(mode: &str, ws: PathBuf) -> (Harness<WorkbenchApp>, WorkbenchColors) {
+fn prepare_vsix_extensions_dir(tag: &str) -> PathBuf {
+    let ext_dir = std::env::temp_dir().join(format!("rscode-ext-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ext_dir);
+    std::fs::create_dir_all(&ext_dir).expect("mkdir extensions dir");
+    let fixtures_dir = repo_root().join("specs/ui-pairs/fixtures/vsix");
+    if fixtures_dir.is_dir() {
+        let registry = rscode_vsix::ExtensionRegistry::new(&ext_dir);
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&fixtures_dir)
+            .expect("read vsix fixtures dir")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "vsix"))
+            .collect();
+        entries.sort();
+        for vsix in entries {
+            registry
+                .install_vsix_file(&vsix)
+                .unwrap_or_else(|e| panic!("install fixture vsix `{}`: {e}", vsix.display()));
+        }
+    }
+    ext_dir
+}
+
+fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<WorkbenchApp>, WorkbenchColors) {
     reset_focus_zone_state();
     reset_floating_menu_state();
     reset_hover_tooltip_state();
@@ -125,6 +167,7 @@ fn make_workbench(mode: &str, ws: PathBuf) -> (Harness<WorkbenchApp>, WorkbenchC
     app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
     app.panel_visible = false;
     app.panel_height = 295.0;
+    app.set_extensions_dir(ext_dir);
 
     let mut h = Harness::with(
         Setup::new().size(1280.0, 800.0).scale(1.0).fonts(fonts).motion(false),
@@ -451,6 +494,8 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "find.toggle_replace" => find_widget_toggle_replace_point(h, er),
         "find.toggle_match_case" => find_widget_toggle_match_case_point(h, er),
         "search.input" => (sb.x + sb.w * 0.5, sb.y + 62.0),
+        "search.replace_input" => (sb.x + sb.w * 0.5, sb.y + 92.0),
+        "search.toggle_replace" => (sb.x + 20.0, sb.y + 56.0),
         "settings.search" => find_settings_search_point(h, er),
         "settings.select:files.autoSave" => find_settings_autosave_select_point(h, er),
         "sash.sidebar" => (sb.x + sb.w, sb.y + 220.0),
@@ -500,6 +545,17 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                 "Explorer" => h.app.execute_command(CommandId::VIEW_EXPLORER),
                 "Search" => h.app.execute_command(CommandId::VIEW_SEARCH),
                 "Source Control" => h.app.execute_command(CommandId::VIEW_SCM),
+                "Run and Debug" => h.app.execute_command(CommandId::VIEW_DEBUG),
+                "Extensions" => {
+                    h.app.execute_command(CommandId::VIEW_EXTENSIONS);
+                    for _ in 0..80 {
+                        std::thread::sleep(Duration::from_millis(10));
+                        h.advance(Duration::from_millis(20));
+                        if h.app.extensions.installed.len() >= 3 {
+                            break;
+                        }
+                    }
+                }
                 _ => {}
             }
             h.settle();
@@ -520,6 +576,35 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                     h.app.execute_command(CommandId::TOGGLE_TERMINAL);
                 }
                 h.app.execute_command(CommandId::TERMINAL_NEW);
+            }
+            "Search: Ensure Replace Expanded" => {
+                if !h.app.search_view.replace_expanded {
+                    let sb = h
+                        .app
+                        .last_layout
+                        .side_bar_rect
+                        .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
+                    h.click_at((sb.x + 20.0, sb.y + 56.0));
+                    h.frame();
+                }
+            }
+            "Problems: Focus on Problems View" => {
+                if !h.app.panel_visible {
+                    h.app.execute_command(CommandId::TOGGLE_PANEL);
+                    h.settle();
+                }
+                let pn = h
+                    .app
+                    .last_layout
+                    .panel_rect
+                    .unwrap_or(Rect::new(48.0, 505.0, 1232.0, 295.0));
+                let tab_bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
+                if let Some(el) =
+                    find_label(h, "PROBLEMS", Some(tab_bar)).or_else(|| find_label(h, "Problems", Some(tab_bar)))
+                {
+                    h.click_at(el.center());
+                    h.settle();
+                }
             }
             _ => {}
         },
@@ -622,7 +707,7 @@ fn assert_has_rgb_in_crop(img: &RgbImage, target: Rgba8, tol: u8, label: &str) {
 }
 
 #[test]
-fn replay_all_126_ui_pair_frames_and_audit() {
+fn replay_all_144_ui_pair_frames_and_audit() {
     let manifest = load_json("specs/vscode-1.151.1-ui-pairs.json");
     let suites: Vec<Value> = SUITES
         .iter()
@@ -632,17 +717,30 @@ fn replay_all_126_ui_pair_frames_and_audit() {
         || repo_root().join("target/visual-audit/ui-pair-crops"),
         PathBuf::from,
     );
+    let triptychs_root = out_root
+        .parent()
+        .map_or_else(|| repo_root().join("target/visual-audit/triptychs"), |p| p.join("triptychs"));
     let ws = build_ui_pair_fixture(&manifest, "gate");
+    let ext_dir = prepare_vsix_extensions_dir("uipair-gate");
 
     let mut total = 0usize;
     let mut live_exact_passed = 0usize;
     let mut idle_titlebar_snap: Option<Vec<u32>> = None;
+    let mut actual_dom_rects: Vec<Value> = Vec::new();
+    let mut actual_dom_swatches: Vec<Value> = Vec::new();
+    let push_rect = |out: &mut Vec<Value>, mode: &str, id: &str, r: Rect| {
+        out.push(serde_json::json!({
+            "mode": mode,
+            "contract_id": id,
+            "rect": { "x": r.x, "y": r.y, "width": r.w, "height": r.h }
+        }));
+    };
 
     for mode in MODES {
         let mode_frames = manifest["modes"][mode]["frames"]
             .as_object()
             .unwrap_or_else(|| panic!("missing frames for mode `{mode}`"));
-        assert_eq!(mode_frames.len(), 42, "{mode}: must have 42 frames");
+        assert_eq!(mode_frames.len(), 48, "{mode}: must have 48 frames");
 
         for suite_json in &suites {
             let is_startup_toast_suite = suite_json["frames"]
@@ -652,10 +750,11 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                         f.get("capture_phase").and_then(Value::as_str) == Some("startup_toast")
                     })
                 });
-            let (mut h, colors) = make_workbench(mode, ws.clone());
+            let (mut h, colors) = make_workbench(mode, ws.clone(), ext_dir.clone());
             let mut last_mouse_pos = (640.0_f32, 400.0_f32);
-            let is_tabs_suite =
-                suite_json["suite"].as_str() == Some("02_modern_connected_tabs_breadcrumbs");
+            let suite_name = suite_json["suite"].as_str().unwrap_or_default();
+            let is_tabs_suite = suite_name == "02_modern_connected_tabs_breadcrumbs";
+            let is_suite_08 = suite_name == "08_blindspot_panels_and_extensions";
             if is_tabs_suite {
                 // Match VS Code tab ordering `[app.ts, README.md]` with `app.ts` active organically.
                 let _ = h.app.open_file(Path::new("src/app.ts"), false);
@@ -667,6 +766,16 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                 h.move_to((640.0, 786.0));
                 last_mouse_pos = (640.0, 786.0);
                 h.advance(Duration::from_millis(300));
+            } else if is_suite_08 {
+                let _ = h.app.open_file(Path::new("README.md"), false);
+                let _ = h.app.open_file(Path::new("src/lib.rs"), false);
+                let _ = h.app.open_file(Path::new("src/app.ts"), false);
+                h.settle();
+                let pt = tab_point(&h, "app.ts");
+                h.click_at(pt);
+                h.settle();
+                h.move_to((640.0, 786.0));
+                last_mouse_pos = (640.0, 786.0);
             } else if let Some(setup_steps) = suite_json["setup"].as_array() {
                 for step in setup_steps {
                     run_step(&mut h, step, &mut last_mouse_pos);
@@ -707,7 +816,7 @@ fn replay_all_126_ui_pair_frames_and_audit() {
 }"#,
                     )
                     .expect("write tasks.json");
-                    let (th, _) = make_workbench(mode, toast_ws);
+                    let (th, _) = make_workbench(mode, toast_ws, ext_dir.clone());
                     h = th;
                 }
 
@@ -739,6 +848,28 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                         let cc = h.app.last_command_center_rect.expect("cc rect");
                         let cx = cc.x + cc.w * 0.5;
                         assert!((cx - 640.0).abs() <= 0.5, "{mode}: cc center_x={cx} drifted from 640.0");
+                        let tb_px = sample_rgb_u32(h.snapshot(), 200.0, 17.0);
+                        actual_dom_swatches.push(serde_json::json!({
+                            "mode": mode,
+                            "surface_id": "titlebar_bg",
+                            "hex": format!("#{:02X}{:02X}{:02X}", tb_px.r, tb_px.g, tb_px.b),
+                        }));
+                        if mode == "dark_2026_modern" {
+                            if let Some(r) = h.app.last_layout.title_bar_rect {
+                                push_rect(&mut actual_dom_rects, mode, "shell.titlebar", r);
+                            }
+                            push_rect(&mut actual_dom_rects, mode, "shell.command_center", cc);
+                            if let Some(r) = h.app.last_layout.activity_bar_rect {
+                                push_rect(&mut actual_dom_rects, mode, "shell.activitybar", r);
+                            }
+                            if let Some(r) = h.app.last_layout.side_bar_rect {
+                                push_rect(&mut actual_dom_rects, mode, "shell.sidebar", r);
+                            }
+                            push_rect(&mut actual_dom_rects, mode, "shell.editor", h.app.last_layout.editor_rect);
+                            if let Some(r) = h.app.last_layout.status_bar_rect {
+                                push_rect(&mut actual_dom_rects, mode, "shell.statusbar", r);
+                            }
+                        }
                         if mode != "dark_modern_classic" {
                             let bg_px = sample_rgb_u32(h.snapshot(), 200.0, 17.0);
                             assert!(
@@ -759,6 +890,18 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                             Some("1"),
                             "{mode}/{frame_id}: git modified src/lib.rs must populate SCM badge '1'"
                         );
+                    }
+                    "02_03_tab_right_click_menu" => {
+                        if let Some(mr) = floating_menu::active_menu_rect() {
+                            push_rect(&mut actual_dom_rects, mode, "floating_menu.container", mr);
+                        }
+                    }
+                    "07_01_panel_tab_hover_and_switch" => {
+                        if mode == "dark_2026_modern"
+                            && let Some(pr) = h.app.last_layout.panel_rect
+                        {
+                            push_rect(&mut actual_dom_rects, mode, "shell.panel", pr);
+                        }
                     }
                     "02_01_connected_tabs_idle" => {
                         let g = h.app.editor_groups.active_group().expect("active group");
@@ -868,22 +1011,41 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                 );
                 if live_metrics.passed {
                     live_exact_passed += 1;
+                } else {
+                    let failed_glyph_rects: Vec<(f64, f64, f64, f64)> = live_metrics
+                        .glyph_checks
+                        .iter()
+                        .filter(|c| !c.passed)
+                        .map(|c| (c.x, c.y, c.width, c.height))
+                        .collect();
+                    let (diag, _) = triptych::render_diagnostic_triptych_with_audit(
+                        &golden,
+                        &actual,
+                        &glyph_boxes,
+                        &actual_boxes,
+                        &failed_glyph_rects,
+                    );
+                    let _ = diag.save_png(&triptychs_root.join(mode).join(format!("{frame_id}.png")));
                 }
-                // ADR-0011 Wave 4 non-regression locks on converged `< 0.5%` cells, toast hover win,
-                // and QuickInput keycap gap counts (honestly calibrated to unmodified `dual_audit.rs`).
+                // ADR-0012 Lock 4: Strict full-audit ratchet (`assert!(live_metrics.passed)`).
+                if LOCKED_PASSING_CELLS.contains(&(mode, frame_id)) {
+                    assert!(
+                        live_metrics.passed,
+                        "{mode}/{frame_id}: LOCKED_PASSING_CELLS cell regressed: reasons={:?}",
+                        live_metrics.failure_reasons
+                    );
+                }
+                // Preserved v0.3.4 structural-only non-regression guard pending centroid/fg fixes.
+                if LOCKED_STRUCTURAL_CELLS.contains(&(mode, frame_id)) {
+                    assert!(
+                        live_metrics.structural_diff_ratio <= 0.005
+                            && live_metrics.missing_ink_boxes == 0,
+                        "{mode}/{frame_id}: LOCKED_STRUCTURAL_CELLS cell regressed: diff={:.4}%, miss={}",
+                        live_metrics.structural_diff_ratio * 100.0,
+                        live_metrics.missing_ink_boxes
+                    );
+                }
                 match (mode, frame_id) {
-                    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed")
-                    | ("dark_2026_modern", "05_01_explorer_header_hover_4_actions")
-                    | ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed")
-                    | ("dark_modern_classic", "05_01_explorer_header_hover_4_actions") => {
-                        assert!(
-                            live_metrics.structural_diff_ratio < 0.005
-                                && live_metrics.missing_ink_boxes == 0,
-                            "{mode}/{frame_id}: converged cell regressed: diff={:.4}%, miss={}",
-                            live_metrics.structural_diff_ratio * 100.0,
-                            live_metrics.missing_ink_boxes
-                        );
-                    }
                     ("dark_2026_modern", "07_04_notification_toast_button_hover") => {
                         assert!(
                             live_metrics.structural_diff_ratio <= 0.10,
@@ -946,11 +1108,29 @@ fn replay_all_126_ui_pair_frames_and_audit() {
     }
 
     let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
-    assert_eq!(total, 126, "must replay and evaluate all 3 × 42 = 126 frames");
-    // Honest v0.3.4 floor under unmodified `dual_audit.rs` (`0.005 / 3 / 1.5 / 8`): 0/126 strict exact.
-    // Converged `< 0.5%` cells, `07_04` toast hover, and `merged_keycap_gaps` are locked above.
+    let _ = std::fs::remove_dir_all(&ext_dir);
+    let rects_path = out_root
+        .parent()
+        .map_or_else(|| repo_root().join("target/visual-audit/dom-actual-rects.json"), |p| p.join("dom-actual-rects.json"));
+    if let Some(parent) = rects_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(
+        &rects_path,
+        serde_json::to_string_pretty(&actual_dom_rects).expect("serialize dom-actual-rects"),
+    );
+    let swatches_path = out_root
+        .parent()
+        .map_or_else(|| repo_root().join("target/visual-audit/dom-actual-swatches.json"), |p| p.join("dom-actual-swatches.json"));
+    let _ = std::fs::write(
+        &swatches_path,
+        serde_json::to_string_pretty(&actual_dom_swatches).expect("serialize dom-actual-swatches"),
+    );
+    assert_eq!(total, 144, "must replay and evaluate all 3 × 48 = 144 frames");
     eprintln!(
-        "ui-pair live-Electron replay complete: {total}/126 structural invariants passed, {live_exact_passed}/126 raw pixel-exact vs VS Code 1.151.1"
+        "ui-pair live-Electron replay complete: {total}/144 replayed, {live_exact_passed}/144 strict live_metrics.passed, locked_passing_cells={}, locked_structural_cells={}",
+        LOCKED_PASSING_CELLS.len(),
+        LOCKED_STRUCTURAL_CELLS.len()
     );
 }
 

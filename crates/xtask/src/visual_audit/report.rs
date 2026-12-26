@@ -16,7 +16,11 @@ pub fn render_audit_html(
         } else {
             "<span class=\"fail\">LIVE DIFF</span>"
         };
-        let triptych = format!("triptych/{}/{}.png", r.mode, r.frame_id);
+        let triptych = if !r.passed {
+            format!("triptychs/{}/{}.png", r.mode, r.frame_id)
+        } else {
+            format!("triptych/{}/{}.png", r.mode, r.frame_id)
+        };
         let reasons = if r.failure_reasons.is_empty() {
             String::new()
         } else {
