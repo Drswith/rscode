@@ -272,17 +272,20 @@ impl FindWidgetState {
                     let focus_find = self.focus_find_pending;
                     self.focus_find_pending = false;
                     let find_opts = [
-                        crate::vsc_ui::VscInputOptionToggle::new(
+                        crate::vsc_ui::VscInputOptionToggle::codicon(
+                            "case-sensitive",
                             "Aa",
                             "Match Case",
                             self.case_sensitive,
                         ),
-                        crate::vsc_ui::VscInputOptionToggle::new(
+                        crate::vsc_ui::VscInputOptionToggle::codicon(
+                            "whole-word",
                             "ab",
                             "Match Whole Word",
                             self.whole_word,
                         ),
-                        crate::vsc_ui::VscInputOptionToggle::new(
+                        crate::vsc_ui::VscInputOptionToggle::codicon(
+                            "regex",
                             ".*",
                             "Use Regular Expression",
                             self.is_regex,
@@ -373,7 +376,8 @@ impl FindWidgetState {
                         ui.container(Style::row().w(18)).children(|_| {});
                         let focus_rep = self.focus_replace_pending;
                         self.focus_replace_pending = false;
-                        let rep_opts = [crate::vsc_ui::VscInputOptionToggle::new(
+                        let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
+                            "preserve-case",
                             "AB",
                             "Preserve Case",
                             false,

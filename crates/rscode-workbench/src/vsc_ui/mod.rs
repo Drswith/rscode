@@ -10,10 +10,12 @@ pub mod button;
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
+pub mod inset_pill;
 pub mod kbd;
 pub mod palette;
 pub mod pane_stack;
 pub mod scroll_area;
+pub mod split_button;
 pub mod tabs;
 pub mod text_input;
 pub mod tooltip;
@@ -36,6 +38,7 @@ pub use floating_menu::{
     post_menu_close_hover_pointer, reset_floating_menu_state, vsc_context_menu,
     vsc_context_menu_with_extra_trigger, vsc_dropdown_menu,
 };
+pub use inset_pill::{VscInsetTabPill, VscInsetTabPillStyle};
 pub use kbd::VscKeybindingLabel;
 pub use palette::{
     VscPalette, active_codicon_font, active_seti_font, codicon_glyph, set_active_icon_fonts,
@@ -49,8 +52,9 @@ pub use scroll_area::{
     SCROLLBAR_HIDE_DELAY, SCROLLBAR_MIN_THUMB_HEIGHT, SCROLLBAR_MODERN_RADIUS,
     SCROLLBAR_SHADOW_HEIGHT, VscScrollArea, compute_thumb_geometry, scrollbar_geometry,
 };
+pub use split_button::{VscSplitButton, VscSplitButtonOutput};
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
-pub use text_input::{VscInputOptionToggle, VscTextInput};
+pub use text_input::{VscInputOptionToggle, VscInputToggle, VscTextInput, VscTextInputOutput};
 pub use tooltip::{
     TOOLTIP_CARET_SIZE, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip, active_tooltip_id,
     is_tooltip_alt_locked, reset_hover_tooltip_state,

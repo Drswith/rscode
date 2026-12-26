@@ -77,17 +77,20 @@ impl SearchViewState {
                         let focus_query = self.focus_query_pending;
                         self.focus_query_pending = false;
                         let query_opts = [
-                            crate::vsc_ui::VscInputOptionToggle::new(
+                            crate::vsc_ui::VscInputOptionToggle::codicon(
+                                "case-sensitive",
                                 "Aa",
                                 "Match Case",
                                 self.case_sensitive,
                             ),
-                            crate::vsc_ui::VscInputOptionToggle::new(
+                            crate::vsc_ui::VscInputOptionToggle::codicon(
+                                "whole-word",
                                 "ab",
                                 "Match Whole Word",
                                 self.whole_word,
                             ),
-                            crate::vsc_ui::VscInputOptionToggle::new(
+                            crate::vsc_ui::VscInputOptionToggle::codicon(
+                                "regex",
                                 ".*",
                                 "Use Regular Expression",
                                 self.is_regex,
@@ -122,7 +125,8 @@ impl SearchViewState {
                             ui.row().w_fill().gap(4).items_center().children(|ui| {
                                 let focus_rep = self.focus_replace_pending;
                                 self.focus_replace_pending = false;
-                                let rep_opts = [crate::vsc_ui::VscInputOptionToggle::new(
+                                let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    "preserve-case",
                                     "AB",
                                     "Preserve Case",
                                     self.preserve_case,

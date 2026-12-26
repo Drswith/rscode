@@ -123,6 +123,10 @@ pub(crate) fn derive_ui_subpalettes(
     if !explicit.btn_border {
         colors.button.border = transparent;
     }
+    if !explicit.btn_separator {
+        // `inputColors.ts:117`: `transparent(buttonForeground, 0.4)`
+        colors.button.separator = colors.button.foreground.with_alpha(0x66);
+    }
     if !explicit.btn_secondary_bg {
         colors.button.secondary_background = if is_dark {
             Rgba8::rgb(0x3A3D41)
@@ -311,5 +315,21 @@ pub(crate) fn derive_ui_subpalettes(
         } else {
             Rgba8::rgba(0xBBBBBB66)
         };
+    }
+
+    // 8. Tab hover tokens (`src/vs/workbench/common/theme.ts:81-158, 751-753`).
+    if !explicit.tab_hover_bg {
+        colors.tab_hover_bg = colors.list_hover_bg;
+    }
+    if !explicit.tab_unfocused_hover_bg {
+        let factor = if is_dark { 0.5 } else { 0.7 };
+        let alpha = (f32::from(colors.tab_hover_bg.a) * factor).round() as u8;
+        colors.tab_unfocused_hover_bg = colors.tab_hover_bg.with_alpha(alpha);
+    }
+    if !explicit.tab_hover_fg {
+        colors.tab_hover_fg = colors.tab_active_fg;
+    }
+    if !explicit.tab_hover_border {
+        colors.tab_hover_border = transparent;
     }
 }

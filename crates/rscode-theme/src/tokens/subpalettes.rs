@@ -83,6 +83,8 @@ pub struct ButtonAndToolbarTokens {
     pub hover_background: Rgba8,
     /// `button.border`
     pub border: Rgba8,
+    /// `button.separator` (`transparent(buttonForeground, 0.4)` per `inputColors.ts:117`).
+    pub separator: Rgba8,
     /// `button.secondaryBackground`
     pub secondary_background: Rgba8,
     /// `button.secondaryForeground`
@@ -175,9 +177,10 @@ pub(crate) struct ExplicitSubpaletteFlags {
     pub(crate) input_bg: bool, pub(crate) input_fg: bool, pub(crate) input_border: bool, pub(crate) input_placeholder_fg: bool,
     pub(crate) focus_border: bool, pub(crate) input_opt_active_bg: bool, pub(crate) input_opt_active_border: bool,
     pub(crate) input_opt_active_fg: bool, pub(crate) input_opt_hover_bg: bool,
-    pub(crate) btn_bg: bool, pub(crate) btn_fg: bool, pub(crate) btn_hover_bg: bool, pub(crate) btn_border: bool,
+    pub(crate) btn_bg: bool, pub(crate) btn_fg: bool, pub(crate) btn_hover_bg: bool, pub(crate) btn_border: bool, pub(crate) btn_separator: bool,
     pub(crate) btn_secondary_bg: bool, pub(crate) btn_secondary_fg: bool, pub(crate) btn_secondary_hover_bg: bool,
     pub(crate) toolbar_hover_bg: bool, pub(crate) toolbar_hover_outline: bool, pub(crate) toolbar_active_bg: bool,
+    pub(crate) tab_hover_bg: bool, pub(crate) tab_unfocused_hover_bg: bool, pub(crate) tab_hover_fg: bool, pub(crate) tab_hover_border: bool,
     pub(crate) breadcrumb_bg: bool, pub(crate) breadcrumb_fg: bool, pub(crate) breadcrumb_focus_fg: bool, pub(crate) breadcrumb_active_sel_fg: bool,
     pub(crate) kbd_bg: bool, pub(crate) kbd_fg: bool, pub(crate) kbd_border: bool, pub(crate) kbd_bottom_border: bool,
     pub(crate) surface_bg: bool, pub(crate) surface_border: bool, pub(crate) editor_widget_bg: bool, pub(crate) editor_widget_fg: bool,
@@ -202,9 +205,10 @@ impl ExplicitSubpaletteFlags {
             input_bg: true, input_fg: true, input_border: true, input_placeholder_fg: true,
             focus_border: true, input_opt_active_bg: true, input_opt_active_border: true,
             input_opt_active_fg: true, input_opt_hover_bg: true,
-            btn_bg: true, btn_fg: true, btn_hover_bg: true, btn_border: true,
+            btn_bg: true, btn_fg: true, btn_hover_bg: true, btn_border: true, btn_separator: true,
             btn_secondary_bg: true, btn_secondary_fg: true, btn_secondary_hover_bg: true,
             toolbar_hover_bg: true, toolbar_hover_outline: true, toolbar_active_bg: true,
+            tab_hover_bg: true, tab_unfocused_hover_bg: true, tab_hover_fg: true, tab_hover_border: true,
             breadcrumb_bg: true, breadcrumb_fg: true, breadcrumb_focus_fg: true, breadcrumb_active_sel_fg: true,
             kbd_bg: true, kbd_fg: true, kbd_border: true, kbd_bottom_border: true,
             surface_bg: true, surface_border: true, editor_widget_bg: true, editor_widget_fg: true,
@@ -282,6 +286,7 @@ impl ButtonAndToolbarTokens {
         Self {
             background: Rgba8::rgb(0x0078D4), foreground: Rgba8::rgb(0xFFFFFF),
             hover_background: Rgba8::rgb(0x026EC1), border: Rgba8::rgba(0xFFFFFF1A),
+            separator: Rgba8::rgba(0xFFFFFF66),
             secondary_background: Rgba8::rgba(0x00000000), secondary_foreground: Rgba8::rgb(0xCCCCCC),
             secondary_hover_background: Rgba8::rgb(0x2B2B2B),
             toolbar_hover_background: Rgba8::rgba(0x5A5D5E4F),
@@ -292,6 +297,7 @@ impl ButtonAndToolbarTokens {
         Self {
             background: Rgba8::rgb(0x005FB8), foreground: Rgba8::rgb(0xFFFFFF),
             hover_background: Rgba8::rgb(0x0258A8), border: Rgba8::rgba(0x0000001A),
+            separator: Rgba8::rgba(0xFFFFFF66),
             secondary_background: Rgba8::rgb(0xE5E5E5), secondary_foreground: Rgba8::rgb(0x3B3B3B),
             secondary_hover_background: Rgba8::rgb(0xCCCCCC),
             toolbar_hover_background: Rgba8::rgba(0xB8B8B84F),
@@ -405,6 +411,7 @@ pub(crate) fn apply_subpalette_key(
         "button.foreground" => { btn.foreground = v; flags.btn_fg = true; }
         "button.hoverBackground" => { btn.hover_background = v; flags.btn_hover_bg = true; }
         "button.border" => { btn.border = v; flags.btn_border = true; }
+        "button.separator" => { btn.separator = v; flags.btn_separator = true; }
         "button.secondaryBackground" => { btn.secondary_background = v; flags.btn_secondary_bg = true; }
         "button.secondaryForeground" => { btn.secondary_foreground = v; flags.btn_secondary_fg = true; }
         "button.secondaryHoverBackground" => { btn.secondary_hover_background = v; flags.btn_secondary_hover_bg = true; }

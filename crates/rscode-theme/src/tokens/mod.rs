@@ -1,5 +1,10 @@
 //! Typed VS Code workbench color tokens, syntax highlight style, fine-grained UI sub-palettes,
 //! and Modern UI contrast fallback derivation.
+//!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `extensions/theme-defaults/themes/{2026-dark,2026-light,dark_modern,light_modern}.json`
+//! - `src/vs/workbench/common/theme.ts`
+//! - `src/vs/platform/theme/common/colorRegistry.ts`
 
 mod derive;
 mod modern;
@@ -72,6 +77,14 @@ pub struct WorkbenchColors {
     pub tab_inactive_fg: Rgba8,
     /// `tab.border`
     pub tab_border: Rgba8,
+    /// `tab.hoverBackground`
+    pub tab_hover_bg: Rgba8,
+    /// `tab.unfocusedHoverBackground`
+    pub tab_unfocused_hover_bg: Rgba8,
+    /// `tab.hoverForeground`
+    pub tab_hover_fg: Rgba8,
+    /// `tab.hoverBorder`
+    pub tab_hover_border: Rgba8,
     /// `editor.background`
     pub editor_bg: Rgba8,
     /// `editor.foreground`
@@ -206,6 +219,10 @@ impl WorkbenchColors {
             tab_inactive_bg: Rgba8::rgb(0x181818),
             tab_inactive_fg: Rgba8::rgb(0x9D9D9D),
             tab_border: Rgba8::rgb(0x2B2B2B),
+            tab_hover_bg: Rgba8::rgb(0x1F1F1F),
+            tab_unfocused_hover_bg: Rgba8::rgb(0x1F1F1F),
+            tab_hover_fg: Rgba8::rgb(0xFFFFFF),
+            tab_hover_border: Rgba8::rgba(0x00000000),
             editor_bg: Rgba8::rgb(0x1F1F1F),
             editor_fg: Rgba8::rgb(0xCCCCCC),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
@@ -240,7 +257,7 @@ impl WorkbenchColors {
             focus_border: Rgba8::rgb(0x0078D4),
             badge_bg: Rgba8::rgb(0x616161),
             badge_fg: Rgba8::rgb(0xF8F8F8),
-            shell_bg: Rgba8::rgb(0x121212),
+            shell_bg: Rgba8::rgb(0x181818),
             connected_tabs_bg: Rgba8::rgb(0x212121),
             tab_divider: Rgba8::rgb(0x383838),
             modern_activity_bar_active_bg: Rgba8::rgb(0x313131),
@@ -297,6 +314,10 @@ impl WorkbenchColors {
             tab_inactive_bg: Rgba8::rgb(0xF8F8F8),
             tab_inactive_fg: Rgba8::rgb(0x616161),
             tab_border: Rgba8::rgb(0xE5E5E5),
+            tab_hover_bg: Rgba8::rgb(0xFFFFFF),
+            tab_unfocused_hover_bg: Rgba8::rgb(0xF8F8F8),
+            tab_hover_fg: Rgba8::rgb(0x3B3B3B),
+            tab_hover_border: Rgba8::rgba(0x00000000),
             editor_bg: Rgba8::rgb(0xFFFFFF),
             editor_fg: Rgba8::rgb(0x3B3B3B),
             editor_line_number_fg: Rgba8::rgb(0x6E7681),
@@ -331,7 +352,7 @@ impl WorkbenchColors {
             focus_border: Rgba8::rgb(0x005FB8),
             badge_bg: Rgba8::rgb(0xCCCCCC),
             badge_fg: Rgba8::rgb(0x3B3B3B),
-            shell_bg: Rgba8::rgb(0xECECEF),
+            shell_bg: Rgba8::rgb(0xF8F8F8),
             connected_tabs_bg: Rgba8::rgb(0xEFEFF2),
             tab_divider: Rgba8::rgb(0xCECECE),
             modern_activity_bar_active_bg: Rgba8::rgb(0xD6D6D6),
@@ -434,6 +455,22 @@ pub(crate) fn apply_color_key(
         "tab.inactiveBackground" => colors.tab_inactive_bg = value,
         "tab.inactiveForeground" => colors.tab_inactive_fg = value,
         "tab.border" => colors.tab_border = value,
+        "tab.hoverBackground" => {
+            colors.tab_hover_bg = value;
+            explicit.tab_hover_bg = true;
+        }
+        "tab.unfocusedHoverBackground" => {
+            colors.tab_unfocused_hover_bg = value;
+            explicit.tab_unfocused_hover_bg = true;
+        }
+        "tab.hoverForeground" => {
+            colors.tab_hover_fg = value;
+            explicit.tab_hover_fg = true;
+        }
+        "tab.hoverBorder" => {
+            colors.tab_hover_border = value;
+            explicit.tab_hover_border = true;
+        }
         "tab.divider" => {
             modern.tab_divider = Some(value);
             colors.tab_divider = value;
