@@ -14,8 +14,8 @@ use crate::tooltip::workbench_tooltip;
 use crate::vsc_ui::VscPalette;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
-/// Fixed row height used for virtualized scrolling (zero steady-frame layout churn).
-pub const ROW_HEIGHT: f32 = 26.0;
+/// Fixed row height used for virtualized scrolling (`24px` matching live Electron `1.151.1`).
+pub const ROW_HEIGHT: f32 = 24.0;
 
 /// Exact prompt shown inside the centered `.defineKeybindingWidget` modal recorder.
 pub const DEFINE_KEYBINDING_PROMPT: &str =
@@ -49,7 +49,6 @@ pub fn render_keybindings_editor(
     let fg = to_cpui_color(c.editor_fg);
     let muted = to_cpui_color(c.tab_inactive_fg);
     let border = to_cpui_color(c.tab_border);
-    let surface = to_cpui_color(c.side_bar_bg);
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
     let active_bg = list_colors.active_selection_bg;
     let hover_bg = to_cpui_color(c.list_hover_bg);
@@ -108,10 +107,11 @@ pub fn render_keybindings_editor(
             ui.container(
                 Style::column()
                     .w_fill()
-                    .px(16)
-                    .py(10)
+                    .px(26)
+                    .pt(11)
+                    .pb(10)
                     .gap(6)
-                    .bg(surface),
+                    .bg(bg),
             )
             .children(|ui| {
                 let focus_search = state.focus_search_pending;
@@ -371,10 +371,7 @@ pub fn render_keybindings_editor(
                 }
             });
 
-            ui.container(Style::row().w_fill().h(1).bg(border))
-                .children(|_| {});
-
-            // Column header row.
+            // Column header row (`26px` horizontal inset matching live Electron `1.151.1`).
             render_header_row(ui, bg, muted, border, nls);
 
             // Keyboard row navigation + Enter to open centered recorder when unfocused.
@@ -417,10 +414,10 @@ pub fn render_keybindings_editor(
             let end_idx = (first_idx + visible_count).min(total_rows);
 
             let (_, scroll_resp) = ui
-                .container(Style::column().fill().overflow_hidden())
+                .container(Style::column().fill().px(26).overflow_hidden())
                 .children_with_response(|ui| {
                     if total_rows == 0 {
-                        ui.container(Style::row().w_fill().px(16).py(24))
+                        ui.container(Style::row().w_fill().py(24))
                             .children(|ui| {
                                 ui.text("No keybindings match your query.")
                                     .text_sm()
@@ -653,41 +650,43 @@ fn render_header_row(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) {
     use crate::nls::keys as nk;
-    ui.container(
-        Style::row()
-            .w_fill()
-            .h(24)
-            .px(16)
-            .gap(12)
-            .items_center()
-            .bg(bg),
-    )
-    .children(|ui| {
-        // Spacer aligned with leading row hover-pencil column.
-        ui.container(Style::row().w(20).h(1)).children(|_| {});
-        ui.container(Style::row().w(320)).children(|ui| {
-            ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
-                .text_size(11)
-                .text_color(muted);
+    ui.container(Style::column().w_fill().px(26).bg(bg))
+        .children(|ui| {
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(24)
+                    .px(4)
+                    .gap(12)
+                    .items_center(),
+            )
+            .children(|ui| {
+                // Spacer aligned with leading row hover-pencil column.
+                ui.container(Style::row().w(20).h(1)).children(|_| {});
+                ui.container(Style::row().w(320)).children(|ui| {
+                    ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
+                        .text_size(11)
+                        .text_color(muted);
+                });
+                ui.container(Style::row().w(180)).children(|ui| {
+                    ui.text(nls.lookup_plain(nk::KB_COL_KEYBINDING))
+                        .text_size(11)
+                        .text_color(muted);
+                });
+                ui.container(Style::row().w_fill()).children(|ui| {
+                    ui.text(nls.lookup_plain(nk::KB_COL_WHEN))
+                        .text_size(11)
+                        .text_color(muted);
+                });
+                ui.container(Style::row().w(90)).children(|ui| {
+                    ui.text(nls.lookup_plain(nk::KB_COL_SOURCE))
+                        .text_size(11)
+                        .text_color(muted);
+                });
+            });
+            ui.container(Style::row().w_fill().h(1).bg(border.alpha(0.6)))
+                .children(|_| {});
         });
-        ui.container(Style::row().w(180)).children(|ui| {
-            ui.text(nls.lookup_plain(nk::KB_COL_KEYBINDING))
-                .text_size(11)
-                .text_color(muted);
-        });
-        ui.container(Style::row().w_fill()).children(|ui| {
-            ui.text(nls.lookup_plain(nk::KB_COL_WHEN))
-                .text_size(11)
-                .text_color(muted);
-        });
-        ui.container(Style::row().w(90)).children(|ui| {
-            ui.text(nls.lookup_plain(nk::KB_COL_SOURCE))
-                .text_size(11)
-                .text_color(muted);
-        });
-    });
-    ui.container(Style::row().w_fill().h(1).bg(border))
-        .children(|_| {});
 }
 
 struct RowOutcome {
@@ -739,8 +738,9 @@ fn render_row(
             Style::row()
                 .w_fill()
                 .h(ROW_HEIGHT)
-                .px(16)
+                .px(4)
                 .gap(12)
+                .rounded(4)
                 .border(1, row_border)
                 .items_center()
                 .bg(row_bg),
