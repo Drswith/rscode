@@ -908,7 +908,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
     let out_root = repo_root().join("target/visual-audit");
     let rscode_root = out_root.join("fullwindow-rscode");
     let heatmap_root = out_root.join("fullwindow-heatmaps");
-    let triptychs_root = out_root.join("triptychs");
+    let triptychs_root = out_root.join("triptychs").join("fullwindow");
     let openvsx_server = LoopbackOpenVsxServer::start();
     let ext_dir = prepare_vsix_extensions_dir("fw-gate");
 
@@ -990,19 +990,25 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
                 let hm_path = heatmap_root.join(mode).join(format!("{}.png", frame.frame_id));
                 let _ = hm.save_png(&hm_path);
             }
-            let top_diff_bboxes =
-                if triptych::should_emit_triptych(m.structural_diff_ratio, m.missing_ink_boxes) {
-                    let (diag, bbs) = triptych::render_diagnostic_triptych(
-                        &golden,
-                        &actual,
-                        &glyph_boxes,
-                        &actual_boxes,
-                    );
-                    let _ = diag.save_png(&triptychs_root.join(mode).join(format!("{}.png", frame.frame_id)));
-                    bbs
-                } else {
-                    Vec::new()
-                };
+            let top_diff_bboxes = if !m.passed {
+                let failed_glyph_rects: Vec<(f64, f64, f64, f64)> = m
+                    .glyph_checks
+                    .iter()
+                    .filter(|c| !c.passed)
+                    .map(|c| (c.x, c.y, c.width, c.height))
+                    .collect();
+                let (diag, bbs) = triptych::render_diagnostic_triptych_with_audit(
+                    &golden,
+                    &actual,
+                    &glyph_boxes,
+                    &actual_boxes,
+                    &failed_glyph_rects,
+                );
+                let _ = diag.save_png(&triptychs_root.join(mode).join(format!("{}.png", frame.frame_id)));
+                bbs
+            } else {
+                Vec::new()
+            };
             let mut reasons = Vec::new();
             if !pillar1_ok { reasons.push("pillar1: non-1280x800 dimensions".to_owned()); }
             if !pillar2_ok { reasons.push("pillar2: DOM geometry / modal / split invariant failed".to_owned()); }

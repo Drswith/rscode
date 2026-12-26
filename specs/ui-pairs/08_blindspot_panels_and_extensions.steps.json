@@ -157,7 +157,7 @@
           "action": "move_to",
           "target": { "kind": "selector", "selector": ".tabs-container > .tab:not(.active)", "nth": 0, "anchor": "center", "semantic": "tab:README.md" }
         },
-        { "action": "hover_dwell_ms", "ms": 250 },
+        { "action": "hover_dwell_ms", "ms": 80 },
         {
           "action": "capture_frame",
           "frame_id": "08_05_classic_and_modern_tab_close_visibility",
@@ -165,7 +165,7 @@
           "crop_box": {
             "kind": "selector",
             "selector": ".tabs-and-actions-container",
-            "pad": 6
+            "pad": 0
           },
           "dom_probes": [
             { "name": "tabs_bar", "selector": ".tabs-and-actions-container" },

@@ -266,15 +266,22 @@ pub fn build_dom_geometry_report(
         }
 
         // 2d. Surface RGB swatches from live-dom.json & ui-pairs.json.
-        let swatch_specs: [(&str, &str, Option<&str>, Option<&str>); 6] = [
-            ("titlebar_bg", "titlebar_command_center_idle", Some("titlebar"), None),
-            ("editor_tab_hover_bg", "02_02_inactive_tab_hover_close_x", None, Some("inactive_tab")),
-            ("panel_tab_hover_bg", "07_01_panel_tab_hover_and_switch", None, Some("output_tab")),
-            ("floating_menu_bg", "03_01_editor_context_menu_root", None, Some("menu")),
-            ("search_sidebar_bg", "08_01_search_widget_replace_expanded", None, Some("search_widget")),
-            ("scm_sidebar_bg", "08_02_scm_commit_autogrow_and_split_button", None, Some("sidebar_title")),
+        struct SwatchSpec<'a> {
+            surface_id: &'a str,
+            key: &'a str,
+            actual_bg_key: &'a str,
+            live_node: Option<&'a str>,
+            pair_probe: Option<&'a str>,
+        }
+        let swatch_specs: [SwatchSpec<'_>; 6] = [
+            SwatchSpec { surface_id: "titlebar_bg", key: "titlebar_command_center_idle", actual_bg_key: "01_03_command_center_hover", live_node: Some("titlebar"), pair_probe: None },
+            SwatchSpec { surface_id: "editor_tab_hover_bg", key: "02_02_inactive_tab_hover_close_x", actual_bg_key: "02_02_inactive_tab_hover_close_x", live_node: None, pair_probe: Some("inactive_tab") },
+            SwatchSpec { surface_id: "panel_tab_hover_bg", key: "07_01_panel_tab_hover_and_switch", actual_bg_key: "07_01_panel_tab_hover_and_switch", live_node: None, pair_probe: Some("output_tab") },
+            SwatchSpec { surface_id: "floating_menu_bg", key: "03_01_ctx_titlebar_blank", actual_bg_key: "03_01_ctx_titlebar_blank", live_node: None, pair_probe: Some("menu") },
+            SwatchSpec { surface_id: "search_sidebar_bg", key: "08_01_search_widget_replace_expanded", actual_bg_key: "08_01_search_widget_replace_expanded", live_node: None, pair_probe: Some("search_widget") },
+            SwatchSpec { surface_id: "scm_sidebar_bg", key: "08_02_scm_commit_autogrow_and_split_button", actual_bg_key: "08_02_scm_commit_autogrow_and_split_button", live_node: None, pair_probe: Some("sidebar_title") },
         ];
-        for (surface_id, key, live_node, pair_probe) in swatch_specs {
+        for SwatchSpec { surface_id, key, actual_bg_key, live_node, pair_probe } in swatch_specs {
             let (hex_opt, src_ref) = if let Some(node_name) = live_node {
                 let hex = live_dom["modes"][mode]["regions"][key]["nodes"][node_name]["swatches"]["background_hex"]
                     .as_str()
@@ -290,7 +297,7 @@ pub fn build_dom_geometry_report(
             if let Some(expected_hex) = hex_opt {
                 let actual_hex = actual_crop_bgs
                     .iter()
-                    .find(|(m, f, _)| m == mode && (f == key || f == surface_id))
+                    .find(|(m, f, _)| m == mode && (f == actual_bg_key || f == key || f == surface_id))
                     .map(|(_, _, h)| h.clone());
                 let (max_delta, passed) = match (&actual_hex, parse_hex_rgb(&expected_hex)) {
                     (Some(ah), Some(exp_rgb)) => match parse_hex_rgb(ah) {
@@ -342,6 +349,27 @@ pub fn build_dom_geometry_report(
         box_deltas,
         swatch_deltas,
     })
+}
+
+/// Loads exported `rscode` bounding-box probes (`dom-actual-rects.json`).
+#[must_use]
+pub fn load_actual_rects_json(path: &Path) -> Vec<(String, String, BoxRect)> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    items
+        .into_iter()
+        .filter_map(|v| {
+            Some((
+                v.get("mode")?.as_str()?.to_owned(),
+                v.get("contract_id")?.as_str()?.to_owned(),
+                parse_rect(v.get("rect")?)?,
+            ))
+        })
+        .collect()
 }
 
 /// Writes `dom-geometry-report.json` under `out_dir` and returns its path.

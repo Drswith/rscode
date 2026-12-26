@@ -147,6 +147,54 @@ pub fn extract_top_diff_bboxes(
     comps
 }
 
+/// Removes stale crop triptych PNGs under `triptychs_root/<mode>` while preserving
+/// `triptychs_root/fullwindow/` (written by `m21_fullwindow_live_gate`).
+pub fn clear_crop_triptychs_dir(triptychs_root: &Path, modes: &[&str]) -> Result<(), String> {
+    fs::create_dir_all(triptychs_root).map_err(|e| {
+        format!("failed creating triptychs dir `{}`: {e}", triptychs_root.display())
+    })?;
+    for mode in modes {
+        let dir = triptychs_root.join(mode);
+        if dir.exists() {
+            fs::remove_dir_all(&dir).map_err(|e| {
+                format!("failed clearing stale triptychs `{}`: {e}", dir.display())
+            })?;
+        }
+        fs::create_dir_all(&dir)
+            .map_err(|e| format!("failed creating triptychs dir `{}`: {e}", dir.display()))?;
+    }
+    Ok(())
+}
+
+/// Renders a 3-up diagnostic triptych:
+/// `[Left: VS Code 1.151.1 Golden | Center: rscode Actual | Right: 4× amplified red diff mask + Top-5 red bboxes]`
+/// and draws amber 1px outlines around any failed `glyph_checks` boxes (useful for centroid/fg-only failures).
+#[must_use]
+pub fn render_diagnostic_triptych_with_audit(
+    golden: &RgbImage,
+    actual: &RgbImage,
+    golden_boxes: &[GlyphBox],
+    actual_boxes: &[GlyphBox],
+    failed_glyph_rects: &[(f64, f64, f64, f64)],
+) -> (RgbImage, Vec<DiffBbox>) {
+    let (mut img, top_bboxes) =
+        render_diagnostic_triptych(golden, actual, golden_boxes, actual_boxes);
+    let w = golden.width.max(actual.width);
+    let h = golden.height.max(actual.height);
+    let rx_off = w * 2 + 8;
+    let amber = [0xFF, 0xCC, 0x00];
+    for &(gx, gy, gw, gh) in failed_glyph_rects {
+        let x0 = gx.floor().max(0.0) as u32;
+        let y0 = gy.floor().max(0.0) as u32;
+        let x1 = (gx + gw).ceil().min(f64::from(w)).max(0.0) as u32;
+        let y1 = (gy + gh).ceil().min(f64::from(h)).max(0.0) as u32;
+        if x1 > x0 && y1 > y0 {
+            draw_rect_outline(&mut img, rx_off + x0, y0, x1 - x0, y1 - y0, amber);
+        }
+    }
+    (img, top_bboxes)
+}
+
 /// Renders a 3-up diagnostic triptych:
 /// `[Left: VS Code 1.151.1 Golden | Center: rscode Actual | Right: 4× amplified red diff mask + Top-5 red bboxes]`
 /// and returns `(image, top_diff_bboxes)`.

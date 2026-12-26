@@ -28,7 +28,7 @@ pub use dual_audit::{
     DualAuditMetrics, GlyphBox, GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA,
     MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
 };
-use dom_geometry::{build_dom_geometry_report, write_dom_geometry_report};
+use dom_geometry::{build_dom_geometry_report, load_actual_rects_json, write_dom_geometry_report};
 use metrics::{compare_crops_dual_two_sided, render_triptych_two_sided};
 pub use pixel_check::{
     ALLOWED_STEP_ACTIONS, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, UiStepAction,
@@ -37,8 +37,8 @@ pub use pixel_check::{
 };
 use png_codec::RgbImage;
 pub use triptych::{
-    DiffBbox, clear_triptychs_dir, compute_top_diff_bboxes, render_diagnostic_triptych,
-    should_emit_triptych,
+    DiffBbox, clear_crop_triptychs_dir, clear_triptychs_dir, compute_top_diff_bboxes,
+    render_diagnostic_triptych, render_diagnostic_triptych_with_audit, should_emit_triptych,
 };
 
 /// Expected frames per mode (`8` suites = `48` interactive frames).
@@ -284,7 +284,8 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
 
     let triptych_root = opts.out_dir.join("triptych");
     let failing_triptychs_root = opts.out_dir.join("triptychs");
-    clear_triptychs_dir(&failing_triptychs_root).map_err(anyhow::Error::msg)?;
+    // Preserve `triptychs/fullwindow/` written by `m21_fullwindow_live_gate` (especially on `--skip-render`).
+    clear_crop_triptychs_dir(&failing_triptychs_root, REQUIRED_MODES).map_err(anyhow::Error::msg)?;
     let mut cells = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
     let mut actual_crop_bgs: Vec<(String, String, String)> = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
     let mut live_exact_passed = 0usize;
@@ -333,12 +334,20 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
             let rscode_bg_hex = fmt_hex(live_m.rscode_bg_rgb);
             actual_crop_bgs.push(((*mode).to_owned(), frame_id.clone(), rscode_bg_hex.clone()));
 
-            let top_diff_bboxes = if should_emit_triptych(
-                live_m.structural_diff_ratio,
-                live_m.missing_ink_boxes,
-            ) {
-                let (diag_img, bbs) =
-                    render_diagnostic_triptych(&golden, &rscode, &glyph_boxes, &actual_boxes);
+            let top_diff_bboxes = if !live_m.passed {
+                let failed_glyph_rects: Vec<(f64, f64, f64, f64)> = live_m
+                    .glyph_checks
+                    .iter()
+                    .filter(|c| !c.passed)
+                    .map(|c| (c.x, c.y, c.width, c.height))
+                    .collect();
+                let (diag_img, bbs) = render_diagnostic_triptych_with_audit(
+                    &golden,
+                    &rscode,
+                    &glyph_boxes,
+                    &actual_boxes,
+                    &failed_glyph_rects,
+                );
                 diag_img
                     .save_png(&failing_triptychs_root.join(mode).join(format!("{frame_id}.png")))
                     .map_err(anyhow::Error::msg)?;
@@ -381,11 +390,14 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         }
     }
 
-    let dom_report = build_dom_geometry_report(&opts.workspace_root, &actual_crop_bgs, &[])?;
+    let actual_rects = load_actual_rects_json(&opts.out_dir.join("dom-actual-rects.json"));
+    let dom_report = build_dom_geometry_report(&opts.workspace_root, &actual_crop_bgs, &actual_rects)?;
     let dom_geometry_path = write_dom_geometry_report(&opts.out_dir, &dom_report)?;
     eprintln!(
-        "visual-audit: DOM geometry report ({} boxes, {} swatches, {}/{} swatches <= 2/255) -> {}",
+        "visual-audit: DOM geometry report ({} boxes, {}/{} boxes <= 1.0px; {} swatches, {}/{} swatches <= 2/255) -> {}",
         dom_report.total_box_entries,
+        dom_report.evaluated_boxes_passed,
+        dom_report.evaluated_boxes_passed + dom_report.evaluated_boxes_failed,
         dom_report.total_swatch_entries,
         dom_report.evaluated_swatches_passed,
         dom_report.evaluated_swatches_passed + dom_report.evaluated_swatches_failed,

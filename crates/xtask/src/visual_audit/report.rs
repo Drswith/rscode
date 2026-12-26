@@ -16,7 +16,7 @@ pub fn render_audit_html(
         } else {
             "<span class=\"fail\">LIVE DIFF</span>"
         };
-        let triptych = if !r.top_diff_bboxes.is_empty() {
+        let triptych = if !r.passed {
             format!("triptychs/{}/{}.png", r.mode, r.frame_id)
         } else {
             format!("triptych/{}/{}.png", r.mode, r.frame_id)

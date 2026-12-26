@@ -1013,6 +1013,41 @@ async function executeStepList(win, steps, ctx) {
   return { resolved, captured };
 }
 
+async function resetSidebarWidthToFactory(win, targetWidth = 300) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await win.evaluate(() => {
+      const sb = document.querySelector(".part.sidebar");
+      const sash = document.querySelector(".monaco-sash.vertical:not(.disabled)");
+      if (!sb || !sash) return null;
+      const sr = sb.getBoundingClientRect();
+      const sh = sash.getBoundingClientRect();
+      return {
+        sbWidth: sr.width,
+        sashX: sh.x + sh.width / 2,
+        sashY: sh.y + Math.min(sh.height / 2, 220),
+      };
+    });
+    if (!cur) return;
+    const dx = targetWidth - cur.sbWidth;
+    if (Math.abs(dx) <= 1.0) {
+      console.log(`  [sash-reset] sidebar width=${cur.sbWidth.toFixed(1)}px (OK)`);
+      return;
+    }
+    await win.mouse.move(cur.sashX, cur.sashY);
+    await win.mouse.down();
+    await win.mouse.move(cur.sashX + dx, cur.sashY, { steps: 6 });
+    await win.mouse.up();
+    await win.waitForTimeout(200);
+  }
+  const finalW = await win.evaluate(() => {
+    const sb = document.querySelector(".part.sidebar");
+    return sb ? sb.getBoundingClientRect().width : -1;
+  });
+  if (Math.abs(finalW - targetWidth) > 2.0) {
+    throw new Error(`Failed to reset sidebar width to ${targetWidth}px (got ${finalW}px)`);
+  }
+}
+
 async function captureMode(playwright, mode, suites, recipe) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rc-uip-"));
   const userData = path.join(tmp, "u");
@@ -1139,6 +1174,10 @@ async function captureMode(playwright, mode, suites, recipe) {
 
     // Run all 8 suites in canonical order, skipping startup_toast already captured.
     for (const suite of suites) {
+      if (suite.suite === "08_blindspot_panels_and_extensions") {
+        // Undo 07_03 sash drag (+40px) before capturing Suite 08 so every crop uses factory width.
+        await resetSidebarWidthToFactory(win, 300);
+      }
       if (suite.setup && suite.setup.length) {
         await executeStepList(win, suite.setup, ctx);
       }
