@@ -17,8 +17,9 @@ use crate::settings_editor::{SettingsEditorAction, SettingsScopeTab};
 use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
-/// Header height of the floating Preferences modal (`35px` matching live Electron `1.151.1`).
-pub const PREFERENCES_MODAL_HEADER_H: f32 = 35.0;
+/// Header height of the floating Preferences modal (`32px` inner + `1px` outer border alignment
+/// per `$VSCODE_SRC/.../modalEditorPart.css:89`, placing divider at exact `y=127` at `1280×800`).
+pub const PREFERENCES_MODAL_HEADER_H: f32 = 33.0;
 /// Default floating modal width at `1280×800`.
 pub const PREFERENCES_MODAL_DEFAULT_W: f32 = 1024.0;
 /// Default floating modal height at `1280×800`.
@@ -101,6 +102,7 @@ impl WorkbenchApp {
         } else {
             Rgba8::rgb(0xE4E5E6)
         });
+        let header_border = to_cpui_color(self.colors.title_bar_border);
         let header_bg = to_cpui_color(self.colors.side_bar_bg);
         let body_bg = to_cpui_color(self.colors.editor_bg);
         let fg = to_cpui_color(self.colors.editor_fg);
@@ -111,8 +113,19 @@ impl WorkbenchApp {
         let (_, backdrop_resp) = ui.key("prefs-modal-backdrop", |ui| {
             ui.overlay(Place::At(0.0, 0.0))
                 .size(win_w, win_h)
-                .bg(backdrop)
-                .children_with_response(|_| {})
+                .children_with_response(|ui| {
+                    // `cpui::overlay` insets Place::At(0,0) by 4px on top/left; bleed (-4,-4)
+                    // so the 50% scrim covers the full 1280×800 viewport (`modalEditorPart.css:17`).
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .left(-4.0)
+                            .top(-4.0)
+                            .size(win_w + 4.0, win_h + 4.0)
+                            .bg(backdrop),
+                    )
+                    .children(|_| {});
+                })
         });
 
         let mut header_act = ModalHeaderAction::None;
@@ -144,13 +157,13 @@ impl WorkbenchApp {
                 .rounded(8)
                 .overflow_hidden()
                 .children_with_response(|ui| {
-                    // 35px modal header bar.
+                    // 32px modal header bar (`modalEditorPart.css:89-93`).
                     ui.container(
                         Style::row()
                             .w_fill()
                             .h(PREFERENCES_MODAL_HEADER_H)
-                            .pl(14)
-                            .pr(10)
+                            .pl(10)
+                            .pr(8)
                             .bg(header_bg)
                             .items_center()
                             .justify_between(),
@@ -161,7 +174,7 @@ impl WorkbenchApp {
                         } else {
                             &self.icon_theme_light
                         };
-                        ui.row().gap(8).items_center().children(|ui| {
+                        ui.row().gap(6).items_center().children(|ui| {
                             render_codicon(
                                 ui,
                                 icons,
@@ -172,7 +185,7 @@ impl WorkbenchApp {
                                 muted,
                             );
                             ui.text(title)
-                                .text_size(13)
+                                .text_size(12)
                                 .font_semibold()
                                 .text_color(fg);
                         });
@@ -307,8 +320,8 @@ impl WorkbenchApp {
                         });
                     });
 
-                    // 1px bottom border under the 35px modal header bar.
-                    ui.container(Style::row().w_fill().h(1).bg(modal_border))
+                    // 1px bottom border under the 32px modal header bar (`titleBar.border`).
+                    ui.container(Style::row().w_fill().h(1).bg(header_border))
                         .children(|_| {});
 
                     // Body region (zero-alloc on settled frames — borrow theme & nls without cloning).

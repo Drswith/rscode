@@ -186,6 +186,8 @@ pub struct KeybindingsEditorState {
     pub last_record_modal_rect: Option<cpui::Rect>,
     /// Currently highlighted row index.
     pub selected_row: usize,
+    /// Whether a table row selection is visually active (false until click or keyboard nav).
+    pub has_selection: bool,
     /// Virtualized vertical scroll offset in logical pixels.
     pub scroll_y: f32,
     /// Last measured viewport height for virtualization math.
@@ -231,6 +233,7 @@ impl KeybindingsEditorState {
             record_filter_active: false,
             last_record_modal_rect: None,
             selected_row: 0,
+            has_selection: false,
             scroll_y: 0.0,
             last_viewport_h: 400.0,
             recording: None,

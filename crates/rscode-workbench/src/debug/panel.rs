@@ -86,15 +86,28 @@ pub fn render_debug_sidebar(
     if show_welcome {
         ui.container(Style::column().fill().justify_between().overflow_hidden())
             .children(|ui| {
-                ui.container(Style::column().w_fill().px(14).pt(14).gap(12))
+                ui.container(Style::column().w_fill().px(20).pt(14).gap(12))
                     .children(|ui| {
-                        let (_, run_r) = crate::vsc_ui::VscButton::show_clicked(
-                            ui,
-                            "Run and Debug",
-                            crate::vsc_ui::VscButtonKind::Primary,
-                            true,
-                        );
-                        if run_r {
+                        // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`).
+                        let pal = crate::vsc_ui::VscPalette::current();
+                        let (_, run_r) = ui
+                            .container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(26)
+                                    .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
+                                    .bg(pal.btn_bg)
+                                    .border(crate::vsc_ui::STROKE_THICKNESS, pal.btn_border)
+                                    .center(),
+                            )
+                            .hover(|s| s.bg(pal.btn_hover_bg))
+                            .children_with_response(|ui| {
+                                ui.text("Run and Debug").text_size(12).text_color(pal.btn_fg);
+                            });
+                        if run_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if crate::vsc_ui::VscButton::clicked_inside(ui, &run_r, true) {
                             action = DebugSidebarAction::StartOrContinue;
                         }
                         ui.text("To customize Run and Debug ")

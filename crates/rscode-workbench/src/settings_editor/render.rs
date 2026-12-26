@@ -42,14 +42,14 @@ pub fn render_settings_editor(
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
-            // --- Top Search & Scope Header (24px horizontal margins, full-width search) ---
+            // --- Top Search & Scope Header (`settingsEditor2.css`: mt 11px + pt 3px = 14px) ---
             ui.container(
                 Style::column()
                     .w_fill()
                     .px(24)
-                    .pt(11)
+                    .pt(14)
                     .pb(6)
-                    .gap(8),
+                    .gap(10),
             )
             .children(|ui| {
                 ui.container(Style::row().w_fill().items_center())
@@ -211,24 +211,19 @@ pub fn render_settings_editor(
                     )
                     .children(|ui| {
                         let all_active = state.selected_category.is_none();
+                        // `settingsEditor2.css:295-332`: selected TOC row uses bold text, zero fill.
                         let (_, all_r) = ui
                             .container(
                                 Style::row()
                                     .w_fill()
-                                    .h(24)
+                                    .h(22)
                                     .px(8)
                                     .gap(4)
                                     .rounded(4)
                                     .items_center()
-                                    .bg(if all_active { active_bg } else { transparent() }),
+                                    .bg(transparent()),
                             )
-                            .hover(|s| {
-                                if all_active {
-                                    s
-                                } else {
-                                    s.bg(hover_bg)
-                                }
-                            })
+                            .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
                                 ui.container(Style::row().w(12).h(12)).children(|_| {});
                                 let lbl = ui
@@ -253,20 +248,14 @@ pub fn render_settings_editor(
                                 .container(
                                     Style::row()
                                         .w_fill()
-                                        .h(24)
+                                        .h(22)
                                         .px(8)
                                         .gap(4)
                                         .rounded(4)
                                         .items_center()
-                                        .bg(if is_active { active_bg } else { transparent() }),
+                                        .bg(transparent()),
                                 )
-                                .hover(|s| {
-                                    if is_active {
-                                        s
-                                    } else {
-                                        s.bg(hover_bg)
-                                    }
-                                })
+                                .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
                                         ui,

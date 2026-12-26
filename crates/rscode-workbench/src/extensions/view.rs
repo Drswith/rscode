@@ -355,7 +355,7 @@ fn accordion_header(
     fg: cpui::Color,
     muted: cpui::Color,
     count_bg: cpui::Color,
-    hover_bg: cpui::Color,
+    _hover_bg: cpui::Color,
 ) -> bool {
     let (_, resp) = ui
         .container(
@@ -368,7 +368,6 @@ fn accordion_header(
                 .items_center()
                 .justify_between(),
         )
-        .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             ui.row().gap(4).items_center().children(|ui| {
                 render_codicon(
