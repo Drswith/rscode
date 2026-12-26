@@ -398,7 +398,7 @@ fn render_connected_tab(
                     );
                     render_convex_top_corner(ui, true, pal);
                 }
-                ui.container(Style::row().h_fill().pl(10).pr(8).gap(8).items_center())
+                ui.container(Style::row().h_fill().pl(6).pr(8).gap(8).items_center())
                     .children(|ui| {
                         render_tab_inner(
                             ui, group_id, idx, tab, true, show_close_glyph,
@@ -422,7 +422,7 @@ fn render_connected_tab(
             .container(
                 Style::row()
                     .h(slot_h)
-                    .pl(10)
+                    .pl(6)
                     .pr(8)
                     .gap(8)
                     .bg(pal.inactive_bg)
@@ -532,7 +532,17 @@ fn render_tab_inner(
                     );
                 } else if show_close_glyph {
                     render_codicon(
-                        ui, ctx.icons, ctx.font_kinds, "close", "×", 13.0, pal.inactive_fg,
+                        ui,
+                        ctx.icons,
+                        ctx.font_kinds,
+                        "close",
+                        "×",
+                        13.0,
+                        if is_active {
+                            pal.active_fg
+                        } else {
+                            pal.inactive_fg
+                        },
                     );
                 }
             });

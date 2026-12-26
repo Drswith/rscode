@@ -109,18 +109,26 @@ fn wrap_toast_message(message: &str, max_chars: usize) -> Vec<String> {
     lines
 }
 
-/// Estimates card height deterministically from content so the bottom-right stack anchors cleanly.
+/// Computes the text column width for a toast/center card.
+#[inline]
+fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
+    let right_btns_w = if is_toast { 64.0 } else { 22.0 };
+    (card_w - 16.0 - 16.0 - 16.0 - right_btns_w).max(120.0)
+}
+
+/// Estimates card height deterministically from content so the bottom-right stack anchors cleanly
+/// without ever overflowing over the Status Bar.
 #[must_use]
 pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
-    let text_w = (card_w - 116.0).max(120.0);
+    let text_w = toast_msg_width(card_w, true);
     let chars_per_line = (text_w / 6.8).max(16.0) as usize;
     let lines = wrap_toast_message(&item.message, chars_per_line).len().max(1);
     let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
-    let footer_h = 26.0;
-    let body_h = (lines.min(6) as f32) * 18.0;
-    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 6.0).max(66.0)
+    let footer_h = 28.0;
+    let body_h = (lines.min(10) as f32) * 18.0;
+    (16.0 + body_h + detail_h + links_h + progress_h + footer_h + 8.0).max(70.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
@@ -217,11 +225,11 @@ pub fn render_notification_card_body(
     let sev_fg = severity_color(item.severity, theme.is_dark);
     let id = item.id;
 
-    ui.container(Style::column().w_fill().px(10.0).py(8.0).gap(6.0))
+    let border = notification_border(theme);
+    ui.container(Style::column().w_fill().px(8.0).py(8.0).gap(6.0))
         .children(|ui| {
             // Top row: severity icon + wrapping message + micro icon buttons.
-            let right_btns_w = if is_toast { 64.0 } else { 22.0 };
-            let msg_w = (card_w - 20.0 - 16.0 - 16.0 - right_btns_w).max(120.0);
+            let msg_w = toast_msg_width(card_w, is_toast);
             ui.container(Style::row().w_fill().gap(8.0).items_start())
                 .children(|ui| {
                     ui.container(Style::row().pt(2.0).w(16.0))
@@ -241,7 +249,7 @@ pub fn render_notification_card_body(
                     let wrapped = wrap_toast_message(item.message.as_str(), wrap_chars);
                     ui.container(Style::column().w(msg_w).gap(2.0))
                         .children(|ui| {
-                            for line in wrapped.iter().take(6) {
+                            for line in wrapped.iter().take(10) {
                                 ui.text(line.as_str())
                                     .text_size(13)
                                     .text_color(fg);
@@ -362,7 +370,7 @@ pub fn render_notification_card_body(
                 });
             }
 
-            // Footer row: `Source: <label>` left, Primary/Secondary action buttons right.
+            // Footer row: `Source: <label>` left (Center only), Primary/Secondary buttons right (`26px`, `1px` border).
             ui.container(
                 Style::row()
                     .w_fill()
@@ -371,37 +379,43 @@ pub fn render_notification_card_body(
                     .justify_between(),
             )
             .children(|ui| {
-                ui.text(item.source_footer.as_str())
-                    .text_size(11)
-                    .truncate()
-                    .text_color(muted);
+                if is_toast {
+                    ui.container(Style::row());
+                } else {
+                    ui.text(item.source_footer.as_str())
+                        .text_size(11)
+                        .truncate()
+                        .text_color(muted);
+                }
 
                 if !item.actions.is_empty() {
-                    ui.container(Style::row().gap(6.0).items_center())
+                    ui.container(Style::row().gap(4.0).items_center())
                         .children(|ui| {
-                            let sec_bg = to_cpui_color(if theme.is_dark {
-                                Rgba8::rgb(0x3A3D41)
-                            } else {
-                                Rgba8::rgb(0xE5E5E5)
-                            });
                             let sec_fg = to_cpui_color(theme.colors.editor_fg);
                             let pri_fg = pri_btn_fg;
                             for (a_idx, act) in item.actions.iter().enumerate() {
-                                let (btn_bg, btn_fg) = if act.is_primary {
-                                    (accent, pri_fg)
+                                let (btn_bg, btn_fg, btn_border) = if act.is_primary {
+                                    (accent, pri_fg, accent)
                                 } else {
-                                    (sec_bg, sec_fg)
+                                    (Color::hex(0x000000).alpha(0.0), sec_fg, border)
                                 };
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
-                                            .h(22.0)
-                                            .px(10.0)
+                                            .h(26.0)
+                                            .px(8.0)
                                             .rounded(CORNER_RADIUS_SMALL)
+                                            .border(STROKE_THICKNESS, btn_border)
                                             .bg(btn_bg)
                                             .center(),
                                     )
-                                    .hover(|s| s.bg(btn_bg.mix(Color::hex(0xFFFFFF), 0.10)))
+                                    .hover(|s| {
+                                        s.bg(if act.is_primary {
+                                            btn_bg.mix(Color::hex(0xFFFFFF), 0.10)
+                                        } else {
+                                            hover_bg
+                                        })
+                                    })
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
                                             .text_size(12)

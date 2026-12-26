@@ -207,10 +207,10 @@ pub fn vsc_widget_shadow() -> Color {
     VscPalette::current().widget_shadow
 }
 
-/// Notification toast width (`420px`).
-pub const NOTIFICATION_TOAST_WIDTH: f32 = 420.0;
-/// Notifications center width (`420px`).
-pub const NOTIFICATIONS_CENTER_WIDTH: f32 = 420.0;
+/// Notification toast width (`452px` per live Electron `ref-dom-boxes.json`).
+pub const NOTIFICATION_TOAST_WIDTH: f32 = 452.0;
+/// Notifications center width (`452px` per live Electron `ref-dom-boxes.json`).
+pub const NOTIFICATIONS_CENTER_WIDTH: f32 = 452.0;
 
 /// Converts an `Rgba8` theme token to `cpui::Color`.
 #[inline]

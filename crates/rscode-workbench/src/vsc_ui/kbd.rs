@@ -80,16 +80,24 @@ impl VscKeybindingLabel {
     }
 
     /// Renders a shortcut chord string as crisp `18px` beveled keycaps:
-    /// - Two-step chords separated by `' '` use a `6px` step gap.
-    /// - Consecutive macOS modifiers (`⌃`, `⌥`, `⇧`, `⌘`) split into individual `2px`-gapped caps.
+    /// - Two-step chords separated by `' '` use a `10px` step gap (`keybindingLabel.css`: `6px + 2px + 2px`).
+    /// - Consecutive macOS modifiers (`⌃`, `⌥`, `⇧`, `⌘`) split into individual `4px`-gapped caps (`margin: 0 2px`).
     /// - `'+'`-joined Windows/Linux chords render compact `+` joiners between keycaps.
     pub fn show(ui: &mut Ui<'_>, chord: &str) -> Response {
-        let pal = VscPalette::current();
+        Self::show_with_focused(ui, chord, false)
+    }
+
+    /// Renders a shortcut chord with optional focused-row high-contrast foreground (`#FFFFFF`).
+    pub fn show_with_focused(ui: &mut Ui<'_>, chord: &str, focused: bool) -> Response {
+        let mut first_outer = true;
         let (_, resp) = ui
-            .container(Style::row().gap(6.0).items_center())
+            .container(Style::row().gap(10.0).items_center())
             .children_with_response(|ui| {
+                let pal = VscPalette::current();
                 for step in chord.split(' ').filter(|s| !s.is_empty()) {
-                    ui.row().gap(2.0).items_center().children(|ui| {
+                    let _ = first_outer;
+                    first_outer = false;
+                    ui.row().gap(4.0).items_center().children(|ui| {
                         let mut first = true;
                         for part in step.split('+').filter(|s| !s.is_empty()) {
                             if !first {
@@ -97,7 +105,7 @@ impl VscKeybindingLabel {
                             }
                             first = false;
                             for_each_mac_or_plain_key(part, |cap| {
-                                Self::show_keycap(ui, cap);
+                                Self::show_keycap_styled(ui, cap, focused);
                             });
                         }
                     });
@@ -108,7 +116,13 @@ impl VscKeybindingLabel {
 
     /// Renders a single `18px`-tall beveled keycap with `1px` `border` and `1px` `bottomBorder`.
     pub fn show_keycap(ui: &mut Ui<'_>, key: &str) -> Response {
+        Self::show_keycap_styled(ui, key, false)
+    }
+
+    /// Renders a single `18px`-tall beveled keycap with optional focused-row white foreground.
+    pub fn show_keycap_styled(ui: &mut Ui<'_>, key: &str, focused: bool) -> Response {
         let pal = VscPalette::current();
+        let fg = if focused { cpui::Color::hex(0xFFFFFF) } else { pal.kbd_fg };
         // Outer column paints `1px` top/left/right `kbd_border`, with an explicit `1px` bottom
         // strip painted in `kbd_bottom_border` for an exact pixel-level 3D keycap bevel.
         let (_, resp) = ui
@@ -134,13 +148,13 @@ impl VscKeybindingLabel {
                         Style::row()
                             .w_fill()
                             .h(KEYBINDING_LABEL_HEIGHT - STROKE_THICKNESS * 2.0)
-                            .px(4.0)
+                            .px(5.0)
                             .rounded(2.0)
                             .bg(pal.kbd_bg)
                             .center(),
                     )
                     .children(|ui| {
-                        ui.text(key).text_size(11.0).text_color(pal.kbd_fg);
+                        ui.text(key).text_size(11.0).text_color(fg);
                     });
                 });
                 ui.container(

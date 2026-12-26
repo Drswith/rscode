@@ -232,6 +232,30 @@ pub fn load_registry_with_fallbacks(
         });
     }
 
+    // Ensure SCM row & Problems panel menus are data-driven inside `MenuRegistry`.
+    for (menu_id, command_id, title_key, group, order, when_expr) in [
+        (MenuId::ScmResourceContext, "git.stage", "Stage Changes", "1_modification", 10, Some("!scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.unstage", "Unstage Changes", "1_modification", 10, Some("scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.clean", "Discard Changes", "1_modification", 20, Some("!scmResourceStaged")),
+        (MenuId::ScmResourceContext, "git.openChange", "Open Changes", "2_view", 10, None),
+        (MenuId::ScmResourceContext, "git.openFile", "Open File", "2_view", 20, None),
+        (MenuId::ProblemsPanelContext, "problems.action.copy", "Copy", "1_cutcopypaste", 10, None),
+        (MenuId::ProblemsPanelContext, "problems.action.copyMessage", "Copy Message", "1_cutcopypaste", 20, None),
+        (MenuId::ProblemsPanelContext, "editor.action.quickFix", "Quick Fix...", "2_fix", 10, None),
+    ] {
+        if seen_cmds.insert((menu_id, command_id.to_owned())) {
+            reg.register(MenuItemEntry {
+                menu_id,
+                submenu_id: None,
+                command_id: command_id.to_owned(),
+                title_key: title_key.to_owned(),
+                group: group.to_owned(),
+                order,
+                when_expr: when_expr.map(str::to_owned),
+            });
+        }
+    }
+
     reg
 }
 
