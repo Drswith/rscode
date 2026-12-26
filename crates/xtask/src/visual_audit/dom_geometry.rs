@@ -274,7 +274,7 @@ pub fn build_dom_geometry_report(
             pair_probe: Option<&'a str>,
         }
         let swatch_specs: [SwatchSpec<'_>; 6] = [
-            SwatchSpec { surface_id: "titlebar_bg", key: "titlebar_command_center_idle", actual_bg_key: "01_03_command_center_hover", live_node: Some("titlebar"), pair_probe: None },
+            SwatchSpec { surface_id: "titlebar_bg", key: "titlebar_command_center_idle", actual_bg_key: "titlebar_bg", live_node: Some("titlebar"), pair_probe: None },
             SwatchSpec { surface_id: "editor_tab_hover_bg", key: "02_02_inactive_tab_hover_close_x", actual_bg_key: "02_02_inactive_tab_hover_close_x", live_node: None, pair_probe: Some("inactive_tab") },
             SwatchSpec { surface_id: "panel_tab_hover_bg", key: "07_01_panel_tab_hover_and_switch", actual_bg_key: "07_01_panel_tab_hover_and_switch", live_node: None, pair_probe: Some("output_tab") },
             SwatchSpec { surface_id: "floating_menu_bg", key: "03_01_ctx_titlebar_blank", actual_bg_key: "03_01_ctx_titlebar_blank", live_node: None, pair_probe: Some("menu") },
@@ -367,6 +367,27 @@ pub fn load_actual_rects_json(path: &Path) -> Vec<(String, String, BoxRect)> {
                 v.get("mode")?.as_str()?.to_owned(),
                 v.get("contract_id")?.as_str()?.to_owned(),
                 parse_rect(v.get("rect")?)?,
+            ))
+        })
+        .collect()
+}
+
+/// Loads exported `rscode` surface swatch probes (`dom-actual-swatches.json`).
+#[must_use]
+pub fn load_actual_swatches_json(path: &Path) -> Vec<(String, String, String)> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    items
+        .into_iter()
+        .filter_map(|v| {
+            Some((
+                v.get("mode")?.as_str()?.to_owned(),
+                v.get("surface_id")?.as_str()?.to_owned(),
+                v.get("hex")?.as_str()?.to_owned(),
             ))
         })
         .collect()

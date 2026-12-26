@@ -28,7 +28,10 @@ pub use dual_audit::{
     DualAuditMetrics, GlyphBox, GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA,
     MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
 };
-use dom_geometry::{build_dom_geometry_report, load_actual_rects_json, write_dom_geometry_report};
+use dom_geometry::{
+    build_dom_geometry_report, load_actual_rects_json, load_actual_swatches_json,
+    write_dom_geometry_report,
+};
 use metrics::{compare_crops_dual_two_sided, render_triptych_two_sided};
 pub use pixel_check::{
     ALLOWED_STEP_ACTIONS, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, UiStepAction,
@@ -391,7 +394,9 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     }
 
     let actual_rects = load_actual_rects_json(&opts.out_dir.join("dom-actual-rects.json"));
-    let dom_report = build_dom_geometry_report(&opts.workspace_root, &actual_crop_bgs, &actual_rects)?;
+    let mut combined_swatches = actual_crop_bgs;
+    combined_swatches.extend(load_actual_swatches_json(&opts.out_dir.join("dom-actual-swatches.json")));
+    let dom_report = build_dom_geometry_report(&opts.workspace_root, &combined_swatches, &actual_rects)?;
     let dom_geometry_path = write_dom_geometry_report(&opts.out_dir, &dom_report)?;
     eprintln!(
         "visual-audit: DOM geometry report ({} boxes, {}/{} boxes <= 1.0px; {} swatches, {}/{} swatches <= 2/255) -> {}",

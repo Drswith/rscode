@@ -12,7 +12,7 @@
     "height": 800
   },
   "script_path": "scripts/capture-vscode-ui-pairs.mjs",
-  "script_sha256": "7ab900510d87daad7a08959e024272a6b93fed78b05fc1f131de7a94d7b01e3b",
+  "script_sha256": "3743779a1ae86743345ee29b5aeea58dd3951e704109c09f3ddbceaebc6d4a9c",
   "suites": [
     {
       "suite": "01_shell_hover_active_tooltips",
@@ -630,8 +630,8 @@
           "frame_id": "01_03_command_center_hover",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/dark_2026_modern/01_03_command_center_hover.png",
-          "sha256": "67cdb938017037b5db0e138cf144d1813c436bba12ba7f1353b5217cdc2936b5",
-          "bytes": 2421,
+          "sha256": "ebc715ced5ae994188cbd2844ee603b12cc0cf5495cb570744a8e32fe31f521b",
+          "bytes": 2415,
           "width": 506,
           "height": 39,
           "crop_box": {
@@ -2182,8 +2182,8 @@
           "frame_id": "02_02_inactive_tab_hover_close_x",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_2026_modern/02_02_inactive_tab_hover_close_x.png",
-          "sha256": "63a2c1c0e302de528005aa3c3dbf9f3a4322f0eda1f808c9a74cd0be2abea65d",
-          "bytes": 4314,
+          "sha256": "9b5d52a0f6d65feee0bf30eff6875b3f2f8d7502e1c2e97283391ce5d1c36867",
+          "bytes": 4273,
           "width": 933,
           "height": 44,
           "crop_box": {
@@ -2448,17 +2448,17 @@
             },
             {
               "kind": "text",
-              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-lux1a3/u",
+              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-ricD0d/u",
               "rect": {
                 "x": 535,
                 "y": 72,
-                "width": 499.83,
+                "width": 411.94,
                 "height": 2
               },
               "local_rect": {
                 "x": 188,
                 "y": 42,
-                "width": 499.83,
+                "width": 411.94,
                 "height": 2
               },
               "fg_hex": "#BFBFBF",
@@ -3635,8 +3635,8 @@
           "frame_id": "02_04_breadcrumbs_idle",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_2026_modern/02_04_breadcrumbs_idle.png",
-          "sha256": "e8a8772c56c0624087029414a589e545cf93c50afa00e49d1db4857ab13b402c",
-          "bytes": 3674,
+          "sha256": "4319f3d471d8c246f7acf9bc34a2ab3f5e2f7171636f77a8481ae8c0d71c3457",
+          "bytes": 3673,
           "width": 930,
           "height": 30,
           "crop_box": {
@@ -3961,8 +3961,8 @@
           "frame_id": "02_05_breadcrumb_segment_hover",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_2026_modern/02_05_breadcrumb_segment_hover.png",
-          "sha256": "d235a354ca16570be9f2532b7f79b895446e6250237a031c4f048f594e3a4daf",
-          "bytes": 4001,
+          "sha256": "903ddcc4e054a45cac728a260ddf7310537c477320e1f8a26a17647b5860c184",
+          "bytes": 3972,
           "width": 930,
           "height": 30,
           "crop_box": {
@@ -12538,8 +12538,8 @@
           "frame_id": "04_01_quick_input_initial_help",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_2026_modern/04_01_quick_input_initial_help.png",
-          "sha256": "e3f3cbd98e7d2a089092b845fd502458b489f4c5fd513c5aeb4311b8306985f9",
-          "bytes": 33368,
+          "sha256": "245a734e27179444cdca6bfd6e0bad69509b0d14d34f259e2f55d25ef61f4b8e",
+          "bytes": 33304,
           "width": 618,
           "height": 259,
           "crop_box": {
@@ -13131,8 +13131,8 @@
           "frame_id": "04_02_quick_input_view_prefix_highlights",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_2026_modern/04_02_quick_input_view_prefix_highlights.png",
-          "sha256": "cbdd3b09237553cac5d6b253412404a9afc879d4c89e3cf1882809c3797e1fc1",
-          "bytes": 51931,
+          "sha256": "fb4811ffd52940096e546447ad5ae70d4ca65d9ea869e9752af42a2b1996182d",
+          "bytes": 51924,
           "width": 618,
           "height": 375,
           "crop_box": {
@@ -13285,13 +13285,13 @@
               "text": "⌃",
               "rect": {
                 "x": 879,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
@@ -13303,13 +13303,13 @@
               "text": "`",
               "rect": {
                 "x": 907,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
@@ -15011,8 +15011,8 @@
           "frame_id": "04_04_quick_input_hover_nonselected_row",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_2026_modern/04_04_quick_input_hover_nonselected_row.png",
-          "sha256": "8737149a5decdeda3203125bc6b413cba04dfc55a2a0c80e6d929d4fddda80a9",
-          "bytes": 52451,
+          "sha256": "777182bbc443f3917a9186cfb5d17e105f9421731c54eb2ee84175a5ab3d8325",
+          "bytes": 52436,
           "width": 618,
           "height": 375,
           "crop_box": {
@@ -15131,13 +15131,13 @@
               "text": "⌃",
               "rect": {
                 "x": 879,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
@@ -15149,13 +15149,13 @@
               "text": "`",
               "rect": {
                 "x": 907,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 69,
+                "y": 69.5,
                 "width": 24,
                 "height": 18
               },
@@ -16198,8 +16198,8 @@
           "frame_id": "04_05_quick_input_customize_layout_top",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_2026_modern/04_05_quick_input_customize_layout_top.png",
-          "sha256": "0bec091de231e0d5ba8ee470e71c42639d8dd8bd0483639f850d46602f6fd2ba",
-          "bytes": 33048,
+          "sha256": "2bc357ceda8b060b3837d92d4ab9e7615d6d641bdfabe345c5510b64a9671736",
+          "bytes": 33024,
           "width": 618,
           "height": 372,
           "crop_box": {
@@ -16246,7 +16246,7 @@
             "list": {
               "tag": "div",
               "class_name": "quick-input-list",
-              "text": "Activity BarVisibility Primary Side Bar⌘Bother commands Secondary Side Bar⌥⌘Bother commands Panel⌘J Status Bar Left Prim",
+              "text": "Activity BarVisibility Primary Side Bar⌘Bother commands Secondary Side Bar⌥⌘Bother commands Panel⌘J Status Barconvert fi",
               "aria_label": null,
               "rect": {
                 "x": 341,
@@ -16318,13 +16318,13 @@
               "text": "⌘",
               "rect": {
                 "x": 879,
-                "y": 61.2,
+                "y": 61.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 61.2,
+                "y": 61.7,
                 "width": 24,
                 "height": 18
               },
@@ -16336,13 +16336,13 @@
               "text": "B",
               "rect": {
                 "x": 907,
-                "y": 61.2,
+                "y": 61.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 61.2,
+                "y": 61.7,
                 "width": 24,
                 "height": 18
               },
@@ -16354,13 +16354,13 @@
               "text": "⌥",
               "rect": {
                 "x": 851,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 519,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
@@ -16372,13 +16372,13 @@
               "text": "⌘",
               "rect": {
                 "x": 879,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
@@ -16390,13 +16390,13 @@
               "text": "B",
               "rect": {
                 "x": 907,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 83.2,
+                "y": 83.7,
                 "width": 24,
                 "height": 18
               },
@@ -16408,13 +16408,13 @@
               "text": "⌘",
               "rect": {
                 "x": 879,
-                "y": 105.2,
+                "y": 105.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 105.2,
+                "y": 105.7,
                 "width": 24,
                 "height": 18
               },
@@ -16426,13 +16426,13 @@
               "text": "J",
               "rect": {
                 "x": 907,
-                "y": 105.2,
+                "y": 105.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 105.2,
+                "y": 105.7,
                 "width": 24,
                 "height": 18
               },
@@ -17257,8 +17257,8 @@
           "frame_id": "04_06_quick_input_customize_layout_scrolled",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_2026_modern/04_06_quick_input_customize_layout_scrolled.png",
-          "sha256": "35beb6038a2668965080892263cd3dfb280abb80e5f3f6ee42fc9205d584ab7b",
-          "bytes": 35147,
+          "sha256": "0b2dfc0830b2d7c8fd2606be458f22b5dc24d9cdba89b6bdffc892bf8bb435c0",
+          "bytes": 35193,
           "width": 618,
           "height": 372,
           "crop_box": {
@@ -17377,13 +17377,13 @@
               "text": "⌥",
               "rect": {
                 "x": 851,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 519,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
@@ -17395,13 +17395,13 @@
               "text": "⌘",
               "rect": {
                 "x": 879,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
@@ -17413,13 +17413,13 @@
               "text": "B",
               "rect": {
                 "x": 907,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 33.2,
+                "y": 33.7,
                 "width": 24,
                 "height": 18
               },
@@ -17431,13 +17431,13 @@
               "text": "⌘",
               "rect": {
                 "x": 879,
-                "y": 55.2,
+                "y": 55.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 547,
-                "y": 55.2,
+                "y": 55.7,
                 "width": 24,
                 "height": 18
               },
@@ -17449,13 +17449,13 @@
               "text": "J",
               "rect": {
                 "x": 907,
-                "y": 55.2,
+                "y": 55.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 55.2,
+                "y": 55.7,
                 "width": 24,
                 "height": 18
               },
@@ -17521,13 +17521,13 @@
               "text": "⌘",
               "rect": {
                 "x": 845,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 513,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
@@ -17539,13 +17539,13 @@
               "text": "K",
               "rect": {
                 "x": 873,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 541,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
@@ -17557,13 +17557,13 @@
               "text": "Z",
               "rect": {
                 "x": 907,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
               "local_rect": {
                 "x": 575,
-                "y": 341.2,
+                "y": 341.7,
                 "width": 24,
                 "height": 18
               },
@@ -22602,8 +22602,8 @@
           "frame_id": "06_03_settings_editor_badge_checkbox",
           "suite": "06_find_search_settings_forms",
           "path": "specs/ui-pairs/golden/dark_2026_modern/06_03_settings_editor_badge_checkbox.png",
-          "sha256": "2bfe56852219eb87d825a0a2a9ff25c10b9e8935716f71e3b1917673d105d901",
-          "bytes": 20668,
+          "sha256": "7f36066944a234b06af3183e4ee5c13c37df62638c7915a2b344bf40fce40668",
+          "bytes": 20667,
           "width": 1030,
           "height": 348,
           "crop_box": {
@@ -26414,8 +26414,8 @@
           "frame_id": "07_02_terminal_list_hover_right_click",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/dark_2026_modern/07_02_terminal_list_hover_right_click.png",
-          "sha256": "742582dcb9ec1c60524d3e207013ea1130c2b43fbfc9ce1e792687cd3399c720",
-          "bytes": 21313,
+          "sha256": "8c0217d225e03c7925d32ca825eb7ad0302552c4bdd3257d872c323e7cf70d93",
+          "bytes": 23011,
           "width": 383,
           "height": 275,
           "crop_box": {
@@ -27108,7 +27108,7 @@
           "dom_probes": {
             "sash": {
               "tag": "div",
-              "class_name": "monaco-sash mac vertical primary-sidebar-sash active",
+              "class_name": "monaco-sash mac vertical primary-sidebar-sash active hover",
               "text": "* { cursor: col-resize !important; }",
               "aria_label": null,
               "rect": {
@@ -27185,8 +27185,8 @@
           "frame_id": "07_04_notification_toast_button_hover",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/dark_2026_modern/07_04_notification_toast_button_hover.png",
-          "sha256": "577cd1bc0747f0fb40f0ccdf697c0dbdc04e7f66d5968004c94bd77c375b48ff",
-          "bytes": 21545,
+          "sha256": "53fb15e2d83a9551305a9ec9303ff6f0700ea90b3c327f3a92d434326b83824b",
+          "bytes": 22588,
           "width": 464,
           "height": 192,
           "crop_box": {
@@ -27432,13 +27432,13 @@
               "rect": {
                 "x": 853,
                 "y": 638,
-                "width": 385.63,
+                "width": 321.95,
                 "height": 16
               },
               "local_rect": {
                 "x": 39,
                 "y": 60,
-                "width": 385.63,
+                "width": 321.95,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
@@ -27450,13 +27450,13 @@
               "rect": {
                 "x": 853,
                 "y": 660,
-                "width": 368.47,
+                "width": 385.78,
                 "height": 16
               },
               "local_rect": {
                 "x": 39,
                 "y": 82,
-                "width": 368.47,
+                "width": 385.78,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
@@ -27468,13 +27468,13 @@
               "rect": {
                 "x": 853,
                 "y": 682,
-                "width": 329.73,
+                "width": 378.09,
                 "height": 16
               },
               "local_rect": {
                 "x": 39,
                 "y": 104,
-                "width": 329.73,
+                "width": 378.09,
                 "height": 16
               },
               "fg_hex": "#BFBFBF",
@@ -29219,8 +29219,8 @@
           "frame_id": "08_03_extensions_list_item_real_icon",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_2026_modern/08_03_extensions_list_item_real_icon.png",
-          "sha256": "c49e7a72a4c5ce6e004fbc738283112fdfd13d3a12de00614c50a24b23162bcd",
-          "bytes": 29666,
+          "sha256": "5b6ff646b4fb53904f2c507d3d5cf7d34a21f41e516b8b846327db25a6aae6ca",
+          "bytes": 29668,
           "width": 300,
           "height": 380,
           "crop_box": {
@@ -30360,8 +30360,8 @@
           "frame_id": "08_05_classic_and_modern_tab_close_visibility",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_2026_modern/08_05_classic_and_modern_tab_close_visibility.png",
-          "sha256": "8aec59da3accdae92e1ea9dfa854cb379e5aa2118a96fc7dd140c3fc459eac21",
-          "bytes": 4837,
+          "sha256": "4ad2dd8f115e47e9ffb1aa4c9cf78b97c5d354fc96ded166363b39911a2c8e90",
+          "bytes": 5183,
           "width": 918,
           "height": 32,
           "crop_box": {
@@ -30452,14 +30452,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(140, 140, 140)",
-                "borderColor": "rgba(0, 0, 0, 0) rgb(140, 140, 140)",
+                "color": "rgb(191, 191, 191)",
+                "borderColor": "rgba(0, 0, 0, 0) rgb(191, 191, 191)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "4px",
-                "outline": "rgb(140, 140, 140) none 3px",
+                "outline": "rgb(191, 191, 191) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "13px",
                 "fontWeight": "400",
@@ -30468,9 +30468,9 @@
               },
               "swatches": {
                 "background_hex": "#202122",
-                "foreground_hex": "#8C8C8C",
+                "foreground_hex": "#BFBFBF",
                 "border_hex": "#202122",
-                "outline_hex": "#8C8C8C"
+                "outline_hex": "#BFBFBF"
               }
             },
             "inactive_tab_1": {
@@ -30511,6 +30511,24 @@
             "inactive_close_0": null
           },
           "glyph_boxes": [
+            {
+              "kind": "icon",
+              "text": "codicon-close-small",
+              "rect": {
+                "x": 465.03,
+                "y": 41.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 108.03,
+                "y": 5.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#BFBFBF",
+              "font_weight": "400"
+            },
             {
               "kind": "icon",
               "text": "codicon-close-small",
@@ -30760,7 +30778,7 @@
                 "width": 76.03,
                 "height": 16
               },
-              "fg_hex": "#8C8C8C",
+              "fg_hex": "#BFBFBF",
               "font_weight": "400"
             },
             {
@@ -30845,8 +30863,8 @@
           "frame_id": "08_06_bottom_panel_problems_and_output_toolbar",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_2026_modern/08_06_bottom_panel_problems_and_output_toolbar.png",
-          "sha256": "1bce8921481aeeac244a569223e279e13f5c417fe8db879da89749ca7e570516",
-          "bytes": 13223,
+          "sha256": "fac70140664686f85dd4ad27ea6b2c246e5857c839f6e950a4b12a52ac70be0f",
+          "bytes": 13345,
           "width": 924,
           "height": 204,
           "crop_box": {
@@ -30926,7 +30944,7 @@
             },
             "active_tab": {
               "tag": "li",
-              "class_name": "action-item checked",
+              "class_name": "action-item clicked checked",
               "text": "Problems",
               "aria_label": null,
               "rect": {
@@ -31151,7 +31169,7 @@
                 "width": 42.13,
                 "height": 16
               },
-              "fg_hex": "#8C8C8C",
+              "fg_hex": "#BFBFBF",
               "font_weight": "400"
             },
             {
@@ -31278,8 +31296,8 @@
           "frame_id": "01_01_titlebar_layout_hover_tooltip",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/light_2026_modern/01_01_titlebar_layout_hover_tooltip.png",
-          "sha256": "e2f674c799b56d0056025c9c8853b5b66087ee1f8066cd444133aa3498116532",
-          "bytes": 4713,
+          "sha256": "391d18573c979a376ad5e3cec2553202ee8e5c129ea964b157388a9e8f60f274",
+          "bytes": 4879,
           "width": 362,
           "height": 66,
           "crop_box": {
@@ -31301,7 +31319,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.12)",
                 "color": "rgb(96, 96, 96)",
                 "borderColor": "rgb(96, 96, 96)",
                 "borderTopWidth": "0px",
@@ -31317,7 +31335,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#DCDCDF",
                 "foreground_hex": "#606060",
                 "border_hex": "#606060",
                 "outline_hex": "#606060"
@@ -31511,8 +31529,8 @@
           "frame_id": "01_02_titlebar_layout_mousedown_pressed",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/light_2026_modern/01_02_titlebar_layout_mousedown_pressed.png",
-          "sha256": "675ce3066c827623e22fd35ac8eca5b52b4792b0fda83f24d1ebebcdc9ac8d39",
-          "bytes": 969,
+          "sha256": "df4f0862de51b831a2878f45a70d148ca4d3664ccbc7dbd15f328fa2f14bde65",
+          "bytes": 1080,
           "width": 362,
           "height": 44,
           "crop_box": {
@@ -31568,7 +31586,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(214, 214, 216)",
                 "color": "rgb(96, 96, 96)",
                 "borderColor": "rgb(96, 96, 96)",
                 "borderTopWidth": "0px",
@@ -31576,15 +31594,15 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "4px",
-                "outline": "rgb(96, 96, 96) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(96, 96, 96) none 0px",
+                "outlineWidth": "0px",
                 "fontSize": "16px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#D6D6D8",
                 "foreground_hex": "#606060",
                 "border_hex": "#606060",
                 "outline_hex": "#606060"
@@ -31728,8 +31746,8 @@
           "frame_id": "01_03_command_center_hover",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/light_2026_modern/01_03_command_center_hover.png",
-          "sha256": "3e540b03457f690ea70d23a0a715b64fbe6bcbe9dfc991a7a562800ef215621d",
-          "bytes": 2500,
+          "sha256": "e1a8ea40d82e00d29615ebdca614bcd05ed38348f2a3e108b88ad346e04765dc",
+          "bytes": 2664,
           "width": 506,
           "height": 39,
           "crop_box": {
@@ -31751,9 +31769,9 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgb(255, 255, 255)",
+                "backgroundColor": "rgba(218, 218, 218, 0.31)",
                 "color": "rgb(32, 32, 32)",
-                "borderColor": "rgba(216, 216, 216, 0.67)",
+                "borderColor": "rgb(216, 216, 216)",
                 "borderTopWidth": "1px",
                 "borderBottomWidth": "1px",
                 "borderLeftWidth": "1px",
@@ -31767,9 +31785,9 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FFFFFF",
+                "background_hex": "#F0F0F2",
                 "foreground_hex": "#202020",
-                "border_hex": "#E5E5E5",
+                "border_hex": "#D8D8D8",
                 "outline_hex": "#202020"
               }
             },
@@ -31801,7 +31819,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FFFFFF",
+                "background_hex": "#F0F0F2",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
                 "outline_hex": "#202020"
@@ -31873,8 +31891,8 @@
           "frame_id": "01_04_activity_bar_card_idle",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/light_2026_modern/01_04_activity_bar_card_idle.png",
-          "sha256": "2ad25d569a0471c9565df44c216488a7ad13750f85347117fa3723317f653fd7",
-          "bytes": 3775,
+          "sha256": "d63ce1b577bffd22edaf722b676ee3266a9f70cd9c1e69f91630f334550987d4",
+          "bytes": 3772,
           "width": 54,
           "height": 292,
           "crop_box": {
@@ -32124,8 +32142,8 @@
           "frame_id": "01_05_activity_bar_search_hover_tooltip",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/light_2026_modern/01_05_activity_bar_search_hover_tooltip.png",
-          "sha256": "b705e5265fe8dc6f612733cf8b7824df58b2103713c08d2ccb7988ef6245d1cf",
-          "bytes": 4834,
+          "sha256": "75da8be04e9765d27c441f0109573d8064c16ddfb86935ddf4ee6014e383789e",
+          "bytes": 4986,
           "width": 157,
           "height": 56,
           "crop_box": {
@@ -32148,14 +32166,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(96, 96, 96)",
-                "borderColor": "rgb(96, 96, 96)",
+                "color": "rgb(59, 59, 59)",
+                "borderColor": "rgb(59, 59, 59)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "4px",
-                "outline": "rgb(96, 96, 96) none 3px",
+                "outline": "rgb(59, 59, 59) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "24px",
                 "fontWeight": "400",
@@ -32164,9 +32182,9 @@
               },
               "swatches": {
                 "background_hex": "#FAFAFD",
-                "foreground_hex": "#606060",
-                "border_hex": "#606060",
-                "outline_hex": "#606060"
+                "foreground_hex": "#3B3B3B",
+                "border_hex": "#3B3B3B",
+                "outline_hex": "#3B3B3B"
               }
             },
             "tooltip": {
@@ -32238,7 +32256,7 @@
                 "width": 36,
                 "height": 36
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#3B3B3B",
               "font_weight": "400"
             },
             {
@@ -33280,8 +33298,8 @@
           "frame_id": "02_02_inactive_tab_hover_close_x",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/light_2026_modern/02_02_inactive_tab_hover_close_x.png",
-          "sha256": "fd1bffc115ecabfa09faaa66733dd9e55b7c9d271135f51dc5ce64aad65af93b",
-          "bytes": 4273,
+          "sha256": "f4a7ca9410aff105e9a7ce3c0389cdbf9b1affaa97a35da7825e4c124d882346",
+          "bytes": 4592,
           "width": 933,
           "height": 44,
           "crop_box": {
@@ -33304,14 +33322,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(96, 96, 96)",
-                "borderColor": "rgba(0, 0, 0, 0) rgb(96, 96, 96)",
+                "color": "rgb(32, 32, 32)",
+                "borderColor": "rgba(0, 0, 0, 0) rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "4px",
-                "outline": "rgb(96, 96, 96) none 3px",
+                "outline": "rgb(32, 32, 32) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "13px",
                 "fontWeight": "400",
@@ -33320,9 +33338,9 @@
               },
               "swatches": {
                 "background_hex": "#F0F0F3",
-                "foreground_hex": "#606060",
+                "foreground_hex": "#202020",
                 "border_hex": "#F0F0F3",
-                "outline_hex": "#606060"
+                "outline_hex": "#202020"
               }
             },
             "inactive_close": null
@@ -33339,6 +33357,24 @@
               },
               "local_rect": {
                 "x": 75.47,
+                "y": 11.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-close-small",
+              "rect": {
+                "x": 557,
+                "y": 41.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 210,
                 "y": 11.5,
                 "width": 20,
                 "height": 20
@@ -33469,7 +33505,7 @@
                 "width": 76.03,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -33528,17 +33564,17 @@
             },
             {
               "kind": "text",
-              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-JzPImU/u",
+              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-qGf9r3/u",
               "rect": {
                 "x": 535,
                 "y": 72,
-                "width": 416.16,
+                "width": 414.39,
                 "height": 2
               },
               "local_rect": {
                 "x": 188,
                 "y": 42,
-                "width": 416.16,
+                "width": 414.39,
                 "height": 2
               },
               "fg_hex": "#202020",
@@ -33572,8 +33608,8 @@
           "frame_id": "02_03_tab_right_click_menu",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/light_2026_modern/02_03_tab_right_click_menu.png",
-          "sha256": "0dcc766426f50b5c8b2950da41c9591c05c51bc5e7a1b1f1a1799ceec6290ebb",
-          "bytes": 54186,
+          "sha256": "d7c65586dbd59b19a40233ba4dd9d92f0b8604d6beb2f4668c6833555591b9f3",
+          "bytes": 54479,
           "width": 352,
           "height": 552,
           "crop_box": {
@@ -33629,7 +33665,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -33645,7 +33681,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
                 "outline_hex": "#202020"
@@ -34715,8 +34751,8 @@
           "frame_id": "02_04_breadcrumbs_idle",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/light_2026_modern/02_04_breadcrumbs_idle.png",
-          "sha256": "495b15efc3f53da2a8e38ed67e343db2413d329862fbf33389cd806b1eac2dfe",
-          "bytes": 3511,
+          "sha256": "818dc03e6e27f1a295540908335ad6bd4f1633bd89936b1b362a3e75a3309f98",
+          "bytes": 3510,
           "width": 930,
           "height": 30,
           "crop_box": {
@@ -35041,8 +35077,8 @@
           "frame_id": "02_05_breadcrumb_segment_hover",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/light_2026_modern/02_05_breadcrumb_segment_hover.png",
-          "sha256": "006700ce98efbbba6508119a1dbed90e0084912746f88bfdba6b4cdd9d6450e8",
-          "bytes": 4017,
+          "sha256": "2597525916a270a909061ac6dddae7a2f2515222ee7d01940133e9b018a77408",
+          "bytes": 4055,
           "width": 930,
           "height": 30,
           "crop_box": {
@@ -35099,14 +35135,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(96, 96, 96)",
-                "borderColor": "rgb(96, 96, 96)",
+                "color": "rgb(32, 32, 32)",
+                "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "0px",
-                "outline": "rgb(96, 96, 96) none 3px",
+                "outline": "rgb(32, 32, 32) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "13px",
                 "fontWeight": "400",
@@ -35115,9 +35151,9 @@
               },
               "swatches": {
                 "background_hex": "#FFFFFF",
-                "foreground_hex": "#606060",
-                "border_hex": "#606060",
-                "outline_hex": "#606060"
+                "foreground_hex": "#202020",
+                "border_hex": "#202020",
+                "outline_hex": "#202020"
               }
             }
           },
@@ -35155,7 +35191,7 @@
                 "width": 16,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -35209,7 +35245,7 @@
                 "width": 37.47,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -35944,8 +35980,8 @@
           "frame_id": "03_01_ctx_titlebar_blank",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_01_ctx_titlebar_blank.png",
-          "sha256": "802b83075f0ae799d0b11c10caed754637d2f2dffa94e340e5c728b46d3f528b",
-          "bytes": 19825,
+          "sha256": "a59897656c08852e22142c483a46e74019b5542cf7ad0c13f2646e141f6022bb",
+          "bytes": 20172,
           "width": 294,
           "height": 288,
           "crop_box": {
@@ -36001,7 +36037,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -36009,18 +36045,18 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(32, 32, 32) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(0, 105, 204) solid 1px",
+                "outlineWidth": "1px",
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
-                "outline_hex": "#202020"
+                "outline_hex": "#0069CC"
               }
             },
             "separator": {
@@ -36439,8 +36475,8 @@
           "frame_id": "03_02_ctx_command_center",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_02_ctx_command_center.png",
-          "sha256": "d7795c0907739f3cf6393177054ffc5fa0d3fba9a847d33c48d75e406cdbf739",
-          "bytes": 7281,
+          "sha256": "bc337505b7be4ad3bd45161f5b5f3409233e03d43311509e399298ff77bc2260",
+          "bytes": 7576,
           "width": 504,
           "height": 62,
           "crop_box": {
@@ -36496,7 +36532,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -36504,18 +36540,18 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(32, 32, 32) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(0, 105, 204) solid 1px",
+                "outlineWidth": "1px",
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
-                "outline_hex": "#202020"
+                "outline_hex": "#0069CC"
               }
             }
           },
@@ -36648,8 +36684,8 @@
           "frame_id": "03_03_ctx_activity_bar_icon",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_03_ctx_activity_bar_icon.png",
-          "sha256": "ded664dddf73588e479d0a06dca58ba70ff42ef7633b63d92f2f734f608f1555",
-          "bytes": 51152,
+          "sha256": "e848d6a8523f0d79c6b9f35ca8431b4c9ff69dd3803b6e27b3ea9265cfe5ef56",
+          "bytes": 51530,
           "width": 486,
           "height": 407,
           "crop_box": {
@@ -38329,8 +38365,8 @@
           "frame_id": "03_04_ctx_explorer_src_folder",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_04_ctx_explorer_src_folder.png",
-          "sha256": "0e8d8a1394ec68bbd6eaed093300510d461b4d8f6de3870408e25c466361e669",
-          "bytes": 28878,
+          "sha256": "4e0c12ba29b0f1c715cee6efc2fcf1d15aa31cd721b58d9436b1122cbf37b35b",
+          "bytes": 29200,
           "width": 338,
           "height": 430,
           "crop_box": {
@@ -39094,8 +39130,8 @@
           "frame_id": "03_05_ctx_explorer_blank",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_05_ctx_explorer_blank.png",
-          "sha256": "d71651b35c20412dbe5551181bf1f3de74f42fb33a1a4c4d646e109a9fa0e474",
-          "bytes": 25334,
+          "sha256": "bf2e08201205f85ea6b9e8295ab704f2919a23baf8ead0454db6bf062c5eb282",
+          "bytes": 26312,
           "width": 323,
           "height": 393,
           "crop_box": {
@@ -39151,7 +39187,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -39159,18 +39195,18 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(32, 32, 32) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(0, 105, 204) solid 1px",
+                "outlineWidth": "1px",
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
-                "outline_hex": "#202020"
+                "outline_hex": "#0069CC"
               }
             }
           },
@@ -39609,8 +39645,8 @@
           "frame_id": "03_06_ctx_editor_tab_submenu",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_06_ctx_editor_tab_submenu.png",
-          "sha256": "6d2a61e9341dfb0686ecd3e747b583f2e328a92bbc2c045de211f0ccf96189b4",
-          "bytes": 72358,
+          "sha256": "9ade7e2b1191db363ccf65737aa8e4a6ce036241f4ecb524d48064069d25d9ce",
+          "bytes": 72354,
           "width": 552,
           "height": 656,
           "crop_box": {
@@ -41122,8 +41158,8 @@
           "frame_id": "03_07_ctx_editor_canvas_escape_restore",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_07_ctx_editor_canvas_escape_restore.png",
-          "sha256": "631a71fce78ce313fdeb6379d1718b95066d4b3c1d374d78e397bddf51e4b220",
-          "bytes": 42412,
+          "sha256": "d1ad8fba78f4a57ebc90d1779cf0cde5619a72fd15e5bb8a90a9da534fae230a",
+          "bytes": 42605,
           "width": 304,
           "height": 502,
           "crop_box": {
@@ -41897,8 +41933,8 @@
           "frame_id": "03_08_ctx_scm_modified_file",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_08_ctx_scm_modified_file.png",
-          "sha256": "5ca5d41b5568b53b7eecef8934ad3285a8fa6ec4cfaf77c47fb2ab1c064002c2",
-          "bytes": 18407,
+          "sha256": "cd9a50cce006612641e667fdf7d7457c143c7b6615f00a6c3cc8a5e77f5501b3",
+          "bytes": 19315,
           "width": 331,
           "height": 253,
           "crop_box": {
@@ -42510,8 +42546,8 @@
           "frame_id": "03_09_ctx_panel_header",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_09_ctx_panel_header.png",
-          "sha256": "d468556bd86c60404cc8f716211050b8352dff7c974c27cb51f421a8c792621b",
-          "bytes": 29055,
+          "sha256": "10dabedbe01b4bc15c54f3fd5fed6864396756c6467223632a0627e88de9f039",
+          "bytes": 29117,
           "width": 289,
           "height": 371,
           "crop_box": {
@@ -42567,7 +42603,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -42583,7 +42619,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
                 "outline_hex": "#202020"
@@ -42899,6 +42935,24 @@
             },
             {
               "kind": "text",
+              "text": "➜  ui-pair-ws git:(main) ✗",
+              "rect": {
+                "x": 389,
+                "y": 512,
+                "width": 153,
+                "height": 6
+              },
+              "local_rect": {
+                "x": 0,
+                "y": 365,
+                "width": 153,
+                "height": 6
+              },
+              "fg_hex": "#FAFAFD",
+              "font_weight": "400"
+            },
+            {
+              "kind": "text",
               "text": "Configure Keybinding",
               "rect": {
                 "x": 428,
@@ -43195,8 +43249,8 @@
           "frame_id": "03_10_ctx_terminal_canvas",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/light_2026_modern/03_10_ctx_terminal_canvas.png",
-          "sha256": "e2998a82ac539b16a7fb23153d44032cc9a736182f449a3ad5705dc1465764d3",
-          "bytes": 11778,
+          "sha256": "90e6e3b95c2aeb648473ba718c99339d57322c00d9bbcf7588ea6193c7d3e85c",
+          "bytes": 12770,
           "width": 328,
           "height": 227,
           "crop_box": {
@@ -43252,7 +43306,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -43260,18 +43314,18 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(32, 32, 32) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(0, 105, 204) solid 1px",
+                "outlineWidth": "1px",
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
-                "outline_hex": "#202020"
+                "outline_hex": "#0069CC"
               }
             },
             "separator": {
@@ -46091,8 +46145,8 @@
           "frame_id": "04_04_quick_input_hover_nonselected_row",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/light_2026_modern/04_04_quick_input_hover_nonselected_row.png",
-          "sha256": "c2a28c02837f16196fcc9885cafc68d44c0313c18bdadb486faffbb087690880",
-          "bytes": 51309,
+          "sha256": "8456fedf8bb27d0a1987244f5d85106cba359071bc33242b288e62cbc32436a3",
+          "bytes": 51892,
           "width": 618,
           "height": 375,
           "crop_box": {
@@ -46182,7 +46236,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(0, 0, 0, 0.08)",
                 "color": "rgb(32, 32, 32)",
                 "borderColor": "rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
@@ -46198,7 +46252,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#FAFAFD",
+                "background_hex": "#E6E6E9",
                 "foreground_hex": "#202020",
                 "border_hex": "#202020",
                 "outline_hex": "#202020"
@@ -46819,6 +46873,24 @@
               "font_weight": "400"
             },
             {
+              "kind": "icon",
+              "text": "codicon-gear",
+              "rect": {
+                "x": 911,
+                "y": 112.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 579,
+                "y": 112.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
               "kind": "text",
               "text": "Toggle Maximized Panel",
               "rect": {
@@ -47260,8 +47332,8 @@
           "frame_id": "04_05_quick_input_customize_layout_top",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/light_2026_modern/04_05_quick_input_customize_layout_top.png",
-          "sha256": "ac45245ada0c8e794f7555effcac6b6531a74a5f0ee9d1aaee04e0b98d01260b",
-          "bytes": 33259,
+          "sha256": "0fc44b05f272b8b7d3b04bc0f989ee25bbf75fd5d28b525bf9de09f1f9c9475e",
+          "bytes": 33266,
           "width": 618,
           "height": 372,
           "crop_box": {
@@ -48319,8 +48391,8 @@
           "frame_id": "04_06_quick_input_customize_layout_scrolled",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/light_2026_modern/04_06_quick_input_customize_layout_scrolled.png",
-          "sha256": "826f7917c8ece314829f291ccffaccb1d080b72d0c01227df3f8869a83cb378f",
-          "bytes": 35461,
+          "sha256": "1bdbc567047ee8dac4fc86d01b66e2b5aef91105475154bbc147c21e64bbe7f2",
+          "bytes": 35573,
           "width": 618,
           "height": 372,
           "crop_box": {
@@ -49436,8 +49508,8 @@
           "frame_id": "05_01_explorer_header_hover_4_actions",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/light_2026_modern/05_01_explorer_header_hover_4_actions.png",
-          "sha256": "199706ed151792d8ee538d6a473b1eda923491819bd26a71ef2562b5b0f5d6a2",
-          "bytes": 1375,
+          "sha256": "e9340b234f2f0a6f248b85f00184794b8ebac9d3f4b9a2c5601c1507e6b0faf6",
+          "bytes": 2415,
           "width": 301,
           "height": 40,
           "crop_box": {
@@ -49481,10 +49553,142 @@
                 "outline_hex": "#202020"
               }
             },
-            "new_file_btn": null,
-            "new_folder_btn": null,
-            "refresh_btn": null,
-            "collapse_btn": null
+            "new_file_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-new-file",
+              "text": "",
+              "aria_label": "New File...",
+              "rect": {
+                "x": 246,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(96, 96, 96)",
+                "borderColor": "rgb(96, 96, 96)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "4px",
+                "outline": "rgb(96, 96, 96) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#FAFAFD",
+                "foreground_hex": "#606060",
+                "border_hex": "#606060",
+                "outline_hex": "#606060"
+              }
+            },
+            "new_folder_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-new-folder",
+              "text": "",
+              "aria_label": "New Folder...",
+              "rect": {
+                "x": 270,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(96, 96, 96)",
+                "borderColor": "rgb(96, 96, 96)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "4px",
+                "outline": "rgb(96, 96, 96) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#FAFAFD",
+                "foreground_hex": "#606060",
+                "border_hex": "#606060",
+                "outline_hex": "#606060"
+              }
+            },
+            "refresh_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-refresh",
+              "text": "",
+              "aria_label": "Refresh Explorer",
+              "rect": {
+                "x": 294,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(96, 96, 96)",
+                "borderColor": "rgb(96, 96, 96)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "4px",
+                "outline": "rgb(96, 96, 96) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#FAFAFD",
+                "foreground_hex": "#606060",
+                "border_hex": "#606060",
+                "outline_hex": "#606060"
+              }
+            },
+            "collapse_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-collapse-all",
+              "text": "",
+              "aria_label": "Collapse Folders in Explorer",
+              "rect": {
+                "x": 318,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(96, 96, 96)",
+                "borderColor": "rgb(96, 96, 96)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "4px",
+                "outline": "rgb(96, 96, 96) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#FAFAFD",
+                "foreground_hex": "#606060",
+                "border_hex": "#606060",
+                "outline_hex": "#606060"
+              }
+            }
           },
           "glyph_boxes": [
             {
@@ -49519,6 +49723,78 @@
                 "y": 13,
                 "width": 16,
                 "height": 16
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-new-file",
+              "rect": {
+                "x": 246,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 199,
+                "y": 10,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-new-folder",
+              "rect": {
+                "x": 270,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 223,
+                "y": 10,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-refresh",
+              "rect": {
+                "x": 294,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 247,
+                "y": 10,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#606060",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-collapse-all",
+              "rect": {
+                "x": 318,
+                "y": 72,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 271,
+                "y": 10,
+                "width": 20,
+                "height": 20
               },
               "fg_hex": "#606060",
               "font_weight": "400"
@@ -50401,8 +50677,8 @@
           "frame_id": "05_04_explorer_tree_filter_highlight",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/light_2026_modern/05_04_explorer_tree_filter_highlight.png",
-          "sha256": "b7d0c5f8477caf6d33be32710f722bec88fe5e4b580442c5c6b036b98f6102dd",
-          "bytes": 13245,
+          "sha256": "179dec9aaded25551d74eff8b6efacf839d429bf02906fc39fc2140c6c510ba7",
+          "bytes": 13348,
           "width": 300,
           "height": 320,
           "crop_box": {
@@ -50915,8 +51191,8 @@
           "frame_id": "05_05_explorer_tree_scroll_active_scrollbar",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/light_2026_modern/05_05_explorer_tree_scroll_active_scrollbar.png",
-          "sha256": "ec271a2385e8d8616cfde1773ea2532f281c824f5fd10449de5662df50fb2b4e",
-          "bytes": 14357,
+          "sha256": "53284bde1ee788db158c6879945668a7aef4380841adf66f6169590675cf7734",
+          "bytes": 15893,
           "width": 300,
           "height": 420,
           "crop_box": {
@@ -52601,8 +52877,8 @@
           "frame_id": "06_02_search_sidebar_input_focus",
           "suite": "06_find_search_settings_forms",
           "path": "specs/ui-pairs/golden/light_2026_modern/06_02_search_sidebar_input_focus.png",
-          "sha256": "c12af6cd2c34cd77dda214ff6b3d63eda8f0b9b30e4782636f4c5885c32799c0",
-          "bytes": 22430,
+          "sha256": "2e4dd1c1ae31b29358bb3f9a48b569b064a336a89491b1e66185253145b9f223",
+          "bytes": 22431,
           "width": 300,
           "height": 280,
           "crop_box": {
@@ -53460,8 +53736,8 @@
           "frame_id": "06_03_settings_editor_badge_checkbox",
           "suite": "06_find_search_settings_forms",
           "path": "specs/ui-pairs/golden/light_2026_modern/06_03_settings_editor_badge_checkbox.png",
-          "sha256": "7e547a97142e18300fc8ec20049ee261c3564c77a0e02bde2a8bd33b25abcb8b",
-          "bytes": 19332,
+          "sha256": "dff972d67b14a0cf28ff44038e982ab3db67cd7f6d505c4254d354b5a28e87f1",
+          "bytes": 19323,
           "width": 1030,
           "height": 348,
           "crop_box": {
@@ -56833,8 +57109,8 @@
           "frame_id": "07_01_panel_tab_hover_and_switch",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/light_2026_modern/07_01_panel_tab_hover_and_switch.png",
-          "sha256": "4b0ede1215bcaa86e9d409070cb9332a3ca00680b5cdff3bc1c0d27dac634028",
-          "bytes": 9834,
+          "sha256": "db01c407328ae9030c6fb6888713997ee15e97a564dcb20e077e206d77da195f",
+          "bytes": 10021,
           "width": 928,
           "height": 114,
           "crop_box": {
@@ -57143,7 +57419,7 @@
                 "width": 42.13,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -57272,8 +57548,8 @@
           "frame_id": "07_02_terminal_list_hover_right_click",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/light_2026_modern/07_02_terminal_list_hover_right_click.png",
-          "sha256": "b4389d2f209f7755711f41fd8b97af4d7242c7f9c572ffe6cbed17d5a5762225",
-          "bytes": 21563,
+          "sha256": "0f2fdd7bc2f701177d8c6fcf5a5dc10ca1ad1009df50f9a72721deed91da251a",
+          "bytes": 23273,
           "width": 383,
           "height": 275,
           "crop_box": {
@@ -57966,7 +58242,7 @@
           "dom_probes": {
             "sash": {
               "tag": "div",
-              "class_name": "monaco-sash mac vertical primary-sidebar-sash active",
+              "class_name": "monaco-sash mac vertical primary-sidebar-sash active hover",
               "text": "* { cursor: col-resize !important; }",
               "aria_label": null,
               "rect": {
@@ -58043,8 +58319,8 @@
           "frame_id": "07_04_notification_toast_button_hover",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/light_2026_modern/07_04_notification_toast_button_hover.png",
-          "sha256": "6505b3bb710a86be5d22091c27729600c0171708c927c4203861b125bc07c0c4",
-          "bytes": 23382,
+          "sha256": "2beb10085466e447ce63cbca6e19e0cf18a8d7bb1a955e47d145432ec3731cf0",
+          "bytes": 23707,
           "width": 464,
           "height": 192,
           "crop_box": {
@@ -58100,7 +58376,7 @@
                 "height": 26
               },
               "styles": {
-                "backgroundColor": "rgb(0, 105, 204)",
+                "backgroundColor": "rgb(0, 99, 193)",
                 "color": "rgb(255, 255, 255)",
                 "borderColor": "rgb(0, 105, 204)",
                 "borderTopWidth": "1px",
@@ -58116,7 +58392,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#0069CC",
+                "background_hex": "#0063C1",
                 "foreground_hex": "#FFFFFF",
                 "border_hex": "#0069CC",
                 "outline_hex": "#FFFFFF"
@@ -58290,13 +58566,13 @@
               "rect": {
                 "x": 853,
                 "y": 638,
-                "width": 326.7,
+                "width": 324.59,
                 "height": 16
               },
               "local_rect": {
                 "x": 39,
                 "y": 60,
-                "width": 326.7,
+                "width": 324.59,
                 "height": 16
               },
               "fg_hex": "#202020",
@@ -59474,7 +59750,7 @@
           "frame_id": "08_02_scm_commit_autogrow_and_split_button",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/light_2026_modern/08_02_scm_commit_autogrow_and_split_button.png",
-          "sha256": "1c35e355b654003c825f19cff5d24cbe121193aa27cb4d2a00159f86a932f1b4",
+          "sha256": "4416af4badbcb8c02a302c606539fc712b143542ce9a95bde16407accd87034a",
           "bytes": 12106,
           "width": 300,
           "height": 280,
@@ -60077,8 +60353,8 @@
           "frame_id": "08_03_extensions_list_item_real_icon",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/light_2026_modern/08_03_extensions_list_item_real_icon.png",
-          "sha256": "e01c5ba972121685998d7db48556ea0cbed9536550b39f09445457599c615d7d",
-          "bytes": 29225,
+          "sha256": "663a75b10dcc4e801ba80f852eb167e1ae9ce8cf6be05ba4b72150fe18b96713",
+          "bytes": 29227,
           "width": 300,
           "height": 380,
           "crop_box": {
@@ -60860,8 +61136,8 @@
           "frame_id": "08_04_debug_viewlet_header_and_launch_bar",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/light_2026_modern/08_04_debug_viewlet_header_and_launch_bar.png",
-          "sha256": "3f8bf53046c66c38c064b75c8e48c40f2f654925a35bc0a9f05929a67747f0f1",
-          "bytes": 19048,
+          "sha256": "d987b91a3ce566e5c4f53fb88045918047e5cf93376f7d351ec393401d1a7938",
+          "bytes": 19024,
           "width": 300,
           "height": 320,
           "crop_box": {
@@ -61218,8 +61494,8 @@
           "frame_id": "08_05_classic_and_modern_tab_close_visibility",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/light_2026_modern/08_05_classic_and_modern_tab_close_visibility.png",
-          "sha256": "f9ba89d056bf22fa50312786f0917e7c4a2f3f0ea73d869370bc5437f5f5f99f",
-          "bytes": 4982,
+          "sha256": "4530f1dbae95d116a7b15aa86cd804de4f9561bc9497bcf839f0761c44690901",
+          "bytes": 5214,
           "width": 918,
           "height": 32,
           "crop_box": {
@@ -61310,14 +61586,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(96, 96, 96)",
-                "borderColor": "rgba(0, 0, 0, 0) rgb(96, 96, 96)",
+                "color": "rgb(32, 32, 32)",
+                "borderColor": "rgba(0, 0, 0, 0) rgb(32, 32, 32)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "4px",
-                "outline": "rgb(96, 96, 96) none 3px",
+                "outline": "rgb(32, 32, 32) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "13px",
                 "fontWeight": "400",
@@ -61326,9 +61602,9 @@
               },
               "swatches": {
                 "background_hex": "#F0F0F3",
-                "foreground_hex": "#606060",
+                "foreground_hex": "#202020",
                 "border_hex": "#F0F0F3",
-                "outline_hex": "#606060"
+                "outline_hex": "#202020"
               }
             },
             "inactive_tab_1": {
@@ -61369,6 +61645,24 @@
             "inactive_close_0": null
           },
           "glyph_boxes": [
+            {
+              "kind": "icon",
+              "text": "codicon-close-small",
+              "rect": {
+                "x": 465.03,
+                "y": 41.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 108.03,
+                "y": 5.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#202020",
+              "font_weight": "400"
+            },
             {
               "kind": "icon",
               "text": "codicon-close-small",
@@ -61618,7 +61912,7 @@
                 "width": 76.03,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -61703,8 +61997,8 @@
           "frame_id": "08_06_bottom_panel_problems_and_output_toolbar",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/light_2026_modern/08_06_bottom_panel_problems_and_output_toolbar.png",
-          "sha256": "9df67de8aa70c93849bec27d42df4016407e8b023386d4cc3c9b9ba355edab8f",
-          "bytes": 13162,
+          "sha256": "4c710d6c3d7635fb03a136eefec5b766b9654c17082ed9955ec259026a3a6566",
+          "bytes": 13387,
           "width": 924,
           "height": 204,
           "crop_box": {
@@ -61784,7 +62078,7 @@
             },
             "active_tab": {
               "tag": "li",
-              "class_name": "action-item checked",
+              "class_name": "action-item clicked checked",
               "text": "Problems",
               "aria_label": null,
               "rect": {
@@ -62009,7 +62303,7 @@
                 "width": 42.13,
                 "height": 16
               },
-              "fg_hex": "#606060",
+              "fg_hex": "#202020",
               "font_weight": "400"
             },
             {
@@ -62136,8 +62430,8 @@
           "frame_id": "01_01_titlebar_layout_hover_tooltip",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/dark_modern_classic/01_01_titlebar_layout_hover_tooltip.png",
-          "sha256": "62252297a92058ac0c7f073956df4b7f3409682bfca3c07f3779904c35c61651",
-          "bytes": 3723,
+          "sha256": "269539fcb68525a05628464858c49564051a9d274b9e13d5715896363f38a410",
+          "bytes": 3946,
           "width": 362,
           "height": 64,
           "crop_box": {
@@ -62159,7 +62453,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(90, 93, 94, 0.31)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -62175,7 +62469,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#181818",
+                "background_hex": "#2C2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -62369,8 +62663,8 @@
           "frame_id": "01_02_titlebar_layout_mousedown_pressed",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/dark_modern_classic/01_02_titlebar_layout_mousedown_pressed.png",
-          "sha256": "a63ac162a6e0134ea01a35edd0c2fdcd8226d2ff11630af55a0a0951a2d5497b",
-          "bytes": 855,
+          "sha256": "77f2fde1d0e0356eace09bde50665b3a0e61f0fd4cfe9bf1d852eb2c0b2c2288",
+          "bytes": 1034,
           "width": 362,
           "height": 42,
           "crop_box": {
@@ -62426,7 +62720,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgba(99, 102, 103, 0.31)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -62434,15 +62728,15 @@
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(204, 204, 204) none 3px",
-                "outlineWidth": "3px",
+                "outline": "rgb(204, 204, 204) none 0px",
+                "outlineWidth": "0px",
                 "fontSize": "16px",
                 "fontWeight": "400",
                 "opacity": "1",
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#181818",
+                "background_hex": "#2F3030",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -62550,8 +62844,8 @@
           "frame_id": "01_03_command_center_hover",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/dark_modern_classic/01_03_command_center_hover.png",
-          "sha256": "c65e6d0fb7753f700a3f624780fc07bc8f85186f351567ce8bf7392ad1b8d287",
-          "bytes": 2231,
+          "sha256": "90477fafb9b34767e5e8f9b2732be4d441ca58a824bba439fc5b3636b484502d",
+          "bytes": 2240,
           "width": 506,
           "height": 37,
           "crop_box": {
@@ -62573,9 +62867,9 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(255, 255, 255, 0.05)",
+                "backgroundColor": "rgba(255, 255, 255, 0.08)",
                 "color": "rgb(204, 204, 204)",
-                "borderColor": "rgba(204, 204, 204, 0.2)",
+                "borderColor": "rgba(204, 204, 204, 0.3)",
                 "borderTopWidth": "1px",
                 "borderBottomWidth": "1px",
                 "borderLeftWidth": "1px",
@@ -62589,9 +62883,9 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#242424",
+                "background_hex": "#2A2A2A",
                 "foreground_hex": "#CCCCCC",
-                "border_hex": "#464646",
+                "border_hex": "#5B5B5B",
                 "outline_hex": "#CCCCCC"
               }
             },
@@ -62623,7 +62917,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#242424",
+                "background_hex": "#2A2A2A",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -63036,8 +63330,8 @@
           "frame_id": "01_05_activity_bar_search_hover_tooltip",
           "suite": "01_shell_hover_active_tooltips",
           "path": "specs/ui-pairs/golden/dark_modern_classic/01_05_activity_bar_search_hover_tooltip.png",
-          "sha256": "071a2870a2676c8fef073d6ab6d0e6101607efab6f2e684c1fb2a704b0405ad9",
-          "bytes": 3943,
+          "sha256": "463b2d5981e155a0a4e86b1fc8d10541aa4545de372914a5a84c8acff93a8a0f",
+          "bytes": 3997,
           "width": 161,
           "height": 68,
           "crop_box": {
@@ -63060,14 +63354,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgb(134, 134, 134)",
-                "borderColor": "rgb(134, 134, 134)",
+                "color": "rgb(215, 215, 215)",
+                "borderColor": "rgb(215, 215, 215)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "6px",
-                "outline": "rgb(134, 134, 134) none 3px",
+                "outline": "rgb(215, 215, 215) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "24px",
                 "fontWeight": "400",
@@ -63076,9 +63370,9 @@
               },
               "swatches": {
                 "background_hex": "#181818",
-                "foreground_hex": "#868686",
-                "border_hex": "#868686",
-                "outline_hex": "#868686"
+                "foreground_hex": "#D7D7D7",
+                "border_hex": "#D7D7D7",
+                "outline_hex": "#D7D7D7"
               }
             },
             "tooltip": {
@@ -63150,7 +63444,7 @@
                 "width": 48,
                 "height": 48
               },
-              "fg_hex": "#868686",
+              "fg_hex": "#D7D7D7",
               "font_weight": "400"
             },
             {
@@ -64228,8 +64522,8 @@
           "frame_id": "02_02_inactive_tab_hover_close_x",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_modern_classic/02_02_inactive_tab_hover_close_x.png",
-          "sha256": "30dfebb7f8a3e20d59f950ce39004d0fc9d01dce6acd4f36016b48703f2329e1",
-          "bytes": 3575,
+          "sha256": "5d826ea009c7699f9df52a8ba1502fe5184fcb9819a46fd91597fc7c033a1d05",
+          "bytes": 3684,
           "width": 938,
           "height": 47,
           "crop_box": {
@@ -64251,7 +64545,7 @@
                 "height": 35
               },
               "styles": {
-                "backgroundColor": "rgb(24, 24, 24)",
+                "backgroundColor": "rgb(31, 31, 31)",
                 "color": "rgb(157, 157, 157)",
                 "borderColor": "rgb(157, 157, 157) rgb(43, 43, 43) rgb(157, 157, 157) rgb(157, 157, 157)",
                 "borderTopWidth": "0px",
@@ -64264,10 +64558,10 @@
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
-                "boxShadow": "none"
+                "boxShadow": "rgba(0, 0, 0, 0.08) 0px 0px 4px 0px"
               },
               "swatches": {
-                "background_hex": "#181818",
+                "background_hex": "#1F1F1F",
                 "foreground_hex": "#9D9D9D",
                 "border_hex": "#9D9D9D",
                 "outline_hex": "#9D9D9D"
@@ -64292,6 +64586,24 @@
                 "height": 20
               },
               "fg_hex": "#FFFFFF",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-close-small",
+              "rect": {
+                "x": 580.03,
+                "y": 42.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 238.03,
+                "y": 13.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#9D9D9D",
               "font_weight": "400"
             },
             {
@@ -64476,17 +64788,17 @@
             },
             {
               "kind": "text",
-              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-Nb3OqI/u",
+              "text": "/var/folders/nq/lx13kkgx4d9cyjpplsk0lylc0000gn/T/rc-uip-uQ7miD/u",
               "rect": {
                 "x": 555,
                 "y": 75,
-                "width": 417.63,
+                "width": 418.67,
                 "height": 1
               },
               "local_rect": {
                 "x": 213,
                 "y": 46,
-                "width": 417.63,
+                "width": 418.67,
                 "height": 1
               },
               "fg_hex": "#CCCCCC",
@@ -64520,8 +64832,8 @@
           "frame_id": "02_03_tab_right_click_menu",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_modern_classic/02_03_tab_right_click_menu.png",
-          "sha256": "c3b078e6a611e6bdf0f8aba5b291737a3fad6b99ef75ef11802a0279f32bc2f9",
-          "bytes": 34039,
+          "sha256": "d2b00fc9c30f764a0f8e3f379ddf307e95f94a48d2492178a63f3e48a10a2e0a",
+          "bytes": 35501,
           "width": 365,
           "height": 554,
           "crop_box": {
@@ -64577,7 +64889,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -64593,7 +64905,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -65953,8 +66265,8 @@
           "frame_id": "02_05_breadcrumb_segment_hover",
           "suite": "02_modern_connected_tabs_breadcrumbs",
           "path": "specs/ui-pairs/golden/dark_modern_classic/02_05_breadcrumb_segment_hover.png",
-          "sha256": "982fdedbf6a72169a8673a6b2dcabe890c19d0816a9fbfa70e6a28558d28c6c1",
-          "bytes": 3513,
+          "sha256": "10661dfeba88dd4361b609416b1b0cba202105e950cbcbe7ab34918bd04ec891",
+          "bytes": 3552,
           "width": 936,
           "height": 30,
           "crop_box": {
@@ -66011,14 +66323,14 @@
               },
               "styles": {
                 "backgroundColor": "rgba(0, 0, 0, 0)",
-                "color": "rgba(204, 204, 204, 0.8)",
-                "borderColor": "rgba(204, 204, 204, 0.8)",
+                "color": "rgb(224, 224, 224)",
+                "borderColor": "rgb(224, 224, 224)",
                 "borderTopWidth": "0px",
                 "borderBottomWidth": "0px",
                 "borderLeftWidth": "0px",
                 "borderRightWidth": "0px",
                 "borderRadius": "0px",
-                "outline": "rgba(204, 204, 204, 0.8) none 3px",
+                "outline": "rgb(224, 224, 224) none 3px",
                 "outlineWidth": "3px",
                 "fontSize": "13px",
                 "fontWeight": "400",
@@ -66027,9 +66339,9 @@
               },
               "swatches": {
                 "background_hex": "#1F1F1F",
-                "foreground_hex": "#A9A9A9",
-                "border_hex": "#A9A9A9",
-                "outline_hex": "#A9A9A9"
+                "foreground_hex": "#E0E0E0",
+                "border_hex": "#E0E0E0",
+                "outline_hex": "#E0E0E0"
               }
             }
           },
@@ -66067,7 +66379,7 @@
                 "width": 16,
                 "height": 16
               },
-              "fg_hex": "#A9A9A9",
+              "fg_hex": "#E0E0E0",
               "font_weight": "400"
             },
             {
@@ -66121,7 +66433,7 @@
                 "width": 37.47,
                 "height": 16
               },
-              "fg_hex": "#A9A9A9",
+              "fg_hex": "#E0E0E0",
               "font_weight": "400"
             },
             {
@@ -66838,8 +67150,8 @@
           "frame_id": "03_01_ctx_titlebar_blank",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_01_ctx_titlebar_blank.png",
-          "sha256": "4e555277103791eca56e7e33b711764ee013c221cfe2952b34749ce42f0a53ef",
-          "bytes": 16407,
+          "sha256": "1baeb2a443ab15a9dace4b4269ee3753c33a386bb44b447651decaa167c9096e",
+          "bytes": 17276,
           "width": 294,
           "height": 288,
           "crop_box": {
@@ -66895,7 +67207,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -66911,7 +67223,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -67333,8 +67645,8 @@
           "frame_id": "03_02_ctx_command_center",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_02_ctx_command_center.png",
-          "sha256": "66e38a55af0491725d58f8e6df19f9a71ae1b0bc0ff22c8ce8ff27ccae694941",
-          "bytes": 6193,
+          "sha256": "3c275384579054a246dccb3a21ea5177ac0bba7412d2e0e7866eaee536ebcc80",
+          "bytes": 6744,
           "width": 504,
           "height": 61,
           "crop_box": {
@@ -67390,7 +67702,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -67406,7 +67718,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -67542,8 +67854,8 @@
           "frame_id": "03_03_ctx_activity_bar_icon",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_03_ctx_activity_bar_icon.png",
-          "sha256": "ec5aeed5e2a40e2a31015a003ffe56355cde9a250bfed99c40cb10b45231c765",
-          "bytes": 42256,
+          "sha256": "3cb95812d4f8f9c51a77336a1e7349cbf7d02d3f8d66b472a9cacb272fd7d484",
+          "bytes": 42993,
           "width": 486,
           "height": 407,
           "crop_box": {
@@ -69259,8 +69571,8 @@
           "frame_id": "03_04_ctx_explorer_src_folder",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_04_ctx_explorer_src_folder.png",
-          "sha256": "5d355b9fbfc7a53a2989cbe23c1f5026d7668c3e5b6b1e268ecc975a50312973",
-          "bytes": 22453,
+          "sha256": "45bb0baff9244e9fa26525da73859d3177092115736f64c456ff8bd1842d1a2f",
+          "bytes": 22833,
           "width": 338,
           "height": 430,
           "crop_box": {
@@ -70096,8 +70408,8 @@
           "frame_id": "03_05_ctx_explorer_blank",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_05_ctx_explorer_blank.png",
-          "sha256": "6c9357c1bd4735a1a7e4f952283afd52a70ec3b581b064dd2be6b4ae82391054",
-          "bytes": 21069,
+          "sha256": "0d3fae571316099f71aabcf67ee940b245e2c8e552871f9791b78ce202bbad7d",
+          "bytes": 22006,
           "width": 323,
           "height": 393,
           "crop_box": {
@@ -70153,7 +70465,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -70169,7 +70481,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -70611,8 +70923,8 @@
           "frame_id": "03_06_ctx_editor_tab_submenu",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_06_ctx_editor_tab_submenu.png",
-          "sha256": "d8edc4c0e199c7d97ab829465003d3425dcada50826ed916bd3c5cd65c039f69",
-          "bytes": 52452,
+          "sha256": "63f9ee4641c4dbcde023650df7a40b25add8d48143ebe5472c3e6ef9d9c02fa3",
+          "bytes": 52517,
           "width": 552,
           "height": 656,
           "crop_box": {
@@ -71836,8 +72148,8 @@
           "frame_id": "03_07_ctx_editor_canvas_escape_restore",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_07_ctx_editor_canvas_escape_restore.png",
-          "sha256": "cabdb3debdd27ac6aaa6ba11215254a847829f72e9447ea5a073dc2cbed5d611",
-          "bytes": 27051,
+          "sha256": "65ee6d8ce0b5d158c3474650522939934c25f4225d8c33e126067dd45b871b5e",
+          "bytes": 29424,
           "width": 304,
           "height": 502,
           "crop_box": {
@@ -72611,8 +72923,8 @@
           "frame_id": "03_08_ctx_scm_modified_file",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_08_ctx_scm_modified_file.png",
-          "sha256": "137e0b0519b34545d211be0b985f39b64461f70e40c30f94d13fd94666126914",
-          "bytes": 12848,
+          "sha256": "033b31b46cde5a0555e4375f0b8460ab456cbb188a436545314262a7b003920b",
+          "bytes": 13922,
           "width": 331,
           "height": 253,
           "crop_box": {
@@ -73224,8 +73536,8 @@
           "frame_id": "03_09_ctx_panel_header",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_09_ctx_panel_header.png",
-          "sha256": "7fa2ecc3e153c64f93b70c4af7b3f0411ac6e4329789fb9b77e6ff2200fb0bc7",
-          "bytes": 16567,
+          "sha256": "63b9d93ea5b160a207c178f89e256a52ec02f63196efc89dfaa2257702d727d8",
+          "bytes": 17531,
           "width": 289,
           "height": 371,
           "crop_box": {
@@ -73281,7 +73593,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -73297,7 +73609,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -73927,8 +74239,8 @@
           "frame_id": "03_10_ctx_terminal_canvas",
           "suite": "03_ten_zone_context_menus_and_submenus",
           "path": "specs/ui-pairs/golden/dark_modern_classic/03_10_ctx_terminal_canvas.png",
-          "sha256": "e6b460de063634f9feedfbdd931894f281b330b8cce890bd6cf72f104201ed39",
-          "bytes": 10191,
+          "sha256": "81bebada2d460e091c93030d2a13eb82b7e472e01a5f0f2fea0801bd4ef44b03",
+          "bytes": 11182,
           "width": 328,
           "height": 227,
           "crop_box": {
@@ -73984,7 +74296,7 @@
                 "height": 24
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -74000,7 +74312,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -76823,8 +77135,8 @@
           "frame_id": "04_04_quick_input_hover_nonselected_row",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_modern_classic/04_04_quick_input_hover_nonselected_row.png",
-          "sha256": "ee07aaa2522bfed2bbedb4c4b0d5a7651a0a680a910a6e340f834f4c8b288360",
-          "bytes": 44992,
+          "sha256": "bda8a7fa26a5cca74c38466042cde98402fd2cf904c6958042674f14ab04f247",
+          "bytes": 45645,
           "width": 618,
           "height": 375,
           "crop_box": {
@@ -76914,7 +77226,7 @@
                 "height": 22
               },
               "styles": {
-                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundColor": "rgb(42, 45, 46)",
                 "color": "rgb(204, 204, 204)",
                 "borderColor": "rgb(204, 204, 204)",
                 "borderTopWidth": "0px",
@@ -76930,7 +77242,7 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#222222",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
                 "border_hex": "#CCCCCC",
                 "outline_hex": "#CCCCCC"
@@ -77551,6 +77863,24 @@
               "font_weight": "400"
             },
             {
+              "kind": "icon",
+              "text": "codicon-gear",
+              "rect": {
+                "x": 901,
+                "y": 112.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 569,
+                "y": 112.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
               "kind": "text",
               "text": "Toggle Maximized Panel",
               "rect": {
@@ -77992,8 +78322,8 @@
           "frame_id": "04_05_quick_input_customize_layout_top",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_modern_classic/04_05_quick_input_customize_layout_top.png",
-          "sha256": "27a1163b6a2de811a118a4bbbe8722613c7c49729f042f2012ca61d376c98634",
-          "bytes": 28334,
+          "sha256": "ee542cab88021b1c0515806296cb577f2948b04dedca385bc1f3c15f308bda45",
+          "bytes": 28333,
           "width": 618,
           "height": 370,
           "crop_box": {
@@ -79141,8 +79471,8 @@
           "frame_id": "04_06_quick_input_customize_layout_scrolled",
           "suite": "04_quick_input_highlights_gear_keycaps",
           "path": "specs/ui-pairs/golden/dark_modern_classic/04_06_quick_input_customize_layout_scrolled.png",
-          "sha256": "10bbb8ad9f9e10038c6f3d1055170e1a13a98902e7444186de1a8ddbeffa402f",
-          "bytes": 26333,
+          "sha256": "47ef19a4bf1b26c1bade55c2e3400e714c6f446e3e1e1c2fa41202d9de71bc52",
+          "bytes": 26520,
           "width": 618,
           "height": 370,
           "crop_box": {
@@ -80258,8 +80588,8 @@
           "frame_id": "05_01_explorer_header_hover_4_actions",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/dark_modern_classic/05_01_explorer_header_hover_4_actions.png",
-          "sha256": "20830aaf0d667b08b33726ea42a2c26ca04753c0284fbc5d9f53d7c6bf7ef643",
-          "bytes": 1315,
+          "sha256": "f5d6b62e435399a0bcb25e8c2823754b346be6dcdce91e57365207f56d5a41b4",
+          "bytes": 2174,
           "width": 312,
           "height": 34,
           "crop_box": {
@@ -80303,10 +80633,142 @@
                 "outline_hex": "#CCCCCC"
               }
             },
-            "new_file_btn": null,
-            "new_folder_btn": null,
-            "refresh_btn": null,
-            "collapse_btn": null
+            "new_file_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-new-file",
+              "text": "",
+              "aria_label": "New File...",
+              "rect": {
+                "x": 244,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "6px",
+                "outline": "rgb(204, 204, 204) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#181818",
+                "foreground_hex": "#CCCCCC",
+                "border_hex": "#CCCCCC",
+                "outline_hex": "#CCCCCC"
+              }
+            },
+            "new_folder_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-new-folder",
+              "text": "",
+              "aria_label": "New Folder...",
+              "rect": {
+                "x": 268,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "6px",
+                "outline": "rgb(204, 204, 204) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#181818",
+                "foreground_hex": "#CCCCCC",
+                "border_hex": "#CCCCCC",
+                "outline_hex": "#CCCCCC"
+              }
+            },
+            "refresh_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-refresh",
+              "text": "",
+              "aria_label": "Refresh Explorer",
+              "rect": {
+                "x": 292,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "6px",
+                "outline": "rgb(204, 204, 204) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#181818",
+                "foreground_hex": "#CCCCCC",
+                "border_hex": "#CCCCCC",
+                "outline_hex": "#CCCCCC"
+              }
+            },
+            "collapse_btn": {
+              "tag": "a",
+              "class_name": "action-label codicon codicon-collapse-all",
+              "text": "",
+              "aria_label": "Collapse Folders in Explorer",
+              "rect": {
+                "x": 316,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "styles": {
+                "backgroundColor": "rgba(0, 0, 0, 0)",
+                "color": "rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "borderTopWidth": "0px",
+                "borderBottomWidth": "0px",
+                "borderLeftWidth": "0px",
+                "borderRightWidth": "0px",
+                "borderRadius": "6px",
+                "outline": "rgb(204, 204, 204) none 3px",
+                "outlineWidth": "3px",
+                "fontSize": "16px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "boxShadow": "none"
+              },
+              "swatches": {
+                "background_hex": "#181818",
+                "foreground_hex": "#CCCCCC",
+                "border_hex": "#CCCCCC",
+                "outline_hex": "#CCCCCC"
+              }
+            }
           },
           "glyph_boxes": [
             {
@@ -80359,6 +80821,78 @@
                 "y": 10,
                 "width": 16,
                 "height": 16
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-new-file",
+              "rect": {
+                "x": 244,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 202,
+                "y": 7,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-new-folder",
+              "rect": {
+                "x": 268,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 226,
+                "y": 7,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-refresh",
+              "rect": {
+                "x": 292,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 250,
+                "y": 7,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "icon",
+              "text": "codicon-collapse-all",
+              "rect": {
+                "x": 316,
+                "y": 71,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 274,
+                "y": 7,
+                "width": 20,
+                "height": 20
               },
               "fg_hex": "#CCCCCC",
               "font_weight": "400"
@@ -81241,8 +81775,8 @@
           "frame_id": "05_04_explorer_tree_filter_highlight",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/dark_modern_classic/05_04_explorer_tree_filter_highlight.png",
-          "sha256": "8821ec830a0d6bb0052b2388f41392800470d778b993daf69b7f825aa8888ad7",
-          "bytes": 13071,
+          "sha256": "7f5a8460c9a8c6159c5af4ca3600b0a454d13935392a8a4487f5c15f075e3bc1",
+          "bytes": 13119,
           "width": 300,
           "height": 320,
           "crop_box": {
@@ -81755,8 +82289,8 @@
           "frame_id": "05_05_explorer_tree_scroll_active_scrollbar",
           "suite": "05_explorer_focus_blur_toolbar_scroll",
           "path": "specs/ui-pairs/golden/dark_modern_classic/05_05_explorer_tree_scroll_active_scrollbar.png",
-          "sha256": "3dda463470d49ed5c0e5789147d3e29f6236bb142f81a48f6b32e8ceababa33c",
-          "bytes": 13018,
+          "sha256": "aeeeea3deda6be31b62cc170174d87da2f9517e448be344ba142b4e6463c795d",
+          "bytes": 14820,
           "width": 300,
           "height": 420,
           "crop_box": {
@@ -87601,8 +88135,8 @@
           "frame_id": "07_01_panel_tab_hover_and_switch",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/dark_modern_classic/07_01_panel_tab_hover_and_switch.png",
-          "sha256": "1d265b2e6020c768e592aac21237dec7151b17b99337a128e3f67341f1750362",
-          "bytes": 8257,
+          "sha256": "9c139436dfd9901baf7de2fb13fc844d0af6e9197c464cd253fc77798bbb7e10",
+          "bytes": 8324,
           "width": 934,
           "height": 114,
           "crop_box": {
@@ -87911,7 +88445,7 @@
                 "width": 46.03,
                 "height": 13
               },
-              "fg_hex": "#9D9D9D",
+              "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {
@@ -88040,8 +88574,8 @@
           "frame_id": "07_02_terminal_list_hover_right_click",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/dark_modern_classic/07_02_terminal_list_hover_right_click.png",
-          "sha256": "b0032c2318ae62c63451b627e2d76012abfb61453b77c42737d8e163208e078c",
-          "bytes": 18643,
+          "sha256": "93eaab2e70eeb7cfc8485c681136f8de0ff348d18db4fb7f16dd5bac20ff1012",
+          "bytes": 20244,
           "width": 378,
           "height": 276,
           "crop_box": {
@@ -88734,7 +89268,7 @@
           "dom_probes": {
             "sash": {
               "tag": "div",
-              "class_name": "monaco-sash mac vertical primary-sidebar-sash active",
+              "class_name": "monaco-sash mac vertical primary-sidebar-sash active hover",
               "text": "* { cursor: col-resize !important; }",
               "aria_label": null,
               "rect": {
@@ -88811,8 +89345,8 @@
           "frame_id": "07_04_notification_toast_button_hover",
           "suite": "07_panel_terminal_sash_notifications",
           "path": "specs/ui-pairs/golden/dark_modern_classic/07_04_notification_toast_button_hover.png",
-          "sha256": "be2db9f64bbce5b2e55b67a7042bdc317e275f85ab9aeaf4018137aa8e3f068f",
-          "bytes": 21341,
+          "sha256": "feb8b33f5af69c87755960216a66357cdd40cabafb18c4470333df3cbeb08780",
+          "bytes": 25056,
           "width": 464,
           "height": 208,
           "crop_box": {
@@ -88868,7 +89402,7 @@
                 "height": 26
               },
               "styles": {
-                "backgroundColor": "rgb(0, 120, 212)",
+                "backgroundColor": "rgb(2, 110, 193)",
                 "color": "rgb(255, 255, 255)",
                 "borderColor": "rgba(255, 255, 255, 0.1)",
                 "borderTopWidth": "1px",
@@ -88884,9 +89418,9 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#0078D4",
+                "background_hex": "#026EC1",
                 "foreground_hex": "#FFFFFF",
-                "border_hex": "#1A86D8",
+                "border_hex": "#1B7DC7",
                 "outline_hex": "#FFFFFF"
               }
             },
@@ -88918,9 +89452,9 @@
                 "boxShadow": "none"
               },
               "swatches": {
-                "background_hex": "#1F1F1F",
+                "background_hex": "#2A2D2E",
                 "foreground_hex": "#CCCCCC",
-                "border_hex": "#393939",
+                "border_hex": "#424546",
                 "outline_hex": "#CCCCCC"
               }
             }
@@ -88928,17 +89462,53 @@
           "glyph_boxes": [
             {
               "kind": "keycap",
-              "text": "F5",
+              "text": "⇧",
               "rect": {
-                "x": 940.77,
+                "x": 886,
                 "y": 569,
-                "width": 25.23,
+                "width": 24,
                 "height": 14.5
               },
               "local_rect": {
-                "x": 125.77,
+                "x": 71,
                 "y": 0,
-                "width": 25.23,
+                "width": 24,
+                "height": 14.5
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "keycap",
+              "text": "⌘",
+              "rect": {
+                "x": 914,
+                "y": 569,
+                "width": 24,
+                "height": 14.5
+              },
+              "local_rect": {
+                "x": 99,
+                "y": 0,
+                "width": 24,
+                "height": 14.5
+              },
+              "fg_hex": "#CCCCCC",
+              "font_weight": "400"
+            },
+            {
+              "kind": "keycap",
+              "text": "F",
+              "rect": {
+                "x": 942,
+                "y": 569,
+                "width": 24,
+                "height": 14.5
+              },
+              "local_rect": {
+                "x": 127,
+                "y": 0,
+                "width": 24,
                 "height": 14.5
               },
               "fg_hex": "#CCCCCC",
@@ -89076,13 +89646,13 @@
               "rect": {
                 "x": 853,
                 "y": 633,
-                "width": 328.11,
+                "width": 329.23,
                 "height": 16
               },
               "local_rect": {
                 "x": 38,
                 "y": 64,
-                "width": 328.11,
+                "width": 329.23,
                 "height": 16
               },
               "fg_hex": "#CCCCCC",
@@ -90881,8 +91451,8 @@
           "frame_id": "08_03_extensions_list_item_real_icon",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_modern_classic/08_03_extensions_list_item_real_icon.png",
-          "sha256": "55efdc5544a0e9629519cb93251ee61020504b4160245476f2517b24ca3e3b71",
-          "bytes": 27158,
+          "sha256": "2290bd33ab9b903abe806a2edf71707c5ab9ca196b2b6e6a62533850bbf4537c",
+          "bytes": 27157,
           "width": 300,
           "height": 380,
           "crop_box": {
@@ -92022,8 +92592,8 @@
           "frame_id": "08_05_classic_and_modern_tab_close_visibility",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_modern_classic/08_05_classic_and_modern_tab_close_visibility.png",
-          "sha256": "17401ffd0b7baf5ab29876ce426dc09f63f785fbad006b4e0192579cfc4e6b4c",
-          "bytes": 4521,
+          "sha256": "5a9a8416bb5a4c1397c65396ceec01f92c307092f73f2e6022fb892c4caab98a",
+          "bytes": 4628,
           "width": 932,
           "height": 35,
           "crop_box": {
@@ -92113,7 +92683,7 @@
                 "height": 35
               },
               "styles": {
-                "backgroundColor": "rgb(24, 24, 24)",
+                "backgroundColor": "rgb(31, 31, 31)",
                 "color": "rgb(157, 157, 157)",
                 "borderColor": "rgb(157, 157, 157) rgb(43, 43, 43) rgb(157, 157, 157) rgb(157, 157, 157)",
                 "borderTopWidth": "0px",
@@ -92126,10 +92696,10 @@
                 "fontSize": "13px",
                 "fontWeight": "400",
                 "opacity": "1",
-                "boxShadow": "none"
+                "boxShadow": "rgba(0, 0, 0, 0.08) 0px 0px 4px 0px"
               },
               "swatches": {
-                "background_hex": "#181818",
+                "background_hex": "#1F1F1F",
                 "foreground_hex": "#9D9D9D",
                 "border_hex": "#9D9D9D",
                 "outline_hex": "#9D9D9D"
@@ -92173,6 +92743,24 @@
             "inactive_close_0": null
           },
           "glyph_boxes": [
+            {
+              "kind": "icon",
+              "text": "codicon-close-small",
+              "rect": {
+                "x": 460.03,
+                "y": 42.5,
+                "width": 20,
+                "height": 20
+              },
+              "local_rect": {
+                "x": 112.03,
+                "y": 7.5,
+                "width": 20,
+                "height": 20
+              },
+              "fg_hex": "#9D9D9D",
+              "font_weight": "400"
+            },
             {
               "kind": "icon",
               "text": "codicon-close-small",
@@ -92507,8 +93095,8 @@
           "frame_id": "08_06_bottom_panel_problems_and_output_toolbar",
           "suite": "08_blindspot_panels_and_extensions",
           "path": "specs/ui-pairs/golden/dark_modern_classic/08_06_bottom_panel_problems_and_output_toolbar.png",
-          "sha256": "8544f9a48def51409679530f7dc44a7d71f49471c843c64090d4f0de0e4c90ac",
-          "bytes": 11127,
+          "sha256": "fd15553e4f457bc04cd2d3d8d2e7aafe3bd46a865b00c206a9e4aca1be73ebf4",
+          "bytes": 11191,
           "width": 934,
           "height": 204,
           "crop_box": {
@@ -92588,7 +93176,7 @@
             },
             "active_tab": {
               "tag": "li",
-              "class_name": "action-item checked",
+              "class_name": "action-item clicked checked",
               "text": "Problems",
               "aria_label": null,
               "rect": {
@@ -92813,7 +93401,7 @@
                 "width": 46.03,
                 "height": 13
               },
-              "fg_hex": "#9D9D9D",
+              "fg_hex": "#CCCCCC",
               "font_weight": "400"
             },
             {

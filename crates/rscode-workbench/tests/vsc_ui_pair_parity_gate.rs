@@ -57,13 +57,14 @@ const SUITES: [&str; 8] = [
 /// Empty at `M24-T0`; `M24-T1..T5` expand this monotonically until `M24-T6` enforces `144/144`.
 const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[];
 
-/// Non-regression structural-only lock verified on the fresh 144-crop golden set
+/// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
 /// (`structural_diff_ratio <= 0.005` and `missing_ink_boxes == 0`, pending centroid/fg fixes
-/// into `LOCKED_PASSING_CELLS`; `light_2026_modern/01_02` and `dark_modern_classic/05_01`
-/// currently measure `1.49%` and `0.84%` (`312×34` vs `311×34`) on the fresh capture).
+/// into `LOCKED_PASSING_CELLS`).
 const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -726,6 +727,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     let mut live_exact_passed = 0usize;
     let mut idle_titlebar_snap: Option<Vec<u32>> = None;
     let mut actual_dom_rects: Vec<Value> = Vec::new();
+    let mut actual_dom_swatches: Vec<Value> = Vec::new();
     let push_rect = |out: &mut Vec<Value>, mode: &str, id: &str, r: Rect| {
         out.push(serde_json::json!({
             "mode": mode,
@@ -846,6 +848,12 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                         let cc = h.app.last_command_center_rect.expect("cc rect");
                         let cx = cc.x + cc.w * 0.5;
                         assert!((cx - 640.0).abs() <= 0.5, "{mode}: cc center_x={cx} drifted from 640.0");
+                        let tb_px = sample_rgb_u32(h.snapshot(), 200.0, 17.0);
+                        actual_dom_swatches.push(serde_json::json!({
+                            "mode": mode,
+                            "surface_id": "titlebar_bg",
+                            "hex": format!("#{:02X}{:02X}{:02X}", tb_px.r, tb_px.g, tb_px.b),
+                        }));
                         if mode == "dark_2026_modern" {
                             if let Some(r) = h.app.last_layout.title_bar_rect {
                                 push_rect(&mut actual_dom_rects, mode, "shell.titlebar", r);
@@ -1045,9 +1053,14 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                             live_metrics.structural_diff_ratio * 100.0
                         );
                     }
-                    // `light_2026_modern/07_04` & `dark_modern_classic/07_04`: fresh VS Code 1.151.1
-                    // goldens show unhovered toast bg (`#FBFBFD` / `#1F1F1F`) vs rscode's hovered card
-                    // fill (`#E6E6E9` / `#2A2D2E`); tracked for M24-T4 to converge to `<= 0.5%`.
+                    ("light_2026_modern", "07_04_notification_toast_button_hover")
+                    | ("dark_modern_classic", "07_04_notification_toast_button_hover") => {
+                        assert!(
+                            live_metrics.structural_diff_ratio <= 0.22,
+                            "{mode}/{frame_id}: toast hover regressed: diff={:.2}% > 22.00%",
+                            live_metrics.structural_diff_ratio * 100.0
+                        );
+                    }
                     ("dark_2026_modern", "04_02_quick_input_view_prefix_highlights")
                     | ("light_2026_modern", "04_02_quick_input_view_prefix_highlights")
                     | ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row")
@@ -1105,6 +1118,13 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     let _ = std::fs::write(
         &rects_path,
         serde_json::to_string_pretty(&actual_dom_rects).expect("serialize dom-actual-rects"),
+    );
+    let swatches_path = out_root
+        .parent()
+        .map_or_else(|| repo_root().join("target/visual-audit/dom-actual-swatches.json"), |p| p.join("dom-actual-swatches.json"));
+    let _ = std::fs::write(
+        &swatches_path,
+        serde_json::to_string_pretty(&actual_dom_swatches).expect("serialize dom-actual-swatches"),
     );
     assert_eq!(total, 144, "must replay and evaluate all 3 × 48 = 144 frames");
     eprintln!(

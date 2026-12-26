@@ -1004,6 +1004,23 @@ async function executeStepList(win, steps, ctx) {
         dom_probes: domProbes,
         glyph_boxes: glyphBoxes,
       };
+      // Assert real CSS `:hover` state matched on hover-critical frames so unfocused captures can't silently pass.
+      if (step.frame_id === "02_02_inactive_tab_hover_close_x" || step.frame_id === "08_05_classic_and_modern_tab_close_visibility") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".tabs-container > .tab:not(.active):hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected .tab:not(.active):hover to match before capture!`);
+        }
+      } else if (step.frame_id === "05_01_explorer_header_hover_4_actions") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".part.sidebar .pane-header:hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected .part.sidebar .pane-header:hover to match before capture!`);
+        }
+      } else if (step.frame_id === "07_01_panel_tab_hover_and_switch" || step.frame_id === "08_06_bottom_panel_problems_and_output_toolbar") {
+        const hovered = await win.evaluate(() => !!document.querySelector(".part.panel .composite-bar .action-item:hover"));
+        if (!hovered) {
+          throw new Error(`${ctx.modeId}/${step.frame_id}: expected panel tab :hover to match before capture!`);
+        }
+      }
       resolved.push({ action, frame_id: step.frame_id, crop_box: clip });
     } else {
       throw new Error(`Unknown step action: ${action}`);
@@ -1109,6 +1126,10 @@ async function captureMode(playwright, mode, suites, recipe) {
 
     const win = await app.firstWindow({ timeout: 30000 });
     await win.waitForSelector(".part.titlebar", { timeout: 30000 });
+    // Non-intrusive Chromium focus emulation so macOS background Electron keeps CSS `:hover` active
+    // on synthetic Playwright `mouse.move` without calling `open`, `osascript`, or `BrowserWindow.focus()`.
+    const cdp = await win.context().newCDPSession(win);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
     const versions = await app.evaluate(({ app: electronApp }) => ({
       vscode_version: electronApp.getVersion(),
