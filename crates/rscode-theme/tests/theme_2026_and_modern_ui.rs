@@ -369,10 +369,11 @@ fn derives_modern_ui_contrast_fallbacks_for_legacy_vsix_themes() {
         let c = &pkg.colors;
 
         assert_eq!(c.sash_grip_fg.a, 0x66, "sash grip alpha 40% for {id}");
-        if !matches!(id, "dark-2026" | "light-2026") {
-            assert_ne!(c.shell_bg, c.side_bar_bg, "shell_bg distinct from sideBar for {id}");
+        // `ADR-0012`: without explicit `modernUI.shellBackground`, `shell_bg` equals `sideBar.background`.
+        assert_eq!(c.shell_bg, c.side_bar_bg, "shell_bg must equal sideBar for {id}");
+        if c.side_bar_bg != c.editor_bg {
+            assert_ne!(c.shell_bg, c.editor_bg, "shell_bg distinct from editor for {id}");
         }
-        assert_ne!(c.shell_bg, c.editor_bg, "shell_bg distinct from editor for {id}");
         assert_ne!(c.card_border, c.shell_bg, "card_border distinct from shell_bg for {id}");
         assert_ne!(
             c.card_border, c.side_bar_bg,

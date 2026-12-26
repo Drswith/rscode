@@ -1,4 +1,9 @@
 //! Modern UI contrast fallback derivation and metadata inputs.
+//!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `extensions/theme-defaults/themes/{2026-dark,2026-light,dark_modern,light_modern}.json`
+//! - `src/vs/workbench/common/theme.ts`
+//! - `src/vs/platform/theme/common/colorRegistry.ts`
 
 use crate::Rgba8;
 
@@ -31,47 +36,24 @@ pub struct ModernUiInputs {
 
 /// Derives contrast-safe Modern UI tokens for any theme omitting 2026 semantic keys.
 ///
-/// Explicit values provided in `inputs` are always preserved verbatim. Missing fields
-/// (`shell_bg`, `connected_tabs_bg`, `tab_divider`, `modern_activity_bar_active_bg`,
-/// `card_border`, `sash_grip_fg`) are synthesized from `title_bar_bg`, `side_bar_bg`,
-/// `editor_bg`, and `foreground` so floating cards remain legible across dark,
-/// high-contrast black, and light legacy `.vsix` palettes without harsh borders or flat blobs.
+/// Explicit values provided in `inputs` are always preserved verbatim (`Dark 2026 = #191A1B`,
+/// `Light 2026 = #FAFAFD`). When `"modernUI.shellBackground"` is omitted, `shell_bg` strictly
+/// equals `sideBar.background` with zero pure-black darkening blend (`ADR-0012`). Missing
+/// fields (`connected_tabs_bg`, `tab_divider`, `modern_activity_bar_active_bg`, `card_border`,
+/// `sash_grip_fg`) are synthesized from `side_bar_bg`, `editor_bg`, and `foreground` so
+/// floating cards remain legible across dark, high-contrast black, and light legacy `.vsix`
+/// palettes without harsh borders or flat blobs.
 pub fn derive_modern_ui_tokens(colors: &mut WorkbenchColors, inputs: &ModernUiInputs) {
     let base_fg = inputs.base_fg.unwrap_or(colors.editor_fg).opaque();
     let editor_bg = colors.editor_bg.opaque();
     let side_bar_bg = colors.side_bar_bg.opaque();
-    let title_bar_bg = colors.title_bar_bg.opaque();
-
-    let darkest_surface = [title_bar_bg, side_bar_bg, editor_bg]
-        .into_iter()
-        .min_by(|a, b| a.relative_luminance().total_cmp(&b.relative_luminance()))
-        .unwrap_or(side_bar_bg);
 
     // Determine effective lightness polarity from actual surface luminance so mislabeled themes stay safe.
     let treat_dark = inputs.is_dark || editor_bg.relative_luminance() < 0.25;
 
-    colors.shell_bg = inputs.shell_bg.unwrap_or_else(|| {
-        if treat_dark {
-            if darkest_surface.relative_luminance() <= 0.002 {
-                // Ultra-dark / high-contrast black: nudge subtly lighter so cards never merge into void.
-                darkest_surface.mix(base_fg, 0.07).opaque()
-            } else {
-                let candidate = darkest_surface.mix(Rgba8::rgb(0x000000), 0.28).opaque();
-                if candidate == darkest_surface {
-                    darkest_surface.mix(base_fg, 0.06).opaque()
-                } else {
-                    candidate
-                }
-            }
-        } else {
-            let candidate = darkest_surface.mix(Rgba8::rgb(0x000000), 0.055).opaque();
-            if candidate == darkest_surface {
-                darkest_surface.mix(base_fg, 0.06).opaque()
-            } else {
-                candidate
-            }
-        }
-    });
+    // `ADR-0012`: never synthesize a recessed pure-black tray behind cards. Pass explicit
+    // `modernUI.shellBackground` verbatim; otherwise match `sideBar.background` directly.
+    colors.shell_bg = inputs.shell_bg.unwrap_or(side_bar_bg);
 
     colors.connected_tabs_bg = inputs.connected_tabs_bg.unwrap_or_else(|| {
         let base_tab_bg = colors.tab_bar_bg.opaque();

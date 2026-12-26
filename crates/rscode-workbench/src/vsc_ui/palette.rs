@@ -87,6 +87,8 @@ pub struct VscPalette {
     pub btn_hover_bg: Color,
     /// `--vscode-button-border`
     pub btn_border: Color,
+    /// `--vscode-button-separator`
+    pub btn_separator: Color,
     /// `--vscode-button-secondaryBackground`
     pub btn_secondary_bg: Color,
     /// `--vscode-button-secondaryForeground`
@@ -154,6 +156,22 @@ pub struct VscPalette {
     /// `--vscode-sideBar-dropBackground`
     pub side_bar_drop_bg: Color,
 
+    // Tab Hover & Panel Title (`tab.hover*`, `panelTitle.*`)
+    /// `--vscode-tab-hoverBackground`
+    pub tab_hover_bg: Color,
+    /// `--vscode-tab-unfocusedHoverBackground`
+    pub tab_unfocused_hover_bg: Color,
+    /// `--vscode-tab-hoverForeground`
+    pub tab_hover_fg: Color,
+    /// `--vscode-tab-hoverBorder`
+    pub tab_hover_border: Color,
+    /// `--vscode-panelTitle-activeForeground`
+    pub panel_title_active_fg: Color,
+    /// `--vscode-panelTitle-inactiveForeground`
+    pub panel_title_inactive_fg: Color,
+    /// `--vscode-panelTitle-activeBorder`
+    pub panel_title_active_border: Color,
+
     // Common workbench semantics
     /// `--vscode-quickInputList-focusBackground` / `--vscode-list-activeSelectionBackground`
     pub list_focus_bg: Color,
@@ -218,13 +236,17 @@ pub fn codicon_glyph(name: &str) -> Option<char> {
         "arrow-left" => char::from_u32(60059),
         "arrow-right" => char::from_u32(60060),
         "check" => char::from_u32(60082),
+        "case-sensitive" => char::from_u32(60081),
         "chevron-down" => char::from_u32(60084),
         "chevron-right" => char::from_u32(60086),
         "clear-all" => char::from_u32(60095),
         "collapse-all" => char::from_u32(60101),
+        "preserve-case" => char::from_u32(60206),
         "refresh" => char::from_u32(60215),
+        "regex" => char::from_u32(60216),
         "replace-all" => char::from_u32(60220),
         "replace" => char::from_u32(60221),
+        "whole-word" => char::from_u32(60286),
         "selection" => char::from_u32(60293),
         "list-tree" => char::from_u32(60294),
         "layout-panel" => char::from_u32(60402),
@@ -302,6 +324,7 @@ impl VscPalette {
             btn_fg: rgba_to_color(btn.foreground),
             btn_hover_bg: rgba_to_color(btn.hover_background),
             btn_border: rgba_to_color(btn.border),
+            btn_separator: rgba_to_color(btn.separator),
             btn_secondary_bg: rgba_to_color(btn.secondary_background),
             btn_secondary_fg: rgba_to_color(btn.secondary_foreground),
             btn_secondary_hover_bg: rgba_to_color(btn.secondary_hover_background),
@@ -332,6 +355,13 @@ impl VscPalette {
             scrollbar_active_bg: rgba_to_color(ws.scrollbar_slider_active_background),
             sash_hover_border: rgba_to_color(ws.sash_hover_border),
             side_bar_drop_bg: rgba_to_color(ws.side_bar_drop_background),
+            tab_hover_bg: rgba_to_color(colors.tab_hover_bg),
+            tab_unfocused_hover_bg: rgba_to_color(colors.tab_unfocused_hover_bg),
+            tab_hover_fg: rgba_to_color(colors.tab_hover_fg),
+            tab_hover_border: rgba_to_color(colors.tab_hover_border),
+            panel_title_active_fg: rgba_to_color(colors.panel_title_active_fg),
+            panel_title_inactive_fg: rgba_to_color(colors.panel_title_inactive_fg),
+            panel_title_active_border: rgba_to_color(colors.panel_title_active_border),
             list_focus_bg: rgba_to_color(colors.quick_input_list_focus_bg),
             list_focus_fg: rgba_to_color(colors.quick_input_list_focus_fg),
             hover_bg: rgba_to_color(colors.list_hover_bg),
