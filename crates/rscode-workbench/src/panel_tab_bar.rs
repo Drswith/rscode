@@ -1,12 +1,23 @@
 //! Bottom panel connected/classic tab bar primitives extracted from `panels_shell.rs`.
+//!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `src/vs/workbench/browser/parts/panel/media/panelpart.css`
+//! - `src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css`
+//!
+//! Modern UI invariant: ONLY the active panel tab renders `.rounded_t(6.0)` + concave shoulders.
+//! Inactive panel tab hover renders a `22px` high (`5px` top/bottom margin inside `32px` slot)
+//! uniform 4-corner [`VscInsetTabPill`] (`#313233` Dark 2026 / `#DDDDE0` Light 2026).
 
 use cpui::{Color, Response, Style, Ui};
+
+use crate::vsc_ui::{VscInsetTabPill, VscInsetTabPillStyle};
 
 const PANEL_SHOULDER_RADIUS: f32 = 6.0;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_modern_connected_panel_tab(
     ui: &mut Ui<'_>,
+    id: u64,
     label: &str,
     active: bool,
     prev_is_active: bool,
@@ -15,7 +26,7 @@ pub(super) fn render_modern_connected_panel_tab(
     active_bg: Color,
     inactive_bg: Color,
     card_border: Color,
-    hover_bg: Color,
+    hover_pill_bg: Color,
     active_fg: Color,
     inactive_fg: Color,
     show_badge: bool,
@@ -37,10 +48,10 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                ui.container(Style::row().h_fill().px(10).gap(4).items_center())
+                ui.container(Style::row().h_fill().px(12).gap(4).items_center())
                     .children(|ui| {
                         ui.text(label)
-                            .text_size(11)
+                            .text_size(12)
                             .font_medium()
                             .text_color(active_fg);
                         if show_badge {
@@ -59,40 +70,48 @@ pub(super) fn render_modern_connected_panel_tab(
                 render_panel_convex_top_corner(ui, false, active_bg, inactive_bg, card_border);
             })
     } else {
-        ui.container(
-            Style::row()
-                .h(slot_h)
-                .px(10)
-                .gap(4)
-                .bg(inactive_bg)
-                .rounded_t(r)
-                .items_center(),
-        )
-        .hover(|s| s.bg(hover_bg))
-        .children_with_response(|ui| {
-            ui.container(
-                Style::row()
-                    .absolute()
-                    .left(0.0)
-                    .right(0.0)
-                    .bottom(0.0)
-                    .h(1.0)
-                    .bg(card_border),
-            );
-            if prev_is_active {
-                render_panel_concave_shoulder(ui, true, active_bg, inactive_bg, card_border);
-            }
-            if next_is_active {
-                render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
-            }
-            ui.text(label)
-                .text_size(11)
-                .font_medium()
-                .text_color(inactive_fg);
-            if show_badge {
-                render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-            }
-        })
+        let mut inner_resp = None;
+        let (_, outer_resp) = ui
+            .container(Style::row().h(slot_h).px(2.0).bg(inactive_bg).items_center())
+            .children_with_response(|ui| {
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .bottom(0.0)
+                        .h(1.0)
+                        .bg(card_border),
+                );
+                if prev_is_active {
+                    render_panel_concave_shoulder(ui, true, active_bg, inactive_bg, card_border);
+                }
+                if next_is_active {
+                    render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
+                }
+                // `22px` high inset pill (`5px` top/bottom margin inside `32px` panel header).
+                let pill_style = VscInsetTabPillStyle {
+                    slot_height: slot_h,
+                    inset_y: 5.0,
+                    pad_x: 10.0,
+                    radius: 4.0,
+                    bg: Color::hex(0x000000).alpha(0.0),
+                    hover_bg: hover_pill_bg,
+                    fg: inactive_fg,
+                    hover_fg: active_fg,
+                    active: false,
+                };
+                inner_resp = Some(VscInsetTabPill::show(ui, id, pill_style, |ui, fg| {
+                    ui.text(label)
+                        .text_size(12)
+                        .font_normal()
+                        .text_color(fg);
+                    if show_badge {
+                        render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
+                    }
+                }));
+            });
+        ((), inner_resp.unwrap_or(outer_resp))
     }
 }
 

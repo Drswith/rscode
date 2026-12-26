@@ -1,5 +1,8 @@
 //! Vanilla `Code - OSS 1.151.1` terminal Panel top-right action bar & right/left vertical
-//! multi-instance tree list (`DRS-322`, `ADR-0004` Decision G).
+//! multi-instance tree list (`DRS-322`, `ADR-0004` Decision G, `ADR-0012`).
+//!
+//! Upstream references (`Code - OSS 1.151.1`, MIT):
+//! - `src/vs/workbench/contrib/terminal/browser/media/terminal.css`
 
 use cpui::{CursorIcon, Side, Style, Ui};
 use rscode_terminal::TerminalSession;
@@ -11,8 +14,8 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 use super::{TerminalPanelAction, TerminalSplitGroup};
 
-/// Default width of the vertical terminal instance tree list (logical pixels).
-pub const DEFAULT_TERMINAL_TABS_WIDTH: f32 = 156.0;
+/// Default width of the vertical terminal instance tree list (`119px` per live Electron `07_02`).
+pub const DEFAULT_TERMINAL_TABS_WIDTH: f32 = 119.0;
 /// Minimum width of the vertical terminal instance tree list.
 pub const MIN_TERMINAL_TABS_WIDTH: f32 = 100.0;
 /// Maximum width of the vertical terminal instance tree list.
@@ -265,6 +268,13 @@ fn render_terminal_tab_row(
 ) -> TerminalPanelAction {
     ui.key(sess.id, |ui| {
         let mut local = TerminalPanelAction::None;
+        let state_key = sess.id ^ 0x7e4a_11ab_0000_0001_u64;
+        let last_rect = ui.local_mut(state_key, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+        let row_hovered = ui
+            .input()
+            .pointer
+            .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+        let mut next_rect = last_rect;
         let (row_resp, _) = ui
             .container(Style::row().w_fill().px(4))
             .children_with_response(|ui| {
@@ -278,7 +288,8 @@ fn render_terminal_tab_row(
                             .rounded(4)
                             .items_center()
                             .justify_between()
-                            .bg(if is_active { active_bg } else { transparent() }),
+                            .bg(if is_active { active_bg } else { transparent() })
+                            .border(1.0, if is_active { accent } else { transparent() }),
                     )
                     .hover(|s| if is_active { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
@@ -311,56 +322,62 @@ fn render_terminal_tab_row(
                                     .text_color(if is_active { fg } else { muted });
                             });
 
-                        ui.row().gap(2).items_center().children(|ui| {
-                            let (_, sp_r) = ui
-                                .container(Style::row().size(16, 16).rounded(3).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
-                                    );
-                                });
-                            workbench_tooltip(
-                                ui,
-                                &sp_r,
-                                "Split Terminal",
-                                Some(CommandId::TERMINAL_SPLIT),
-                                Side::Top,
-                                keymap,
-                                when_ctx,
-                            );
-                            if sp_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if sp_r.clicked() {
-                                local = TerminalPanelAction::SplitTerminal(Some(idx));
-                            }
+                        if row_hovered {
+                            ui.row().gap(2).items_center().children(|ui| {
+                                let (_, sp_r) = ui
+                                    .container(Style::row().size(16, 16).rounded(3).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(
+                                            ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
+                                        );
+                                    });
+                                workbench_tooltip(
+                                    ui,
+                                    &sp_r,
+                                    "Split Terminal",
+                                    Some(CommandId::TERMINAL_SPLIT),
+                                    Side::Top,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if sp_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if sp_r.clicked() {
+                                    local = TerminalPanelAction::SplitTerminal(Some(idx));
+                                }
 
-                            let (_, tr_r) = ui
-                                .container(Style::row().size(16, 16).rounded(3).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
-                                });
-                            workbench_tooltip(
-                                ui,
-                                &tr_r,
-                                "Kill Terminal",
-                                Some(CommandId::TERMINAL_KILL),
-                                Side::Top,
-                                keymap,
-                                when_ctx,
-                            );
-                            if tr_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if tr_r.clicked() {
-                                local = TerminalPanelAction::KillSession(idx);
-                            }
-                        });
+                                let (_, tr_r) = ui
+                                    .container(Style::row().size(16, 16).rounded(3).center())
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
+                                    });
+                                workbench_tooltip(
+                                    ui,
+                                    &tr_r,
+                                    "Kill Terminal",
+                                    Some(CommandId::TERMINAL_KILL),
+                                    Side::Top,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if tr_r.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if tr_r.clicked() {
+                                    local = TerminalPanelAction::KillSession(idx);
+                                }
+                            });
+                        }
                     });
+                next_rect = row_resp.rect();
                 row_resp
             });
+        if next_rect.w > 0.0 && next_rect != last_rect {
+            ui.local_mut(state_key, || next_rect, |r| *r = next_rect);
+        }
         if row_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
