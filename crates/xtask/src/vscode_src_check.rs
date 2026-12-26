@@ -642,7 +642,7 @@ fn check_tree_read_only(dir: &Path) -> Result<bool> {
     }
     #[cfg(not(unix))]
     {
-        Ok(!fs::metadata(dir)?.permissions().readonly() == false)
+        Ok(fs::metadata(dir)?.permissions().readonly())
     }
 }
 
