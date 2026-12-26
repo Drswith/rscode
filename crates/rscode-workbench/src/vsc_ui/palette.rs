@@ -155,6 +155,10 @@ pub struct VscPalette {
     pub side_bar_drop_bg: Color,
 
     // Common workbench semantics
+    /// `--vscode-quickInputList-focusBackground` / `--vscode-list-activeSelectionBackground`
+    pub list_focus_bg: Color,
+    /// `--vscode-quickInputList-focusForeground`
+    pub list_focus_fg: Color,
     /// `--vscode-list-hoverBackground`
     pub hover_bg: Color,
     /// Secondary / shortcut / disabled text
@@ -328,6 +332,8 @@ impl VscPalette {
             scrollbar_active_bg: rgba_to_color(ws.scrollbar_slider_active_background),
             sash_hover_border: rgba_to_color(ws.sash_hover_border),
             side_bar_drop_bg: rgba_to_color(ws.side_bar_drop_background),
+            list_focus_bg: rgba_to_color(colors.quick_input_list_focus_bg),
+            list_focus_fg: rgba_to_color(colors.quick_input_list_focus_fg),
             hover_bg: rgba_to_color(colors.list_hover_bg),
             muted_fg: rgba_to_color(colors.tab_inactive_fg),
             danger_fg: rgba_to_color(colors.editor_error_fg),

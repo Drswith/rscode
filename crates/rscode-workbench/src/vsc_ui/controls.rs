@@ -3,7 +3,7 @@
 
 use cpui::{Color, CursorIcon, FontKind, Response, Scrollbar, Style, Ui};
 
-use super::floating_menu::vsc_dropdown_menu;
+use super::floating_menu::vsc_select_dropdown_menu;
 use super::text_input::VscTextInput;
 use super::{
     CHECKBOX_RADIUS, CHECKBOX_SIZE, SELECT_BOX_HEIGHT, SELECT_BOX_RADIUS, STROKE_THICKNESS,
@@ -100,7 +100,7 @@ impl VscCheckbox {
 }
 
 /// Locked VS Code select dropdown (`26px` height, `4px` radius, `1px` border) backed by
-/// [`vsc_dropdown_menu`] so its open list uses the exact left `20px` check gutter.
+/// [`vsc_select_dropdown_menu`] so its open list uses the exact left `20px` check gutter.
 pub struct VscSelect;
 
 impl VscSelect {
@@ -149,7 +149,7 @@ impl VscSelect {
         if trigger.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
-        let chosen = vsc_dropdown_menu(ui, &trigger, |menu| {
+        let chosen = vsc_select_dropdown_menu(ui, &trigger, |menu| {
             for (idx, &(_, label)) in options.iter().enumerate() {
                 menu.item(label).checked(idx == *selected);
             }

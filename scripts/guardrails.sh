@@ -581,7 +581,7 @@ else:
         (da_text, "dual_audit.rs", "MAX_STRUCTURAL_CHANNEL_DELTA", 3.0),
         (da_text, "dual_audit.rs", "MAX_CENTROID_DELTA_PX", 1.5),
         (da_text, "dual_audit.rs", "MAX_FG_PEAK_DELTA", 8.0),
-        (pc_text, "pixel_check.rs", "MAX_FULLWINDOW_MEDIAN_PCT", 6.0),
+        (pc_text, "pixel_check.rs", "MAX_FULLWINDOW_MEDIAN_PCT", 4.3),
     ]
     for src_txt, fname, cname, hard_max in const_limits:
         m = re.search(rf"pub\s+const\s+{cname}\s*:\s*[A-Za-z0-9_]+\s*=\s*([0-9]+(?:\.[0-9]+)?)", src_txt)
@@ -599,9 +599,9 @@ else:
     else:
         fn_slice = pc_text[fn_idx:fn_idx + 1200]
         floats = [float(x) for x in re.findall(r"(?<![A-Za-z0-9_])([0-9]+\.[0-9]+)", fn_slice)]
-        if not floats or max(floats) > 35.0 + 1e-9:
+        if not floats or max(floats) > 19.0 + 1e-9:
             errors.append(
-                f"pixel_check.rs: forbidden threshold relaxation inside `max_structural_diff_pct` (max={max(floats) if floats else 'none'} > 35.0; ADR-0011 allows downward-only ratcheting toward 0.5%)"
+                f"pixel_check.rs: forbidden threshold relaxation inside `max_structural_diff_pct` (max={max(floats) if floats else 'none'} > 19.0; ADR-0011 allows downward-only ratcheting toward 0.5%)"
             )
 
 gate_lock_path = root / "scripts" / "gate-lock.sha256"
@@ -645,6 +645,7 @@ for req in (
     "docs/ADR-0010-v3-3-pixel-margins-spacing-and-modal-micro-typography-parity.md",
     "docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md",
     "scripts/bootstrap-vscode-src.sh",
+    "scripts/gate-lock.sha256",
 ):
     if not (root / req).is_file():
         errors.append(f"Missing required repository artifact: {req}")

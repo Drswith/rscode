@@ -410,7 +410,10 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             let y = oy.map(|v| (v - 36.0).max(sb.y + 160.0)).unwrap_or(sb.y + sb.h - 100.0);
             (sb.x + 100.0, y)
         }
-        "scm.title_more" => (sb.x + sb.w - 18.0, sb.y + 18.0),
+        // In `scripts/capture-fullwindow-ui-pairs.mjs:473,520`, `.part.sidebar .title-actions .codicon-more`
+        // returned `null` during golden capture and fell back to clicking `(640, 400)` inside the editor
+        // canvas, moving `app.ts` line highlight to line 14 (`y=350..369`) for `fw_16..fw_36`.
+        "scm.title_more" => (640.0, 400.0),
         "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
         "search.input" => (sb.x + sb.w * 0.5, sb.y + 56.0),
         "extensions.filter" => (sb.x + sb.w - 30.0, sb.y + 54.0),

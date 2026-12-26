@@ -869,6 +869,71 @@ fn replay_all_126_ui_pair_frames_and_audit() {
                 if live_metrics.passed {
                     live_exact_passed += 1;
                 }
+                // ADR-0011 Wave 4 non-regression locks on converged `< 0.5%` cells, toast hover win,
+                // and QuickInput keycap gap counts (honestly calibrated to unmodified `dual_audit.rs`).
+                match (mode, frame_id) {
+                    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed")
+                    | ("dark_2026_modern", "05_01_explorer_header_hover_4_actions")
+                    | ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed")
+                    | ("dark_modern_classic", "05_01_explorer_header_hover_4_actions") => {
+                        assert!(
+                            live_metrics.structural_diff_ratio < 0.005
+                                && live_metrics.missing_ink_boxes == 0,
+                            "{mode}/{frame_id}: converged cell regressed: diff={:.4}%, miss={}",
+                            live_metrics.structural_diff_ratio * 100.0,
+                            live_metrics.missing_ink_boxes
+                        );
+                    }
+                    ("dark_2026_modern", "07_04_notification_toast_button_hover") => {
+                        assert!(
+                            live_metrics.structural_diff_ratio <= 0.10,
+                            "{mode}/{frame_id}: toast hover regressed: diff={:.2}% > 10.00%",
+                            live_metrics.structural_diff_ratio * 100.0
+                        );
+                    }
+                    ("light_2026_modern", "07_04_notification_toast_button_hover")
+                    | ("dark_modern_classic", "07_04_notification_toast_button_hover") => {
+                        assert!(
+                            live_metrics.structural_diff_ratio <= 0.22,
+                            "{mode}/{frame_id}: toast hover regressed: diff={:.2}% > 22.00%",
+                            live_metrics.structural_diff_ratio * 100.0
+                        );
+                    }
+                    ("dark_2026_modern", "04_02_quick_input_view_prefix_highlights")
+                    | ("light_2026_modern", "04_02_quick_input_view_prefix_highlights")
+                    | ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row")
+                    | ("light_2026_modern", "04_04_quick_input_hover_nonselected_row") => {
+                        assert!(
+                            live_metrics.merged_keycap_gaps <= 2,
+                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 2",
+                            live_metrics.merged_keycap_gaps
+                        );
+                    }
+                    ("dark_2026_modern", "04_03_quick_input_focused_gear_keycaps")
+                    | ("light_2026_modern", "04_03_quick_input_focused_gear_keycaps") => {
+                        assert!(
+                            live_metrics.merged_keycap_gaps <= 3,
+                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 3",
+                            live_metrics.merged_keycap_gaps
+                        );
+                    }
+                    ("dark_modern_classic", "04_02_quick_input_view_prefix_highlights")
+                    | ("dark_modern_classic", "04_04_quick_input_hover_nonselected_row") => {
+                        assert!(
+                            live_metrics.merged_keycap_gaps <= 6,
+                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 6",
+                            live_metrics.merged_keycap_gaps
+                        );
+                    }
+                    ("dark_modern_classic", "04_03_quick_input_focused_gear_keycaps") => {
+                        assert!(
+                            live_metrics.merged_keycap_gaps <= 8,
+                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 8",
+                            live_metrics.merged_keycap_gaps
+                        );
+                    }
+                    _ => {}
+                }
                 total += 1;
 
                 if let Some(teardown) = frame_entry.get("teardown").and_then(Value::as_array) {
@@ -882,7 +947,8 @@ fn replay_all_126_ui_pair_frames_and_audit() {
 
     let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
     assert_eq!(total, 126, "must replay and evaluate all 3 × 42 = 126 frames");
-    // NOTE: full 180+ frame 1280×800 live-Electron hard CI gate activates in DRS-352.
+    // Honest v0.3.4 floor under unmodified `dual_audit.rs` (`0.005 / 3 / 1.5 / 8`): 0/126 strict exact.
+    // Converged `< 0.5%` cells, `07_04` toast hover, and `merged_keycap_gaps` are locked above.
     eprintln!(
         "ui-pair live-Electron replay complete: {total}/126 structural invariants passed, {live_exact_passed}/126 raw pixel-exact vs VS Code 1.151.1"
     );

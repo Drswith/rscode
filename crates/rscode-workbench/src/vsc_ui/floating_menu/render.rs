@@ -64,12 +64,14 @@ impl VscFloatingMenu {
             submenu_focused_idx,
             false,
             true,
+            false,
         )
         .0
     }
 
     /// Stateful variant used by [`super::vsc_context_menu`] and [`super::vsc_dropdown_menu`]
     /// to drive `250ms` submenu hover delay and Safe-Triangle corridor tracking.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn show_overlay_stateful(
         ui: &mut Ui<'_>,
         anchor: (f32, f32),
@@ -78,6 +80,7 @@ impl VscFloatingMenu {
         open_submenu_idx: Option<usize>,
         submenu_focused_idx: usize,
         in_submenu: bool,
+        use_list_focus_bg: bool,
     ) -> (VscFloatingMenuOutput, MenuRenderTelemetry) {
         Self::show_overlay_impl(
             ui,
@@ -88,6 +91,7 @@ impl VscFloatingMenu {
             submenu_focused_idx,
             in_submenu,
             false,
+            use_list_focus_bg,
         )
     }
 
@@ -101,6 +105,7 @@ impl VscFloatingMenu {
         submenu_focused_idx: usize,
         in_submenu: bool,
         immediate_submenu_hover: bool,
+        use_list_focus_bg: bool,
     ) -> (VscFloatingMenuOutput, MenuRenderTelemetry) {
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
@@ -150,6 +155,7 @@ impl VscFloatingMenu {
                         est_row,
                         pointer,
                         &pal,
+                        use_list_focus_bg,
                     );
                     cur_y += if matches!(entry, VscMenuEntry::Separator) {
                         SEPARATOR_BLOCK_HEIGHT
@@ -222,6 +228,7 @@ impl VscFloatingMenu {
                             est_row,
                             pointer,
                             &pal,
+                            use_list_focus_bg,
                         );
                         cur_y += if matches!(child, VscMenuEntry::Separator) {
                             SEPARATOR_BLOCK_HEIGHT
@@ -300,6 +307,7 @@ fn render_codicon_or_fallback(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_menu_entry(
     ui: &mut Ui<'_>,
     entry: &VscMenuEntry,
@@ -308,6 +316,7 @@ fn render_menu_entry(
     prehit_rect: Rect,
     pointer: Option<(f32, f32)>,
     pal: &VscPalette,
+    use_list_focus_bg: bool,
 ) -> RowRenderOutcome {
     match entry {
         VscMenuEntry::Separator => {
@@ -343,21 +352,25 @@ fn render_menu_entry(
             let row_pointer_hovered =
                 pointer.is_some_and(|(px, py)| prehit_rect.contains(px, py));
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
-            // Live Electron `1.151.1` neutral hover fill in Modern UI (`#2B2C2D` Dark 2026 / `#E6E6E9` Light 2026);
-            // Classic Dark Modern retains `menu.selectionBackground` (`#0078D4`).
-            let row_hl_bg = if pal.modern_ui {
-                if pal.is_dark {
+            // Select-box custom dropdown lists (`selectBoxCustom.css`) use the Monaco list active
+            // selection fill (`quickInputList.focusBackground` = `#297AA0` Dark 2026 / `#0069CC` Light 2026),
+            // whereas context menus retain Modern neutral hover (`#2B2C2D` / `#E6E6E9`).
+            let (row_hl_bg, row_hl_fg) = if use_list_focus_bg {
+                (pal.list_focus_bg, pal.list_focus_fg)
+            } else if pal.modern_ui {
+                let bg = if pal.is_dark {
                     Color::hex(0x2B2C2D)
                 } else {
                     Color::hex(0xE6E6E9)
-                }
+                };
+                (bg, pal.menu_sel_fg)
             } else {
-                pal.menu_sel_bg
+                (pal.menu_sel_bg, pal.menu_sel_fg)
             };
             let fg = if *disabled {
                 pal.muted_fg
             } else if is_highlighted {
-                pal.menu_sel_fg
+                row_hl_fg
             } else if *danger {
                 pal.danger_fg
             } else {
@@ -366,7 +379,7 @@ fn render_menu_entry(
             let sc_fg = if *disabled {
                 pal.muted_fg
             } else if is_highlighted {
-                pal.menu_sel_fg
+                row_hl_fg
             } else {
                 pal.muted_fg
             };
