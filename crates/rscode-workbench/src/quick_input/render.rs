@@ -1,5 +1,12 @@
 //! Floating Quick Input modal renderer with group headers, `Open to the Side` row icons,
 //! and scrollable `hide_input` `Customize Layout...` mode (`DRS-320`, `DRS-325`).
+//!
+//! Ported from:
+//! - `$VSCODE_SRC/src/vs/platform/quickinput/browser/media/quickInput.css` (`602px` outer /
+//!   `600px` inner width, `y=6px`, `8px` Modern / `12px` Classic radius, `13px` list rows,
+//!   `4px` Modern / `3px` Classic row radius, `22px` row height)
+//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:10` (`92%`
+//!   alpha `quickInput.background` in Modern UI)
 
 use std::cell::Cell;
 
@@ -49,7 +56,11 @@ impl WorkbenchApp {
             self.last_quick_input_rect = None;
             return;
         }
-        let bg = to_cpui_color(self.colors.quick_input_bg);
+        let modern_ui = VscPalette::current().modern_ui;
+        let bg = {
+            let base = to_cpui_color(self.colors.quick_input_bg);
+            if modern_ui { base.alpha(0.92) } else { base }
+        };
         let fg = to_cpui_color(self.colors.quick_input_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let border = to_cpui_color(self.colors.side_bar_border);
@@ -58,13 +69,16 @@ impl WorkbenchApp {
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let list_colors = list_focus_colors_for_theme(&self.active_theme);
         let toolbar_active_bg = VscPalette::current().toolbar_active_bg;
+        let modal_radius = if modern_ui { 8.0 } else { 12.0 };
+        let row_radius = if modern_ui { 4.0 } else { 3.0 };
         let stripped_query = strip_mode_prefix(&self.quick_input_query).to_owned();
         let prev_hovered_row = QUICK_INPUT_HOVERED_ROW.with(Cell::get);
         let mut next_hovered_row: Option<usize> = None;
         let when_ctx = self.when_context();
 
         let (win_w, win_h) = ui.window_size();
-        let modal_w = 600.0_f32.min((win_w - 40.0).max(300.0));
+        // `live-dom.json`: `.quick-input-widget` outer box is `602px` (`600px` inner + `2px` border).
+        let modal_w = 602.0_f32.min((win_w - 40.0).max(300.0));
         let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
         let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
         let show_match_highlights = !is_customize_layout && !stripped_query.trim().is_empty();
@@ -155,7 +169,7 @@ impl WorkbenchApp {
             .size(modal_w, modal_h)
             .bg(bg)
             .border(1, border)
-            .rounded(8)
+            .rounded(modal_radius)
             .shadow(crate::vsc_ui::SHADOW_LG_BLUR, crate::vsc_ui::SHADOW_LG_OFFSET, crate::vsc_ui::vsc_widget_shadow())
             .gap(6)
             .overflow_hidden()
@@ -295,7 +309,7 @@ impl WorkbenchApp {
                                                 .h(row_h)
                                                 .px(8)
                                                 .gap(8)
-                                                .rounded(list_colors.row_radius)
+                                                .rounded(row_radius)
                                                 .items_center()
                                                 .justify_between()
                                                 .overflow_hidden()
@@ -321,7 +335,7 @@ impl WorkbenchApp {
                                                     match_mask,
                                                     row_fg,
                                                     row_highlight_fg,
-                                                    12.0,
+                                                    13.0,
                                                 );
                                                 if !item.detail.is_empty() {
                                                     ui.text(&item.detail)

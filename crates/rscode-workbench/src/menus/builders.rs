@@ -156,13 +156,22 @@ pub fn render_editor_context_menu(
     let env = MenuWhenEnv::from_when_context(ctx);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped(menu, MenuId::EditorContext, &env, |m, cmd_id, _, _| {
+        for_each_grouped(menu, MenuId::EditorContext, &env, |m, cmd_id, title, _| {
             let (label, cmd, act, enabled, sc) = match cmd_id {
                 "editor.action.revealDefinition" => (t(nk::MI_GOTO_DEFINITION), Some(CommandId::REVEAL_DEFINITION), EditorContextAction::GoToDefinition, true, None),
+                "editor.action.goToTypeDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.goToTypeDefinition".to_owned()), true, None),
+                "editor.action.sourceDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceDefinition".to_owned()), true, None),
+                "editor.action.goToImplementation" => (title, None, EditorContextAction::ExtensionCommand("editor.action.goToImplementation".to_owned()), true, None),
+                "editor.action.goToReferences" => (title, Some(CommandId::FIND_REFERENCES), EditorContextAction::FindReferences, true, None),
                 "references-view.findReferences" => (t(nk::MI_GOTO_REFERENCES), Some(CommandId::FIND_REFERENCES), EditorContextAction::FindReferences, true, None),
+                "references-view.findImplementations" => (title, None, EditorContextAction::ExtensionCommand("references-view.findImplementations".to_owned()), true, None),
+                "editor.showCallHierarchy" => (title, None, EditorContextAction::ExtensionCommand("editor.showCallHierarchy".to_owned()), true, None),
                 "editor.action.rename" => (t(nk::CTX_RENAME_SYMBOL), Some(CommandId::RENAME_SYMBOL), EditorContextAction::RenameSymbol, true, None),
+                "editor.action.changeAll" => (title, None, EditorContextAction::ExtensionCommand("editor.action.changeAll".to_owned()), true, None),
                 "editor.action.quickFix" => (t(nk::CTX_QUICK_FIX), Some(CommandId::QUICK_FIX), EditorContextAction::QuickFix, true, None),
                 "editor.action.formatDocument" => (t(nk::CTX_FORMAT_DOC), Some(CommandId::FORMAT_DOCUMENT), EditorContextAction::FormatDocument, true, None),
+                "editor.action.refactor" => (title, None, EditorContextAction::ExtensionCommand("editor.action.refactor".to_owned()), true, None),
+                "editor.action.sourceAction" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceAction".to_owned()), true, None),
                 "editor.action.clipboardCutAction" => (t(nk::MI_CUT), None, EditorContextAction::Cut, has_sel, Some('x')),
                 "editor.action.clipboardCopyAction" => (t(nk::MI_COPY), None, EditorContextAction::Copy, has_sel, Some('c')),
                 "editor.action.clipboardPasteAction" => (t(nk::MI_PASTE), None, EditorContextAction::Paste, true, Some('v')),
@@ -255,6 +264,10 @@ fn map_tab_context_entry<'a>(
         "workbench.action.keepEditor" => Some((ref_title, None, is_preview, TabContextAction::KeepOpen)),
         "workbench.action.pinEditor" | "workbench.action.unpinEditor" => Some((ref_title, None, true, TabContextAction::TogglePin)),
         "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),
+        "workbench.action.reopenWithEditor" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.reopenWithEditor".to_owned()))),
+        "workbench.action.moveEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.moveEditorToNewWindow".to_owned()))),
+        "workbench.action.copyEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.copyEditorToNewWindow".to_owned()))),
+        "references-view.findFileReferences" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("references-view.findFileReferences".to_owned()))),
         _ => None,
     }
 }

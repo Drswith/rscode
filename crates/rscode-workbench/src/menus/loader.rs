@@ -75,15 +75,24 @@ fn live_label_to_command_id(menu_id: MenuId, label: &str) -> Option<&'static str
         | (MenuId::EditorTitleContext, "Reveal in File Explorer")
         | (MenuId::EditorTitleContext, "Open Containing Folder") => Some("revealFileInOS"),
         (MenuId::EditorTitleContext, "Reveal in Explorer View") => Some("revealInExplorer"),
+        (MenuId::EditorTitleContext, "Find File References") => Some("references-view.findFileReferences"),
         (MenuId::TitleBarContext, "Command Center") => Some("titleBar.toggleCommandCenter"),
         (MenuId::TitleBarContext, "Layout Controls") => Some("titleBar.toggleLayoutControls"),
         (MenuId::TitleBarContext, "Navigation Controls") => Some("titleBar.toggleNavigationControls"),
         (MenuId::EditorContext, "Go to Definition") => Some("editor.action.revealDefinition"),
+        (MenuId::EditorContext, "Go to Type Definition") => Some("editor.action.goToTypeDefinition"),
+        (MenuId::EditorContext, "Go to Source Definition") => Some("editor.action.sourceDefinition"),
+        (MenuId::EditorContext, "Go to Implementations") => Some("editor.action.goToImplementation"),
         (MenuId::EditorContext, "Go to References") => Some("editor.action.goToReferences"),
         (MenuId::EditorContext, "Find All References") => Some("references-view.findReferences"),
+        (MenuId::EditorContext, "Find All Implementations") => Some("references-view.findImplementations"),
+        (MenuId::EditorContext, "Show Call Hierarchy") => Some("editor.showCallHierarchy"),
         (MenuId::EditorContext, "Rename Symbol") => Some("editor.action.rename"),
+        (MenuId::EditorContext, "Change All Occurrences") => Some("editor.action.changeAll"),
         (MenuId::EditorContext, "Quick Fix...") => Some("editor.action.quickFix"),
         (MenuId::EditorContext, "Format Document") => Some("editor.action.formatDocument"),
+        (MenuId::EditorContext, "Refactor...") => Some("editor.action.refactor"),
+        (MenuId::EditorContext, "Source Action...") => Some("editor.action.sourceAction"),
         (MenuId::EditorContext, "Command Palette...") => Some("workbench.action.showCommands"),
         (MenuId::EditorContext, "Cut") => Some("editor.action.clipboardCutAction"),
         (MenuId::EditorContext, "Copy") => Some("editor.action.clipboardCopyAction"),
@@ -147,11 +156,23 @@ pub fn load_registry_with_fallbacks(
                 .or_else(|| item.get("nls_key").and_then(Value::as_str))
                 .unwrap_or(&command_id)
                 .to_owned();
-            let group = item
-                .get("group")
-                .and_then(Value::as_str)
-                .unwrap_or("navigation")
-                .to_owned();
+            // In live Electron (`live_menus.EditorContext`), Cut/Copy/Paste sit at `9_cutcopypaste`
+            // right above `z_commands`, NOT at `navigation` top.
+            let group = if menu_id == MenuId::EditorContext
+                && matches!(
+                    command_id.as_str(),
+                    "editor.action.clipboardCutAction"
+                        | "editor.action.clipboardCopyAction"
+                        | "editor.action.clipboardPasteAction"
+                )
+            {
+                "9_cutcopypaste".to_owned()
+            } else {
+                item.get("group")
+                    .and_then(Value::as_str)
+                    .unwrap_or("navigation")
+                    .to_owned()
+            };
             let order = item
                 .get("order")
                 .and_then(Value::as_f64)
@@ -312,11 +333,23 @@ fn augment_from_live_menus(
                 (MenuId::EditorTitleContext, "copyRelativeFilePath") => "1_cutcopypaste".to_owned(),
                 (MenuId::EditorTitleContext, "revealFileInOS") => "2_files".to_owned(),
                 (MenuId::EditorTitleContext, "revealInExplorer") => "2_files".to_owned(),
+                (MenuId::EditorTitleContext, "references-view.findFileReferences") => "8_references".to_owned(),
                 (MenuId::EditorContext, "editor.action.revealDefinition") => "0_goto".to_owned(),
+                (MenuId::EditorContext, "editor.action.goToTypeDefinition") => "0_goto".to_owned(),
+                (MenuId::EditorContext, "editor.action.sourceDefinition") => "0_goto".to_owned(),
+                (MenuId::EditorContext, "editor.action.goToImplementation") => "0_goto".to_owned(),
                 (MenuId::EditorContext, "editor.action.goToReferences") => "0_goto".to_owned(),
-                (MenuId::EditorContext, "references-view.findReferences") => "0_goto".to_owned(),
+                (MenuId::EditorContext, "references-view.findReferences") => "0b_references".to_owned(),
+                (MenuId::EditorContext, "references-view.findImplementations") => "0b_references".to_owned(),
+                (MenuId::EditorContext, "editor.showCallHierarchy") => "0b_references".to_owned(),
                 (MenuId::EditorContext, "editor.action.rename") => "1_modification".to_owned(),
+                (MenuId::EditorContext, "editor.action.changeAll") => "1_modification".to_owned(),
                 (MenuId::EditorContext, "editor.action.formatDocument") => "1_modification".to_owned(),
+                (MenuId::EditorContext, "editor.action.refactor") => "1_modification".to_owned(),
+                (MenuId::EditorContext, "editor.action.sourceAction") => "1_modification".to_owned(),
+                (MenuId::EditorContext, "editor.action.clipboardCutAction") => "9_cutcopypaste".to_owned(),
+                (MenuId::EditorContext, "editor.action.clipboardCopyAction") => "9_cutcopypaste".to_owned(),
+                (MenuId::EditorContext, "editor.action.clipboardPasteAction") => "9_cutcopypaste".to_owned(),
                 (MenuId::EditorContext, "workbench.action.showCommands") => "z_commands".to_owned(),
                 _ => format!("{group_idx}_live"),
             };
@@ -326,6 +359,19 @@ fn augment_from_live_menus(
                 (MenuId::EditorTitleContext, "copyRelativeFilePath") => 20,
                 (MenuId::EditorTitleContext, "revealFileInOS") => 10,
                 (MenuId::EditorTitleContext, "revealInExplorer") => 20,
+                (MenuId::EditorContext, "editor.action.revealDefinition") => 10,
+                (MenuId::EditorContext, "editor.action.goToTypeDefinition") => 20,
+                (MenuId::EditorContext, "editor.action.sourceDefinition") => 30,
+                (MenuId::EditorContext, "editor.action.goToImplementation") => 40,
+                (MenuId::EditorContext, "editor.action.goToReferences") => 50,
+                (MenuId::EditorContext, "references-view.findReferences") => 10,
+                (MenuId::EditorContext, "references-view.findImplementations") => 20,
+                (MenuId::EditorContext, "editor.showCallHierarchy") => 30,
+                (MenuId::EditorContext, "editor.action.rename") => 10,
+                (MenuId::EditorContext, "editor.action.changeAll") => 20,
+                (MenuId::EditorContext, "editor.action.formatDocument") => 30,
+                (MenuId::EditorContext, "editor.action.refactor") => 40,
+                (MenuId::EditorContext, "editor.action.sourceAction") => 50,
                 _ => order,
             };
             reg.register(MenuItemEntry {
