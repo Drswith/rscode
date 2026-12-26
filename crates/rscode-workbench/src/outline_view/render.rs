@@ -239,13 +239,19 @@ pub fn render_outline_rows(
             };
             *scroll_target_row = active_row_idx;
 
+            let row_radius = if crate::vsc_ui::VscPalette::current().modern_ui {
+                4.0
+            } else {
+                0.0
+            };
+
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.container(Style::column().w_fill().py(2)).children(|ui| {
+                ui.container(Style::column().w_fill().px(4).py(2)).children(|ui| {
                     let mut badge_buf = [0u8; 16];
                     for (idx, row) in rows.iter().enumerate() {
                         let is_active = active_row_idx == Some(idx);
                         let row_bg = if is_active { sel_bg } else { transparent() };
-                        let indent = 8.0 + f32::from(row.depth) * 12.0;
+                        let indent = 4.0 + f32::from(row.depth) * 12.0;
                         let badge = format_line_badge(row.start_line, &mut badge_buf);
 
                         let mut toggle_clicked = false;
@@ -255,8 +261,9 @@ pub fn render_outline_rows(
                                     .w_fill()
                                     .h(OUTLINE_ROW_HEIGHT)
                                     .pl(indent)
-                                    .pr(8)
+                                    .pr(4)
                                     .gap(4)
+                                    .rounded(row_radius)
                                     .items_center()
                                     .justify_between()
                                     .overflow_hidden()

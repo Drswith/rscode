@@ -456,7 +456,7 @@ impl ScmViewState {
         let mut action = ScmAction::None;
         let mut commit_focused = false;
 
-        ui.column().fill().px(6).gap(4).children(|ui| {
+        ui.column().fill().gap(4).children(|ui| {
             // Providers overview (`SOURCE CONTROL PROVIDERS`).
             let clicked_repo = render_providers_overview(
                 ui,
@@ -481,7 +481,7 @@ impl ScmViewState {
             let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
             let mut focused_row_key = self.focused_row_key;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().gap(6).children(|ui| {
+                ui.column().w_fill().px(4).gap(6).children(|ui| {
                     for entry in &mut self.repo_entries {
                         let (repo_act, focused) = render_repo_section(
                             ui,
@@ -576,57 +576,59 @@ impl ScmViewState {
                 return;
             }
 
-            ui.column().fill().px(8).pt(2).gap(6).children(|ui| {
-                let focus_commit = self.focus_commit_pending;
-                self.focus_commit_pending = false;
-                let msg_resp = crate::vsc_ui::VscTextInput::show_multiline(
-                    ui,
-                    &mut self.commit_message,
-                    "Message (Cmd+Enter to commit)",
-                    3,
-                    focus_commit,
-                )
-                .response;
-                if msg_resp.focused() {
-                    commit_focused = true;
-                    if ui.input().command && ui.take_key(Key::Enter) {
-                        action = ScmAction::Commit;
+            ui.column().fill().gap(6).children(|ui| {
+                ui.column().w_fill().px(12).pt(8).gap(6).children(|ui| {
+                    let focus_commit = self.focus_commit_pending;
+                    self.focus_commit_pending = false;
+                    let msg_resp = crate::vsc_ui::VscTextInput::show_multiline(
+                        ui,
+                        &mut self.commit_message,
+                        "Message (Cmd+Enter to commit)",
+                        3,
+                        focus_commit,
+                    )
+                    .response;
+                    if msg_resp.focused() {
+                        commit_focused = true;
+                        if ui.input().command && ui.take_key(Key::Enter) {
+                            action = ScmAction::Commit;
+                        }
                     }
-                }
 
-                // Split `[Commit | ▾]` primary button aligned with `scmViewPane.ts`.
-                let split_act = render_split_commit_button(
-                    ui,
-                    icons,
-                    font_kinds,
-                    accent_bg,
-                    accent_hover_bg,
-                    accent_fg,
-                    keymap,
-                    when_ctx,
-                );
-                if split_act != ScmAction::None {
-                    action = split_act;
-                }
+                    // Split `[Commit | ▾]` primary button aligned with `scmViewPane.ts`.
+                    let split_act = render_split_commit_button(
+                        ui,
+                        icons,
+                        font_kinds,
+                        accent_bg,
+                        accent_hover_bg,
+                        accent_fg,
+                        keymap,
+                        when_ctx,
+                    );
+                    if split_act != ScmAction::None {
+                        action = split_act;
+                    }
 
-                if let Some(err) = &self.error_message {
-                    ui.container(Style::row().w_fill().px(8).py(6).rounded(3).bg(err_bg).border(1, err_fg.alpha(0.45))).children(|ui| {
-                        ui.text(err.as_str()).text_size(11).truncate().w_fill().text_color(err_fg);
-                    });
-                } else if let Some(status) = &self.status_message {
-                    ui.text(status.as_str()).text_size(11).truncate().w_fill().text_color(muted);
-                }
-
-                if let Some(pending_path) = self.pending_discard.clone() {
-                    ui.container(Style::column().w_fill().p(8).gap(6).rounded(4).bg(warn_bg).border(1, warn_fg.alpha(0.55))).children(|ui| {
-                        ui.text(self.pending_discard_prompt.as_str()).text_size(11).font_semibold().truncate().w_fill().text_color(fg);
-                        ui.row().w_fill().gap(6).justify_end().children(|ui| {
-                            use crate::vsc_ui::{VscButton, VscButtonKind};
-                            if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() { action = ScmAction::CancelDiscard; }
-                            if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
+                    if let Some(err) = &self.error_message {
+                        ui.container(Style::row().w_fill().px(8).py(6).rounded(3).bg(err_bg).border(1, err_fg.alpha(0.45))).children(|ui| {
+                            ui.text(err.as_str()).text_size(11).truncate().w_fill().text_color(err_fg);
                         });
-                    });
-                }
+                    } else if let Some(status) = &self.status_message {
+                        ui.text(status.as_str()).text_size(11).truncate().w_fill().text_color(muted);
+                    }
+
+                    if let Some(pending_path) = self.pending_discard.clone() {
+                        ui.container(Style::column().w_fill().p(8).gap(6).rounded(4).bg(warn_bg).border(1, warn_fg.alpha(0.55))).children(|ui| {
+                            ui.text(self.pending_discard_prompt.as_str()).text_size(11).font_semibold().truncate().w_fill().text_color(fg);
+                            ui.row().w_fill().gap(6).justify_end().children(|ui| {
+                                use crate::vsc_ui::{VscButton, VscButtonKind};
+                                if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() { action = ScmAction::CancelDiscard; }
+                                if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked() { action = ScmAction::ConfirmDiscard(pending_path); }
+                            });
+                        });
+                    }
+                });
 
                 let Some(snap) = &self.snapshot else {
                     return;
@@ -636,7 +638,7 @@ impl ScmViewState {
                 let mut focused_row_key = self.focused_row_key;
                 let view_as_tree = self.view_as_tree;
                 crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                    ui.column().w_fill().gap(4).children(|ui| {
+                    ui.column().w_fill().px(4).gap(4).children(|ui| {
                         if !snap.staged.is_empty() {
                             let (toggled, hdr_act) = repo_section::render_group_header(
                                 ui, "Staged Changes", self.staged_count_str.as_str(), self.staged_expanded, true, true,
