@@ -16,6 +16,9 @@ mod pixel_check;
 #[allow(dead_code)]
 #[path = "../../xtask/src/visual_audit/png_codec.rs"]
 mod png_codec;
+#[allow(dead_code)]
+#[path = "../../xtask/src/visual_audit/triptych.rs"]
+mod triptych;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -229,9 +232,33 @@ impl HttpTransport for LoopbackOpenVsxTransport {
     }
 }
 
+fn prepare_vsix_extensions_dir(tag: &str) -> PathBuf {
+    let ext_dir = std::env::temp_dir().join(format!("rscode-ext-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ext_dir);
+    std::fs::create_dir_all(&ext_dir).expect("mkdir extensions dir");
+    let fixtures_dir = repo_root().join("specs/ui-pairs/fixtures/vsix");
+    if fixtures_dir.is_dir() {
+        let registry = rscode_vsix::ExtensionRegistry::new(&ext_dir);
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&fixtures_dir)
+            .expect("read vsix fixtures dir")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "vsix"))
+            .collect();
+        entries.sort();
+        for vsix in entries {
+            registry
+                .install_vsix_file(&vsix)
+                .unwrap_or_else(|e| panic!("install fixture vsix `{}`: {e}", vsix.display()));
+        }
+    }
+    ext_dir
+}
+
 fn make_workbench(
     mode: &str,
     ws: PathBuf,
+    ext_dir: PathBuf,
     openvsx_transport: Arc<dyn HttpTransport>,
 ) -> (Harness<WorkbenchApp>, ThemePackage) {
     reset_focus_zone_state();
@@ -264,6 +291,7 @@ fn make_workbench(
     app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
     app.panel_visible = false;
     app.panel_height = 295.0;
+    app.set_extensions_dir(ext_dir);
     app.set_extensions_transport(openvsx_transport);
 
     let mut h = Harness::with(
@@ -694,7 +722,9 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
                     for _ in 0..80 {
                         std::thread::sleep(Duration::from_millis(10));
                         h.advance(Duration::from_millis(20));
-                        if !h.app.extensions.marketplace_rows.is_empty() {
+                        if h.app.extensions.installed.len() >= 3
+                            && !h.app.extensions.marketplace_rows.is_empty()
+                        {
                             break;
                         }
                     }
@@ -878,7 +908,9 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
     let out_root = repo_root().join("target/visual-audit");
     let rscode_root = out_root.join("fullwindow-rscode");
     let heatmap_root = out_root.join("fullwindow-heatmaps");
+    let triptychs_root = out_root.join("triptychs");
     let openvsx_server = LoopbackOpenVsxServer::start();
+    let ext_dir = prepare_vsix_extensions_dir("fw-gate");
 
     let mut total = 0usize;
     let mut passed = 0usize;
@@ -890,7 +922,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
             .as_object()
             .unwrap_or_else(|| panic!("missing manifest mode `{mode}`"));
         let ws = build_fixture();
-        let (mut h, _pkg) = make_workbench(mode, ws.clone(), openvsx_server.transport());
+        let (mut h, _pkg) = make_workbench(mode, ws.clone(), ext_dir.clone(), openvsx_server.transport());
         for s in &suite.setup {
             let v = serde_json::to_value(s).expect("step value");
             run_step(&mut h, &v);
@@ -958,6 +990,19 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
                 let hm_path = heatmap_root.join(mode).join(format!("{}.png", frame.frame_id));
                 let _ = hm.save_png(&hm_path);
             }
+            let top_diff_bboxes =
+                if triptych::should_emit_triptych(m.structural_diff_ratio, m.missing_ink_boxes) {
+                    let (diag, bbs) = triptych::render_diagnostic_triptych(
+                        &golden,
+                        &actual,
+                        &glyph_boxes,
+                        &actual_boxes,
+                    );
+                    let _ = diag.save_png(&triptychs_root.join(mode).join(format!("{}.png", frame.frame_id)));
+                    bbs
+                } else {
+                    Vec::new()
+                };
             let mut reasons = Vec::new();
             if !pillar1_ok { reasons.push("pillar1: non-1280x800 dimensions".to_owned()); }
             if !pillar2_ok { reasons.push("pillar2: DOM geometry / modal / split invariant failed".to_owned()); }
@@ -978,6 +1023,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
                 "max_fg_peak_delta": m.max_fg_peak_delta,
                 "missing_ink_boxes": m.missing_ink_boxes,
                 "glyph_box_count": glyph_boxes.len(),
+                "top_diff_bboxes": top_diff_bboxes,
                 "failure_reasons": reasons,
             }));
 
@@ -1012,6 +1058,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
         }
         let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
     }
+    let _ = std::fs::remove_dir_all(&ext_dir);
 
     ratios.sort_by(|a, b| a.total_cmp(b));
     let summary = json!({

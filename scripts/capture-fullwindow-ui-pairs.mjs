@@ -31,6 +31,34 @@ import {
 const STEPS_PATH = path.join(REPO_ROOT, "specs", "ui-steps", "fullwindow.steps.json");
 const OUT_ROOT = path.join(REPO_ROOT, "specs", "ui-pairs", "golden", "fullwindow");
 const MANIFEST_PATH = path.join(OUT_ROOT, "manifest.json");
+const VSIX_FIXTURES_DIR = path.join(REPO_ROOT, "specs", "ui-pairs", "fixtures", "vsix");
+const DEFAULT_VSCODE_CLI =
+  process.env.VSCODE_CLI_BIN ||
+  path.join(path.dirname(DEFAULT_VSCODE_BIN), "..", "Resources", "app", "bin", "code");
+
+function preinstallVsixFixtures(userData, extDir) {
+  if (!fs.existsSync(VSIX_FIXTURES_DIR)) return 0;
+  const vsixFiles = fs
+    .readdirSync(VSIX_FIXTURES_DIR)
+    .filter((f) => f.endsWith(".vsix"))
+    .sort()
+    .map((f) => path.join(VSIX_FIXTURES_DIR, f));
+  if (vsixFiles.length === 0) return 0;
+  const cli = fs.existsSync(DEFAULT_VSCODE_CLI) ? DEFAULT_VSCODE_CLI : DEFAULT_VSCODE_BIN;
+  for (const vsix of vsixFiles) {
+    execFileSync(
+      cli,
+      [
+        `--user-data-dir=${userData}`,
+        `--extensions-dir=${extDir}`,
+        `--install-extension=${vsix}`,
+        "--force",
+      ],
+      { stdio: "pipe" }
+    );
+  }
+  return vsixFiles.length;
+}
 
 const MODE_DEFS = {
   dark_2026_modern: { colorTheme: "Dark 2026", modernUI: true, density: "default" },
@@ -126,6 +154,7 @@ async function launchVscodeMode(playwright, modeId, modeCfg) {
   fs.mkdirSync(path.join(userData, "User"), { recursive: true });
   fs.mkdirSync(extDir, { recursive: true });
   createFullWindowFixture(wsDir);
+  preinstallVsixFixtures(userData, extDir);
 
   fs.writeFileSync(
     path.join(userData, "User", "settings.json"),
@@ -617,8 +646,8 @@ async function execStep(win, step) {
     case "ensure_activity_view":
       await clickActivityView(win, step.label);
       if (step.label === "Extensions") {
-        // Filter deterministically so live Open VSX network state doesn't diverge.
-        await win.waitForTimeout(250);
+        await win.waitForSelector(".extension-list-item", { timeout: 6000 }).catch(() => {});
+        await win.waitForTimeout(450);
       }
       break;
     case "expand_explorer_folder":
@@ -678,6 +707,8 @@ async function execStep(win, step) {
 
 async function main() {
   const onlyModesArg = process.argv.find((a) => a.startsWith("--modes="));
+  const onlyFrameArg = process.argv.find((a) => a.startsWith("--only-frame="));
+  const onlyFrame = onlyFrameArg ? onlyFrameArg.slice("--only-frame=".length).trim() : null;
   const suite = JSON.parse(fs.readFileSync(STEPS_PATH, "utf8"));
   const modes = onlyModesArg
     ? onlyModesArg.slice("--modes=".length).split(",").filter(Boolean)
@@ -685,15 +716,18 @@ async function main() {
 
   const playwright = loadPlaywright();
   const meta = readVscodeMetadata();
-  const manifest = {
-    schema_version: 1,
-    suite: suite.suite,
-    viewport: [VIEWPORT_W, VIEWPORT_H],
-    vscode_version: meta.vscode_version,
-    vscode_commit: meta.commit,
-    captured_at: new Date().toISOString(),
-    modes: {},
-  };
+  const manifest =
+    onlyFrame && fs.existsSync(MANIFEST_PATH)
+      ? JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"))
+      : {
+          schema_version: 1,
+          suite: suite.suite,
+          viewport: [VIEWPORT_W, VIEWPORT_H],
+          vscode_version: meta.vscode_version,
+          vscode_commit: meta.commit,
+          captured_at: new Date().toISOString(),
+          modes: {},
+        };
 
   for (const modeId of modes) {
     const modeCfg = MODE_DEFS[modeId];
@@ -702,13 +736,19 @@ async function main() {
     fs.mkdirSync(modeDir, { recursive: true });
     console.log(`[fullwindow] Launching VS Code ${meta.vscode_version} for mode=${modeId} ...`);
     const sess = await launchVscodeMode(playwright, modeId, modeCfg);
-    const framesOut = {};
+    const framesOut = onlyFrame && manifest.modes[modeId]?.frames ? { ...manifest.modes[modeId].frames } : {};
     try {
       for (const s of suite.setup || []) {
         await execStep(sess.win, s);
       }
       let idx = 0;
-      for (const f of suite.frames) {
+      const targetFrames = onlyFrame
+        ? suite.frames.filter((f) => f.frame_id === onlyFrame)
+        : suite.frames;
+      if (onlyFrame && targetFrames.length === 0) {
+        throw new Error(`Frame not found in fullwindow.steps.json: ${onlyFrame}`);
+      }
+      for (const f of targetFrames) {
         idx++;
         // Guarantee bottom panel is closed before editor-only frames fw_33..fw_60.
         if (f.frame_id === "fw_33_editor_tab_readme" || f.frame_id === "fw_37_editor_settings_gui" || f.frame_id === "fw_40_editor_keybindings_modal") {
@@ -745,14 +785,14 @@ async function main() {
           height: dims.height,
           glyph_boxes: glyphBoxes,
         };
-        if (idx % 10 === 0 || idx === suite.frames.length) {
-          console.log(`[fullwindow]   ${modeId}: ${idx}/${suite.frames.length} (${f.frame_id}, boxes=${glyphBoxes.length})`);
+        if (idx % 10 === 0 || idx === targetFrames.length) {
+          console.log(`[fullwindow]   ${modeId}: ${idx}/${targetFrames.length} (${f.frame_id}, boxes=${glyphBoxes.length})`);
         }
         for (const s of f.teardown || []) {
           await execStep(sess.win, s);
         }
       }
-      console.log(`[fullwindow] Captured ${Object.keys(framesOut).length} frames for mode=${modeId}`);
+      console.log(`[fullwindow] Captured ${targetFrames.length} frame(s) for mode=${modeId} (total=${Object.keys(framesOut).length})`);
     } finally {
       await sess.close();
     }

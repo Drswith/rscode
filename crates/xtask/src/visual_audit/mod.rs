@@ -7,11 +7,13 @@
 //!
 //! For full-window `1280×800` (`1,024,000` px) verification, see [`pixel_check`].
 
+pub mod dom_geometry;
 pub mod dual_audit;
 pub mod metrics;
 pub mod pixel_check;
 pub mod png_codec;
 pub mod report;
+pub mod triptych;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,6 +28,7 @@ pub use dual_audit::{
     DualAuditMetrics, GlyphBox, GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA,
     MAX_STRUCTURAL_CHANNEL_DELTA, MAX_STRUCTURAL_DIFF_RATIO,
 };
+use dom_geometry::{build_dom_geometry_report, write_dom_geometry_report};
 use metrics::{compare_crops_dual_two_sided, render_triptych_two_sided};
 pub use pixel_check::{
     ALLOWED_STEP_ACTIONS, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, UiStepAction,
@@ -33,10 +36,14 @@ pub use pixel_check::{
     validate_ui_step_suite,
 };
 use png_codec::RgbImage;
+pub use triptych::{
+    DiffBbox, clear_triptychs_dir, compute_top_diff_bboxes, render_diagnostic_triptych,
+    should_emit_triptych,
+};
 
-/// Expected frames per mode (`7` suites = `42` interactive frames).
-pub const FRAMES_PER_MODE: usize = 42;
-/// Expected total evaluated cells (`3 * 42 = 126`).
+/// Expected frames per mode (`8` suites = `48` interactive frames).
+pub const FRAMES_PER_MODE: usize = 48;
+/// Expected total evaluated cells (`3 * 48 = 144`).
 pub const TOTAL_UI_PAIR_CELLS: usize = REQUIRED_MODES.len() * FRAMES_PER_MODE;
 
 /// CLI options for `cargo xtask visual-audit`.
@@ -96,17 +103,26 @@ pub struct CellAuditResult {
     /// Live Electron mismatch reasons when `passed == false`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failure_reasons: Vec<String>,
+    /// Top-5 connected-component structural diff bounding boxes (empty when passing).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub top_diff_bboxes: Vec<DiffBbox>,
 }
 
 /// Aggregate JSON ledger written to `target/visual-audit/audit-summary.json`.
 #[derive(Clone, Debug, Serialize)]
 pub struct AuditSummary {
-    /// Total cells checked (`126`).
+    /// Total cells checked (`144`).
     pub total_cells: usize,
     /// Live Electron passing cell count (`< 0.5%` / `<= 1.5px` / `<= 8/255`).
     pub live_electron_exact_passed: usize,
     /// Live Electron failing cell count.
     pub failed_cells: usize,
+    /// Sum of `missing_ink_boxes` across all `144` cells.
+    pub total_missing_ink_boxes: usize,
+    /// Count of failing 3-up diagnostic triptych PNGs written under `triptychs/`.
+    pub triptych_png_count: usize,
+    /// Path to `dom-geometry-report.json` (`<= 1.0px` / `<= 2/255` report).
+    pub dom_geometry_report: String,
     /// Enforced structural pixel budget (`0.005` = `0.5%`).
     pub max_structural_diff_ratio: f64,
     /// Enforced structural per-channel tolerance (`3/255`).
@@ -126,9 +142,15 @@ pub struct VisualAuditOutcome {
     pub summary_path: PathBuf,
     /// Path to `report.html`.
     pub report_path: PathBuf,
+    /// Path to `dom-geometry-report.json`.
+    pub dom_geometry_path: PathBuf,
+    /// Number of failing diagnostic triptych PNGs emitted under `triptychs/`.
+    pub triptych_count: usize,
+    /// Sum of `missing_ink_boxes` across all evaluated cells.
+    pub total_missing_ink_boxes: usize,
     /// Number of cells passing live Electron parity.
     pub live_exact_passed: usize,
-    /// Total cells evaluated (`126`).
+    /// Total cells evaluated (`144`).
     pub total_cells: usize,
 }
 
@@ -218,8 +240,8 @@ pub fn parse_glyph_boxes(frame: &Value) -> Vec<GlyphBox> {
     out
 }
 
-/// Executes the honest two-tier 126-frame visual audit, emits all 126 live-Electron triptychs,
-/// `audit-summary.json`, and `report.html`, and returns `Err` if any Tier 1 baseline check fails.
+/// Executes the honest 144-frame visual audit, emits failing-frame diagnostic triptychs under
+/// `triptychs/`, `dom-geometry-report.json`, `audit-summary.json`, and `report.html`.
 pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome> {
     let crops_dir = opts
         .rscode_crops_dir
@@ -241,12 +263,12 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 "--locked",
                 "--",
                 "--exact",
-                "replay_all_126_ui_pair_frames_and_audit",
+                "replay_all_144_ui_pair_frames_and_audit",
             ])
             .status()
             .context("failed invoking vsc_ui_pair_parity_gate replay")?;
-        if !status.success() && !has_all_126_crops(&opts.workspace_root, &crops_dir) {
-            bail!("vsc_ui_pair_parity_gate failed with {status} before exporting all 126 crops");
+        if !status.success() && !has_all_144_crops(&opts.workspace_root, &crops_dir) {
+            bail!("vsc_ui_pair_parity_gate failed with {status} before exporting all 144 crops");
         }
     }
 
@@ -261,8 +283,13 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     .with_context(|| format!("failed parsing `{}`", spec_path.display()))?;
 
     let triptych_root = opts.out_dir.join("triptych");
+    let failing_triptychs_root = opts.out_dir.join("triptychs");
+    clear_triptychs_dir(&failing_triptychs_root).map_err(anyhow::Error::msg)?;
     let mut cells = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
+    let mut actual_crop_bgs: Vec<(String, String, String)> = Vec::with_capacity(TOTAL_UI_PAIR_CELLS);
     let mut live_exact_passed = 0usize;
+    let mut total_missing_ink_boxes = 0usize;
+    let mut triptych_count = 0usize;
 
     for mode in REQUIRED_MODES {
         let frames_obj = spec["modes"][mode]["frames"]
@@ -302,6 +329,25 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
             if live_m.passed {
                 live_exact_passed += 1;
             }
+            total_missing_ink_boxes += live_m.missing_ink_boxes;
+            let rscode_bg_hex = fmt_hex(live_m.rscode_bg_rgb);
+            actual_crop_bgs.push(((*mode).to_owned(), frame_id.clone(), rscode_bg_hex.clone()));
+
+            let top_diff_bboxes = if should_emit_triptych(
+                live_m.structural_diff_ratio,
+                live_m.missing_ink_boxes,
+            ) {
+                let (diag_img, bbs) =
+                    render_diagnostic_triptych(&golden, &rscode, &glyph_boxes, &actual_boxes);
+                diag_img
+                    .save_png(&failing_triptychs_root.join(mode).join(format!("{frame_id}.png")))
+                    .map_err(anyhow::Error::msg)?;
+                triptych_count += 1;
+                bbs
+            } else {
+                Vec::new()
+            };
+
             let trip = render_triptych_two_sided(&golden, &rscode, &glyph_boxes, &actual_boxes);
             trip.save_png(&triptych_root.join(mode).join(format!("{frame_id}.png")))
                 .map_err(anyhow::Error::msg)?;
@@ -317,7 +363,7 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 raw_diff_pixel_ratio: live_m.raw_diff_pixel_ratio,
                 bg_delta_max_channel: live_m.bg_delta_max_channel,
                 golden_bg_hex: fmt_hex(live_m.golden_bg_rgb),
-                rscode_bg_hex: fmt_hex(live_m.rscode_bg_rgb),
+                rscode_bg_hex,
                 max_centroid_delta_px: if live_m.max_centroid_delta_px.is_finite() {
                     live_m.max_centroid_delta_px
                 } else {
@@ -330,9 +376,25 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
                 golden_size: [golden.width, golden.height],
                 rscode_size: [rscode.width, rscode.height],
                 failure_reasons: live_m.failure_reasons,
+                top_diff_bboxes,
             });
         }
     }
+
+    let dom_report = build_dom_geometry_report(&opts.workspace_root, &actual_crop_bgs, &[])?;
+    let dom_geometry_path = write_dom_geometry_report(&opts.out_dir, &dom_report)?;
+    eprintln!(
+        "visual-audit: DOM geometry report ({} boxes, {} swatches, {}/{} swatches <= 2/255) -> {}",
+        dom_report.total_box_entries,
+        dom_report.total_swatch_entries,
+        dom_report.evaluated_swatches_passed,
+        dom_report.evaluated_swatches_passed + dom_report.evaluated_swatches_failed,
+        dom_geometry_path.display()
+    );
+    eprintln!(
+        "visual-audit: wrote {triptych_count} failing-frame 3-up triptych(s) -> {}",
+        failing_triptychs_root.display()
+    );
 
     let total_cells = cells.len();
     let failed_cells = total_cells - live_exact_passed;
@@ -340,6 +402,9 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
         total_cells,
         live_electron_exact_passed: live_exact_passed,
         failed_cells,
+        total_missing_ink_boxes,
+        triptych_png_count: triptych_count,
+        dom_geometry_report: dom_geometry_path.display().to_string(),
         max_structural_diff_ratio: MAX_STRUCTURAL_DIFF_RATIO,
         max_structural_channel_delta: MAX_STRUCTURAL_CHANNEL_DELTA,
         max_centroid_delta_px: MAX_CENTROID_DELTA_PX,
@@ -391,6 +456,9 @@ pub fn run_visual_audit(opts: &VisualAuditOptions) -> Result<VisualAuditOutcome>
     Ok(VisualAuditOutcome {
         summary_path,
         report_path,
+        dom_geometry_path,
+        triptych_count,
+        total_missing_ink_boxes,
         live_exact_passed,
         total_cells,
     })
@@ -442,9 +510,9 @@ pub fn verify_fullwindow_manifest_sha256(workspace_root: &Path) -> Result<usize>
     Ok(count)
 }
 
-/// Checks whether a directory contains all 126 exported ui-pair crop PNGs.
+/// Checks whether a directory contains all 144 exported ui-pair crop PNGs (`3 x 48`).
 #[must_use]
-pub fn has_all_126_crops(workspace_root: &Path, crops_dir: &Path) -> bool {
+pub fn has_all_144_crops(workspace_root: &Path, crops_dir: &Path) -> bool {
     let spec_path = workspace_root
         .join("specs")
         .join("vscode-1.151.1-ui-pairs.json");
@@ -464,6 +532,12 @@ pub fn has_all_126_crops(workspace_root: &Path, crops_dir: &Path) -> bool {
                         .all(|fid| crops_dir.join(mode).join(format!("{fid}.png")).is_file())
             })
     })
+}
+
+/// Backward-compatible alias for [`has_all_144_crops`].
+#[must_use]
+pub fn has_all_126_crops(workspace_root: &Path, crops_dir: &Path) -> bool {
+    has_all_144_crops(workspace_root, crops_dir)
 }
 
 fn fmt_hex(rgb: [u8; 3]) -> String {

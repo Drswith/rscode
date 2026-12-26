@@ -454,9 +454,9 @@ else:
                 errors.append(f"specs/vscode-1.151.1-ui-pairs.json: missing mode '{mode_id}'")
                 continue
             frames = mode_obj.get("frames") or {}
-            if not isinstance(frames, dict) or len(frames) != 42:
+            if not isinstance(frames, dict) or len(frames) != 48:
                 errors.append(
-                    f"specs/vscode-1.151.1-ui-pairs.json: mode '{mode_id}' must contain exactly 42 frames (found {len(frames) if isinstance(frames, dict) else 'invalid'})"
+                    f"specs/vscode-1.151.1-ui-pairs.json: mode '{mode_id}' must contain exactly 48 frames (found {len(frames) if isinstance(frames, dict) else 'invalid'})"
                 )
                 continue
             for frame_id, frame in frames.items():
@@ -482,9 +482,9 @@ else:
                     )
                     continue
                 verified_pair_pngs += 1
-        if verified_pair_pngs != 126:
+        if verified_pair_pngs != 144:
             errors.append(
-                f"specs/vscode-1.151.1-ui-pairs.json: expected 126 verified golden PNGs (3x42), got {verified_pair_pngs}"
+                f"specs/vscode-1.151.1-ui-pairs.json: expected 144 verified golden PNGs (3x48), got {verified_pair_pngs}"
             )
 
 # 4c. ADR-0009 Decision 0: Permanently ban rscode-baseline self-snapshots & verify ref-dump SHA-256 manifest
@@ -659,6 +659,33 @@ if COORDINATOR_ADR_0012_PATH.is_file():
     if actual_adr12_sha != COORDINATOR_ADR_0012_SHA256:
         errors.append(
             f"Coordinator-locked specification modified: docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md (disk={actual_adr12_sha} expected={COORDINATOR_ADR_0012_SHA256}; execution agents are forbidden from editing ADR-0012)"
+        )
+
+# 5c. ADR-0012 Lock 1: Physical $VSCODE_SRC (Code - OSS 1.151.1) presence and version check
+vscode_src_dir = pathlib.Path(
+    os.environ.get("VSCODE_SRC") or (pathlib.Path.home() / ".cache" / "rscode" / "vscode-1.151.1")
+)
+workbench_main_ts = vscode_src_dir / "src" / "vs" / "workbench" / "workbench.desktop.main.ts"
+vscode_pkg_json = vscode_src_dir / "package.json"
+if not workbench_main_ts.is_file():
+    errors.append(
+        f"Missing $VSCODE_SRC checkout: {workbench_main_ts} not found (run ./scripts/bootstrap-vscode-src.sh)"
+    )
+elif not vscode_pkg_json.is_file():
+    errors.append(
+        f"Missing $VSCODE_SRC package.json at {vscode_pkg_json} (run ./scripts/bootstrap-vscode-src.sh)"
+    )
+else:
+    try:
+        vpkg = json.loads(vscode_pkg_json.read_text(encoding="utf-8"))
+        vver = vpkg.get("version")
+        if vver != "1.151.1":
+            errors.append(
+                f"$VSCODE_SRC version mismatch at {vscode_pkg_json}: expected '1.151.1', got {vver!r} (run ./scripts/bootstrap-vscode-src.sh)"
+            )
+    except Exception as exc:
+        errors.append(
+            f"Invalid JSON in {vscode_pkg_json}: {exc} (run ./scripts/bootstrap-vscode-src.sh)"
         )
 
 for w in warnings:

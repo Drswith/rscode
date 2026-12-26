@@ -77,13 +77,14 @@ pub use updater::{
     verify_update_payload,
 };
 pub use visual_audit::{
-    ALLOWED_STEP_ACTIONS, AuditSummary, CellAuditResult, DualAuditMetrics, FRAMES_PER_MODE,
-    FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, GlyphBox, GlyphBoxKind,
-    MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA, MAX_STRUCTURAL_CHANNEL_DELTA,
+    ALLOWED_STEP_ACTIONS, AuditSummary, CellAuditResult, DiffBbox, DualAuditMetrics,
+    FRAMES_PER_MODE, FULL_WINDOW_HEIGHT, FULL_WINDOW_PIXELS, FULL_WINDOW_WIDTH, GlyphBox,
+    GlyphBoxKind, MAX_CENTROID_DELTA_PX, MAX_FG_PEAK_DELTA, MAX_STRUCTURAL_CHANNEL_DELTA,
     MAX_STRUCTURAL_DIFF_RATIO, TOTAL_UI_PAIR_CELLS, UiStepAction, UiStepFrame, UiStepSuite,
-    VisualAuditOptions, VisualAuditOutcome, has_all_126_crops, load_ui_step_suite,
-    parse_glyph_boxes, pixel_check_full_window, render_diff_heatmap, run_visual_audit,
-    validate_ui_step_suite,
+    VisualAuditOptions, VisualAuditOutcome, clear_triptychs_dir, compute_top_diff_bboxes,
+    has_all_126_crops, has_all_144_crops, load_ui_step_suite, parse_glyph_boxes,
+    pixel_check_full_window, render_diagnostic_triptych, render_diff_heatmap, run_visual_audit,
+    should_emit_triptych, validate_ui_step_suite,
 };
 pub use vscode_src_check::{
     DEFAULT_OUT_REL_PATH, DEFAULT_REF_DOM_REL_PATH, LedgerPathReport, SubsystemReport,
