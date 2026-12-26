@@ -33,9 +33,9 @@ pub const TERMINAL_FONT_SIZE: f32 = 13.0;
 /// Line height of every terminal row in logical pixels.
 pub const TERMINAL_LINE_HEIGHT: f32 = 18.0;
 /// Horizontal inner padding inside the terminal viewport (logical pixels).
-pub const TERMINAL_PAD_X: f32 = 8.0;
-/// Vertical inner padding inside the terminal viewport (logical pixels).
-pub const TERMINAL_PAD_Y: f32 = 6.0;
+pub const TERMINAL_PAD_X: f32 = 10.0;
+/// Top inner padding inside the terminal viewport (logical pixels).
+pub const TERMINAL_PAD_Y: f32 = 8.0;
 
 /// Active text selection inside the terminal grid using signed rows (`< 0` = scrollback).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +130,7 @@ pub fn compute_terminal_grid_size_with_line_height(
     let cw = cell_w.max(4.0);
     let lh = line_height.max(8.0);
     let inner_w = (rect.w - TERMINAL_PAD_X * 2.0).max(cw * 2.0);
-    let inner_h = (rect.h - TERMINAL_PAD_Y * 2.0).max(lh);
+    let inner_h = (rect.h - TERMINAL_PAD_Y).max(lh);
     let cols = (inner_w / cw).floor().clamp(2.0, 500.0) as u16;
     let rows = (inner_h / lh).floor().clamp(1.0, 300.0) as u16;
     (cols, rows)

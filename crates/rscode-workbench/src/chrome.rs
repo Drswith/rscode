@@ -81,7 +81,7 @@ impl WorkbenchApp {
             0.0
         };
         let right_w = right_content_w + right_pad;
-        let nav_group_w = 22.0 + 4.0 + 22.0 + 6.0;
+        let nav_group_w = 22.0 + 4.0 + 22.0 + 10.0;
         const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
         let expected_menubar_w = if self.native_menubar_active {
             0.0
@@ -145,7 +145,7 @@ impl WorkbenchApp {
                         let mut capsule_clicked = false;
                         let mut capsule_rect: Option<cpui::Rect> = None;
                         ui.row().items_center().children(|ui| {
-                            ui.row().items_center().gap(4).pr(6).children(|ui| {
+                            ui.row().items_center().gap(4).pr(10).children(|ui| {
                                 for (enabled, icon_name, fallback, tip, cmd) in [
                                     (
                                         can_back,
