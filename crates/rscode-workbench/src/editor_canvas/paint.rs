@@ -137,6 +137,7 @@ pub fn paint_editor_viewport_with_options(
     let primary_line = buf.char_to_point(primary_sel.head).line;
     let selections: &[Selection] = buf.selections().as_slice();
     let selection_empty = selection_is_empty(buf, snap);
+    let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused);
     let matching_brackets = if primary_sel.is_caret() && snap.is_group_active && opts.bracket_pair_colorization {
         buf.matching_bracket_char(primary_sel.head)
     } else {
@@ -272,7 +273,7 @@ pub fn paint_editor_viewport_with_options(
             let spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
             draw_highlighted_slice(
                 frame, font, theme, editor_fg, (code_origin_x, baseline), cell_w, line_str,
-                0, line_str.len(), spans, min_col, max_col, code_clip, tab_width, opts.font_ligatures,
+                0, line_str.len(), spans, min_col, max_col, code_clip, tab_width, opts, word, row_y,
             );
 
             if opts.render_whitespace != RenderWhitespaceMode::None {
@@ -304,8 +305,8 @@ pub fn paint_editor_viewport_with_options(
         }
         if minimap_w >= 16.0 {
             let minimap_rect = Rect::new(rect.x + rect.w - minimap_w, rect.y, minimap_w, rect.h);
-            super::minimap::paint_editor_minimap(
-                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h,
+            super::minimap::paint_editor_minimap_with_tabs(
+                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h, tab_width,
             );
         }
 
@@ -357,6 +358,9 @@ pub fn paint_editor_viewport_with_options(
     if wrap_cols.is_none() {
         super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
             layout.line_h, snap, theme, overlay.opacity);
+    }
+    if snap.is_group_active && overlay.find_mounted && snap.find_matches.is_none() {
+        crate::find_widget::paint_hidden_shadow(frame, rect, theme);
     }
     cell_w
 }
@@ -500,6 +504,7 @@ fn paint_wrapped_rows(
     let end_vis_row = first_display_row.saturating_add(visible_row_cap as u32);
     let selections = buf.selections().as_slice();
     let selection_empty = selection_is_empty(buf, snap);
+    let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused);
 
     for line in 0..line_count {
         if is_line_hidden(line, hidden_ranges) {
@@ -567,7 +572,7 @@ fn paint_wrapped_rows(
             draw_highlighted_slice(
                 frame, font, theme, editor_fg, (code_origin_x, baseline), cell_w, line_str,
                 seg.byte_start, seg.byte_end, spans, 0, wrap_cols.saturating_add(4), code_clip,
-                tab_width, opts.font_ligatures,
+                tab_width, opts, word, row_y,
             );
             if snap.is_group_active && snap.blink_visible {
                 for sel in selections {

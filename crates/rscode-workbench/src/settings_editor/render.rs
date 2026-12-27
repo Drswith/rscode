@@ -358,33 +358,24 @@ pub fn render_settings_editor(
                                     16.0,
                                     if pal.is_dark { fg.alpha(0.9) } else { crate::vsc_ui::codicon_ink(fg.alpha(0.9)) },
                                 );
-                                ui.text(first_cat)
-                                    .text_size(13)
-                                    .truncate()
-                                    .text_color(fg.alpha(0.9));
-                                ui.text(format_args!("({match_count})"))
-                                    .text_size(13)
-                                    .text_color(fg.alpha(0.72));
+                                render_toc_label(ui, first_cat, fg, match_count);
                             });
                             if state.rows.len() == 1
-                                && state.rows[0].key == "editor.minimap.enabled"
+                                && let Some((_, subgroup)) = state.rows[0].display_category.rsplit_once(" › ")
                             {
                                 ui.container(
                                     Style::row()
                                         .w_fill()
                                         .h(22)
-                                        .pl(36)
+                                        // abstractTree.ts TreeRenderer adds 8px per level.
+                                        .pl(30 + 8)
                                         .gap(3)
                                         .pr(8)
                                         .rounded(4)
                                         .items_center(),
                                 )
                                 .children(|ui| {
-                                    // Keep the count in the same accessible label as the category.
-                                    ui.rich_text::<()>(|t| {
-                                        t.text("Minimap ").text_color(fg.alpha(0.9));
-                                        t.text(format_args!("({match_count})")).text_color(fg.alpha(0.72));
-                                    }).text_size(13);
+                                    render_toc_label(ui, subgroup, fg, match_count);
                                 });
                             }
                             return;
@@ -541,4 +532,16 @@ fn group_heading(ui: &mut Ui<'_>, title: &str, color: cpui::Color) {
     ui.container(Style::row().w_fill().h(42).pl(15).items_center()).children(|ui| {
         ui.text(title).text_size(26).font_semibold().text_color(color).truncate();
     });
+}
+
+// settingsEditor2.css:312–324 keeps the count separate, with a 3px gap.
+fn render_toc_label(ui: &mut Ui<'_>, label: &str, fg: cpui::Color, count: usize) {
+    let width = crate::vsc_ui::floating_menu::text_width(ui, label).round();
+    let natural = ui.font_system().measure(cpui::Font::ui(13.0), label).ceil();
+    ui.container(Style::row().w(width).h(22).items_center()).children(|ui| {
+        ui.text(label).w(natural).text_size(13).truncate().text_color(fg.alpha(0.9))
+            .aria_label(format_args!("{label} ({count})"));
+    });
+    // The label already announces the count.
+    ui.text(format_args!("({count})")).text_size(13).text_color(fg.alpha(0.72)).aria_label("");
 }

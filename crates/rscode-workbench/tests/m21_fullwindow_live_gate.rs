@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cpui::{Key, Rect, Snapshot};
+use cpui::{Key, Rect, Shortcut, Snapshot};
 use cpui_test::{Element, Harness, Role, Setup};
 use dual_audit::{GlyphBox, GlyphBoxKind, RgbView};
 use pixel_check::{
@@ -464,23 +464,12 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             let canvas = h.app.active_tab_view().expect("active editor canvas").last_rect;
             (canvas.x + (if modern { 70.0 } else { 69.0 }) + ox.max(80.0), canvas.y + oy.max(40.0))
         }
-        "find.toggle_replace" => {
-            let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
-            let chev_r = char::from_u32(60086).unwrap_or('▸').to_string();
-            let chev_d = char::from_u32(60084).unwrap_or('▾').to_string();
-            find_label(h, &chev_r, Some(zone))
-                .or_else(|| find_label(h, &chev_d, Some(zone)))
-                .or_else(|| find_label(h, "▸", Some(zone)))
-                .or_else(|| find_label(h, "▾", Some(zone)))
-                .map(|el| el.center())
-                .unwrap_or((er.x + er.w - 417.0, er.y + 72.0))
-        }
-        "find.toggle_match_case" => {
-            let zone = Rect::new(er.x + er.w - 440.0, er.y, 320.0, 140.0);
-            find_label(h, "Aa", Some(zone))
-                .map(|el| el.center())
-                .unwrap_or((er.x + er.w - 252.0, er.y + 72.0))
-        }
+        // findWidget.ts registers find-collapsed/expanded, so the capture's chevron
+        // selector misses. Replay resolveTargetPos's viewport-center fallback.
+        "find.toggle_replace" => (FULL_WINDOW_WIDTH as f32 / 2.0, FULL_WINDOW_HEIGHT as f32 / 2.0),
+        "find.toggle_match_case" => find_label(h, "Aa", Some(er))
+            .expect("Match Case toggle")
+            .center(),
         "settings.search" => {
             let bounds = if h.app.preferences_modal_open() {
                 rscode_workbench::preferences_modal::preferences_modal_rect(
@@ -664,7 +653,7 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
             click_command_center_palette(h);
         }
         "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
-        "Find" => h.app.execute_command(CommandId::FIND_IN_FILE),
+        "Find" => { h.shortcut(Shortcut::command('f')); }
         "Git: Open Changes" | "View: Close Active Editor" => {
             // Replay runCommandByLabel verbatim. "Close Active Editor" differs from the
             // registered "Close Editor" title, so dispatching its ID changes the result.
@@ -684,18 +673,21 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
             click_command_center_palette(h);
             h.app.open_settings_editor();
         }
-        "Preferences: Open Keyboard Shortcuts" => h.app.open_keybindings_editor(),
-        "Preferences: Define Keybinding" => {
-            h.app.open_keybindings_editor();
+        "Preferences: Open Keyboard Shortcuts" | "Preferences: Define Keybinding" => {
+            h.shortcut(Shortcut::command('k'));
+            h.advance(Duration::from_millis(80));
+            h.shortcut(Shortcut::command('s'));
             h.settle();
-            let modal_body = Rect::new(128.0, 180.0, 1024.0, 480.0);
-            if let Some(el) = find_label(h, "Toggle", Some(modal_body))
-                .or_else(|| find_label(h, "View:", Some(modal_body)))
-            {
-                let pt = el.center();
-                h.click_at(pt);
-                h.advance(Duration::from_millis(50));
-                h.click_at(pt);
+            if cmd == "Preferences: Define Keybinding" {
+                // capture-fullwindow-ui-pairs.mjs: first visible row, click, Enter.
+                let title = &h.app.keybindings_editor.rows.first().expect("first binding").title;
+                let row = find_label(h, title, None).expect("first binding visible");
+                h.click_at(row.center());
+                h.advance(Duration::from_millis(120));
+                h.key(Key::Enter);
+                h.settle();
+                assert_eq!(h.app.keybindings_editor.selected_row, 0);
+                assert!(h.app.keybindings_editor.last_record_modal_rect.is_some());
             }
         }
         "Notifications: Show Notifications" => {
@@ -755,7 +747,12 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value) {
                 "Source Control" => h.app.execute_command(CommandId::VIEW_SCM),
                 "Run and Debug" => h.app.execute_command(CommandId::VIEW_DEBUG),
                 "Extensions" => {
-                    h.app.execute_command(CommandId::VIEW_EXTENSIONS);
+                    let bar = h.app.last_layout.activity_bar_rect.expect("activity bar");
+                    // codiconsLibrary.ts: extensions.
+                    let icon = find_label(h, "\u{eae6}", Some(bar)).expect("Extensions activity");
+                    h.click_at(icon.center());
+                    h.advance(Duration::from_millis(350));
+                    assert_eq!(h.app.activity_view, rscode_workbench::ActivityView::Extensions);
                     for _ in 0..80 {
                         std::thread::sleep(Duration::from_millis(10));
                         h.advance(Duration::from_millis(20));
@@ -985,18 +982,42 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
             .as_object()
             .unwrap_or_else(|| panic!("missing manifest mode `{mode}`"));
         let ws = build_fixture();
-        let (mut h, _pkg) = make_workbench(mode, ws.clone(), ext_dir.clone(), openvsx_server.transport());
-        for s in &suite.setup {
-            let v = serde_json::to_value(s).expect("step value");
-            run_step(&mut h, &v);
-        }
-
+        let launch = || {
+            let (mut h, _pkg) = make_workbench(mode, ws.clone(), ext_dir.clone(), openvsx_server.transport());
+            for s in &suite.setup {
+                run_step(&mut h, &serde_json::to_value(s).expect("step value"));
+            }
+            h
+        };
+        let mut main = launch();
         for frame in &suite.frames {
+            // The manifest switches Ln 14 -> Ln 1 -> Ln 14 only for Extensions.
+            // Reproduce the capture script's onlyFrame setup without moving the main caret.
+            let mut standalone;
+            let h = match frame.frame_id.as_str() {
+                "fw_19_extensions_popular" | "fw_20_extensions_filter_menu" | "fw_21_extensions_card_gear_menu" => {
+                    // Keep the continuous session on Extensions for the subsequent activity menu.
+                    for step in frame.steps.iter().chain(&frame.teardown) {
+                        run_step(&mut main, &serde_json::to_value(step).expect("step value"));
+                    }
+                    standalone = launch();
+                    if frame.frame_id != "fw_19_extensions_popular" {
+                        run_step(&mut standalone, &json!({"action":"ensure_activity_view", "label":"Extensions"}));
+                        run_step(&mut standalone, &json!({"action":"hover_dwell_ms", "ms":300}));
+                    }
+                    &mut standalone
+                }
+                _ => &mut main,
+            };
             for s in &frame.steps {
                 let v = serde_json::to_value(s).expect("step value");
-                run_step(&mut h, &v);
+                run_step(h, &v);
             }
 
+            if frame.frame_id == "fw_35_editor_find_replace_aa" {
+                assert!(h.app.find_widget.open && h.app.find_widget.case_sensitive);
+                assert!(!h.app.find_widget.replace_expanded);
+            }
             let actual = snapshot_to_rgb(h.snapshot());
             let actual_path = rscode_root.join(mode).join(format!("{}.png", frame.frame_id));
             actual.save_png(&actual_path).expect("save actual full-window PNG");
@@ -1007,7 +1028,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
             let golden_path = repo_root().join(mframe["path"].as_str().expect("golden path"));
             let golden = RgbImage::load_png(&golden_path).expect("load golden PNG");
             let glyph_boxes = parse_glyph_boxes(mframe);
-            let actual_boxes = collect_actual_glyph_boxes(&h);
+            let actual_boxes = collect_actual_glyph_boxes(h);
             let m = pixel_check_full_window_with_actual_boxes(
                 RgbView { width: golden.width, height: golden.height, data: &golden.data },
                 RgbView { width: actual.width, height: actual.height, data: &actual.data },
@@ -1098,7 +1119,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
 
             for s in &frame.teardown {
                 let v = serde_json::to_value(s).expect("teardown value");
-                run_step(&mut h, &v);
+                run_step(h, &v);
             }
             if frame.frame_id == "fw_38_editor_settings_search" {
                 let _ = h.key(Key::Escape);

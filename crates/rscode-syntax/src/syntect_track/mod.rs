@@ -308,6 +308,7 @@ impl TextMateGrammarRegistry {
             line_highlights.push(highlight_single_line(ss, &mut state, &mut stack, trimmed));
         }
 
+        crate::captures::classify_brackets(rope, &mut line_highlights);
         Ok(Arc::new(SyntaxSnapshot {
             buffer_id,
             version,
@@ -359,6 +360,7 @@ fn highlight_single_line(
                 } else {
                     spans.push(HighlightSpan {
                         byte_range: cursor..next,
+                        bracket_class: None,
                         style_id,
                     });
                 }
@@ -379,6 +381,7 @@ fn highlight_single_line(
             } else {
                 spans.push(HighlightSpan {
                     byte_range: cursor..line_len,
+                    bracket_class: None,
                     style_id,
                 });
             }
@@ -389,7 +392,7 @@ fn highlight_single_line(
 }
 
 /// Maps the innermost matching TextMate scope in `stack` to a canonical [`CaptureStyleId`]
-/// (`0..=32`) matching `rscode-theme::SyntaxCapture`.
+/// (`0..=33`) matching `rscode-theme::SyntaxCapture`.
 #[must_use]
 pub fn scope_stack_to_capture_style_id(stack: &ScopeStack) -> CaptureStyleId {
     for scope in stack.as_slice().iter().rev() {
@@ -403,7 +406,7 @@ pub fn scope_stack_to_capture_style_id(stack: &ScopeStack) -> CaptureStyleId {
 }
 
 /// Maps a single TextMate scope string (e.g. `"keyword.control.dockerfile"`) to a
-/// canonical [`CaptureStyleId`] (`0..=32`).
+/// canonical [`CaptureStyleId`] (`0..=33`).
 #[must_use]
 pub fn textmate_scope_to_capture_style_id(scope: &str) -> CaptureStyleId {
     let mut prefix = scope.trim();
@@ -445,6 +448,7 @@ const fn exact_tm_scope_style(scope: &str) -> Option<CaptureStyleId> {
         b"variable" => 21,
         b"entity.name.tag" => 24,
         b"entity.other.attribute-name" => 25,
+        b"punctuation.definition.template-expression" => 33,
         b"punctuation" => 26,
         b"markup.heading" => 27,
         b"markup.italic" | b"emphasis" => 28,

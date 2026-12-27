@@ -4,7 +4,7 @@
 //! - `src/vs/editor/browser/viewParts/minimap/minimap.css`
 //! - `src/vs/editor/common/config/editorOptions.ts` (`editor.minimap.enabled`)
 
-use cpui::{Color, Rect};
+use cpui::Rect;
 use cpui_render::Frame;
 use rscode_core::TextBuffer;
 use rscode_syntax::SyntaxSnapshot;
@@ -76,6 +76,36 @@ pub const fn minimap_gutter_width(enabled: bool) -> f32 {
     }
 }
 
+// Code OSS 1.151.1 minimapPreBaked.ts, scale 1, two coverage bytes per glyph.
+// Copyright (c) Microsoft Corporation. MIT license.
+const COVERAGE: [u8; 192] = [
+    0, 0, 81, 29, 99, 0, 207, 96, 156, 112, 150, 69, 167, 132, 50, 0,
+    86, 66, 87, 65, 113, 72, 112, 33, 0, 60, 69, 25, 0, 39, 77, 53,
+    215, 98, 117, 94, 139, 98, 156, 91, 168, 86, 175, 87, 186, 100, 149, 48,
+    193, 103, 209, 81, 42, 39, 42, 63, 96, 56, 96, 68, 96, 57, 133, 38,
+    188, 162, 169, 104, 219, 111, 137, 87, 199, 104, 190, 95, 190, 47, 180, 103,
+    207, 93, 141, 91, 121, 93, 199, 98, 91, 93, 255, 80, 222, 100, 196, 102,
+    219, 47, 196, 124, 216, 96, 166, 94, 154, 46, 185, 108, 181, 76, 224, 109,
+    167, 99, 171, 46, 162, 104, 96, 82, 77, 55, 99, 83, 102, 1, 0, 81,
+    22, 0, 129, 119, 168, 112, 94, 83, 171, 115, 142, 106, 152, 47, 136, 186,
+    163, 91, 95, 91, 98, 109, 156, 99, 107, 68, 155, 115, 126, 91, 123, 103,
+    133, 152, 134, 154, 102, 47, 107, 91, 133, 66, 112, 108, 112, 76, 128, 115,
+    106, 96, 117, 120, 104, 91, 112, 89, 74, 73, 113, 90, 69, 34, 231, 146,
+];
+
+// minimapCharSheet.ts maps out-of-range codepoints modulo CHAR_COUNT at scale 1.
+fn glyph_coverage(ch: char) -> [u8; 2] {
+    let index = 2 * ((ch as usize + 96 - 32) % 96);
+    [COVERAGE[index], COVERAGE[index + 1]]
+}
+
+#[test]
+fn minimap_samples_both_rows_and_wraps_non_ascii() {
+    assert_eq!(glyph_coverage(' '), [0, 0]);
+    assert_eq!(glyph_coverage('d'), [171, 115]);
+    assert_eq!(glyph_coverage('Ä'), glyph_coverage('d'));
+}
+
 /// Paints a lightweight, zero-allocation pure-CPU minimap strip + subtle overview ruler
 /// strictly over the visible minimap vertical slice (`O(minimap_rows)`).
 #[allow(clippy::too_many_arguments)]
@@ -89,12 +119,29 @@ pub fn paint_editor_minimap(
     line_h: f32,
     viewport_h: f32,
 ) {
+    paint_editor_minimap_with_tabs(
+        frame, minimap_rect, buf, syntax, theme, scroll_y, line_h, viewport_h, super::EDITOR_TAB_WIDTH,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_editor_minimap_with_tabs(
+    frame: &mut Frame<'_>,
+    minimap_rect: Rect,
+    buf: &TextBuffer,
+    syntax: &SyntaxSnapshot,
+    theme: &ThemePackage,
+    scroll_y: f32,
+    line_h: f32,
+    viewport_h: f32,
+    tab_width: u32,
+) {
     if minimap_rect.w < 16.0 || minimap_rect.h < 8.0 {
         return;
     }
 
     let bg = to_cpui_color(theme.colors.editor_bg);
-    let fg_dim = to_cpui_color(theme.colors.editor_fg).alpha(0.32);
+    let default_fg = to_cpui_color(theme.colors.editor_fg);
 
     let strip_w = (minimap_rect.w - OVERVIEW_RULER_WIDTH).max(0.0);
     let strip_rect = Rect::new(minimap_rect.x, minimap_rect.y, strip_w, minimap_rect.h);
@@ -109,8 +156,9 @@ pub fn paint_editor_minimap(
         let pad_x = 8.0_f32;
         let max_rows = (minimap_rect.h / row_step).floor().max(0.0) as u32;
         let max_draw_lines = max_rows.min(line_count);
-        let char_px = 1.0_f32;
-        let avail_w = (strip_w - pad_x * 2.0).max(0.0);
+        let columns = (strip_w - pad_x).max(0.0) as u32;
+        // minimapCharRenderer.ts softens the same sheet differently on light surfaces.
+        let soften = if theme.is_dark { 12.0 / 15.0 } else { 50.0 / 60.0 };
 
         for line in 0..max_draw_lines {
             let line_cow = buf.line_cow_without_newline(line);
@@ -123,42 +171,29 @@ pub fn paint_editor_minimap(
                 break;
             }
 
-            // Use syntax span colors when present; fall back to single dimmed run per token chunk.
-            if let Some(spans) = syntax.line_highlights.get(line as usize)
-                && !spans.is_empty()
-            {
-                let bytes = s.as_bytes();
-                let mut col = 0usize;
-                let mut idx = 0usize;
-                while idx < bytes.len() && (col as f32) < avail_w {
-                    if bytes[idx] == b' ' || bytes[idx] == b'\t' {
-                        col += if bytes[idx] == b'\t' { 4 } else { 1 };
-                        idx += 1;
-                        continue;
+            let mut spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
+            let mut col = 0;
+            for (byte, ch) in s.char_indices() {
+                if col >= columns {
+                    break;
+                }
+                let width = super::char_cell_width(ch, col, tab_width);
+                if ch != ' ' && ch != '\t' {
+                    while spans.first().is_some_and(|span| span.byte_range.end <= byte) {
+                        spans = &spans[1..];
                     }
-                    let start = idx;
-                    let start_col = col;
-                    while idx < bytes.len()
-                        && bytes[idx] != b' '
-                        && bytes[idx] != b'\t'
-                        && (col as f32) < avail_w
-                    {
-                        col += 1;
-                        idx += 1;
-                    }
-                    let span_color = spans
-                        .iter()
-                        .find(|sp| sp.byte_range.start <= start && start < sp.byte_range.end)
-                        .and_then(|sp| theme.style_for(sp.style_id).fg)
-                        .map_or(fg_dim, |c| to_cpui_color(c).alpha(0.45));
-                    let rx = strip_rect.x + pad_x + start_col as f32 * char_px;
-                    let rw = ((col - start_col) as f32 * char_px).min(strip_rect.x + strip_w - rx);
-                    if rw >= 1.0 {
-                        frame.rect(Rect::new(rx, y, rw, run_h), span_color);
+                    let fg = spans.first()
+                        .filter(|span| span.byte_range.contains(&byte))
+                        .and_then(|span| theme.style_for(span.style_id).fg)
+                        .map_or(default_fg, to_cpui_color);
+                    for (dy, coverage) in glyph_coverage(ch).into_iter().enumerate() {
+                        let alpha = (f32::from(coverage) * soften).floor() / 255.0;
+                        let x = strip_rect.x + pad_x + col as f32;
+                        let w = width.min(columns - col) as f32;
+                        frame.rect(Rect::new(x, y + dy as f32, w, 1.0), fg.alpha(alpha));
                     }
                 }
-            } else {
-                paint_plain_minimap_line(frame, strip_rect, pad_x, y, run_h, avail_w, s, fg_dim);
+                col += width;
             }
         }
 
@@ -186,37 +221,4 @@ pub fn paint_editor_minimap(
             frame.rect(slider, color.alpha(color.a * 0.5));
         }
     });
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_plain_minimap_line(
-    frame: &mut Frame<'_>,
-    strip_rect: Rect,
-    pad_x: f32,
-    y: f32,
-    run_h: f32,
-    avail_w: f32,
-    line: &str,
-    color: Color,
-) {
-    let mut lead = 0usize;
-    let mut total = 0usize;
-    let mut started = false;
-    for b in line.bytes() {
-        let step = if b == b'\t' { 4 } else { 1 };
-        if !started && (b == b' ' || b == b'\t') {
-            lead += step;
-        } else {
-            started = true;
-        }
-        total += step;
-    }
-    if !started || total <= lead {
-        return;
-    }
-    let rx = strip_rect.x + pad_x + (lead as f32).min(avail_w);
-    let rw = ((total - lead) as f32).min((strip_rect.x + strip_rect.w - rx).max(0.0));
-    if rw >= 1.0 {
-        frame.rect(Rect::new(rx, y, rw, run_h), color);
-    }
 }

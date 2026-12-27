@@ -77,11 +77,13 @@ pub enum SyntaxCapture {
     RawInline = 31,
     /// Invalid or error tokens.
     Invalid = 32,
+    /// JavaScript/TypeScript string interpolation delimiters.
+    TemplateExpression = 33,
 }
 
 impl SyntaxCapture {
     /// Total number of canonical capture slots in a theme's `syntax_table`.
-    pub const COUNT: usize = 33;
+    pub const COUNT: usize = 34;
 
     /// Ordered slice of all canonical `SyntaxCapture` variants (`0..COUNT`).
     pub const ALL: [Self; Self::COUNT] = [
@@ -118,6 +120,7 @@ impl SyntaxCapture {
         Self::Link,
         Self::RawInline,
         Self::Invalid,
+        Self::TemplateExpression,
     ];
 
     /// Converts this capture into its dense `CaptureStyleId`.
@@ -159,6 +162,7 @@ impl SyntaxCapture {
             "variable" | "variable.builtin" => Self::Variable,
             "tag" => Self::Tag,
             "attribute" => Self::Attribute,
+            "punctuation.definition.template-expression" => Self::TemplateExpression,
             "punctuation" | "punctuation.bracket" | "punctuation.delimiter"
             | "punctuation.special" => Self::Punctuation,
             "markup.heading" | "heading" | "text.title" => Self::Heading,
@@ -217,6 +221,10 @@ impl SyntaxCapture {
             Self::Tag => &["entity.name.tag"],
             Self::Attribute => &["entity.other.attribute-name"],
             Self::Punctuation => &["punctuation"],
+            Self::TemplateExpression => &[
+                "punctuation.definition.template-expression.begin",
+                "punctuation.definition.template-expression.end",
+            ],
             Self::Heading => &["markup.heading"],
             Self::Emphasis => &["emphasis"],
             Self::Strong => &["strong"],

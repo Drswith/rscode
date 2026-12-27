@@ -159,6 +159,14 @@ pub(crate) fn apply_color_key(
         "editor.lineHighlightBackground" => colors.editor_line_highlight_bg = value,
         "editor.lineHighlightBorder" => colors.editor_line_highlight_border = value,
         "editor.findMatchHighlightBackground" => colors.editor_find_match_highlight_bg = value,
+        "editorBracketHighlight.foreground1" => colors.editor_bracket_fg[0] = value,
+        "editorBracketHighlight.foreground2" => colors.editor_bracket_fg[1] = value,
+        "editorBracketHighlight.foreground3" => colors.editor_bracket_fg[2] = value,
+        "editorBracketHighlight.foreground4" => colors.editor_bracket_fg[3] = value,
+        "editorBracketHighlight.foreground5" => colors.editor_bracket_fg[4] = value,
+        "editorBracketHighlight.foreground6" => colors.editor_bracket_fg[5] = value,
+        "editor.wordHighlightBackground" => colors.editor_word_highlight_bg = value,
+        "terminal.initialHintForeground" => colors.terminal_initial_hint_fg = value,
         "editor.selectionBackground" => colors.editor_selection_bg = value,
         "editorCursor.foreground" => colors.editor_cursor_fg = value,
         "editorError.foreground" => colors.editor_error_fg = value,
@@ -224,5 +232,44 @@ pub(crate) fn apply_color_key(
                 colors.terminal_ansi[idx] = value;
             }
         }
+    }
+}
+
+// colorizedBracketPairsDecorationProvider.ts skips transparent entries before cycling.
+impl WorkbenchColors {
+    /// Resolve a zero-based bracket nesting level, falling back to syntax if all are transparent.
+    #[must_use]
+    pub fn bracket_foreground(&self, level: usize) -> Option<Rgba8> {
+        let mut visible = self.editor_bracket_fg.iter().copied().filter(|c| c.a != 0);
+        visible.nth(level.checked_rem(visible.clone().count())?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Rgba8, ThemePackage};
+
+    #[test]
+    fn editor_and_terminal_colors_follow_the_theme_and_overrides() {
+        let dark = ThemePackage::dark_2026();
+        let light = ThemePackage::light_2026();
+        assert_eq!(dark.colors.editor_word_highlight_bg, Rgba8::rgba(0x27678250));
+        assert_eq!(light.colors.editor_word_highlight_bg, Rgba8::rgba(0x0069CC26));
+        assert_eq!(dark.colors.terminal_initial_hint_fg, Rgba8::rgba(0xFFFFFF56));
+        assert_eq!(light.colors.terminal_initial_hint_fg, Rgba8::rgba(0x00000077));
+        assert_eq!(dark.colors.bracket_foreground(3), Some(Rgba8::rgb(0xFFD700)));
+        assert_eq!(light.colors.bracket_foreground(1), Some(Rgba8::rgb(0x319331)));
+        let custom = dark.with_color_customizations(&serde_json::json!({
+            "editorBracketHighlight.foreground2": "#0000",
+            "editorBracketHighlight.foreground6": "#123456",
+            "editor.wordHighlightBackground": "#34567890",
+            "terminal.initialHintForeground": "#1234"
+        }));
+        assert_eq!(custom.colors.bracket_foreground(5), Some(Rgba8::rgb(0x123456)));
+        assert_eq!(custom.colors.editor_word_highlight_bg, Rgba8::rgba(0x34567890));
+        assert_eq!(custom.colors.terminal_initial_hint_fg, Rgba8::rgba(0x11223344));
+        let mut colors = custom.colors;
+        colors.editor_bracket_fg.fill(Rgba8::rgba(0));
+        assert_eq!(colors.bracket_foreground(0), None);
     }
 }

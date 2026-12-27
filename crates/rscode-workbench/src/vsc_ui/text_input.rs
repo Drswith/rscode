@@ -24,10 +24,9 @@ use super::{
 /// Single-line input option toggle button (`case-sensitive`, `whole-word`, `regex`, `preserve-case`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VscInputOptionToggle<'a> {
-    /// Short fallback label (`"Aa"`, `"ab"`, `".*"`, `"AB"`) used when Codicon font is absent.
+    /// Fallback label used without a Codicon font.
     pub label: &'a str,
-    /// Optional Codicon icon name from `codicon_mapping.json` (`"case-sensitive"`, `"whole-word"`,
-    /// `"regex"`, `"preserve-case"`).
+    /// Codicon name for search, replace or file pattern controls.
     pub codicon_name: Option<&'a str>,
     /// Accessible tooltip/label text.
     pub aria_label: &'a str,
@@ -75,7 +74,12 @@ impl<'a> VscInputOptionToggle<'a> {
             "AB" => Some("preserve-case"),
             _ => None,
         })?;
-        codicon_glyph(name)
+        // patternInputWidget.ts toggles, from base/common/codiconsLibrary.ts.
+        match name {
+            "book" => Some('\u{eaa4}'),
+            "exclude" => Some('\u{eae5}'),
+            _ => codicon_glyph(name),
+        }
     }
 
     /// Renders a `20x20` inline option toggle using `inputOption.*` tokens and returns `true`
@@ -129,8 +133,7 @@ impl<'a> VscInputOptionToggle<'a> {
                         .font(codicon_font)
                         .text_size(14.0)
                         .text_color(fg);
-                    // Expose zero-ink semantic label so accessibility trees and locked
-                    // `cpui-test` gates resolve `"Aa"`/`"ab"`/`".*"`/`"AB"` at the toggle center.
+                    // Preserve the text label at the toggle center for accessibility.
                     ui.container(
                         Style::row()
                             .absolute()

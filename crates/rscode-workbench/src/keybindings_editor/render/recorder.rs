@@ -46,7 +46,7 @@ pub(super) fn render_define_keybinding_modal(
             .rounded(crate::vsc_ui::CORNER_RADIUS_LARGE)
             .shadow(12, 0, pal.widget_shadow.alpha(0.14))
             .px(11)
-            .pt(14)
+            .pt(11)
             .pb(10)
             .gap(10)
             .children_with_response(|ui| {
@@ -54,6 +54,7 @@ pub(super) fn render_define_keybinding_modal(
                 ui.container(Style::row().w_fill().center()).children(|ui| {
                     ui.text(DEFINE_KEYBINDING_PROMPT)
                         .text_size(13)
+                        .line_height(18)
                         .text_color(fg);
                 });
 

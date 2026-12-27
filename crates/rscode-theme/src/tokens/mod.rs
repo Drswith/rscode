@@ -185,6 +185,12 @@ pub struct WorkbenchColors {
     pub editor_line_highlight_border: Rgba8,
     /// `editor.findMatchHighlightBackground`
     pub editor_find_match_highlight_bg: Rgba8,
+    /// `editorBracketHighlight.foreground1..6` (editorColorRegistry.ts).
+    pub editor_bracket_fg: [Rgba8; 6],
+    /// `editor.wordHighlightBackground` (highlightDecorations.ts).
+    pub editor_word_highlight_bg: Rgba8,
+    /// `terminal.initialHintForeground` (terminalColorRegistry.ts).
+    pub terminal_initial_hint_fg: Rgba8,
     /// `editor.selectionBackground`
     pub editor_selection_bg: Rgba8,
     /// `editorCursor.foreground`
@@ -373,6 +379,9 @@ impl WorkbenchColors {
             editor_line_highlight_bg: Rgba8::rgba(0x00000000),
             editor_line_highlight_border: Rgba8::rgb(0x282828),
             editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0055),
+            editor_bracket_fg: [Rgba8::rgb(0xFFD700), Rgba8::rgb(0xDA70D6), Rgba8::rgb(0x179FFF), Rgba8::rgba(0), Rgba8::rgba(0), Rgba8::rgba(0)],
+            editor_word_highlight_bg: Rgba8::rgba(0x575757B8),
+            terminal_initial_hint_fg: Rgba8::rgba(0xFFFFFF56),
             editor_selection_bg: Rgba8::rgba(0x264F78CC),
             editor_cursor_fg: Rgba8::rgb(0xAEAFAD),
             editor_error_fg: Rgba8::rgb(0xF14C4C),
@@ -519,6 +528,9 @@ impl WorkbenchColors {
             editor_line_highlight_bg: Rgba8::rgba(0x00000000),
             editor_line_highlight_border: Rgba8::rgb(0xEEEEEE),
             editor_find_match_highlight_bg: Rgba8::rgba(0xEA5C0033),
+            editor_bracket_fg: [Rgba8::rgb(0x0431FA), Rgba8::rgb(0x319331), Rgba8::rgb(0x7B3814), Rgba8::rgba(0), Rgba8::rgba(0), Rgba8::rgba(0)],
+            editor_word_highlight_bg: Rgba8::rgba(0x57575740),
+            terminal_initial_hint_fg: Rgba8::rgba(0x00000077),
             editor_selection_bg: Rgba8::rgba(0xADD6FFCC),
             editor_cursor_fg: Rgba8::rgb(0x000000),
             editor_error_fg: Rgba8::rgb(0xE51400),

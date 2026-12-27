@@ -38,18 +38,7 @@ impl WorkbenchApp {
         };
         let size = self.terminal_settings.font_size;
         let line = self.terminal_settings.line_height;
-        // terminalColorRegistry.ts: terminal.initialHintForeground defaults.
-        let (tone, a) = if self.is_dark_theme {
-            (1.0, 86.0 / 255.0)
-        } else {
-            (0.0, 7.0 / 15.0)
-        };
-        let fg = cpui::Color {
-            r: tone,
-            g: tone,
-            b: tone,
-            a,
-        };
+        let fg = to_cpui_color(self.colors.terminal_initial_hint_fg);
         let link = to_cpui_color(self.colors.text_link_fg);
         let compact = width <= 500.0;
         let lead = "Use Split Terminal to open a second shell.";

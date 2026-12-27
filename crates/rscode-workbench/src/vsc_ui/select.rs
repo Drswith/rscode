@@ -95,8 +95,10 @@ impl VscSelect {
                 }
             })
             .children_with_response(|ui| {
+                let tracking = ui_tracking(ui, current_label);
                 ui.text(current_label)
                     .text_size(13)
+                    .letter_spacing(tracking)
                     .truncate()
                     .text_color(pal.settings_dropdown_fg);
                 let codicon_font = active_codicon_font();
@@ -269,4 +271,15 @@ impl VscSelect {
 
         false
     }
+}
+
+// workbench/browser/media/style.css uses -apple-system. Match average Latin advances
+// on the fallback UI face, accounting for the gaps between letters.
+pub(crate) fn ui_tracking(ui: &Ui<'_>, text: &str) -> f32 {
+    if !cfg!(target_os = "macos") || !text.is_ascii() {
+        return 0.0;
+    }
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let width = ui.font_system().measure(cpui::Font::ui(13.0), letters);
+    (super::floating_menu::text_width(ui, letters) - width) / (letters.len() - 1) as f32
 }
