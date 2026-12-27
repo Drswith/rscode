@@ -208,6 +208,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_title_actions_wait_for_the_managed_hover_delay() {
+        use crate::WorkbenchApp;
+        use cpui_test::{Harness, Setup};
+        use std::time::Duration;
+
+        let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+        app.native_menubar_active = true;
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        h.move_to((1205.0, crate::vsc_ui::TITLE_BAR_HEIGHT * 0.5));
+        h.advance(Duration::from_millis(750));
+        assert!(crate::vsc_ui::active_tooltip_id().is_none());
+        h.advance(Duration::from_millis(800));
+        assert!(crate::vsc_ui::active_tooltip_id().is_some());
+    }
+
+    #[test]
     fn resolves_single_and_two_step_chords_without_hardcoding() {
         let km_mac = KeychordMachine::vscode_defaults(Platform::MacOs);
         let ctx = WhenContext::EDITOR_FOCUS;

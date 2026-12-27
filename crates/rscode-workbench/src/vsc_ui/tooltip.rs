@@ -39,7 +39,7 @@ const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HoverGroup {
     Workbench,
-    CommandCenter,
+    TitleBar,
     StatusBar,
 }
 
@@ -297,11 +297,7 @@ impl VscHoverTooltip {
             Side::Right => (card.x - extent, start),
             Side::Left => (card.x + card.w - STROKE_THICKNESS, start),
         };
-        let (w, h) = if vertical {
-            (span, depth)
-        } else {
-            (depth, span)
-        };
+        let (w, h) = if vertical { (span, depth) } else { (depth, span) };
         ui.overlay(Place::Edge(Side::Left))
             .offset(x, y)
             .children(|ui| {
@@ -362,7 +358,7 @@ impl VscHoverTooltip {
         ui: &mut Ui<'_>,
         pos: (f32, f32),
         radius: f32,
-        backdrop: Option<Color>,
+        backdrop: Option<(Color, f32, f32)>,
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let pal = VscPalette::current();
@@ -385,20 +381,29 @@ impl VscHoverTooltip {
                     .px(8.0)
                     .py(2.0)
                     .center();
-                if pal.modern_ui
-                    && let Some(row) = backdrop
-                {
+                if pal.modern_ui && let Some((row, _, _)) = backdrop {
                     // layoutService.ts: 80% opacity. Approximate the blur across the row boundary.
                     let glass = pal.hover_widget_bg;
                     let row_glass = glass.mix(row, 1.0 - 0.80);
+                    // Extend the transition by one blur radius across the card.
+                    let ramp = (25.0 / (25.0 + 12.0)) * 0.5;
                     style = style.bg_gradient(cpui::Gradient::linear(
                         180.0,
-                        glass.mix(row_glass, 0.5),
-                        row_glass,
+                        glass.mix(row_glass, 0.75 - ramp * 0.5),
+                        glass.mix(row_glass, 0.75 + ramp * 0.5),
                     ));
                 }
                 ui.container(style).children(|ui| {
-                    if pal.modern_ui && backdrop.is_none() {
+                    if let Some((_, edge, width)) = backdrop.filter(|_| pal.modern_ui) {
+                        // frostedGlass.css: spread a visible row edge over three blur radii.
+                        let spread = 3.0 * 12.0;
+                        let outside = bg.mix(shadow_color.alpha(1.0), shadow_color.a * (1.0 - 0.80));
+                        ui.container(cpui::Style::row().absolute().left((edge - spread * 0.5).clamp(1.0, width - 1.0))
+                            .top(1).bottom(1).right((width - edge - spread * 0.5).clamp(1.0, width - 1.0))
+                            .bg_gradient(cpui::Gradient::linear(90.0, outside.alpha(0.0), outside)));
+                        ui.container(cpui::Style::row().absolute().left((edge + spread * 0.5).clamp(1.0, width - 1.0))
+                            .right(1).top(1).bottom(1).bg(outside));
+                    } else if pal.modern_ui {
                         // shortcut: approximate the padding-box edge over the blurred border and shadow.
                         let stroke = Self::border(pal, bg);
                         let underlay = stroke.mix(shadow_color.alpha(1.0), shadow_color.a);
@@ -449,6 +454,18 @@ impl VscHoverTooltip {
         Self::render_label(ui, anchor.rect(), label, shortcut, side)
     }
 
+    pub(crate) fn show_title_action(ui: &mut Ui<'_>, anchor: &Response, label: &str, shortcut: Option<impl Display>, app: &crate::WorkbenchApp) {
+        // Retain the custom menu bar's warm handoff when it owns the title bar.
+        let (delay, group) = if app.native_menubar_active {
+            (Self::managed_delay(app), HoverGroup::TitleBar)
+        } else {
+            (TOOLTIP_DELAY, HoverGroup::Workbench)
+        };
+        if Self::should_show(ui, anchor, delay, Some(group), None) {
+            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom);
+        }
+    }
+
     // editorTabsControl.ts getHoverTitle: resource labels use the managed hover delay.
     pub(crate) fn show_tab_title(
         ui: &mut Ui<'_>,
@@ -482,7 +499,7 @@ impl VscHoverTooltip {
     }
 
     pub(crate) fn show_command_center(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
-        Self::inner_action(ui, anchor, label, delay, HoverGroup::CommandCenter);
+        Self::inner_action(ui, anchor, label, delay, HoverGroup::TitleBar);
     }
 
     fn inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration, group: HoverGroup) {
@@ -519,7 +536,9 @@ impl VscHoverTooltip {
             } else {
                 5.0
             };
-            let backdrop = first_row.filter(|_| top > rect.y);
+            let edge = rect.right() - left;
+            let backdrop = first_row.filter(|_| top > rect.y)
+                .map(|row| (row, edge, width));
             Self::card(ui, (left, top), radius, backdrop, |ui| {
                 ui.text(label)
                     .text_size(12)
