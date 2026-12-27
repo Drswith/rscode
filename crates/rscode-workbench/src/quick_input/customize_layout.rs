@@ -78,20 +78,20 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
         "F11"
     };
     let zen_key = key_for(CommandId::TOGGLE_ZEN_MODE);
-    vec![
+    let mut items = vec![
         // 1. Visibility (exact upstream order: Activity Bar, Primary, Secondary, Panel, Status Bar)
         QuickInputItem::new("Activity Bar", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleActivityBar))
             .with_inline_group("Visibility")
-            .with_icon("layout-activitybar-left"),
+            .with_icon(if sb_left { "layout-activitybar-left" } else { "layout-activitybar-right" }),
         QuickInputItem::new(t(nk::MI_PRIMARY_SIDE_BAR), "", primary_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePrimarySideBar))
             .with_inline_group("Visibility")
-            .with_icon(if app.side_bar_visible { "layout-sidebar-left" } else { "layout-sidebar-left-off" }),
+            .with_icon(if sb_left { "layout-sidebar-left" } else { "layout-sidebar-right" }),
         QuickInputItem::new(t(nk::MI_SECONDARY_SIDE_BAR), "", secondary_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleSecondarySideBar))
             .with_inline_group("Visibility")
-            .with_icon(if app.auxiliary_bar_visible { "layout-sidebar-right" } else { "layout-sidebar-right-off" }),
+            .with_icon(if sb_left { "layout-sidebar-right" } else { "layout-sidebar-left" }),
         QuickInputItem::new(t(nk::MI_PANEL), "", panel_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::TogglePanel))
             .with_inline_group("Visibility")
-            .with_icon(if app.panel_visible { "layout-panel" } else { "layout-panel-off" }),
+            .with_icon("layout-panel"),
         QuickInputItem::new(t(nk::MI_STATUS_BAR), "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleStatusBar))
             .with_inline_group("Visibility")
             .with_icon("layout-statusbar"),
@@ -154,7 +154,24 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
         QuickInputItem::new("Reset View Locations", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ResetViewLocations))
             .with_inline_group("Modes")
             .with_icon("discard"),
-    ]
+    ];
+    if !app.shell_metrics.is_modern() {
+        items.retain(|item| item.inline_group != Some("Layout Density"));
+    }
+    items
+}
+
+// layoutActions.ts CreateToggleLayoutItem: visibility is an action, independent of the layout icon.
+pub(super) fn visibility_icon(app: &WorkbenchApp, action: CustomizeLayoutAction) -> Option<&'static str> {
+    let visible = match action {
+        CustomizeLayoutAction::ToggleActivityBar => app.activity_bar_location != ActivityBarLocation::Hidden,
+        CustomizeLayoutAction::TogglePrimarySideBar => app.side_bar_visible,
+        CustomizeLayoutAction::ToggleSecondarySideBar => app.auxiliary_bar_visible,
+        CustomizeLayoutAction::TogglePanel => app.panel_visible,
+        CustomizeLayoutAction::ToggleStatusBar => app.status_bar_visible,
+        _ => return None,
+    };
+    Some(if visible { "eye" } else { "eye-closed" })
 }
 
 /// Applies a [`CustomizeLayoutAction`] immediately (keeping Quick Input open for live toggling).
