@@ -385,8 +385,8 @@ impl VscHoverTooltip {
                     // layoutService.ts: 80% opacity. Approximate the blur across the row boundary.
                     let glass = pal.hover_widget_bg;
                     let row_glass = glass.mix(row, 1.0 - 0.80);
-                    // Extend the transition by one blur radius across the card.
-                    let ramp = (25.0 / (25.0 + 12.0)) * 0.5;
+                    // Extend the padding-box transition by the blur radius.
+                    let ramp = (25.0 - 2.0 * STROKE_THICKNESS) / (25.0 + 12.0) * 0.5;
                     style = style.bg_gradient(cpui::Gradient::linear(
                         180.0,
                         glass.mix(row_glass, 0.75 - ramp * 0.5),
@@ -397,7 +397,7 @@ impl VscHoverTooltip {
                     if let Some((_, edge, width)) = backdrop.filter(|_| pal.modern_ui) {
                         // frostedGlass.css: spread a visible row edge over three blur radii.
                         let spread = 3.0 * 12.0;
-                        let outside = bg.mix(shadow_color.alpha(1.0), shadow_color.a * (1.0 - 0.80));
+                        let outside = pal.hover_widget_bg.mix(shadow_color.alpha(1.0), shadow_color.a * (1.0 - 0.80));
                         ui.container(cpui::Style::row().absolute().left((edge - spread * 0.5).clamp(1.0, width - 1.0))
                             .top(1).bottom(1).right((width - edge - spread * 0.5).clamp(1.0, width - 1.0))
                             .bg_gradient(cpui::Gradient::linear(90.0, outside.alpha(0.0), outside)));

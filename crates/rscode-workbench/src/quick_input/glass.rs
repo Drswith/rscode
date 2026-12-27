@@ -245,6 +245,11 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                 p.contains(x, y) && y < p.y + app.shell_metrics.panel_header_height()
             }) {
                 (c.panel_bg.mix(c.panel_title_active_fg, ink), opacity)
+            } else if panel.is_some_and(|p| {
+                p.contains(x, y) && y >= p.y + app.shell_metrics.panel_header_height() + 3.0 * SIGMA
+            }) {
+                // Beyond the title's blur footprint only the panel surface contributes.
+                (c.panel_bg, opacity)
             } else if editor_visible && canvas.contains(x, y) {
                 (c.editor_bg.mix(c.editor_fg, ink), opacity)
             } else {
