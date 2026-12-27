@@ -294,23 +294,7 @@ pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
         return margin;
     }
     let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-    // style.css -apple-system: remaining lowercase kerning before x, measured in
-    // 1/2048 em with NSFont.systemFont(ofSize: 13), width(ab) - width(a) - width(b).
-    let kern = if cfg!(target_os = "macos") && label.is_ascii() {
-        label
-            .as_bytes()
-            .windows(2)
-            .map(|pair| match pair {
-                [b'b' | b'o' | b'p', b'x'] => -50,
-                [b'e', b'x'] => -40,
-                [b's', b'x'] => -20,
-                _ => 0,
-            })
-            .sum::<i32>()
-    } else {
-        0
-    };
-    margin + width - width.ceil() + kern as f32 * 13.0 / 2048.0
+    margin + width - width.ceil()
 }
 
 // style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.

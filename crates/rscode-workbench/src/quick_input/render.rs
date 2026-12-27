@@ -18,7 +18,7 @@ use crate::quick_input::{
     strip_mode_prefix,
 };
 use crate::tooltip::workbench_tooltip;
-use crate::vsc_ui::{VscPalette, set_active_vsc_palette};
+use crate::vsc_ui::VscPalette;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 thread_local! {
@@ -261,8 +261,7 @@ impl WorkbenchApp {
                     });
                     let input_resp = input_out.response;
                     if self.quick_input_query.is_empty() {
-                        let first = items.first().filter(|_| self.quick_input_selected == 0)
-                            .map(|item| (focus_bg, if item.hint_is_plain_text { "" } else { item.hint.as_str() }));
+                        let first = (!items.is_empty() && self.quick_input_selected == 0).then_some(focus_bg);
                         crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input_resp, input_out.outer_rect, placeholder, first);
                     }
                     if input_resp.changed() {
@@ -287,15 +286,10 @@ impl WorkbenchApp {
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
                 let viewport = (header_h + list_h + 7.0).round() - header_h;
-                let fading = fade.filter(|_| !hover_enabled && raw_h > list_h && self.quick_input_selected == 0);
-                if let Some(opacity) = fading {
-                    if opacity > 0.0 { ui.request_repaint(); }
-                    let scrollbar_bg = pal.scrollbar_bg.alpha(pal.scrollbar_bg.a * opacity);
-                    set_active_vsc_palette(VscPalette { scrollbar_bg, ..pal });
-                }
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
+                    .resume_fade(fade.filter(|_| !hover_enabled))
                     .sticky_header(modern_ui || is_dark)
                     .max_h(viewport)
                     .h(viewport)
@@ -545,9 +539,8 @@ impl WorkbenchApp {
                             }
                         });
                     });
-                if fading.is_some() { set_active_vsc_palette(pal); }
                 if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
-                    super::glass::scroll_shadow(ui, header_h, pal.widget_shadow);
+                    crate::vsc_ui::scroll_area::scroll_shadow(ui, header_h, 1.0, pal.scrollbar_shadow);
                 }
                 });
             });

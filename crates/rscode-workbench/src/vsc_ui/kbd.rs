@@ -50,7 +50,7 @@ const fn is_mac_modifier_char(ch: char) -> bool {
 /// Calls `f` for each individual keycap slice inside a single non-space chord step.
 /// Splits consecutive leading macOS modifier symbols (`⌃`, `⌥`, `⇧`, `⌘`) into separate slices
 /// (e.g. `"⇧⌘W"` -> `["⇧", "⌘", "W"]`, `"⌘↩"` -> `["⌘", "↩"]`) with zero heap allocations.
-pub(crate) fn for_each_mac_or_plain_key<'a>(part: &'a str, mut f: impl FnMut(&'a str)) {
+fn for_each_mac_or_plain_key<'a>(part: &'a str, mut f: impl FnMut(&'a str)) {
     let mut rest = part;
     while let Some(ch) = rest.chars().next() {
         if !is_mac_modifier_char(ch) {

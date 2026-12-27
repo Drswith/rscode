@@ -201,7 +201,7 @@ fn build_builtin_row(
         category: desc.category.to_owned(),
         display_category,
         title: title.to_owned(),
-        description: builtin_description(desc).to_owned(),
+        description: desc.description.to_owned(),
         tier: desc.tier,
         scope: desc.scope,
         source_extension: None,
@@ -286,17 +286,6 @@ fn build_widget_state(
     }
 }
 
-// files.contribution.ts:301, with the setting reference expanded to its display label.
-fn builtin_description(desc: &SettingDescriptor) -> &str {
-    match desc.key {
-        "files.autoSaveDelay" => concat!(
-            "Controls the delay in milliseconds after which an editor with unsaved changes is saved ",
-            "automatically. Only applies when \"Files: Auto Save\" is set to \"afterDelay\"."
-        ),
-        _ => desc.description,
-    }
-}
-
 fn matches_terms_builtin(desc: &SettingDescriptor, terms: &[String]) -> bool {
     if terms.is_empty() {
         return true;
@@ -304,7 +293,7 @@ fn matches_terms_builtin(desc: &SettingDescriptor, terms: &[String]) -> bool {
     terms.iter().all(|tok| {
         desc.key.to_ascii_lowercase().contains(tok)
             || desc.title.to_ascii_lowercase().contains(tok)
-            || builtin_description(desc).to_ascii_lowercase().contains(tok)
+            || desc.description.to_ascii_lowercase().contains(tok)
             || desc.category.to_ascii_lowercase().contains(tok)
             || desc.tags.iter().any(|t| t.to_ascii_lowercase().contains(tok))
     })

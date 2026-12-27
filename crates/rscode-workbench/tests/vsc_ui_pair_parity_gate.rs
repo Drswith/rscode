@@ -132,6 +132,11 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "08_01_search_widget_replace_expanded"),
     ("dark_2026_modern", "04_01_quick_input_initial_help"),
     ("dark_modern_classic", "04_01_quick_input_initial_help"),
+    ("dark_modern_classic", "03_08_ctx_scm_modified_file"),
+    ("dark_2026_modern", "07_03_sidebar_sash_hover_drag"),
+    ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
+    ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
+    ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -258,6 +263,13 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "07_02_terminal_list_hover_right_click"),
     ("dark_modern_classic", "08_02_scm_commit_autogrow_and_split_button"),
     ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
+    ("dark_2026_modern", "03_04_ctx_explorer_src_folder"),
+    ("dark_modern_classic", "03_04_ctx_explorer_src_folder"),
+    ("light_2026_modern", "03_04_ctx_explorer_src_folder"),
+    ("dark_modern_classic", "04_05_quick_input_customize_layout_top"),
+    ("dark_2026_modern", "07_03_sidebar_sash_hover_drag"),
+    ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
+    ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
 ];
 
 fn repo_root() -> PathBuf {

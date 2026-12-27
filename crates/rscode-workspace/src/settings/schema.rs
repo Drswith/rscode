@@ -245,7 +245,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
 
     // --- Tier A: Files (6) ---
     setting!(WiredAndTested, UserOrWorkspace, "files.autoSave", "Files", "Auto Save", "Controls [auto save](https://code.visualstudio.com/docs/editor/codebasics#_save-auto-save) of editors that have unsaved changes.", SettingValueType::Enum { options: AUTO_SAVE_OPTS }, "\"off\"", ["save", "m11"]),
-    setting!(WiredAndTested, UserOrWorkspace, "files.autoSaveDelay", "Files", "Auto Save Delay", "Delay in ms before `afterDelay` auto-save triggers.", SettingValueType::Int { min: Some(0), max: Some(600_000) }, "1000", ["save", "m11"]),
+    setting!(WiredAndTested, UserOrWorkspace, "files.autoSaveDelay", "Files", "Auto Save Delay", "Controls the delay in milliseconds after which an editor with unsaved changes is saved automatically. Only applies when \"Files: Auto Save\" is set to \"afterDelay\".", SettingValueType::Int { min: Some(0), max: Some(600_000) }, "1000", ["save", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "files.trimTrailingWhitespace", "Files", "Trim Trailing Whitespace", "Trims trailing whitespace when saving.", SettingValueType::Bool, "false", ["save", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "files.insertFinalNewline", "Files", "Insert Final Newline", "Ensures a trailing newline when saving.", SettingValueType::Bool, "false", ["save", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "files.eol", "Files", "End of Line", "Default line ending character sequence.", SettingValueType::Enum { options: EOL_OPTS }, "\"auto\"", ["eol", "m11"]),

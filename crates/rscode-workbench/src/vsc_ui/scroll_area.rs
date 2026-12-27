@@ -110,6 +110,7 @@ pub struct VscScrollArea {
     max_h: Option<f32>,
     settings_tree: Option<bool>,
     sticky_header: bool,
+    resumed_opacity: Option<f32>,
     pad_x: f32,
     pad_y: f32,
     bg: Option<Color>,
@@ -133,6 +134,7 @@ impl VscScrollArea {
             max_h: None,
             settings_tree: None,
             sticky_header: false,
+            resumed_opacity: None,
             pad_x: 0.0,
             pad_y: 0.0,
             bg: None,
@@ -170,6 +172,12 @@ impl VscScrollArea {
     /// Settings uses the workbench scrollbar width and keeps a subdued thumb after filtering.
     pub(crate) const fn settings_tree(mut self, filtered: bool) -> Self {
         self.settings_tree = Some(filtered);
+        self
+    }
+
+    // A picker can reopen during the mouseleave transition while its list was unmounted.
+    pub(crate) const fn resume_fade(mut self, opacity: Option<f32>) -> Self {
+        self.resumed_opacity = opacity;
         self
     }
 
@@ -293,7 +301,7 @@ impl VscScrollArea {
                     // scrollableElement.ts listens for mouseover, not a stationary pointer
                     // under a newly opened list.
                     let inside = ptr.is_some_and(|(x, y)| rect.contains(x, y));
-                    state.mouse_over = inside && (state.mouse_over || state.pointer != ptr || pressed);
+                    state.mouse_over = self.resumed_opacity.is_none() && inside && (state.mouse_over || state.pointer != ptr || pressed);
                     state.pointer = ptr;
                     let Some((thumb_y, thumb_h)) = thumb_geom else {
                         state.dragging = false;
@@ -355,18 +363,7 @@ impl VscScrollArea {
 
             // 3px top scrollbar.shadow strip whenever scrolled below the top edge.
             if !self.sticky_header && metrics.offset > 0.5 {
-                let shadow_color = pal.widget_shadow.alpha(if pal.is_dark { 0.36 } else { 0.14 });
-                ui.container(
-                    Style::row()
-                        .absolute()
-                        .left(0.0)
-                        .right(0.0)
-                        .top(0.0)
-                        .h(SCROLLBAR_SHADOW_HEIGHT)
-                        .rounded(0.0)
-                        .bg(shadow_color),
-                )
-                .children(|_| {});
+                scroll_shadow(ui, 0.0, 0.0, pal.scrollbar_shadow);
             }
 
             // scrollbars.css .visible and .invisible.fade respect reduced motion.
@@ -375,6 +372,14 @@ impl VscScrollArea {
                 f32::from(show_thumb),
                 Motion::new(if show_thumb { 0.1 } else { 0.8 }).linear(),
             );
+            let opacity = if let Some(remaining) = self.resumed_opacity.filter(|_| !show_thumb) {
+                if remaining > 0.0 && thumb_geom.is_some() {
+                    ui.request_repaint();
+                }
+                remaining
+            } else {
+                opacity
+            };
             // scrollbarState.ts returns the entire track when the filtered content fits.
             let filtered = self.settings_tree == Some(true) && viewport_h > 0.0 && thumb_geom.is_none();
             let thumb_color = if filtered && opacity == 0.0 {
@@ -413,5 +418,24 @@ impl VscScrollArea {
         });
 
         inner_out.expect("scroll area closure executed once")
+    }
+}
+
+// scrollbars.css:42–46 clips the 6px inset shadow to 3px, inset 3px on the left.
+pub(crate) fn scroll_shadow(ui: &mut Ui<'_>, top: f32, inset: f32, shadow: Color) {
+    let weights = std::array::from_fn::<_, 9, _>(|i| (-0.5 * ((i + 1) as f32 / 3.0).powi(2)).exp());
+    let mut tail = weights.iter().sum::<f32>();
+    let norm = 1.0 + tail * 2.0;
+    for (i, weight) in weights.into_iter().take(3).enumerate() {
+        ui.container(
+            Style::row()
+                .absolute()
+                .left(3.0 + inset)
+                .right(inset)
+                .top(top + i as f32)
+                .h(1)
+                .bg(shadow.alpha(shadow.a * tail / norm)),
+        );
+        tail -= weight;
     }
 }
