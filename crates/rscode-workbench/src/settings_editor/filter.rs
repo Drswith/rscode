@@ -133,6 +133,54 @@ pub(super) fn build_rows(
                 highlighted_key == Some(desc.key),
             ));
         }
+        // formatActionsMultiple.ts registers editor.defaultFormatter; schema crate does not.
+        const DF_KEY: &str = "editor.defaultFormatter";
+        let df_visible = SETTING_DESCRIPTORS.iter().all(|d| d.key != DF_KEY)
+            && selected_category.is_none_or(|cat| cat == toc_group("Text Editor", DF_KEY))
+            && !(filter.include_unsupported && filter.terms.is_empty() && !filter.modified_only);
+        if df_visible {
+            let modified = SettingsEditorState::is_modified_in_scope(
+                user_raw,
+                workspace_raw,
+                folder_raw,
+                scope,
+                lang,
+                DF_KEY,
+            );
+            const TITLE: &str = "Default Formatter";
+            const DESC: &str = "Defines a default formatter which takes precedence over all other formatter settings. Must be the identifier of an extension contributing a formatter.";
+            let terms_ok = filter.terms.iter().all(|tok| {
+                DF_KEY.contains(tok)
+                    || TITLE.to_ascii_lowercase().contains(tok)
+                    || DESC.to_ascii_lowercase().contains(tok)
+                    || "editor".contains(tok)
+                    || "text editor".contains(tok)
+            });
+            if (!filter.modified_only || modified) && terms_ok {
+                rows.push(SettingsEditorRow {
+                    key: DF_KEY.to_owned(),
+                    category: "Text Editor".to_owned(),
+                    display_category: "Editor".to_owned(),
+                    title: TITLE.to_owned(),
+                    description: DESC.to_owned(),
+                    tier: SettingSupportTier::WiredAndTested,
+                    scope: SettingScope::LanguageOverridable,
+                    source_extension: None,
+                    meta_label: match lang {
+                        Some(l) => format!("[{l}] · Editor · {DF_KEY}"),
+                        None => format!("Editor · {DF_KEY}"),
+                    },
+                    modified_in_active_scope: modified,
+                    blocked_application_scope: false,
+                    blocked_folder_scope: false,
+                    highlighted: highlighted_key == Some(DF_KEY),
+                    widget: RowWidgetState::Enum {
+                        selected: 0,
+                        options: vec![(0, "None")],
+                    },
+                });
+            }
+        }
     }
 
     let show_ext = filter.ext_filter.is_some()

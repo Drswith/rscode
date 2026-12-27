@@ -1,6 +1,7 @@
 //! Keyboard Shortcuts Editor (`TabKind::KeybindingsEditor`), `@source:` / key-lookup filter,
 //! and cached virtualized row model (`DRS-321`, `ADR-0004` Decision F).
 
+mod catalog;
 mod io;
 mod labels;
 pub mod record;
@@ -288,6 +289,48 @@ impl KeybindingsEditorState {
     }
 }
 
+fn command_title(command: CommandId, registry: &CommandRegistry) -> String {
+    if let Some(label) = catalog::command_label(command.0) {
+        return label.to_owned();
+    }
+    registry
+        .get(command)
+        .map_or_else(String::new, |d| d.palette_label())
+}
+
+fn bound_row(
+    command: CommandId,
+    title: String,
+    chord: KeyChord,
+    when: String,
+    source: KeybindingSource,
+    platform: rscode_workspace::Platform,
+) -> KeybindingRow {
+    KeybindingRow {
+        command,
+        title,
+        chord: Some(chord),
+        key_display: vscode_ui_chord_display(chord, platform),
+        key_spec: chord.to_jsonc_spec(),
+        key_vscode_lower: chord.display_for_platform(platform).to_ascii_lowercase(),
+        raw_when: when,
+        source,
+    }
+}
+
+fn unbound_row(command: CommandId, title: String) -> KeybindingRow {
+    KeybindingRow {
+        command,
+        title,
+        chord: None,
+        key_display: String::new(),
+        key_spec: String::new(),
+        key_vscode_lower: String::new(),
+        raw_when: String::new(),
+        source: KeybindingSource::System,
+    }
+}
+
 fn build_filtered_rows(
     keymap: &KeychordMachine,
     registry: &CommandRegistry,
@@ -295,87 +338,95 @@ fn build_filtered_rows(
     sort_by_precedence: bool,
 ) -> Vec<KeybindingRow> {
     let platform = keymap.platform();
+    let catalog = catalog::keybinding_catalog();
     let mut rows = Vec::new();
     let mut seen_cmds: HashSet<&str> = HashSet::new();
 
     for rule in keymap.rules().iter().rev() {
+        if matches!(rule.source, KeybindingSource::System) {
+            continue;
+        }
         seen_cmds.insert(rule.command.0);
-        let title = registry
-            .get(rule.command)
-            .map_or_else(|| rule.command.0.to_owned(), |d| d.palette_label());
-        let row = KeybindingRow {
-            command: rule.command,
-            title,
-            chord: Some(rule.chord),
-            key_display: vscode_ui_chord_display(rule.chord, platform),
-            key_spec: rule.chord.to_jsonc_spec(),
-            key_vscode_lower: rule.chord.display_for_platform(platform).to_ascii_lowercase(),
-            raw_when: rule.raw_when.clone(),
-            source: rule.source,
+        let row = bound_row(
+            rule.command,
+            command_title(rule.command, registry),
+            rule.chord,
+            rule.raw_when.clone(),
+            rule.source,
+            platform,
+        );
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+
+    for entry in catalog.commands() {
+        let id_str: &'static str = entry.id.as_str();
+        seen_cmds.insert(id_str);
+        let command = CommandId(id_str);
+        let title = entry.label.clone();
+        let mut emitted = false;
+        let live: Vec<_> = entry
+            .rules
+            .iter()
+            .filter(|rule| rule.live_dom && rule.key_for_platform(platform).is_some())
+            .collect();
+        let rules: Vec<_> = if live.is_empty() {
+            entry.rules.iter().collect()
+        } else {
+            live
         };
+        for rule in rules {
+            let Some(spec) = rule.key_for_platform(platform) else {
+                continue;
+            };
+            let Ok(chord) = KeyChord::parse_for_platform(spec, platform) else {
+                continue;
+            };
+            emitted = true;
+            let row = bound_row(
+                command,
+                title.clone(),
+                chord,
+                rule.when.clone(),
+                KeybindingSource::System,
+                platform,
+            );
+            if row_matches_filter(&row, filter) {
+                rows.push(row);
+            }
+        }
+        if !emitted {
+            let row = unbound_row(command, title);
+            if row_matches_filter(&row, filter) {
+                rows.push(row);
+            }
+        }
+    }
+
+    for rule in keymap.rules().iter().rev() {
+        if !matches!(rule.source, KeybindingSource::System) || catalog.contains(rule.command.0) {
+            continue;
+        }
+        seen_cmds.insert(rule.command.0);
+        let row = bound_row(
+            rule.command,
+            command_title(rule.command, registry),
+            rule.chord,
+            rule.raw_when.clone(),
+            rule.source,
+            platform,
+        );
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }
     }
 
     for desc in registry.all() {
-        if seen_cmds.contains(desc.id.0) {
+        if !seen_cmds.insert(desc.id.0) {
             continue;
         }
-        seen_cmds.insert(desc.id.0);
-        let row = KeybindingRow {
-            command: desc.id,
-            title: desc.palette_label(),
-            chord: None,
-            key_display: String::new(),
-            key_spec: String::new(),
-            key_vscode_lower: String::new(),
-            raw_when: String::new(),
-            source: KeybindingSource::System,
-        };
-        if row_matches_filter(&row, filter) {
-            rows.push(row);
-        }
-    }
-
-    // Append validated entries from `specs/vscode-1.151.1-ref/ref-commands-and-keys.json`
-    // (100% `View: Toggle *` + core workbench commands; whitespace IDs already filtered out).
-    for entry in crate::quick_input::ref_command_catalog().entries() {
-        let id_str: &'static str = entry.id.as_str();
-        if !seen_cmds.insert(id_str) {
-            continue;
-        }
-        let chord = entry
-            .key_for_platform(platform)
-            .and_then(|spec| KeyChord::parse_for_platform(spec, platform).ok());
-        let (key_display, key_spec, key_vscode_lower) = match chord {
-            Some(c) => (
-                vscode_ui_chord_display(c, platform),
-                c.to_jsonc_spec(),
-                c.display_for_platform(platform).to_ascii_lowercase(),
-            ),
-            None => (String::new(), String::new(), String::new()),
-        };
-        let row = KeybindingRow {
-            command: CommandId(id_str),
-            title: entry.palette_label.clone(),
-            chord,
-            key_display,
-            key_spec,
-            key_vscode_lower,
-            raw_when: entry.when.clone().unwrap_or_default(),
-            source: KeybindingSource::System,
-        };
-        // inlineCompletions/browser/controller/commands.ts registers a second
-        // Tab or Shift+Tab binding specifically for the inline edit preview.
-        if matches!(id_str, "editor.action.inlineSuggest.commit" | "editor.action.inlineSuggest.commitAlternativeAction")
-            && chord.is_some() && row.raw_when != "inInlineEditsPreviewEditor"
-        {
-            let preview = KeybindingRow { raw_when: "inInlineEditsPreviewEditor".into(), ..row.clone() };
-            if row_matches_filter(&preview, filter) {
-                rows.push(preview);
-            }
-        }
+        let row = unbound_row(desc.id, command_title(desc.id, registry));
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }
@@ -391,17 +442,31 @@ fn build_filtered_rows(
             (src_rank, row.chord.is_none())
         });
     } else {
-        // keybindingsEditorModel.ts compareKeybindingData puts assigned commands first.
+        // keybindingsEditorModel.ts compareKeybindingData: assigned, labeled, locale, id.
         rows.sort_by(|a, b| {
-            a.chord.is_none().cmp(&b.chord.is_none())
+            a.chord.is_none()
+                .cmp(&b.chord.is_none())
                 .then_with(|| a.title.is_empty().cmp(&b.title.is_empty()))
-                .then_with(|| a.title.bytes().map(|b| b.to_ascii_lowercase())
-                    .cmp(b.title.bytes().map(|b| b.to_ascii_lowercase())))
+                .then_with(|| {
+                    a.title
+                        .bytes()
+                        .map(|b| b.to_ascii_lowercase())
+                        .cmp(b.title.bytes().map(|b| b.to_ascii_lowercase()))
+                })
                 .then_with(|| a.command.0.cmp(b.command.0))
+                .then_with(|| source_rank(a.source).cmp(&source_rank(b.source)))
         });
     }
 
     rows
+}
+
+fn source_rank(source: KeybindingSource) -> u8 {
+    match source {
+        KeybindingSource::User => 0,
+        KeybindingSource::Extension => 1,
+        KeybindingSource::System => 2,
+    }
 }
 
 fn row_matches_filter(row: &KeybindingRow, filter: &ParsedKeybindingFilter) -> bool {
@@ -444,4 +509,42 @@ fn preview_shortcuts_keep_the_normal_bindings() {
         assert_ne!(bindings[0].raw_when, bindings[1].raw_when);
         assert_eq!(bindings[0].chord, bindings[1].chord);
     }
+}
+
+#[test]
+fn default_table_starts_with_vscode_assigned_labels() {
+    let app = crate::WorkbenchApp::new(Vec::new());
+    let rows = build_filtered_rows(&app.keymap, &app.commands, &ParsedKeybindingFilter::default(), false);
+    let assigned: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.chord.is_some())
+        .map(|r| r.title.as_str())
+        .take(21)
+        .collect();
+    assert_eq!(
+        assigned,
+        [
+            "Accept Inline Completion",
+            "Accept Inline Suggestion",
+            "Accept Inline Suggestion",
+            "Accept Inline Suggestion Alternative Action",
+            "Accept Inline Suggestion Alternative Action",
+            "Accept Next Word Of Inline Suggestion",
+            "Accessible Diff Viewer: Go to Next Difference",
+            "Accessible Diff Viewer: Go to Previous Difference",
+            "Add Cursor Above",
+            "Add Cursor Below",
+            "Add Cursors to Line Ends",
+            "Add Line Comment",
+            "Add Selection to Next Find Match",
+            "Announce Cursor Position",
+            "Auto Fix...",
+            "Browser: Add Element to Chat",
+            "Browser: Add to Favorites",
+            "Browser: Comment on Elements",
+            "Browser: Developer Tools",
+            "Browser: Find in Page",
+            "Browser: Focus URL Input",
+        ]
+    );
 }

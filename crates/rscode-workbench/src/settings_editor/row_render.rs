@@ -160,9 +160,9 @@ pub(super) fn render_setting_row(
                             .children(|ui| {
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
-                                        let tracking = crate::vsc_ui::select::ui_tracking(ui, text);
+                                        // settingsEditor2.css:519-524 `color: var(--vscode-foreground); opacity: 0.9`.
                                         ui.text(text).text_size(13).line_height(13.0 * 1.4)
-                                            .letter_spacing(tracking).text_color(color.alpha(0.9));
+                                            .text_color(color.alpha(0.9));
                                     }
                                 };
                                 if let Some((before, label, after)) = inline_link(&row.description) {

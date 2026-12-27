@@ -9,6 +9,7 @@
 //!   `Unsupported in pure-CPU runtime` badge when searched or filtered via `@unsupported`.
 
 mod filter;
+mod io_poll;
 pub(crate) mod io_worker;
 pub mod render;
 mod row_render;
@@ -279,6 +280,8 @@ pub struct SettingsEditorState {
     pub workspace_raw: Map<String, Value>,
     /// Pre-parsed raw active `Folder` JSONC map (multi-root mode).
     pub folder_raw: Map<String, Value>,
+    /// Whether `<root>/.vscode/settings.json` has been queued for an off-thread reload.
+    pub workspace_disk_synced: bool,
     /// Whether the workbench is currently in multi-root mode (displays `Folder` tab).
     pub multi_root_mode: bool,
     /// Ordered `(root_id, display_name)` choices for the `Folder` scope picker.
@@ -343,6 +346,7 @@ impl SettingsEditorState {
             user_raw: Map::new(),
             workspace_raw: Map::new(),
             folder_raw: Map::new(),
+            workspace_disk_synced: false,
             multi_root_mode: false,
             folder_choices: Vec::new(),
             active_folder_root: None,
@@ -514,6 +518,7 @@ fn settings_search_keeps_common_rows_until_debounce_expires() {
     let resolved = ResolvedSettings::from_maps(Default::default(), Default::default());
     state.ensure_synced(&resolved, 1, &[], 0, 0);
     assert_eq!(state.rows[0].key, "editor.fontSize");
+    assert!(state.rows.iter().any(|r| r.key == "editor.defaultFormatter"));
     state.query.push_str("minimap");
     state.search_due = Some(std::time::Duration::from_millis(200));
     state.ensure_synced(&resolved, 2, &[], 0, 0);

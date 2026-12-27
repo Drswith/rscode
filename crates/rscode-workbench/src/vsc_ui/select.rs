@@ -95,10 +95,8 @@ impl VscSelect {
                 }
             })
             .children_with_response(|ui| {
-                let tracking = ui_tracking(ui, current_label);
                 ui.text(current_label)
                     .text_size(13)
-                    .letter_spacing(tracking)
                     .truncate()
                     .text_color(pal.settings_dropdown_fg);
                 let codicon_font = active_codicon_font();
@@ -237,8 +235,7 @@ impl VscSelect {
                         ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
                                 // selectBoxCustom.ts:476 sets only the background. Inherit workbench foreground.
-                                let tracking = ui_tracking(ui, desc);
-                                ui.text(desc).text_size(13).letter_spacing(tracking)
+                                ui.text(desc).text_size(13)
                                     .line_height(13.0 * 1.4).text_color(pal.description_fg);
                             });
                     }
