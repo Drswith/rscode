@@ -255,7 +255,7 @@ impl WorkbenchApp {
                     });
 
                 // layoutActions.ts:1531,1542 uses one normal space on either side of the label.
-                let space = ui.font_system().measure(crate::vsc_ui::system_font::system_font(), " ");
+                let space = crate::vsc_ui::floating_menu::text_width(ui, " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.

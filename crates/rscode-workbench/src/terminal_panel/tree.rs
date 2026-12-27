@@ -343,7 +343,7 @@ fn render_terminal_tab_row(
                     .hover(|s| if is_active { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
                         // terminal.css .terminal-tabs-entry.is-active::before
-                        if is_active && !targeted {
+                        if is_active {
                             ui.container(Style::row().absolute().left(0).top(0).bottom(0).w(1).bg(accent));
                         }
                         ui.container(Style::row().fill().gap(0).items_center().overflow_hidden())

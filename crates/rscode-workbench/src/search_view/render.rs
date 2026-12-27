@@ -278,29 +278,20 @@ impl SearchViewState {
                         } else if !self.query.is_empty() {
                             let matches = self.results.total_matches();
                             let files = self.results.total_files();
-                            // searchView.ts:838-841,2138-2162 updates one inline message as files arrive.
-                            if self.is_searching() && files == 0 {
-                                ui.text("Searching...").text_size(13).text_color(info_fg);
-                            } else {
-                                let mut buf = [0; 64];
-                                let label = result_count(&mut buf, matches, files);
-                                let font = crate::vsc_ui::system_font::system_font();
-                                // Keep the same inline advance and device snapping as search result prefixes.
-                                let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-                                let scale = ui.scale_factor();
-                                ui.row().w((width * scale).round() / scale).justify_end().children(|ui| {
-                                    ui.text(label).font(font.kind).letter_spacing(font.letter_spacing)
-                                        .text_size(font.size).w(width).text_color(info_fg);
-                                });
-                                if files > 0 {
-                                    let gap = crate::vsc_ui::floating_menu::text_width(ui, " - ");
-                                    ui.text(" - ").w(gap).font(font.kind)
-                                        .letter_spacing(font.letter_spacing)
-                                        .text_size(font.size).text_color(info_fg);
-                                    ui.text("Open in editor").font(font.kind)
-                                        .letter_spacing(font.letter_spacing)
-                                        .text_size(font.size).text_color(link_fg);
-                                }
+                            // searchView.ts:2125-2162 presents the count and action as one inline message.
+                            let mut buf = [0; 64];
+                            let label = result_count(&mut buf, matches, files);
+                            let font = crate::vsc_ui::system_font::system_font();
+                            ui.text(label).font(font.kind).letter_spacing(font.letter_spacing)
+                                .text_size(font.size).text_color(info_fg);
+                            if files > 0 {
+                                let gap = crate::vsc_ui::floating_menu::text_width(ui, " - ");
+                                ui.text(" - ").w(gap).font(font.kind)
+                                    .letter_spacing(font.letter_spacing)
+                                    .text_size(font.size).text_color(info_fg);
+                                ui.text("Open in editor").font(font.kind)
+                                    .letter_spacing(font.letter_spacing)
+                                    .text_size(font.size).text_color(link_fg);
                             }
                         }
                     });

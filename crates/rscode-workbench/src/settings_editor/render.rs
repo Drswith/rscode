@@ -60,7 +60,7 @@ pub fn render_settings_editor(
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
             // --- Top Search & Scope Header (`settingsWidgets.css`: `height: 30px`, `14px` top) ---
-            ui.container(Style::column().w_fill().px(24).pt(14).pb(14).gap(10))
+            ui.container(Style::column().w_fill().px(24).pt(14).pb(if pal.modern_ui { 14 } else { 13 }).gap(10))
                 .children(|ui| {
                     ui.container(Style::row().w_fill().items_center())
                         .children(|ui| {
@@ -203,13 +203,11 @@ pub fn render_settings_editor(
                                         action = SettingsEditorAction::SelectScope(tab);
                                     }
                                 } else {
-                                    // settingsEditor2.css:72–77,140–147. Label padding and both bottom borders.
-                                    let tab_h = 13.0 * 1.4 + 7.0 + 6.5 + 1.0;
                                     let (_, tab_r) = ui
-                                        .container(Style::column().h(tab_h + 1.0))
+                                        .container(Style::column().h(34).justify_between())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            ui.container(Style::row().h(tab_h - 1.0).px(8).items_center())
+                                            ui.container(Style::row().h(33).px(8).items_center())
                                                 .children(|ui| {
                                                     ui.text(tab.label())
                                                         .text_size(13)

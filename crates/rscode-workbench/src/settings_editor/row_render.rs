@@ -42,10 +42,6 @@ pub(super) fn render_setting_row(
         || row.blocked_application_scope
         || row.blocked_folder_scope;
     let pal = crate::vsc_ui::VscPalette::current();
-    let font = crate::vsc_ui::system_font::system_font();
-    let line_h = font.size * 1.4;
-    // settingsEditor2.css:364,404–410,520. Live title → description text (254.41 − 231).
-    let title_advance = 23.41;
     let bar_color = if row.modified_in_active_scope {
         pal.settings_modified
     } else {
@@ -78,8 +74,8 @@ pub(super) fn render_setting_row(
                         ui.container(
                             Style::row()
                                 .w_fill()
-                                .h(line_h)
-                                .mb(title_advance - line_h)
+                                .h(20)
+                                .mb(2)
                                 .gap(8)
                                 .items_center()
                                 .justify_between(),
@@ -142,8 +138,7 @@ pub(super) fn render_setting_row(
                                 let (toggled, label) = ui.container(Style::row().w_fill().gap(9).items_start())
                                     .children_with_response(|ui| {
                                         let toggled = crate::vsc_ui::VscCheckbox::show(ui, val, "");
-                                        ui.text(&row.description).font(font.kind).letter_spacing(font.letter_spacing)
-                                            .text_size(font.size).line_height(line_h)
+                                        ui.text(&row.description).text_size(13).line_height(13.0 * 1.4)
                                             .text_color(fg.alpha(0.9));
                                         toggled
                                     });
@@ -161,23 +156,19 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.container(Style::column().w_fill().min_h(line_h))
+                        ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
                                         // settingsEditor2.css:519-524 `color: var(--vscode-foreground); opacity: 0.9`.
-                                        ui.text(text).font(font.kind).letter_spacing(font.letter_spacing)
-                                            .text_size(font.size).line_height(line_h)
+                                        ui.text(text).text_size(13).line_height(13.0 * 1.4)
                                             .text_color(color.alpha(0.9));
                                     }
                                 };
                                 if let Some((before, label, after)) = inline_link(&row.description) {
                                     ui.row().children(|ui| {
-                                        // Preserve subpixel advances between adjacent inline runs.
-                                        for (text, color) in [(before, fg), (label, pal.text_link_fg)] {
-                                            let width = crate::vsc_ui::floating_menu::text_width(ui, text);
-                                            ui.container(Style::row().w(width)).children(|ui| draw(ui, text, color));
-                                        }
+                                        draw(ui, before, fg);
+                                        draw(ui, label, pal.text_link_fg);
                                         draw(ui, after, fg);
                                     });
                                 } else {
