@@ -173,7 +173,7 @@ impl WorkbenchApp {
         // against the modal border (`ADR-0009` Decision E / `DRS-351`).
         // Exact `--vscode-shadow-xl: 0 0 20px rgba(0, 0, 0, 0.15)` (`quickInput.css:13`, `style.css:71`).
         // Keep `.overflow_hidden()` on the inner column so `cpui` does NOT clip the outer shadow!
-        let inner_gap = if is_customize_layout { 0.0 } else { 6.0 };
+        let inner_gap = if is_customize_layout { 0.0 } else { 5.0 };
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
@@ -279,7 +279,7 @@ impl WorkbenchApp {
                     .w_fill()
                     .max_h(list_h)
                     .h(list_h)
-                    .px(6.0)
+                    .px(7.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
                         ui.column().w_fill().pt(1).pb(7).gap(0).children(|ui| {
