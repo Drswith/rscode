@@ -516,7 +516,17 @@ pub(super) fn render_group_header(
     let hdr_key = if is_staged { 0x5100_0001_u64 } else { 0x5100_0002_u64 };
     let prev_hovered = ui.local_mut(hdr_key, || false, |v| *v);
     let (_, hdr_resp) = ui
-        .container(Style::row().w_fill().h(22).pl(4).pr(12).gap(4).items_center().justify_between())
+        .container(
+            Style::row()
+                .w_fill()
+                .h(22)
+                .pl(4)
+                .pr(12)
+                .pt(2)
+                .gap(4)
+                .items_center()
+                .justify_between(),
+        )
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             ui.row().gap(4).items_center().children(|ui| {
@@ -555,10 +565,10 @@ pub(super) fn render_group_header(
                 let pal = crate::vsc_ui::VscPalette::current();
                 ui.container(
                     Style::row()
-                        .min_w(18)
-                        .h(18)
+                        .min_w(if pal.modern_ui { 19 } else { 18 })
+                        .h(if pal.modern_ui { 19 } else { 18 })
                         .px(6)
-                        .rounded(9)
+                        .rounded(if pal.modern_ui { 9.5 } else { 9.0 })
                         .bg(pal.badge_bg)
                         .center(),
                 )

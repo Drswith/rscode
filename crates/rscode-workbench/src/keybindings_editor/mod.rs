@@ -379,6 +379,8 @@ fn build_filtered_rows(
             };
             (src_rank, row.chord.is_none())
         });
+    } else {
+        rows.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.raw_when.cmp(&b.raw_when)));
     }
 
     rows

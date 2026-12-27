@@ -189,33 +189,36 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        let widget_act = match &mut row.widget {
-                            RowWidgetState::Int { .. }
-                            | RowWidgetState::Float { .. }
-                            | RowWidgetState::String { .. } => render_scalar_input_widget(
-                                ui,
-                                &row.key,
-                                &mut row.widget,
-                                raw_maps,
-                                scope,
-                                lang,
-                                err_fg,
-                                any_input_focused,
-                            ),
-                            _ => super::widgets::render_interactive_widget(
-                                ui,
-                                &row.key,
-                                &mut row.widget,
-                                scope,
-                                lang,
-                                muted,
-                                err_fg,
-                                any_input_focused,
-                            ),
-                        };
-                        if widget_act != SettingsEditorAction::None {
-                            action = widget_act;
-                        }
+                        ui.container(Style::column().w_fill().mt(8.0))
+                            .children(|ui| {
+                                let widget_act = match &mut row.widget {
+                                    RowWidgetState::Int { .. }
+                                    | RowWidgetState::Float { .. }
+                                    | RowWidgetState::String { .. } => render_scalar_input_widget(
+                                        ui,
+                                        &row.key,
+                                        &mut row.widget,
+                                        raw_maps,
+                                        scope,
+                                        lang,
+                                        err_fg,
+                                        any_input_focused,
+                                    ),
+                                    _ => super::widgets::render_interactive_widget(
+                                        ui,
+                                        &row.key,
+                                        &mut row.widget,
+                                        scope,
+                                        lang,
+                                        muted,
+                                        err_fg,
+                                        any_input_focused,
+                                    ),
+                                };
+                                if widget_act != SettingsEditorAction::None {
+                                    action = widget_act;
+                                }
+                            });
                     });
             });
         });

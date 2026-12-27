@@ -46,7 +46,7 @@ impl SearchViewState {
                 .pl(2)
                 .pr(12)
                 .pt(7)
-                .pb(2)
+                .pb(1)
                 .gap(2)
                 .children(|ui| {
                     // Top composite block: left `16px` full-height `.toggle-replace-button` chevron + stacked inputs.

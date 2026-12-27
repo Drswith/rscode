@@ -198,11 +198,14 @@ pub(super) fn render_git_status_decorator(
 /// Renders consistent `1px` vertical tree indent guide lines centered beneath expanded chevrons.
 /// Matches `tree.css:35` (`opacity: 0` when tree is unhovered).
 pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color, visible: bool) {
+    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+    let step_w = if modern { 8.0 } else { 9.0 };
+    let guide_x = if modern { 4.0 } else { 11.0 };
     for _ in 0..depth {
-        ui.container(Style::row().w(9).h(22).items_center())
+        ui.container(Style::row().w(step_w).h(22).items_center())
             .children(|ui| {
                 if visible {
-                    ui.container(Style::row().absolute().left(11.0).top(0.0).w(1).h(22).bg(guide_color))
+                    ui.container(Style::row().absolute().left(guide_x).top(0.0).w(1).h(22).bg(guide_color))
                         .children(|_| {});
                 }
             });
@@ -292,13 +295,24 @@ pub fn render_explorer_tree_compact(
                         }
                         let is_row_focused = ux.focused_row_idx == Some(row_idx)
                             || ux.focused_node_id == Some(row.node_id);
-                        let is_selected = !row.is_dir && active_path == Some(row.rel_path.as_path());
-                        let row_paint = crate::focus_zone::row_paint_style(
-                            crate::focus_zone::FocusZone::Explorer,
-                            is_selected,
-                            is_row_focused,
-                            crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
-                        );
+                        let has_other_focus =
+                            ux.focused_node_id.is_some_and(|fid| fid != row.node_id);
+                        let is_selected = !row.is_dir
+                            && !has_other_focus
+                            && active_path == Some(row.rel_path.as_path());
+                        let row_paint = if ux.filter.open
+                            && (is_row_focused || is_selected)
+                            && crate::focus_zone::context_menu_target().is_none()
+                        {
+                            crate::focus_zone::RowPaintStyle::InactiveSelected
+                        } else {
+                            crate::focus_zone::row_paint_style(
+                                crate::focus_zone::FocusZone::Explorer,
+                                is_selected,
+                                is_row_focused,
+                                crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                            )
+                        };
                         let (row_bg, row_border) = match row_paint {
                             crate::focus_zone::RowPaintStyle::ActiveSelected => (
                                 list_colors.active_selection_bg,
@@ -343,7 +357,7 @@ pub fn render_explorer_tree_compact(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(6.0)
+                                    .pl(if modern_tree { 13.0 } else { 6.0 })
                                     .pr(12.0)
                                     .gap(5)
                                     .rounded(list_colors.row_radius)

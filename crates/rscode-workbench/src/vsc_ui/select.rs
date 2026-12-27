@@ -72,6 +72,7 @@ impl VscSelect {
             pal.input_border
         };
 
+        let any_open = OPEN_SELECT.with(|slot| slot.borrow().is_some());
         let (_, trigger) = ui
             .container(
                 Style::row()
@@ -85,7 +86,13 @@ impl VscSelect {
                     .items_center()
                     .justify_between(),
             )
-            .hover(|s| s.border(STROKE_THICKNESS, pal.focus_border))
+            .hover(|s| {
+                if any_open {
+                    s
+                } else {
+                    s.border(STROKE_THICKNESS, pal.focus_border)
+                }
+            })
             .children_with_response(|ui| {
                 ui.text(current_label)
                     .text_size(13)
@@ -247,7 +254,7 @@ impl VscSelect {
                     if let Some(desc) = meta.description {
                         ui.container(Style::row().w_fill().h(1.0).bg(box_border))
                             .children(|_| {});
-                        ui.container(Style::column().w_fill().px(6.0).py(5.0))
+                        ui.container(Style::column().w_fill().px(6.0).py(7.0))
                             .children(|ui| {
                                 ui.text(desc).text_size(12).text_color(desc_fg);
                             });

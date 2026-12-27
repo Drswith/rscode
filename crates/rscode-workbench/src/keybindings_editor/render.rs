@@ -420,7 +420,7 @@ pub fn render_keybindings_editor(
 
             // Virtualized table body with exact `tableOddRowsBackgroundColor` zebra striping.
             let total_rows = state.rows.len();
-            let viewport_h = state.last_viewport_h.max(260.0);
+            let viewport_h = state.last_viewport_h.max(520.0);
             let first_idx =
                 ((state.scroll_y / ROW_HEIGHT).floor() as usize).min(total_rows.saturating_sub(1));
             let visible_count = ((viewport_h / ROW_HEIGHT).ceil() as usize) + 1;
@@ -516,7 +516,7 @@ fn render_define_keybinding_modal(
     let card_w = 400.0_f32.min((win_w - 32.0).max(260.0));
     let conflict_lines = rec.conflicts.len().min(3) as f32;
     let card_h = if rec.conflicts.is_empty() {
-        118.0
+        84.0
     } else {
         152.0 + conflict_lines * 18.0
     };
@@ -544,8 +544,8 @@ fn render_define_keybinding_modal(
                 crate::vsc_ui::SHADOW_LG_OFFSET,
                 crate::vsc_ui::vsc_widget_shadow(),
             )
-            .px(16)
-            .py(14)
+            .px(10)
+            .py(10)
             .gap(10)
             .children_with_response(|ui| {
                 // Prompt matching VS Code `.defineKeybindingWidget .message`.
@@ -555,7 +555,7 @@ fn render_define_keybinding_modal(
                         .text_color(fg);
                 });
 
-                // Live split keycap input preview box.
+                // Live split keycap input preview box (blank at rest per live Electron `fw_40`).
                 ui.container(
                     Style::row()
                         .w_fill()
@@ -567,24 +567,24 @@ fn render_define_keybinding_modal(
                         .center(),
                 )
                 .children(|ui| {
-                    if rec.captured_display.is_empty() {
-                        ui.text("—").text_size(12).text_color(muted);
-                    } else {
+                    if !rec.captured_display.is_empty() {
                         crate::vsc_ui::VscKeybindingLabel::show(ui, &rec.captured_display);
                     }
                 });
 
-                // Clean human-readable target command label (zero raw CommandId leak).
-                ui.container(Style::row().w_fill().justify_between().items_center())
-                    .children(|ui| {
-                        ui.text(&rec.command_label)
-                            .text_size(11)
-                            .text_color(muted)
-                            .truncate();
-                        ui.text("Enter to save · Esc to cancel")
-                            .text_size(10)
-                            .text_color(muted);
-                    });
+                // Show command/hint line only while actively recording or resolving conflicts.
+                if !rec.captured_display.is_empty() || !rec.conflicts.is_empty() {
+                    ui.container(Style::row().w_fill().justify_between().items_center())
+                        .children(|ui| {
+                            ui.text(&rec.command_label)
+                                .text_size(11)
+                                .text_color(muted)
+                                .truncate();
+                            ui.text("Enter to save · Esc to cancel")
+                                .text_size(10)
+                                .text_color(muted);
+                        });
+                }
 
                 if !rec.conflicts.is_empty() {
                     let link_label = format!(

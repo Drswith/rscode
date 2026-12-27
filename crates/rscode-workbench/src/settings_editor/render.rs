@@ -449,8 +449,13 @@ pub fn render_settings_editor(
 
                     ui.container(Style::column().h_fill().py(8))
                         .children(|ui| {
-                            ui.container(Style::column().w(1).h_fill().bg(border.alpha(0.6)))
-                                .children(|_| {});
+                            ui.container(
+                                Style::column()
+                                    .w(1)
+                                    .h_fill()
+                                    .bg(to_cpui_color(c.side_bar_border)),
+                            )
+                            .children(|_| {});
                         });
 
                     let scope = state.scope_tab;
@@ -463,7 +468,7 @@ pub fn render_settings_editor(
                     crate::vsc_ui::VscScrollArea::new()
                         .fill()
                         .px(24.0)
-                        .py(12.0)
+                        .py(18.0)
                         .children(ui, |ui| {
                             ui.container(Style::column().w_fill().pl(4.0))
                                 .children(|ui| {
