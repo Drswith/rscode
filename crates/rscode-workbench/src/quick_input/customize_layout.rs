@@ -43,6 +43,8 @@ pub enum CustomizeLayoutAction {
     DensityDefault,
     /// Set `window.density.layout = "compact"`.
     DensityCompact,
+    /// Toggle window Full Screen mode (`workbench.action.toggleFullScreen`).
+    ToggleFullScreen,
     /// Toggle Zen Mode focus state.
     ToggleZenMode,
     /// Toggle Centered Layout focus state.
@@ -70,6 +72,11 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
     let primary_key = key_for(CommandId::TOGGLE_SIDEBAR);
     let secondary_key = key_for(CommandId::TOGGLE_AUXILIARY_BAR);
     let panel_key = key_for(CommandId::TOGGLE_PANEL);
+    let fullscreen_key = if platform == rscode_workspace::Platform::MacOs {
+        "⌃⌘F"
+    } else {
+        "F11"
+    };
     let zen_key = key_for(CommandId::TOGGLE_ZEN_MODE);
     vec![
         // 1. Visibility (exact upstream order: Activity Bar, Primary, Secondary, Panel, Status Bar)
@@ -132,7 +139,10 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
             .with_inline_group("Layout Density")
             .with_icon("layout")
             .with_checked(is_compact),
-        // 6. Modes
+        // 6. Modes (exact upstream order: Full Screen, Zen Mode, Centered Layout)
+        QuickInputItem::new("Full Screen", "", fullscreen_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleFullScreen))
+            .with_inline_group("Modes")
+            .with_icon("screen-full"),
         QuickInputItem::new(t(nk::MI_ZEN_MODE), "", zen_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode))
             .with_inline_group("Modes")
             .with_icon("target")
@@ -193,6 +203,9 @@ pub(crate) fn apply_customize_layout_action(app: &mut WorkbenchApp, action: Cust
         CustomizeLayoutAction::QuickInputCentered => app.quick_input_centered = true,
         CustomizeLayoutAction::DensityDefault => set_window_density(app, "default"),
         CustomizeLayoutAction::DensityCompact => set_window_density(app, "compact"),
+        CustomizeLayoutAction::ToggleFullScreen => {
+            app.lsp_status_message = Some("Toggle Full Screen".to_owned());
+        }
         CustomizeLayoutAction::ToggleZenMode => app.execute_command(CommandId::TOGGLE_ZEN_MODE),
         CustomizeLayoutAction::ToggleCenteredLayout => app.execute_command(CommandId::CENTERED_LAYOUT),
         CustomizeLayoutAction::ResetViewLocations => app.execute_command(CommandId::RESET_VIEW_LOCATIONS),

@@ -79,8 +79,10 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     None
                 };
                 let active_sym_glyph = active_sym
-                    .and_then(|s| codicon_glyph(s.kind_codicon))
+                    .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
+                let active_sym_color = active_sym
+                    .map(|s| symbol_icon_color(s.kind_codicon, ctx.theme.is_dark));
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len
@@ -90,7 +92,11 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                         && ((len > path_seg_count && i + 1 == path_seg_count)
                             || (len == path_seg_count && i + 1 == len));
                     segs[i] = if is_symbol {
-                        VscBreadcrumbSegment::symbol(seg_label.as_str(), active_sym_glyph, None)
+                        VscBreadcrumbSegment::symbol(
+                            seg_label.as_str(),
+                            active_sym_glyph,
+                            active_sym_color,
+                        )
                     } else if is_file {
                         VscBreadcrumbSegment::file(seg_label.as_str(), file_glyph, file_color)
                     } else {
@@ -104,8 +110,11 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     && total_len < segs.len()
                     && let Some(sym) = active_sym
                 {
-                    segs[total_len] =
-                        VscBreadcrumbSegment::symbol(sym.name.as_str(), active_sym_glyph, None);
+                    segs[total_len] = VscBreadcrumbSegment::symbol(
+                        sym.name.as_str(),
+                        active_sym_glyph,
+                        active_sym_color,
+                    );
                     total_len += 1;
                 }
                 let out = VscBreadcrumbs::show(ui, &segs[..total_len]);
@@ -127,7 +136,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     );
                 }
             } else {
-                // Keep empty editor area clean (`#121314` / `editor.background`, zero fake "No open editor" strip).
+                // Keep empty editor area clean (`editor.background`, zero fake "No open editor" strip).
                 ui.container(
                     Style::row()
                         .w_fill()
@@ -295,6 +304,39 @@ pub(super) fn render_group_body(
 
     if let Some(act) = breadcrumb_picker::render_if_open(ui, group.id, group.active_tab, ctx) {
         events.tab_context_action = Some((group.id, group.active_tab, act));
+    }
+}
+
+/// Resolves symbol codicons missing from `vsc_ui/palette.rs` using exact upstream
+/// `Code - OSS 1.151.1` `codiconsLibrary.ts` codepoints.
+fn resolve_symbol_codicon(kind_codicon: &str) -> Option<char> {
+    codicon_glyph(kind_codicon).or(match kind_codicon {
+        "symbol-namespace" => char::from_u32(0xEA8B),
+        "symbol-method" | "symbol-function" => char::from_u32(0xEA8C),
+        "symbol-struct" => char::from_u32(0xEA91),
+        "symbol-enum" => char::from_u32(0xEA95),
+        "symbol-class" => char::from_u32(0xEB5B),
+        "symbol-constant" => char::from_u32(0xEB5D),
+        "symbol-enum-member" => char::from_u32(0xEB5E),
+        "symbol-interface" => char::from_u32(0xEB61),
+        "symbol-property" => char::from_u32(0xEB65),
+        _ => None,
+    })
+}
+
+/// Exact upstream `Code - OSS 1.151.1` `symbolIcons.ts` foreground tokens.
+fn symbol_icon_color(kind_codicon: &str, is_dark: bool) -> cpui::Color {
+    match kind_codicon {
+        "symbol-interface" | "symbol-enum-member" | "symbol-field" | "symbol-variable" => {
+            cpui::Color::hex(if is_dark { 0x75BEFF } else { 0x007ACC })
+        }
+        "symbol-class" | "symbol-struct" | "symbol-enum" | "symbol-event" => {
+            cpui::Color::hex(if is_dark { 0xEE9D28 } else { 0xD67E00 })
+        }
+        "symbol-function" | "symbol-method" | "symbol-constructor" => {
+            cpui::Color::hex(if is_dark { 0xB180D7 } else { 0x652D90 })
+        }
+        _ => cpui::Color::hex(if is_dark { 0x8C8C8C } else { 0x606060 }),
     }
 }
 

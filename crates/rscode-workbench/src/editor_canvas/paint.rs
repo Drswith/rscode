@@ -144,7 +144,6 @@ pub fn paint_editor_viewport_with_options(
 
     frame.within(rect, |frame| {
         frame.rect(rect, editor_bg);
-        frame.rect(Rect::new(code_x - 1.0, rect.y, 1.0, rect.h), indent_guide_color);
 
         for &r_col in &opts.rulers {
             let rx = code_origin_x + r_col as f32 * cell_w;

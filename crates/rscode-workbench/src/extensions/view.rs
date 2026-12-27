@@ -68,11 +68,11 @@ pub fn render_extensions_sidebar(
     let header_h = if modern { 28.0 } else { 22.0 };
     let list_pad_l = if modern { 5.0 } else { 0.0 };
     let list_pad_r = if modern { 6.0 } else { 1.0 };
-    let search_header_h = 41.0;
+    let search_header_h = if modern { 42.0 } else { 41.0 };
     let search_pl = if modern { 9.0 } else { 20.0 };
     let search_pr = if modern { 10.0 } else { 12.0 };
-    let search_pt = 5.0;
-    let search_pb = 6.0;
+    let search_pt = if modern { 6.0 } else { 5.0 };
+    let search_pb = if modern { 5.0 } else { 6.0 };
     let clear_disabled_alpha = if modern {
         if pal.is_dark { 0.53 } else { 0.40 }
     } else {

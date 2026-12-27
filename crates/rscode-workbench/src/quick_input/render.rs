@@ -122,7 +122,7 @@ impl WorkbenchApp {
             QuickInputMode::CustomizeLayout => "",
             QuickInputMode::RemotePicker => "Select a remote window action...",
             QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",
-            QuickInputMode::IndentationPicker => "Select indentation mode or convert whitespace...",
+            QuickInputMode::IndentationPicker => "Select Action",
             QuickInputMode::EncodingPicker => "Select encoding for active file...",
             QuickInputMode::EolPicker => "Select End of Line sequence...",
             QuickInputMode::LanguagePicker => "Select Language Mode...",
@@ -212,7 +212,7 @@ impl WorkbenchApp {
                                         .font_semibold()
                                         .text_color(fg);
                                 });
-                            ui.container(Style::row().w_fill().h(27).pr(4).gap(2).items_center().justify_end())
+                            ui.container(Style::row().w_fill().h(27).pr(0.0).pb(3.0).gap(2).items_center().justify_end())
                                 .children(|ui| {
                                     let icons = if is_dark {
                                         &self.icon_theme_dark
@@ -223,7 +223,7 @@ impl WorkbenchApp {
                                         .container(Style::row().size(22, 22).rounded(4).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, "discard", "↺", 13.0, muted);
+                                            render_codicon(ui, icons, font_kinds, "discard", "↺", 15.0, muted);
                                         });
                                     if reset_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -237,7 +237,7 @@ impl WorkbenchApp {
                                         .container(Style::row().size(22, 22).rounded(4).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, "close", "×", 13.0, muted);
+                                            render_codicon(ui, icons, font_kinds, "close", "×", 15.0, muted);
                                         });
                                     if close_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -383,7 +383,20 @@ impl WorkbenchApp {
                                                     .overflow_hidden(),
                                             )
                                             .children(|ui| {
-                                                if let Some(icon_name) = item.icon {
+                                                if let Some((ref fpath, flang)) = item.file_icon {
+                                                    let resolved = crate::file_icon_for_path(
+                                                        icons,
+                                                        fpath,
+                                                        flang,
+                                                    );
+                                                    crate::render_resolved_icon(
+                                                        ui,
+                                                        resolved,
+                                                        font_kinds,
+                                                        &self.icon_bitmaps,
+                                                        14.0,
+                                                    );
+                                                } else if let Some(icon_name) = item.icon {
                                                     render_codicon(
                                                         ui,
                                                         icons,
@@ -417,27 +430,32 @@ impl WorkbenchApp {
                                                     ui.text(&item.detail)
                                                         .text_size(11)
                                                         .truncate()
-                                                        .text_color(row_muted);
+                                                        .text_color(row_sep_fg);
                                                 }
                                             });
-                                            let hint_caps: usize = item
-                                                .hint
-                                                .split_whitespace()
-                                                .map(|step| {
-                                                    step.split('+')
-                                                        .filter(|p| !p.is_empty())
-                                                        .map(|p| {
-                                                            let is_mac_mods = p.chars().all(|c| {
-                                                                matches!(c, '⌃' | '⌥' | '⇧' | '⌘')
-                                                            });
-                                                            if is_mac_mods { p.chars().count() } else { 1 }
-                                                        })
-                                                        .sum::<usize>()
-                                                })
-                                                .sum();
+                                            let show_keycaps =
+                                                !item.hint.is_empty() && !item.hint_is_plain_text;
+                                            let hint_caps: usize = if show_keycaps {
+                                                item.hint
+                                                    .split_whitespace()
+                                                    .map(|step| {
+                                                        step.split('+')
+                                                            .filter(|p| !p.is_empty())
+                                                            .map(|p| {
+                                                                let is_mac_mods = p.chars().all(|c| {
+                                                                    matches!(c, '⌃' | '⌥' | '⇧' | '⌘')
+                                                                });
+                                                                if is_mac_mods { p.chars().count() } else { 1 }
+                                                            })
+                                                            .sum::<usize>()
+                                                    })
+                                                    .sum()
+                                            } else {
+                                                0
+                                            };
                                             let step_count = item.hint.split_whitespace().count();
                                             let gear_w = if gear_cmd.is_some() { 20.0 } else { 0.0 };
-                                            let right_w = if item.hint.is_empty() {
+                                            let right_w = if !show_keycaps {
                                                 gear_w
                                             } else {
                                                 let intra_gaps = hint_caps.saturating_sub(step_count) as f32 * 4.0;
@@ -446,13 +464,17 @@ impl WorkbenchApp {
                                                 hint_w + if gear_cmd.is_some() { 4.0 + 20.0 } else { 0.0 }
                                             };
                                             ui.container(Style::row().min_w(right_w).gap(4.0).items_center().justify_end()).children(|ui| {
-                                                if !item.hint.is_empty() {
+                                                if show_keycaps {
                                                     crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
                                                         ui,
                                                         &item.hint,
                                                         is_selected,
                                                         is_hovered_row && !is_selected,
                                                     );
+                                                } else if !item.hint.is_empty() {
+                                                    ui.text(&item.hint)
+                                                        .text_size(11.0)
+                                                        .text_color(row_sep_fg);
                                                 }
                                                 if let Some(sep_label) = inline_sep_label {
                                                     ui.text(sep_label)

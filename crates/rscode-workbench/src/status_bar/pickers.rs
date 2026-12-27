@@ -84,6 +84,7 @@ fn build_branch_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInputIt
                 "current",
                 QuickInputAction::CheckoutBranch(current.to_owned()),
             )
+            .with_plain_hint()
             .with_group("Branches"),
         );
     } else {
@@ -99,6 +100,7 @@ fn build_branch_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInputIt
                     hint,
                     QuickInputAction::CheckoutBranch(b.clone()),
                 )
+                .with_plain_hint()
                 .with_group("Branches"),
             );
         }
@@ -107,52 +109,72 @@ fn build_branch_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInputIt
 }
 
 fn build_indentation_items(app: &WorkbenchApp) -> Vec<QuickInputItem> {
-    let (is_spaces, size) = active_buffer_indentation(app);
-    let mut items = vec![
+    let (_, tab_size) = active_buffer_indentation(app);
+    // Exact order, labels, and inline separators from
+    // `$VSCODE_SRC/src/vs/workbench/browser/parts/editor/editorStatus.ts:415-439` (`01_06`).
+    vec![
+        QuickInputItem::new(
+            "Indent Using Spaces",
+            "",
+            "",
+            QuickInputAction::SetIndentation {
+                insert_spaces: true,
+                tab_size,
+            },
+        )
+        .with_inline_group("change view"),
+        QuickInputItem::new(
+            "Indent Using Tabs",
+            "",
+            "",
+            QuickInputAction::SetIndentation {
+                insert_spaces: false,
+                tab_size,
+            },
+        )
+        .with_inline_group("change view"),
+        QuickInputItem::new(
+            "Change Tab Display Size",
+            "",
+            "",
+            QuickInputAction::SetIndentation {
+                insert_spaces: false,
+                tab_size: if tab_size == 4 { 2 } else { 4 },
+            },
+        )
+        .with_inline_group("change view"),
+        QuickInputItem::new(
+            "Detect Indentation from Content",
+            "",
+            "",
+            QuickInputAction::SetIndentation {
+                insert_spaces: true,
+                tab_size,
+            },
+        )
+        .with_inline_group("convert file"),
         QuickInputItem::new(
             "Convert Indentation to Spaces",
-            "Rewrite leading tabs in active buffer",
+            "",
             "",
             QuickInputAction::ConvertIndentation { to_spaces: true },
         )
-        .with_group("Convert"),
+        .with_inline_group("convert file"),
         QuickInputItem::new(
             "Convert Indentation to Tabs",
-            "Rewrite leading spaces in active buffer",
+            "",
             "",
             QuickInputAction::ConvertIndentation { to_spaces: false },
         )
-        .with_group("Convert"),
-    ];
-    for sz in [2_u32, 4, 8] {
-        items.push(
-            QuickInputItem::new(
-                format!("Indent Using Spaces: {sz}"),
-                "",
-                if is_spaces && size == sz { "active" } else { "" },
-                QuickInputAction::SetIndentation {
-                    insert_spaces: true,
-                    tab_size: sz,
-                },
-            )
-            .with_group("View"),
-        );
-    }
-    for sz in [2_u32, 4, 8] {
-        items.push(
-            QuickInputItem::new(
-                format!("Indent Using Tabs: {sz}"),
-                "",
-                if !is_spaces && size == sz { "active" } else { "" },
-                QuickInputAction::SetIndentation {
-                    insert_spaces: false,
-                    tab_size: sz,
-                },
-            )
-            .with_group("View"),
-        );
-    }
-    items
+        .with_inline_group("convert file"),
+        QuickInputItem::new(
+            "Trim Trailing Whitespace",
+            "",
+            "",
+            QuickInputAction::RunCommand(CommandId::SHOW_COMMANDS),
+        )
+        .with_inline_group("convert file"),
+    ]
 }
 
 fn build_encoding_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInputItem> {
@@ -179,6 +201,7 @@ fn build_encoding_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInput
                 hint,
                 QuickInputAction::SetEncoding(label),
             )
+            .with_plain_hint()
             .with_group("Encoding"),
         );
     }
@@ -197,13 +220,15 @@ fn build_eol_items(app: &WorkbenchApp) -> Vec<QuickInputItem> {
             "Unix / macOS (\\n)",
             if active == LineEnding::Lf { "active" } else { "" },
             QuickInputAction::SetLineEnding(LineEnding::Lf),
-        ),
+        )
+        .with_plain_hint(),
         QuickInputItem::new(
             "CRLF",
             "Windows (\\r\\n)",
             if active == LineEnding::CrLf { "active" } else { "" },
             QuickInputAction::SetLineEnding(LineEnding::CrLf),
-        ),
+        )
+        .with_plain_hint(),
     ]
 }
 
@@ -223,12 +248,15 @@ fn build_language_items(app: &WorkbenchApp, query_lower: &str) -> Vec<QuickInput
         {
             continue;
         }
-        items.push(QuickInputItem::new(
-            name,
-            id,
-            if lang == active_lang { "active" } else { "" },
-            QuickInputAction::SetLanguage(lang),
-        ));
+        items.push(
+            QuickInputItem::new(
+                name,
+                id,
+                if lang == active_lang { "active" } else { "" },
+                QuickInputAction::SetLanguage(lang),
+            )
+            .with_plain_hint(),
+        );
     }
     items
 }

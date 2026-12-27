@@ -36,12 +36,16 @@ impl WorkbenchApp {
                 };
                 let platform = self.keymap.platform();
                 let mut seen: HashSet<&'static str> = HashSet::new();
+                let mut seen_labels: HashSet<String> = HashSet::new();
                 let mut items: Vec<QuickInputItem> = self
                     .commands
                     .search_localized(&cmd_query, self.nls())
                     .into_iter()
+                    .filter(|desc| !crate::menus::is_filtered_internal_command(desc.id.0))
                     .map(|desc| {
                         seen.insert(desc.id.0);
+                        let label = self.commands.localized_palette_label(desc, self.nls());
+                        seen_labels.insert(label.to_ascii_lowercase());
                         let hint = self
                             .keymap
                             .chord_for(desc.id, self.when_context())
@@ -49,7 +53,7 @@ impl WorkbenchApp {
                             .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
                             .unwrap_or_default();
                         QuickInputItem::new(
-                            self.commands.localized_palette_label(desc, self.nls()),
+                            label,
                             "",
                             hint,
                             QuickInputAction::RunCommand(desc.id),
@@ -61,7 +65,11 @@ impl WorkbenchApp {
                 // (100% `View: Toggle *` + core catalog, zero raw `CommandId` string leak in UI rows).
                 for entry in crate::quick_input::ref_command_catalog().search(&cmd_query) {
                     let id_str: &'static str = entry.id.as_str();
-                    if seen.contains(id_str) {
+                    if seen.contains(id_str) || crate::menus::is_filtered_internal_command(id_str) {
+                        continue;
+                    }
+                    let label_key = entry.palette_label.to_ascii_lowercase();
+                    if !seen_labels.insert(label_key) {
                         continue;
                     }
                     seen.insert(id_str);
@@ -77,17 +85,42 @@ impl WorkbenchApp {
                         QuickInputAction::RunCommand(rscode_workspace::CommandId(id_str)),
                     ));
                 }
-                // Rank command palette items per VS Code fuzzy scoring tiers:
-                // 0) prefix of normalized label, 1) contiguous substring of label,
-                // 2) multi-token match in label, 3) ID-only match.
+                // Rank command palette items per VS Code fuzzy scoring tiers, preserving
+                // explicit `Category:` colon matching (`>View:` ranks `View: ...` above
+                // `View as List` / `View Request as cURL`) and sorting alphabetically per tier.
                 if !cmd_query.trim().is_empty() {
+                    let raw_q = needle_lower.trim();
                     let q_norm = cmd_query.trim();
-                    items.sort_by_key(|it| {
-                        let lbl = it.label.to_ascii_lowercase().replace(':', " ");
-                        if lbl.starts_with(q_norm) { 0u8 }
-                        else if lbl.contains(q_norm) { 1u8 }
-                        else if q_norm.split_whitespace().all(|tok| lbl.contains(tok)) { 2u8 }
-                        else { 3u8 }
+                    let has_colon = raw_q.contains(':');
+                    items.sort_by(|a, b| {
+                        let tier = |lbl: &str| {
+                            let l_raw = lbl.to_ascii_lowercase();
+                            let l_norm = l_raw.replace(':', " ");
+                            if has_colon {
+                                if l_raw.starts_with(raw_q) {
+                                    0u8
+                                } else if l_raw.contains(raw_q) {
+                                    1u8
+                                } else if l_norm.starts_with(q_norm) {
+                                    2u8
+                                } else if q_norm.split_whitespace().all(|tok| l_norm.contains(tok)) {
+                                    3u8
+                                } else {
+                                    4u8
+                                }
+                            } else if l_norm.starts_with(q_norm) {
+                                0u8
+                            } else if l_norm.contains(q_norm) {
+                                1u8
+                            } else if q_norm.split_whitespace().all(|tok| l_norm.contains(tok)) {
+                                2u8
+                            } else {
+                                3u8
+                            }
+                        };
+                        tier(&a.label)
+                            .cmp(&tier(&b.label))
+                            .then_with(|| a.label.to_ascii_lowercase().cmp(&b.label.to_ascii_lowercase()))
                     });
                 }
                 // Append `"similar commands"` tier when a `Category: Title` query has a
@@ -154,7 +187,8 @@ impl WorkbenchApp {
                         "Go to Line/Column",
                         ":",
                         QuickInputAction::GotoLine { line: 1, col: None },
-                    )]
+                    )
+                    .with_plain_hint()]
                 }
             }
             QuickInputMode::Help => quick_input_help_items(&needle_lower, self.nls()),
@@ -208,6 +242,7 @@ impl WorkbenchApp {
                         hint,
                         QuickInputAction::SelectTheme(t.id.clone()),
                     )
+                    .with_plain_hint()
                 })
                 .collect(),
             QuickInputMode::CustomizeLayout => {
@@ -312,20 +347,50 @@ impl WorkbenchApp {
         }
 
         // Pin Recently Opened (MRU) files at the top for empty file queries.
+        // When `is_cc_empty` (Command Center initial help, `04_01`), fall back to open tabs in
+        // MRU order (active tab first) if `nav_history.recent_files()` is empty.
         let mut seen_mru: HashSet<PathBuf> = HashSet::new();
         if path_lower.is_empty() {
-            for rel in self.nav_history.recent_files() {
+            let mut mru_candidates: Vec<PathBuf> = self.nav_history.recent_files().to_vec();
+            if mru_candidates.is_empty()
+                && is_cc_empty
+                && let Some(group) = self.editor_groups.active_group()
+            {
+                if let Some(active) = group.active_tab_ref() {
+                    mru_candidates.push(active.rel_path.clone());
+                }
+                for tab in &group.tabs {
+                    if !mru_candidates.contains(&tab.rel_path) {
+                        mru_candidates.push(tab.rel_path.clone());
+                    }
+                }
+            }
+            for (mru_idx, rel) in mru_candidates.iter().enumerate() {
                 if let Some((label, lang_name)) = self.describe_known_file(rel) {
+                    let lang = rscode_syntax::LanguageId::from_path(rel);
                     seen_mru.insert(rel.clone());
+                    let detail = if is_cc_empty {
+                        rel.parent()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    } else {
+                        rel.to_string_lossy().into_owned()
+                    };
                     let item = QuickInputItem::new(
                         label,
-                        rel.to_string_lossy().into_owned(),
+                        detail,
                         if is_cc_empty { String::new() } else { lang_name },
                         QuickInputAction::OpenFile(rel.clone()),
                     )
+                    .with_file_icon(rel.clone(), lang)
+                    .with_plain_hint()
                     .allow_open_to_side();
                     let item = if is_cc_empty {
-                        item.with_inline_group("recently opened")
+                        if mru_idx == 0 {
+                            item.with_inline_group("recently opened")
+                        } else {
+                            item
+                        }
                     } else {
                         item.with_group("Recently Opened")
                     };
@@ -340,7 +405,7 @@ impl WorkbenchApp {
                 |col| format!("Ln {line}, Col {col}"),
             )
         });
-        let file_group = (!seen_mru.is_empty()).then_some("Workspace Files");
+        let file_group = (!is_cc_empty && !seen_mru.is_empty()).then_some("Workspace Files");
 
         if self.multi_root.workspace.roots().len() >= 2 {
             for cand in self.multi_root.workspace.fuzzy_match_files(parsed.path_query, 100) {
@@ -351,11 +416,17 @@ impl WorkbenchApp {
                     .map(|r| r.root_path.join(&cand.rel_path))
                     .unwrap_or_else(|| cand.rel_path.clone());
                 let detail = format!("{} • {}", cand.display_name, cand.rel_path.display());
-                let hint = location_hint
-                    .clone()
-                    .unwrap_or_else(|| cand.language.display_name().to_owned());
+                let hint = if is_cc_empty && location_hint.is_none() {
+                    String::new()
+                } else {
+                    location_hint
+                        .clone()
+                        .unwrap_or_else(|| cand.language.display_name().to_owned())
+                };
                 let action = make_file_action(abs, parsed.line_1, parsed.col_1);
                 let mut item = QuickInputItem::new(cand.name, detail, hint, action)
+                    .with_file_icon(cand.rel_path.clone(), cand.language)
+                    .with_plain_hint()
                     .allow_open_to_side();
                 if let Some(g) = file_group {
                     item = item.with_group(g);
@@ -367,17 +438,26 @@ impl WorkbenchApp {
                 if seen_mru.contains(&cand.rel_path) {
                     continue;
                 }
-                let hint = location_hint
-                    .clone()
-                    .unwrap_or_else(|| cand.language.display_name().to_owned());
+                let detail = if is_cc_empty {
+                    cand.rel_path
+                        .parent()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                } else {
+                    cand.rel_path.to_string_lossy().into_owned()
+                };
+                let hint = if is_cc_empty && location_hint.is_none() {
+                    String::new()
+                } else {
+                    location_hint
+                        .clone()
+                        .unwrap_or_else(|| cand.language.display_name().to_owned())
+                };
                 let action = make_file_action(cand.rel_path.clone(), parsed.line_1, parsed.col_1);
-                let mut item = QuickInputItem::new(
-                    cand.name,
-                    cand.rel_path.to_string_lossy().into_owned(),
-                    hint,
-                    action,
-                )
-                .allow_open_to_side();
+                let mut item = QuickInputItem::new(cand.name, detail, hint, action)
+                    .with_file_icon(cand.rel_path.clone(), cand.language)
+                    .with_plain_hint()
+                    .allow_open_to_side();
                 if let Some(g) = file_group {
                     item = item.with_group(g);
                 }
@@ -395,11 +475,25 @@ impl WorkbenchApp {
                 {
                     continue;
                 }
-                let hint = location_hint
-                    .clone()
-                    .unwrap_or_else(|| f.language.display_name().to_owned());
+                let detail = if is_cc_empty {
+                    f.rel_path
+                        .parent()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                } else {
+                    rel_str.into_owned()
+                };
+                let hint = if is_cc_empty && location_hint.is_none() {
+                    String::new()
+                } else {
+                    location_hint
+                        .clone()
+                        .unwrap_or_else(|| f.language.display_name().to_owned())
+                };
                 let action = make_file_action(f.rel_path.clone(), parsed.line_1, parsed.col_1);
-                let mut item = QuickInputItem::new(f.name.clone(), rel_str.into_owned(), hint, action)
+                let mut item = QuickInputItem::new(f.name.clone(), detail, hint, action)
+                    .with_file_icon(f.rel_path.clone(), f.language)
+                    .with_plain_hint()
                     .allow_open_to_side();
                 if let Some(g) = file_group {
                     item = item.with_group(g);
@@ -457,6 +551,7 @@ impl WorkbenchApp {
                             col: Some(1),
                         },
                     )
+                    .with_plain_hint()
                 })
                 .collect();
         }
@@ -480,6 +575,7 @@ impl WorkbenchApp {
                         col: Some(1),
                     },
                 )
+                .with_plain_hint()
                 .with_group(cat)
             })
             .collect()
@@ -580,6 +676,7 @@ impl WorkbenchApp {
                     hint,
                     QuickInputAction::SelectTerminal(idx),
                 )
+                .with_plain_hint()
                 .with_group("Terminals"),
             );
         }
@@ -591,6 +688,7 @@ impl WorkbenchApp {
                     "New",
                     QuickInputAction::NewTerminal,
                 )
+                .with_plain_hint()
                 .with_group("Actions"),
             );
         }
@@ -627,6 +725,7 @@ impl WorkbenchApp {
                     hint,
                     QuickInputAction::FocusExtension(filter_key),
                 )
+                .with_plain_hint()
             })
             .collect()
     }
@@ -675,6 +774,7 @@ fn quick_input_help_items(
                 "Switch",
                 QuickInputAction::SetQuery(prefix.to_owned()),
             )
+            .with_plain_hint()
             .with_group("Available Prefixes")
         })
         .collect()

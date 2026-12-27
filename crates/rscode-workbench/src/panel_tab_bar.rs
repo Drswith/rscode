@@ -49,7 +49,7 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                ui.container(Style::row().h_fill().px(14).pt(1.0).gap(4).items_center())
+                ui.container(Style::row().h_fill().pl(19).pr(14).pt(1.0).gap(4).items_center())
                     .children(|ui| {
                         ui.text(label)
                             .text_size(13)
@@ -73,7 +73,7 @@ pub(super) fn render_modern_connected_panel_tab(
     } else {
         let mut inner_resp = None;
         let (_, outer_resp) = ui
-            .container(Style::row().h(slot_h).px(2.0).bg(inactive_bg).items_center())
+            .container(Style::row().h(slot_h).px(1.0).bg(inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -90,11 +90,11 @@ pub(super) fn render_modern_connected_panel_tab(
                 if next_is_active {
                     render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
                 }
-                // `22px` high inset pill (`5px` top/bottom margin inside `32px` panel header).
+                // `24px` high inset pill (`4px` top/bottom margin inside `32px` panel header, `08_06`).
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
-                    inset_y: 5.0,
-                    pad_x: 13.0,
+                    inset_y: 4.0,
+                    pad_x: 14.0,
                     radius: 4.0,
                     bg: Color::hex(0x000000).alpha(0.0),
                     hover_bg: hover_pill_bg,

@@ -65,9 +65,21 @@ pub(super) fn render_search_results(
     let mut action = SearchViewAction::None;
 
     // Scrolled grouped result tree (`VscScrollArea` stays 0px flush; inner list is 4px inset).
+    // Sort up to 64 file groups deterministically by `rel_path` on the stack (zero steady-frame alloc)
+    // so worker arrival order cannot scramble `.vscode/tasks.json` vs `src/app.ts` (`08_01`).
+    let mut order_buf = [0_usize; 64];
+    let order_len = groups.len().min(order_buf.len());
+    for (i, slot) in order_buf[..order_len].iter_mut().enumerate() {
+        *slot = i;
+    }
+    if groups.len() <= order_buf.len() {
+        order_buf[..order_len].sort_by(|&a, &b| groups[a].rel_path.cmp(&groups[b].rel_path));
+    }
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.column().w_fill().px(4).children(|ui| {
-            for (g_idx, group) in groups.iter().enumerate() {
+            for idx_pos in 0..groups.len() {
+                let g_idx = order_buf.get(idx_pos).copied().unwrap_or(idx_pos);
+                let group = &groups[g_idx];
                 let file_name = group
                     .rel_path
                     .file_name()

@@ -860,6 +860,32 @@ fn collect_actual_glyph_boxes(h: &Harness<WorkbenchApp>) -> Vec<GlyphBox> {
             font_weight: 400,
         });
     }
+    for role in [Role::TextInput, Role::Button] {
+        for el in h.all(role) {
+            let r = el.rect();
+            let inner = Rect::new(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0);
+            if inner.w < 2.0 || inner.h < 2.0 {
+                continue;
+            }
+            let x = inner.x.max(0.0);
+            let y = inner.y.max(0.0);
+            let w = inner.w.min(FULL_WINDOW_WIDTH as f32 - x);
+            let h_px = inner.h.min(FULL_WINDOW_HEIGHT as f32 - y);
+            if w < 2.0 || h_px < 2.0 {
+                continue;
+            }
+            out.push(GlyphBox {
+                kind: GlyphBoxKind::Text,
+                text: el.name().unwrap_or_default().to_owned(),
+                x: f64::from(x),
+                y: f64::from(y),
+                width: f64::from(w),
+                height: f64::from(h_px),
+                fg_rgb: [0xFF, 0xFF, 0xFF],
+                font_weight: 400,
+            });
+        }
+    }
     // Append tight non-whitespace cell-ink boxes for visible editor/diff/terminal canvases
     // (replaces full-width row masks; backgrounds, borders, guides, sashes, scrollbars stay unmasked).
     for (r, text) in h.app.collect_visible_canvas_ink_boxes() {

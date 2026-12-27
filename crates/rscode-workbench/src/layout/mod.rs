@@ -113,6 +113,7 @@ impl WorkbenchApp {
                         side_bar_bg,
                         card_border,
                     );
+                    let surface_bg = to_cpui_color(self.colors.widget_surface.surface_background);
                     let ab_on_left = ab.x <= pr.x;
                     ui.container(outer_style).children(|ui| {
                         if ab_on_left {
@@ -120,11 +121,25 @@ impl WorkbenchApp {
                                 .children(|ui| self.render_activity_bar(ui));
                             ui.container(Style::row().w(1.0).h_fill().bg(card_border))
                                 .children(|_| {});
-                            ui.container(Style::column().w(pr.w - 1.0).h_fill().overflow_hidden())
-                                .children(|ui| self.render_side_bar(ui));
+                            ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
+                                .children(|ui| {
+                                    ui.container(Style::column().fill().overflow_hidden())
+                                        .children(|ui| self.render_side_bar(ui));
+                                    ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
+                                        .children(|_| {});
+                                    ui.container(Style::row().absolute().right(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
+                                        .children(|_| {});
+                                });
                         } else {
-                            ui.container(Style::column().w(pr.w - 1.0).h_fill().overflow_hidden())
-                                .children(|ui| self.render_side_bar(ui));
+                            ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
+                                .children(|ui| {
+                                    ui.container(Style::column().fill().overflow_hidden())
+                                        .children(|ui| self.render_side_bar(ui));
+                                    ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
+                                        .children(|_| {});
+                                    ui.container(Style::row().absolute().right(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
+                                        .children(|_| {});
+                                });
                             ui.container(Style::row().w(1.0).h_fill().bg(card_border))
                                 .children(|_| {});
                             ui.container(Style::row().w(ab.w - 1.0).h_fill().bg(to_cpui_color(self.colors.activity_bar_bg)))

@@ -474,7 +474,7 @@ pub fn render_problems_header_actions(
                     .center(),
             )
             .children(|ui| {
-                render_codicon(ui, icons, font_kinds, "filter", "⏷", 15.0, icon_fg);
+                render_codicon(ui, icons, font_kinds, "filter", "⏷", 14.0, icon_fg);
             });
         });
         if !store.filter_text.trim().is_empty() {
@@ -516,7 +516,7 @@ pub fn render_problems_header_actions(
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 16.0, icon_fg);
+                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 15.0, icon_fg);
             });
         if tbl_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
@@ -556,7 +556,7 @@ pub fn render_problems_panel(
         ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
         if store.rows.is_empty() {
-            ui.container(Style::column().fill().pl(24).pr(14).pt(3).pb(6).gap(4))
+            ui.container(Style::column().fill().pl(24).pr(14).pt(2).pb(6).gap(4))
                 .children(|ui| {
                     ui.text("No problems have been detected in the workspace.")
                         .text_sm()

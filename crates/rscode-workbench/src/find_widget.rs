@@ -236,7 +236,7 @@ impl FindWidgetState {
         let radius = 8.0;
         // When minimap + overview ruler are visible, reserve 133px right gutter so widget matches
         // live Electron `06_01` (`x = 726` / `730`, `w = 419`).
-        let right_inset = if self.minimap_enabled { 133.0 } else { 16.0 };
+        let right_inset = if self.minimap_enabled { 131.0 } else { 16.0 };
         let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
@@ -253,7 +253,7 @@ impl FindWidgetState {
         let input_w = (widget_w - 203.0).clamp(120.0, 216.0);
         let no_results = self.error.is_some() || (!self.query.is_empty() && self.matches.is_empty());
 
-        let shadow_color = cpui::Color::hex(0x000000).alpha(if pal.is_dark { 0.36 } else { 0.14 });
+        let shadow_color = cpui::Color::hex(0x000000).alpha(if pal.is_dark { 0.14 } else { 0.08 });
         ui.overlay(Place::At(x, y))
             .size(widget_w, widget_h)
             .bg(bg)

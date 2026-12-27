@@ -98,7 +98,13 @@ pub fn render_debug_sidebar(
             if show_welcome {
         ui.container(Style::column().fill().justify_between().overflow_hidden())
             .children(|ui| {
-                ui.container(Style::column().w_fill().px(21).pt(14).gap(14))
+                ui.container(
+                    Style::column()
+                        .w_fill()
+                        .px(if pal_dbg.modern_ui { 21 } else { 20 })
+                        .pt(if pal_dbg.modern_ui { 14 } else { 13 })
+                        .gap(14),
+                )
                     .children(|ui| {
                         // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`, no border).
                         let pal = crate::vsc_ui::VscPalette::current();
@@ -158,7 +164,11 @@ pub fn render_debug_sidebar(
                                     action = DebugSidebarAction::CreateLaunchJson;
                                 }
                                 ui.container(
-                                    Style::row().absolute().left(90.5).top(0.0).items_center(),
+                                    Style::row()
+                                        .absolute()
+                                        .left(if pal_dbg.modern_ui { 91.5 } else { 91.0 })
+                                        .top(0.0)
+                                        .items_center(),
                                 )
                                 .children(|ui| {
                                     ui.text(".")
