@@ -136,9 +136,9 @@ pub(super) fn render_setting_row(
 
                         ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                let tracking = crate::vsc_ui::select::ui_tracking(ui, &row.description);
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
+                                        let tracking = crate::vsc_ui::select::ui_tracking(ui, text);
                                         ui.text(text).text_size(13).line_height(13.0 * 1.4)
                                             .letter_spacing(tracking).text_color(color.alpha(0.9));
                                     }

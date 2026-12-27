@@ -356,7 +356,7 @@ pub fn paint_editor_viewport_with_options(
     }
     if wrap_cols.is_none() {
         let widest = buf.record_line_width(tab_width, widest);
-        super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
+        super::overlays::paint_scrollbar(frame, rect, buf, hidden_ranges,
             layout.line_h, snap, theme, overlay.opacity, (code_clip, widest, cell_w));
     }
     if snap.is_group_active && overlay.find_mounted && snap.find_matches.is_none() {

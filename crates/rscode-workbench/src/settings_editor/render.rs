@@ -45,6 +45,16 @@ pub fn render_settings_editor(
     let has_query = state.parsed_filter.has_query();
     let show_clear = !state.query.is_empty();
     let match_count = state.rows.len();
+    let now = ui.elapsed();
+    let reveal = ui.local_mut("settings-tree-open", || None, |at| {
+        if state.focus_search_pending {
+            *at = (!has_query).then_some(now);
+        }
+        at.map(|start| now.saturating_sub(start))
+    });
+    if let Some(wait) = reveal.and_then(|age| INITIAL_HOLD.checked_sub(age)) {
+        ui.request_repaint_after(wait.max(std::time::Duration::from_millis(1)));
+    }
     let browsing = !has_query && state.selected_category.is_none();
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
@@ -470,6 +480,7 @@ pub fn render_settings_editor(
                     crate::vsc_ui::VscScrollArea::new()
                         .fill()
                         .settings_tree(has_query && match_count != 0)
+                        .resume_fade(reveal.and_then(initial_thumb_opacity))
                         .px(24.0)
                         .children(ui, |ui| {
                             ui.container(Style::column().w_fill())
@@ -544,4 +555,22 @@ fn render_toc_label(ui: &mut Ui<'_>, label: &str, fg: cpui::Color, count: usize)
     });
     // The label already announces the count.
     ui.text(format_args!("({count})")).text_size(13).text_color(fg.alpha(0.72)).aria_label("");
+}
+
+// scrollableElement.ts:694 and scrollbars.css:13–27. The first laid-out
+// viewport starts fully revealed, after the 100ms entry transition.
+const INITIAL_HOLD: std::time::Duration = crate::vsc_ui::SCROLLBAR_HIDE_DELAY
+    .saturating_sub(std::time::Duration::from_millis(100));
+
+fn initial_thumb_opacity(elapsed: std::time::Duration) -> Option<f32> {
+    let fade = elapsed.saturating_sub(INITIAL_HOLD).as_secs_f32() / 0.8;
+    (fade < 1.0).then_some(1.0 - fade)
+}
+
+#[test]
+fn settings_thumb_fades_to_hidden() {
+    use std::time::Duration;
+    assert_eq!(initial_thumb_opacity(Duration::ZERO), Some(1.0));
+    assert_eq!(initial_thumb_opacity(Duration::from_millis(800)), Some(0.5));
+    assert_eq!(initial_thumb_opacity(Duration::from_millis(1200)), None);
 }

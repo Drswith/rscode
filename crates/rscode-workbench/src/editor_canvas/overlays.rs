@@ -139,7 +139,8 @@ fn horizontal_thumb_respects_the_overview_ruler() {
 pub(super) fn paint_scrollbar(
     frame: &mut Frame<'_>,
     rect: Rect,
-    rows: u32,
+    buf: &TextBuffer,
+    hidden_ranges: &[(u32, u32)],
     line_height: f32,
     snap: &EditorPaintSnapshot,
     theme: &ThemePackage,
@@ -180,6 +181,30 @@ pub(super) fn paint_scrollbar(
             tail -= weight;
         }
     }
+    let rows = super::total_display_rows(buf.line_count(), hidden_ranges);
+    let travel = rows.saturating_sub(1) as f32 * line_height + zone;
+    // decorationsOverviewRuler.ts:99,585–628. The cursor lane survives thumb fade.
+    if rect.h >= 2.0 {
+        let ratio = rect.h / (rect.h + travel);
+        let color = to_cpui_color(theme.colors.editor_cursor_fg);
+        let mut bottom = 0.0_f32;
+        for sel in buf.selections().as_slice() {
+            let line = buf.char_to_point(sel.head).line;
+            let Some(row) = super::folds::buffer_line_to_display_row(line, hidden_ranges) else {
+                continue;
+            };
+            let center = ((zone + row as f32 * line_height) * ratio).floor().clamp(1.0, rect.h - 1.0);
+            let top = bottom.max(center - 1.0);
+            if top < center + 1.0 {
+                frame.rect(
+                    Rect::new(rect.x + rect.w - OVERVIEW_RULER_WIDTH + 1.0, rect.y + top,
+                        OVERVIEW_RULER_WIDTH - 1.0, center + 1.0 - top),
+                    color.alpha(color.a * 0.7),
+                );
+                bottom = center + 1.0;
+            }
+        }
+    }
     if opacity == 0.0 {
         return;
     }
@@ -199,7 +224,6 @@ pub(super) fn paint_scrollbar(
     if rows <= 1 {
         return;
     }
-    let travel = (rows - 1) as f32 * line_height + zone;
     let h = (rect.h * rect.h / (rect.h + travel))
         .floor()
         .clamp(vsc_ui::SCROLLBAR_MIN_THUMB_HEIGHT.min(rect.h), rect.h);
