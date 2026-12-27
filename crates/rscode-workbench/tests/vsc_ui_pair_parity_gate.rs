@@ -85,6 +85,18 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_modern_classic", "03_05_ctx_explorer_blank"),
     ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
     ("light_2026_modern", "03_05_ctx_explorer_blank"),
+    // Wave 3j
+    ("dark_modern_classic", "01_01_titlebar_layout_hover_tooltip"),
+    ("light_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
+    ("dark_modern_classic", "01_03_command_center_hover"),
+    ("light_2026_modern", "01_03_command_center_hover"),
+    ("dark_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
+    ("dark_modern_classic", "01_05_activity_bar_search_hover_tooltip"),
+    ("light_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
+    ("dark_modern_classic", "03_01_ctx_titlebar_blank"),
+    ("light_2026_modern", "03_02_ctx_command_center"),
+    ("dark_2026_modern", "06_01_editor_find_replace_aa_active"),
+    ("light_2026_modern", "06_01_editor_find_replace_aa_active"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -130,6 +142,31 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_modern_classic", "03_07_ctx_editor_canvas_escape_restore"),
     ("dark_modern_classic", "06_03_settings_editor_badge_checkbox"),
     ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
+    // Wave 3j
+    ("dark_modern_classic", "01_01_titlebar_layout_hover_tooltip"),
+    ("light_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
+    ("dark_modern_classic", "01_03_command_center_hover"),
+    ("light_2026_modern", "01_03_command_center_hover"),
+    ("dark_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
+    ("dark_modern_classic", "01_05_activity_bar_search_hover_tooltip"),
+    ("light_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
+    ("light_2026_modern", "03_02_ctx_command_center"),
+    ("dark_modern_classic", "03_06_ctx_editor_tab_submenu"),
+    ("dark_2026_modern", "03_10_ctx_terminal_canvas"),
+    ("light_2026_modern", "03_10_ctx_terminal_canvas"),
+    ("dark_2026_modern", "06_01_editor_find_replace_aa_active"),
+    ("light_2026_modern", "06_01_editor_find_replace_aa_active"),
+    ("dark_2026_modern", "06_02_search_sidebar_input_focus"),
+    ("light_2026_modern", "06_02_search_sidebar_input_focus"),
+    ("light_2026_modern", "06_03_settings_editor_badge_checkbox"),
+    ("dark_2026_modern", "06_04_settings_select_dropdown_open"),
+    ("dark_modern_classic", "06_04_settings_select_dropdown_open"),
+    ("light_2026_modern", "06_04_settings_select_dropdown_open"),
+    ("dark_2026_modern", "08_01_search_widget_replace_expanded"),
+    ("dark_modern_classic", "08_01_search_widget_replace_expanded"),
+    ("light_2026_modern", "08_01_search_widget_replace_expanded"),
+    ("dark_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
+    ("light_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -164,10 +201,12 @@ fn build_ui_pair_fixture(spec: &Value, tag: &str) -> PathBuf {
         .status()
         .is_ok_and(|s| s.success());
     if git_ok {
-        let _ = Command::new("git").current_dir(&ws).args(["config", "user.email", "test@rscode.local"]).status();
-        let _ = Command::new("git").current_dir(&ws).args(["config", "user.name", "rscode"]).status();
-        let _ = Command::new("git").current_dir(&ws).args(["add", "."]).status();
-        let _ = Command::new("git").current_dir(&ws).args(["commit", "-q", "-m", "fixture"]).status();
+        // Match capture-vscode-ui-pairs.mjs:255–258 for real line attribution.
+        assert!(Command::new("git").current_dir(&ws).args(["add", "."]).status().unwrap().success());
+        assert!(Command::new("git").current_dir(&ws).args([
+            "-c", "user.name=UI Pair Fixture", "-c", "user.email=uipair@example.com",
+            "commit", "--no-gpg-sign", "-q", "-m", "initial fixture",
+        ]).status().unwrap().success());
     }
     if let Some(mods) = spec["fixture"]["modified_contents"].as_object() {
         for (rel, content) in mods {
@@ -206,17 +245,18 @@ fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<Workben
     reset_hover_tooltip_state();
     clear_post_menu_close_hover_pointer();
 
+    // The recorded accessibility state is visible in 03_10 and 07_02 in all three modes.
     let (jsonc, pkg) = match mode {
         "dark_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150, "editor.accessibilitySupport": "on" }"#,
             ThemePackage::dark_2026(),
         ),
         "light_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150, "editor.accessibilitySupport": "on" }"#,
             ThemePackage::light_2026(),
         ),
         "dark_modern_classic" => (
-            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150, "editor.accessibilitySupport": "on" }"#,
             ThemePackage::dark_modern(),
         ),
         other => panic!("unknown mode `{other}`"),
@@ -572,7 +612,6 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             let (bx, by) = find_explorer_blank_point(h, sb);
             (bx - 1.0, by - 1.0)
         }
-        "explorer.tree" => (sb.x + sb.w * 0.5, sb.y + 200.0),
         "editor.canvas" => {
             let er = h.app.last_layout.editor_rect;
             (er.x + 70.0 + ox.max(80.0), er.y + 57.0 + oy.max(40.0))
@@ -750,7 +789,9 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
             "View: Toggle Terminal" => {
                 h.app.execute_command(CommandId::TOGGLE_TERMINAL);
             }
-            "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
+            // capture-vscode-ui-pairs.mjs:851–863 types a fuzzy query. The 04_02
+            // recorded MRU confirms which panelActions.ts command actually ran.
+            "View: Toggle Panel" => pick(h, Shortcut::command('p').shift(), "View: Toggle Maximized Panel"),
             "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
             "Terminal: Create New Terminal" => {
                 if h.app.last_layout.panel_rect.is_none() {
@@ -857,9 +898,9 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
         }
         "scroll_wheel" => {
             let pt = resolve_target_point(h, &step["target"]);
-            let dy = step["delta_y"].as_f64().unwrap_or(120.0) as f32;
+            let dy = step["delta_y"].as_f64().expect("wheel delta") as f32;
             // scrollableElement.ts:23,535 normalizes a wheel notch to 50 CSS pixels.
-            let dy = if step["target"]["semantic"] == "quickinput.list" { dy.signum() * 50.0 } else { dy };
+            let dy = if dy == 0.0 { 0.0 } else { dy.signum() * 50.0 };
             h.scroll_at(pt, 0.0, dy);
             h.frame();
         }
@@ -925,6 +966,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
             .unwrap_or_else(|| panic!("missing frames for mode `{mode}`"));
         assert_eq!(mode_frames.len(), 48, "{mode}: must have 48 frames");
 
+        let mut previous = None;
         for suite_json in &suites {
             let is_startup_toast_suite = suite_json["frames"]
                 .as_array()
@@ -933,13 +975,18 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                         f.get("capture_phase").and_then(Value::as_str) == Some("startup_toast")
                     })
                 });
-            let (mut h, colors) = make_workbench(mode, ws.clone(), ext_dir.clone());
-            // Match `capture-vscode-ui-pairs.mjs:1181-1189`: dismiss the `runOn:folderOpen`
-            // startup toast via real UI click on its `×` button before running Suites 01..08
-            // (frame `07_04` constructs a fresh workspace below to capture the live toast).
-            dismiss_startup_toast_via_ui(&mut h);
+            let (mut h, colors) = previous.take().unwrap_or_else(|| {
+                let (mut h, colors) = make_workbench(mode, ws.clone(), ext_dir.clone());
+                // capture-vscode-ui-pairs.mjs:1181–1196 dismisses the startup toast once.
+                dismiss_startup_toast_via_ui(&mut h);
+                (h, colors)
+            });
             let mut last_mouse_pos = (640.0_f32, 400.0_f32);
             let suite_name = suite_json["suite"].as_str().unwrap_or_default();
+            // 06_04 closes app.ts with Meta+W. 07_02 records Markdown in the status bar.
+            if suite_name == "06_find_search_settings_forms" {
+                open_pinned(&mut h, "README.md");
+            }
             let is_tabs_suite = suite_name == "02_modern_connected_tabs_breadcrumbs";
             let is_suite_08 = suite_name == "08_blindspot_panels_and_extensions";
             if suite_name == "04_quick_input_highlights_gear_keycaps" {
@@ -1017,7 +1064,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                 for step in frame_entry["steps"].as_array().expect("frame.steps") {
                     // Replay Electron's actual pointer within each target, including fractional DOM centers.
                     if step["action"] == "right_click"
-                        || step["target"]["semantic"] == "quickinput.list" {
+                        || step["action"] == "scroll_wheel" {
                         let recorded = mframe["resolved_steps"].as_array().unwrap().iter()
                             .find(|s| s["action"] == step["action"] && s["semantic"] == step["target"]["semantic"])
                             .expect("recorded Electron pointer");
@@ -1376,6 +1423,9 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                         run_step(&mut h, step, &mut last_mouse_pos);
                     }
                 }
+            }
+            if suite_name == "06_find_search_settings_forms" {
+                previous = Some((h, colors));
             }
         }
     }

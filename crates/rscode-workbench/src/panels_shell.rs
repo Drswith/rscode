@@ -23,6 +23,8 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_side_bar(&mut self, ui: &mut Ui<'_>) {
+        let editor = self.editor_groups.active_group().and_then(|g| g.active_tab_ref());
+        self.scm_view.reveal_editor(editor.map(|t| (t.id, t.rel_path.as_path())));
         let bg = to_cpui_color(self.colors.side_bar_bg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let border = to_cpui_color(self.colors.side_bar_border);
@@ -53,6 +55,10 @@ impl WorkbenchApp {
         let mut ext_hdr_action: Option<&'static str> = None;
         let is_search = active_id == ViewContainerId::Search;
         let is_scm = active_id == ViewContainerId::SourceControl;
+        if is_scm && !self.scm_view.sidebar_active {
+            self.scm_view.enter_sidebar();
+        }
+        self.scm_view.sidebar_active = is_scm;
         let is_debug = active_id == ViewContainerId::RunAndDebug;
         let is_ext = active_id == ViewContainerId::Extensions;
         let header = if is_debug && nls.is_empty() {
@@ -122,7 +128,9 @@ impl WorkbenchApp {
                         );
                         more_btn_resp = Some(resp);
                     } else if is_search {
-                        let tree_icon = if search_view_as_tree { "list-flat" } else { "list-tree" };
+                        let icon_fg = to_cpui_color(self.colors.icon_fg);
+                        // searchActionsTopBar.ts displays the current layout and names the next one.
+                        let tree_icon = if search_view_as_tree { "list-tree" } else { "list-flat" };
                         let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
                         ui.row().gap(4).items_center().children(|ui| {
                             for (icon, fallback, tip, enabled) in [
@@ -132,8 +140,7 @@ impl WorkbenchApp {
                                 (tree_icon, "☰", tree_tip, search_has_results),
                                 ("collapse-all", "⊟", "Collapse All", search_has_results),
                             ] {
-                                let base_fg = if is_modern { muted } else { side_bar_fg };
-                                let tint = if enabled { base_fg } else { base_fg.alpha(0.35) };
+                                let tint = if enabled { icon_fg } else { icon_fg.alpha(0.35) };
                                 let (_, r) = ui
                                     .container(Style::row().size(22, 22).rounded(4).center())
                                     .hover(|s| if enabled { s.bg(hover_bg) } else { s })

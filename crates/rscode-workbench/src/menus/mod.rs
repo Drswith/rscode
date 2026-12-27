@@ -210,6 +210,10 @@ pub enum ChromeContextAction {
     ToggleStatusBar,
     /// Switch active bottom panel tab and ensure panel is visible.
     SelectPanelTab(PanelTab),
+    /// Dock the panel on a window edge.
+    SetPanelLocation(crate::PanelLocation),
+    /// Align the horizontal panel with the editor or adjacent side bars.
+    SetPanelAlignment(crate::PanelAlignment),
 }
 
 /// Action emitted by Zone 8: Activity Bar bottom-left Manage Gear menu.
@@ -500,6 +504,8 @@ impl WorkbenchApp {
             ChromeContextAction::ToggleStatusBar => {
                 self.status_bar_visible = !self.status_bar_visible;
             }
+            ChromeContextAction::SetPanelLocation(location) => self.panel_location = location,
+            ChromeContextAction::SetPanelAlignment(alignment) => self.panel_alignment = alignment,
             ChromeContextAction::SelectPanelTab(tab) => {
                 let id = crate::view_containers::ViewContainerId::from_panel_tab(tab);
                 self.panel_tab = tab;

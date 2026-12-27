@@ -345,3 +345,73 @@ fn registry_colors_inherit_and_respect_explicit_overrides() {
     assert_eq!(next.dropdown.settings_list_border, Some(Rgba8::rgb(0x012345)));
     assert_eq!(next.quick_input_focus_icon_fg, Some(Rgba8::rgb(0xbbccdd)));
 }
+
+#[test]
+fn editor_list_status_and_notification_tokens_follow_the_theme() {
+    let dark = ThemePackage::dark_2026();
+    let light = ThemePackage::light_2026();
+    let classic = ThemePackage::dark_modern();
+    for (theme, link, focus, prominent, ruler, whitespace) in [
+        (&dark, 0x48A0C7, 0xFFFFFF22, 0x3994BCFF, 0x2A2B2C, 0x8C8C8C4D),
+        (&light, 0x0069CC, 0x00000025, 0x0069CCDD, 0xF0F1F2, 0x60606040),
+        (&classic, 0x4DAAFC, 0, 0x6E768166, 0x010409, 0xE3E4E229),
+    ] {
+        let c = &theme.colors;
+        assert_eq!(c.text_link_fg, Rgba8::rgb(link));
+        assert_eq!(c.list_focus_bg, Rgba8::rgba(focus));
+        assert_eq!(c.status_bar_prominent_bg, Rgba8::rgba(prominent));
+        assert_eq!(c.editor_overview_ruler_border, Rgba8::rgb(ruler));
+        assert_eq!(c.editor_whitespace_fg, Rgba8::rgba(whitespace));
+    }
+    let c = &dark.colors;
+    assert_eq!(classic.colors.picker_group_fg, Rgba8::rgb(0x3794FF));
+    assert_eq!(c.picker_group_fg, Rgba8::rgb(0xBFBFBF));
+    assert_eq!(c.menu.background, Rgba8::rgb(0x202122));
+    assert_eq!(c.editor_indent_guide, Some(Rgba8::rgba(0x8384854D)));
+    assert_eq!(c.status_bar_prominent_fg, Some(Rgba8::rgb(0xFFFFFF)));
+    assert_eq!(c.notification_bg(), Rgba8::rgb(0x202122));
+    assert_eq!(c.notification_fg(), Rgba8::rgb(0xBFBFBF));
+    assert_eq!(c.notification_header_bg(true), Rgba8::rgb(0x242526));
+    let n = &c.notifications;
+    assert_eq!(n.header_fg, Some(c.notification_fg()));
+    assert_eq!(n.toast_border, Some(Rgba8::rgb(0x2A2B2C)));
+    assert_eq!(n.center_border, n.toast_border);
+    assert_eq!(n.border, n.toast_border);
+    assert_eq!(n.link_fg, Some(Rgba8::rgb(0x3A94BC)));
+    assert_eq!(n.info, n.link_fg);
+    assert_eq!(n.warning, Some(Rgba8::rgb(0xCCA700)));
+    assert_eq!(n.error, Some(Rgba8::rgb(0xF48771)));
+    assert_eq!(c.settings_header_fg, Rgba8::rgb(0xFFFFFF));
+    assert_eq!(c.settings_modified, Rgba8::rgba(0xBB800966));
+    assert_eq!(c.dropdown.checkbox_bg, Some(Rgba8::rgb(0x242526)));
+    assert_eq!(c.dropdown.checkbox_fg, Some(Rgba8::rgb(0x8C8C8C)));
+    assert_eq!(c.dropdown.checkbox_border, Some(Rgba8::rgb(0x707070)));
+}
+
+#[test]
+fn notification_fallbacks_follow_widget_overlays_and_preserve_explicit_tokens() {
+    let base = ThemeLoader::load_from_jsonc("custom", r#"{"type":"dark","colors":{}}"#).unwrap();
+    let custom = base.with_color_customizations(&json!({
+        "editorWidget.background": "#646464",
+        "editorWidget.foreground": "#ABCDEF",
+        "editorInfo.foreground": "#000102",
+        "settings.checkboxBackground": "#010203",
+        "settings.checkboxForeground": "#040506",
+        "settings.checkboxBorder": "#070809",
+        "notificationToast.border": "#12345678",
+        "list.focusBackground": "#01020304"
+    }));
+    let c = &custom.colors;
+    assert_eq!(c.notification_bg(), Rgba8::rgb(0x646464));
+    assert_eq!(c.notification_fg(), Rgba8::rgb(0xABCDEF));
+    assert_eq!(c.notification_header_bg(true), Rgba8::rgb(0x828282));
+    assert_eq!(c.notification_header_bg(false), Rgba8::rgb(0x5F5F5F));
+    assert_eq!(c.editor_info_fg, Rgba8::rgb(0x000102));
+    assert_eq!(c.dropdown.settings_checkbox_bg, Some(Rgba8::rgb(0x010203)));
+    assert_eq!(c.dropdown.settings_checkbox_fg, Some(Rgba8::rgb(0x040506)));
+    assert_eq!(c.dropdown.settings_checkbox_border, Some(Rgba8::rgb(0x070809)));
+    assert_eq!(c.notifications.toast_border, Some(Rgba8::rgba(0x12345678)));
+    assert_eq!(c.list_focus_bg, Rgba8::rgba(0x01020304));
+    assert_eq!(c.status_bar_prominent_bg, Rgba8::rgba(0x00000080));
+    assert_eq!(c.editor_overview_ruler_border, Rgba8::rgba(0x7F7F7F4D));
+}

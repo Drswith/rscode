@@ -453,3 +453,57 @@ pub(crate) fn apply_subpalette_key(
     }
     true
 }
+
+/// inputColors.ts and settingsEditorColorRegistry.ts:24–27.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DropdownTokens {
+    /// `dropdown.background`
+    pub background: Rgba8,
+    /// `dropdown.foreground`
+    pub foreground: Rgba8,
+    /// `dropdown.border` defaults to the dark dropdown surface.
+    pub border: Option<Rgba8>,
+    /// `dropdown.listBackground`
+    pub list_background: Option<Rgba8>,
+    /// `settings.dropdownBackground`
+    pub settings_background: Option<Rgba8>,
+    /// `settings.dropdownForeground`
+    pub settings_foreground: Option<Rgba8>,
+    /// `settings.dropdownBorder`
+    pub settings_border: Option<Rgba8>,
+    /// `settings.dropdownListBorder`
+    pub settings_list_border: Option<Rgba8>,
+    /// `checkbox.background`
+    pub checkbox_bg: Option<Rgba8>,
+    /// `checkbox.foreground`
+    pub checkbox_fg: Option<Rgba8>,
+    /// `checkbox.border`
+    pub checkbox_border: Option<Rgba8>,
+    /// `settings.checkboxBackground`
+    pub settings_checkbox_bg: Option<Rgba8>,
+    /// `settings.checkboxForeground`
+    pub settings_checkbox_fg: Option<Rgba8>,
+    /// `settings.checkboxBorder`
+    pub settings_checkbox_border: Option<Rgba8>,
+}
+
+impl DropdownTokens {
+    pub(super) const fn new(background: Rgba8, foreground: Rgba8, border: Option<Rgba8>) -> Self {
+        Self {
+            background,
+            foreground,
+            border,
+            list_background: None,
+            settings_background: None,
+            settings_foreground: None,
+            settings_border: None,
+            settings_list_border: None,
+            checkbox_bg: None,
+            checkbox_fg: None,
+            checkbox_border: None,
+            settings_checkbox_bg: None,
+            settings_checkbox_fg: None,
+            settings_checkbox_border: None,
+        }
+    }
+}

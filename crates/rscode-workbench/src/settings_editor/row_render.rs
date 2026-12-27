@@ -41,8 +41,9 @@ pub(super) fn render_setting_row(
     let is_muted = row.tier != SettingSupportTier::WiredAndTested
         || row.blocked_application_scope
         || row.blocked_folder_scope;
+    let pal = crate::vsc_ui::VscPalette::current();
     let bar_color = if row.modified_in_active_scope {
-        accent
+        pal.settings_modified
     } else {
         transparent()
     };
@@ -53,12 +54,11 @@ pub(super) fn render_setting_row(
     };
 
     // settingsEditorColorRegistry.ts derives hover and focus fills from list.hoverBackground.
-    let pal = crate::vsc_ui::VscPalette::current();
     let hover = pal.hover_bg;
     // A select's list takes focus in an overlay outside the setting row.
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
         && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
-    ui.container(Style::column().w_fill().mb(18).bg(card_bg)
+    ui.container(Style::column().w_fill().pt(12).pb(18).bg(card_bg)
         .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
         .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
         .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
@@ -95,15 +95,15 @@ pub(super) fn render_setting_row(
                                                 .text_size(13)
                                                 .font_semibold()
                                                 .truncate()
-                                                .text_color(if is_muted { muted } else { fg });
+                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
                                         } else {
-                                            ui.text(cat_label).text_size(13).text_color(muted);
-                                            ui.text(": ").text_size(13).text_color(muted);
+                                            ui.text(cat_label).text_size(13).font_semibold().text_color(fg.alpha(0.9));
+                                            ui.text(": ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
                                             ui.text(row.title.as_str())
                                                 .text_size(13)
                                                 .font_semibold()
                                                 .truncate()
-                                                .text_color(if is_muted { muted } else { fg });
+                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
                                         }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
@@ -138,9 +138,22 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.container(Style::column().w_fill().min_h(20))
+                        ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                ui.text(row.description.as_str()).text_size(13).text_color(fg.alpha(0.9));
+                                // files.contribution.ts:293 and settingsEditor2.css:519–525.
+                                if nls.is_empty() && row.key == "files.autoSave" {
+                                    ui.row().children(|ui| {
+                                        for (text, color) in [
+                                            ("Controls ", fg),
+                                            ("auto save", pal.text_link_fg),
+                                            (" of editors that have unsaved changes.", fg),
+                                        ] {
+                                            ui.text(text).text_size(13).line_height(13.0 * 1.4).text_color(color.alpha(0.9));
+                                        }
+                                    });
+                                } else {
+                                    ui.text(row.description.as_str()).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
+                                }
                             });
 
                         if row.blocked_application_scope {

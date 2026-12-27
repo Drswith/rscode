@@ -51,6 +51,25 @@ pub enum CustomizeLayoutAction {
     ToggleCenteredLayout,
 }
 
+pub(super) fn cached_items(
+    app: &WorkbenchApp,
+    ui: &mut cpui::Ui<'_>,
+) -> std::rc::Rc<Vec<QuickInputItem>> {
+    let key = (
+        "layout-items",
+        app.keymap_revision,
+        app.when_context().bits(),
+        app.nls().locale(),
+        app.shell_metrics.mode as u8,
+        app.side_bar_location,
+        app.panel_alignment,
+        app.quick_input_centered,
+        app.zen_mode,
+        app.centered_layout,
+    );
+    ui.local(key, || std::rc::Rc::new(customize_layout_items(app)))
+}
+
 /// Builds all 6 upstream sections of `Customize Layout...` matching `Code - OSS 1.151.1`
 /// order, leading Codicons, inline right-aligned separator labels, keycaps, and checkmarks.
 #[must_use]

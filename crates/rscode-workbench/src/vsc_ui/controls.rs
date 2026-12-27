@@ -1,7 +1,7 @@
 //! Locked VS Code `1.151.1` form controls: `VscInputBox` (`1px` inset `focusBorder`),
 //! `VscCheckbox`, `VscSelect`, and flat edge-docked scrollbar helper (`ADR-0005` Decision A).
 
-use cpui::{Color, CursorIcon, FontKind, Response, Scrollbar, Style, Ui};
+use cpui::{CursorIcon, FontKind, Response, Scrollbar, Style, Ui};
 
 pub use super::select::VscSelect;
 use super::text_input::VscTextInput;
@@ -48,25 +48,16 @@ impl VscCheckbox {
     /// Renders a checkbox toggling `checked` and returns `true` when changed this frame.
     pub fn show(ui: &mut Ui<'_>, checked: &mut bool, label: &str) -> bool {
         let pal = VscPalette::current();
-        let box_bg = if *checked {
-            pal.input_bg
-        } else {
-            Color::hex(0x000000).alpha(0.0)
-        };
-        let border = if *checked {
-            pal.focus_border
-        } else {
-            pal.input_border
-        };
+        // settingsEditor2.css:519–525,662–670 and settingsWidgets.css:27–29.
         let (_, resp) = ui
-            .container(Style::row().gap(6.0).items_center())
+            .container(Style::row().gap(9.0).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
                         .size(CHECKBOX_SIZE, CHECKBOX_SIZE)
                         .rounded(CHECKBOX_RADIUS)
-                        .bg(box_bg)
-                        .border(STROKE_THICKNESS, border)
+                        .bg(pal.checkbox_bg)
+                        .border(STROKE_THICKNESS, pal.checkbox_border)
                         .center(),
                 )
                 .children(|ui| {
@@ -77,15 +68,15 @@ impl VscCheckbox {
                         {
                             ui.text(ch)
                                 .font(codicon_font)
-                                .text_size(12.0)
-                                .text_color(pal.fg);
+                                .text_size(16.0)
+                                .text_color(pal.checkbox_fg);
                         } else {
-                            ui.text("x").text_size(12.0).text_color(pal.fg);
+                            ui.text("✓").text_size(16.0).text_color(pal.checkbox_fg);
                         }
                     }
                 });
                 if !label.is_empty() {
-                    ui.text(label).text_size(13).text_color(pal.fg);
+                    ui.text(label).text_size(13).text_color(pal.description_fg.alpha(0.9));
                 }
             });
         if resp.hovered() {

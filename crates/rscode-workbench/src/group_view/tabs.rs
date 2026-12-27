@@ -524,7 +524,7 @@ fn render_tab_inner(
     // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
     let (_, close_r) = ui
         .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE)
-            .pr(if ctx.shell_metrics.is_modern() { 0.0 } else { CLASSIC_ACTION_PAD })
+            .pr(if ctx.shell_metrics.is_modern() { CLOSE_SLOT_SIZE - close_slot_actual } else { CLASSIC_ACTION_PAD })
             .rounded(4).center())
         .hover(|s| {
             if show_close_glyph {

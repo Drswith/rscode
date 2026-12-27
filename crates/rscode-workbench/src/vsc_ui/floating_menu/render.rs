@@ -99,73 +99,64 @@ impl VscFloatingMenu {
         let mut clicked_submenu_idx: Option<usize> = None;
         let mut pointer_in_submenu = false;
 
-        let (_, menu_resp) = ui
-            .overlay(Place::At(x, y))
-            .w(est_w)
-            .py(MENU_PADDING_Y)
-            .px(0.0)
-            .bg(pal.menu_bg)
-            .border(STROKE_THICKNESS, pal.menu_border)
-            .rounded(FLOATING_MENU_OUTER_RADIUS)
-            .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
-            .children_with_response(|ui| {
-                let mut cur_y = y + MENU_PADDING_Y;
-                for (idx, entry) in entries.iter().enumerate() {
-                    let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
-                    let parent_sub_locked = state.in_submenu && open_submenu_idx == Some(idx);
-                    let row_out = render_menu_entry(
-                        ui,
-                        entry,
-                        state.keyboard_nav && idx == state.focused_idx && !state.in_submenu,
-                        parent_sub_locked,
-                        est_row,
-                        pointer,
-                        &pal,
-                        use_list_focus_bg,
-                        state.focus_visible,
-                    );
-                    cur_y += if matches!(entry, VscMenuEntry::Separator) {
-                        SEPARATOR_BLOCK_HEIGHT
-                    } else {
-                        FLOATING_MENU_ROW_HEIGHT
-                    };
-                    if row_out.hovered {
-                        hovered_idx = Some(idx);
-                        hovered_row_rect = row_out.row_rect;
-                    }
-                    if row_out.clicked_submenu {
-                        clicked_submenu_idx = Some(idx);
-                    }
-                    if first_row_rect.is_none() && matches!(entry, VscMenuEntry::Item { .. }) {
-                        first_row_rect = row_out.row_rect;
-                        first_gutter_rect = row_out.gutter_rect;
-                        first_row_highlighted = row_out.highlighted;
-                    }
-                    if let Some(id) = row_out.activated_id {
-                        activated_id = Some(id);
-                    }
-                    let wants_sub = immediate_submenu_hover
-                        && row_out.hovered
-                        && matches!(
-                            entry,
-                            VscMenuEntry::Submenu {
-                                disabled: false,
-                                ..
-                            }
-                        );
-                    if (wants_sub || (open_submenu_idx == Some(idx) && submenu_anchor.is_none()))
-                        && let Some(r) = row_out.row_rect
-                    {
-                        submenu_anchor = Some((
-                            idx,
-                            (
-                                r.x + r.w + FLOATING_MENU_ROW_PAD_X,
-                                r.y - (MENU_PADDING_Y - STROKE_THICKNESS),
-                            ),
-                        ));
-                    }
+        let menu_resp = menu_overlay(ui, (x, y), est_w, &pal, |ui| {
+            let mut cur_y = y + MENU_PADDING_Y;
+            for (idx, entry) in entries.iter().enumerate() {
+                let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
+                let parent_sub_locked = state.in_submenu && open_submenu_idx == Some(idx);
+                let row_out = render_menu_entry(
+                    ui,
+                    entry,
+                    state.keyboard_nav && idx == state.focused_idx && !state.in_submenu,
+                    parent_sub_locked,
+                    est_row,
+                    pointer,
+                    &pal,
+                    use_list_focus_bg,
+                    state.focus_visible,
+                );
+                cur_y += if matches!(entry, VscMenuEntry::Separator) {
+                    SEPARATOR_BLOCK_HEIGHT
+                } else {
+                    FLOATING_MENU_ROW_HEIGHT
+                };
+                if row_out.hovered {
+                    hovered_idx = Some(idx);
+                    hovered_row_rect = row_out.row_rect;
                 }
-            });
+                if row_out.clicked_submenu {
+                    clicked_submenu_idx = Some(idx);
+                }
+                if first_row_rect.is_none() && matches!(entry, VscMenuEntry::Item { .. }) {
+                    first_row_rect = row_out.row_rect;
+                    first_gutter_rect = row_out.gutter_rect;
+                    first_row_highlighted = row_out.highlighted;
+                }
+                if let Some(id) = row_out.activated_id {
+                    activated_id = Some(id);
+                }
+                let wants_sub = immediate_submenu_hover
+                    && row_out.hovered
+                    && matches!(
+                        entry,
+                        VscMenuEntry::Submenu {
+                            disabled: false,
+                            ..
+                        }
+                    );
+                if (wants_sub || (open_submenu_idx == Some(idx) && submenu_anchor.is_none()))
+                    && let Some(r) = row_out.row_rect
+                {
+                    submenu_anchor = Some((
+                        idx,
+                        (
+                            r.x + r.w + FLOATING_MENU_ROW_PAD_X,
+                            r.y - (MENU_PADDING_Y - STROKE_THICKNESS),
+                        ),
+                    ));
+                }
+            }
+        });
 
         if let Some((sub_idx, sub_pos)) = submenu_anchor
             && let Some(VscMenuEntry::Submenu {
@@ -184,41 +175,31 @@ impl VscFloatingMenu {
             );
             let sub_row_x = sx + ROW_OUTER_INSET_X;
             let sub_row_w = (sub_w - 2.0 * ROW_OUTER_INSET_X).max(0.0);
-            let (_, sub_resp) = ui
-                .overlay(Place::At(sx, sy))
-                .w(sub_w)
-                .py(MENU_PADDING_Y)
-                .px(0.0)
-                .bg(pal.menu_bg)
-                .border(STROKE_THICKNESS, pal.menu_border)
-                .rounded(FLOATING_MENU_OUTER_RADIUS)
-                .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
-                .children_with_response(|ui| {
-                    let mut cur_y = sy + MENU_PADDING_Y;
-                    for (c_idx, child) in children.iter().enumerate() {
-                        let est_row =
-                            Rect::new(sub_row_x, cur_y, sub_row_w, FLOATING_MENU_ROW_HEIGHT);
-                        let out = render_menu_entry(
-                            ui,
-                            child,
-                            state.keyboard_nav && c_idx == state.submenu_focused_idx,
-                            false,
-                            est_row,
-                            pointer,
-                            &pal,
-                            use_list_focus_bg,
-                            false,
-                        );
-                        cur_y += if matches!(child, VscMenuEntry::Separator) {
-                            SEPARATOR_BLOCK_HEIGHT
-                        } else {
-                            FLOATING_MENU_ROW_HEIGHT
-                        };
-                        if let Some(id) = out.activated_id {
-                            activated_id = Some(id);
-                        }
+            let sub_resp = menu_overlay(ui, (sx, sy), sub_w, &pal, |ui| {
+                let mut cur_y = sy + MENU_PADDING_Y;
+                for (c_idx, child) in children.iter().enumerate() {
+                    let est_row = Rect::new(sub_row_x, cur_y, sub_row_w, FLOATING_MENU_ROW_HEIGHT);
+                    let out = render_menu_entry(
+                        ui,
+                        child,
+                        state.keyboard_nav && c_idx == state.submenu_focused_idx,
+                        false,
+                        est_row,
+                        pointer,
+                        &pal,
+                        use_list_focus_bg,
+                        false,
+                    );
+                    cur_y += if matches!(child, VscMenuEntry::Separator) {
+                        SEPARATOR_BLOCK_HEIGHT
+                    } else {
+                        FLOATING_MENU_ROW_HEIGHT
+                    };
+                    if let Some(id) = out.activated_id {
+                        activated_id = Some(id);
                     }
-                });
+                }
+            });
             let raw_sr = sub_resp.rect();
             let sr = if raw_sr.w > 0.0 && raw_sr.h > 0.0 {
                 raw_sr
@@ -260,6 +241,35 @@ impl VscFloatingMenu {
     }
 }
 
+// menu.ts:1515,1740 and style.css:70. cpui uses distance falloff, so approximate
+// the blurred corner by adding the two Gaussian axis variances to its squared radius.
+fn menu_overlay<'a>(
+    ui: &mut Ui<'a>,
+    (x, y): (f32, f32),
+    width: f32,
+    pal: &VscPalette,
+    rows: impl FnOnce(&mut Ui<'a>),
+) -> cpui::Response {
+    let sigma = SHADOW_BLUR / 2.0;
+    let shadow_radius = (FLOATING_MENU_OUTER_RADIUS.powi(2) + 2.0 * sigma.powi(2)).sqrt();
+    ui.overlay(Place::At(x, y))
+        .w(width)
+        .rounded(shadow_radius)
+        .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
+        .children_with_response(|ui| {
+            ui.container(
+                Style::column()
+                    .w_fill()
+                    .py(MENU_PADDING_Y)
+                    .bg(pal.menu_bg)
+                    .border(STROKE_THICKNESS, pal.menu_border)
+                    .rounded(FLOATING_MENU_OUTER_RADIUS),
+            )
+            .children(rows);
+        })
+        .1
+}
+
 struct RowRenderOutcome {
     activated_id: Option<usize>,
     row_rect: Option<Rect>,
@@ -292,7 +302,10 @@ fn render_codicon_or_fallback(
     if let Some(ch) = codicon_glyph(name)
         && font != FontKind::Ui
     {
-        ui.text(ch).font(font).text_size(size).text_color(color);
+        ui.text(ch)
+            .font(font)
+            .text_size(size)
+            .text_color(crate::vsc_ui::codicon_ink(color));
     } else {
         ui.text(fallback).text_size(size).text_color(color);
     }
@@ -351,10 +364,9 @@ fn render_menu_entry(
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
             let (row_hl_bg, row_hl_fg) = if use_list_focus_bg {
                 (pal.list_focus_bg, pal.list_focus_fg)
-            } else if pal.modern_ui || row_pointer_hovered {
-                (pal.hover_bg, pal.menu_fg)
             } else {
-                (pal.menu_sel_bg, pal.menu_sel_fg)
+                // defaultStyles.ts:242–250 uses list hover colors for all focused actions.
+                (pal.hover_bg, pal.menu_fg)
             };
             let fg = if *disabled {
                 pal.disabled_fg
@@ -407,7 +419,9 @@ fn render_menu_entry(
                                     )
                                     .children_with_response(|ui| {
                                         if *checked {
-                                            render_codicon_or_fallback(ui, "check", "✓", 13.0, fg);
+                                            render_codicon_or_fallback(
+                                                ui, "check", "✓", FONT_SIZE, fg,
+                                            );
                                         }
                                     });
                                 gutter_rect = Some(g_resp.rect());
@@ -461,8 +475,6 @@ fn render_menu_entry(
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
             let fg = if *disabled {
                 pal.disabled_fg
-            } else if is_highlighted || parent_sub_locked {
-                pal.menu_sel_fg
             } else {
                 pal.menu_fg
             };
@@ -473,11 +485,7 @@ fn render_menu_entry(
                 .px(0.0)
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
-            let row_hl_bg = if pal.modern_ui || row_pointer_hovered {
-                pal.hover_bg
-            } else {
-                pal.menu_sel_bg
-            };
+            let row_hl_bg = pal.hover_bg;
             let mut styled = if is_highlighted || (parent_sub_locked && !*disabled) {
                 base.bg(row_hl_bg)
             } else {

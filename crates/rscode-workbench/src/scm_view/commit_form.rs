@@ -81,7 +81,7 @@ pub(super) fn render_single_repo(
         let pane_act = render_changes_pane_header(
             ui,
             fg,
-            muted,
+            to_cpui_color(colors.icon_fg),
             hover_bg,
             icons,
             font_kinds,
@@ -188,11 +188,22 @@ pub(super) fn render_single_repo(
                 return;
             };
 
-            let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+            let mut list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+            // keyboardFocusOnly.css suppresses pointer focus rings on Modern surfaces.
+            if !ui.input().shortcuts.is_empty() {
+                state.mouse_focus = false;
+            }
+            if modern_scm && state.mouse_focus && crate::focus_zone::context_menu_target().is_none() {
+                list_colors.focus_border = crate::transparent();
+            }
+            if state.focus_only {
+                list_colors.active_selection_bg = crate::to_cpui_color(theme.colors.list_focus_bg);
+                list_colors.inactive_selection_bg = crate::transparent();
+            }
             let mut focused_row_key = state.focused_row_key;
             let view_as_tree = state.view_as_tree;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().px(if modern_scm { 4 } else { 0 }).gap(0).children(|ui| {
+                ui.column().w_fill().px(if modern_scm { 5 } else { 0 }).gap(0).children(|ui| {
                     if !snap.staged.is_empty() {
                         let (toggled, hdr_act) = render_group_header(
                             ui,
@@ -202,7 +213,7 @@ pub(super) fn render_single_repo(
                             true,
                             true,
                             fg,
-                            muted,
+                            to_cpui_color(colors.icon_fg),
                             hover_bg,
                             icons,
                             font_kinds,
@@ -219,7 +230,7 @@ pub(super) fn render_single_repo(
                             for (idx, entry) in snap.staged.iter().enumerate() {
                                 let row_act = render_scm_file_row(
                                     ui,
-                                    10_000 + idx as u64,
+                                    super::reveal::STAGED + idx as u64,
                                     entry,
                                     true,
                                     view_as_tree,
@@ -252,7 +263,7 @@ pub(super) fn render_single_repo(
                         false,
                         !snap.working_tree.is_empty(),
                         fg,
-                        muted,
+                        to_cpui_color(colors.icon_fg),
                         hover_bg,
                         icons,
                         font_kinds,
@@ -269,7 +280,7 @@ pub(super) fn render_single_repo(
                         for (idx, entry) in snap.working_tree.iter().enumerate() {
                             let row_act = render_scm_file_row(
                                 ui,
-                                20_000 + idx as u64,
+                                super::reveal::WORKING + idx as u64,
                                 entry,
                                 false,
                                 view_as_tree,
@@ -294,6 +305,9 @@ pub(super) fn render_single_repo(
                     }
                 });
             });
+            if focused_row_key != state.focused_row_key || matches!(action, ScmAction::OpenDiff { .. }) {
+                state.focus_only = false;
+            }
             state.focused_row_key = focused_row_key;
         });
     });
@@ -306,7 +320,7 @@ pub(super) fn render_single_repo(
 fn render_changes_pane_header(
     ui: &mut Ui<'_>,
     fg: Color,
-    muted: Color,
+    icon_fg: Color,
     hover_bg: Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -320,14 +334,14 @@ fn render_changes_pane_header(
         Style::row()
             .w_fill()
             .h(if modern { 28 } else { 22 })
-            .pl(if modern { 10 } else { 2 })
-            .pr(if modern { 8 } else { 12 })
+            .pl(if modern { 11 } else { 2 })
+            .pr(if modern { 9 } else { 12 })
             .items_center()
             .justify_between(),
     )
     .children(|ui| {
-        ui.row().gap(4).items_center().children(|ui| {
-            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, if modern { muted } else { fg });
+        ui.row().gap(2).items_center().children(|ui| {
+            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, icon_fg);
             ui.text(if modern { "Changes" } else { "CHANGES" })
                 .text_size(if modern { 12 } else { 11 })
                 .font_semibold()
@@ -342,7 +356,7 @@ fn render_changes_pane_header(
                     .container(Style::row().size(20, 20).rounded(4).center())
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, if modern { muted } else { fg });
+                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
                     });
                 if btn.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -356,7 +370,7 @@ fn render_changes_pane_header(
                 .container(Style::row().size(20, 20).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, if modern { muted } else { fg });
+                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, icon_fg);
                 });
             if resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);

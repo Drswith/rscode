@@ -139,7 +139,11 @@ pub fn load_registry_with_fallbacks(
             let submenu_id = item
                 .get("submenu_id")
                 .and_then(Value::as_str)
-                .and_then(SubmenuId::parse);
+                .and_then(|id| match id {
+                    "PanelTitleContext.panel.position" => Some(SubmenuId::PanelPositionMenu),
+                    "PanelTitleContext.align.panel" => Some(SubmenuId::PanelAlignmentMenu),
+                    _ => SubmenuId::parse(id),
+                });
             let command_id = item
                 .get("command_id")
                 .and_then(Value::as_str)

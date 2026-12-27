@@ -201,7 +201,7 @@ pub(crate) fn render_bell_item(
     let icon_name = store.bell_icon_name();
     let fallback = if store.do_not_disturb { "🔕" } else { "🔔" };
     let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-        render_codicon(ui, icons, font_kinds, icon_name, fallback, 12.0, fg);
+        render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, fg);
     });
     store.rects.bell_rect = Some(bell_resp.rect());
     if bell_resp.hovered() {

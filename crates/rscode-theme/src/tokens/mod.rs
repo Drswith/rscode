@@ -8,6 +8,8 @@
 
 mod derive;
 mod keys;
+mod notifications;
+pub use notifications::NotificationTokens;
 mod symbols;
 pub(crate) use keys::apply_color_key;
 mod modern;
@@ -20,7 +22,7 @@ pub(crate) use derive::derive_ui_subpalettes;
 pub(crate) use subpalettes::ExplicitSubpaletteFlags;
 pub use modern::{ModernUiInputs, derive_modern_ui_tokens};
 pub use subpalettes::{
-    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, InputTokens,
+    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, DropdownTokens, InputTokens,
     KeybindingLabelTokens, MenuTokens, WidgetAndSurfaceTokens,
 };
 
@@ -44,6 +46,28 @@ pub struct HighlightStyle {
 pub struct WorkbenchColors {
     /// Common workbench foreground, also used by uncolored symbols.
     pub foreground: Rgba8,
+    /// `textLink.foreground`
+    pub text_link_fg: Rgba8,
+    /// `list.focusBackground`
+    pub list_focus_bg: Rgba8,
+    /// `statusBarItem.prominentBackground`
+    pub status_bar_prominent_bg: Rgba8,
+    /// `statusBarItem.prominentForeground`
+    pub status_bar_prominent_fg: Option<Rgba8>,
+    /// `editorOverviewRuler.border`
+    pub editor_overview_ruler_border: Rgba8,
+    /// `editorWhitespace.foreground`
+    pub editor_whitespace_fg: Rgba8,
+    /// `editorIndentGuide.background1`
+    pub editor_indent_guide: Option<Rgba8>,
+    /// `editorInfo.foreground`
+    pub editor_info_fg: Rgba8,
+    /// Notification overrides and inherited colors.
+    pub notifications: NotificationTokens,
+    /// `settings.headerForeground`
+    pub settings_header_fg: Rgba8,
+    /// `settings.modifiedItemIndicator`
+    pub settings_modified: Rgba8,
     /// `disabledForeground`
     pub disabled_fg: Rgba8,
     /// `icon.foreground`
@@ -199,6 +223,8 @@ pub struct WorkbenchColors {
     pub modern_activity_bar_hover_bg: Rgba8,
     /// `modernActivityBarItem.hoverForeground`
     pub modern_activity_bar_hover_fg: Rgba8,
+    /// `pickerGroup.foreground`
+    pub picker_group_fg: Rgba8,
     /// `pickerGroup.border`
     pub picker_group_border: Rgba8,
     /// `quickInput.foreground`
@@ -251,27 +277,6 @@ pub struct WorkbenchColors {
     pub terminal_ansi: [Rgba8; 16],
 }
 
-/// inputColors.ts and settingsEditorColorRegistry.ts:24–27.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DropdownTokens {
-    /// `dropdown.background`
-    pub background: Rgba8,
-    /// `dropdown.foreground`
-    pub foreground: Rgba8,
-    /// `dropdown.border` defaults to the dark dropdown surface.
-    pub border: Option<Rgba8>,
-    /// `dropdown.listBackground`
-    pub list_background: Option<Rgba8>,
-    /// `settings.dropdownBackground`
-    pub settings_background: Option<Rgba8>,
-    /// `settings.dropdownForeground`
-    pub settings_foreground: Option<Rgba8>,
-    /// `settings.dropdownBorder`
-    pub settings_border: Option<Rgba8>,
-    /// `settings.dropdownListBorder`
-    pub settings_list_border: Option<Rgba8>,
-}
-
 impl WorkbenchColors {
     /// Standard VS Code dark workbench fallback defaults seeded before overlaying theme JSON keys.
     #[must_use]
@@ -299,18 +304,22 @@ impl WorkbenchColors {
             quick_input_title_bg: Rgba8::rgba(0xFFFFFF1B),
             quick_input_focus_icon_fg: None,
             list_active_icon_fg: None,
+            // Registry defaults from baseColors.ts, listColors.ts, theme.ts and editorColorRegistry.ts.
+            text_link_fg: Rgba8::rgb(0x3794FF),
+            list_focus_bg: Rgba8::rgba(0),
+            status_bar_prominent_bg: Rgba8::rgba(0x00000080),
+            status_bar_prominent_fg: None,
+            editor_overview_ruler_border: Rgba8::rgba(0x7F7F7F4D),
+            editor_whitespace_fg: Rgba8::rgba(0xE3E4E229),
+            editor_indent_guide: None,
+            editor_info_fg: Rgba8::rgb(0x59A4F9),
+            // settingsEditorColorRegistry.ts:12–18
+            settings_header_fg: Rgba8::rgb(0xE7E7E7),
+            settings_modified: Rgba8::rgb(0x0C7D9D),
+            notifications: NotificationTokens::EMPTY,
             widget_border: Rgba8::rgba(0),
             symbols: symbols::SymbolColors::new(true),
-            dropdown: DropdownTokens {
-                background: Rgba8::rgb(0x3C3C3C),
-                foreground: Rgba8::rgb(0xF0F0F0),
-                border: None,
-                list_background: None,
-                settings_background: None,
-                settings_foreground: None,
-                settings_border: None,
-                settings_list_border: None,
-            },
+            dropdown: DropdownTokens::new(Rgba8::rgb(0x3C3C3C), Rgba8::rgb(0xF0F0F0), None),
             title_bar_bg: Rgba8::rgb(0x181818),
             title_bar_fg: Rgba8::rgb(0xCCCCCC),
             title_bar_border: Rgba8::rgb(0x2B2B2B),
@@ -379,6 +388,7 @@ impl WorkbenchColors {
             git_modified_fg: Rgba8::rgb(0xE2C08D),
             modern_activity_bar_hover_bg: Rgba8::rgb(0x28292A),
             modern_activity_bar_hover_fg: Rgba8::rgb(0xEDEDED),
+            picker_group_fg: Rgba8::rgb(0x3794FF),
             picker_group_border: Rgba8::rgb(0x3C3C3C),
             quick_input_fg: Rgba8::rgb(0xCCCCCC),
             quick_input_list_focus_bg: Rgba8::rgb(0x04395E),
@@ -438,18 +448,22 @@ impl WorkbenchColors {
             quick_input_title_bg: Rgba8::rgba(0x0000000F),
             quick_input_focus_icon_fg: None,
             list_active_icon_fg: None,
+            // Registry defaults from baseColors.ts, listColors.ts, theme.ts and editorColorRegistry.ts.
+            text_link_fg: Rgba8::rgb(0x006AB1),
+            list_focus_bg: Rgba8::rgba(0),
+            status_bar_prominent_bg: Rgba8::rgba(0x00000080),
+            status_bar_prominent_fg: None,
+            editor_overview_ruler_border: Rgba8::rgba(0x7F7F7F4D),
+            editor_whitespace_fg: Rgba8::rgba(0x33333333),
+            editor_indent_guide: None,
+            editor_info_fg: Rgba8::rgb(0x0063D3),
+            // settingsEditorColorRegistry.ts:12–18
+            settings_header_fg: Rgba8::rgb(0x444444),
+            settings_modified: Rgba8::rgb(0x66AFE0),
+            notifications: NotificationTokens::EMPTY,
             widget_border: Rgba8::rgba(0),
             symbols: symbols::SymbolColors::new(false),
-            dropdown: DropdownTokens {
-                background: Rgba8::rgb(0xFFFFFF),
-                foreground: Rgba8::rgb(0x616161),
-                border: Some(Rgba8::rgb(0xCECECE)),
-                list_background: None,
-                settings_background: None,
-                settings_foreground: None,
-                settings_border: None,
-                settings_list_border: None,
-            },
+            dropdown: DropdownTokens::new(Rgba8::rgb(0xFFFFFF), Rgba8::rgb(0x616161), Some(Rgba8::rgb(0xCECECE))),
             title_bar_bg: Rgba8::rgb(0xF8F8F8),
             title_bar_fg: Rgba8::rgb(0x1E1E1E),
             title_bar_border: Rgba8::rgb(0xE5E5E5),
@@ -518,6 +532,7 @@ impl WorkbenchColors {
             git_modified_fg: Rgba8::rgb(0x895503),
             modern_activity_bar_hover_bg: Rgba8::rgb(0xF2F2F2),
             modern_activity_bar_hover_fg: Rgba8::rgb(0x3B3B3B),
+            picker_group_fg: Rgba8::rgb(0x0066BF),
             picker_group_border: Rgba8::rgb(0xE5E5E5),
             quick_input_fg: Rgba8::rgb(0x3B3B3B),
             quick_input_list_focus_bg: Rgba8::rgb(0x005FB8),

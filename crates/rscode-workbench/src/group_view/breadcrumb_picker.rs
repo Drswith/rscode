@@ -261,13 +261,16 @@ pub(super) fn render_if_open(
         let x = state.anchor.0.min(inner_w - popup_w).max(0.0);
         const ARROW: f32 = 8.0;
         let arrow_left = (state.arrow_x - x).clamp(0.0, (popup_w - 2.0 * ARROW).max(0.0));
-        let y = state.anchor.1 + ARROW;
+        // contextview.ts getAnchorRect gives a point anchor a 2px height.
+        let y = state.anchor.1 + ARROW + 2.0;
         let row_h = 22.0;
         let max_h = (win_h * 0.7).min(300.0).min(win_h - y - 30.0);
         let tree_h = (state.rows.len().max(1) as f32 * row_h).min((max_h - 16.0).max(row_h));
         let popup_h = tree_h + 4.0;
+        // breadcrumbsPicker.ts uses a focused workbench tree. Modern themes share
+        // list.focusBackground with list.activeSelectionBackground.
         let sel_bg = if pal.modern_ui {
-            pal.toolbar_hover_bg
+            to_cpui_color(ctx.theme.colors.list_active_selection_bg)
         } else {
             crate::transparent()
         };
@@ -279,7 +282,7 @@ pub(super) fn render_if_open(
             .pt(3.0)
             .pb(1.0)
             .bg(pal.editor_widget_bg)
-            .border(STROKE_THICKNESS, pal.editor_widget_border)
+            .border(STROKE_THICKNESS, to_cpui_color(ctx.theme.colors.widget_border))
             .rounded(3.0)
             .shadow(12, 0, pal.widget_shadow.alpha(0.14))
             .children_with_response(|ui| {
@@ -304,9 +307,9 @@ pub(super) fn render_if_open(
                     ui.column().w_fill().children(|ui| {
                         for (idx, row) in state.rows.iter().enumerate() {
                             let is_sel = Some(idx) == state.selected_idx;
-                            let fg = pal.editor_widget_fg;
+                            let fg = to_cpui_color(ctx.theme.colors.foreground);
                             let row_border = if is_sel {
-                                pal.focus_border
+                                to_cpui_color(ctx.theme.colors.list_focus_outline)
                             } else {
                                 crate::transparent()
                             };
@@ -315,15 +318,15 @@ pub(super) fn render_if_open(
                                     Style::row()
                                         .w_fill()
                                         .h(row_h)
-                                        .pl(10.0)
+                                        .pl(8.0)
                                         .pr(6.0)
-                                        .gap(4.0)
+                                        .gap(6.0)
                                         .rounded(if pal.modern_ui { 4.0 } else { 0.0 })
                                         .border(STROKE_THICKNESS, row_border)
                                         .items_center()
                                         .bg(if is_sel { sel_bg } else { crate::transparent() }),
                                 )
-                                .hover(|s| s.bg(sel_bg))
+                                .hover(|s| if is_sel { s } else { s.bg(pal.hover_bg) })
                                 .children_with_response(|ui| {
                                     render_picker_row_content(
                                         ui,

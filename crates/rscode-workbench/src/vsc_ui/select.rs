@@ -104,9 +104,9 @@ impl VscSelect {
                     ui.text(ch)
                         .font(codicon_font)
                         .text_size(16.0)
-                        .text_color(pal.muted_fg);
+                        .text_color(pal.settings_dropdown_fg);
                 } else {
-                    ui.text("v").text_size(11.0).text_color(pal.muted_fg);
+                    ui.text("v").text_size(11.0).text_color(pal.settings_dropdown_fg);
                 }
             });
         if trigger.hovered() {
@@ -163,8 +163,11 @@ impl VscSelect {
 
         let tr = trigger.rect();
         let drop_x = tr.x;
-        let drop_y = tr.y + tr.h;
+        let drop_y = (tr.y + tr.h).round();
         let drop_bg = pal.settings_dropdown_list_bg;
+        // selectBoxCustom.ts:428-437 uses selectListBorder only for a borderless trigger.
+        let has_border = box_border != box_bg;
+        let divider = if has_border { box_border } else { pal.settings_dropdown_list_border };
         let sel_bg = pal.list_focus_bg;
         let sel_fg = pal.list_focus_fg;
         let row_radius = if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { 0.0 };
@@ -172,7 +175,7 @@ impl VscSelect {
         let (_, dropdown) = ui.overlay(Place::At(drop_x, drop_y))
             .w(box_w)
             .bg(drop_bg)
-            .border(STROKE_THICKNESS, pal.settings_dropdown_list_border)
+            .border(STROKE_THICKNESS, if has_border { box_border } else { crate::transparent() })
             .rounded(super::CORNER_RADIUS_LARGE)
             .shadow(12.0, 0.0, pal.widget_shadow.alpha(0.14))
             .p(STROKE_THICKNESS)
@@ -218,7 +221,7 @@ impl VscSelect {
                                     ui.text("default").text_size(13).text_color(if is_focused {
                                         sel_fg
                                     } else {
-                                        pal.settings_dropdown_fg
+                                        pal.picker_group_fg
                                     });
                                 }
                             });
@@ -231,11 +234,11 @@ impl VscSelect {
                     }
 
                     if let Some(desc) = meta.description {
-                        ui.container(Style::row().w_fill().h(1.0).bg(pal.settings_dropdown_list_border))
+                        ui.container(Style::row().w_fill().h(1.0).bg(divider))
                             .children(|_| {});
                         ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
-                                ui.text(desc).text_size(13).text_color(pal.settings_dropdown_fg);
+                                ui.text(desc).text_size(13).line_height(13.0 * 1.4).text_color(pal.settings_dropdown_fg);
                             });
                     }
                 });

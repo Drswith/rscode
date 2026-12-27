@@ -33,7 +33,7 @@ pub fn render_settings_editor(
     let c = &theme.colors;
     let pal = VscPalette::current();
     let bg = to_cpui_color(c.editor_bg);
-    let fg = to_cpui_color(c.editor_fg);
+    let fg = to_cpui_color(c.foreground);
     let muted = to_cpui_color(c.tab_inactive_fg);
     let icon_fg = pal.icon_fg;
     let border = to_cpui_color(c.tab_border);
@@ -48,7 +48,7 @@ pub fn render_settings_editor(
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
             // --- Top Search & Scope Header (`settingsWidgets.css`: `height: 30px`, `14px` top) ---
-            ui.container(Style::column().w_fill().px(24).pt(14).pb(14).gap(10))
+            ui.container(Style::column().w_fill().px(24).pt(14).pb(if pal.modern_ui { 14 } else { 13 }).gap(10))
                 .children(|ui| {
                     ui.container(Style::row().w_fill().items_center())
                         .children(|ui| {
@@ -168,7 +168,7 @@ pub fn render_settings_editor(
                                             ui.text(tab.label())
                                                 .text_size(13)
                                                 .font_semibold()
-                                                .text_color(if is_active { to_cpui_color(c.modern_tab_active_fg) } else { fg });
+                                                .text_color(if is_active { to_cpui_color(c.modern_tab_active_fg) } else { fg.alpha(0.9) });
                                         });
                                     if tab_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -326,9 +326,9 @@ pub fn render_settings_editor(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(10)
+                                    .pl(11)
                                     .pr(8)
-                                    .gap(4)
+                                    .gap(3)
                                     .rounded(4)
                                     .items_center(),
                             )
@@ -357,7 +357,8 @@ pub fn render_settings_editor(
                                     Style::row()
                                         .w_fill()
                                         .h(22)
-                                        .pl(38)
+                                        .pl(36)
+                                        .gap(3)
                                         .pr(8)
                                         .rounded(4)
                                         .items_center(),
@@ -459,7 +460,6 @@ pub fn render_settings_editor(
                         .fill()
                         .settings_tree(has_query && match_count != 0)
                         .px(24.0)
-                        .py(12.0)
                         .children(ui, |ui| {
                             ui.container(Style::column().w_fill())
                                 .children(|ui| {
