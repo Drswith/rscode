@@ -118,6 +118,7 @@ fn wrap_toast_message(message: &str, max_chars: usize) -> Vec<String> {
 }
 
 /// Computes the text column width for a toast/center card matching `notificationsList.css`.
+/// Computes the text column width for a toast/center card matching `notificationsList.css`.
 #[inline]
 fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
     let modern_ui = VscPalette::current().modern_ui;
@@ -332,7 +333,7 @@ fn render_notification_card_body_inner(
     ui.container(body_style)
         .children(|ui| {
             // Top row: severity icon + wrapping message + micro icon buttons.
-            let msg_w = toast_msg_width(card_w, is_toast);
+            let _msg_w = toast_msg_width(card_w, is_toast);
             ui.container(Style::row().w_fill().gap(4.0).items_start())
                 .children(|ui| {
                     ui.container(Style::row().pt(4.0).pl(4.0).pr(4.0).w(24.0))
@@ -348,7 +349,7 @@ fn render_notification_card_body_inner(
                             );
                         });
 
-                    ui.container(Style::column().w(msg_w).gap(2.0))
+                    ui.container(Style::column().fill().gap(2.0))
                         .children(|ui| {
                             ui.text(item.message.as_str())
                                 .text_size(13)
@@ -496,7 +497,7 @@ fn render_notification_card_body_inner(
                     let btn_pb = if pal.modern_ui { 0.0 } else { 4.0 };
                     ui.container(Style::row().pr(0.0).pb(btn_pb).gap(btn_gap).items_center())
                         .children(|ui| {
-                            let sec_fg = to_cpui_color(theme.colors.editor_fg);
+                            let sec_fg = pal.btn_secondary_fg;
                             let sec_border = if pal.is_dark {
                                 pal.input_border
                             } else if pal.modern_ui {
@@ -524,7 +525,7 @@ fn render_notification_card_body_inner(
                                     .container(
                                         Style::row()
                                             .h(26.0)
-                                            .px(10.0)
+                                            .px(8.0)
                                             .rounded(CORNER_RADIUS_SMALL)
                                             .border(STROKE_THICKNESS, btn_border)
                                             .bg(btn_bg)

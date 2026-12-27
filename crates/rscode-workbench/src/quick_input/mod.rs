@@ -199,8 +199,10 @@ pub struct QuickInputItem {
     pub label: String,
     /// Secondary path/category/description text.
     pub detail: String,
-    /// Right-aligned hint (such as formatted keybinding or line number).
+    /// Optional right-aligned hint (such as formatted keybinding or plain text description).
     pub hint: String,
+    /// When `true`, renders `hint` as plain muted text rather than beveled 3D keycaps.
+    pub hint_is_plain_text: bool,
     /// Optional section header shown above the first consecutive row in a group.
     pub group: Option<&'static str>,
     /// Optional inline right-aligned separator label (with `1px` top border divider on the first
@@ -208,6 +210,8 @@ pub struct QuickInputItem {
     pub inline_group: Option<&'static str>,
     /// Optional leading Codicon icon name rendered before `label` (e.g. `"layout-panel"`).
     pub icon: Option<&'static str>,
+    /// Optional file icon resolved via Seti/file-icon theme `(rel_path, language)`.
+    pub file_icon: Option<(PathBuf, rscode_syntax::LanguageId)>,
     /// When `true`, renders an inline `✓` checkmark immediately after `label`.
     pub checked: bool,
     /// When `true`, renders the per-row `Open to the Side` (`split-horizontal`) action icon.
@@ -229,13 +233,29 @@ impl QuickInputItem {
             label: label.into(),
             detail: detail.into(),
             hint: hint.into(),
+            hint_is_plain_text: false,
             group: None,
             inline_group: None,
             icon: None,
+            file_icon: None,
             checked: false,
             supports_open_to_side: false,
             action,
         }
+    }
+
+    /// Marks `hint` as plain right-aligned text instead of beveled 3D keycaps.
+    #[must_use]
+    pub fn with_plain_hint(mut self) -> Self {
+        self.hint_is_plain_text = true;
+        self
+    }
+
+    /// Attaches a Seti/theme file icon for file Quick Open rows.
+    #[must_use]
+    pub fn with_file_icon(mut self, path: PathBuf, language: rscode_syntax::LanguageId) -> Self {
+        self.file_icon = Some((path, language));
+        self
     }
 
     /// Attaches a section group header label to this row.

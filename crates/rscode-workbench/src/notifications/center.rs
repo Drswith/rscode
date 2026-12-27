@@ -14,7 +14,7 @@ use super::toasts::{
 };
 use crate::vsc_ui::{
     CORNER_RADIUS_LARGE, CORNER_RADIUS_SMALL, NOTIFICATIONS_CENTER_WIDTH, STATUS_BAR_HEIGHT,
-    STROKE_THICKNESS,
+    STATUS_BAR_MODERN_HEIGHT, STROKE_THICKNESS,
 };
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
@@ -37,11 +37,19 @@ pub fn render_notifications_center(
         return;
     }
 
+    let modern_ui = crate::vsc_ui::VscPalette::current().modern_ui;
+    let status_h = if modern_ui {
+        STATUS_BAR_MODERN_HEIGHT
+    } else {
+        STATUS_BAR_HEIGHT
+    };
+    let inset_x = if modern_ui { TOAST_INSET_PX } else { 7.0 };
+    let inset_bottom = if modern_ui { TOAST_INSET_PX } else { 7.0 };
     let width = NOTIFICATIONS_CENTER_WIDTH
         .clamp(320.0, 452.0)
         .min((win_w - 16.0).max(280.0));
-    let max_total_h = (win_h - STATUS_BAR_HEIGHT - 48.0).max(120.0);
-    let max_list_h = (max_total_h - CENTER_HEADER_HEIGHT).max(42.0);
+    let max_total_h = (win_h - status_h - 48.0).max(120.0);
+    let max_list_h = (max_total_h - CENTER_HEADER_HEIGHT - 2.0 * STROKE_THICKNESS).max(42.0);
     let content_h = if store.items.is_empty() {
         0.0
     } else {
@@ -52,14 +60,20 @@ pub fn render_notifications_center(
             .sum();
         sum.min(max_list_h)
     };
-    let total_h = (CENTER_HEADER_HEIGHT + content_h).min(max_total_h);
-    let x = (win_w - width - TOAST_INSET_PX).max(TOAST_INSET_PX);
-    let y = (win_h - STATUS_BAR_HEIGHT - TOAST_INSET_PX - total_h).max(8.0);
+    let total_h = (CENTER_HEADER_HEIGHT + 2.0 * STROKE_THICKNESS + content_h).min(max_total_h);
+    let x = (win_w - width - inset_x).max(inset_x);
+    let y = (win_h - status_h - inset_bottom - total_h).max(8.0);
 
     let bg = notification_bg(theme);
     let border = notification_border(theme);
-    let header_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0x252526)
+    let header_bg = to_cpui_color(if modern_ui {
+        if theme.is_dark {
+            Rgba8::rgb(0x242526)
+        } else {
+            Rgba8::rgb(0xFAFAFD)
+        }
+    } else if theme.is_dark {
+        Rgba8::rgb(0x1F1F1F)
     } else {
         Rgba8::rgb(0xF3F3F3)
     });
@@ -99,19 +113,18 @@ pub fn render_notifications_center(
                     .justify_between(),
             )
             .children(|ui| {
-                let modern_ui = crate::vsc_ui::VscPalette::current().modern_ui;
                 ui.text(if is_empty {
-                    if nls.is_empty() {
+                    if modern_ui {
+                        "No New Notifications"
+                    } else if nls.is_empty() {
                         "NO NEW NOTIFICATIONS"
                     } else {
                         nls.lookup_plain(crate::nls::keys::NOTIF_EMPTY)
                     }
+                } else if modern_ui {
+                    "Notifications"
                 } else if nls.is_empty() {
-                    if modern_ui {
-                        "Notifications"
-                    } else {
-                        "NOTIFICATIONS"
-                    }
+                    "NOTIFICATIONS"
                 } else {
                     nls.lookup_plain(crate::nls::keys::NOTIF_TITLE)
                 })

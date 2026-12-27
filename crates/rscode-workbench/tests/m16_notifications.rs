@@ -17,6 +17,7 @@ use rscode_workbench::notifications::{
 };
 use rscode_workbench::vsc_ui::{
     NOTIFICATIONS_CENTER_WIDTH, NOTIFICATION_TOAST_WIDTH, STATUS_BAR_HEIGHT,
+    STATUS_BAR_MODERN_HEIGHT,
 };
 
 fn rect_center(r: Rect) -> (f32, f32) {
@@ -372,20 +373,32 @@ fn collapse_archives_to_center_dnd_suppresses_info_and_clear_all_resets_bell() {
         .center_rect
         .expect("Center popover rect");
     assert!((center_rect.w - NOTIFICATIONS_CENTER_WIDTH).abs() <= 1.0);
+    let is_modern = harness.app.shell_metrics().is_modern();
+    let expected_sb_h = if is_modern {
+        STATUS_BAR_MODERN_HEIGHT
+    } else {
+        STATUS_BAR_HEIGHT
+    };
+    let expected_inset = if is_modern { TOAST_INSET_PX } else { 7.0 };
     assert!(
-        (center_rect.y + center_rect.h - (800.0 - STATUS_BAR_HEIGHT - TOAST_INSET_PX)).abs() <= 1.5
+        (center_rect.y + center_rect.h - (800.0 - expected_sb_h - expected_inset)).abs() <= 1.5
     );
 
-    // Clear All restores bell / bell-slash and empty state "NO NEW NOTIFICATIONS".
+    // Clear All restores bell / bell-slash and empty state (`No New Notifications` in Modern UI).
     harness.app.execute_command(CMD_CLEAR_ALL);
     harness.app.execute_command(CMD_TOGGLE_DND);
     harness.frame();
     assert!(harness.app.notifications.items.is_empty());
     assert_eq!(harness.app.notifications.bell_icon_name(), "bell");
     assert_eq!(harness.app.notifications.bell_tooltip(), "No Notifications");
+    let expected_empty = if is_modern {
+        "No New Notifications"
+    } else {
+        "NO NEW NOTIFICATIONS"
+    };
     assert!(
-        harness.find(Role::Label, "NO NEW NOTIFICATIONS").is_some(),
-        "empty Center must display NO NEW NOTIFICATIONS"
+        harness.find(Role::Label, expected_empty).is_some(),
+        "empty Center must display {expected_empty}"
     );
 }
 
