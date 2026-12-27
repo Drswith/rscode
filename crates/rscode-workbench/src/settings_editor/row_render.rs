@@ -58,7 +58,7 @@ pub(super) fn render_setting_row(
     // A select's list takes focus in an overlay outside the setting row.
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
         && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
-    ui.container(Style::column().w_fill().mb(18).bg(card_bg)
+    ui.container(Style::column().w_fill().pt(12).pb(18).bg(card_bg)
         .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
         .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
         .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
@@ -97,8 +97,8 @@ pub(super) fn render_setting_row(
                                                 .truncate()
                                                 .text_color(if is_muted { muted } else { fg });
                                         } else {
-                                            ui.text(cat_label).text_size(13).text_color(muted);
-                                            ui.text(": ").text_size(13).text_color(muted);
+                                            ui.text(cat_label).text_size(13).font_semibold().text_color(fg.alpha(0.9));
+                                            ui.text(": ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
                                             ui.text(row.title.as_str())
                                                 .text_size(13)
                                                 .font_semibold()
@@ -138,9 +138,15 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.container(Style::column().w_fill().min_h(20))
+                        ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                ui.text(row.description.as_str()).text_size(13).text_color(fg.alpha(0.9));
+                                // files.contribution.ts uses the longer markdown description in the UI.
+                                let description = if nls.is_empty() && row.key == "files.autoSave" {
+                                    "Controls auto save of editors that have unsaved changes."
+                                } else {
+                                    row.description.as_str()
+                                };
+                                ui.text(description).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
                             });
 
                         if row.blocked_application_scope {

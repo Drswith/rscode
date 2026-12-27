@@ -46,7 +46,7 @@ pub fn render_keybindings_editor(
     let mut action = KeybindingsEditorAction::None;
     let c = &theme.colors;
     let bg = to_cpui_color(c.editor_bg);
-    let fg = to_cpui_color(c.editor_fg);
+    let fg = to_cpui_color(c.foreground);
     let muted = to_cpui_color(c.tab_inactive_fg);
     let border = to_cpui_color(c.tab_border);
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
@@ -374,7 +374,7 @@ pub fn render_keybindings_editor(
             });
 
             // Column widths from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
-            let table_w = 1022.0 - 27.0 - 26.0;
+            let table_w = ui.available_width() - 27.0;
             let col_widths = keybinding_column_widths(table_w);
             // Column header row (`headerRowHeight = 30`, no bottom border line).
             render_header_row(ui, bg, fg, nls, col_widths);
@@ -427,7 +427,7 @@ pub fn render_keybindings_editor(
             let end_idx = (first_idx + visible_count).min(total_rows);
 
             let (_, scroll_resp) = ui
-                .container(Style::column().fill().pl(27).pr(26).pt(1).overflow_hidden())
+                .container(Style::column().fill().pl(27).pt(1).overflow_hidden())
                 .children_with_response(|ui| {
                     if total_rows == 0 {
                         ui.container(Style::row().w_fill().py(24))
@@ -541,13 +541,9 @@ fn render_define_keybinding_modal(
             .size(card_w, card_h)
             .bg(pal.editor_widget_bg)
             .border(1, pal.editor_widget_border)
-            .rounded(6)
-            .shadow(
-                crate::vsc_ui::SHADOW_LG_BLUR,
-                crate::vsc_ui::SHADOW_LG_OFFSET,
-                crate::vsc_ui::vsc_widget_shadow(),
-            )
-            .px(10)
+            .rounded(crate::vsc_ui::CORNER_RADIUS_LARGE)
+            .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+            .px(11)
             .pt(14)
             .pb(10)
             .gap(10)
@@ -555,7 +551,7 @@ fn render_define_keybinding_modal(
                 // Prompt matching VS Code `.defineKeybindingWidget .message`.
                 ui.container(Style::row().w_fill().center()).children(|ui| {
                     ui.text(DEFINE_KEYBINDING_PROMPT)
-                        .text_size(12)
+                        .text_size(13)
                         .text_color(fg);
                 });
 
@@ -591,7 +587,7 @@ fn render_define_keybinding_modal(
                 }
 
                 if !rec.conflicts.is_empty() {
-                    let link_label = format!(
+                    let link_label = format_args!(
                         "{} existing command(s) have this keybinding",
                         rec.conflicts.len()
                     );
@@ -681,7 +677,7 @@ fn render_header_row(
     use crate::nls::keys as nk;
     // VS Code `keybindingTable.headerBackground` = `transparent(foreground, 0.04)`.
     let header_bg = fg.alpha(0.04);
-    ui.container(Style::column().w_fill().pl(27).pr(26).bg(bg))
+    ui.container(Style::column().w_fill().pl(27).bg(bg))
         .children(|ui| {
             ui.container(
                 Style::row()
@@ -695,25 +691,25 @@ fn render_header_row(
                 ui.container(Style::row().w(40).h(1)).children(|_| {});
                 ui.container(Style::row().w(col_cmd).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
-                        .text_size(12)
+                        .text_size(13)
                         .font_semibold()
                         .text_color(fg);
                 });
                 ui.container(Style::row().w(col_key).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_KEYBINDING))
-                        .text_size(12)
+                        .text_size(13)
                         .font_semibold()
                         .text_color(fg);
                 });
                 ui.container(Style::row().w(col_when).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_WHEN))
-                        .text_size(12)
+                        .text_size(13)
                         .font_semibold()
                         .text_color(fg);
                 });
                 ui.container(Style::row().w(col_src).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_SOURCE))
-                        .text_size(12)
+                        .text_size(13)
                         .font_semibold()
                         .text_color(fg);
                 });
@@ -753,7 +749,7 @@ fn render_row(
         crate::focus_zone::ContextMenuTarget::KeybindingsRow(idx),
     );
     // VS Code `keybindingTable.rowsBackground` = `transparent(foreground, 0.04)` on odd rows.
-    let zebra_bg = if idx % 2 == 1 {
+    let zebra_bg = if idx % 2 == 1 && row_visual == crate::focus_zone::RowVisualState::None {
         fg.alpha(0.04)
     } else {
         transparent()
@@ -765,10 +761,11 @@ fn render_row(
         crate::focus_zone::RowVisualState::InactiveBlurred => {
             (list_colors.inactive_selection_bg, transparent())
         }
-        crate::focus_zone::RowVisualState::None => (zebra_bg, transparent()),
+        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
     };
-    let (_, resp) = ui
-        .container(
+    // The table stripe spans the full width. Keep the M22 trailing inset for interactive rows.
+    let band = Style::column().w_fill().bg(zebra_bg).pr(26);
+    let (_, resp) = ui.container(band).children(|ui| ui.container(
             Style::row()
                 .w_fill()
                 .h(ROW_HEIGHT)
@@ -821,7 +818,7 @@ fn render_row(
             // Clean human-readable command title only — zero raw `CommandId` string leak.
             ui.container(Style::row().w(col_cmd).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
-                    ui.text(&row.title).text_size(12).text_color(fg).truncate();
+                    ui.text(&row.title).text_size(13).text_color(fg).truncate();
                 });
             ui.container(Style::row().w(col_key).pl(10).gap(4).items_center())
                 .children(|ui| {
@@ -832,14 +829,14 @@ fn render_row(
             ui.container(Style::row().w(col_when).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
                     if !row.raw_when.is_empty() {
-                        ui.text(&row.raw_when).text_size(12).text_color(muted).truncate();
+                        ui.text(&row.raw_when).text_size(13).text_color(muted).truncate();
                     }
                 });
-            ui.container(Style::row().w(col_src).pl(10).items_center())
+            ui.container(Style::row().w((col_src - 26.0).max(0.0)).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
-                    ui.text(row.source.label()).text_size(12).text_color(muted);
+                    ui.text(row.source.label()).text_size(13).text_color(muted);
                 });
-        });
+        }));
 
     let mut select = false;
     if resp.secondary_clicked() {

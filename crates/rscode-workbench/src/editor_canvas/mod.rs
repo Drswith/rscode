@@ -39,11 +39,11 @@ pub const GUTTER_PAD_LEFT: f32 = 6.0;
 /// Width of the Git/saved line-diff bar inside the gutter (logical pixels).
 pub const GUTTER_DIFF_W: f32 = 3.0;
 /// Width of the fold chevron slot inside the gutter (logical pixels).
-pub const GUTTER_FOLD_W: f32 = 14.0;
+pub const GUTTER_FOLD_W: f32 = 16.0;
 /// Horizontal padding between line numbers and the code grid (logical pixels).
 pub const GUTTER_PAD_RIGHT: f32 = 8.0;
 /// Padding between the gutter divider and column 0 of the code grid (logical pixels).
-pub const CODE_PAD_LEFT: f32 = 6.0;
+pub const CODE_PAD_LEFT: f32 = 0.0;
 /// Default visual tab stop width in cells.
 pub const EDITOR_TAB_WIDTH: u32 = 4;
 
@@ -178,23 +178,20 @@ impl EditorLayout {
         } else {
             digits.max(3)
         };
-        let line_num_w = line_num_cols as f32 * cell_w;
-        let diff_bar_x = GUTTER_PAD_LEFT;
-        let line_num_right_x = if line_numbers == LineNumbersMode::Off {
-            diff_bar_x + GUTTER_DIFF_W + 2.0
-        } else {
-            diff_bar_x + GUTTER_DIFF_W + 6.0 + line_num_w
-        };
-        let fold_x = line_num_right_x + 4.0;
+        // textEditor.ts:168 and editorOptions.ts:3102-3121: one glyph lane, then tabular digits.
+        let line_h = line_h.max(8.0);
+        let line_num_right_x = line_h + (line_num_cols as f32 * cell_w).round();
+        // folding.css reserves 2px before the icon within the 10px decoration margin.
+        let fold_x = line_num_right_x + 2.0;
         let gutter_w = fold_x + GUTTER_FOLD_W + GUTTER_PAD_RIGHT;
         Self {
             cell_w,
             gutter_w,
             line_num_right_x,
-            diff_bar_x,
+            diff_bar_x: GUTTER_PAD_LEFT,
             fold_x,
             code_origin_x: gutter_w + CODE_PAD_LEFT,
-            line_h: line_h.max(8.0),
+            line_h,
             pad_top: EDITOR_PAD_TOP,
         }
     }
@@ -510,4 +507,14 @@ pub(crate) fn hash_editor_revision(
     rect_w.to_bits().hash(&mut hasher);
     rect_h.to_bits().hash(&mut hasher);
     hasher.finish()
+}
+
+#[test]
+fn workbench_gutter_reserves_one_glyph_lane_and_fold_decorations() {
+    let layout = EditorLayout::compute(14, 7.828125);
+    assert_eq!((layout.line_num_right_x, layout.code_origin_x), (43.0, 69.0));
+    let wide = EditorLayout::compute_with_metrics(1000, 8.0, 24.0, LineNumbersMode::Relative);
+    assert_eq!((wide.line_num_right_x, wide.code_origin_x), (56.0, 82.0));
+    let off = EditorLayout::compute_with_metrics(1000, 8.0, 24.0, LineNumbersMode::Off);
+    assert_eq!(off.code_origin_x, 50.0);
 }

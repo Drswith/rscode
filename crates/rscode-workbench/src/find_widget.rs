@@ -210,17 +210,23 @@ impl FindWidgetState {
         let pal = crate::vsc_ui::VscPalette::current();
         let bg = pal.editor_widget_bg;
         let fg = pal.editor_widget_fg;
-        let muted = to_cpui_color(colors.tab_inactive_fg);
-        let border = pal.editor_widget_border;
-        let hover_bg = to_cpui_color(colors.list_hover_bg);
+        let icon_fg = pal.icon_fg;
+        let border = to_cpui_color(colors.widget_border);
+        let hover_bg = pal.toolbar_hover_bg;
 
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         // `findWidget.css`: 34px single row (collapsed) / 62px with Replace expanded.
         let widget_h = if self.replace_expanded { 62.0 } else { 34.0 };
         let radius = 8.0;
-        // When minimap + overview ruler are visible, reserve 133px right gutter so widget matches
-        // live Electron `06_01` (`x = 726` / `730`, `w = 419`).
-        let right_inset = if self.minimap_enabled { 131.0 } else { 16.0 };
+        // overlayWidgets.ts reserves the minimap plus two scrollbar widths.
+        use crate::editor_canvas::{EDITOR_FONT_SIZE, EditorLayout, minimap};
+        let mut right_inset = 2.0 * minimap::OVERVIEW_RULER_WIDTH;
+        if self.minimap_enabled {
+            // shortcut: FindWidgetState has no custom font or line-number settings yet.
+            let cell = ui.font_system().metrics(cpui::Font::mono(EDITOR_FONT_SIZE)).cell;
+            let remaining = anchor_rect.w - EditorLayout::compute(1, cell).gutter_w;
+            right_inset += minimap::strip_width(remaining, cell, EDITOR_FONT_SIZE);
+        }
         let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
@@ -238,27 +244,29 @@ impl FindWidgetState {
         let no_results = self.error.is_some() || (!self.query.is_empty() && self.matches.is_empty());
 
         let shadow_color = pal.widget_shadow.alpha(0.14);
-        ui.overlay(Place::At(x, y))
-            .size(widget_w, widget_h)
-            .bg(bg)
-            .border(1, border)
-            .rounded(radius)
-            .shadow(12.0, 0.0, shadow_color)
-            .children(|ui| {
+        // The editor overflow guard clips the shadow at the top of the viewport.
+        let top = (y - anchor_rect.y).clamp(0.0, 12.0);
+        let left = (x - anchor_rect.x).clamp(0.0, 12.0);
+        let widget = Style::column().absolute().left(left).top(top).size(widget_w, widget_h)
+            .bg(bg).border(1, border).rounded(radius).shadow(12.0, 0.0, shadow_color);
+        ui.overlay(Place::At(x - left, y - top))
+            .size(widget_w + left + 12.0, widget_h + top + 12.0)
+            .overflow_hidden()
+            .children(|ui| ui.container(widget).children(|ui| {
                 // findWidget.css .monaco-sash at the left edge of the input.
                 ui.container(
-                    Style::row().absolute().left(1).top(1).bottom(1).w(2).bg(border),
+                    Style::row().absolute().left(1).top(1).bottom(1).w(2).bg(pal.editor_widget_border),
                 );
-                // Full-height left `.button.toggle` (`findWidget.css:160`: `width: 18px`, `top: 0`, `left: 0`).
+                // findWidget.css: the toggle inherits the 3px button margin inside the border.
                 let (_, toggle_rep) = ui
                     .container(
                         Style::row()
                             .absolute()
-                            .left(0.0)
-                            .top(0.0)
+                            .left(4.0)
+                            .top(1.0)
                             .w(18.0)
-                            .h(widget_h)
-                            .rounded(3.0)
+                            .h(widget_h - 2.0)
+                            .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
                             .center(),
                     )
                     .hover(|s| s.bg(hover_bg))
@@ -274,7 +282,7 @@ impl FindWidgetState {
                             },
                             if self.replace_expanded { "▾" } else { "▸" },
                             16.0,
-                            muted,
+                            icon_fg,
                         );
                     });
                 if toggle_rep.hovered() {
@@ -355,7 +363,7 @@ impl FindWidgetState {
 
                             ui.container(
                                 Style::row()
-                                    .w(74.0)
+                                    .w(75.0)
                                     .h(25.0)
                                     .pl(5.0)
                                     .pt(2.0)
@@ -396,7 +404,8 @@ impl FindWidgetState {
                                         .container(Style::row().size(22, 22).rounded(5).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, fg);
+                                            let tint = if icon == "selection" { fg } else { icon_fg };
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, tint);
                                         });
                                     if r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -443,10 +452,10 @@ impl FindWidgetState {
                                     ("replace-all", "⇒", FindWidgetAction::ReplaceAll),
                                 ] {
                                     let (_, r) = ui
-                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .container(Style::row().size(22, 22).rounded(5).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, fg);
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
                                         });
                                     if r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -458,7 +467,7 @@ impl FindWidgetState {
                             });
                         }
                     });
-            });
+            }));
 
         self.input_focused = any_focused;
         action

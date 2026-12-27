@@ -12,8 +12,8 @@ use rscode_theme::ThemePackage;
 
 use crate::to_cpui_color;
 
-/// Width of the minimap code preview strip in logical pixels (`1280x800` live Electron truth).
-pub const MINIMAP_STRIP_WIDTH: f32 = 108.0;
+/// editorOptions.ts caps the minimap at 120 single-pixel columns.
+pub const MINIMAP_STRIP_WIDTH: f32 = 120.0;
 /// Width of the overview ruler gutter on the far right edge.
 pub const OVERVIEW_RULER_WIDTH: f32 = 14.0;
 /// Combined right gutter width reserved when `editor.minimap.enabled == true`.
@@ -35,13 +35,29 @@ pub(crate) fn update_pointer(canvas: Rect, pointer: Option<(f32, f32)>) -> bool 
 #[test]
 fn minimap_hover_excludes_editor_and_overview_ruler() {
     let canvas = Rect::new(300.0, 90.0, 600.0, 400.0);
-    assert!(!update_pointer(canvas, Some((770.0, 100.0))));
+    assert!(!update_pointer(canvas, Some((760.0, 100.0))));
     assert!(update_pointer(canvas, Some((820.0, 100.0))));
     assert!(!update_pointer(canvas, Some((895.0, 100.0))));
     assert!(!update_pointer(canvas, None));
 }
 
-/// Returns the reserved right gutter width for the minimap (`0.0` when disabled).
+// editorOptions.ts:3044, 1px per column, leaving 2px for the cursor.
+pub(crate) fn strip_width(remaining: f32, cell_w: f32, font_size: f32) -> f32 {
+    // fontInfo.ts defaults to Menlo on macOS. Its 'n' advances 1233 units per 2048 em
+    // (fontMeasurements.ts), whereas cpui's fallback monospace cell uses 0.6 em.
+    let cell_w = if cfg!(target_os = "macos") { font_size * (1233.0 / 2048.0) } else { cell_w };
+    let columns = ((remaining - OVERVIEW_RULER_WIDTH - 2.0) / (cell_w + 1.0)).floor();
+    (columns.max(0.0) + 8.0).min(MINIMAP_STRIP_WIDTH)
+}
+
+#[test]
+fn minimap_fits_visible_columns_and_caps_wide_editors() {
+    assert_eq!(strip_width(853.0, 7.828125, 13.0), 102.0);
+    assert_eq!(strip_width(862.0, 7.828125, 13.0), 103.0);
+    assert_eq!(strip_width(2000.0, 7.828125, 13.0), 120.0);
+}
+
+/// Returns the maximum reserved right gutter width (`0.0` when disabled).
 #[inline]
 #[must_use]
 pub const fn minimap_gutter_width(enabled: bool) -> f32 {
@@ -79,9 +95,10 @@ pub fn paint_editor_minimap(
     frame.within(minimap_rect, |frame| {
         frame.rect(minimap_rect, bg);
 
-        let row_step = 3.0_f32;
+        // editorOptions.ts: character mode uses two rows per glyph and an 8px gutter.
+        let row_step = 2.0_f32;
         let run_h = 2.0_f32;
-        let pad_x = 6.0_f32;
+        let pad_x = 8.0_f32;
         let max_rows = (minimap_rect.h / row_step).floor().max(0.0) as u32;
         let max_draw_lines = max_rows.min(line_count);
         let char_px = 1.0_f32;
@@ -93,7 +110,7 @@ pub fn paint_editor_minimap(
             if s.is_empty() {
                 continue;
             }
-            let y = minimap_rect.y + 4.0 + line as f32 * row_step;
+            let y = minimap_rect.y + line as f32 * row_step;
             if y + run_h > minimap_rect.y + minimap_rect.h {
                 break;
             }
@@ -144,7 +161,7 @@ pub fn paint_editor_minimap(
         let safe_lh = line_h.max(1.0);
         let first_line = (scroll_y / safe_lh).max(0.0);
         let vis_lines = (viewport_h / safe_lh).max(1.0);
-        let slider_y = (minimap_rect.y + 4.0 + first_line * row_step)
+        let slider_y = (minimap_rect.y + first_line * row_step)
             .clamp(minimap_rect.y, minimap_rect.y + minimap_rect.h);
         let slider_h = (vis_lines * row_step)
             .max(12.0)
