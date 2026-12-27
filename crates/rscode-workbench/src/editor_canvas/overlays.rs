@@ -14,6 +14,7 @@ use crate::{to_cpui_color, vsc_ui};
 pub(crate) struct Overlays {
     pub(crate) opacity: f32,
     pub(crate) bulb: bool,
+    pub(crate) covered: bool,
     pub(crate) find_mounted: bool,
 }
 
@@ -34,6 +35,7 @@ pub(crate) fn snapshot(group: u64) -> Overlays {
 #[derive(Default)]
 struct Activity {
     scroll: Option<(f32, f32)>,
+    split_width: Option<f32>,
     hide_at: Duration,
     find_open: bool,
     find_mounted: bool,
@@ -52,6 +54,8 @@ pub(crate) fn update(
     focused: bool,
     find_open: bool,
     modal: bool,
+    covered: bool,
+    split: bool,
 ) -> Overlays {
     let now = ui.elapsed();
     let hovered = view.is_some_and(|v| super::minimap::pointer_in(v.last_rect));
@@ -62,10 +66,13 @@ pub(crate) fn update(
     );
     let ts = matches!(entry.language, LanguageId::TypeScript | LanguageId::Tsx);
     let (hide_at, ready_at, find_mounted) = ui.local_mut(("editor-decorations", tab), Activity::default, |s| {
-        // scrollableElement.ts: mouse leave hides immediately, scrolling starts a hide timer.
+        // scrollable.ts: splitting an editor changes its scroll dimensions even at offset zero.
+        let width = view.map(|v| v.last_rect.w).filter(|&w| split && w > 0.0);
+        let resized = width.is_some() && width != s.split_width;
+        s.split_width = width;
         if modal || (s.find_open && !find_open) {
             s.hide_at = now;
-        } else if (s.scroll.is_some() && s.scroll != scroll) || (find_open && !s.find_open) {
+        } else if resized || (s.scroll.is_some() && s.scroll != scroll) || (find_open && !s.find_open) {
             s.hide_at = now + vsc_ui::SCROLLBAR_HIDE_DELAY;
         }
         s.scroll = scroll;
@@ -83,7 +90,8 @@ pub(crate) fn update(
     if ts && focused && ready_at > now {
         ui.request_repaint_after(ready_at - now);
     }
-    let visible = hovered || now < hide_at;
+    // A transient menu covers the thumb without cancelling the resize timer.
+    let visible = !covered && (hovered || now < hide_at);
     // scrollbars.css transitions, respecting reduced motion.
     let opacity = ui.animate_with(
         ("editor-scrollbar", tab),
@@ -92,6 +100,7 @@ pub(crate) fn update(
     );
     let state = Overlays {
         opacity,
+        covered,
         find_mounted,
         bulb: ts && focused && now >= ready_at,
     };
@@ -104,6 +113,29 @@ pub(crate) fn update(
     state
 }
 
+// viewLayout.ts:330 adds scrollBeyondLastColumn and the vertical scrollbar.
+// scrollbarState.ts:125 subtracts the opposite scrollbar only from the track.
+fn horizontal_thumb(code: Rect, columns: u32, cell: f32, scroll: f32) -> Option<Rect> {
+    let extent = ((columns as f32 + 4.0) * cell + OVERVIEW_RULER_WIDTH).floor();
+    let track = code.w - OVERVIEW_RULER_WIDTH;
+    if extent <= code.w || track <= 0.0 || code.h < 12.0 {
+        return None;
+    }
+    let width = (code.w * track / extent).floor().max(vsc_ui::SCROLLBAR_MIN_THUMB_HEIGHT).min(track);
+    let x = (track - width) * (scroll / (extent - code.w)).clamp(0.0, 1.0);
+    Some(Rect::new(code.x + x.round(), code.y + code.h - 12.0, width, 12.0))
+}
+
+#[test]
+fn horizontal_thumb_respects_the_overview_ruler() {
+    let code = Rect::new(70.0, 10.0, 400.0, 300.0);
+    assert!(horizontal_thumb(code, 40, 8.0, 0.0).is_none());
+    let end = horizontal_thumb(code, 60, 8.0, 500.0).unwrap();
+    assert_eq!(end.x + end.w, code.x + code.w - OVERVIEW_RULER_WIDTH);
+    assert_eq!(end.y + end.h, code.y + code.h);
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_scrollbar(
     frame: &mut Frame<'_>,
     rect: Rect,
@@ -112,6 +144,7 @@ pub(super) fn paint_scrollbar(
     snap: &EditorPaintSnapshot,
     theme: &ThemePackage,
     opacity: f32,
+    (code, columns, cell): (Rect, u32, f32),
 ) {
     if rect.w < OVERVIEW_RULER_WIDTH || rect.h <= 0.0 {
         return;
@@ -148,7 +181,24 @@ pub(super) fn paint_scrollbar(
             tail -= weight;
         }
     }
-    if opacity == 0.0 || rows <= 1 {
+    if opacity == 0.0 {
+        return;
+    }
+    let surface = &theme.colors.widget_surface;
+    let paint = |frame: &mut Frame<'_>, thumb| {
+        let color = to_cpui_color(if super::minimap::pointer_in(thumb) {
+            surface.scrollbar_slider_hover_background
+        } else {
+            surface.scrollbar_slider_background
+        });
+        let radius = if modern { vsc_ui::CORNER_RADIUS_SMALL } else { 0.0 };
+        frame.rounded(thumb, radius, color.alpha(color.a * opacity));
+    };
+    // shortcut: use the widest visible line until the editor caches measured line widths.
+    if let Some(thumb) = horizontal_thumb(code, columns, cell, snap.scroll_x) {
+        paint(frame, thumb);
+    }
+    if rows <= 1 {
         return;
     }
     let travel = (rows - 1) as f32 * line_height + zone;
@@ -162,18 +212,7 @@ pub(super) fn paint_scrollbar(
         OVERVIEW_RULER_WIDTH,
         h,
     );
-    let surface = &theme.colors.widget_surface;
-    let color = to_cpui_color(if super::minimap::pointer_in(thumb) {
-        surface.scrollbar_slider_hover_background
-    } else {
-        surface.scrollbar_slider_background
-    });
-    let radius = if modern {
-        vsc_ui::CORNER_RADIUS_SMALL
-    } else {
-        0.0
-    };
-    frame.rounded(thumb, radius, color.alpha(color.a * opacity));
+    paint(frame, thumb);
 }
 
 // shortcut: The canvas has no CodeActionSet. Infer TS declaration refactors from the
