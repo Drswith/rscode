@@ -54,10 +54,10 @@ impl WorkbenchApp {
             self.last_quick_input_rect = None;
             return;
         }
-        let modern_ui = VscPalette::current().modern_ui;
-        // Pure-CPU has no backdrop-filter blur; use opaque `quickInput.background` so crisp
-        // editor glyphs do not bleed through vs Electron's blurred glass surface.
+        let pal = VscPalette::current();
+        let modern_ui = pal.modern_ui;
         let bg = to_cpui_color(self.colors.quick_input_bg);
+        let shadow = pal.widget_shadow.alpha(0.15);
         let fg = to_cpui_color(self.colors.quick_input_fg);
         let icon_fg = to_cpui_color(self.colors.icon_fg);
         let border = to_cpui_color(self.colors.widget_border);
@@ -65,7 +65,7 @@ impl WorkbenchApp {
         let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let list_colors = list_focus_colors_for_theme(&self.active_theme);
-        let toolbar_active_bg = VscPalette::current().toolbar_active_bg;
+        let toolbar_active_bg = pal.toolbar_active_bg;
         let sep_fg = quick_input_group_header_color(&self.colors);
         let sep_border_color = to_cpui_color(self.colors.picker_group_border);
         let modal_radius = if modern_ui { 8.0 } else { 12.0 };
@@ -172,16 +172,16 @@ impl WorkbenchApp {
         let is_dark = self.is_dark_theme;
         let font_kinds = self.font_kinds;
 
-        // Exact `--vscode-shadow-xl: 0 0 20px rgba(0, 0, 0, 0.15)` (`quickInput.css:13`, `style.css:71`).
-        // Keep `.overflow_hidden()` on the inner column so `cpui` does NOT clip the outer shadow!
         let inner_gap = if is_customize_layout { 4.0 } else { 6.0 };
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
-            .bg(bg)
+            // shortcut: approximate the blurred glass using the CSS fallback and
+            // half-strength shadow edge until cpui exposes a filtered backdrop.
+            .bg(if modern_ui { bg.mix(shadow.alpha(1.0), (1.0 - 0.92) * shadow.a * 0.5) } else { bg })
             .border(1, border)
             .rounded(modal_radius)
-            .shadow(20, 0, VscPalette::current().widget_shadow.alpha(0.15))
+            .shadow(20, 0, shadow)
             .children_with_response(|ui| {
                 ui.container(
                     Style::column()
@@ -192,6 +192,12 @@ impl WorkbenchApp {
                         .overflow_hidden(),
                 )
                 .children(|ui| {
+                if modern_ui && !is_customize_layout && !self.quick_input_centered {
+                    // frostedGlass.css: the header sits over the title bar at 80% opacity.
+                    let top = bg.mix(to_cpui_color(self.colors.title_bar_bg), 1.0 - 0.80);
+                    ui.container(Style::row().absolute().top(1).left(1).right(1).h(6)
+                        .bg_gradient(cpui::Gradient::linear(180.0, top, bg)));
+                }
                 let old_selection = self.quick_input_selected;
                 if !self.notifications_escape_blocked() && !self.notifications.center_open {
                     self.poll_quick_input_keys(ui, items);
@@ -310,14 +316,8 @@ impl WorkbenchApp {
                                 }
                                 last_group = item.group;
 
-                                let show_inline_sep = item.inline_group.is_some()
-                                    && item.inline_group != last_inline_group;
-                                let inline_sep_label = if show_inline_sep {
-                                    item.inline_group
-                                } else {
-                                    None
-                                };
-                                let show_sep_border = show_inline_sep && idx > 0;
+                                let inline_sep_label = item.inline_group.filter(|_| item.inline_group != last_inline_group);
+                                let show_sep_border = inline_sep_label.is_some() && idx > 0;
                                 if item.inline_group.is_some() {
                                     last_inline_group = item.inline_group;
                                 }
@@ -351,6 +351,11 @@ impl WorkbenchApp {
                                     }
                                     _ => None,
                                 };
+                                // quickInput.css: action bar margin plus the last button,
+                                // separator or keybinding margin. Modern removes both margins.
+                                let trailing = if modern_ui { 0.0 } else if gear_cmd.is_some() || inline_sep_label.is_some() {
+                                    4.0 + 4.0
+                                } else { 4.0 + 8.0 };
                                 let mut side_clicked = false;
                                 let mut row_gear_clicked = false;
                                 let pressed_now = ui.input().pressed || ui.input().down;
@@ -366,7 +371,7 @@ impl WorkbenchApp {
                                                 .w_fill()
                                                 .h(row_h)
                                                 .pl(entry_pad + 5.0)
-                                                .pr(entry_pad + if modern_ui { 0.0 } else if gear_cmd.is_some() { 8.0 } else { 12.0 })
+                                                .pr(entry_pad + trailing)
                                                 .gap(6.0)
                                                 .rounded(row_radius)
                                                 .items_center()
@@ -462,7 +467,7 @@ impl WorkbenchApp {
                                             });
                                             let show_keycaps =
                                                 !item.hint.is_empty() && !item.hint_is_plain_text;
-                                            let gap = if modern_ui || is_customize_layout { 4.0 } else { 8.0 };
+                                            let gap = if modern_ui || !show_keycaps { 4.0 } else { 8.0 };
                                             ui.container(Style::row().gap(gap).pt(1).items_center().justify_end()).children(|ui| {
                                                 if show_keycaps {
                                                     crate::vsc_ui::VscKeybindingLabel::show_with_row_state(

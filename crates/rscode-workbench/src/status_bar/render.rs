@@ -213,22 +213,40 @@ impl WorkbenchApp {
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
                     // statusbarpart.css:97–103 gives each label 3px of margin on both sides.
                     ui.row().gap(6).items_center().children(|ui| {
+                        // Anchor these entries to the footer. statusbarpart.css:31,92 uses a
+                        // non-layout 1px top rule and a 2px inset on the last right item.
+                        let mut entry = Style::row().h(item_h).px(5).items_center();
+                        if hard_borders {
+                            entry = entry.offset(2, -1);
+                        } else if is_modern {
+                            entry = entry.rounded(STATUS_BAR_ITEM_RADIUS);
+                        }
                         // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
                         if let Some(label) = attribution.as_deref() {
-                            let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, fg);
-                                ui.text(label).text_size(12).truncate().text_color(fg);
-                            });
+                            // blame.ts preserves a space. Keep its fractional advance in the text box.
+                            let font = cpui::Font::ui(12.0);
+                            let space = ui.font_system().measure(font, " ");
+                            // statusbarpart.css caps the item at 40vw including icon, padding and margins.
+                            let available = ui.window_size().0 * 0.4 - 16.0 - 2.0 * (3.0 + 5.0) - space.floor();
+                            let width = (ui.font_system().measure(font, label) + space.fract())
+                                .min(available.max(0.0));
+                            let (_, resp) = ui.container(entry.gap(space.floor()))
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, fg);
+                                    ui.text(label).w(width).text_size(12).truncate().text_color(fg);
+                                });
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
                             let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
                             let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
-                            ui.row().h(item_h).px(5).items_center().bg(prominent)
-                                .rounded(if is_modern { STATUS_BAR_ITEM_RADIUS } else { 0.0 })
+                            ui.container(entry.bg(prominent))
                                 .hover(|s| s.bg(hover_bg))
                                 .children(|ui| {
-                                    ui.text("Screen Reader Optimized").text_size(12).text_color(text);
+                                    let label = "Screen Reader Optimized";
+                                    let width = ui.font_system().measure(cpui::Font::ui(12.0), label);
+                                    ui.text(label).w(width).text_size(12).text_color(text);
                                 });
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {

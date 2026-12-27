@@ -3,7 +3,7 @@
 //! Renders `18px`-tall keycaps (`keybindingLabel.*`, `3px` radius, `1px` top/left/right `border`
 //! and `1px` `bottomBorder` bevel) matching `specs/vscode-1.151.1-live-dom.json` with zero heap
 //! allocations. Consecutive macOS modifier symbols (`⌃`, `⌥`, `⇧`, `⌘`) are split into individual
-//! single-key keycaps separated by `2px`, with `6px` gap between two-step chord strokes.
+//! single-key keycaps separated by `4px`, with `10px` gap between two-step chord strokes.
 
 use std::fmt::{self, Display, Write as _};
 
@@ -91,7 +91,7 @@ impl VscKeybindingLabel {
     }
 
     /// Renders a shortcut chord honoring `quickInput.css` row states:
-    /// - `focused`: transparent bg, inherited fg, 30% fg border, `36%` black bottom bevel (dark)
+    /// - `focused`: transparent bg, inherited fg, 30% fg border and widget shadow
     /// - `hovered`: transparent bg, normal fg, `30%` fg border
     pub fn show_with_row_state(
         ui: &mut Ui<'_>,
@@ -157,32 +157,62 @@ impl VscKeybindingLabel {
                 pal.kbd_bottom_border,
             )
         };
-        let (_, resp) = ui
-            .container(
-                Style::stack()
-                    .h(KEYBINDING_LABEL_HEIGHT)
-                    .min_w(24.0)
-                    .rounded(KEYBINDING_LABEL_RADIUS)
-                    .border(STROKE_THICKNESS, border)
-                    .bg(bg)
-                    .overflow_hidden(),
-            )
-            .children_with_response(|ui| {
-                ui.container(Style::row().w_fill().h_fill().px(5.0).center())
-                    .children(|ui| {
-                        ui.text(key).text_size(11.0).text_color(fg);
-                    });
-                // keybindingLabel.ts paints the inset shadow one row above border-bottom.
-                let edge = Style::row()
-                    .absolute()
-                    .left(STROKE_THICKNESS)
-                    .right(STROKE_THICKNESS)
-                    .h(STROKE_THICKNESS);
-                ui.container(edge.bottom(STROKE_THICKNESS).bg(pal.widget_shadow));
-                if bottom_border != border {
-                    ui.container(edge.bottom(0).bg(bottom_border));
-                }
-            });
+        let bevel = bottom_border != border;
+        let glass_bevel = pal.modern_ui && bevel;
+        let mut cap = Style::stack()
+            .h(KEYBINDING_LABEL_HEIGHT)
+            .min_w(24.0)
+            .rounded(KEYBINDING_LABEL_RADIUS)
+            .bg(bg)
+            .overflow_hidden();
+        if !glass_bevel {
+            cap = cap.border(STROKE_THICKNESS, border);
+        }
+        let (_, resp) = ui.container(cap).children_with_response(|ui| {
+            // On glass, keep the translucent bottom border from compositing twice.
+            if glass_bevel {
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .left(0)
+                        .right(0)
+                        .top(0)
+                        .bottom(STROKE_THICKNESS)
+                        .overflow_hidden(),
+                )
+                .children(|ui| {
+                    ui.container(
+                        Style::row()
+                            .absolute()
+                            .top(0)
+                            .left(0)
+                            .right(0)
+                            .h(KEYBINDING_LABEL_HEIGHT)
+                            .rounded(KEYBINDING_LABEL_RADIUS)
+                            .border(STROKE_THICKNESS, border),
+                    );
+                });
+            }
+            let padding = if glass_bevel {
+                5.0 + STROKE_THICKNESS
+            } else {
+                5.0
+            };
+            ui.container(Style::row().w_fill().h_fill().px(padding).center())
+                .children(|ui| {
+                    ui.text(key).text_size(11).text_color(fg);
+                });
+            // keybindingLabel.ts paints the inset shadow one row above border-bottom.
+            let edge = Style::row()
+                .absolute()
+                .left(STROKE_THICKNESS)
+                .right(STROKE_THICKNESS)
+                .h(STROKE_THICKNESS);
+            ui.container(edge.bottom(STROKE_THICKNESS).bg(pal.widget_shadow));
+            if bevel {
+                ui.container(edge.bottom(0).bg(bottom_border));
+            }
+        });
         resp
     }
 }
