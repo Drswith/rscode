@@ -1,6 +1,6 @@
 //! Headless integration tests for `DRS-343` (`M20 [V3.1]` Wave 2):
 //! 1. `QuickInput` `>View:` bold match-character highlights (`list.highlightForeground` /
-//!    `list.focusHighlightForeground`) + trailing `codicon-settings-gear` action opening
+//!    `list.focusHighlightForeground`) + trailing `codicon-gear` action opening
 //!    `KeybindingsEditor` filtered to that command ID.
 //! 2. Global `FocusZone` 3-state list focus/blur (`activeSelectionBackground` + `1px` `focusBorder`
 //!    vs `inactiveSelectionBackground` with no `focusBorder`) and right-click `ContextMenuTarget`
@@ -95,7 +95,7 @@ fn count_diff_pixels(
 
 fn codicon_char(name: &str) -> char {
     rscode_workbench::vsc_ui::codicon_glyph(name).unwrap_or(match name {
-        "settings-gear" => char::from_u32(60241).expect("gear"),
+        "gear" => char::from_u32(0xeaf8).expect("gear"),
         "new-file" => char::from_u32(60031).expect("new-file"),
         "new-folder" => char::from_u32(60032).expect("new-folder"),
         "refresh" => char::from_u32(60215).expect("refresh"),
@@ -156,8 +156,8 @@ fn quick_input_view_prefix_highlights_and_gear_opens_keybindings_editor() {
         list_colors.highlight_fg
     );
 
-    // Focused row must render trailing `codicon-settings-gear` icon.
-    let gear_glyph = codicon_char("settings-gear").to_string();
+    // Focused row must render trailing `codicon-gear` icon.
+    let gear_glyph = codicon_char("gear").to_string();
     let gear_el = h
         .all(Role::Label)
         .into_iter()
@@ -167,7 +167,7 @@ fn quick_input_view_prefix_highlights_and_gear_opens_keybindings_editor() {
                 && el.rect().y > qi_rect.y + 30.0
                 && el.rect().y < qi_rect.y + 80.0
         })
-        .expect("focused QuickInput row should render trailing codicon-settings-gear");
+        .expect("focused QuickInput row should render trailing codicon-gear");
 
     // Clicking the gear opens KeybindingsEditor filtered to that command ID instead of executing it.
     h.click_at(gear_el.center());

@@ -36,10 +36,8 @@ pub(crate) fn reset_quick_input_hover() {
 #[must_use]
 pub fn quick_input_group_header_color(colors: &rscode_theme::WorkbenchColors) -> cpui::Color {
     let base = rscode_theme::Rgba8 {
-        r: colors.editor_fg.r,
-        g: colors.editor_fg.g,
-        b: colors.editor_fg.b,
-        a: 0xB3, // VS Code `descriptionForeground` default (`#CCCCCCB3` / 70% opacity of fg)
+        a: (0.7_f32 * 255.0).round() as u8,
+        ..colors.quick_input_fg
     };
     to_cpui_color(base.composite_over(colors.quick_input_bg))
 }
@@ -61,8 +59,8 @@ impl WorkbenchApp {
         // editor glyphs do not bleed through vs Electron's blurred glass surface.
         let bg = to_cpui_color(self.colors.quick_input_bg);
         let fg = to_cpui_color(self.colors.quick_input_fg);
-        let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let border = to_cpui_color(self.colors.widget_surface.editor_widget_border);
+        let icon_fg = to_cpui_color(self.colors.icon_fg);
+        let border = to_cpui_color(self.colors.widget_border);
         let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
         let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
@@ -72,21 +70,28 @@ impl WorkbenchApp {
         let sep_border_color = to_cpui_color(self.colors.picker_group_border);
         let modal_radius = if modern_ui { 8.0 } else { 12.0 };
         let row_radius = if modern_ui { 4.0 } else { 3.0 };
-        let row_right_pad = if modern_ui { 4.0 } else { 14.0 };
-        let stripped_query = strip_mode_prefix(&self.quick_input_query).to_owned();
+        // quickInput.css and modernUI/padding.css: entry padding + label margin.
+        let entry_pad = if modern_ui { 4.0 } else { 6.0 };
         let prev_hovered_row = QUICK_INPUT_HOVERED_ROW.with(Cell::get);
         let mut next_hovered_row: Option<usize> = None;
         let when_ctx = self.when_context();
 
         let (win_w, win_h) = ui.window_size();
         // `live-dom.json`: `.quick-input-widget` outer box is `602px` (`600px` inner + `2px` border).
-        let modal_w = 602.0_f32.min((win_w - 40.0).max(300.0));
+        let modal_w = (win_w * 0.62).min(600.0) + 2.0;
         // Live Electron `1.151.1` places `.quick-input-widget` (`602px`) at `x=340, y=6`.
         let modal_x = ((win_w - modal_w) * 0.5).max(8.0) + 1.0;
         let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
-        let show_match_highlights = !is_customize_layout && !stripped_query.trim().is_empty();
 
-        let items = self.quick_input_items();
+        let palette;
+        let picks;
+        let items = if self.quick_input_mode == QuickInputMode::Commands {
+            palette = self.palette_picks(ui);
+            palette.as_slice()
+        } else {
+            picks = self.quick_input_items();
+            picks.as_slice()
+        };
         if self.quick_input_selected >= items.len() {
             self.quick_input_selected = 0;
         }
@@ -126,7 +131,7 @@ impl WorkbenchApp {
 
         let mut group_header_count = 0usize;
         let mut prev_group: Option<&'static str> = None;
-        for item in &items {
+        for item in items {
             if item.group.is_some() && item.group != prev_group {
                 group_header_count += 1;
             }
@@ -141,20 +146,20 @@ impl WorkbenchApp {
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let _overlay_top = self.last_layout.overlay_bounds().y;
-        let header_h = if is_customize_layout { 30.0 } else { 32.0 };
+        let mut forget_command = None;
+        // quickInputController.ts updateLayout, quickInputList.ts layout: partial next row.
         let row_h = 22.0_f32;
-        let avail_list_h = (win_h - 6.0 - header_h - 15.0).clamp(96.0, 420.0);
-        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 20.0;
-        let max_list_h = if is_customize_layout {
-            325.0_f32.min(avail_list_h)
-        } else if group_header_count > 0 {
-            310.0_f32.min(avail_list_h)
+        let max_h = (win_h * 0.4 / 44.0).floor() * 44.0 + 6.0;
+        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 18.0;
+        let list_h = raw_h.max(row_h).min(max_h);
+        let header_h = if is_customize_layout {
+            // title line + padding + hidden-input margin + Modern titlebar inset + border
+            13.0 * 1.4 + 6.0 + 4.0 + if modern_ui { 3.0 } else { 1.0 }
         } else {
-            308.0_f32.min(avail_list_h)
+            39.0
         };
-        let list_h = raw_h.clamp(row_h, max_list_h);
-        let modal_h = (list_h + header_h + 15.0).min((win_h - 12.0).max(140.0));
+        let bottom = if is_customize_layout { 12.0 } else { 8.0 };
+        let modal_h = header_h + list_h + bottom;
         // Live Electron `1.151.1` anchors `.quick-input-widget` at `y = 6px` overlapping Title Bar.
         let modal_y = if self.quick_input_centered {
             ((win_h - modal_h) * 0.5).max(8.0)
@@ -169,14 +174,14 @@ impl WorkbenchApp {
         // against the modal border (`ADR-0009` Decision E / `DRS-351`).
         // Exact `--vscode-shadow-xl: 0 0 20px rgba(0, 0, 0, 0.15)` (`quickInput.css:13`, `style.css:71`).
         // Keep `.overflow_hidden()` on the inner column so `cpui` does NOT clip the outer shadow!
-        let inner_gap = if is_customize_layout { 0.0 } else { 5.0 };
+        let inner_gap = if is_customize_layout { 0.0 } else { 6.0 };
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
             .bg(bg)
             .border(1, border)
             .rounded(modal_radius)
-            .shadow(20, 0, cpui::Color::hex(0x000000).alpha(0.15))
+            .shadow(20, 0, VscPalette::current().widget_shadow.alpha(0.15))
             .children_with_response(|ui| {
                 ui.container(
                     Style::column()
@@ -187,29 +192,29 @@ impl WorkbenchApp {
                         .overflow_hidden(),
                 )
                 .children(|ui| {
+                let old_selection = self.quick_input_selected;
                 if !self.notifications_escape_blocked() && !self.notifications.center_open {
-                    self.poll_quick_input_keys(ui);
+                    self.poll_quick_input_keys(ui, items);
                 }
                 if !self.quick_input_open {
                     return;
                 }
 
-                let header_pt = if is_customize_layout { 3.0 } else { 7.0 };
-                let header_px = if is_customize_layout { 6.0 } else { 7.0 };
+                let header_pt = if is_customize_layout { header_h - 27.0 } else { 7.0 };
+                let header_px = if is_customize_layout { 5.0 } else { 7.0 };
                 ui.container(Style::column().w_fill().px(header_px).pt(header_pt))
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
-                    ui.container(Style::stack().w_fill().h(27).items_center())
+                    ui.container(Style::stack().w_fill().h(27).bg(to_cpui_color(self.colors.quick_input_title_bg)).items_center())
                         .children(|ui| {
-                            ui.container(Style::row().w_fill().h(27).center())
+                            ui.container(Style::row().w_fill().h(27).pr(44).pb(4).center())
                                 .children(|ui| {
                                     ui.text(nls.lookup_plain(crate::nls::keys::CUSTOMIZE_LAYOUT_TITLE))
-                                        .text_size(12)
-                                        .font_semibold()
+                                        .text_size(13)
                                         .text_color(fg);
                                 });
-                            ui.container(Style::row().w_fill().h(27).pr(0.0).pb(3.0).gap(2).items_center().justify_end())
+                            ui.container(Style::row().w_fill().h(27).pb(4).gap(4).items_center().justify_end())
                                 .children(|ui| {
                                     let icons = if is_dark {
                                         &self.icon_theme_dark
@@ -217,10 +222,10 @@ impl WorkbenchApp {
                                         &self.icon_theme_light
                                     };
                                     let (_, reset_r) = ui
-                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .container(Style::row().size(20, 20).rounded(4).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, "discard", "↺", 15.0, muted);
+                                            render_codicon(ui, icons, font_kinds, "discard", "↺", 16.0, fg);
                                         });
                                     if reset_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -231,10 +236,10 @@ impl WorkbenchApp {
                                     }
 
                                     let (_, close_r) = ui
-                                        .container(Style::row().size(22, 22).rounded(4).center())
+                                        .container(Style::row().size(20, 20).rounded(4).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, "close", "×", 15.0, muted);
+                                            render_codicon(ui, icons, font_kinds, "close", "×", 16.0, fg);
                                         });
                                     if close_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -254,6 +259,9 @@ impl WorkbenchApp {
                         true,
                     );
                     let input_resp = input_out.response;
+                    if self.quick_input_query.is_empty() {
+                        crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input_resp, input_out.outer_rect, placeholder);
+                    }
                     if input_resp.changed() {
                         let next_mode =
                             mode_for_query(self.quick_input_mode, &self.quick_input_query);
@@ -271,6 +279,8 @@ impl WorkbenchApp {
                 }
                     });
 
+                let stripped_query = strip_mode_prefix(&self.quick_input_query);
+                let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .max_h(list_h)
@@ -278,7 +288,7 @@ impl WorkbenchApp {
                     .px(7.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
-                        ui.column().w_fill().pt(1).pb(7).gap(0).children(|ui| {
+                        ui.column().w_fill().gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             let mut last_inline_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
@@ -311,7 +321,12 @@ impl WorkbenchApp {
                                 let is_selected = idx == self.quick_input_selected;
                                 let is_hovered_row = prev_hovered_row == Some(idx);
                                 let row_fg = if is_selected { focus_fg } else { fg };
-                                let row_muted = if is_selected { focus_fg } else { muted };
+                                let row_icon = if is_selected {
+                                    to_cpui_color(self.colors.quick_input_focus_icon_fg
+                                        .or(self.colors.list_active_icon_fg).unwrap_or(self.colors.quick_input_list_focus_fg))
+                                } else {
+                                    icon_fg
+                                };
                                 let row_sep_fg = if is_selected { focus_fg } else { sep_fg };
                                 let row_highlight_fg = if is_selected {
                                     list_colors.focus_highlight_fg
@@ -320,13 +335,13 @@ impl WorkbenchApp {
                                 };
                                 let is_similar_row = item.inline_group == Some("similar commands");
                                 let match_mask = if show_match_highlights && !is_similar_row {
-                                    highlight::compute_match_mask(&item.label, &stripped_query)
+                                    highlight::compute_match_mask(&item.label, stripped_query)
                                 } else {
                                     highlight::MatchMask::EMPTY
                                 };
                                 let gear_cmd = match item.action {
                                     QuickInputAction::RunCommand(cmd_id)
-                                        if is_selected || is_hovered_row =>
+                                        if self.quick_input_mode == QuickInputMode::Commands && (is_selected || is_hovered_row) =>
                                     {
                                         Some(cmd_id)
                                     }
@@ -346,8 +361,8 @@ impl WorkbenchApp {
                                             Style::row()
                                                 .w_fill()
                                                 .h(row_h)
-                                                .pl(6.0)
-                                                .pr(row_right_pad)
+                                                .pl(entry_pad + 5.0)
+                                                .pr(entry_pad + if modern_ui { 0.0 } else if gear_cmd.is_some() { 8.0 } else { 12.0 })
                                                 .gap(6.0)
                                                 .rounded(row_radius)
                                                 .items_center()
@@ -375,7 +390,7 @@ impl WorkbenchApp {
                                             ui.container(
                                                 Style::row()
                                                     .w_fill()
-                                                    .gap(6.0)
+                                                    .gap(if is_customize_layout { 4.0 } else { 6.0 })
                                                     .items_center()
                                                     .overflow_hidden(),
                                             )
@@ -391,7 +406,7 @@ impl WorkbenchApp {
                                                         resolved,
                                                         font_kinds,
                                                         &self.icon_bitmaps,
-                                                        14.0,
+                                                        16.0,
                                                     );
                                                 } else if let Some(icon_name) = item.icon {
                                                     render_codicon(
@@ -400,8 +415,12 @@ impl WorkbenchApp {
                                                         font_kinds,
                                                         icon_name,
                                                         "",
-                                                        14.0,
-                                                        row_muted,
+                                                        16.0,
+                                                        if icon_name.starts_with("symbol-") {
+                                                            to_cpui_color(self.colors.symbol_icon_fg(icon_name))
+                                                        } else {
+                                                            row_icon
+                                                        },
                                                     );
                                                 }
                                                 highlight::render_highlighted_label(
@@ -419,48 +438,21 @@ impl WorkbenchApp {
                                                         font_kinds,
                                                         "check",
                                                         "✓",
-                                                        13.0,
-                                                        row_muted,
+                                                        16.0,
+                                                        row_icon,
                                                     );
                                                 }
                                                 if !item.detail.is_empty() {
                                                     ui.text(&item.detail)
-                                                        .text_size(11)
+                                                        .text_size(12)
                                                         .truncate()
                                                         .text_color(row_sep_fg);
                                                 }
                                             });
                                             let show_keycaps =
                                                 !item.hint.is_empty() && !item.hint_is_plain_text;
-                                            let hint_caps: usize = if show_keycaps {
-                                                item.hint
-                                                    .split_whitespace()
-                                                    .map(|step| {
-                                                        step.split('+')
-                                                            .filter(|p| !p.is_empty())
-                                                            .map(|p| {
-                                                                let is_mac_mods = p.chars().all(|c| {
-                                                                    matches!(c, '⌃' | '⌥' | '⇧' | '⌘')
-                                                                });
-                                                                if is_mac_mods { p.chars().count() } else { 1 }
-                                                            })
-                                                            .sum::<usize>()
-                                                    })
-                                                    .sum()
-                                            } else {
-                                                0
-                                            };
-                                            let step_count = item.hint.split_whitespace().count();
-                                            let gear_w = if gear_cmd.is_some() { 20.0 } else { 0.0 };
-                                            let right_w = if !show_keycaps {
-                                                gear_w
-                                            } else {
-                                                let intra_gaps = hint_caps.saturating_sub(step_count) as f32 * 4.0;
-                                                let step_gaps = step_count.saturating_sub(1) as f32 * 10.0;
-                                                let hint_w = (hint_caps as f32) * 24.0 + intra_gaps + step_gaps;
-                                                hint_w + if gear_cmd.is_some() { 4.0 + 20.0 } else { 0.0 }
-                                            };
-                                            ui.container(Style::row().min_w(right_w).gap(4.0).items_center().justify_end()).children(|ui| {
+                                            let gap = if modern_ui { 4.0 } else { 8.0 };
+                                            ui.container(Style::row().gap(gap).pt(1).items_center().justify_end()).children(|ui| {
                                                 if show_keycaps {
                                                     crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
                                                         ui,
@@ -478,81 +470,29 @@ impl WorkbenchApp {
                                                         .text_size(11.0)
                                                         .text_color(row_sep_fg);
                                                 }
-                                                if gear_cmd.is_some() {
-                                                    let (_, gear_resp) = ui
-                                                        .container(
-                                                            Style::row()
-                                                                .size(20, 20)
-                                                                .rounded(3)
-                                                                .center(),
-                                                        )
-                                                        .hover(|s| {
-                                                            s.bg(if pressed_now {
-                                                                toolbar_active_bg
-                                                            } else {
-                                                                hover_bg
-                                                            })
-                                                        })
-                                                        .children_with_response(|ui| {
-                                                            render_codicon(
-                                                                ui,
-                                                                icons,
-                                                                font_kinds,
-                                                                "settings-gear",
-                                                                "⚙",
-                                                                13.0,
-                                                                row_muted,
-                                                            );
-                                                        });
-                                                    if gear_resp.hovered() {
-                                                        ui.set_cursor(CursorIcon::Pointer);
+                                                let mut action_button = |icon: &str, tip: &str| {
+                                                    let (_, button) = ui.container(
+                                                        Style::row().size(20, 20).rounded(3).center(),
+                                                    ).hover(|s| s.bg(if pressed_now { toolbar_active_bg } else { hover_bg }))
+                                                    .children_with_response(|ui| {
+                                                        render_codicon(ui, icons, font_kinds, icon, "", 16.0, row_icon);
+                                                    });
+                                                    workbench_tooltip(ui, &button, tip, None, Side::Left, &self.keymap, when_ctx);
+                                                    button.clicked()
+                                                };
+                                                if let Some(id) = gear_cmd {
+                                                    row_gear_clicked = action_button("gear", "Configure Keybinding");
+                                                    if item.inline_group == Some("recently used")
+                                                        && action_button("close", "Remove from Recently Used") {
+                                                        forget_command = Some(id);
                                                     }
-                                                    workbench_tooltip(
-                                                        ui,
-                                                        &gear_resp,
-                                                        "Configure Keybinding",
-                                                        None,
-                                                        Side::Left,
-                                                        &self.keymap,
-                                                        when_ctx,
-                                                    );
-                                                    if gear_resp.clicked() {
-                                                        row_gear_clicked = true;
-                                                    }
-                                                }
-                                                if item.supports_open_to_side
-                                                    && (is_selected || is_hovered_row)
-                                                {
-                                                    let (_, side_resp) = ui
-                                                        .container(
-                                                            Style::row().size(20, 20).rounded(3).center(),
-                                                        )
-                                                        .hover(|s| s.bg(hover_bg))
-                                                        .children_with_response(|ui| {
-                                                            render_codicon(
-                                                                ui,
-                                                                icons,
-                                                                font_kinds,
-                                                                "split-horizontal",
-                                                                "◫",
-                                                                13.0,
-                                                                row_muted,
-                                                            );
-                                                        });
-                                                    if side_resp.hovered() {
-                                                        ui.set_cursor(CursorIcon::Pointer);
-                                                    }
-                                                    workbench_tooltip(
-                                                        ui,
-                                                        &side_resp,
-                                                        "Open to the Side",
-                                                        None,
-                                                        Side::Left,
-                                                        &self.keymap,
-                                                        when_ctx,
-                                                    );
-                                                    if side_resp.clicked() {
-                                                        side_clicked = true;
+                                                } else if is_selected || is_hovered_row {
+                                                    if item.supports_open_to_side {
+                                                        side_clicked = action_button("split-horizontal", "Open to the Side");
+                                                    } else if let QuickInputAction::CustomizeLayout(action) = item.action
+                                                        && let Some(icon) = customize_layout::visibility_icon(self, action)
+                                                        && action_button(icon, &item.label) {
+                                                        clicked_action = Some(item.action.clone());
                                                     }
                                                 }
                                             });
@@ -573,7 +513,7 @@ impl WorkbenchApp {
                                         copy_cmd_id = Some(cmd_id);
                                     }
                                 }
-                                if is_selected && is_customize_layout {
+                                if is_selected && (self.last_quick_input_rect.is_none() || old_selection != idx || query_changed_to.is_some()) {
                                     ui.scroll_into_view(&resp);
                                 }
                                 if resp.hovered() {
@@ -599,6 +539,11 @@ impl WorkbenchApp {
         }
         self.last_quick_input_rect = Some(modal_resp.rect());
 
+        if let Some(id) = forget_command {
+            super::commands::forget(id);
+            ui.request_repaint();
+            return;
+        }
         if let Some(cmd_id) = copy_cmd_id {
             self.clipboard_mirror = Some(cmd_id.0.to_owned());
             self.close_quick_input(false);

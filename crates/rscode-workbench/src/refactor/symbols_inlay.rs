@@ -584,37 +584,4 @@ pub fn paint_inlay_hints_viewport(
     });
 }
 
-/// Draws a subtle gutter lightbulb glyph on `active_line` when diagnostics exist on that line.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_gutter_lightbulb(
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    line_count: u32,
-    active_line: u32,
-    visible_lines: &[(u32, u32)],
-    scroll_y: f32,
-    cell_w: f32,
-    theme: &ThemePackage,
-) {
-    let Some(&(display_row, _)) = visible_lines.iter().find(|&&(_, l)| l == active_line) else {
-        return;
-    };
-    let font = Font::mono(crate::editor_canvas::EDITOR_FONT_SIZE);
-    let metrics = frame.metrics(font);
-    let layout = crate::editor_canvas::EditorLayout::compute(line_count.max(1), cell_w);
-    let row_y = rect.y + layout.pad_top + display_row as f32 * layout.line_h - scroll_y;
-    if row_y + layout.line_h < rect.y || row_y > rect.y + rect.h {
-        return;
-    }
-    let baseline = row_y + ((layout.line_h + metrics.ascent - metrics.descent) * 0.5).round();
-    let bulb_fg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0xFFCC00)
-    } else {
-        Rgba8::rgb(0xC99000)
-    });
-    let gutter_clip = Rect::new(rect.x, rect.y, layout.gutter_w.min(rect.w), rect.h);
-    let x = rect.x + layout.diff_bar_x + crate::editor_canvas::GUTTER_DIFF_W + 1.0;
-    frame.within(rect, |frame| {
-        frame.cell_char(font, (x, baseline), cell_w, 1, '●', bulb_fg, gutter_clip);
-    });
-}
+pub use super::code_actions::paint_gutter_lightbulb;

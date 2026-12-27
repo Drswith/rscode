@@ -179,7 +179,7 @@ fn light_2026_dark_modern_and_light_modern_parse_and_derive_tokens() {
     assert_eq!(dm.input.option_active_background, Rgba8::rgba(0x2489DB82));
     assert_eq!(dm.input.option_active_border, Rgba8::rgb(0x2488DB));
     assert_eq!(dm.keybinding_label.foreground, Rgba8::rgb(0xCCCCCC));
-    assert_eq!(dm.widget_surface.editor_widget_border, Rgba8::rgb(0x313131));
+    assert_eq!(dm.widget_surface.editor_widget_border, dm.widget_surface.editor_widget_foreground.with_alpha(51));
     // Rust const fallback default must never hardcode #454545.
     assert_ne!(WorkbenchColors::dark_modern().menu.border, Rgba8::rgb(0x454545));
 
@@ -294,4 +294,54 @@ fn color_customizations_override_all_subpalettes_and_sync_mirrors() {
     assert_eq!(c.widget_surface.scrollbar_slider_hover_background, Rgba8::rgba(0xBBBBBBAA));
     assert_eq!(c.widget_surface.sash_hover_border, Rgba8::rgb(0x55BBFF));
     assert_eq!(c.widget_surface.side_bar_drop_background, Rgba8::rgba(0x2288CC22));
+}
+
+#[test]
+fn registry_colors_inherit_and_respect_explicit_overrides() {
+    for colors in [WorkbenchColors::dark_modern(), WorkbenchColors::light_modern()] {
+        let w = colors.widget_surface;
+        assert_eq!(w.editor_widget_border, w.editor_widget_foreground.with_alpha(51));
+        assert_eq!(w.editor_hover_widget_border, w.editor_widget_border);
+    }
+    let dark = ThemePackage::dark_2026().colors;
+    let light = ThemePackage::light_2026().colors;
+    assert_eq!(dark.menu.background, Rgba8::rgb(0x202122));
+    assert_eq!(dark.disabled_fg, Rgba8::rgb(0x555555));
+    assert_eq!(light.disabled_fg, Rgba8::rgb(0xbbbbbb));
+    assert_eq!(dark.icon_fg, Rgba8::rgb(0x8c8c8c));
+    assert_eq!(light.icon_fg, Rgba8::rgb(0x606060));
+    assert_eq!(dark.quick_input_title_bg, dark.quick_input_bg);
+    assert_eq!(light.quick_input_focus_icon_fg, Some(light.quick_input_list_focus_fg));
+    assert_eq!(dark.range_highlight_bg, Rgba8::rgba(0xffffff13));
+    assert_eq!(light.range_highlight_bg, Rgba8::rgba(0x00000015));
+    assert_eq!(dark.symbol_icon_fg("symbol-method"), Rgba8::rgb(0xb180d7));
+    assert_eq!(light.symbol_icon_fg("symbol-interface"), Rgba8::rgb(0x007acc));
+    assert_eq!(dark.symbol_icon_fg("symbol-enum"), Rgba8::rgb(0xee9d28));
+    assert_eq!(light.symbol_icon_fg("symbol-struct"), light.foreground);
+    let theme = ThemeLoader::load_from_jsonc("sample", r##"{"type":"light","colors":{
+        "foreground":"#182938", "widget.border":"#123456", "editorWidget.foreground":"#01020380",
+        "list.activeSelectionIconForeground":"#223344", "dropdown.background":"#102030"
+    }}"##).unwrap();
+    let c = &theme.colors;
+    assert_eq!(c.widget_border, Rgba8::rgb(0x123456));
+    assert_eq!(c.widget_surface.editor_widget_border, Rgba8::rgba(0x0102031a));
+    assert_eq!(c.dropdown.foreground, c.foreground);
+    assert_eq!(c.dropdown.background, Rgba8::rgb(0x102030));
+    assert_eq!(c.quick_input_focus_icon_fg.or(c.list_active_icon_fg), Some(Rgba8::rgb(0x223344)));
+    let next = theme.with_color_customizations(&json!({
+        "symbolIcon.enumeratorMemberForeground":"#456789",
+        "symbolIcon.typeParameterForeground":"#555666",
+        "editorLightBulb.foreground":"#fe4321",
+        "settings.dropdownBackground":"#123456", "settings.dropdownForeground":"#112244",
+        "settings.dropdownBorder":"#abcdef", "settings.dropdownListBorder":"#012345",
+        "quickInputList.focusIconForeground":"#bbccdd"
+    })).colors;
+    assert_eq!(next.symbol_icon_fg("symbol-enum-member"), Rgba8::rgb(0x456789));
+    assert_eq!(next.symbol_icon_fg("symbol-type-parameter"), Rgba8::rgb(0x555666));
+    assert_eq!(next.light_bulb_fg, Rgba8::rgb(0xfe4321));
+    assert_eq!(next.dropdown.settings_background, Some(Rgba8::rgb(0x123456)));
+    assert_eq!(next.dropdown.settings_foreground, Some(Rgba8::rgb(0x112244)));
+    assert_eq!(next.dropdown.settings_border, Some(Rgba8::rgb(0xabcdef)));
+    assert_eq!(next.dropdown.settings_list_border, Some(Rgba8::rgb(0x012345)));
+    assert_eq!(next.quick_input_focus_icon_fg, Some(Rgba8::rgb(0xbbccdd)));
 }

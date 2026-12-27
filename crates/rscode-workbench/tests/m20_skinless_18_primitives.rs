@@ -113,7 +113,9 @@ fn warm_hover_tooltip_delay_border_handoff_and_alt_lock() {
 
     // Verify 1px editorHoverWidget.border swatch along the top edge.
     let top_border = sample_rgba(h.snapshot(), tip_a.x + tip_a.w * 0.5, tip_a.y);
-    let expected_border = colors.widget_surface.editor_hover_widget_border;
+    // The snapshot contains the translucent border composited onto the tooltip.
+    let expected_border = colors.widget_surface.editor_hover_widget_border
+        .composite_over(colors.widget_surface.editor_hover_widget_background);
     assert!(
         channel_diff(top_border, expected_border) <= 3,
         "tooltip top border {top_border:?} != editorHoverWidget.border {expected_border:?}"

@@ -110,13 +110,17 @@ impl VscMenuBuilder {
         self.entries.push(VscMenuEntry::Submenu {
             label: label.into(),
             disabled: false,
-            children: child.entries,
+            children: child.into_entries(),
         });
     }
 
     /// Consumes the builder and returns the collected entries.
     #[must_use]
-    pub fn into_entries(self) -> Vec<VscMenuEntry> {
+    pub fn into_entries(mut self) -> Vec<VscMenuEntry> {
+        // menu.ts:1464 — filtering a group can leave a trailing separator.
+        if matches!(self.entries.last(), Some(VscMenuEntry::Separator)) {
+            self.entries.pop();
+        }
         self.entries
     }
 }
@@ -166,5 +170,22 @@ impl MenuItemHandle<'_> {
     #[must_use]
     pub fn id(self) -> usize {
         self.id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filtered_groups_leave_no_trailing_separators() {
+        let mut menu = VscMenuBuilder::new();
+        menu.submenu("Group", |sub| {
+            sub.item("Action");
+            sub.separator();
+        });
+        menu.separator();
+        assert!(matches!(menu.into_entries().as_slice(),
+            [VscMenuEntry::Submenu { children, .. }] if children.len() == 1));
     }
 }

@@ -18,6 +18,21 @@ pub struct VscPalette {
     /// Whether the active theme base surface is dark.
     pub is_dark: bool,
 
+    /// Default Codicon and disabled control colors.
+    pub icon_fg: Color,
+    /// Disabled menu labels and shortcuts.
+    pub disabled_fg: Color,
+    /// Settings select trigger and options (settingsEditorColorRegistry.ts).
+    pub settings_dropdown_bg: Color,
+    /// `settings.dropdownForeground`
+    pub settings_dropdown_fg: Color,
+    /// `settings.dropdownBorder`
+    pub settings_dropdown_border: Color,
+    /// `dropdown.listBackground`
+    pub settings_dropdown_list_bg: Color,
+    /// `settings.dropdownListBorder`
+    pub settings_dropdown_list_border: Color,
+
     // Command Center (`commandCenter.*`)
     /// `--vscode-commandCenter-background`
     pub cmd_bg: Color,
@@ -229,6 +244,7 @@ pub fn active_seti_font() -> FontKind {
 #[must_use]
 pub fn codicon_glyph(name: &str) -> Option<char> {
     match name {
+        "light-bulb" => char::from_u32(0xea61),
         "new-file" => char::from_u32(60031),
         "search" => char::from_u32(60013),
         "close" => char::from_u32(60022),
@@ -290,9 +306,17 @@ impl VscPalette {
         let bc = &colors.breadcrumb;
         let kbd = &colors.keybinding_label;
         let ws = &colors.widget_surface;
+        let dd = &colors.dropdown;
         Self {
             modern_ui,
             is_dark,
+            icon_fg: rgba_to_color(colors.icon_fg),
+            disabled_fg: rgba_to_color(colors.disabled_fg),
+            settings_dropdown_bg: rgba_to_color(dd.settings_background.unwrap_or(dd.background)),
+            settings_dropdown_fg: rgba_to_color(dd.settings_foreground.unwrap_or(dd.foreground)),
+            settings_dropdown_border: rgba_to_color(dd.settings_border.or(dd.border).unwrap_or(dd.background)),
+            settings_dropdown_list_bg: rgba_to_color(dd.list_background.unwrap_or(dd.background)),
+            settings_dropdown_list_border: rgba_to_color(dd.settings_list_border.unwrap_or(ws.editor_widget_border)),
             cmd_bg: rgba_to_color(cc.background),
             cmd_fg: rgba_to_color(cc.foreground),
             cmd_active_bg: rgba_to_color(cc.active_background),

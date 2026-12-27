@@ -2,9 +2,24 @@
 //! (`ADR-0005` Decision B, `DRS-323`).
 
 mod content;
+pub(crate) use content::breadcrumb_picker::symbol_preview;
 mod tab_actions;
 mod tab_geometry;
 mod tabs;
+
+struct TabPath<'a>(Option<&'a Path>, &'a Path);
+
+impl std::fmt::Display for TabPath<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(root) = self.0 && self.1.is_relative() {
+            write!(f, "{}", root.display())?;
+            if !root.as_os_str().as_encoded_bytes().ends_with(std::path::MAIN_SEPARATOR_STR.as_bytes()) {
+                f.write_str(std::path::MAIN_SEPARATOR_STR)?;
+            }
+        }
+        self.1.display().fmt(f)
+    }
+}
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -88,6 +103,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) inlay_hints_revision: u64,
     pub(crate) debug_gutter_revision: u64,
     pub(crate) settings_revision: u64,
+    pub(crate) tab_hover_delay: std::time::Duration,
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) workspace_index: Option<&'a crate::WorkspaceIndex>,
     pub(crate) find_matches: Option<&'a Arc<Vec<Range<usize>>>>,

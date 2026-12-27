@@ -281,14 +281,16 @@ fn compact_tooltip_uses_caret_radius_and_inline_parenthesized_shortcut() {
 
     let snap = h.snapshot();
     // Caret peak sits above the card aligned to anchor center (x = 50, y = tip.y - TOOLTIP_CARET_SIZE).
-    let expected_border = colors.widget_surface.editor_hover_widget_border;
+    let border = colors.widget_surface.editor_hover_widget_border;
+    let expected_caret = border.composite_over(colors.editor_bg);
     let caret_tip = sample_rgba(snap, 50.0, tip.y - TOOLTIP_CARET_SIZE);
     assert!(
-        channel_diff(caret_tip, expected_border) <= 3,
-        "caret tip pixel at (50, {}) = {caret_tip:?}, expected border {expected_border:?}",
+        channel_diff(caret_tip, expected_caret) <= 3,
+        "caret tip pixel at (50, {}) = {caret_tip:?}, expected border {expected_caret:?}",
         tip.y - TOOLTIP_CARET_SIZE
     );
     // Card border outside caret remains crisp 1px editorHoverWidget.border.
+    let expected_border = border.composite_over(colors.widget_surface.editor_hover_widget_background);
     let card_border = sample_rgba(snap, tip.x + tip.w * 0.5, tip.y);
     assert!(
         channel_diff(card_border, expected_border) <= 3,

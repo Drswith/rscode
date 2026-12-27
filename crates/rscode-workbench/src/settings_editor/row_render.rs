@@ -52,20 +52,30 @@ pub(super) fn render_setting_row(
         transparent()
     };
 
-    ui.container(Style::column().w_fill().mb(20).bg(card_bg))
+    // settingsEditorColorRegistry.ts derives hover and focus fills from list.hoverBackground.
+    let pal = crate::vsc_ui::VscPalette::current();
+    let hover = pal.hover_bg;
+    // A select's list takes focus in an overlay outside the setting row.
+    let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
+        && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
+    ui.container(Style::column().w_fill().mb(18).bg(card_bg)
+        .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
+        .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
+        .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
         .children(|ui| {
             ui.container(Style::row().w_fill()).children(|ui| {
                 // VS Code vertical `2px` left modified indicator bar.
-                ui.container(Style::column().w(2).h_fill().bg(bar_color))
+                ui.container(Style::column().absolute().left(5).top(3).bottom(0).w(2).bg(bar_color))
                     .children(|_| {});
 
-                ui.container(Style::column().fill().pl(10).pr(4).gap(4))
+                ui.container(Style::column().fill().px(14))
                     .children(|ui| {
                         let cat_label = localized_settings_category(row.category.as_str(), nls);
                         ui.container(
                             Style::row()
                                 .w_fill()
-                                .h(22)
+                                .h(20)
+                                .mb(2)
                                 .gap(8)
                                 .items_center()
                                 .justify_between(),
@@ -80,7 +90,7 @@ pub(super) fn render_setting_row(
                                             ui.text("] ").text_size(13).text_color(muted);
                                         }
                                         if row.key == "editor.minimap.enabled" {
-                                            ui.text("Editor › Minimap: ").text_size(13).text_color(muted);
+                                            ui.text("Editor › Minimap: ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
                                             ui.text("Enabled")
                                                 .text_size(13)
                                                 .font_semibold()
@@ -128,9 +138,10 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.text(row.description.as_str())
-                            .text_size(12)
-                            .text_color(muted);
+                        ui.container(Style::column().w_fill().min_h(20))
+                            .children(|ui| {
+                                ui.text(row.description.as_str()).text_size(13).text_color(fg.alpha(0.9));
+                            });
 
                         if row.blocked_application_scope {
                             ui.container(
@@ -189,7 +200,7 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.container(Style::column().w_fill().mt(8.0))
+                        ui.container(Style::column().w_fill().mt(9.0))
                             .children(|ui| {
                                 let widget_act = match &mut row.widget {
                                     RowWidgetState::Int { .. }

@@ -59,6 +59,13 @@ pub fn compute_match_mask(label: &str, query: &str) -> MatchMask {
         return mask;
     }
 
+    // filters.ts charactersMatch permits a space for a colon but only paints exact matches.
+    if let Some(word) = trimmed.strip_suffix(':')
+        && mark_contiguous_ci(label, word, 0, &mut mask)
+    {
+        return mask;
+    }
+
     // Tokenized pass (preserves exact multi-word spans like "View: Close" + "All").
     let mut matched_any = false;
     let mut search_from = 0usize;
@@ -177,7 +184,7 @@ fn mark_subsequence_ci(label: &str, needle: &str, mask: &mut MatchMask) -> bool 
     }
 }
 
-/// Renders `text` with contiguous matched runs styled in semibold `highlight_fg` and unmatched
+/// Renders `text` with contiguous matched runs styled in bold `highlight_fg` and unmatched
 /// runs in regular `base_fg`, performing **zero heap allocations**.
 pub fn render_highlighted_label(
     ui: &mut Ui<'_>,
@@ -232,7 +239,7 @@ fn emit_run(
     if matched {
         ui.text(slice)
             .text_size(text_size)
-            .font_semibold()
+            .font_bold()
             .text_color(highlight_fg);
     } else {
         ui.text(slice).text_size(text_size).text_color(base_fg);

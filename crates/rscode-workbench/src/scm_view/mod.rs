@@ -100,6 +100,8 @@ pub enum ScmAction {
 /// Persistent UI state for the `ActivityView::SourceControl` sidebar.
 #[derive(Debug)]
 pub struct ScmViewState {
+    /// Outer bounds of the single-repository commit message field.
+    pub commit_input_rect: Option<cpui::Rect>,
     /// Multi-line commit message input text (single-repo mode).
     pub commit_message: String,
     /// Whether the `Staged Changes` section is expanded.
@@ -157,6 +159,7 @@ pub struct ScmViewState {
 impl Default for ScmViewState {
     fn default() -> Self {
         Self {
+            commit_input_rect: None,
             commit_message: String::new(),
             staged_expanded: true,
             changes_expanded: true,
@@ -461,7 +464,6 @@ impl ScmViewState {
         let muted = to_cpui_color(colors.tab_inactive_fg);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
         let active_bg = to_cpui_color(colors.list_active_selection_bg);
-        let accent_bg = to_cpui_color(colors.activity_bar_active_border);
 
         let mut action = ScmAction::None;
         let mut commit_focused = false;
@@ -499,10 +501,9 @@ impl ScmViewState {
                             fg,
                             muted,
                             hover_bg,
-                            accent_bg,
                             list_colors,
                             &mut focused_row_key,
-                            theme.is_dark,
+                            theme,
                             icons,
                             icon_bitmaps,
                             font_kinds,

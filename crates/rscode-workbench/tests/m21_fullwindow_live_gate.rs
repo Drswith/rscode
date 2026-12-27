@@ -417,19 +417,21 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         .last_command_center_rect
         .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
 
+    // Live fullwindow menu outer borders at 1280×800. Flipped menus use the far edge.
+    let modern = h.app.shell_metrics().is_modern();
     match sem {
-        "statusbar.blank" => (st.x + st.w * 0.5, st.y + st.h * 0.5),
+        "statusbar.blank" => (st.x + st.w * 0.5, st.y + st.h * 0.5 - 2.0),
         "statusbar.indentation" => find_label(h, "Spaces:", Some(st))
             .map(|e| e.center())
             .unwrap_or((st.x + st.w - 180.0, st.y + st.h * 0.5)),
-        "titlebar.blank" => (tb.x + tb.w - 180.0, tb.y + tb.h * 0.5),
+        "titlebar.blank" => (tb.x + tb.w - 192.0, tb.y + tb.h * 0.5),
         "titlebar.layout_toggle_primary" => (tb.x + tb.w - 75.0, tb.y + tb.h * 0.5),
         "titlebar.command_center" => (cc.x + cc.w * 0.5, cc.y + cc.h * 0.5),
         "activitybar.explorer" => (ab.x + ab.w * 0.5, ab.y + 24.0),
         "activitybar.blank" => (ab.x + ab.w * 0.5, ab.y + ab.h * 0.78),
-        "explorer.row:src" => sidebar_row_point(h, "src"),
+        "explorer.row:src" => (168.0, sidebar_row_point(h, "src").1),
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
-        "explorer.row:README.md" => sidebar_row_point(h, "README.md"),
+        "explorer.row:README.md" => (168.0, sidebar_row_point(h, "README.md").1 + 2.0),
         "explorer.blank" => {
             let oy = find_label(h, "Outline", Some(sb))
                 .or_else(|| find_label(h, "OUTLINE", Some(sb)))
@@ -437,19 +439,18 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
                 .or_else(|| find_label(h, "TIMELINE", Some(sb)))
                 .map(|el| el.rect().y);
             let y = oy.map(|v| (v - 36.0).max(sb.y + 160.0)).unwrap_or(sb.y + sb.h - 100.0);
-            (sb.x + 100.0, y)
+            (if modern { 152.0 } else { 153.0 }, y - 65.5)
         }
         // In `scripts/capture-fullwindow-ui-pairs.mjs:473,520`, `.part.sidebar .title-actions .codicon-more`
         // returned `null` during golden capture and fell back to clicking `(640, 400)` inside the editor
         // canvas, moving `app.ts` line highlight to line 14 (`y=350..369`) for `fw_16..fw_36`.
         "scm.title_more" => (640.0, 400.0),
-        "scm.row:src/lib.rs" => sidebar_row_point(h, "lib.rs"),
+        "scm.row:src/lib.rs" => (168.0, if modern { 199.0 } else { 195.0 }),
         "search.input" => (sb.x + sb.w * 0.5, sb.y + 56.0),
         "extensions.filter" => (sb.x + sb.w - 30.0, sb.y + 54.0),
         "extensions.card_gear" => (sb.x + sb.w - 22.0, sb.y + 150.0),
-        "panel.header" => (pn.x + pn.w * 0.65, pn.y + 18.0),
-        // Match live Electron `fw_31_terminal_instance_context_menu` right-click anchor (`y=581`).
-        "terminal.canvas" => (pn.x + 140.0, pn.y + 109.0),
+        "panel.header" => if modern { (998.0, 494.0) } else { (1000.0, 496.0) },
+        "terminal.canvas" => if modern { (470.0, 589.0) } else { (467.0, 601.0) },
         "terminal.split_sash" | "terminal.split_sash_dragged" => {
             if let Some(p0) = h.app.terminal_pane_snapshot(0) {
                 let r = p0.last_rect;
@@ -461,7 +462,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "editor.canvas" => {
             // capture-fullwindow-ui-pairs.mjs targets .view-lines after the gutter and breadcrumbs.
             let canvas = h.app.active_tab_view().expect("active editor canvas").last_rect;
-            (canvas.x + 70.0 + ox.max(80.0), canvas.y + oy.max(40.0))
+            (canvas.x + (if modern { 70.0 } else { 69.0 }) + ox.max(80.0), canvas.y + oy.max(40.0))
         }
         "find.toggle_replace" => {
             let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
@@ -502,7 +503,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         }
         "breadcrumb.segment:1" => (er.x + 110.0, er.y + 44.0),
         "breadcrumb.segment:2" => (er.x + 180.0, er.y + 44.0),
-        "tab:app.ts" => tab_point(h, "app.ts"),
+        "tab:app.ts" => (if modern { 400.0 } else { 408.0 }, tab_point(h, "app.ts").1),
         "tab:README.md" => tab_point(h, "README.md"),
         s if s.starts_with("menu.item:") => floating_menu::active_menu_rect()
             .and_then(|mr| {

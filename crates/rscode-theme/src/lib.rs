@@ -16,7 +16,7 @@ pub use icons::{RgbaBitmap, SvgIconCache, VsCodeIconTheme};
 pub use loader::{ThemeError, ThemeLoader, ThemeRegistry};
 pub use syntax::SyntaxCapture;
 pub use tokens::{
-    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, FallbackSources,
+    BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, DropdownTokens, FallbackSources,
     HighlightStyle, InputTokens, KeybindingLabelTokens, MenuTokens, ModernUiInputs,
     WidgetAndSurfaceTokens, WorkbenchColors, derive_modern_ui_tokens,
 };

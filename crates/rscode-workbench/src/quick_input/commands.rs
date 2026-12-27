@@ -1,0 +1,334 @@
+//! Command Palette picks and session history (commandsQuickAccess.ts).
+use rscode_workspace::CommandId;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use super::{QuickInputAction, QuickInputItem, RefCommandEntry, ref_command_catalog};
+use crate::WorkbenchApp;
+
+// Like CommandsHistory's static LRU, share accepted picks across pickers on the UI thread.
+thread_local! {
+    static HISTORY: RefCell<Vec<CommandId>> = const { RefCell::new(Vec::new()) };
+}
+
+fn history_limit(app: &WorkbenchApp) -> usize {
+    app.resolved_settings()
+        .effective_value("workbench.commandPalette.history", None)
+        .and_then(|n| n.as_u64())
+        .unwrap_or(50) as usize
+}
+
+pub(super) fn record(app: &WorkbenchApp, id: CommandId) {
+    let limit = history_limit(app);
+    HISTORY.with_borrow_mut(|recent| {
+        recent.retain(|&cmd| cmd != id);
+        recent.insert(0, id);
+        recent.truncate(limit);
+    });
+}
+
+pub(super) fn forget(id: CommandId) {
+    HISTORY.with_borrow_mut(|recent| recent.retain(|&cmd| cmd != id));
+}
+
+fn group_recent(items: &mut [QuickInputItem], recent: &[CommandId]) {
+    let mut count = 0;
+    for &id in recent {
+        if let Some(index) = items[count..]
+            .iter()
+            .position(|item| item.action == QuickInputAction::RunCommand(id))
+        {
+            items[count..=count + index].rotate_right(1);
+            items[count].inline_group = Some("recently used");
+            count += 1;
+        }
+    }
+    if count > 0
+        && let Some(next) = items.get_mut(count)
+    {
+        next.inline_group = Some("other commands");
+    }
+}
+
+// Built-in extensions use the lowercase commandPalette contribution point, distinct
+// from the workbench's CommandPalette menu. A literal false opts a command out of F1.
+fn hidden_commands() -> &'static HashSet<String> {
+    static HIDDEN: OnceLock<HashSet<String>> = OnceLock::new();
+    HIDDEN.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct RefMenus {
+            menus: Contributions,
+        }
+        #[derive(serde::Deserialize)]
+        struct Contributions {
+            #[serde(rename = "ViewTitle")]
+            view_title: Vec<Contribution>,
+            #[serde(rename = "SCMHistoryTitle")]
+            scm_title: Vec<Contribution>,
+            #[serde(rename = "commandPalette")]
+            palette: Vec<Contribution>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Contribution {
+            command_id: Option<String>,
+            when: Option<String>,
+            group: Option<String>,
+        }
+        let data: RefMenus = serde_json::from_str(include_str!(
+            "../../../../specs/vscode-1.151.1-ref/ref-menus.json"
+        ))
+        .expect("embedded commandPalette contributions");
+        data.menus
+            .palette
+            .into_iter()
+            .filter(|row| row.when.as_deref() == Some("false"))
+            // testExplorerActions.ts registers "viewAs" toggles only in the view title.
+            .chain(
+                data.menus
+                    .view_title
+                    .into_iter()
+                    .filter(|row| row.group.as_deref() == Some("viewAs")),
+            )
+            // scmHistoryViewPane.ts explicitly sets f1: false for its view-mode actions.
+            .chain(
+                data.menus
+                    .scm_title
+                    .into_iter()
+                    .filter(|row| row.group.as_deref() == Some("9_viewmode")),
+            )
+            .filter_map(|row| row.command_id)
+            .collect()
+    })
+}
+
+impl WorkbenchApp {
+    // Keep one immutable result per active query. cpui drops it when the picker closes.
+    pub(super) fn palette_picks(&self, ui: &mut cpui::Ui<'_>) -> Rc<Vec<QuickInputItem>> {
+        HISTORY.with_borrow(|recent| {
+            let key = (
+                "command-palette",
+                &self.quick_input_query,
+                self.when_context().bits(),
+                self.editor_groups.leaf_count(),
+                self.keymap_revision,
+                self.nls().locale(),
+                recent.as_slice(),
+                history_limit(self),
+            );
+            ui.local(key, || Rc::new(self.quick_input_items()))
+        })
+    }
+
+    pub(super) fn command_items(&self, needle_lower: &str) -> Vec<QuickInputItem> {
+        // VS Code displays commands as `Category: Title`, so accept `>` queries containing
+        // colons (e.g. `>View:` or `>View: Close All`) by treating `:` as a token separator.
+        let cmd_query = needle_lower.replace(':', " ");
+        let platform = self.keymap.platform();
+        let hidden = hidden_commands();
+        let available = |entry: &RefCommandEntry| {
+            !hidden.contains(&entry.id)
+                && !entry.id.contains(".chat.")
+                && entry.category.as_deref() != Some("Chat")
+        };
+        let ref_pick = |entry: &'static RefCommandEntry| {
+            let hint = entry
+                .key_for_platform(platform)
+                .and_then(|spec| {
+                    rscode_workspace::KeyChord::parse_for_platform(spec, platform).ok()
+                })
+                .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                .unwrap_or_default();
+            QuickInputItem::new(
+                entry.palette_label.clone(),
+                "",
+                hint,
+                QuickInputAction::RunCommand(CommandId(&entry.id)),
+            )
+        };
+        let mut seen: HashSet<&'static str> = HashSet::new();
+        let mut seen_labels: HashSet<String> = HashSet::new();
+        let mut items: Vec<QuickInputItem> = self
+            .commands
+            .search_localized(&cmd_query, self.nls())
+            .into_iter()
+            .filter(|desc| !crate::menus::is_filtered_internal_command(desc.id.0))
+            .map(|desc| {
+                seen.insert(desc.id.0);
+                let mut label = self.commands.localized_palette_label(desc, self.nls());
+                // The tab action and the Command Palette have distinct English titles.
+                if desc.id == CommandId::CLOSE_EDITOR_GROUP
+                    && self.commands.display_title(desc, self.nls()) == desc.title
+                    && let Some(entry) = ref_command_catalog().get(desc.id.0)
+                {
+                    label = entry.palette_label.clone();
+                }
+                seen_labels.insert(label.to_ascii_lowercase());
+                let hint = self
+                    .keymap
+                    .chord_for(desc.id, self.when_context())
+                    .or_else(|| self.keymap.rule_for(desc.id).map(|r| r.chord))
+                    .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
+                    .unwrap_or_default();
+                QuickInputItem::new(label, "", hint, QuickInputAction::RunCommand(desc.id))
+            })
+            .collect();
+
+        // Prefer localized workbench descriptors over duplicate catalog entries.
+        for entry in ref_command_catalog().search(&cmd_query) {
+            let id_str: &'static str = entry.id.as_str();
+            if seen.contains(id_str) || !available(entry) {
+                continue;
+            }
+            let label_key = entry.palette_label.to_ascii_lowercase();
+            if !seen_labels.insert(label_key) {
+                continue;
+            }
+            seen.insert(id_str);
+            items.push(ref_pick(entry));
+        }
+        // filters.ts matchesWords treats a trailing separator as a word boundary.
+        if let Some(word) = needle_lower.strip_suffix(':').filter(|w| !w.is_empty()) {
+            let env = crate::menus::MenuWhenEnv::from_when_context(self.when_context());
+            items.retain(|item| {
+                let label = item.label.to_lowercase();
+                let QuickInputAction::RunCommand(id) = item.action else {
+                    return false;
+                };
+                if let Some(entry) = ref_command_catalog().get(id.0) {
+                    // ViewTitle conditions constrain the toolbar, not the command's F1 entry.
+                    match entry.when.as_deref() {
+                        Some("multipleEditorGroups") if self.editor_groups.leaf_count() <= 1 => {
+                            return false;
+                        }
+                        Some("focusedView != ''") => return false,
+                        Some(when)
+                            if !label.starts_with(needle_lower)
+                                && !when.starts_with("view == ")
+                                && !crate::menus::eval_menu_when(Some(when), &env) =>
+                        {
+                            return false;
+                        }
+                        _ => {}
+                    }
+                }
+                label.match_indices(word).any(|(i, _)| {
+                    !label[..i].ends_with(char::is_alphanumeric)
+                        && label[i + word.len()..]
+                            .starts_with(|c: char| c.is_whitespace() || c == ':')
+                })
+            });
+        }
+        items.sort_by_cached_key(|item| {
+            let label = item.label.to_lowercase();
+            // Keep contiguous title matches ahead of unordered token matches.
+            let fuzzy = !needle_lower.contains(':') && !label.contains(needle_lower);
+            (fuzzy, item.label.starts_with("Developer:"), label)
+        });
+        HISTORY.with_borrow(|recent| {
+            group_recent(&mut items, &recent[..recent.len().min(history_limit(self))]);
+        });
+        // Keep the existing title-only fallback below direct matches and MRU groups.
+        if let Some((_, title_part)) = needle_lower.split_once(':') {
+            let title_q = title_part.trim();
+            if title_q.len() >= 4 {
+                for entry in ref_command_catalog().entries() {
+                    let id_str: &'static str = entry.id.as_str();
+                    if seen.contains(id_str) || !available(entry) {
+                        continue;
+                    }
+                    if entry.title.to_ascii_lowercase().contains(title_q) {
+                        items.push(ref_pick(entry).with_inline_group("similar commands"));
+                        break;
+                    }
+                }
+            }
+        }
+        items
+    }
+}
+
+#[test]
+fn only_accepted_matching_commands_lead_the_palette() {
+    use super::QuickInputMode;
+    let mut app = WorkbenchApp::new(Vec::new());
+    let open =
+        |app: &mut WorkbenchApp| app.open_quick_input(QuickInputMode::Commands, ">View:".into());
+    open(&mut app);
+    assert!(
+        app.quick_input_items()
+            .iter()
+            .all(|p| p.inline_group.is_none())
+    );
+    assert!(
+        !app.quick_input_items()
+            .iter()
+            .any(|p| matches!(p.label.as_str(), "View as Tree" | "View as List"))
+    );
+    let a = CommandId::TOGGLE_SIDEBAR;
+    let b = CommandId::TOGGLE_PANEL;
+    for id in [a, b, a] {
+        open(&mut app);
+        app.apply_quick_input_action(QuickInputAction::RunCommand(id));
+    }
+    open(&mut app);
+    let picks = app.quick_input_items();
+    assert_eq!(picks[0].action, QuickInputAction::RunCommand(a));
+    assert_eq!(picks[1].action, QuickInputAction::RunCommand(b));
+    assert_eq!(picks[0].inline_group, Some("recently used"));
+    assert_eq!(picks[2].inline_group, Some("other commands"));
+    forget(a);
+    assert_eq!(
+        app.quick_input_items()[0].action,
+        QuickInputAction::RunCommand(b)
+    );
+    app.apply_settings_jsonc(Some(r#"{ "workbench.commandPalette.history": 0 }"#), None)
+        .unwrap();
+    assert!(
+        app.quick_input_items()
+            .iter()
+            .all(|p| p.inline_group.is_none())
+    );
+    forget(b);
+}
+
+#[test]
+fn keyboard_picks_display_recent_groups_in_acceptance_order() {
+    use cpui_test::{Harness, Role, Setup};
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let open = |h: &mut Harness<WorkbenchApp>, query: &str| {
+        h.shortcut(cpui::Shortcut::command('p').shift());
+        h.settle();
+        h.type_text(query);
+        h.settle();
+    };
+    for query in ["View: Toggle Terminal", "View: Toggle Maximized Panel"] {
+        open(&mut h, query);
+        h.key(cpui::Key::Enter);
+        h.settle();
+    }
+    open(&mut h, "View:");
+    let labels = h.all(Role::Label);
+    let row = |text: &str| {
+        labels
+            .iter()
+            .find(|e| e.name().is_some_and(|s| s.trim() == text))
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing {text}: {:?}",
+                    labels.iter().filter_map(|e| e.name()).collect::<Vec<_>>()
+                )
+            })
+            .rect()
+            .y
+    };
+    assert!(row("recently used") < row("Toggle Terminal"));
+    assert!(row("Toggle Maximized Panel") < row("Toggle Terminal"));
+    assert!(row("Toggle Terminal") < row("other commands"));
+    assert!(row("other commands") < row("Clear Output"));
+}

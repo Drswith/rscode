@@ -16,8 +16,9 @@
 //! - `500ms` warm neighbor instant handoff (`0ms` switch, zero perpetual repaints when idle)
 //! - `Alt` modifier locks the currently visible tooltip open until `Escape` or click
 
+use super::kbd::StackBuf;
 use std::cell::Cell;
-use std::fmt::Display;
+use std::fmt::{Display, Write};
 use std::time::Duration;
 
 use cpui::{Color, Id, Key, Place, Rect, Response, Side, Ui};
@@ -77,7 +78,8 @@ impl VscHoverTooltip {
 
     /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
     /// Returns `true` when the tooltip should render this frame.
-    fn should_show(ui: &mut Ui<'_>, anchor: &Response) -> bool {
+    fn should_show(ui: &mut Ui<'_>, anchor: &Response, resource_delay: Option<Duration>) -> bool {
+        let delay = resource_delay.unwrap_or(TOOLTIP_DELAY);
         let now = ui.elapsed();
         let id = anchor.id();
         let hovered = anchor.hovered();
@@ -140,7 +142,8 @@ impl VscHoverTooltip {
                     || st
                         .last_active_at
                         .is_some_and(|t| now.saturating_sub(t) < TOOLTIP_WARM_WINDOW);
-                if warm {
+                // hoverService.ts:153: only grouped hovers hand off immediately.
+                if warm && resource_delay.is_none() {
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -153,14 +156,14 @@ impl VscHoverTooltip {
                 if st.pending_id != Some(id) {
                     st.pending_id = Some(id);
                     st.pending_since = Some(now);
-                    repaint_after = Some(TOOLTIP_DELAY);
+                    repaint_after = Some(delay);
                     cell.set(st);
                     return false;
                 }
 
                 let since = st.pending_since.unwrap_or(now);
                 let elapsed = now.saturating_sub(since);
-                if elapsed >= TOOLTIP_DELAY {
+                if elapsed >= delay {
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -170,7 +173,7 @@ impl VscHoverTooltip {
                     return true;
                 }
 
-                repaint_after = Some(TOOLTIP_DELAY - elapsed);
+                repaint_after = Some(delay - elapsed);
                 cell.set(st);
                 return false;
             }
@@ -201,23 +204,26 @@ impl VscHoverTooltip {
     }
 
     /// Computes a viewport-clamped anchor origin and resolved facing side relative to `anchor`.
-    fn anchor_pos(
-        ui: &Ui<'_>,
-        anchor: &Response,
-        side: Side,
-        est_w: f32,
-        est_h: f32,
-    ) -> ((f32, f32), Side) {
-        let ar = anchor.rect();
+    fn anchor_pos(ui: &Ui<'_>, ar: Rect, side: Side, est_w: f32, est_h: f32) -> ((f32, f32), Side) {
         let (win_w, win_h) = ui.window_size();
         let gap = TOOLTIP_CARET_SIZE;
+        // hoverWidget.ts computeXCordinate centers the client box and clamps the outer edge.
+        let edge = 2.0;
+        let centered = ar.x + (ar.w - est_w) * 0.5 + STROKE_THICKNESS;
         let (raw_x, raw_y) = match side {
-            Side::Top => (ar.x, ar.y - est_h - gap),
-            Side::Bottom => (ar.x, ar.y + ar.h + gap),
+            Side::Top => (centered, ar.y - est_h - gap),
+            Side::Bottom => (centered, ar.y + ar.h + gap),
             Side::Left => (ar.x - est_w - gap, (ar.y + (ar.h - est_h) * 0.5).floor()),
             Side::Right => (ar.x + ar.w + gap, (ar.y + (ar.h - est_h) * 0.5).floor()),
         };
-        let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
+        // clientWidth is an integer. The border takes one pixel of the edge inset.
+        let x = if raw_x < 0.0 && matches!(side, Side::Top | Side::Bottom) {
+            ar.x + edge
+        } else if raw_x + est_w >= win_w {
+            (win_w - est_w.round() - edge + STROKE_THICKNESS).max(0.0)
+        } else {
+            raw_x.max(0.0)
+        };
         let (y, resolved_side) = match side {
             Side::Left | Side::Right => {
                 let yy = raw_y.clamp(4.0, (win_h - est_h - 4.0).max(4.0));
@@ -249,14 +255,22 @@ impl VscHoverTooltip {
             return;
         }
         let anchor_cx = anchor.x + anchor.w * 0.5;
+        let center = card.x + card.w * 0.5;
+        let tip = if (anchor.x..=anchor.x + anchor.w).contains(&center) {
+            center
+        } else {
+            anchor_cx
+        };
         let anchor_cy = anchor.y + anchor.h * 0.5;
         let span = TOOLTIP_CARET_SIZE * 2.0 + 1.0; // 7px wide base for symmetric 3px peak
         let depth = TOOLTIP_CARET_SIZE + 1.0; // 4px (3px peak + 1px seam cover)
 
         match side {
             Side::Bottom => {
-                let cx = (anchor_cx - span * 0.5)
-                    .clamp(card.x + 5.0, (card.x + card.w - span - 5.0).max(card.x + 5.0));
+                let cx = (tip - span * 0.5).clamp(
+                    card.x + 5.0,
+                    (card.x + card.w - span - 5.0).max(card.x + 5.0),
+                );
                 let cy = card.y - TOOLTIP_CARET_SIZE;
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(span, depth).paint(|p| {
@@ -271,13 +285,14 @@ impl VscHoverTooltip {
                                 p.rect(Rect::new(inner_x, rf, inner_w, 1.0), bg);
                             }
                         }
-                        p.rect(Rect::new(1.0, TOOLTIP_CARET_SIZE, span - 2.0, 1.0), bg);
                     });
                 });
             }
             Side::Top => {
-                let cx = (anchor_cx - span * 0.5)
-                    .clamp(card.x + 5.0, (card.x + card.w - span - 5.0).max(card.x + 5.0));
+                let cx = (tip - span * 0.5).clamp(
+                    card.x + 5.0,
+                    (card.x + card.w - span - 5.0).max(card.x + 5.0),
+                );
                 let cy = card.y + card.h - 1.0;
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(span, depth).paint(|p| {
@@ -301,8 +316,10 @@ impl VscHoverTooltip {
                 // hover.css rotates a 6px square 135 degrees, projecting 4px beyond the card.
                 let cx = card.x - depth;
                 let span = depth * 2.0;
-                let cy = (anchor_cy - span * 0.5).floor()
-                    .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
+                let cy = (anchor_cy - span * 0.5).floor().clamp(
+                    card.y + 4.0,
+                    (card.y + card.h - span - 4.0).max(card.y + 4.0),
+                );
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(depth + 1.0, span).paint(|p| {
                         for c in 0..4_usize {
@@ -322,8 +339,10 @@ impl VscHoverTooltip {
             }
             Side::Left => {
                 let cx = card.x + card.w - 1.0;
-                let cy = (anchor_cy - span * 0.5)
-                    .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
+                let cy = (anchor_cy - span * 0.5).clamp(
+                    card.y + 4.0,
+                    (card.y + card.h - span - 4.0).max(card.y + 4.0),
+                );
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
                     ui.canvas(depth, span).paint(|p| {
                         p.rect(Rect::new(0.0, 1.0, 1.0, span - 2.0), bg);
@@ -346,20 +365,18 @@ impl VscHoverTooltip {
     }
 
     /// Renders a positioned compact hover tooltip card inside `ui.overlay`.
-    pub fn show_at(
-        ui: &mut Ui<'_>,
-        pos: (f32, f32),
-        content: impl FnOnce(&mut Ui<'_>),
-    ) -> Rect {
+    pub fn show_at(ui: &mut Ui<'_>, pos: (f32, f32), content: impl FnOnce(&mut Ui<'_>)) -> Rect {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
         // Use opaque `editorHoverWidget.background` (pure-CPU has no backdrop blur; translucent
         // alpha leaks crisp explorer/editor glyphs behind the card vs Electron's blurred glass).
         let bg = pal.hover_widget_bg;
         // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`hover.css:20`, `style.css:70`).
-        let shadow_color = Color::hex(0x000000).alpha(0.14);
+        let shadow_color = pal.widget_shadow.alpha(0.14);
         let (_, resp) = ui
-            .overlay(Place::At(pos.0, pos.1))
+            // Place::At would clamp a second time to cpui's 4px float gap.
+            .overlay(Place::Edge(Side::Left))
+            .offset(pos.0, pos.1)
             .min_h(25.0)
             .bg(bg)
             .border(STROKE_THICKNESS, pal.hover_widget_border)
@@ -398,12 +415,72 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show(ui, anchor) {
+        if !Self::should_show(ui, anchor, None) {
             return None;
         }
-        let (pos, resolved_side) = Self::anchor_pos(ui, anchor, side, 220.0, 25.0);
+        Self::render_label(ui, anchor.rect(), label, shortcut, side)
+    }
+
+    // editorTabsControl.ts getHoverTitle: resource labels use the managed hover delay.
+    pub(crate) fn show_tab_title(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
+        if Self::should_show(ui, anchor, Some(delay)) {
+            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom);
+        }
+    }
+
+    // titlebarpart.css: the quick-pick action sits inside the capsule's border.
+    pub(crate) fn show_inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display) {
+        if Self::should_show(ui, anchor, None) {
+            let mut rect = anchor.rect();
+            rect.y += STROKE_THICKNESS;
+            rect.h -= 2.0 * STROKE_THICKNESS;
+            Self::render_label(ui, rect, label, None::<&str>, Side::Bottom);
+        }
+    }
+
+    // inputBox.ts setTooltip and hoverService.ts resolveMouseStyleHoverTarget.
+    pub(crate) fn show_input_hint(ui: &mut Ui<'_>, input: &Response, rect: Rect, label: &str) {
+        if Self::should_show(ui, input, None)
+            && let Some((x, _)) = ui.pointer()
+        {
+            let (w, h) = ui.window_size();
+            let width = ui.font_system().measure(cpui::Font::ui(12.0), label) + 18.0;
+            let left = (x + 10.0).min((w - width - 2.0).max(0.0));
+            let top = if rect.y >= 25.0 {
+                rect.y - 25.0
+            } else {
+                (rect.y + rect.h).min((h - 25.0).max(0.0))
+            };
+            Self::show_at(ui, (left, top), |ui| {
+                ui.text(label)
+                    .text_size(12)
+                    .text_color(VscPalette::current().hover_widget_fg);
+            });
+        }
+    }
+
+    fn render_label(
+        ui: &mut Ui<'_>,
+        anchor: Rect,
+        label: impl Display,
+        shortcut: Option<impl Display>,
+        side: Side,
+    ) -> Option<Rect> {
+        let measure = |value: &dyn Display| {
+            let mut buffer = StackBuf::<512>::new();
+            if write!(buffer, "{value}").is_err() {
+                return ui.window_size().0;
+            }
+            ui.font_system()
+                .measure(cpui::Font::ui(12.0), buffer.as_str())
+        };
+        let mut width = measure(&label) + 16.0;
+        if let Some(sc) = &shortcut {
+            width += measure(&format_args!(" ({sc})"));
+        }
+        let (pos, resolved_side) = Self::anchor_pos(ui, anchor, side, width, 25.0);
         let pal = VscPalette::current();
-        let rect = Self::show_at_with_caret(ui, pos, anchor.rect(), resolved_side, |ui| {
+        let rect = Self::show_at_with_caret(ui, pos, anchor, resolved_side, |ui| {
             ui.row().gap(0.0).items_center().children(|ui| {
                 ui.text(label)
                     .text_size(12.0)
@@ -430,20 +507,6 @@ impl VscHoverTooltip {
         if !visible {
             return None;
         }
-        let (pos, resolved_side) = Self::anchor_pos(ui, anchor, Side::Bottom, 220.0, 25.0);
-        let pal = VscPalette::current();
-        let rect = Self::show_at_with_caret(ui, pos, anchor.rect(), resolved_side, |ui| {
-            ui.row().gap(0.0).items_center().children(|ui| {
-                ui.text(label)
-                    .text_size(12.0)
-                    .text_color(pal.hover_widget_fg);
-                if let Some(sc) = shortcut {
-                    ui.text(format_args!(" ({sc})"))
-                        .text_size(12.0)
-                        .text_color(pal.hover_widget_fg);
-                }
-            });
-        });
-        Some(rect)
+        Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom)
     }
 }

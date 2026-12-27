@@ -35,6 +35,7 @@ pub fn render_settings_editor(
     let bg = to_cpui_color(c.editor_bg);
     let fg = to_cpui_color(c.editor_fg);
     let muted = to_cpui_color(c.tab_inactive_fg);
+    let icon_fg = pal.icon_fg;
     let border = to_cpui_color(c.tab_border);
     let hover_bg = to_cpui_color(c.list_hover_bg);
     let active_bg = to_cpui_color(c.list_active_selection_bg);
@@ -47,7 +48,7 @@ pub fn render_settings_editor(
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
             // --- Top Search & Scope Header (`settingsWidgets.css`: `height: 30px`, `14px` top) ---
-            ui.container(Style::column().w_fill().px(24).pt(14).pb(6).gap(10))
+            ui.container(Style::column().w_fill().px(24).pt(14).pb(14).gap(10))
                 .children(|ui| {
                     ui.container(Style::row().w_fill().items_center())
                         .children(|ui| {
@@ -96,7 +97,7 @@ pub fn render_settings_editor(
                                             .children_with_response(|ui| {
                                                 render_codicon(
                                                     ui, icons, font_kinds, "clear-all", "×", 16.0,
-                                                    muted,
+                                                    icon_fg,
                                                 );
                                             });
                                         if clr_r.hovered() {
@@ -111,7 +112,7 @@ pub fn render_settings_editor(
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
                                             render_codicon(
-                                                ui, icons, font_kinds, "filter", "∇", 16.0, muted,
+                                                ui, icons, font_kinds, "filter", "∇", 16.0, icon_fg,
                                             );
                                         });
                                     if flt_r.hovered() {
@@ -129,9 +130,13 @@ pub fn render_settings_editor(
                         });
 
                     // Scope tabs (`User` / `Workspace` / optional `Folder`) + `Backup and Sync Settings`.
-                    ui.container(Style::row().w_fill().gap(4).items_center().justify_between())
+                    ui.container(Style::row().w_fill().items_start().justify_between())
                         .children(|ui| {
-                            ui.container(Style::row().gap(4).items_center())
+                            if !pal.modern_ui {
+                                ui.container(Style::row().absolute().left(0).right(0).bottom(0).h(1)
+                                    .bg(to_cpui_color(c.panel_border)));
+                            }
+                            ui.container(Style::row().items_center())
                                 .children(|ui| {
                             let tabs: &[SettingsScopeTab] = if state.multi_root_mode {
                                 &[
@@ -152,7 +157,7 @@ pub fn render_settings_editor(
                                                 .px(8)
                                                 .rounded(4)
                                                 .bg(if is_active {
-                                                    hover_bg
+                                                    to_cpui_color(c.list_inactive_selection_bg)
                                                 } else {
                                                     transparent()
                                                 })
@@ -160,13 +165,10 @@ pub fn render_settings_editor(
                                         )
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            let t = ui
-                                                .text(tab.label())
-                                                .text_size(12)
-                                                .text_color(if is_active { fg } else { muted });
-                                            if is_active {
-                                                t.font_semibold();
-                                            }
+                                            ui.text(tab.label())
+                                                .text_size(13)
+                                                .font_semibold()
+                                                .text_color(if is_active { to_cpui_color(c.modern_tab_active_fg) } else { fg });
                                         });
                                     if tab_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -176,21 +178,17 @@ pub fn render_settings_editor(
                                     }
                                 } else {
                                     let (_, tab_r) = ui
-                                        .container(Style::column().h(26).px(12).justify_between())
+                                        .container(Style::column().h(34).justify_between())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            ui.container(Style::row().h(24).items_center())
+                                            ui.container(Style::row().h(33).px(8).items_center())
                                                 .children(|ui| {
                                                     ui.text(tab.label())
-                                                        .text_sm()
-                                                        .text_color(if is_active {
-                                                            fg
-                                                        } else {
-                                                            muted
-                                                        });
+                                                        .text_size(13)
+                                                        .text_color(if is_active { to_cpui_color(c.tab_active_fg) } else { fg });
                                                 });
-                                            ui.container(Style::row().w_fill().h(2).bg(
-                                                if is_active { accent } else { transparent() },
+                                            ui.container(Style::row().w_fill().h(1).bg(
+                                                if is_active { to_cpui_color(c.tab_active_fg) } else { border },
                                             ))
                                             .children(|_| {});
                                         });
@@ -310,12 +308,11 @@ pub fn render_settings_editor(
                 .children(|ui| {
                     ui.container(
                         Style::column()
-                            .w(201)
+                            .w(200)
                             .h_fill()
                             .bg(bg)
                             .pl(24)
                             .pr(8)
-                            .py(8)
                             .overflow_hidden(),
                     )
                     .children(|ui| {
@@ -329,9 +326,9 @@ pub fn render_settings_editor(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(6)
+                                    .pl(10)
                                     .pr(8)
-                                    .gap(6)
+                                    .gap(4)
                                     .rounded(4)
                                     .items_center(),
                             )
@@ -343,7 +340,7 @@ pub fn render_settings_editor(
                                     "chevron-down",
                                     "▾",
                                     16.0,
-                                    muted,
+                                    fg.alpha(0.9),
                                 );
                                 ui.text(first_cat)
                                     .text_size(13)
@@ -447,16 +444,9 @@ pub fn render_settings_editor(
                         }
                     });
 
-                    ui.container(Style::column().h_fill().py(8))
-                        .children(|ui| {
-                            ui.container(
-                                Style::column()
-                                    .w(1)
-                                    .h_fill()
-                                    .bg(to_cpui_color(c.side_bar_border)),
-                            )
-                            .children(|_| {});
-                        });
+                    // settingsEditor2.css draws the sash over the split, outside the row layout.
+                    ui.container(Style::column().absolute().left(200).top(0).bottom(0).w(1)
+                        .bg(to_cpui_color(c.panel_border)));
 
                     let scope = state.scope_tab;
                     let lang_ref = state.parsed_filter.lang_filter.as_deref();
@@ -467,10 +457,11 @@ pub fn render_settings_editor(
                     };
                     crate::vsc_ui::VscScrollArea::new()
                         .fill()
+                        .settings_tree(has_query && match_count != 0)
                         .px(24.0)
-                        .py(18.0)
+                        .py(12.0)
                         .children(ui, |ui| {
-                            ui.container(Style::column().w_fill().pl(4.0))
+                            ui.container(Style::column().w_fill())
                                 .children(|ui| {
                                     if state.rows.is_empty() {
                                         ui.container(Style::column().w_fill().py(28).center().gap(6))

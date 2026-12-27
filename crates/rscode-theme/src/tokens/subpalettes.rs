@@ -337,13 +337,19 @@ impl KeybindingLabelTokens {
 }
 
 impl WidgetAndSurfaceTokens {
+    // editorColors.ts:57 — transparent(editorWidgetForeground, 0.2).
+    pub(super) const fn default_editor_border(fg: Rgba8) -> Rgba8 {
+        fg.with_alpha(((fg.a as u16 + 2) / 5) as u8)
+    }
+
     pub(crate) const fn dark_modern() -> Self {
+        let fg = Rgba8::rgb(0xCCCCCC);
         Self {
             surface_background: Rgba8::rgb(0x181818), surface_border: Rgba8::rgb(0x2B2B2B),
-            editor_widget_background: Rgba8::rgb(0x202020), editor_widget_foreground: Rgba8::rgb(0xCCCCCC),
-            editor_widget_border: Rgba8::rgb(0x313131), widget_shadow: Rgba8::rgba(0x0000005C),
-            editor_hover_widget_background: Rgba8::rgb(0x202020), editor_hover_widget_foreground: Rgba8::rgb(0xCCCCCC),
-            editor_hover_widget_border: Rgba8::rgb(0x313131), badge_background: Rgba8::rgb(0x616161),
+            editor_widget_background: Rgba8::rgb(0x202020), editor_widget_foreground: fg,
+            editor_widget_border: Self::default_editor_border(fg), widget_shadow: Rgba8::rgba(0x0000005C),
+            editor_hover_widget_background: Rgba8::rgb(0x202020), editor_hover_widget_foreground: fg,
+            editor_hover_widget_border: Self::default_editor_border(fg), badge_background: Rgba8::rgb(0x616161),
             badge_foreground: Rgba8::rgb(0xF8F8F8), scrollbar_slider_background: Rgba8::rgba(0x79797966),
             scrollbar_slider_hover_background: Rgba8::rgba(0x646464B3),
             scrollbar_slider_active_background: Rgba8::rgba(0xBFBFBF66),
@@ -351,12 +357,13 @@ impl WidgetAndSurfaceTokens {
         }
     }
     pub(crate) const fn light_modern() -> Self {
+        let fg = Rgba8::rgb(0x3B3B3B);
         Self {
             surface_background: Rgba8::rgb(0xF8F8F8), surface_border: Rgba8::rgb(0xE5E5E5),
-            editor_widget_background: Rgba8::rgb(0xF8F8F8), editor_widget_foreground: Rgba8::rgb(0x3B3B3B),
-            editor_widget_border: Rgba8::rgb(0xE5E5E5), widget_shadow: Rgba8::rgba(0x00000029),
-            editor_hover_widget_background: Rgba8::rgb(0xF8F8F8), editor_hover_widget_foreground: Rgba8::rgb(0x3B3B3B),
-            editor_hover_widget_border: Rgba8::rgb(0xE5E5E5), badge_background: Rgba8::rgb(0xCCCCCC),
+            editor_widget_background: Rgba8::rgb(0xF8F8F8), editor_widget_foreground: fg,
+            editor_widget_border: Self::default_editor_border(fg), widget_shadow: Rgba8::rgba(0x00000029),
+            editor_hover_widget_background: Rgba8::rgb(0xF8F8F8), editor_hover_widget_foreground: fg,
+            editor_hover_widget_border: Self::default_editor_border(fg), badge_background: Rgba8::rgb(0xCCCCCC),
             badge_foreground: Rgba8::rgb(0x3B3B3B), scrollbar_slider_background: Rgba8::rgba(0x64646466),
             scrollbar_slider_hover_background: Rgba8::rgba(0x646464B3),
             scrollbar_slider_active_background: Rgba8::rgba(0x00000099),

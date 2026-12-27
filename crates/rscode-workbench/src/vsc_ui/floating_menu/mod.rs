@@ -8,6 +8,7 @@
 //!   backdrop tint in Modern UI; opaque `menu.background` in Classic)
 
 mod builder;
+mod metrics;
 mod render;
 mod state;
 
@@ -48,15 +49,34 @@ pub fn vsc_context_menu_with_extra_trigger(
     extra_secondary_click: bool,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
+    let r = target.rect();
+    let anchor = ui.pointer().unwrap_or((r.x, r.y + r.h));
+    context_menu_at(ui, target, extra_secondary_click, anchor, build)
+}
+
+// compositeBarActions.ts:681–688 anchors actions at the bottom center of the item.
+pub(crate) fn composite_item_menu(
+    ui: &mut Ui<'_>,
+    target: &Response,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
+    let r = target.rect();
+    context_menu_at(ui, target, false, ((r.x + r.w * 0.5).floor(), r.y + r.h), build)
+}
+
+fn context_menu_at(
+    ui: &mut Ui<'_>,
+    target: &Response,
+    extra_secondary_click: bool,
+    anchor: (f32, f32),
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
     let key = MenuKey {
         id: target.id(),
         is_dropdown: false,
     };
     let mut opened_now = false;
     if target.secondary_clicked() || extra_secondary_click {
-        let anchor = ui
-            .pointer()
-            .unwrap_or((target.rect().x, target.rect().y + target.rect().h));
         open_menu_state(key, anchor);
         opened_now = true;
     }
@@ -162,27 +182,7 @@ fn drive_open_menu_impl(
 
     let pointer = ui.pointer();
     let now = ui.elapsed();
-    let active_focus = if state.keyboard_nav {
-        state.focused_idx
-    } else {
-        usize::MAX
-    };
-    let active_sub_focus = if state.keyboard_nav {
-        state.submenu_focused_idx
-    } else {
-        usize::MAX
-    };
-    let (out, tel) = VscFloatingMenu::show_overlay_stateful(
-        ui,
-        state.anchor,
-        &entries,
-        active_focus,
-        state.open_submenu_idx,
-        active_sub_focus,
-        state.in_submenu,
-        use_list_focus_bg,
-        state.focus_visible,
-    );
+    let (out, tel) = VscFloatingMenu::render(ui, &entries, &state, use_list_focus_bg);
     state.last_menu_rect = Some(out.menu_rect);
     state.last_submenu_rect = out.submenu_rect;
 

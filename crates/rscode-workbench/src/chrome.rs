@@ -99,8 +99,13 @@ impl WorkbenchApp {
         let border = to_cpui_color(self.colors.title_bar_border);
         let hover_bg = self.vsc_palette.toolbar_hover_bg;
         let active_bg = if !is_modern && self.is_dark_theme {
-            // Live Electron `1.151.1` `dark_modern_classic` `01_02` pressed toolbar button (`#303131`).
-            cpui::Color::hex(0x303131)
+            // editorColors.ts: toolbar.activeBackground lightens the dark hover fill by 10%.
+            cpui::Color {
+                r: (hover_bg.r * 1.1).min(1.0),
+                g: (hover_bg.g * 1.1).min(1.0),
+                b: (hover_bg.b * 1.1).min(1.0),
+                ..hover_bg
+            }
         } else {
             self.vsc_palette.toolbar_active_bg
         };
@@ -158,6 +163,17 @@ impl WorkbenchApp {
         let right_spacer = (win_w * 0.5 - center_group_w * 0.5 - right_w).max(0.0);
 
         let when_ctx = self.when_context();
+        // hoverService.ts: restoring the capsule after Quick Input closes does not
+        // generate a fresh mouse-over while the pointer remains stationary.
+        let pointer = ui.pointer();
+        let rearm_hover = ui.local_mut("command-center-dismissed", || None, |covered_at| {
+            if self.quick_input_open {
+                *covered_at = pointer;
+            } else if *covered_at != pointer {
+                *covered_at = None;
+            }
+            covered_at.is_none()
+        });
         self.last_command_center_rect = None;
         let mut child_secondary_clicked = false;
         let mut open_keybindings = false;
@@ -277,15 +293,24 @@ impl WorkbenchApp {
                             {
                                 open_keybindings = true;
                             }
-                            workbench_tooltip(
-                                ui,
-                                &capsule_resp,
-                                "Search Files",
-                                Some(CommandId::QUICK_OPEN),
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
+                            // commandCenterControl.ts getTooltip includes the workspace and full window title.
+                            let workspace = self.command_center_title();
+                            let binding = crate::tooltip::resolve_command_chord(
+                                &self.keymap, CommandId("workbench.action.quickOpenWithModes"), when_ctx,
                             );
+                            let mut show_search = |label: std::fmt::Arguments<'_>| {
+                                if rearm_hover || capsule_resp.clicked() {
+                                    crate::vsc_ui::VscHoverTooltip::show_inner_action(
+                                        ui, &capsule_resp, label,
+                                    );
+                                }
+                            };
+                            if let Some(chord) = binding {
+                                let keys = crate::tooltip::DisplayChord::new(chord, self.keymap.platform());
+                                show_search(format_args!("Search {workspace} ({keys}) — {title}"));
+                            } else {
+                                show_search(format_args!("Search {workspace} — {title}"));
+                            }
                             if capsule_resp.clicked() {
                                 capsule_clicked = true;
                             }
@@ -520,4 +545,26 @@ fn render_layout_control_context_menu(
     chosen
         .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
         .unwrap_or(LayoutControlMenuAction::None)
+}
+
+#[test]
+fn dismissing_quick_open_does_not_rearm_the_stationary_command_center_hover() {
+    use cpui_test::{Harness, Role, Setup};
+    let mut app = WorkbenchApp::new(Vec::new());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let at = (640.0, TITLE_BAR_HEIGHT * 0.5);
+    h.click_at(at);
+    h.settle();
+    assert!(h.find(Role::Label, "Go to File").is_some());
+    h.key(cpui::Key::Escape);
+    h.settle();
+    h.advance(std::time::Duration::from_secs(2));
+    assert!(crate::vsc_ui::active_tooltip_id().is_none());
+    h.move_to((at.0, 400.0));
+    h.move_to(at);
+    h.advance(std::time::Duration::from_secs(2));
+    assert!(crate::vsc_ui::active_tooltip_id().is_some());
 }
