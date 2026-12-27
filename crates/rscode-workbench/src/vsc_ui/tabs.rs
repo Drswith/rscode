@@ -305,19 +305,70 @@ pub(crate) fn resource_hover(
     // hover.css paints the border over the widget background.
     let border = bg.mix(edge.alpha(1.0), edge.a);
     let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
+    let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
     let card = if pal.modern_ui {
-        // layoutService.ts ModernUIFrostedGlassOpacity.Default
-        card.bg(bg.alpha(bg.a * 0.80))
+        card.bg(hover_glass(bg, border, shadow, height))
     } else {
         card.bg(bg)
     };
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
         .rounded(radius)
-        .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+        .shadow(12, 0, shadow)
         .children(|ui| {
             ui.container(card).children(|ui| {
                 ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
             });
         });
+}
+
+// frostedGlass.css: blur(12px) behind the padding box, then the glass surface.
+// shortcut: sample the blurred backdrop at the padding edge until cpui exposes backdrop pixels.
+fn hover_glass(bg: Color, border: Color, shadow: Color, height: f32) -> Color {
+    const SIGMA: i32 = 12;
+    let mut total = 0.0;
+    let mut edge = 0.0;
+    let mut shade = 0.0;
+    for dy in -3 * SIGMA..=3 * SIGMA {
+        let weight = (-0.5 * (dy as f32 / SIGMA as f32).powi(2)).exp();
+        total += weight;
+        let y = STROKE_THICKNESS + 0.5 + dy as f32;
+        let distance = (-y).max(y - height);
+        if distance >= 0.0 {
+            // cpui-render canvas::Falloff outside the border box.
+            let u = (0.5 - distance / (2.0 * 12.0)).max(0.0);
+            shade += weight * u * u * (3.0 - 2.0 * u) * shadow.a;
+        } else if distance >= -STROKE_THICKNESS {
+            edge += weight * border.a;
+        }
+    }
+    // Flatten the filtered layers to one source-over fill, retaining the scene underneath.
+    let glass = bg.a * 0.80; // layoutService.ts ModernUIFrostedGlassOpacity.Default
+    let edge = edge / total * (1.0 - glass);
+    let shade = shade / total * (1.0 - glass);
+    // Premultiplied RGBA8 filter output to cpui's straight-alpha format.
+    let alpha = ((glass + edge + shade) * 255.0) as u8;
+    if alpha == 0 {
+        return bg.alpha(0.0);
+    }
+    let channel = |g: f32, e: f32, s: f32| {
+        let premul = ((glass * g + edge * e + shade * s) * 255.0) as u8;
+        f32::from(premul) / f32::from(alpha)
+    };
+    Color {
+        r: channel(bg.r, border.r, shadow.r),
+        g: channel(bg.g, border.g, shadow.g),
+        b: channel(bg.b, border.b, shadow.b),
+        a: f32::from(alpha) / 255.0,
+    }
+}
+
+#[test]
+fn hover_glass_preserves_uniform_tint_and_blurs_nearby_edges() {
+    let tint = Color { r: 0.2, g: 0.4, b: 0.6, a: 1.0 };
+    let compact = hover_glass(tint, tint, tint, 25.0);
+    assert!((compact.r - tint.r).abs() <= 1.0 / 255.0);
+    assert!(compact.a > 0.80);
+    let clear = tint.alpha(0.0);
+    assert_eq!(hover_glass(clear, clear, clear, 25.0).a, 0.0);
 }
