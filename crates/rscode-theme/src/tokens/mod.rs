@@ -1,5 +1,4 @@
-//! Typed VS Code workbench color tokens, syntax highlight style, fine-grained UI sub-palettes,
-//! and Modern UI contrast fallback derivation.
+//! VS Code workbench and syntax colors, sub-palettes and Modern UI contrast fallbacks.
 //!
 //! Upstream references (`Code - OSS 1.151.1`, MIT):
 //! - `extensions/theme-defaults/themes/{2026-dark,2026-light,dark_modern,light_modern}.json`
@@ -39,9 +38,7 @@ pub struct HighlightStyle {
     pub underline: bool,
 }
 
-/// Typed color palette covering all 6 VS Code Workbench zones, Editor/Diff canvas,
-/// Modern UI floating shell tokens, 7 fine-grained UI sub-palettes (~95+ UI tokens),
-/// and ANSI 16 terminal colors.
+/// Workbench, editor, diff, Modern UI and ANSI terminal colors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchColors {
     /// Common workbench foreground, also used by uncolored symbols.
@@ -193,6 +190,8 @@ pub struct WorkbenchColors {
     pub terminal_initial_hint_fg: Rgba8,
     /// `editor.selectionBackground`
     pub editor_selection_bg: Rgba8,
+    editor_selection_highlight_bg: Option<Rgba8>,
+    minimap_selection_occurrence_highlight: Option<Rgba8>,
     /// `editorCursor.foreground`
     pub editor_cursor_fg: Rgba8,
     /// `editorError.foreground`
@@ -304,8 +303,7 @@ impl WorkbenchColors {
     #[must_use]
     pub const fn dark_modern() -> Self {
         Self {
-            // VS Code registry defaults (baseColors.ts, editorColors.ts, quickpickColors.ts,
-            // inputColors.ts and editor/common/core/editorColorRegistry.ts). JSON overrides follow.
+            // Registry defaults from baseColors.ts, editorColors.ts, quickpickColors.ts and inputColors.ts.
             foreground: Rgba8::rgb(0xCCCCCC),
             disabled_fg: Rgba8::rgba(0xCCCCCC80),
             icon_fg: Rgba8::rgb(0xC5C5C5),
@@ -314,7 +312,6 @@ impl WorkbenchColors {
             quick_input_title_bg: Rgba8::rgba(0xFFFFFF1B),
             quick_input_focus_icon_fg: None,
             list_active_icon_fg: None,
-            // Registry defaults from baseColors.ts, listColors.ts, theme.ts and editorColorRegistry.ts.
             text_link_fg: Rgba8::rgb(0x3794FF),
             list_focus_bg: Rgba8::rgba(0),
             status_bar_prominent_bg: Rgba8::rgba(0x00000080),
@@ -383,6 +380,8 @@ impl WorkbenchColors {
             editor_word_highlight_bg: Rgba8::rgba(0x575757B8),
             terminal_initial_hint_fg: Rgba8::rgba(0xFFFFFF56),
             editor_selection_bg: Rgba8::rgba(0x264F78CC),
+            editor_selection_highlight_bg: None,
+            minimap_selection_occurrence_highlight: None,
             editor_cursor_fg: Rgba8::rgb(0xAEAFAD),
             editor_error_fg: Rgba8::rgb(0xF14C4C),
             editor_warning_fg: Rgba8::rgb(0xCCA700),
@@ -453,8 +452,7 @@ impl WorkbenchColors {
     #[must_use]
     pub const fn light_modern() -> Self {
         Self {
-            // VS Code registry defaults (baseColors.ts, editorColors.ts, quickpickColors.ts,
-            // inputColors.ts and editor/common/core/editorColorRegistry.ts). JSON overrides follow.
+            // Registry defaults from baseColors.ts, editorColors.ts, quickpickColors.ts and inputColors.ts.
             foreground: Rgba8::rgb(0x616161),
             disabled_fg: Rgba8::rgba(0x61616180),
             icon_fg: Rgba8::rgb(0x424242),
@@ -463,7 +461,6 @@ impl WorkbenchColors {
             quick_input_title_bg: Rgba8::rgba(0x0000000F),
             quick_input_focus_icon_fg: None,
             list_active_icon_fg: None,
-            // Registry defaults from baseColors.ts, listColors.ts, theme.ts and editorColorRegistry.ts.
             text_link_fg: Rgba8::rgb(0x006AB1),
             list_focus_bg: Rgba8::rgba(0),
             status_bar_prominent_bg: Rgba8::rgba(0x00000080),
@@ -532,6 +529,8 @@ impl WorkbenchColors {
             editor_word_highlight_bg: Rgba8::rgba(0x57575740),
             terminal_initial_hint_fg: Rgba8::rgba(0x00000077),
             editor_selection_bg: Rgba8::rgba(0xADD6FFCC),
+            editor_selection_highlight_bg: None,
+            minimap_selection_occurrence_highlight: None,
             editor_cursor_fg: Rgba8::rgb(0x000000),
             editor_error_fg: Rgba8::rgb(0xE51400),
             editor_warning_fg: Rgba8::rgb(0xBF8803),

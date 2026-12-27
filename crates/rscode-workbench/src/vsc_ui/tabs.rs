@@ -247,13 +247,13 @@ fn format_u32_stack(mut val: u32, buf: &mut [u8; 16]) -> &str {
 }
 
 // hoverService.ts resolveMouseStyleHoverTarget and hoverWidget.ts computeYCordinate.
-// File labels use the managed delay and a pointer-relative card without an arrow.
+// File labels use the managed delay and a compact card without an arrow.
 pub(crate) fn resource_hover(
     ui: &mut Ui<'_>,
     anchor: &Response,
     path: impl std::fmt::Display,
     delay: std::time::Duration,
-    seam: f32,
+    tab_seam: Option<f32>,
 ) {
     use std::fmt::Write;
     let now = ui.elapsed();
@@ -275,38 +275,88 @@ pub(crate) fn resource_hover(
         ui.request_repaint_after(delay - (now - start));
         return;
     }
-    let Some((x, _)) = ui.pointer() else { return };
     let mut text = super::kbd::StackBuf::<1024>::new();
     let (w, h) = ui.window_size();
-    // hoverWidget.css limits markdown contents, excluding the padding and border.
-    let max_width = (w - 18.0).clamp(1.0, 500.0);
+    let r = anchor.rect();
+    // iconLabel.ts:268 and multiEditorTabsControl.ts:1049 override the resource target for tabs.
+    let (x, below, max_width) = if let Some(seam) = tab_seam {
+        let Some((x, _)) = ui.pointer() else { return };
+        (x, r.bottom() - seam, (w - 18.0).clamp(1.0, 500.0))
+    } else {
+        // shortcut: use the breadcrumb item center and a 500px padding box until
+        // cpui can measure the wrapped label with the native hover font.
+        (r.x + r.w / 2.0, r.bottom(), ((w - 2.0).min(500.0) - 16.0).max(1.0))
+    };
     let measured = if write!(text, "{path}").is_ok() {
         ui.font_system().measure(cpui::Font::ui(12.0), text.as_str())
     } else {
         max_width
     };
-    let r = anchor.rect();
     let width = measured.min(max_width) + 18.0;
     let height = 6.0 + 19.0 * (measured / max_width).ceil().max(1.0);
     let left = (x.round() + 10.0).min((w - width - 2.0).max(0.0));
-    let below = r.y + r.h - seam;
     let top = if below + height > h { (r.y - height).max(0.0) } else { below };
 
-    // hover.css: compact mouse hovers keep the 5px radius and 19px line box.
+    // roundedCorners.css:200 overrides hover.css's 5px radius in Modern UI.
     let pal = super::VscPalette::current();
+    let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
     let bg = pal.hover_widget_bg;
-    // frostedGlass.css:12,59–62 sets the Modern hover tint over the editor.
-    let tint = if pal.modern_ui { bg.alpha(bg.a * 0.92) } else { bg };
     let edge = pal.hover_widget_border;
+    // hover.css paints the border over the widget background.
+    let border = bg.mix(edge.alpha(1.0), edge.a);
+    let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
+    let card = if pal.modern_ui {
+        card.bg_gradient(glass_gradient(bg, border, height - 2.0))
+    } else {
+        card.bg(bg)
+    };
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
-        .rounded(5)
+        .rounded(radius)
         .shadow(12, 0, pal.widget_shadow.alpha(0.14))
         .children(|ui| {
-            ui.container(Style::column().max_w(max_width + 18.0).px(9).py(3)
-                .rounded(5).bg(tint).border(1, bg.mix(edge.alpha(1.0), edge.a)))
-                .children(|ui| {
-                    ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
-                });
+            ui.container(card).children(|ui| {
+                ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+            });
         });
+}
+
+// frostedGlass.css:151–174, layoutService.ts:64–68. Sample the vertical blur
+// at the padding edges and center, compositing the glass in one gradient.
+// shortcut: clamp the backdrop to the border until cpui exposes backdrop pixels.
+fn glass_gradient(bg: Color, border: Color, height: f32) -> cpui::Gradient {
+    const SIGMA: i32 = 12;
+    let tint = bg.a * 0.80;
+    let mut norm = 0.0;
+    let mut edge = 0.0;
+    let mut middle = 0.0;
+    for offset in -3 * SIGMA..=3 * SIGMA {
+        let y = offset as f32;
+        let weight = (-0.5 * (y / SIGMA as f32).powi(2)).exp();
+        norm += weight;
+        if y < 0.0 || y >= height {
+            edge += weight;
+        }
+        if y.abs() >= height / 2.0 {
+            middle += weight;
+        }
+    }
+    let sample = |weight: f32| {
+        let frame = (1.0 - tint) * border.a * weight / norm;
+        let alpha = tint + frame;
+        bg.mix(border, frame / alpha.max(f32::EPSILON)).alpha(alpha)
+    };
+    let end = sample(edge);
+    cpui::Gradient::linear(180.0, end, end).via(sample(middle))
+}
+
+#[test]
+fn transparent_hover_frame_leaves_only_the_glass_opacity() {
+    let colors = rscode_theme::WorkbenchColors::vs_light_defaults();
+    let bg = crate::to_cpui_color(colors.editor_bg);
+    let border = crate::to_cpui_color(colors.editor_fg);
+    let glass = bg.alpha(0.80);
+    let uniform = cpui::Gradient::linear(180.0, glass, glass).via(glass);
+    assert_eq!(glass_gradient(bg, border.alpha(0.0), 23.0), uniform);
+    assert_ne!(glass_gradient(bg, border, 23.0), uniform);
 }
