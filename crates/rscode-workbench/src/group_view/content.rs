@@ -81,16 +81,8 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                 let active_sym_glyph = active_sym
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
-                let active_sym_color = active_sym.map(|s| {
-                    let ink = to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon));
-                    // Codicon.ttf: the short outlines (<= 12px ink in a 16px em) mix hairlines
-                    // and solid strokes. Balance both coverages for codicon.css grayscale AA.
-                    if matches!(s.kind_codicon, "symbol-interface" | "symbol-string") {
-                        ink.alpha((ink.a * crate::vsc_ui::codicon_ink(ink).a).sqrt())
-                    } else {
-                        ink
-                    }
-                });
+                let active_sym_color = active_sym
+                    .map(|s| to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon)));
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len

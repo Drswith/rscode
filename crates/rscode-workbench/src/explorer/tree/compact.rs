@@ -310,7 +310,10 @@ pub fn render_explorer_tree_compact(
                                     ui, &row.name, &ux.filter, label_fg, match_bg, false,
                                 );
                             } else {
-                                crate::explorer::compact::render_label(ui, &row.name, label_fg);
+                                ui.text(row.name.as_str())
+                                    .text_size(13.0)
+                                    .truncate()
+                                    .text_color(label_fg);
                             }
                             if let Some(cnt) = match_badge {
                                 // explorerViewer.ts uses list.filterMatchBackground (listColors.ts).

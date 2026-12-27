@@ -130,6 +130,8 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "06_02_search_sidebar_input_focus"),
     ("dark_2026_modern", "06_03_settings_editor_badge_checkbox"),
     ("light_2026_modern", "08_01_search_widget_replace_expanded"),
+    ("dark_2026_modern", "04_01_quick_input_initial_help"),
+    ("dark_modern_classic", "04_01_quick_input_initial_help"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -244,6 +246,18 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
     ("light_2026_modern", "04_04_quick_input_hover_nonselected_row"),
     ("dark_2026_modern", "04_06_quick_input_customize_layout_scrolled"),
+    ("dark_2026_modern", "02_03_tab_right_click_menu"),
+    ("dark_2026_modern", "02_04_breadcrumbs_idle"),
+    ("dark_2026_modern", "03_03_ctx_activity_bar_icon"),
+    ("light_2026_modern", "03_03_ctx_activity_bar_icon"),
+    ("dark_2026_modern", "04_01_quick_input_initial_help"),
+    ("dark_modern_classic", "04_01_quick_input_initial_help"),
+    ("dark_modern_classic", "04_06_quick_input_customize_layout_scrolled"),
+    ("light_2026_modern", "04_06_quick_input_customize_layout_scrolled"),
+    ("dark_2026_modern", "07_02_terminal_list_hover_right_click"),
+    ("light_2026_modern", "07_02_terminal_list_hover_right_click"),
+    ("dark_modern_classic", "08_02_scm_commit_autogrow_and_split_button"),
+    ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
 ];
 
 fn repo_root() -> PathBuf {

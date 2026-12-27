@@ -238,38 +238,6 @@ impl ExplorerUxState {
     }
 }
 
-pub(super) fn render_label(ui: &mut Ui<'_>, text: &str, fg: Color) {
-    // shortcut: use the keybinding label's macOS 1x coverage pass until cpui
-    // supports the native font smoothing used by style.css.
-    if cfg!(target_os = "macos") && ui.scale_factor() == 1.0 && fg.a == 1.0 {
-        let luma = 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b;
-        if luma < 0.5 {
-            // Fade the grayscale contrast correction out at mid-gray.
-            let ink = crate::vsc_ui::codicon_ink(fg).mix(fg, luma * 2.0);
-            ui.text(text).text_size(13).truncate().text_color(ink);
-            return;
-        }
-        let ink = fg.alpha(luma * luma * (3.0 - 2.0 * luma));
-        ui.row().items_center().children(|ui| {
-            let font = cpui::Font::ui(13.0);
-            let metrics = ui.font_system().metrics(font);
-            ui.container(Style::row().absolute().inset(0).items_center()).children(|ui| {
-                ui.canvas(cpui::Sizing::FILL, metrics.ascent + metrics.descent)
-                    .pointer_events_none()
-                    .paint(|p| {
-                        // Leave ellipsized labels to the text widget.
-                        if p.measure(font, text) <= p.size().0 {
-                            p.text(font, (0., 0.), text, ink);
-                        }
-                    });
-            });
-            ui.text(text).text_size(13).truncate().text_color(fg);
-        });
-    } else {
-        ui.text(text).text_size(13).truncate().text_color(fg);
-    }
-}
-
 /// Renders text with an inline `list.filterMatchBackground` span highlight when `query` matches,
 /// plus a crisp `1px` bottom underline bar on hovered compact folder segments.
 pub fn render_highlighted_label(
@@ -300,7 +268,7 @@ pub fn render_highlighted_label(
                 }
             });
         } else {
-            render_label(ui, text, fg);
+            ui.text(text).text_size(13).truncate().text_color(fg);
         }
     };
     if underline {
