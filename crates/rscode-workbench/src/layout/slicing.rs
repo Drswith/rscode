@@ -576,6 +576,11 @@ mod tests {
         let maximized = compute_workbench_rects(bounds, LayoutConfig {
             panel_height: f32::INFINITY, ..config
         }, metrics);
+        let adjacent = compute_workbench_rects(bounds, LayoutConfig {
+            auxiliary_bar_visible: true, panel_height: f32::INFINITY, ..config
+        }, metrics);
+        assert_eq!(adjacent.primary_outer_rect, maximized.primary_outer_rect);
+        assert_eq!(adjacent.primary_card_rect(), normal.primary_card_rect());
         assert_eq!(normal.primary_sash, maximized.primary_sash);
         assert_eq!(normal.primary_card_rect().unwrap().w - metrics.spacing,
                    maximized.primary_card_rect().unwrap().w);

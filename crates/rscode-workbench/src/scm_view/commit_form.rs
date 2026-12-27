@@ -19,6 +19,21 @@ use crate::vsc_ui::{PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStac
 use crate::vsc_ui::{VscButton, VscButtonKind, VscSplitButton, VscTextInput, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
+// codiconsLibrary.ts: more (U+EA7C). At 16px the three dots in codicon.ttf
+// have centers 75,150,225 / 300em and radius 19 / 300em. At 1x, a 2x2
+// sample grid covers three of four samples in each quadrant. Avoid text gamma.
+fn render_toolbar_more(ui: &mut Ui<'_>, icons: &VsCodeIconTheme, fonts: WorkbenchFontKinds, fg: Color) {
+    if ui.scale_factor() != 1.0 {
+        render_codicon(ui, icons, fonts, "more", "⋯", 16.0, fg);
+        return;
+    }
+    ui.canvas(16, 16).pointer_events_none().paint(|p| {
+        for x in [4.0, 8.0, 12.0] {
+            p.rect(cpui::Rect::new(x - 1.0, 7.0, 2.0, 2.0), fg.alpha(fg.a * 3.0 / 4.0));
+        }
+    });
+}
+
 /// Renders the single-repository SCM panel (`Changes` pane header, `26px` autogrow commit box,
 /// `9px` gap, `26px` `VscSplitButton`, inline errors/discard confirmation, and change groups).
 #[allow(clippy::too_many_arguments)]
@@ -131,32 +146,48 @@ pub(super) fn render_single_repo(
                             render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx);
                     });
                 } else {
-                    // scmHistoryViewPane.ts: automatic references for the current branch.
-                    ui.row().pt(2).items_center().children(|ui| {
-                        render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
-                        ui.text("Auto").text_size(11).text_color(icon);
-                    });
-                    let (_, refresh) = ui
-                        .container(Style::row().size(20, 20).rounded(4).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "refresh", "↻", 16.0, icon);
+                    // scm.css:856 and extensions/git/package.json scm/history/title.
+                    ui.row().gap(4).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
+                        ui.row().pr(4).items_center().children(|ui| {
+                            render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
+                            ui.text("Auto").text_size(11).text_color(icon);
                         });
-                    workbench_tooltip(
-                        ui,
-                        &refresh,
-                        "Refresh",
-                        Some(CommandId::GIT_REFRESH),
-                        Side::Bottom,
-                        keymap,
-                        when_ctx,
-                    );
-                    if refresh.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if refresh.clicked() {
-                        header_action = ScmAction::Refresh;
-                    }
+                        // Remote operations require a Git history provider. Only refresh is local.
+                        for (name, tip) in [
+                            ("target", "Reveal Current Commit (unavailable)"),
+                            ("git-fetch", "Fetch (unavailable)"),
+                            ("repo-pull", "Pull (unavailable)"),
+                            ("cloud-upload", "Publish Branch (unavailable)"),
+                            ("refresh", "Refresh"),
+                            ("more", "More Actions (unavailable)"),
+                        ] {
+                            let cmd = (name == "refresh").then_some(CommandId::GIT_REFRESH);
+                            let tint = if name == "repo-pull" {
+                                to_cpui_color(colors.disabled_fg)
+                            } else {
+                                icon
+                            };
+                            let (_, btn) = ui
+                                .container(Style::row().size(20, 20).rounded(4).center())
+                                .hover(|s| if cmd.is_some() { s.bg(hover_bg) } else { s })
+                                .children_with_response(|ui| {
+                                    if name == "more" {
+                                        render_toolbar_more(ui, icons, font_kinds, tint);
+                                    } else {
+                                        render_codicon(ui, icons, font_kinds, name, "", 16.0, tint);
+                                    }
+                                });
+                            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
+                            if cmd.is_some() {
+                                if btn.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if btn.clicked() {
+                                    header_action = ScmAction::Refresh;
+                                }
+                            }
+                        }
+                    });
                 }
             },
             |_, _, _, _| {},
@@ -444,12 +475,6 @@ fn render_changes_actions(
 ) -> ScmAction {
     let mut act = ScmAction::None;
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
-    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
-    let more_fg = if modern {
-        to_cpui_color(theme.colors.tab_inactive_fg).alpha(0.83)
-    } else {
-        icon_fg
-    };
     let mut more_resp = None;
     ui.row().gap(4).items_center().children(|ui| {
         for (icon, fallback, tip, cmd, emit) in [
@@ -486,7 +511,7 @@ fn render_changes_actions(
             .container(Style::row().size(20, 20).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", if modern { 14.0 } else { 16.0 }, more_fg);
+                render_toolbar_more(ui, icons, font_kinds, icon_fg);
             });
         if resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);

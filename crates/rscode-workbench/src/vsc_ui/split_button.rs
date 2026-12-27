@@ -58,6 +58,13 @@ impl VscSplitButton {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
         let icon_ch = codicon_name.and_then(codicon_glyph);
+        // codicon.css grayscale smoothing. A centered 1px diagonal leaves two
+        // triangles uncovered. Invert cpui-render's gammas_for at this coverage.
+        let ink = pal.btn_fg;
+        let light = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b >= 0.5;
+        let uncovered = (1.0 - std::f32::consts::FRAC_1_SQRT_2).powi(2);
+        let boosted = 1.0 - uncovered.powf(if light { 1.25 } else { 1.1 });
+        let icon_fg = ink.alpha(ink.a * (1.0 - uncovered) / boosted);
         let chevron_ch = codicon_glyph("chevron-down");
 
         // button.css paints the translucent stroke over the button fill.
@@ -97,7 +104,7 @@ impl VscSplitButton {
                     {
                         // button.css: .monaco-text-button .codicon has 0.2em inline margins.
                         ui.row().px(16.0 * 0.2).children(|ui| {
-                            ui.text(ch).font(codicon_font).text_size(16.0).text_color(pal.btn_fg);
+                            ui.text(ch).font(codicon_font).text_size(16.0).text_color(icon_fg);
                         });
                     }
                     ui.text(label).text_size(12.0).font_medium().truncate().text_color(pal.btn_fg);
@@ -143,7 +150,7 @@ impl VscSplitButton {
                         ui.text(ch)
                             .font(codicon_font)
                             .text_size(16.0)
-                            .text_color(pal.btn_fg);
+                            .text_color(icon_fg);
                     } else {
                         ui.text("▾").text_size(11.0).text_color(pal.btn_fg);
                     }

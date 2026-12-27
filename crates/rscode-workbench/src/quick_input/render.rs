@@ -281,6 +281,7 @@ impl WorkbenchApp {
                 }
                     });
 
+                // layoutActions.ts inserts a normal space in the inline icon label.
                 let space = crate::vsc_ui::floating_menu::text_width(ui, " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
@@ -402,7 +403,7 @@ impl WorkbenchApp {
                                                 Style::row()
                                                     .w_fill()
                                                     .pt(if show_sep_border { 1 } else { 0 })
-                                                    .gap(if is_customize_layout { space } else { 0.0 })
+                                                    .gap(0)
                                                     .items_center()
                                                     .overflow_hidden(),
                                             )
@@ -432,8 +433,8 @@ impl WorkbenchApp {
                                                         },
                                                     );
                                                 }
-                                                if item.icon.is_some() && !is_customize_layout {
-                                                    ui.container(Style::row().w(6));
+                                                if item.icon.is_some() {
+                                                    ui.container(Style::row().w(if is_customize_layout { space.round() } else { 6.0 }));
                                                 }
                                                 highlight::render_highlighted_label(
                                                     ui,
@@ -444,15 +445,19 @@ impl WorkbenchApp {
                                                     13.0,
                                                 );
                                                 if item.checked {
+                                                    // Snap the leading space only. Keep both spaces' combined advance.
+                                                    if is_customize_layout {
+                                                        ui.container(Style::row().w(2.0 * space - space.round()));
+                                                    }
                                                     render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, row_icon);
                                                 }
                                                 if !item.detail.is_empty() {
                                                     // iconlabel.css: 90% description on the name baseline.
                                                     let gap = highlight::description_gap(ui, &item.label, !match_mask.is_empty());
                                                     ui.row().pl(gap).pt(2).children(|ui| {
-                                                        let surface = if is_hovered_row { hover_bg } else { bg };
-                                                        let color = if !is_dark && !is_selected { surface.mix(fg, 0.95) } else { row_sep_fg };
-                                                        ui.text(&item.detail).text_size(12).truncate().text_color(color);
+                                                        let opacity = if is_selected { 1.0 } else if is_dark { 0.7 } else { 0.95 };
+                                                        let align = if item.file_icon.is_some() { cpui::Align::Start } else { cpui::Align::Center };
+                                                        ui.text(&item.detail).text_size(12).text_align(align).truncate().text_color(row_fg.alpha(row_fg.a * opacity));
                                                     });
                                                 }
                                             });

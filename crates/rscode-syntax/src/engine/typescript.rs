@@ -84,6 +84,31 @@ impl<'a> Bindings<'a> {
 }
 
 #[test]
+fn arrows_in_expressions_and_type_signatures_share_the_textmate_storage_scope() {
+    use crate::{LanguageId, SyntaxEngine, textmate_scope_to_capture_style_id};
+    use rscode_core::BufferId;
+
+    let source = Rope::from_str(
+        "const f = (x: number) => x;\ntype F = (x: number) => number;\ntype C = new () => F;",
+    );
+    let storage = textmate_scope_to_capture_style_id("storage.type.function.arrow.ts");
+    assert_eq!(storage, CaptureStyleId(2));
+    for language in [LanguageId::TypeScript, LanguageId::Tsx] {
+        let snap = SyntaxEngine::new().parse_full(BufferId(1), 1, language, &source);
+        for (i, line) in source.lines().enumerate() {
+            let arrow = snap.line_highlights[i]
+                .iter()
+                .find(|s| line.byte_slice(s.byte_range.clone()) == "=>");
+            assert_eq!(
+                arrow.map(|s| s.style_id),
+                Some(storage),
+                "{language:?}: {line}"
+            );
+        }
+    }
+}
+
+#[test]
 fn annotation_and_template_tokens_keep_their_own_scopes() {
     use crate::{LanguageId, SyntaxEngine};
     use rscode_core::BufferId;

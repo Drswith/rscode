@@ -287,14 +287,14 @@ pub(super) fn filter_input(
     input
 }
 
-// iconlabel.css positions descriptions after the unrounded name, with a 0.5em margin.
+// iconlabel.css: add 0.5em after the name. Snap its end once rather than rounding up.
 pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
-    let margin = 13.0 * 0.9 * 0.5;
+    let margin = 12.0 * 0.5;
     if matched {
         return margin;
     }
     let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-    margin + width - width.ceil()
+    margin + width.floor() - width.ceil()
 }
 
 // style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
