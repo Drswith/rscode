@@ -505,6 +505,15 @@ pub fn render_explorer_tree_compact(
             }
             ux.viewport = scroll.rect();
             let offset = ui.scroll_offset(&scroll);
+            // explorerView.ts:974 and listWidget.ts:1995 center an offscreen active file once.
+            if ux.viewport.h > 0.0 && std::mem::take(&mut ux.reveal_editor)
+                && let Some(index) = ux.focused_row_idx
+            {
+                let top = index as f32 * ROW_HEIGHT + stroke;
+                if top < offset || top + ROW_HEIGHT > offset + ux.viewport.h {
+                    ui.set_scroll_offset(&scroll, (top + (ROW_HEIGHT - ux.viewport.h) * 0.5).max(0.0));
+                }
+            }
             if offset != ux.scroll_y {
                 ux.scroll_y = offset;
                 ui.request_repaint();

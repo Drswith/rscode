@@ -28,6 +28,7 @@ struct ChromeMenuState {
     alignment: PanelAlignment,
     views: [Option<(CommandId, Option<DisplayChord>)>; 5],
     panel_tabs: [Option<PanelTab>; 4],
+    bar: crate::view_containers::PanelBar,
     panel_shortcut: Option<DisplayChord>,
     checkout: bool,
     blame: bool,
@@ -39,6 +40,71 @@ thread_local! {
 }
 
 impl WorkbenchApp {
+    pub(crate) fn apply_chrome_context_action(&mut self, action: ChromeContextAction) {
+        match action {
+            ChromeContextAction::None => {}
+            ChromeContextAction::ToggleSideBar => self.execute_command(CommandId::TOGGLE_SIDEBAR),
+            ChromeContextAction::TogglePanel => self.execute_command(CommandId::TOGGLE_PANEL),
+            ChromeContextAction::ToggleStatusBar => {
+                self.status_bar_visible = !self.status_bar_visible;
+            }
+            ChromeContextAction::FocusView(cmd) => self.execute_command(cmd),
+            ChromeContextAction::SetActivityLocation(location) => self.activity_bar_location = location,
+            ChromeContextAction::MoveSideBar => {
+                use crate::SideBarLocation::{Left, Right};
+                self.side_bar_location = if self.side_bar_location == Left { Right } else { Left };
+            }
+            ChromeContextAction::SetPanelLocation(location) => self.panel_location = location,
+            ChromeContextAction::SetPanelAlignment(alignment) => self.panel_alignment = alignment,
+            ChromeContextAction::TogglePorts => {
+                let bar = &mut self.view_containers.panel_bar;
+                bar.ports_hidden = !bar.ports_hidden;
+            }
+            ChromeContextAction::TogglePanelLabels => {
+                let bar = &mut self.view_containers.panel_bar;
+                bar.icons = !bar.icons;
+                let labels = !bar.icons;
+                self.enqueue_setting_mutation(
+                    crate::settings_editor::SettingsScopeTab::User,
+                    None,
+                    "workbench.panel.showLabels".into(),
+                    Some(labels.into()),
+                );
+            }
+            ChromeContextAction::TogglePanelPin(tab) => {
+                // compositeBar.ts:418–465 resets the active composite when unpinning it.
+                let hidden = &mut self.view_containers.panel_bar.unpinned;
+                if hidden[tab as usize] {
+                    hidden[tab as usize] = false;
+                    self.apply_chrome_context_action(ChromeContextAction::SelectPanelTab(tab));
+                } else if let Some(next) = self.view_containers.panel.iter()
+                    .filter_map(ViewContainerId::to_panel_tab)
+                    .find(|t| *t != tab && !hidden[*t as usize] && (*t != PanelTab::Problems || self.problems_visibility))
+                {
+                    hidden[tab as usize] = true;
+                    if self.view_containers.active_panel.to_panel_tab() == Some(tab) {
+                        self.apply_chrome_context_action(ChromeContextAction::SelectPanelTab(next));
+                    }
+                }
+            }
+            ChromeContextAction::SelectPanelTab(tab) => {
+                let id = crate::view_containers::ViewContainerId::from_panel_tab(tab);
+                self.panel_tab = tab;
+                self.view_containers.set_active(&id);
+                match self.view_containers.slot_of(&id) {
+                    crate::view_containers::ViewSlot::PrimarySideBar => self.side_bar_visible = true,
+                    crate::view_containers::ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
+                    crate::view_containers::ViewSlot::Panel => self.panel_visible = true,
+                }
+                self.terminal_focused = tab == PanelTab::Terminal;
+                if tab == PanelTab::Terminal {
+                    self.ensure_terminal_for_panel();
+                    self.focus_terminal_pending = true;
+                }
+            }
+        }
+    }
+
     pub(crate) fn snapshot_chrome_menu(&self) {
         let ctx = self.when_context();
         let shortcut = |cmd| resolve_command_chord(&self.keymap, cmd, ctx)
@@ -46,7 +112,8 @@ impl WorkbenchApp {
         let mut views = self.view_containers.primary.iter()
             .filter(|v| v.is_core_activity_bar_view())
             .filter_map(ViewContainerId::focus_command);
-        let mut tabs = self.view_containers.panel.iter().filter_map(ViewContainerId::to_panel_tab);
+        let mut tabs = self.view_containers.panel.iter().filter_map(ViewContainerId::to_panel_tab)
+            .filter(|t| *t != PanelTab::Problems || self.problems_visibility);
         let settings = self.resolved_settings();
         CHROME.set(ChromeMenuState {
             activity_location: self.activity_bar_location,
@@ -55,6 +122,7 @@ impl WorkbenchApp {
             alignment: self.panel_alignment,
             views: std::array::from_fn(|_| views.next().map(|cmd| (cmd, shortcut(cmd)))),
             panel_tabs: std::array::from_fn(|_| tabs.next()),
+            bar: self.view_containers.panel_bar,
             panel_shortcut: shortcut(CommandId::TOGGLE_PANEL),
             checkout: self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some(),
             blame: self.scm_view.has_git_repo() && settings.effective_value("git.blame.statusBarItem.enabled", None)
@@ -72,6 +140,8 @@ pub enum TitleBarContextAction {
     None,
     /// Toggle Command Center visibility (`window.commandCenter`).
     ToggleCommandCenter,
+    /// Toggle navigation controls beside the Command Center.
+    ToggleNavigation,
     /// Toggle right-side Layout Controls visibility.
     ToggleLayoutControls,
     /// Toggle Menu Bar visibility (`Classic` <-> `Hidden`).
@@ -96,6 +166,7 @@ pub fn render_title_bar_context_menu(
     resp: &Response,
     extra_secondary_click: bool,
     command_center_visible: bool,
+    navigation: bool,
     layout_controls_visible: bool,
     menu_bar_visible: bool,
     nls: &NlsCatalog,
@@ -111,8 +182,7 @@ pub fn render_title_bar_context_menu(
                 "titleBar.toggleLayoutControls" => (nk::TITLE_LAYOUT_CONTROLS, layout_controls_visible, TitleBarContextAction::ToggleLayoutControls),
                 "toggle.window.customTitleBarVisibility" => (nk::MI_MENU_BAR, menu_bar_visible, TitleBarContextAction::ToggleMenuBar),
                 "titleBar.toggleNavigationControls" if command_center_visible => {
-                    // Navigation arrows are fixed while the host lacks a separate switch.
-                    menu.item(entry.title_key.as_str()).checked(true).disabled(true);
+                    routes.push((menu.item(entry.title_key.as_str()).checked(navigation).id(), TitleBarContextAction::ToggleNavigation));
                     continue;
                 }
                 _ => continue,
@@ -140,14 +210,17 @@ pub fn render_status_bar_context_menu(
                 if item_id == StatusBarItemId::ScreenReaderMode && !state.screen_reader {
                     return;
                 }
-                routes.push((m.item(title).checked(visibility.is_visible(item_id)).id(), StatusBarContextAction::ToggleItem(item_id)));
+                let mut toggle = |label: &str, id| {
+                    let route = m.item(label).checked(visibility.is_visible(id)).id();
+                    routes.push((route, StatusBarContextAction::ToggleItem(id)));
+                };
+                toggle(title, item_id);
                 // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
-                // The host has no per-item visibility switch for Git contributions yet.
                 if item_id == StatusBarItemId::RemoteHost && state.checkout {
-                    m.item("Source Control Checkout").checked(true).disabled(true);
+                    toggle("Source Control Checkout", StatusBarItemId::Checkout);
                 }
                 if item_id == StatusBarItemId::Problems && state.blame {
-                    m.item("Git Blame Information").checked(true).disabled(true);
+                    toggle("Git Blame Information", StatusBarItemId::Blame);
                 }
             }
         });
@@ -347,12 +420,12 @@ pub fn render_manage_gear_menu(
 
 // panelPart.ts:174–193. Only pinned composites and panel actions apply to empty
 // title space. The leading item-specific groups require a clicked composite.
-fn panel_header_menu(
+pub(crate) fn panel_header_menu(
     menu: &mut VscMenuBuilder,
     nls: &NlsCatalog,
     routes: &mut Vec<(usize, ChromeContextAction)>,
 ) {
-    use ChromeContextAction::{SelectPanelTab, SetPanelAlignment, SetPanelLocation, TogglePanel};
+    use ChromeContextAction::{SetPanelAlignment, SetPanelLocation, TogglePanel, TogglePanelPin};
 
     let state = CHROME.get();
     let env = MenuWhenEnv::from_when_context(WhenContext::empty());
@@ -392,9 +465,13 @@ fn panel_header_menu(
             "panelTitleContext.output" => (nk::PANEL_OUTPUT, PanelTab::Output),
             "debug.toggleReplIgnoreFocus" => (nk::PANEL_DEBUG_CONSOLE, PanelTab::DebugConsole),
             "panelTitleContext.terminal" => (nk::PANEL_TERMINAL, PanelTab::Terminal),
-            "panelTitleContext.ports" | "panelTitleContext.show.icons" => {
-                // layout/panel.rs always pins Ports, but neither toggle is wired by the host.
-                m.item(title).checked(cmd == "panelTitleContext.ports").disabled(true);
+            "panelTitleContext.ports" => {
+                routes.push((m.item(title).checked(!state.bar.ports_hidden).id(), ChromeContextAction::TogglePorts));
+                return;
+            }
+            "panelTitleContext.show.icons" => {
+                let label = if state.bar.icons { "Show Labels" } else { title };
+                routes.push((m.item(label).id(), ChromeContextAction::TogglePanelLabels));
                 return;
             }
             "workbench.action.closePanel" => {
@@ -408,7 +485,10 @@ fn panel_header_menu(
             _ => return,
         };
         if state.panel_tabs.contains(&Some(tab)) {
-            routes.push((m.item(nls.lookup_plain(key)).checked(true).id(), SelectPanelTab(tab)));
+            let pinned = !state.bar.unpinned[tab as usize];
+            let can_hide = state.panel_tabs.iter().flatten().any(|t| *t != tab && !state.bar.unpinned[*t as usize]);
+            let id = m.item(nls.lookup_plain(key)).checked(pinned).disabled(pinned && !can_hide).id();
+            routes.push((id, TogglePanelPin(tab)));
         }
     });
 }
@@ -450,7 +530,15 @@ mod tests {
         panel_header_menu(&mut menu, &NlsCatalog::english_arc(), &mut routes);
         let entries = menu.into_entries();
         assert!(matches!(&entries[0], VscMenuEntry::Item { label, checked: true, .. } if label == "Problems"));
-        assert!(matches!(entries[4], VscMenuEntry::Item { checked: true, disabled: true, .. }));
+        let VscMenuEntry::Item { id, checked: true, disabled: false, .. } = entries[4] else { panic!("Ports") };
+        assert!(routes.contains(&(id, ChromeContextAction::TogglePorts)));
+        app.apply_chrome_context_action(ChromeContextAction::TogglePorts);
+        assert!(app.view_containers.panel_bar.ports_hidden);
+        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
+        assert_ne!(app.view_containers.active_panel, ViewContainerId::Terminal);
+        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
+        assert_eq!(app.view_containers.active_panel, ViewContainerId::Terminal);
+        assert!(routes.iter().any(|(_, a)| *a == ChromeContextAction::TogglePanelLabels));
         assert!(matches!(entries[5], VscMenuEntry::Separator));
         for (i, expected) in [
             (6, ChromeContextAction::SetPanelLocation(PanelLocation::Top)),

@@ -47,6 +47,7 @@ pub const fn scrollbar_geometry(modern_ui: bool) -> (f32, f32) {
 struct VscScrollBarState {
     initialized: bool,
     last_offset: f32,
+    last_width: f32,
     active_until: Option<Duration>,
     dragging: bool,
     grab_offset: f32,
@@ -250,8 +251,10 @@ impl VscScrollArea {
                 scroll_resp.id(),
                 VscScrollBarState::default,
                 |state| {
-                    let offset_changed =
-                        state.initialized && (metrics.offset - state.last_offset).abs() > 0.25;
+                    // scrollable.ts:143 and scrollableElement.ts:603 also reveal on sash resize.
+                    let scroll_changed = state.initialized && ((metrics.offset - state.last_offset).abs() > 0.25
+                        || (state.last_width > 0.0 && rect.w != state.last_width));
+                    state.last_width = rect.w;
                     state.initialized = true;
                     state.last_offset = metrics.offset;
 
@@ -295,7 +298,7 @@ impl VscScrollArea {
                         }
                     }
 
-                    if area_hovered || bar_hovered || state.dragging || offset_changed || requested_offset.is_some() {
+                    if area_hovered || bar_hovered || state.dragging || scroll_changed || requested_offset.is_some() {
                         state.active_until = Some(now + SCROLLBAR_HIDE_DELAY);
                     }
 

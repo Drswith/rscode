@@ -110,6 +110,11 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
     ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
     ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
+    ("dark_modern_classic", "02_03_tab_right_click_menu"),
+    ("dark_modern_classic", "03_10_ctx_terminal_canvas"),
+    ("dark_modern_classic", "06_01_editor_find_replace_aa_active"),
+    ("dark_2026_modern", "07_04_notification_toast_button_hover"),
+    ("dark_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -195,6 +200,16 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
     ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
     ("dark_2026_modern", "07_04_notification_toast_button_hover"),
+    ("dark_modern_classic", "03_03_ctx_activity_bar_icon"),
+    ("dark_modern_classic", "03_08_ctx_scm_modified_file"),
+    ("dark_2026_modern", "03_08_ctx_scm_modified_file"),
+    ("light_2026_modern", "03_08_ctx_scm_modified_file"),
+    ("dark_modern_classic", "04_03_quick_input_focused_gear_keycaps"),
+    ("dark_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
+    ("dark_modern_classic", "04_04_quick_input_hover_nonselected_row"),
+    ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row"),
+    ("dark_modern_classic", "06_01_editor_find_replace_aa_active"),
+    ("dark_modern_classic", "07_02_terminal_list_hover_right_click"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -299,7 +314,10 @@ fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<Workben
     app.menu_bar_visibility = MenuBarVisibility::Hidden;
     app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
     app.panel_visible = false;
-    app.panel_height = 291.0;
+    // layout.ts PANEL_SIZE, floatingPanels.css:90,113. The same bottom panel loses
+    // both card margins in Classic (07_01 records 299px vs Modern's 291px).
+    app.panel_height = rscode_workbench::DEFAULT_PANEL_HEIGHT
+        - rscode_workbench::vsc_ui::STROKE_THICKNESS - 2.0 * app.shell_metrics().spacing;
     app.set_extensions_dir(ext_dir);
 
     let mut h = Harness::with(
@@ -740,9 +758,9 @@ fn seed_quick_input_history(h: &mut Harness<WorkbenchApp>) {
     ] {
         pick(h, shortcut, query);
     }
-    h.shortcut(Shortcut::command('j'));
-    h.settle();
-    assert!(h.app.last_layout.panel_rect.is_none());
+    // 03_10's fuzzy command maximizes the panel. Suite 04 only presses Escape.
+    assert!(h.app.last_layout.panel_rect.is_some());
+    assert_eq!(h.app.last_layout.editor_rect.h, 0.0);
 }
 
 fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f32, f32)) {
@@ -1107,6 +1125,17 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     }
                 }
 
+                if frame_id == "03_10_ctx_terminal_canvas" {
+                    // Harness time advances independently of the background git blame process.
+                    let attributed = |h: &Harness<WorkbenchApp>| h.all(Role::Label).iter()
+                        .any(|el| el.name().is_some_and(|n| n.starts_with("UI Pair Fixture (")));
+                    for _ in 0..200 {
+                        if attributed(&h) { break; }
+                        std::thread::sleep(Duration::from_millis(10));
+                        h.frame();
+                    }
+                    assert!(attributed(&h), "{mode}: Git attribution did not arrive");
+                }
                 if frame_id == "06_02_search_sidebar_input_focus" {
                     for _ in 0..200 {
                         if !h.app.search_view.is_searching() {
@@ -1310,6 +1339,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                             &format!("{mode}/{frame_id} primary toast button fg"),
                         );
                     }
+                    "05_04_explorer_tree_filter_highlight" => {
+                        assert!(h.app.explorer_panes.ux.filter.open);
+                        assert!(!h.app.find_widget.open, "list.find must not open editor Replace");
+                    }
                     "05_05_explorer_tree_scroll_active_scrollbar" => {
                         let expanded = h
                             .app
@@ -1453,7 +1486,8 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     }
                 }
             }
-            if suite_name == "06_find_search_settings_forms" {
+            // Preserve Explorer expansion and wheel offset through Search and the sash drag.
+            if matches!(suite_name, "05_explorer_focus_blur_toolbar_scroll" | "06_find_search_settings_forms") {
                 previous = Some((h, colors));
             }
         }

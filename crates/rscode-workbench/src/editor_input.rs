@@ -297,6 +297,7 @@ impl WorkbenchApp {
 
             if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
                 if !committed.is_empty() {
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Editor);
                     let is_dot = committed == ".";
                     let is_colon = committed == ":";
                     let (auto_close, quick_sug) = {

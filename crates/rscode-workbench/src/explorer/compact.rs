@@ -21,6 +21,7 @@ pub struct ExplorerUxState {
     /// Stable node ID of the focused row.
     pub focused_node_id: Option<u64>,
     last_editor: Option<u64>,
+    pub(super) reveal_editor: bool,
     /// Active segment index inside a compacted `a/b/c` directory row.
     pub focused_segment_idx: usize,
     /// Currently hovered `(row_node_id, segment_idx)` for per-segment hover underline.
@@ -62,6 +63,7 @@ impl ExplorerUxState {
             focused_row_idx: None,
             focused_node_id: None,
             last_editor: None,
+            reveal_editor: false,
             focused_segment_idx: 0,
             hovered_segment: None,
             scroll_y: 0.0,
@@ -92,6 +94,7 @@ impl ExplorerUxState {
         let id = editor.map(|(id, _)| id);
         if self.last_editor != id {
             self.last_editor = id;
+            self.reveal_editor = id.is_some();
             self.focused_row_idx =
                 editor.and_then(|(_, path)| rows.iter().position(|r| r.rel_path == path));
             self.focused_node_id = self.focused_row_idx.map(|idx| rows[idx].node_id);
@@ -377,11 +380,13 @@ mod tests {
         let first = Some((10, std::path::Path::new("a")));
         ux.sync_editor_focus(&rows, first);
         assert_eq!(ux.focused_node_id, Some(1));
+        assert!(std::mem::take(&mut ux.reveal_editor));
         ux.focused_row_idx = Some(1);
         ux.focused_node_id = Some(2);
         rows.swap(0, 1);
         ux.sync_editor_focus(&rows, first);
         assert_eq!(ux.focused_row_idx, Some(0));
+        assert!(!ux.reveal_editor);
         ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
         assert_eq!(ux.focused_row_idx, Some(1));
         ux.sync_editor_focus(&rows, None);

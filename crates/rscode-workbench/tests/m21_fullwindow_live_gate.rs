@@ -428,7 +428,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "titlebar.layout_toggle_primary" => (tb.x + tb.w - 75.0, tb.y + tb.h * 0.5),
         "titlebar.command_center" => (cc.x + cc.w * 0.5, cc.y + cc.h * 0.5),
         "activitybar.explorer" => (ab.x + ab.w * 0.5, ab.y + 24.0),
-        "activitybar.blank" => (ab.x + ab.w * 0.5, ab.y + ab.h * 0.78),
+        "activitybar.blank" => (ab.x + ab.w * 0.5, ab.y + ab.h * 0.82),
         "explorer.row:src" => (168.0, sidebar_row_point(h, "src").1),
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
         "explorer.row:README.md" => (168.0, sidebar_row_point(h, "README.md").1 + 2.0),

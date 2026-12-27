@@ -132,7 +132,19 @@ impl WorkbenchApp {
             0.0
         };
         let right_w = right_content_w + right_pad;
-        let nav_group_w = 22.0 + 4.0 + 22.0 + 10.0;
+        // titlebarActions.ts:70 and editorActions.ts:1501,1536.
+        const NAV: &str = "workbench.navigationControl.enabled";
+        // browserTabManagementFeatures.ts:636,1003. "whenOpen" is truthy.
+        const BROWSER: &str = "workbench.browser.showInTitleBar";
+        let nav_key = (NAV, self.settings_revision);
+        let browser_key = (BROWSER, self.settings_revision);
+        let browser = ui.local(browser_key, || self.resolved_settings()
+            .effective_value(BROWSER, None).and_then(|v| v.as_bool()).unwrap_or(true));
+        let navigation = ui.local(nav_key, || {
+            self.resolved_settings().effective_value(NAV, None)
+                .and_then(|v| v.as_bool()).unwrap_or(true)
+        });
+        let nav_group_w = if navigation { 22.0 + 4.0 + 22.0 + 10.0 } else { 0.0 };
         let center_right_pad = 6.0;
         const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
         let expected_menubar_w = if self.native_menubar_active {
@@ -180,6 +192,8 @@ impl WorkbenchApp {
         let mut toggle_sb_cmd = false;
         let mut toggle_panel_cmd = false;
         let mut toggle_aux_cmd = false;
+        let mut toggle_nav = false;
+        let mut toggle_browser = false;
         let mut toggle_cc_from_lc = false;
         let mut toggle_lc_from_lc = false;
         // Center capsule vertically at `y=6.5` matching live Electron `ref-dom-boxes.json` (`dy = 0.0`).
@@ -222,64 +236,66 @@ impl WorkbenchApp {
                         let mut capsule_clicked = false;
                         let mut capsule_rect: Option<cpui::Rect> = None;
                         ui.row().items_center().children(|ui| {
-                            ui.row().items_center().gap(4).pr(10).children(|ui| {
-                                for (enabled, icon_name, fallback, tip, cmd) in [
-                                    (
-                                        can_back,
-                                        "arrow-left",
-                                        "←",
-                                        "Go Back",
-                                        CommandId::NAVIGATE_BACK,
-                                    ),
-                                    (
-                                        can_fwd,
-                                        "arrow-right",
-                                        "→",
-                                        "Go Forward",
-                                        CommandId::NAVIGATE_FORWARD,
-                                    ),
-                                ] {
-                                    let icon_color = if enabled { fg } else { muted };
-                                    let mut nav_style =
-                                        Style::row().size(22, 22).rounded(LAYOUT_CONTROL_RADIUS).center();
-                                    if !enabled {
-                                        nav_style = nav_style.opacity(0.45);
+                            if navigation {
+                                ui.row().items_center().gap(4).pr(10).children(|ui| {
+                                    for (enabled, icon_name, fallback, tip, cmd) in [
+                                        (
+                                            can_back,
+                                            "arrow-left",
+                                            "←",
+                                            "Go Back",
+                                            CommandId::NAVIGATE_BACK,
+                                        ),
+                                        (
+                                            can_fwd,
+                                            "arrow-right",
+                                            "→",
+                                            "Go Forward",
+                                            CommandId::NAVIGATE_FORWARD,
+                                        ),
+                                    ] {
+                                        let icon_color = if enabled { fg } else { muted };
+                                        let mut nav_style =
+                                            Style::row().size(22, 22).rounded(LAYOUT_CONTROL_RADIUS).center();
+                                        if !enabled {
+                                            nav_style = nav_style.opacity(0.45);
+                                        }
+                                        let (_, nav_resp) = ui
+                                            .container(nav_style)
+                                            .hover(|s| if enabled { s.bg(hover_bg) } else { s })
+                                            .active(|s| if enabled { s.bg(active_bg) } else { s })
+                                            .children_with_response(|ui| {
+                                                render_codicon(
+                                                    ui,
+                                                    icons,
+                                                    self.font_kinds,
+                                                    icon_name,
+                                                    fallback,
+                                                    14.0,
+                                                    icon_color,
+                                                );
+                                            });
+                                        if enabled && nav_resp.hovered() {
+                                            ui.set_cursor(CursorIcon::Pointer);
+                                        }
+                                        if nav_resp.secondary_clicked() {
+                                            child_secondary_clicked = true;
+                                        }
+                                        workbench_tooltip(
+                                            ui,
+                                            &nav_resp,
+                                            tip,
+                                            Some(cmd),
+                                            Side::Bottom,
+                                            &self.keymap,
+                                            when_ctx,
+                                        );
+                                        if enabled && nav_resp.clicked() {
+                                            nav_cmd = Some(cmd);
+                                        }
                                     }
-                                    let (_, nav_resp) = ui
-                                        .container(nav_style)
-                                        .hover(|s| if enabled { s.bg(hover_bg) } else { s })
-                                        .active(|s| if enabled { s.bg(active_bg) } else { s })
-                                        .children_with_response(|ui| {
-                                            render_codicon(
-                                                ui,
-                                                icons,
-                                                self.font_kinds,
-                                                icon_name,
-                                                fallback,
-                                                14.0,
-                                                icon_color,
-                                            );
-                                        });
-                                    if enabled && nav_resp.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if nav_resp.secondary_clicked() {
-                                        child_secondary_clicked = true;
-                                    }
-                                    workbench_tooltip(
-                                        ui,
-                                        &nav_resp,
-                                        tip,
-                                        Some(cmd),
-                                        Side::Bottom,
-                                        &self.keymap,
-                                        when_ctx,
-                                    );
-                                    if enabled && nav_resp.clicked() {
-                                        nav_cmd = Some(cmd);
-                                    }
-                                }
-                            });
+                                });
+                            }
 
                             let capsule_resp = VscCommandCenter::show_palette(ui, title, capsule_w);
                             capsule_rect = Some(capsule_resp.rect());
@@ -398,9 +414,7 @@ impl WorkbenchApp {
                                     &r,
                                     tip,
                                     layout_controls_visible,
-                                    self.side_bar_visible,
-                                    self.panel_visible,
-                                    self.auxiliary_bar_visible,
+                                    navigation, browser,
                                     self.window_command_center,
                                 );
                                 match lc_act {
@@ -410,6 +424,8 @@ impl WorkbenchApp {
                                     LayoutControlMenuAction::TogglePrimarySideBar => toggle_sb_cmd = true,
                                     LayoutControlMenuAction::TogglePanel => toggle_panel_cmd = true,
                                     LayoutControlMenuAction::ToggleSecondarySideBar => toggle_aux_cmd = true,
+                                    LayoutControlMenuAction::ToggleBrowser => toggle_browser = true,
+                                    LayoutControlMenuAction::ToggleNavigation => toggle_nav = true,
                                     LayoutControlMenuAction::ToggleCommandCenter => toggle_cc_from_lc = true,
                                     LayoutControlMenuAction::ToggleLayoutControls => toggle_lc_from_lc = true,
                                 }
@@ -452,6 +468,7 @@ impl WorkbenchApp {
                 &tb_resp,
                 tb_secondary,
                 self.window_command_center,
+                navigation,
                 layout_controls_visible,
                 menu_bar_visible,
                 self.nls_catalog.as_ref(),
@@ -479,6 +496,7 @@ impl WorkbenchApp {
         }
         match tb_ctx_action {
             TitleBarContextAction::None => {}
+            TitleBarContextAction::ToggleNavigation => toggle_nav = true,
             TitleBarContextAction::ToggleCommandCenter => {
                 self.window_command_center = !self.window_command_center;
             }
@@ -494,6 +512,15 @@ impl WorkbenchApp {
             }
         }
 
+        for (toggle, key, visible) in [(toggle_nav, nav_key, navigation), (toggle_browser, browser_key, browser)] {
+            if !toggle { continue; }
+            ui.local_mut(key, || visible, |v| *v = !visible);
+            self.enqueue_setting_mutation(
+                crate::settings_editor::SettingsScopeTab::User, None,
+                key.0.into(), Some((!visible).into()),
+            );
+        }
+
         if (self.menubar_state.rendered_width - expected_menubar_w).abs() > 0.5 {
             ui.request_repaint();
         }
@@ -507,6 +534,8 @@ enum LayoutControlMenuAction {
     TogglePrimarySideBar,
     TogglePanel,
     ToggleSecondarySideBar,
+    ToggleBrowser,
+    ToggleNavigation,
     ToggleCommandCenter,
     ToggleLayoutControls,
 }
@@ -517,9 +546,7 @@ fn render_layout_control_context_menu(
     resp: &cpui::Response,
     tip: &str,
     layout_controls_visible: bool,
-    _side_bar_visible: bool,
-    _panel_visible: bool,
-    _aux_visible: bool,
+    navigation: bool, browser: bool,
     command_center_visible: bool,
 ) -> LayoutControlMenuAction {
     let mut routes: Vec<(usize, LayoutControlMenuAction)> = Vec::new();
@@ -538,9 +565,11 @@ fn render_layout_control_context_menu(
         routes.push((menu.item("Toggle Secondary Side Bar").checked(true).id(), LayoutControlMenuAction::ToggleSecondarySideBar));
         menu.separator();
         routes.push((menu.item("Command Center").checked(command_center_visible).id(), LayoutControlMenuAction::ToggleCommandCenter));
-        routes.push((menu.item("Navigation Controls").checked(true).id(), LayoutControlMenuAction::None));
+        if command_center_visible {
+            routes.push((menu.item("Navigation Controls").checked(navigation).id(), LayoutControlMenuAction::ToggleNavigation));
+        }
         routes.push((menu.item("Layout Controls").checked(layout_controls_visible).id(), LayoutControlMenuAction::ToggleLayoutControls));
-        routes.push((menu.item("Integrated Browser").checked(true).id(), LayoutControlMenuAction::None));
+        routes.push((menu.item("Integrated Browser").checked(browser).id(), LayoutControlMenuAction::ToggleBrowser));
     });
     chosen
         .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))

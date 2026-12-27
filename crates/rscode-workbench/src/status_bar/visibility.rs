@@ -1,7 +1,7 @@
 //! Per-item Status Bar visibility state (`MenuId.StatusBarContext` / `StatusBarItemVisibility`,
 //! `ADR-0009` Decision B).
 //!
-//! Zero heap allocations on settled frames: stores copyable `[bool; 10]` flags in a thread-local
+//! Zero heap allocations on settled frames: stores copyable `[bool; StatusBarItemId::ALL.len()]` flags in a thread-local
 //! `Cell`.
 
 use std::cell::Cell;
@@ -30,13 +30,19 @@ pub enum StatusBarItemId {
     EditorLanguage = 8,
     /// Notifications bell indicator.
     Notifications = 9,
+    /// First SCM provider command (checkout).
+    Checkout = 10,
+    /// Git blame attribution.
+    Blame = 11,
 }
 
 impl StatusBarItemId {
-    /// All 10 canonical Status Bar items in VS Code menu order.
-    pub const ALL: [Self; 10] = [
+    /// All canonical Status Bar items in VS Code menu order.
+    pub const ALL: [Self; 12] = [
         Self::RemoteHost,
+        Self::Checkout,
         Self::Problems,
+        Self::Blame,
         Self::ScreenReaderMode,
         Self::EditorSelection,
         Self::EditorIndentation,
@@ -61,11 +67,13 @@ impl StatusBarItemId {
             "statusBarContext.editor.language.status" => Some(Self::EditorLanguageStatus),
             "statusBarContext.editor.language" => Some(Self::EditorLanguage),
             "statusBarContext.notifications" => Some(Self::Notifications),
+            "status.scm.0" => Some(Self::Checkout),
+            "git.blame" => Some(Self::Blame),
             _ => None,
         }
     }
 
-    /// Upstream VS Code `command_id` matching `ref-menus.json`.
+    /// Upstream VS Code `command_id` or contributed item ID.
     #[must_use]
     pub const fn command_id(self) -> &'static str {
         match self {
@@ -78,6 +86,8 @@ impl StatusBarItemId {
             Self::EditorEndOfLine => "statusBarContext.editor.end.of.line",
             Self::EditorLanguageStatus => "statusBarContext.editor.language.status",
             Self::EditorLanguage => "statusBarContext.editor.language",
+            Self::Checkout => "status.scm.0",
+            Self::Blame => "git.blame",
             Self::Notifications => "statusBarContext.notifications",
         }
     }
@@ -86,12 +96,12 @@ impl StatusBarItemId {
 /// Copyable per-item visibility snapshot (all items visible by default).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StatusBarItemVisibility {
-    visible: [bool; 10],
+    visible: [bool; StatusBarItemId::ALL.len()],
 }
 
 impl Default for StatusBarItemVisibility {
     fn default() -> Self {
-        Self { visible: [true; 10] }
+        Self { visible: [true; StatusBarItemId::ALL.len()] }
     }
 }
 
@@ -142,4 +152,17 @@ pub fn toggle_status_bar_item(item: StatusBarItemId) {
 #[inline]
 pub fn reset_status_bar_item_visibility() {
     SB_VISIBILITY.with(|c| c.set(StatusBarItemVisibility::default()));
+}
+
+#[test]
+fn contributed_items_toggle_independently() {
+    let mut items = StatusBarItemVisibility::default();
+    for item in StatusBarItemId::ALL {
+        assert_eq!(StatusBarItemId::from_command_id(item.command_id()), Some(item));
+        items.toggle(item);
+        for other in StatusBarItemId::ALL {
+            assert_eq!(items.is_visible(other), item != other);
+        }
+        items.toggle(item);
+    }
 }

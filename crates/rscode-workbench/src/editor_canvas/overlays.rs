@@ -283,3 +283,21 @@ fn bulb_uses_indentation_or_an_unoccupied_neighbor() {
     assert_eq!(bulb_slot(&buf, 3, 8.0, 4), Some((2, 8.0)));
     assert_eq!(bulb_slot(&buf, 4, 8.0, 4), Some((4, 0.0)));
 }
+
+#[test]
+fn declaration_bulb_requires_current_syntax_and_a_caret_on_code() {
+    use rscode_core::{BufferId, Selection, SelectionSet};
+    let id = BufferId(1);
+    let mut buf = TextBuffer::from_str(id, "const value = 1;\n    function transform() {}");
+    let syntax = rscode_syntax::SyntaxEngine::new().parse_full(
+        id, buf.version(), LanguageId::TypeScript, buf.rope(),
+    );
+    assert!(!action_line(&syntax, &buf, 0));
+    let start = buf.rope().line_to_char(1);
+    buf.set_selections(SelectionSet::single(Selection::caret(start)));
+    assert!(!action_line(&syntax, &buf, 1));
+    buf.set_selections(SelectionSet::single(Selection::caret(start + 4)));
+    assert!(action_line(&syntax, &buf, 1));
+    buf.set_selections(SelectionSet::single(Selection::range(start, start + 4)));
+    assert!(!action_line(&syntax, &buf, 1));
+}

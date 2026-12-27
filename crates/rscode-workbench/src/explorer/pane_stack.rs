@@ -313,7 +313,9 @@ fn render_single_root_folders_pane(
     } else {
         &app.icon_theme_light
     };
-    if super::filter::filter_shortcut_pressed(ui) {
+    if when_ctx.contains(rscode_workspace::WhenContext::EXPLORER_FOCUS)
+        && app.explorer_inline.is_none() && super::filter::filter_shortcut_pressed(ui)
+    {
         let expanded = app
             .workspace_index
             .as_ref()

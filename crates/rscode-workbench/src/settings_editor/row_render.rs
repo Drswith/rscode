@@ -135,7 +135,7 @@ pub(super) fn render_setting_row(
                                 let tracking = if cfg!(target_os = "macos") && row.description.is_ascii() {
                                     let alphabet = "abcdefghijklmnopqrstuvwxyz";
                                     let width = ui.font_system().measure(cpui::Font::ui(13.0), alphabet);
-                                    (13.0 * 27947.0 / 2048.0 - width) / alphabet.len() as f32
+                                    (crate::vsc_ui::floating_menu::text_width(ui, alphabet) - width) / alphabet.len() as f32
                                 } else {
                                     0.0
                                 };

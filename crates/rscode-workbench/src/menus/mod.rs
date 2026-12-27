@@ -210,6 +210,12 @@ pub enum ChromeContextAction {
     ToggleStatusBar,
     /// Switch active bottom panel tab and ensure panel is visible.
     SelectPanelTab(PanelTab),
+    /// Pin or unpin a panel composite.
+    TogglePanelPin(PanelTab),
+    /// Show or hide the Ports tab.
+    TogglePorts,
+    /// Switch between labels and icons on the panel bar.
+    TogglePanelLabels,
     /// Focus one of the Activity Bar views.
     FocusView(CommandId),
     /// Move or hide the Activity Bar.
@@ -499,40 +505,6 @@ impl WorkbenchApp {
             TerminalContextAction::Clear => self.clear_active_terminal(),
             TerminalContextAction::SplitTerminal => self.split_terminal(None),
             TerminalContextAction::KillTerminal => self.kill_active_terminal(),
-        }
-    }
-
-    pub(crate) fn apply_chrome_context_action(&mut self, action: ChromeContextAction) {
-        match action {
-            ChromeContextAction::None => {}
-            ChromeContextAction::ToggleSideBar => self.execute_command(CommandId::TOGGLE_SIDEBAR),
-            ChromeContextAction::TogglePanel => self.execute_command(CommandId::TOGGLE_PANEL),
-            ChromeContextAction::ToggleStatusBar => {
-                self.status_bar_visible = !self.status_bar_visible;
-            }
-            ChromeContextAction::FocusView(cmd) => self.execute_command(cmd),
-            ChromeContextAction::SetActivityLocation(location) => self.activity_bar_location = location,
-            ChromeContextAction::MoveSideBar => {
-                use crate::SideBarLocation::{Left, Right};
-                self.side_bar_location = if self.side_bar_location == Left { Right } else { Left };
-            }
-            ChromeContextAction::SetPanelLocation(location) => self.panel_location = location,
-            ChromeContextAction::SetPanelAlignment(alignment) => self.panel_alignment = alignment,
-            ChromeContextAction::SelectPanelTab(tab) => {
-                let id = crate::view_containers::ViewContainerId::from_panel_tab(tab);
-                self.panel_tab = tab;
-                self.view_containers.set_active(&id);
-                match self.view_containers.slot_of(&id) {
-                    crate::view_containers::ViewSlot::PrimarySideBar => self.side_bar_visible = true,
-                    crate::view_containers::ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
-                    crate::view_containers::ViewSlot::Panel => self.panel_visible = true,
-                }
-                self.terminal_focused = tab == PanelTab::Terminal;
-                if tab == PanelTab::Terminal {
-                    self.ensure_terminal_for_panel();
-                    self.focus_terminal_pending = true;
-                }
-            }
         }
     }
 
