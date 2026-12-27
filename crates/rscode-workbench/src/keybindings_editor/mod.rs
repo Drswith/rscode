@@ -380,7 +380,12 @@ fn build_filtered_rows(
             (src_rank, row.chord.is_none())
         });
     } else {
-        rows.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.raw_when.cmp(&b.raw_when)));
+        // keybindingsEditorModel.ts compareKeybindingData puts assigned commands first.
+        rows.sort_by(|a, b| {
+            a.chord.is_none().cmp(&b.chord.is_none())
+                .then_with(|| a.title.cmp(&b.title))
+                .then_with(|| a.command.0.cmp(b.command.0))
+        });
     }
 
     rows

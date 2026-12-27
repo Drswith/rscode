@@ -90,6 +90,7 @@ pub(super) fn render_row(
     idx: usize,
     row: &KeybindingRow,
     is_selected: bool,
+    recording: bool,
     is_hovered: bool,
     (col_cmd, col_key, col_when, col_src): (f32, f32, f32, f32),
     fg: Color,
@@ -109,6 +110,11 @@ pub(super) fn render_row(
         is_selected,
         crate::focus_zone::ContextMenuTarget::KeybindingsRow(idx),
     );
+    let row_visual = if recording && is_selected {
+        crate::focus_zone::RowVisualState::InactiveBlurred
+    } else {
+        row_visual
+    };
     // VS Code `keybindingTable.rowsBackground` = `transparent(foreground, 0.04)` on odd rows.
     let zebra_bg = if idx % 2 == 1 && row_visual == crate::focus_zone::RowVisualState::None {
         fg.alpha(0.04)

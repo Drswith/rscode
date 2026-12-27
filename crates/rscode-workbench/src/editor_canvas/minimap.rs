@@ -24,6 +24,10 @@ thread_local! {
     static POINTER: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
 }
 
+pub(crate) fn pointer_in(rect: Rect) -> bool {
+    POINTER.get().is_some_and(|(x, y)| rect.contains(x, y))
+}
+
 pub(crate) fn update_pointer(canvas: Rect, pointer: Option<(f32, f32)>) -> bool {
     POINTER.set(pointer);
     pointer.is_some_and(|(x, y)| {
@@ -43,11 +47,15 @@ fn minimap_hover_excludes_editor_and_overview_ruler() {
 
 // editorOptions.ts:3044, 1px per column, leaving 2px for the cursor.
 pub(crate) fn strip_width(remaining: f32, cell_w: f32, font_size: f32) -> f32 {
-    // fontInfo.ts defaults to Menlo on macOS. Its 'n' advances 1233 units per 2048 em
-    // (fontMeasurements.ts), whereas cpui's fallback monospace cell uses 0.6 em.
-    let cell_w = if cfg!(target_os = "macos") { font_size * (1233.0 / 2048.0) } else { cell_w };
+    let cell_w = editor_cell_width(cell_w, font_size);
     let columns = ((remaining - OVERVIEW_RULER_WIDTH - 2.0) / (cell_w + 1.0)).floor();
     (columns.max(0.0) + 8.0).min(MINIMAP_STRIP_WIDTH)
+}
+
+pub(super) fn editor_cell_width(cell_w: f32, font_size: f32) -> f32 {
+    // fontInfo.ts defaults to Menlo on macOS. Its 'n' advances 1233 units per 2048 em
+    // (fontMeasurements.ts), whereas cpui's fallback monospace cell uses 0.6 em.
+    if cfg!(target_os = "macos") { font_size * (1233.0 / 2048.0) } else { cell_w }
 }
 
 #[test]

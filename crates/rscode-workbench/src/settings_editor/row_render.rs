@@ -130,12 +130,19 @@ pub(super) fn render_setting_row(
 
                         ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                // settingsEditor2.css:519,587. Let cpui lay out inline runs at
-                                // their natural widths, including the link's surrounding spaces.
+                                // settingsEditor2.css:519,587. Match -apple-system tracking on the
+                                // fallback UI face using the mean a-z advance (floating_menu/metrics.rs).
+                                let tracking = if cfg!(target_os = "macos") && row.description.is_ascii() {
+                                    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+                                    let width = ui.font_system().measure(cpui::Font::ui(13.0), alphabet);
+                                    (13.0 * 27947.0 / 2048.0 - width) / alphabet.len() as f32
+                                } else {
+                                    0.0
+                                };
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
                                         ui.text(text).text_size(13).line_height(13.0 * 1.4)
-                                            .text_color(color.alpha(0.9));
+                                            .letter_spacing(tracking).text_color(color.alpha(0.9));
                                     }
                                 };
                                 if let Some((before, label, after)) = inline_link(&row.description) {

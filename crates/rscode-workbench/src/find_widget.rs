@@ -65,6 +65,14 @@ pub struct FindWidgetState {
     dirty: bool,
 }
 
+thread_local! {
+    static VIEW_ZONE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+pub(crate) fn view_zone_height() -> f32 {
+    VIEW_ZONE.get()
+}
+
 impl FindWidgetState {
     /// Opens the Find widget (optionally expanding Replace and seeding `initial_query`).
     pub fn open_widget(&mut self, expand_replace: bool, initial_query: Option<String>) {
@@ -202,6 +210,7 @@ impl FindWidgetState {
         font_kinds: WorkbenchFontKinds,
     ) -> FindWidgetAction {
         if !self.open {
+            VIEW_ZONE.set(0.0);
             self.input_focused = false;
             return FindWidgetAction::None;
         }
@@ -217,6 +226,7 @@ impl FindWidgetState {
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         // `findWidget.css`: 34px single row (collapsed) / 62px with Replace expanded.
         let widget_h = if self.replace_expanded { 62.0 } else { 34.0 };
+        VIEW_ZONE.set(widget_h);
         let radius = 8.0;
         // overlayWidgets.ts reserves the minimap plus two scrollbar widths.
         use crate::editor_canvas::{EDITOR_FONT_SIZE, EditorLayout, minimap};

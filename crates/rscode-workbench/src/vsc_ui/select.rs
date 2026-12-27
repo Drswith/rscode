@@ -78,7 +78,8 @@ impl VscSelect {
                     .w(box_w)
                     .h(SELECT_BOX_HEIGHT)
                     // settingsEditor2.css .setting-item-contents .monaco-select-box
-                    .px(6.0)
+                    .pl(6.0 + STROKE_THICKNESS)
+                    .pr(4.0)
                     .gap(4.0)
                     .rounded(SELECT_BOX_RADIUS)
                     .bg(box_bg)
