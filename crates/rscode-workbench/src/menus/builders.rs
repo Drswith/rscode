@@ -353,6 +353,17 @@ fn map_split_move_cmd(cmd_id: &str) -> Option<(TabContextAction, Option<CommandI
     }
 }
 
+/// Returns `true` only when the OS clipboard holds a `file://` URI or existing filesystem path
+/// (matching VS Code's `filesExplorer.paste` guard instead of arbitrary plain text).
+fn has_explorer_file_clipboard(ui: &Ui<'_>, resp: &Response) -> bool {
+    crate::vsc_ui::floating_menu::is_context_menu_open(resp.id())
+        && ui.clipboard_text().is_some_and(|s| {
+            let trimmed = s.trim();
+            !trimmed.is_empty()
+                && (trimmed.starts_with("file://") || std::path::Path::new(trimmed).exists())
+        })
+}
+
 /// Zone 3a: Explorer file/folder row context menu evaluated strictly from `MenuId.ExplorerContext`.
 #[allow(clippy::too_many_arguments)]
 pub fn render_explorer_row_menu(
@@ -365,8 +376,7 @@ pub fn render_explorer_row_menu(
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
 ) -> ExplorerMenuCommand {
-    let has_clip = crate::vsc_ui::floating_menu::is_context_menu_open(resp.id())
-        && ui.clipboard_text().is_some_and(|s| !s.is_empty());
+    let has_clip = has_explorer_file_clipboard(ui, resp);
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx).for_explorer(is_folder, is_root, selected_for_compare);
     let mut routes = Vec::new();
@@ -407,8 +417,7 @@ pub fn render_explorer_blank_menu(
     nls: &NlsCatalog,
 ) -> ExplorerBlankAction {
     let t = |k| nls.lookup_plain(k);
-    let has_clip = crate::vsc_ui::floating_menu::is_context_menu_open(resp.id())
-        && ui.clipboard_text().is_some_and(|s| !s.is_empty());
+    let has_clip = has_explorer_file_clipboard(ui, resp);
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx).for_explorer(true, true, false);
     let mut routes = Vec::new();

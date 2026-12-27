@@ -156,6 +156,19 @@ impl<'a> VscInputOptionToggle<'a> {
     }
 }
 
+/// Composites `focusBorder` over `input.border` matching CSS
+/// `outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px;` over
+/// `border: 1px solid var(--vscode-input-border)` (`inputBox.css`).
+#[inline]
+fn focused_input_border(pal: &VscPalette) -> Color {
+    let fg = pal.focus_border;
+    let a = fg.a.clamp(0.0, 1.0);
+    if a >= 0.999 {
+        return fg;
+    }
+    pal.input_border.mix(fg.alpha(1.0), a)
+}
+
 /// Output returned by [`VscTextInput::show_with_options`].
 #[derive(Clone, Debug)]
 pub struct VscTextInputOutput {
@@ -433,8 +446,9 @@ impl VscTextInput {
             .overflow_hidden();
 
         let (_, outer_resp) = ui.key(scope_key, |ui| {
+            let focus_border = focused_input_border(&pal);
             ui.container(outer_style)
-                .focus_within(|s| s.border(STROKE_THICKNESS, pal.focus_border))
+                .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
                 .children_with_response(|ui| {
                     if needs_scroll {
                         let visible_rows = line_count.clamp(2, 64) as u32;
@@ -504,9 +518,10 @@ impl VscTextInput {
             .border(STROKE_THICKNESS, pal.input_border)
             .overflow_hidden();
 
+        let focus_border = focused_input_border(&pal);
         let (_, outer_resp) = ui
             .container(outer_style)
-            .focus_within(|s| s.border(STROKE_THICKNESS, pal.focus_border))
+            .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
                 inner_resp = Some(Self::render_core(
                     ui,
@@ -541,8 +556,9 @@ impl VscTextInput {
         let radius = Self::corner_radius(pal.modern_ui);
         let mut inner_resp = None;
         let mut toggled_option = None;
+        let focus_border = focused_input_border(&pal);
         let border = if force_focus_border {
-            pal.focus_border
+            focus_border
         } else {
             pal.input_border
         };
@@ -566,7 +582,7 @@ impl VscTextInput {
         let inner_h = (height - STROKE_THICKNESS * 2.0).max(16.0);
         let (_, outer_resp) = ui
             .container(outer_style)
-            .focus_within(|s| s.border(STROKE_THICKNESS, pal.focus_border))
+            .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
                 inner_resp = Some(Self::render_core(
                     ui,
