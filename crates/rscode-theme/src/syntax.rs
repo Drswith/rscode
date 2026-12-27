@@ -82,7 +82,10 @@ pub enum SyntaxCapture {
 }
 
 impl SyntaxCapture {
-    /// Total number of canonical capture slots in a theme's `syntax_table`.
+    /// Number of canonical captures (IDs 0–33), including `Default`.
+    /// The compiled table has 36 slots. IDs 34 and 35 preserve the surrounding
+    /// `meta.block` and `meta.embedded` scopes for punctuation without adding
+    /// enum variants. Use `ThemePackage::style_for` for arbitrary span IDs.
     pub const COUNT: usize = 34;
 
     /// Ordered slice of all canonical `SyntaxCapture` variants (`0..COUNT`).
