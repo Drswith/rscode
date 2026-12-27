@@ -140,6 +140,7 @@ pub fn load_registry_with_fallbacks(
                 .get("submenu_id")
                 .and_then(Value::as_str)
                 .and_then(|id| match id {
+                    "ActivityBarContext.activity.bar.position" => Some(SubmenuId::ActivityBarPositionMenu),
                     "PanelTitleContext.panel.position" => Some(SubmenuId::PanelPositionMenu),
                     "PanelTitleContext.align.panel" => Some(SubmenuId::PanelAlignmentMenu),
                     _ => SubmenuId::parse(id),

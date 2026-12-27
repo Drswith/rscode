@@ -20,6 +20,9 @@ impl WorkbenchApp {
     ///
     /// Returns `true` when the menu bar consumed keyboard input this frame.
     pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
+        if ui.input().secondary {
+            self.snapshot_chrome_menu();
+        }
         if self.native_menubar_active || self.menu_bar_visibility == MenuBarVisibility::Hidden {
             return false;
         }
