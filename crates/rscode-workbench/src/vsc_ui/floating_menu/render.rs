@@ -465,7 +465,7 @@ fn render_menu_entry(
                 base
             };
             if is_highlighted && !use_list_focus_bg && pal.modern_ui && (focus_visible || keyboard_focused) {
-                styled = styled.border(STROKE_THICKNESS, pal.focus_border);
+                styled = styled.border(STROKE_THICKNESS, pal.focus_border.alpha(1.0));
             }
             ui.container(Style::row().w_fill().px(ROW_OUTER_INSET_X))
                 .children(|ui| {

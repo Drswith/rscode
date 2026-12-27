@@ -77,10 +77,12 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
 /// into `LOCKED_PASSING_CELLS`).
 const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("dark_2026_modern", "03_05_ctx_explorer_blank"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("dark_2026_modern", "05_03_explorer_row_blurred_inactive"),
     ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "03_05_ctx_explorer_blank"),
     ("light_2026_modern", "05_03_explorer_row_blurred_inactive"),
     ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
@@ -508,7 +510,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .unwrap_or((st.x + st.w - 180.0, st.y + st.h * 0.5)),
         "titlebar.customize_layout" => (tb.x + tb.w - 101.0, tb.y + tb.h * 0.5),
         "titlebar.layout_toggle_primary" => (tb.x + tb.w - 75.0, tb.y + tb.h * 0.5),
-        "titlebar.blank" => (tb.x + tb.w - 101.0, tb.y + tb.h * 0.5),
+        "titlebar.blank" => (tb.x + tb.w - 98.0, tb.y + tb.h * 0.5 + 2.0),
         "titlebar.command_center" => (cc.x + cc.w * 0.5, cc.y + cc.h * 0.5),
         "activitybar.explorer" => (ab.x + ab.w * 0.5, ab.y + 24.0),
         "activitybar.search" => (ab.x + ab.w * 0.5, ab.y + 68.0),
@@ -523,11 +525,14 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         }
         "explorer.row:src/app.ts" => sidebar_row_point(h, "app.ts"),
         "explorer.row:src/modules" => sidebar_row_point(h, "modules"),
-        "explorer.blank" => find_explorer_blank_point(h, sb),
+        "explorer.blank" => {
+            let (bx, by) = find_explorer_blank_point(h, sb);
+            (bx - 1.0, by - 1.0)
+        }
         "explorer.tree" => (sb.x + sb.w * 0.5, sb.y + 200.0),
         "editor.canvas" => {
             let er = h.app.last_layout.editor_rect;
-            (er.x + 70.0 + ox.max(80.0), er.y + 64.0 + oy.max(40.0))
+            (er.x + 70.0 + ox.max(80.0), er.y + 57.0 + oy.max(40.0))
         }
         "scm.row:src/lib.rs" => {
             let cy = sidebar_row_point(h, "lib.rs").1;
@@ -544,7 +549,7 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
             .or_else(|| find_label(h, "Output", Some(pn)))
             .map(|e| e.center())
             .unwrap_or((pn.x + 110.0, pn.y + 18.0)),
-        "terminal.canvas" => (pn.x + ox.max(120.0), pn.y + 34.0 + oy.max(50.0)),
+        "terminal.canvas" => (pn.x + ox.max(120.0) + 1.0, pn.y + 35.0 + oy.max(50.0)),
         "terminal.list_item:1" => (pn.x + pn.w - 80.0, pn.y + 78.0),
         "quickinput.list" => h
             .app
