@@ -158,19 +158,18 @@ impl VscKeybindingLabel {
             )
         };
         let bevel = bottom_border != border;
-        let glass_bevel = pal.modern_ui && bevel;
         let mut cap = Style::stack()
             .h(KEYBINDING_LABEL_HEIGHT)
             .min_w(24.0)
             .rounded(KEYBINDING_LABEL_RADIUS)
             .bg(bg)
             .overflow_hidden();
-        if !glass_bevel {
+        if !bevel {
             cap = cap.border(STROKE_THICKNESS, border);
         }
         let (_, resp) = ui.container(cap).children_with_response(|ui| {
-            // On glass, keep the translucent bottom border from compositing twice.
-            if glass_bevel {
+            // Keep the translucent bottom border from compositing twice.
+            if bevel {
                 ui.container(
                     Style::row()
                         .absolute()
@@ -193,14 +192,24 @@ impl VscKeybindingLabel {
                     );
                 });
             }
-            let padding = if glass_bevel {
-                5.0 + STROKE_THICKNESS
-            } else {
-                5.0
-            };
+            let padding = if bevel { 5.0 + STROKE_THICKNESS } else { 5.0 };
             ui.container(Style::row().w_fill().h_fill().px(padding).center())
                 .children(|ui| {
-                    ui.text(key).text_size(11).text_color(fg);
+                    // shortcut: approximate macOS 1x smoothing with a luma-weighted
+                    // coverage pass until cpui supports subpixel AA (style.css).
+                    let font = cpui::Font::ui(11.0);
+                    if cfg!(target_os = "macos") && ui.scale_factor() == 1.0 && fg.a == 1.0 {
+                        let luma = 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b;
+                        let ink = fg.alpha(luma * luma * (3.0 - 2.0 * luma));
+                        let metrics = ui.font_system().metrics(font);
+                        let h = metrics.ascent + metrics.descent;
+                        let w = ui.font_system().measure(font, key).ceil();
+                        ui.container(Style::row().absolute().inset(0).center())
+                            .children(|ui| {
+                                ui.canvas(w, h).paint(|p| p.text(font, (0., 0.), key, ink));
+                            });
+                    }
+                    ui.text(key).text_size(11).line_height(10).text_color(fg);
                 });
             // keybindingLabel.ts paints the inset shadow one row above border-bottom.
             let edge = Style::row()

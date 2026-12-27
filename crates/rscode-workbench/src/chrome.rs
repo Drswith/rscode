@@ -12,7 +12,7 @@ use crate::editor_groups::EditorGroup;
 use crate::menus::builders::{TitleBarContextAction, render_title_bar_context_menu};
 use crate::menubar::MenuBarVisibility;
 use crate::tooltip::workbench_tooltip;
-use crate::vsc_ui::{LAYOUT_CONTROL_RADIUS, LAYOUT_CONTROL_SIZE, TITLE_BAR_HEIGHT, VscCommandCenter};
+use crate::vsc_ui::{LAYOUT_CONTROL_RADIUS, LAYOUT_CONTROL_SIZE, TITLE_BAR_HEIGHT, VscCommandCenter, VscHoverTooltip};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
 #[path = "activity_bar.rs"]
@@ -136,14 +136,13 @@ impl WorkbenchApp {
         const NAV: &str = "workbench.navigationControl.enabled";
         // browserTabManagementFeatures.ts:636,1003. "whenOpen" is truthy.
         const BROWSER: &str = "workbench.browser.showInTitleBar";
+        const TABS: &str = "workbench.editor.showTabs";
         let nav_key = (NAV, self.settings_revision);
         let browser_key = (BROWSER, self.settings_revision);
         let browser = ui.local(browser_key, || self.resolved_settings()
             .effective_value(BROWSER, None).and_then(|v| v.as_bool()).unwrap_or(true));
-        let navigation = ui.local(nav_key, || {
-            self.resolved_settings().effective_value(NAV, None)
-                .and_then(|v| v.as_bool()).unwrap_or(true)
-        });
+        let navigation = ui.local(nav_key, || self.resolved_settings()
+            .effective_value(NAV, None).and_then(|v| v.as_bool()).unwrap_or(true));
         let nav_group_w = if navigation { 22.0 + 4.0 + 22.0 + 10.0 } else { 0.0 };
         let center_right_pad = 6.0;
         const CLASSIC_MENUBAR_EST_W: f32 = 400.0;
@@ -222,7 +221,6 @@ impl WorkbenchApp {
                             ui.container(Style::row().w(left_spacer).h(row_h));
                         }
 
-                        // Zone 2 (Center): `←`/`→` nav arrows flanking the window-centered VscCommandCenter.
                         let can_back = self.nav_history.can_go_back();
                         let can_fwd = self.nav_history.can_go_forward();
                         let mut label_buf = [0u8; 192];
@@ -297,7 +295,11 @@ impl WorkbenchApp {
                                 });
                             }
 
-                            let capsule_resp = VscCommandCenter::show_palette(ui, title, capsule_w);
+                            // commandCenterControl.ts:_getLabel shows the file only with hidden tabs.
+                            let workspace = self.command_center_title();
+                            let hide_tabs = ui.local((TABS, self.settings_revision), || self.resolved_settings()
+                                .effective_value(TABS, None).is_some_and(|v| v == "none"));
+                            let capsule_resp = VscCommandCenter::show_palette(ui, if hide_tabs { title } else { workspace }, capsule_w);
                             capsule_rect = Some(capsule_resp.rect());
                             if capsule_resp.secondary_clicked() {
                                 child_secondary_clicked = true;
@@ -310,14 +312,13 @@ impl WorkbenchApp {
                                 open_keybindings = true;
                             }
                             // commandCenterControl.ts getTooltip includes the workspace and full window title.
-                            let workspace = self.command_center_title();
                             let binding = crate::tooltip::resolve_command_chord(
                                 &self.keymap, CommandId("workbench.action.quickOpenWithModes"), when_ctx,
                             );
                             let mut show_search = |label: std::fmt::Arguments<'_>| {
                                 if rearm_hover || capsule_resp.clicked() {
-                                    crate::vsc_ui::VscHoverTooltip::show_inner_action(
-                                        ui, &capsule_resp, label,
+                                    VscHoverTooltip::show_command_center(
+                                        ui, &capsule_resp, label, VscHoverTooltip::managed_delay(self),
                                     );
                                 }
                             };

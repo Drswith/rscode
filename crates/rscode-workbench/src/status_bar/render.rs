@@ -78,6 +78,7 @@ impl WorkbenchApp {
         let cursor_label = format_cursor_label(cursor_line, cursor_col, sel_count, &mut cursor_buf);
 
         let when_ctx = self.when_context();
+        let hover_delay = crate::vsc_ui::VscHoverTooltip::managed_delay(self);
         let mut ext_cmd_clicked: Option<String> = None;
         let mut open_picker: Option<(QuickInputMode, &'static str)> = None;
         let mut show_problems = false;
@@ -298,7 +299,7 @@ impl WorkbenchApp {
                             if r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            workbench_tooltip(ui, &r, tip, None, Side::Top, &self.keymap, when_ctx);
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(ui, &r, tip, hover_delay);
                             if r.clicked() {
                                 open_picker = Some((mode, ""));
                             }
@@ -388,4 +389,26 @@ fn language_status_visibility_is_independent_of_the_mode_picker() {
     let hidden = !visible(&h, &bracket);
     toggle_status_bar_item(StatusBarItemId::EditorLanguageStatus);
     assert!(hidden && visible(&h, "Rust"));
+}
+
+#[test]
+fn status_picker_does_not_inherit_a_warm_command_center_hover() {
+    use cpui_test::{Harness, Role, Setup};
+    use std::time::Duration;
+
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
+    app.apply_settings_jsonc(Some(r#"{ "workbench.hover.delay": 300 }"#), None).unwrap();
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let picker = h.find(Role::Label, "Rust").unwrap().center();
+    h.move_to((640.0, crate::vsc_ui::TITLE_BAR_HEIGHT * 0.5));
+    h.advance(Duration::from_millis(350));
+    assert!(crate::vsc_ui::active_tooltip_id().is_some());
+    h.move_to(picker);
+    h.advance(Duration::from_millis(200));
+    assert!(crate::vsc_ui::active_tooltip_id().is_none());
+    h.advance(Duration::from_millis(150));
+    assert!(crate::vsc_ui::active_tooltip_id().is_some());
 }

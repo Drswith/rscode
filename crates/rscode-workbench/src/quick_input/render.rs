@@ -68,7 +68,7 @@ impl WorkbenchApp {
         let toolbar_active_bg = pal.toolbar_active_bg;
         let sep_fg = quick_input_group_header_color(&self.colors);
         let sep_border_color = to_cpui_color(self.colors.picker_group_border);
-        let modal_radius = if modern_ui { 8.0 } else { 12.0 };
+        let modal_radius: f32 = if modern_ui { 8.0 } else { 12.0 };
         let row_radius = if modern_ui { 4.0 } else { 3.0 };
         // quickInput.css and modernUI/padding.css: entry padding + label margin.
         let entry_pad = if modern_ui { 4.0 } else { 6.0 };
@@ -178,11 +178,11 @@ impl WorkbenchApp {
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
-            .bg(bg)
-            .border(1, border)
-            .rounded(modal_radius)
+            // style.css shadow-xl, same Gaussian corner approximation as floating_menu.
+            .rounded((modal_radius.powi(2) + 2.0 * (20.0_f32 / 2.0).powi(2)).sqrt())
             .shadow(20, 0, shadow)
             .children_with_response(|ui| {
+                ui.container(Style::row().absolute().inset(0).bg(bg).border(1, border).rounded(modal_radius));
                 ui.container(
                     Style::column()
                         .w_fill()
@@ -283,7 +283,7 @@ impl WorkbenchApp {
                 }
                     });
 
-                let space = ui.font_system().measure(cpui::Font::ui(13.0), " ");
+                let space = crate::vsc_ui::floating_menu::text_width(ui, " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
@@ -291,6 +291,8 @@ impl WorkbenchApp {
                 crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
+                    // shortcut: match editor_canvas/overlays.rs until scrollbar.shadow is exposed.
+                    .sticky_header(modern_ui)
                     .max_h(viewport)
                     .h(viewport)
                     .px(6.0)
@@ -489,7 +491,7 @@ impl WorkbenchApp {
                                                         Style::row().size(20, 20).rounded(3).center(),
                                                     ).hover(|s| s.bg(if pressed_now { toolbar_active_bg } else { hover_bg }))
                                                     .children_with_response(|ui| {
-                                                        render_codicon(ui, icons, font_kinds, icon, "", 16.0, row_icon);
+                                                        render_codicon(ui, icons, font_kinds, icon, "", 16.0, if is_customize_layout { crate::vsc_ui::codicon_ink(row_icon) } else { row_icon });
                                                     });
                                                     workbench_tooltip(ui, &button, tip, None, Side::Left, &self.keymap, when_ctx);
                                                     button.clicked()
