@@ -291,14 +291,6 @@ fn menu_text(ui: &mut Ui<'_>, text: &str, color: Color) {
         .text_color(color);
 }
 
-// codicon.css requests grayscale smoothing. Undo cpui-render 0.4.3's text
-// contrast boost for hairlines using mean ramp coverage ∫(1-(1-x)^γ)dx = γ/(γ+1).
-fn codicon_ink(color: Color) -> Color {
-    let light = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b >= 0.5;
-    let gamma = if light { 1.25 } else { 1.1 };
-    color.alpha(color.a * (gamma + 1.0) / (2.0 * gamma))
-}
-
 fn render_codicon_or_fallback(
     ui: &mut Ui<'_>,
     name: &str,
@@ -313,7 +305,7 @@ fn render_codicon_or_fallback(
         ui.text(ch)
             .font(font)
             .text_size(size)
-            .text_color(codicon_ink(color));
+            .text_color(crate::vsc_ui::codicon_ink(color));
     } else {
         ui.text(fallback).text_size(size).text_color(color);
     }

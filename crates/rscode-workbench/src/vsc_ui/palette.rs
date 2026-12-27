@@ -33,6 +33,23 @@ pub struct VscPalette {
     /// `settings.dropdownListBorder`
     pub settings_dropdown_list_border: Color,
 
+    /// Settings checkbox inherits checkbox.* then dropdown.* (inputColors.ts:181–195).
+    pub checkbox_bg: Color,
+    /// Settings checkbox foreground.
+    pub checkbox_fg: Color,
+    /// Settings checkbox outline.
+    pub checkbox_border: Color,
+    /// defaultStyles.ts:205 and selectBoxCustom.ts:424.
+    pub picker_group_fg: Color,
+    /// Inline markdown links.
+    pub text_link_fg: Color,
+    /// Settings description text.
+    pub description_fg: Color,
+    /// Settings title text.
+    pub settings_header_fg: Color,
+    /// Modified setting indicator.
+    pub settings_modified: Color,
+
     // Command Center (`commandCenter.*`)
     /// `--vscode-commandCenter-background`
     pub cmd_bg: Color,
@@ -317,6 +334,14 @@ impl VscPalette {
             settings_dropdown_border: rgba_to_color(dd.settings_border.or(dd.border).unwrap_or(dd.background)),
             settings_dropdown_list_bg: rgba_to_color(dd.list_background.unwrap_or(dd.background)),
             settings_dropdown_list_border: rgba_to_color(dd.settings_list_border.unwrap_or(ws.editor_widget_border)),
+            checkbox_bg: rgba_to_color(dd.settings_checkbox_bg.or(dd.checkbox_bg).unwrap_or(dd.background)),
+            checkbox_fg: rgba_to_color(dd.settings_checkbox_fg.or(dd.checkbox_fg).unwrap_or(dd.foreground)),
+            checkbox_border: rgba_to_color(dd.settings_checkbox_border.or(dd.checkbox_border).or(dd.border).unwrap_or(dd.background)),
+            picker_group_fg: rgba_to_color(colors.picker_group_fg),
+            text_link_fg: rgba_to_color(colors.text_link_fg),
+            description_fg: rgba_to_color(colors.foreground),
+            settings_header_fg: rgba_to_color(colors.settings_header_fg),
+            settings_modified: rgba_to_color(colors.settings_modified),
             cmd_bg: rgba_to_color(cc.background),
             cmd_fg: rgba_to_color(cc.foreground),
             cmd_active_bg: rgba_to_color(cc.active_background),

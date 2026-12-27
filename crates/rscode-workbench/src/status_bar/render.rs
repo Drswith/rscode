@@ -54,6 +54,9 @@ impl WorkbenchApp {
             .active_buffer_entry()
             .map_or("UTF-8", |e| e.buffer.encoding().name());
         let (insert_spaces, tab_size) = active_buffer_indentation(self);
+        let syntax_language = self.active_buffer_entry()
+            .map(|e| e.language)
+            .filter(|lang| *lang != rscode_syntax::LanguageId::PlainText);
 
         let (show_blame, screen_reader) = ui.local(("status-config", self.settings_revision), || {
             let settings = self.resolved_settings();
@@ -208,7 +211,8 @@ impl WorkbenchApp {
                     });
 
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
-                    ui.row().gap(if is_modern { 6 } else { 4 }).items_center().children(|ui| {
+                    // statusbarpart.css:97–103 gives each label 3px of margin on both sides.
+                    ui.row().gap(6).items_center().children(|ui| {
                         // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
                         if let Some(label) = attribution.as_deref() {
                             let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
@@ -218,13 +222,13 @@ impl WorkbenchApp {
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
-                            // shortcut: theme.ts default until statusBarItem.prominentBackground is exposed.
-                            let prominent = self.vsc_palette.widget_shadow.alpha(0.5);
+                            let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
+                            let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
                             ui.row().h(item_h).px(5).items_center().bg(prominent)
                                 .rounded(if is_modern { STATUS_BAR_ITEM_RADIUS } else { 0.0 })
                                 .hover(|s| s.bg(hover_bg))
                                 .children(|ui| {
-                                    ui.text("Screen Reader Optimized").text_size(12).text_color(fg);
+                                    ui.text("Screen Reader Optimized").text_size(12).text_color(text);
                                 });
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
@@ -254,6 +258,16 @@ impl WorkbenchApp {
                             (StatusBarItemId::EditorEndOfLine, ending_str, nls.lookup_plain(crate::nls::keys::SB_EOL), QuickInputMode::EolPicker),
                             (StatusBarItemId::EditorLanguage, lang.display_name(), nls.lookup_plain(crate::nls::keys::SB_LANGUAGE), QuickInputMode::LanguagePicker),
                         ] {
+                            // languageStatus.ts:199–226,369. Report the active syntax provider.
+                            if item_id == StatusBarItemId::EditorLanguage
+                                && sb_vis.is_visible(StatusBarItemId::EditorLanguageStatus)
+                                && let Some(language) = syntax_language
+                            {
+                                let (_, status) = ui.row().h(item_h).items_center().children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, fg);
+                                });
+                                workbench_tooltip(ui, &status, language.display_name(), None, Side::Top, &self.keymap, when_ctx);
+                            }
                             if !sb_vis.is_visible(item_id) {
                                 continue;
                             }
@@ -330,4 +344,27 @@ pub(crate) fn status_item_box(
     ui.container(style)
         .hover(|s| s.bg(hover_bg))
         .children_with_response(content)
+}
+
+#[test]
+fn language_status_visibility_is_independent_of_the_mode_picker() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_theme::IconThemeProvider;
+
+    let mut app = WorkbenchApp::new(Vec::new());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let bracket = app.icon_theme_dark.codicon_char("bracket").unwrap().to_string();
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let bar = h.app.last_layout.status_bar_rect.unwrap();
+    let visible = |h: &Harness<WorkbenchApp>, name: &str| {
+        h.all(Role::Label).iter().any(|el| el.name() == Some(name) && bar.contains(el.center().0, el.center().1))
+    };
+    assert!(visible(&h, &bracket));
+    toggle_status_bar_item(StatusBarItemId::EditorLanguageStatus);
+    h.frame();
+    let hidden = !visible(&h, &bracket);
+    toggle_status_bar_item(StatusBarItemId::EditorLanguageStatus);
+    assert!(hidden && visible(&h, "Rust"));
 }

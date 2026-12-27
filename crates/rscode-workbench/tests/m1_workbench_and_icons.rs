@@ -274,7 +274,10 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     }
     assert_eq!(rgb_at(light_snap, 1110, 12), 0xF8F8F8, "light titleBar bg");
     assert_eq!(rgb_at(light_snap, 1, 56), 0x005FB8, "light activityBar active border");
-    assert_eq!(rgb_at(light_snap, 1150, 400), 0xFFFFFF, "light editor bg");
+    // The new baseline places the line 16 comment at the old probe. Check both ink and blank canvas.
+    let comment = rscode_theme::ThemePackage::light_modern().syntax_table[rscode_theme::SyntaxCapture::Comment as usize];
+    assert_eq!(rgb_at(light_snap, 1150, 400), comment.fg.unwrap().to_rgb_u32(), "light comment");
+    assert_eq!(rgb_at(light_snap, 1150, 460), 0xFFFFFF, "light editor bg");
     assert_eq!(rgb_at(light_snap, 500, 790), 0xF8F8F8, "light statusBar bg");
 
     // 3. Warm single-frame Dark Modern <-> Light Modern theme switch benchmark (< 2 ms).

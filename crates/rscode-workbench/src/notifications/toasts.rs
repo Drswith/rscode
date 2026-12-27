@@ -159,7 +159,7 @@ pub fn render_toast_stack(
         CORNER_RADIUS_SMALL
     };
     let bg = notification_bg(theme);
-    let border = notification_border(theme);
+    let border = to_cpui_color(theme.colors.notifications.toast_border.unwrap_or(theme.colors.widget_border));
     // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`notificationsToasts.css:50`, `style.css:70`).
     let shadow = VscPalette::current().widget_shadow.alpha(0.14);
     let tick = store.indeterminate_tick;
@@ -174,7 +174,7 @@ pub fn render_toast_stack(
         let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
         // Pure-CPU has no `backdrop-filter: blur(12px)`, so use opaque `bg` to prevent sharp bleed-through.
         let card_bg = if card_hovered {
-            to_cpui_color(theme.colors.list_hover_bg.composite_over(theme.colors.quick_input_bg.opaque()))
+            to_cpui_color(theme.colors.list_hover_bg.composite_over(theme.colors.notification_bg().opaque()))
         } else {
             bg
         };
@@ -254,17 +254,17 @@ fn render_notification_card_body_inner(
     rects: &mut super::store::NotificationLayoutRects,
     actions: &mut NotificationUiActions,
 ) {
-    let fg = to_cpui_color(theme.colors.quick_input_fg);
+    let fg = to_cpui_color(theme.colors.notification_fg());
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let accent = to_cpui_color(theme.colors.button.background);
     let pri_btn_fg = to_cpui_color(theme.colors.button.foreground);
-    // shortcut: use the workbench accent and diagnostics until notification tokens are exposed.
-    let link_fg = to_cpui_color(theme.colors.list_highlight_fg);
+    let tokens = &theme.colors.notifications;
+    let link_fg = to_cpui_color(tokens.link_fg.unwrap_or(theme.colors.text_link_fg));
     let sev_fg = match item.severity {
-        NotificationSeverity::Info => to_cpui_color(theme.colors.focus_border).alpha(1.0),
-        NotificationSeverity::Warning => to_cpui_color(theme.colors.editor_warning_fg),
-        NotificationSeverity::Error => to_cpui_color(theme.colors.editor_error_fg),
+        NotificationSeverity::Info => to_cpui_color(tokens.info.unwrap_or(theme.colors.editor_info_fg)),
+        NotificationSeverity::Warning => to_cpui_color(tokens.warning.unwrap_or(theme.colors.editor_warning_fg)),
+        NotificationSeverity::Error => to_cpui_color(tokens.error.unwrap_or(theme.colors.editor_error_fg)),
     };
     let id = item.id;
 
@@ -513,13 +513,13 @@ fn micro_icon_btn(
 /// `--vscode-notifications-background` fallback derived from the active theme.
 #[must_use]
 pub fn notification_bg(theme: &ThemePackage) -> Color {
-    to_cpui_color(theme.colors.quick_input_bg)
+    to_cpui_color(theme.colors.notification_bg())
 }
 
 /// `--vscode-notifications-border` fallback derived from the active theme.
 #[must_use]
 pub fn notification_border(theme: &ThemePackage) -> Color {
-    to_cpui_color(theme.colors.side_bar_border)
+    to_cpui_color(theme.colors.notifications.border.unwrap_or_else(|| theme.colors.notification_header_bg(theme.is_dark)))
 }
 
 #[cfg(test)]

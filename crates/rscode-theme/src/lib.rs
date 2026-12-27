@@ -17,7 +17,7 @@ pub use loader::{ThemeError, ThemeLoader, ThemeRegistry};
 pub use syntax::SyntaxCapture;
 pub use tokens::{
     BreadcrumbTokens, ButtonAndToolbarTokens, CommandCenterTokens, DropdownTokens, FallbackSources,
-    HighlightStyle, InputTokens, KeybindingLabelTokens, MenuTokens, ModernUiInputs,
+    HighlightStyle, InputTokens, KeybindingLabelTokens, MenuTokens, ModernUiInputs, NotificationTokens,
     WidgetAndSurfaceTokens, WorkbenchColors, derive_modern_ui_tokens,
 };
 

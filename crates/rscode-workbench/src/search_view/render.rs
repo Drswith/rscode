@@ -33,8 +33,7 @@ impl SearchViewState {
         let hover_bg = to_cpui_color(colors.list_hover_bg);
         let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.28);
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
-        // shortcut: use the list accent until WorkbenchColors exposes textLink.foreground.
-        let link_fg = to_cpui_color(colors.list_highlight_fg);
+        let link_fg = to_cpui_color(colors.text_link_fg);
         // searchColors.ts: search.resultsInfoForeground.
         let info_fg = if theme.is_dark { fg.alpha(0.65) } else { fg };
         let err_color = to_cpui_color(colors.editor_error_fg);

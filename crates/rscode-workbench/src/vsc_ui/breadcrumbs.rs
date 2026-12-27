@@ -155,7 +155,7 @@ impl VscBreadcrumbs {
                             }
                             if idx + 1 < segments.len() {
                                 if let Some(ch) = chevron && codicon_font != FontKind::Ui {
-                                    ui.text(ch).font(codicon_font).text_size(16).text_color(fg);
+                                    ui.text(ch).font(codicon_font).text_size(16).text_color(super::codicon_ink(fg));
                                 } else {
                                     ui.text("›").text_size(13).text_color(fg);
                                 }

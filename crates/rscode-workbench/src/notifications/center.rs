@@ -5,7 +5,7 @@
 //! `"NO NEW NOTIFICATIONS"` empty state, and newest-first notification rows.
 
 use cpui::{Color, CursorIcon, Place, Style, Ui};
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use super::store::NotificationsStore;
 use super::toasts::{
@@ -66,18 +66,9 @@ pub fn render_notifications_center(
 
     let bg = notification_bg(theme);
     let border = notification_border(theme);
-    let header_bg = to_cpui_color(if modern_ui {
-        if theme.is_dark {
-            Rgba8::rgb(0x242526)
-        } else {
-            Rgba8::rgb(0xFAFAFD)
-        }
-    } else if theme.is_dark {
-        Rgba8::rgb(0x1F1F1F)
-    } else {
-        Rgba8::rgb(0xF3F3F3)
-    });
-    let fg = to_cpui_color(theme.colors.quick_input_fg);
+    let header_bg = to_cpui_color(theme.colors.notification_header_bg(theme.is_dark));
+    let fg = to_cpui_color(theme.colors.notifications.header_fg.unwrap_or_else(|| theme.colors.notification_fg()));
+    let outline = to_cpui_color(theme.colors.notifications.center_border.unwrap_or(theme.colors.widget_border));
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let shadow = Color::hex(0x000000).alpha(0.14);
@@ -89,7 +80,7 @@ pub fn render_notifications_center(
         .overlay(Place::At(x, y))
         .size(width, total_h)
         .bg(bg)
-        .border(STROKE_THICKNESS, border)
+        .border(STROKE_THICKNESS, outline)
         .rounded(CORNER_RADIUS_LARGE)
         .shadow(12, 0, shadow)
         .children_with_response(|ui| {

@@ -96,9 +96,8 @@ pub fn paint_editor_viewport_with_options(
     let gutter_fg = to_cpui_color(c.editor_line_number_fg);
     let gutter_active_fg = to_cpui_color(c.editor_line_number_active_fg);
     // editorColorRegistry.ts: indent guides inherit editorWhitespace.foreground.
-    // shortcut: use the editor palette until whitespace, bracket and gutter tokens are exposed.
-    let ws_color = editor_fg.alpha(if theme.is_dark { 41.0 / 255.0 } else { 0.2 });
-    let indent_guide_color = ws_color;
+    let ws_color = to_cpui_color(c.editor_whitespace_fg);
+    let indent_guide_color = c.editor_indent_guide.map_or(ws_color, to_cpui_color);
     let bracket_color = to_cpui_color(c.focus_border);
     let find_bg = to_cpui_color(c.editor_find_match_highlight_bg);
     let find_active_bg = sel_bg;
@@ -342,11 +341,10 @@ pub fn paint_editor_viewport_with_options(
     });
 
     // decorationsOverviewRuler.ts strokes at x=0 and y=0, half inside the canvas.
-    // shortcut: use the panel divider until editorOverviewRuler.border is exposed.
     let ruler_w = super::minimap::OVERVIEW_RULER_WIDTH.min(rect.w);
     if ruler_w > 1.0 && rect.h >= 1.0 {
         let left = rect.x + rect.w - ruler_w;
-        let border = to_cpui_color(c.panel_border);
+        let border = to_cpui_color(c.editor_overview_ruler_border);
         let stroke = border.alpha(border.a * 0.5);
         frame.rect(Rect::new(left, rect.y, 1.0, rect.h), stroke);
         frame.rect(Rect::new(left + 1.0, rect.y, ruler_w - 1.0, 1.0), stroke);

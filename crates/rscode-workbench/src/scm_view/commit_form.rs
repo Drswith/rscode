@@ -197,11 +197,7 @@ pub(super) fn render_single_repo(
                 list_colors.focus_border = crate::transparent();
             }
             if state.focus_only {
-                // shortcut: list.focusBackground defaults to null (listColors.ts) and
-                // matches activeSelectionBackground in 2026 until a separate token is exposed.
-                if !modern_scm {
-                    list_colors.active_selection_bg = crate::transparent();
-                }
+                list_colors.active_selection_bg = crate::to_cpui_color(theme.colors.list_focus_bg);
                 list_colors.inactive_selection_bg = crate::transparent();
             }
             let mut focused_row_key = state.focused_row_key;

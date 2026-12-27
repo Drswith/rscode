@@ -221,7 +221,7 @@ impl VscSelect {
                                     ui.text("default").text_size(13).text_color(if is_focused {
                                         sel_fg
                                     } else {
-                                        pal.settings_dropdown_fg
+                                        pal.picker_group_fg
                                     });
                                 }
                             });

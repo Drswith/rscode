@@ -41,8 +41,9 @@ pub(super) fn render_setting_row(
     let is_muted = row.tier != SettingSupportTier::WiredAndTested
         || row.blocked_application_scope
         || row.blocked_folder_scope;
+    let pal = crate::vsc_ui::VscPalette::current();
     let bar_color = if row.modified_in_active_scope {
-        accent
+        pal.settings_modified
     } else {
         transparent()
     };
@@ -53,7 +54,6 @@ pub(super) fn render_setting_row(
     };
 
     // settingsEditorColorRegistry.ts derives hover and focus fills from list.hoverBackground.
-    let pal = crate::vsc_ui::VscPalette::current();
     let hover = pal.hover_bg;
     // A select's list takes focus in an overlay outside the setting row.
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
@@ -95,7 +95,7 @@ pub(super) fn render_setting_row(
                                                 .text_size(13)
                                                 .font_semibold()
                                                 .truncate()
-                                                .text_color(if is_muted { muted } else { fg });
+                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
                                         } else {
                                             ui.text(cat_label).text_size(13).font_semibold().text_color(fg.alpha(0.9));
                                             ui.text(": ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
@@ -103,7 +103,7 @@ pub(super) fn render_setting_row(
                                                 .text_size(13)
                                                 .font_semibold()
                                                 .truncate()
-                                                .text_color(if is_muted { muted } else { fg });
+                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
                                         }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
@@ -140,13 +140,20 @@ pub(super) fn render_setting_row(
 
                         ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                // files.contribution.ts uses the longer markdown description in the UI.
-                                let description = if nls.is_empty() && row.key == "files.autoSave" {
-                                    "Controls auto save of editors that have unsaved changes."
+                                // files.contribution.ts:293 and settingsEditor2.css:519–525.
+                                if nls.is_empty() && row.key == "files.autoSave" {
+                                    ui.row().children(|ui| {
+                                        for (text, color) in [
+                                            ("Controls ", fg),
+                                            ("auto save", pal.text_link_fg),
+                                            (" of editors that have unsaved changes.", fg),
+                                        ] {
+                                            ui.text(text).text_size(13).line_height(13.0 * 1.4).text_color(color.alpha(0.9));
+                                        }
+                                    });
                                 } else {
-                                    row.description.as_str()
-                                };
-                                ui.text(description).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
+                                    ui.text(row.description.as_str()).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
+                                }
                             });
 
                         if row.blocked_application_scope {
