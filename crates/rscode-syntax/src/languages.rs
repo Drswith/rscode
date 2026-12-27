@@ -94,7 +94,8 @@ const TS_EXTRA_HIGHLIGHTS: &str = r#"
 
 ; typescript-basics/syntaxes/TypeScript.tmLanguage.json
 (type_annotation ":" @keyword.operator.type.annotation)
-(arrow_function "=>" @keyword.storage)
+; storage.type.function.arrow.ts covers both expressions and type signatures.
+"=>" @keyword.storage
 (interface_declaration name: (type_identifier) @type.interface)
 (enum_declaration name: (identifier) @type.enum)
 (class_declaration name: (type_identifier) @type.struct)

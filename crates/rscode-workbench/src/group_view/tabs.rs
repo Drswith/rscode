@@ -6,8 +6,7 @@
 //! - `src/vs/workbench/contrib/modernUI/browser/media/connectedEditorTabs.css`
 //!
 //! Modern UI invariant: ONLY the active connected tab uses `.rounded_t(6.0)` + concave shoulders.
-//! Inactive tab hover renders a `25px` high (`3.5px` top/bottom margin) uniform 4-corner
-//! [`VscInsetTabPill`] (`#2A2A2B` Dark 2026 / `#E4E4E6` Light 2026, zero shoulders).
+//! Connected inactive fills grow from 25px to 31px on hover without moving the content.
 //! Both Modern and Classic ALWAYS reserve the fixed `×` slot width so hover causes `0.0px` shift.
 
 use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
@@ -150,7 +149,7 @@ pub(super) fn render_group_tab_bar(
                                 render_connected_tab(
                                     ui, group.id, idx, tab, is_active, is_hovered,
                                     is_compact, show_close_glyph, git_status,
-                                    ctx, &pal, events, &mut close_hovered,
+                                    idx > 0 && idx - 1 != active_idx, ctx, &pal, events, &mut close_hovered,
                                 )
                             } else {
                                 render_classic_tab(
@@ -188,7 +187,7 @@ pub(super) fn render_group_tab_bar(
                             events.select_tab = Some((group.id, idx));
                         }
                         if is_modern {
-                            if !is_active && !next_is_active && idx + 1 < group.tabs.len() {
+                            if is_pill && !is_active && !next_is_active && idx + 1 < group.tabs.len() {
                                 ui.container(Style::row().w(1).h(row_h).bg(pal.inactive_bg).center())
                                     .children(|ui| {
                                         ui.container(
@@ -310,6 +309,7 @@ fn render_connected_tab(
     is_compact: bool,
     show_close_glyph: bool,
     git_status: GitFileStatus,
+    divider: bool,
     ctx: &GroupRenderCtx<'_>,
     pal: &TabPalette,
     events: &mut GroupEvents,
@@ -338,7 +338,7 @@ fn render_connected_tab(
                     );
                     render_convex_top_corner(ui, true, pal);
                 }
-                ui.container(Style::row().h_fill().pl(7).pr(6).gap(4).items_center())
+                ui.container(Style::row().h_fill().pl(if is_first { 7 } else { 6 }).pr(6).gap(4).items_center())
                     .children(|ui| {
                         render_tab_inner(
                             ui, group_id, idx, tab, true, is_hovered, show_close_glyph,
@@ -359,53 +359,32 @@ fn render_connected_tab(
             });
         resp
     } else {
-        // Keep the leading edge gutter. Interior fills use spacing-size20 (connectedEditorTabs.css:246).
-        let inset = if is_first { 0.0 } else { 2.0 };
-        let mut inner_resp = None;
-        let (_, outer_resp) = ui
-            .container(Style::row().h(slot_h).pl(if is_first { 4.0 } else { inset }).pr(inset)
+        // connectedEditorTabs.css:240–263. Only the fill changes, never the hit area.
+        let leading = if is_first { 4.0 + crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
+        let fill_h = inactive_fill_height(is_compact, is_hovered);
+        // connectedEditorTabs.css:88–99 places the divider inside the following tab.
+        let left = leading + 6.0 + if divider { 0.0 } else { crate::vsc_ui::STROKE_THICKNESS };
+        let (_, resp) = ui
+            .container(Style::row().h(slot_h).pl(left).pr(8).gap(5)
                 .bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
+                if divider {
+                    ui.container(Style::row().absolute().left(0).top((slot_h - 16.0) / 2.0)
+                        .w(1).h(16).bg(pal.tab_divider));
+                }
+                ui.container(Style::row().absolute().left(0).right(0).bottom(0).h(1).bg(pal.card_border));
                 ui.container(
-                    Style::row()
-                        .absolute()
-                        .left(0.0)
-                        .right(0.0)
-                        .bottom(0.0)
-                        .h(1.0)
-                        .bg(pal.card_border),
+                    Style::row().absolute().left(leading + 2.0).right(2)
+                        .top((slot_h - fill_h) / 2.0).h(fill_h).rounded(CORNER_RADIUS_SMALL)
+                        .bg(if is_hovered { pal.hover_bg } else { pal.inactive_bg }),
                 );
-                let pill_style = VscInsetTabPillStyle {
-                    slot_height: slot_h,
-                    inset_y: if is_compact { 2.0 } else { 4.0 },
-                    pad_x: 6.0 - inset,
-                    radius: 5.0,
-                    bg: pal.inactive_bg,
-                    hover_bg: pal.hover_bg,
-                    fg: if is_hovered { pal.hover_fg } else { pal.inactive_fg },
-                    hover_fg: pal.hover_fg,
-                    active: false,
-                };
-                inner_resp = Some(VscInsetTabPill::render(ui, tab.id, pill_style, true, |ui, fg| {
-                    render_tab_inner(
-                        ui, group_id, idx, tab, false, is_hovered, show_close_glyph,
-                        git_status, fg, CLOSE_SLOT_SIZE, 4.0, ctx, pal, events, close_hovered,
-                    );
-                }));
+                let fg = if is_hovered { pal.hover_fg } else { pal.inactive_fg };
+                render_tab_inner(
+                    ui, group_id, idx, tab, false, is_hovered, show_close_glyph,
+                    git_status, fg, CLOSE_SLOT_SIZE, 4.0, ctx, pal, events, close_hovered,
+                );
             });
-        // `VscInsetTabPill` is a nested interactive container, so forward its events
-        // (and handle clicks directly if the user clicked the inner pill or text).
-        if let Some(ref pr) = inner_resp {
-            if pr.hovered() {
-                events.hovered_tab = Some(tab.id);
-            }
-            if pr.double_clicked() {
-                events.pin_tab = Some((group_id, idx));
-            } else if pr.clicked() {
-                events.select_tab = Some((group_id, idx));
-            }
-        }
-        inner_resp.unwrap_or(outer_resp)
+        resp
     }
 }
 
@@ -505,7 +484,12 @@ fn render_tab_inner(
     };
     ui.row().gap(icon_gap).items_center().children(|ui| {
         render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 20.0 - icon_gap);
-        let title_el = ui.text(&tab.title).text_size(13).text_color(text_color);
+        let tracking = if ctx.shell_metrics.is_modern() {
+            crate::vsc_ui::select::ui_tracking(ui, &tab.title)
+        } else {
+            0.0
+        };
+        let title_el = ui.text(&tab.title).text_size(13).letter_spacing(tracking).text_color(text_color);
         if tab.is_preview {
             let _ = title_el.italic();
         } else {
@@ -520,7 +504,7 @@ fn render_tab_inner(
         }
     });
     let close_slot_actual = if !is_active && ctx.shell_metrics.is_modern() {
-        if git_dec.is_some() { close_slot_size - 2.0 } else { 16.0 }
+        16.0
     } else {
         close_slot_size
     };
@@ -550,8 +534,10 @@ fn render_tab_inner(
                     ui, ctx.icons, ctx.font_kinds, "circle-filled", "●", 10.0, text_color,
                 );
             } else if show_close_glyph {
-                // multieditortabscontrol.css: .tab-actions .action-label.codicon inherits color.
-                render_codicon(ui, ctx.icons, ctx.font_kinds, "close", "×", 14.0, base_fg);
+                // editorActions.ts:461 uses closeSmall (codiconsLibrary.ts, absent in the name map).
+                let glyph = if ctx.font_kinds.codicon == cpui::FontKind::Ui { '×' } else { '\u{ecee}' };
+                ui.text(glyph).font(ctx.font_kinds.codicon).text_size(16)
+                    .text_color(crate::vsc_ui::diagonal_ink(base_fg));
             }
         });
     if close_r.hovered() {
@@ -565,4 +551,21 @@ fn render_tab_inner(
         ui, &close_r, "Close", Some(CommandId::CLOSE_ACTIVE_EDITOR),
         Side::Bottom, ctx.keymap, ctx.when_ctx,
     );
+}
+
+fn inactive_fill_height(compact: bool, hovered: bool) -> f32 {
+    match (compact, hovered) {
+        (false, false) => 25.0,
+        (false, true) => crate::vsc_ui::EDITOR_TAB_CONNECTED_HEIGHT,
+        (true, false) => 20.0,
+        (true, true) => 24.0 - crate::vsc_ui::STROKE_THICKNESS,
+    }
+}
+
+#[test]
+fn connected_hover_grows_only_the_inactive_fill() {
+    assert_eq!(inactive_fill_height(false, false), 25.0);
+    assert_eq!(inactive_fill_height(false, true), 31.0);
+    assert_eq!(inactive_fill_height(true, false), 20.0);
+    assert_eq!(inactive_fill_height(true, true), 23.0);
 }

@@ -120,23 +120,26 @@ pub(super) fn menu_position(
 ) -> (f32, f32) {
     let gap = if context_menu { 2.0 } else { 0.0 };
     let below = if context_menu { y.floor() + gap } else { y };
-    let left = if x + width > win_w && x >= width {
-        // contextview.ts:311–318: a mouse event has a 2×2 anchor.
-        x + gap - width
-    } else {
-        x
-    };
-    // Keep one standard deviation of the CSS shadow visible when flipping is possible.
-    let clearance = SHADOW_BLUR * 0.5;
-    let top = if below + height + clearance > win_h && y >= height + gap + clearance {
+    // layout.ts:67–84,116–135 uses the border box, excluding the painted shadow.
+    let top = if below + height <= win_h {
+        below
+    } else if height <= y {
         y - height
     } else {
-        below
+        (win_h - height).max(0.0)
     };
-    (
-        left.clamp(0.0, (win_w - width).max(0.0)),
-        top.clamp(0.0, (win_h - height).max(0.0)),
-    )
+    // With no vertical clearance, avoid the cursor horizontally instead of aligning to it.
+    let overlaps = top < below && top + height > y;
+    let after = if overlaps { x + gap } else { x };
+    let before = if overlaps { x } else { x + gap };
+    let left = if after + width <= win_w {
+        after
+    } else if width <= before {
+        before - width
+    } else {
+        (win_w - width).max(0.0)
+    };
+    (left.max(0.0), top.max(0.0))
 }
 
 // menu.ts:1159–1184,1356–1364. The parent action's box includes the
@@ -193,12 +196,12 @@ mod tests {
             (40.0, 50.0)
         );
         assert_eq!(
-            menu_position((40.0, 352.0), size, screen, true),
-            (40.0, 354.0)
+            menu_position((40.0, 358.0), size, screen, true),
+            (40.0, 360.0)
         );
         assert_eq!(
-            menu_position((40.0, 353.0), size, screen, true),
-            (40.0, 233.0)
+            menu_position((40.0, 359.0), size, screen, true),
+            (40.0, 239.0)
         );
         assert_eq!(
             menu_position((600.0, 420.0), size, screen, true),
@@ -207,6 +210,12 @@ mod tests {
         assert_eq!(
             submenu_position((600.0, 420.0), 380.0, size, screen),
             (160.0, 332.0)
+        );
+        let tall = (220.0, 300.0);
+        assert_eq!(menu_position((40., 240.), tall, screen, true), (42., 180.));
+        assert_eq!(
+            menu_position((600., 240.), tall, screen, true),
+            (380., 180.)
         );
         let edge = 300.75;
         assert_eq!(

@@ -157,7 +157,8 @@ impl SearchViewState {
                                             any_focused = true;
                                         }
 
-                                        // Outer `22x22` `codicon-replace-all` icon button (`searchview.css:113`).
+                                        // searchview.css:113 centers the 22px action in a 25px bar
+                                        // beside a 26px input. Classic reserves a 20px slot.
                                         let rep_all_fg = if self.query.is_empty()
                                             || self.results.total_matches() == 0
                                         {
@@ -166,7 +167,8 @@ impl SearchViewState {
                                             to_cpui_color(colors.icon_fg)
                                         };
                                         let (_, rep_all_r) = ui
-                                            .container(Style::row().size(if modern { 22 } else { 20 }, 22).rounded(4).center())
+                                            .container(Style::row().size(22, 22)
+                                                .mr(if modern { 0 } else { -2 }).mb(1).rounded(4).center())
                                             .hover(|s| s.bg(hover_bg))
                                             .children_with_response(|ui| {
                                                 render_codicon(

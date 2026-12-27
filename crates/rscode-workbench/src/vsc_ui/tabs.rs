@@ -288,21 +288,23 @@ pub(crate) fn resource_hover(
     let r = anchor.rect();
     let width = measured.min(max_width) + 18.0;
     let height = 6.0 + 19.0 * (measured / max_width).ceil().max(1.0);
-    let left = (x.floor() + 10.0).min((w - width - 2.0).max(0.0));
+    let left = (x.round() + 10.0).min((w - width - 2.0).max(0.0));
     let below = r.y + r.h - seam;
     let top = if below + height > h { (r.y - height).max(0.0) } else { below };
 
     // hover.css: compact mouse hovers keep the 5px radius and 19px line box.
     let pal = super::VscPalette::current();
     let bg = pal.hover_widget_bg;
+    // frostedGlass.css:12,59–62 sets the Modern hover tint over the editor.
+    let tint = if pal.modern_ui { bg.alpha(bg.a * 0.92) } else { bg };
     let edge = pal.hover_widget_border;
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
-        .rounded(12)
+        .rounded(5)
         .shadow(12, 0, pal.widget_shadow.alpha(0.14))
         .children(|ui| {
-            ui.container(Style::column().max_w(max_width + 18.0).px(8).py(2)
-                .rounded(5).bg(bg).border(1, bg.mix(edge.alpha(1.0), edge.a)))
+            ui.container(Style::column().max_w(max_width + 18.0).px(9).py(3)
+                .rounded(5).bg(tint).border(1, bg.mix(edge.alpha(1.0), edge.a)))
                 .children(|ui| {
                     ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
                 });

@@ -109,7 +109,9 @@ pub(super) fn render_search_results(
                             .w_fill()
                             .h(22)
                             .pl(11.0 + tree_indent)
-                            .pr(12)
+                            // searchview.css:339 measures 12px. Classic already reserves
+                            // the sidebarPart.ts divider outside the tree (panels_shell.rs).
+                            .pr(if modern { 12.0 } else { 12.0 - crate::vsc_ui::STROKE_THICKNESS })
                             .gap(4)
                             .rounded(list_colors.row_radius)
                             .border(1, file_border)
@@ -288,7 +290,8 @@ pub(super) fn render_search_results(
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
                                     if !before.is_empty() {
-                                        ui.text(before).text_size(13).line_height(22).text_color(fg);
+                                        let advance = ui.font_system().measure(cpui::Font::ui(13.0), before);
+                                        ui.text(before).w(advance).text_size(13).line_height(22).text_color(fg);
                                     }
                                     if !hit.is_empty() {
                                         if show_replace_preview {

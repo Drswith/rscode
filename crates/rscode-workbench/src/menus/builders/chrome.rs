@@ -319,8 +319,8 @@ pub fn render_chrome_visibility_menu(
             return;
         }
         activity_bar_menu(menu, nls, &mut routes);
-        // Preserve the workbench's three visibility toggles on the empty rail.
-        menu.separator();
+        // activitybarPart.ts:657–662 appends visibility directly after Move.
+        // Keep all three M10 controls together in that layout group.
         routes.push((menu.item(t(nk::MI_PRIMARY_SIDE_BAR)).checked(side_bar_visible).id(), ChromeContextAction::ToggleSideBar));
         routes.push((menu.item(t(nk::MI_PANEL)).checked(panel_visible).id(), ChromeContextAction::TogglePanel));
         routes.push((menu.item(t(nk::MI_STATUS_BAR)).checked(status_bar_visible).id(), ChromeContextAction::ToggleStatusBar));

@@ -119,14 +119,19 @@ impl VscBreadcrumbs {
                     .overflow_hidden(),
             )
             .children_with_response(|ui| {
+                let focus = focus_ink(&pal);
                 let mut advance = 0.0_f32;
                 for (idx, seg) in segments.iter().enumerate() {
                     // editortitlecontrol.css and breadcrumbsWidget.ts put the separator inside the item.
                     let active = selected == Some(idx);
                     let fg = if active {
-                        pal.breadcrumb_active_sel_fg
+                        if pal.breadcrumb_active_sel_fg == pal.breadcrumb_focus_fg {
+                            focus
+                        } else {
+                            pal.breadcrumb_active_sel_fg
+                        }
                     } else if prev_hovered == Some(idx) {
-                        pal.breadcrumb_focus_fg
+                        focus
                     } else {
                         pal.breadcrumb_fg
                     };
@@ -141,7 +146,10 @@ impl VscBreadcrumbs {
                                     (codicon_font, 16, 3)
                                 };
                                 ui.container(Style::row().w(16 + gap).items_center()).children(|ui| {
-                                    ui.text(glyph).font(font).text_size(size).text_color(seg.icon_color.unwrap_or(fg));
+                                    let ink = seg.icon_color.unwrap_or(fg);
+                                    ui.text(glyph).font(font).text_size(size).text_color(
+                                        if seg.is_seti_icon { ink } else { super::diagonal_ink(ink) },
+                                    );
                                 });
                             }
                             // Snap cumulative CSS advances so each separator lands on a device pixel.
@@ -157,7 +165,7 @@ impl VscBreadcrumbs {
                             });
                             if idx + 1 < segments.len() {
                                 if let Some(ch) = chevron && codicon_font != FontKind::Ui {
-                                    ui.text(ch).font(codicon_font).text_size(16).text_color(super::codicon_ink(fg));
+                                    ui.text(ch).font(codicon_font).text_size(16).text_color(super::diagonal_ink(fg));
                                 } else {
                                     ui.text("›").text_size(13).text_color(fg);
                                 }
@@ -191,4 +199,21 @@ impl VscBreadcrumbs {
             clicked_rect,
         }
     }
+}
+
+// editorColors.ts:369–383. The inherited palette uses transparent(foreground, 0.8)
+// for idle items and an HSL lightness adjustment for focus and selection.
+fn focus_ink(pal: &VscPalette) -> Color {
+    let fg = pal.description_fg;
+    if pal.breadcrumb_focus_fg != fg || pal.breadcrumb_fg != fg.alpha(0.8) {
+        return pal.breadcrumb_focus_fg;
+    }
+    let base = rscode_theme::Rgba8 {
+        r: (fg.r * 255.0).round() as u8,
+        g: (fg.g * 255.0).round() as u8,
+        b: (fg.b * 255.0).round() as u8,
+        a: (fg.a * 255.0).round() as u8,
+    };
+    let (h, s, l) = base.to_hsl();
+    crate::to_cpui_color(rscode_theme::Rgba8::from_hsl(h, s, l * if pal.is_dark { 1.1 } else { 0.8 }, base.a))
 }

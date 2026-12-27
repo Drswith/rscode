@@ -18,7 +18,7 @@ thread_local! {
 pub(crate) fn capture(app: &WorkbenchApp, ui: &Ui<'_>) {
     CLASSIC_ITEM.set(None);
     if !app.shell_metrics.is_modern() {
-        panel_labels(app, ui, |item, _| {
+        panel_labels(app, ui, |item, _, _| {
             if ui.pointer().is_some_and(|(x, y)| item.contains(x, y)) {
                 CLASSIC_ITEM.set(Some(item));
             }
@@ -36,7 +36,7 @@ pub(super) fn action_rect(r: Rect) -> Rect {
 
 // part.css:49–59, panelpart.css:11, paneCompositePart.css:90–100,192.
 // The 35px Classic action is centered in the strip below its top border.
-fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32)) {
+fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32, bool)) {
     let Some(panel) = app.last_layout.panel_rect else {
         return;
     };
@@ -73,7 +73,11 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32)
             11.0
         };
         let width = super::text_width(ui, label) * size / super::metrics::FONT_SIZE + 2.0 * pad;
-        emit(Rect::new(left, top, width, height), pad);
+        emit(
+            Rect::new(left, top, width, height),
+            pad,
+            *id == app.view_containers.active_panel,
+        );
         left += width;
     }
 }
@@ -237,7 +241,7 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
             byte += ch.len_utf8();
         }
     }
-    let (tabs, active) = chrome_ink(app, ui, rect, group, tab, &mut add);
+    let (tabs, active, checked_panel) = chrome_ink(app, ui, rect, group, tab, &mut add);
     list_ink(app, ui, |x, y, area, fg, bg| {
         let delta = (brightness(fg.composite_over(bg)) - brightness(bg)).abs();
         add(x, y, area * delta / full);
@@ -261,6 +265,9 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
             colors.editor_bg
         } else if crumbs {
             colors.breadcrumb.background
+        } else if checked_panel.contains(x, y) {
+            // connectedPaneTabs.css:135,188–200 uses the panel surface for the checked tab.
+            colors.panel_bg
         } else if strip || on_tab {
             colors.connected_tabs_bg
         } else {
@@ -268,6 +275,10 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         };
         let fg = if crumbs {
             colors.breadcrumb.foreground.composite_over(bg)
+        } else if checked_panel.contains(x, y) {
+            colors.modern_tab_active_fg.composite_over(bg)
+        } else if strip {
+            colors.panel_title_inactive_fg.composite_over(bg)
         } else if on_tab && !active.contains(x, y) {
             colors.tab_inactive_fg.composite_over(bg)
         } else {
@@ -295,7 +306,7 @@ fn chrome_ink(
     group: &crate::EditorGroup,
     tab: &crate::EditorTab,
     mut add: impl FnMut(f32, f32, f32),
-) -> (Rect, Rect) {
+) -> (Rect, Rect, Rect) {
     let bounds = app.last_layout.bounds;
     let body = ui
         .font_system()
@@ -364,10 +375,14 @@ fn chrome_ink(
         x += 6.0 + width + 28.0;
     }
     let tabs = Rect::new(rect.x, top, (x - rect.x).min(rect.w), height);
-    panel_labels(app, ui, |item, pad| {
+    let mut checked_panel = Rect::default();
+    panel_labels(app, ui, |item, pad, checked| {
+        if checked {
+            checked_panel = item;
+        }
         label(item.x + pad, item.y + item.h * 0.5, item.w - 2.0 * pad);
     });
-    (tabs, active)
+    (tabs, active, checked_panel)
 }
 
 fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, Rgba8, Rgba8)) {
@@ -562,22 +577,5 @@ pub(super) fn paint(ui: &mut Ui<'_>, menu: Rect) {
     });
 }
 
-#[test]
-fn gaussian_preserves_coverage_and_orientation() {
-    let mut grid = [0.; 19 * 15];
-    grid[7 * 19 + 10] = 1.;
-    let out = blur(&grid, 19, 15);
-    assert!((out.iter().sum::<f32>() - 1.).abs() < 0.001);
-    assert_eq!(out[7 * 19 + 9], out[7 * 19 + 11]);
-    assert!(out[7 * 19 + 10] > out[6 * 19 + 10]);
-}
-
-#[test]
-fn classic_anchor_only_applies_to_the_clicked_panel_item() {
-    let action = Rect::new(8.0, 30.5, 84.0, 35.0);
-    let icon = Rect::new(0.0, 90.0, 36.0, 36.0);
-    CLASSIC_ITEM.set(Some(action));
-    assert_eq!(action_rect(icon), icon);
-    assert_eq!(action_rect(Rect::new(8.0, 31.0, 81.0, 34.0)), action);
-    CLASSIC_ITEM.set(None);
-}
+#[cfg(test)]
+mod tests;

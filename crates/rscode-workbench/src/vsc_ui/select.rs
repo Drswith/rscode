@@ -236,7 +236,10 @@ impl VscSelect {
                             .children(|_| {});
                         ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
-                                ui.text(desc).text_size(13).line_height(13.0 * 1.4).text_color(pal.settings_dropdown_fg);
+                                // selectBoxCustom.ts:476 sets only the background. Inherit workbench foreground.
+                                let tracking = ui_tracking(ui, desc);
+                                ui.text(desc).text_size(13).letter_spacing(tracking)
+                                    .line_height(13.0 * 1.4).text_color(pal.description_fg);
                             });
                     }
                 });
@@ -267,13 +270,12 @@ impl VscSelect {
     }
 }
 
-// workbench/browser/media/style.css uses -apple-system. Match average Latin advances
+// workbench/browser/media/style.css uses -apple-system. Match system Latin advances
 // on the fallback UI face, accounting for the gaps between letters.
 pub(crate) fn ui_tracking(ui: &Ui<'_>, text: &str) -> f32 {
-    if !cfg!(target_os = "macos") || !text.is_ascii() {
+    if !cfg!(target_os = "macos") || !text.is_ascii() || text.len() < 2 {
         return 0.0;
     }
-    let letters = "abcdefghijklmnopqrstuvwxyz";
-    let width = ui.font_system().measure(cpui::Font::ui(13.0), letters);
-    (super::floating_menu::text_width(ui, letters) - width) / (letters.len() - 1) as f32
+    let width = ui.font_system().measure(cpui::Font::ui(13.0), text);
+    (super::floating_menu::text_width(ui, text) - width) / (text.len() - 1) as f32
 }

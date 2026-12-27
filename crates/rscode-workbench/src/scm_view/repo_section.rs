@@ -332,15 +332,19 @@ pub(super) fn render_scm_file_row(
             ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
                     render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 18.0);
+                    let name_w = ui.font_system().measure(cpui::Font::ui(13.0), file_name);
                     ui.text(file_name)
+                        .w(name_w)
                         .text_size(13)
                         .truncate()
                         .text_color(fg);
                     if !view_as_tree
                         && let Some(dir) = parent_dir
                     {
-                        ui.container(Style::row().w(6));
+                        // iconlabel.css: description margin is half its 0.9em font size.
+                        ui.container(Style::row().w(13.0 * 0.9 * 0.5));
                         ui.text(dir)
+                            .mt(1)
                             .text_size(12)
                             .truncate()
                             .w_fill()
@@ -529,11 +533,17 @@ pub(super) fn render_group_header(
                         .center(),
                 )
                 .children(|ui| {
-                    let count = ui.text(count_str).line_height(11).text_color(pal.badge_fg);
                     if pal.modern_ui {
-                        count.text_size(10).font_semibold();
+                        // scm.css: tabular-nums reserves one zero advance per digit.
+                        let font = cpui::Font::ui(10.0);
+                        let digit = ui.font_system().measure(font, "0");
+                        let width = ui.font_system().measure(font, count_str);
+                        ui.container(Style::row().w(digit * count_str.len() as f32).center()).children(|ui| {
+                            ui.text(count_str).w(width).line_height(11).text_size(10)
+                                .font_semibold().text_color(pal.badge_fg);
+                        });
                     } else {
-                        count.text_size(11);
+                        ui.text(count_str).line_height(11).text_size(11).text_color(pal.badge_fg);
                     }
                 });
             });

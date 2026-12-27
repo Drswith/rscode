@@ -418,6 +418,12 @@ fn git_scm_worker_wakes_on_actions_and_external_index_changes() {
 
     assert!(wait_for(&mut worker, &|s| s.branch.as_deref() == Some("main") && s.staged.is_empty()));
     assert!(worker.latest_snapshot().is_some());
+    assert_eq!(worker.branch_has_upstream(), Some(false));
+    repo.git(&["branch", "tracking"]);
+    repo.git(&["branch", "--set-upstream-to=tracking", "main"]);
+    worker.refresh();
+    assert!(wait_for(&mut worker, &|s| s.ahead == 0 && s.behind == 0));
+    assert_eq!(worker.branch_has_upstream(), Some(true));
     assert!(wakes.load(Ordering::SeqCst) >= 1);
 
     // Modify file and stage externally via `git add` -> .git/index watcher refreshes worker.

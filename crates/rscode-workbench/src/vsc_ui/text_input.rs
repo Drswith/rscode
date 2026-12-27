@@ -489,7 +489,8 @@ impl VscTextInput {
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
     ) -> VscTextInputOutput {
         let pal = VscPalette::current();
-        let radius = Self::corner_radius(pal.modern_ui);
+        // inputBox.css:11, the find/replace controls sit inside a 4px input.
+        let radius = if options.is_empty() { Self::corner_radius(pal.modern_ui) } else { CORNER_RADIUS_SMALL };
         let mut toggled_option = None;
         let focus_border = focused_input_border(&pal);
         let border = border.unwrap_or(pal.input_border);
@@ -497,7 +498,6 @@ impl VscTextInput {
         let mut outer_style = Style::row()
             .h(height)
             .pl(6.0)
-            .pr(0.0)
             .gap(2.0)
             .rounded(radius)
             .bg(pal.input_bg)

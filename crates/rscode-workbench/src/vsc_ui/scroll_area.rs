@@ -169,7 +169,7 @@ impl VscScrollArea {
         self
     }
 
-    /// Settings uses the workbench scrollbar width and keeps a subdued thumb after filtering.
+    /// Settings uses the workbench scrollbar width and can finish a fade after filtering.
     pub(crate) const fn settings_tree(mut self, filtered: bool) -> Self {
         self.settings_tree = Some(filtered);
         self
@@ -301,7 +301,9 @@ impl VscScrollArea {
                     // scrollableElement.ts listens for mouseover, not a stationary pointer
                     // under a newly opened list.
                     let inside = ptr.is_some_and(|(x, y)| rect.contains(x, y));
-                    state.mouse_over = self.resumed_opacity.is_none() && inside && (state.mouse_over || state.pointer != ptr || pressed);
+                    state.mouse_over = inside
+                        && (self.settings_tree.is_some() || self.resumed_opacity.is_none())
+                        && (state.mouse_over || state.pointer != ptr || pressed);
                     state.pointer = ptr;
                     let Some((thumb_y, thumb_h)) = thumb_geom else {
                         state.dragging = false;
@@ -373,7 +375,8 @@ impl VscScrollArea {
                 Motion::new(if show_thumb { 0.1 } else { 0.8 }).linear(),
             );
             let opacity = if let Some(remaining) = self.resumed_opacity.filter(|_| !show_thumb) {
-                if remaining > 0.0 && thumb_geom.is_some() {
+                let holding = self.settings_tree.is_some() && remaining == 1.0;
+                if !holding && remaining > 0.0 && (thumb_geom.is_some() || self.settings_tree == Some(true)) {
                     ui.request_repaint();
                 }
                 remaining
@@ -382,13 +385,8 @@ impl VscScrollArea {
             };
             // scrollbarState.ts returns the entire track when the filtered content fits.
             let filtered = self.settings_tree == Some(true) && viewport_h > 0.0 && thumb_geom.is_none();
-            let thumb_color = if filtered && opacity == 0.0 {
-                // shortcut: retain the fade tail until filtered trees have a timed opacity.
-                pal.scrollbar_bg.alpha(pal.scrollbar_bg.a * 0.1)
-            } else {
-                thumb_color.alpha(thumb_color.a * opacity)
-            };
-            if (opacity > 0.0 && thumb_geom.is_some()) || filtered {
+            if opacity > 0.0 && (thumb_geom.is_some() || filtered) {
+                let thumb_color = thumb_color.alpha(thumb_color.a * opacity);
                 let (thumb_y, thumb_h) = thumb_geom.unwrap_or((0.0, viewport_h));
                 ui.container(
                     Style::column()

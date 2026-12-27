@@ -124,39 +124,60 @@ pub(super) fn render_single_repo(
                         render_codicon(ui, icons, font_kinds, name, fallback, 16.0, tint);
                     });
             },
-            |_, ui, i, _| {
+            |state, ui, i, _| {
                 if i == 0 {
                     ui.row().pr(if modern { 1 } else { 4 }).children(|ui| {
                         header_action =
                             render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx);
                     });
                 } else {
-                    // scmHistoryViewPane.ts: automatic references for the current branch.
-                    ui.row().pt(2).items_center().children(|ui| {
-                        render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
-                        ui.text("Auto").text_size(11).text_color(icon);
-                    });
-                    let (_, refresh) = ui
-                        .container(Style::row().size(20, 20).rounded(4).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "refresh", "↻", 16.0, icon);
+                    // scm.css:856 and extensions/git/package.json scm/history/title.
+                    ui.row().gap(4).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
+                        ui.row().pr(4).items_center().children(|ui| {
+                            render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
+                            ui.text("Auto").text_size(11).text_color(icon);
                         });
-                    workbench_tooltip(
-                        ui,
-                        &refresh,
-                        "Refresh",
-                        Some(CommandId::GIT_REFRESH),
-                        Side::Bottom,
-                        keymap,
-                        when_ctx,
-                    );
-                    if refresh.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if refresh.clicked() {
-                        header_action = ScmAction::Refresh;
-                    }
+                        // Remote operations require a Git history provider. Only refresh is local.
+                        let remote = match state.branch_has_upstream {
+                            Some(true) => Some(("repo-push", "Push (unavailable)")),
+                            Some(false) => Some(("cloud-upload", "Publish Branch (unavailable)")),
+                            None => None,
+                        };
+                        for (name, tip) in [
+                            Some(("target", "Reveal Current Commit (unavailable)")),
+                            Some(("git-fetch", "Fetch (unavailable)")),
+                            Some(("repo-pull", "Pull (unavailable)")),
+                            remote,
+                            Some(("refresh", "Refresh")),
+                            Some(("more", "More Actions (unavailable)")),
+                        ].into_iter().flatten() {
+                            let cmd = (name == "refresh").then_some(CommandId::GIT_REFRESH);
+                            let tint = if name == "repo-pull" && state.branch_has_upstream != Some(true) {
+                                to_cpui_color(colors.disabled_fg)
+                            } else {
+                                icon
+                            };
+                            let (_, btn) = ui
+                                .container(Style::row().size(20, 20).rounded(4).center())
+                                .hover(|s| if cmd.is_some() { s.bg(hover_bg) } else { s })
+                                .children_with_response(|ui| {
+                                    if name == "more" {
+                                        super::render_toolbar_more(ui, icons, font_kinds, tint);
+                                    } else {
+                                        render_codicon(ui, icons, font_kinds, name, "", 16.0, tint);
+                                    }
+                                });
+                            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
+                            if cmd.is_some() {
+                                if btn.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if btn.clicked() {
+                                    header_action = ScmAction::Refresh;
+                                }
+                            }
+                        }
+                    });
                 }
             },
             |_, _, _, _| {},
@@ -444,12 +465,6 @@ fn render_changes_actions(
 ) -> ScmAction {
     let mut act = ScmAction::None;
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
-    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
-    let more_fg = if modern {
-        to_cpui_color(theme.colors.tab_inactive_fg).alpha(0.83)
-    } else {
-        icon_fg
-    };
     let mut more_resp = None;
     ui.row().gap(4).items_center().children(|ui| {
         for (icon, fallback, tip, cmd, emit) in [
@@ -486,7 +501,7 @@ fn render_changes_actions(
             .container(Style::row().size(20, 20).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", if modern { 14.0 } else { 16.0 }, more_fg);
+                super::render_toolbar_more(ui, icons, font_kinds, icon_fg);
             });
         if resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
