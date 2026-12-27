@@ -70,11 +70,25 @@ impl WorkbenchApp {
         self.last_layout = layout;
         // gridview.ts:935 skips unchanged leaves. paneCompositePart.ts:686
         // recomputes floating insets only when its grid slot is laid out.
-        let primary_card = ui.local_mut("primary-card-layout", || (None, None), |cache| {
-            if cache.0 != layout.primary_outer_rect {
-                *cache = (layout.primary_outer_rect, layout.primary_card_rect());
+        // A horizontal maximize does not resize a full-height sidebar. Changes to
+        // the column order, however, can transfer its outer gutter at equal width.
+        let key = (
+            layout.primary_outer_rect,
+            layout.gap,
+            config.side_bar_location,
+            config.activity_bar_location,
+            config.panel_location,
+            config.panel_alignment,
+            layout.secondary_side_bar_rect.is_some(),
+            layout.panel_rect.is_some(),
+        );
+        let primary_card = ui.local_mut("primary-card-layout", || None, |cache| {
+            if let Some((last, card)) = *cache && last == key {
+                return card;
             }
-            cache.1
+            let card = layout.primary_card_rect();
+            *cache = Some((key, card));
+            card
         });
 
         let root_bg = if metrics.is_floating_cards() {

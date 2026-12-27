@@ -37,20 +37,28 @@ impl WorkbenchApp {
             start
         };
         let size = self.terminal_settings.font_size;
-        let line = self.terminal_settings.line_height;
+        let line = size.max(crate::vsc_ui::KEYBINDING_LABEL_HEIGHT);
         let fg = to_cpui_color(self.colors.terminal_initial_hint_fg);
         let link = to_cpui_color(self.colors.text_link_fg);
         let compact = width <= 500.0;
-        let lead = "Use Split Terminal to open a second shell.";
+        let chord = crate::tooltip::resolve_command_chord(
+            &self.keymap,
+            rscode_workspace::CommandId::TERMINAL_SPLIT,
+            self.when_context(),
+        );
+        let lead = "Use Split Terminal";
+        let purpose = " to open a second shell.";
         let prose = " Start typing to dismiss or ";
         let dismiss = "don't show";
         let detail = " this again.";
-        let chars = lead.len() + prose.len() + dismiss.len() + detail.len();
+        let font = cpui::Font::mono(size);
+        let text_width: f32 = [lead, purpose, prose, dismiss]
+            .iter().map(|s| ui.font_system().measure(font, s).ceil()).sum();
         ui.container(
             Style::row()
                 .absolute()
                 .left(left)
-                .top(TERMINAL_PAD_Y)
+                .top(TERMINAL_PAD_Y + (size - line) / 2.0)
                 .w(width)
                 .h(line)
                 .items_center()
@@ -60,12 +68,29 @@ impl WorkbenchApp {
             if compact {
                 ui.text("Split Terminal · ").mono().text_size(size).text_color(fg);
             } else {
-                let intro = if cell * chars as f32 <= width {
-                    lead
-                } else {
-                    "Split Terminal."
-                };
-                ui.text(intro).mono().text_size(size).text_color(fg);
+                // Measure the actual caps, including user-defined two-step chords.
+                let key = ("terminal-hint-chord", chord);
+                let keys = ui.local_mut(key, || 0.0_f32, |w| *w);
+                let expanded = text_width + keys <= width;
+                ui.text(if expanded { lead } else { "Split Terminal" }).mono().text_size(size).text_color(fg);
+                if let Some(chord) = chord {
+                    let (_, binding) = ui.row().pl(cell).children_with_response(|ui| {
+                        crate::vsc_ui::VscKeybindingLabel::show_formatted(
+                            ui, crate::tooltip::DisplayChord::new(chord, self.keymap.platform()),
+                        );
+                    });
+                    if binding.rect().w != keys {
+                        ui.local_mut(key, || 0.0_f32, |w| *w = binding.rect().w);
+                        ui.request_repaint();
+                    }
+                    if binding.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if binding.clicked() {
+                        self.split_terminal(Some(idx));
+                    }
+                }
+                ui.text(if expanded { purpose } else { "." }).mono().text_size(size).text_color(fg);
                 ui.text(prose).mono().text_size(size).text_color(fg);
             }
             let (_, resp) = ui

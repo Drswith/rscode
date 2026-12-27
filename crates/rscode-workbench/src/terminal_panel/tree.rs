@@ -303,7 +303,8 @@ fn render_terminal_tab_row(
                         Style::row()
                             .w_fill()
                             .h(22)
-                            .px(10)
+                            // terminal.css:425 and modernUI/tabs.css:1225.
+                            .px(if modern { 8 } else { 10 })
                             .gap(4)
                             .rounded(if modern { 4 } else { 0 })
                             .border(1, if targeted { accent } else { transparent() })
@@ -339,7 +340,9 @@ fn render_terminal_tab_row(
                                     16.0,
                                     if is_active { fg } else { muted },
                                 );
-                                ui.text(sess.title.as_str())
+                                // terminalTabsList.ts:387 separates the icon and title with a space.
+                                let space = ui.font_system().measure(cpui::Font::ui(13.0), " ");
+                                ui.text(sess.title.as_str()).ml(space)
                                     .text_size(13)
                                     .truncate()
                                     .w_fill()
