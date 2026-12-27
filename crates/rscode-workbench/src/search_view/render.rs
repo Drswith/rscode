@@ -215,7 +215,8 @@ impl SearchViewState {
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
-                                        ui, icons, font_kinds, "ellipsis", "…", 16.0, fg,
+                                        ui, icons, font_kinds, "ellipsis", "…",
+                                        if modern { 14.0 } else { 16.0 }, fg,
                                     );
                                 });
                             if filt_r.hovered() {
@@ -375,11 +376,18 @@ impl SearchViewState {
                                 .text_size(13)
                                 .text_color(info_fg);
                             } else {
-                                let separator = if matches > 0 { " - " } else { "" };
+                                let separator = match (matches, modern) {
+                                    (0, _) => "",
+                                    (_, true) => " -",
+                                    (_, false) => " - ",
+                                };
                                 ui.text(format_args!("{matches} results in {files} files{separator}"))
                                     .text_size(13)
                                     .text_color(info_fg);
                                 if matches > 0 {
+                                    if modern {
+                                        ui.container(Style::row().w(2));
+                                    }
                                     ui.text("Open in editor").text_size(13).text_color(link_fg);
                                 }
                             }

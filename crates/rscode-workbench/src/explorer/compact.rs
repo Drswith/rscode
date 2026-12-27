@@ -20,6 +20,7 @@ pub struct ExplorerUxState {
     pub focused_row_idx: Option<usize>,
     /// Stable node ID of the focused row.
     pub focused_node_id: Option<u64>,
+    last_editor: Option<u64>,
     /// Active segment index inside a compacted `a/b/c` directory row.
     pub focused_segment_idx: usize,
     /// Currently hovered `(row_node_id, segment_idx)` for per-segment hover underline.
@@ -60,6 +61,7 @@ impl ExplorerUxState {
             compact_folders: true,
             focused_row_idx: None,
             focused_node_id: None,
+            last_editor: None,
             focused_segment_idx: 0,
             hovered_segment: None,
             scroll_y: 0.0,
@@ -79,6 +81,29 @@ impl ExplorerUxState {
     /// Invalidates cached filter projection so the next render recomputes matches.
     pub fn invalidate_filter_cache(&mut self) {
         self.cached_filter_query.clear();
+    }
+
+    // explorerView.ts selectActiveFile: preserve manual tree navigation until the editor changes.
+    pub(super) fn sync_editor_focus(
+        &mut self,
+        rows: &[CompactTreeRow],
+        editor: Option<(u64, &std::path::Path)>,
+    ) {
+        let id = editor.map(|(id, _)| id);
+        if self.last_editor != id {
+            self.last_editor = id;
+            self.focused_row_idx =
+                editor.and_then(|(_, path)| rows.iter().position(|r| r.rel_path == path));
+            self.focused_node_id = self.focused_row_idx.map(|idx| rows[idx].node_id);
+            self.focused_segment_idx = 0;
+        } else if let Some(node) = self.focused_node_id
+            && self.focused_row_idx.and_then(|idx| rows.get(idx)).is_none_or(|r| r.node_id != node)
+        {
+            self.focused_row_idx = rows.iter().position(|row| row.node_id == node);
+            if self.focused_row_idx.is_none() {
+                self.focused_node_id = None;
+            }
+        }
     }
 
     /// Rebuilds the cached uncollapsed [`CompactTreeRow`] slice only when input changed
@@ -328,5 +353,38 @@ pub fn fallback_segment(
         rel_path: rel_path.to_path_buf(),
         is_expanded,
         git_status,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CompactTreeRow, ExplorerUxState, GitFileStatus};
+
+    #[test]
+    fn editor_switch_reveals_file_but_tree_reordering_preserves_manual_focus() {
+        let row = |node_id, name: &str| CompactTreeRow {
+            node_id,
+            name: name.into(),
+            rel_path: name.into(),
+            depth: 0,
+            is_dir: false,
+            is_expanded: false,
+            git_status: GitFileStatus::Clean,
+            segments: Vec::new(),
+        };
+        let mut rows = [row(1, "a"), row(2, "b")];
+        let mut ux = ExplorerUxState::new();
+        let first = Some((10, std::path::Path::new("a")));
+        ux.sync_editor_focus(&rows, first);
+        assert_eq!(ux.focused_node_id, Some(1));
+        ux.focused_row_idx = Some(1);
+        ux.focused_node_id = Some(2);
+        rows.swap(0, 1);
+        ux.sync_editor_focus(&rows, first);
+        assert_eq!(ux.focused_row_idx, Some(0));
+        ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
+        assert_eq!(ux.focused_row_idx, Some(1));
+        ux.sync_editor_focus(&rows, None);
+        assert_eq!(ux.focused_node_id, None);
     }
 }

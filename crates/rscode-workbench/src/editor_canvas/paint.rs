@@ -107,7 +107,7 @@ pub fn paint_editor_viewport_with_options(
 
     let font = Font::mono(opts.font_size.clamp(6.0, 120.0));
     let metrics = frame.metrics(font);
-    let cell_w = metrics.cell.max(4.0);
+    let cell_w = super::minimap::editor_cell_width(metrics.cell, font.size).max(4.0);
     let line_count = buf.line_count().max(1);
     let layout = EditorLayout::compute_with_metrics(line_count, cell_w, opts.line_height, opts.line_numbers);
     // viewLineOptions.ts: center the font box, leaving odd leading below the baseline.
@@ -146,6 +146,7 @@ pub fn paint_editor_viewport_with_options(
     let first_display_row = ((snap.scroll_y - layout.pad_top).max(0.0) / layout.line_h).floor() as u32;
     let visible_row_cap = ((rect.h / layout.line_h).ceil() as usize).saturating_add(2);
 
+    let overlay = super::overlays::snapshot(snap.group_id);
     frame.within(rect, |frame| {
         frame.rect(rect, editor_bg);
 
@@ -199,7 +200,7 @@ pub fn paint_editor_viewport_with_options(
             );
 
             paint_gutter_row(
-                frame, font, cell_w, rect.x, row_y, baseline, &layout, opts.line_numbers,
+                frame, font, cell_w, rect.x, row_y, &layout, opts.line_numbers,
                 line, primary_line, is_active_line, gutter_diff, syntax, folded_starts,
                 gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                 gutter_clip, &mut num_buf,
@@ -297,6 +298,10 @@ pub fn paint_editor_viewport_with_options(
             }
         }
 
+        if overlay.bulb && selection_empty && diagnostics.is_empty() && snap.preedit.is_empty() {
+            super::overlays::paint_bulb(frame, buf, syntax, theme, primary_line, &layout, tab_width,
+                (code_origin_x, rect.y + layout.pad_top - snap.scroll_y), code_clip, visible_lines);
+        }
         if minimap_w >= 16.0 {
             let minimap_rect = Rect::new(rect.x + rect.w - minimap_w, rect.y, minimap_w, rect.h);
             super::minimap::paint_editor_minimap(
@@ -349,6 +354,10 @@ pub fn paint_editor_viewport_with_options(
         frame.rect(Rect::new(left, rect.y, 1.0, rect.h), stroke);
         frame.rect(Rect::new(left + 1.0, rect.y, ruler_w - 1.0, 1.0), stroke);
     }
+    if wrap_cols.is_none() {
+        super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
+            layout.line_h, snap, theme, overlay.opacity);
+    }
     cell_w
 }
 
@@ -385,7 +394,6 @@ fn paint_gutter_row(
     cell_w: f32,
     rect_x: f32,
     row_y: f32,
-    baseline: f32,
     layout: &EditorLayout,
     line_numbers: LineNumbersMode,
     line: u32,
@@ -419,6 +427,9 @@ fn paint_gutter_row(
             }
         }
     }
+    // lineNumbers.ts uses a separate centered line box for the gutter.
+    let m = frame.metrics(font);
+    let baseline = row_y + ((layout.line_h + m.ascent - m.descent) * 0.5).round();
     match line_numbers {
         LineNumbersMode::Off => {}
         LineNumbersMode::On | LineNumbersMode::Relative => {
@@ -436,7 +447,9 @@ fn paint_gutter_row(
             );
         }
     }
-    if let Some(fold) = syntax.folds.binary_search_by_key(&line, |f| f.start_line).ok().and_then(|i| syntax.folds.get(i)) {
+    // folding.css shows expanded controls only on margin hover.
+    if (folded_starts.contains(&line) || super::minimap::pointer_in(gutter_clip))
+        && let Some(fold) = syntax.folds.binary_search_by_key(&line, |f| f.start_line).ok().and_then(|i| syntax.folds.get(i)) {
         let chevron = if folded_starts.contains(&fold.start_line) { '▸' } else { '▾' };
         frame.cell_char(
             font, (rect_x + layout.fold_x, baseline), cell_w, 1, chevron,
@@ -517,7 +530,7 @@ fn paint_wrapped_rows(
             );
             if seg_idx == 0 {
                 paint_gutter_row(
-                    frame, font, cell_w, rect.x, row_y, baseline, layout, opts.line_numbers,
+                    frame, font, cell_w, rect.x, row_y, layout, opts.line_numbers,
                     line, primary_line, is_active_line, gutter_diff, syntax, folded_starts,
                     gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                     gutter_clip, &mut num_buf,

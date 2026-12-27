@@ -477,9 +477,7 @@ fn render_notification_card_body_inner(
                                             .text_color(btn_fg);
                                     });
                                 // notificationsViewer.ts sets title: true for overflowing buttons.
-                                crate::vsc_ui::VscHoverTooltip::show_attached(
-                                    ui, &br, act.label.as_str(), None::<&str>, cpui::Side::Bottom,
-                                );
+                                crate::vsc_ui::VscHoverTooltip::show_inner_action(ui, &br, act.label.as_str());
                                 rects.action_rects.push((id, a_idx, br.rect()));
                                 if br.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);

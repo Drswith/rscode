@@ -78,9 +78,10 @@ impl WorkbenchApp {
 
         let (win_w, win_h) = ui.window_size();
         // `live-dom.json`: `.quick-input-widget` outer box is `602px` (`600px` inner + `2px` border).
-        let modal_w = (win_w * 0.62).min(600.0) + 2.0;
+        let inner_w = (win_w * 0.62).min(600.0);
+        let modal_w = inner_w + 2.0;
         // Live Electron `1.151.1` places `.quick-input-widget` (`602px`) at `x=340, y=6`.
-        let modal_x = ((win_w - modal_w) * 0.5).max(8.0) + 1.0;
+        let modal_x = ((win_w - inner_w) * 0.5).round();
         let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
@@ -151,8 +152,9 @@ impl WorkbenchApp {
         let mut forget_command = None;
         // quickInputController.ts updateLayout, quickInputList.ts layout: partial next row.
         let row_h = 22.0_f32;
+        let group_h = 30.0; // QuickInputItemDelegate.getHeight for a full-row separator.
         let max_h = (win_h * 0.4 / 44.0).floor() * 44.0 + 6.0;
-        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * 18.0;
+        let raw_h = items.len() as f32 * row_h + group_header_count as f32 * group_h;
         let list_h = raw_h.max(row_h).min(max_h);
         let header_h = if is_customize_layout {
             // title line + padding + hidden-input margin + Modern titlebar inset + border
@@ -176,9 +178,7 @@ impl WorkbenchApp {
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
-            // shortcut: approximate the blurred glass using the CSS fallback and
-            // half-strength shadow edge until cpui exposes a filtered backdrop.
-            .bg(if modern_ui { bg.mix(shadow.alpha(1.0), (1.0 - 0.92) * shadow.a * 0.5) } else { bg })
+            .bg(bg)
             .border(1, border)
             .rounded(modal_radius)
             .shadow(20, 0, shadow)
@@ -187,16 +187,14 @@ impl WorkbenchApp {
                     Style::column()
                         .w_fill()
                         .h_fill()
+                        .px(1) // keep the scroll track inside widget.border
                         .gap(inner_gap)
                         .rounded(modal_radius)
                         .overflow_hidden(),
                 )
                 .children(|ui| {
-                if modern_ui && !is_customize_layout && !self.quick_input_centered {
-                    // frostedGlass.css: the header sits over the title bar at 80% opacity.
-                    let top = bg.mix(to_cpui_color(self.colors.title_bar_bg), 1.0 - 0.80);
-                    ui.container(Style::row().absolute().top(1).left(1).right(1).h(6)
-                        .bg_gradient(cpui::Gradient::linear(180.0, top, bg)));
+                if modern_ui {
+                    super::glass::paint(self, ui, cpui::Rect::new(modal_x + 1.0, modal_y + 1.0, inner_w, modal_h - 2.0));
                 }
                 let old_selection = self.quick_input_selected;
                 if !self.notifications_escape_blocked() && !self.notifications.center_open {
@@ -206,8 +204,8 @@ impl WorkbenchApp {
                     return;
                 }
 
-                let header_px = if is_customize_layout { 1.0 } else { 7.0 };
-                ui.container(Style::column().w_fill().px(header_px).pt(header_px))
+                let header_px = if is_customize_layout { 0.0 } else { 6.0 };
+                ui.container(Style::column().w_fill().px(header_px).pt(header_px + 1.0))
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
@@ -295,7 +293,7 @@ impl WorkbenchApp {
                     .settings_tree(false)
                     .max_h(viewport)
                     .h(viewport)
-                    .px(7.0)
+                    .px(6.0)
                     .overflow_hidden()
                     .children(ui, |ui| {
                         ui.column().w_fill().pb(7).gap(0).children(|ui| {
@@ -306,10 +304,10 @@ impl WorkbenchApp {
                                     && item.group != last_group
                                 {
                                     let group_fg = quick_input_group_header_color(&self.colors);
-                                    ui.container(Style::row().w_fill().h(18).px(8).items_center())
+                                    ui.container(Style::row().w_fill().h(group_h).px(6).items_center())
                                         .children(|ui| {
                                             ui.text(group_label)
-                                                .text_size(10)
+                                                .text_size(12)
                                                 .font_semibold()
                                                 .text_color(group_fg);
                                         });

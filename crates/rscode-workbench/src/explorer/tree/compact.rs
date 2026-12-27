@@ -136,8 +136,8 @@ pub fn render_explorer_tree_compact(
                     }
                     return;
                 }
-                let is_row_focused = ux.focused_row_idx == Some(row_idx)
-                    || ux.focused_node_id == Some(row.node_id);
+                let is_row_focused = ux.focused_node_id
+                    .map_or(ux.focused_row_idx == Some(row_idx), |id| id == row.node_id);
                 let has_other_focus =
                     ux.focused_node_id.is_some_and(|fid| fid != row.node_id);
                 let is_selected = !row.is_dir

@@ -453,6 +453,7 @@ pub fn render_keybindings_editor(
                             idx,
                             row,
                             is_selected,
+                            state.recording.is_some(),
                             is_hovered,
                             col_widths,
                             fg,

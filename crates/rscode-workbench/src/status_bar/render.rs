@@ -233,7 +233,8 @@ impl WorkbenchApp {
                             let (_, resp) = ui.container(entry.gap(space.floor()))
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, fg);
+                                    // statusbarpart.css inherits the label ink, codicon.css uses grayscale smoothing.
+                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(fg));
                                     ui.text(label).w(width).text_size(12).truncate().text_color(fg);
                                 });
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
@@ -241,7 +242,9 @@ impl WorkbenchApp {
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
                             let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
                             let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
-                            ui.container(entry.bg(prominent))
+                            // statusbarpart.css: .has-background-color absorbs both 3px margins.
+                            // Align the 12px label baseline with the adjacent Codicon line box.
+                            ui.container(entry.mx(-3).px(8).pb(2).bg(prominent))
                                 .hover(|s| s.bg(hover_bg))
                                 .children(|ui| {
                                     let label = "Screen Reader Optimized";

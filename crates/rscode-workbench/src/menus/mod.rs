@@ -210,6 +210,12 @@ pub enum ChromeContextAction {
     ToggleStatusBar,
     /// Switch active bottom panel tab and ensure panel is visible.
     SelectPanelTab(PanelTab),
+    /// Focus one of the Activity Bar views.
+    FocusView(CommandId),
+    /// Move or hide the Activity Bar.
+    SetActivityLocation(crate::ActivityBarLocation),
+    /// Move the primary side bar to the opposite edge.
+    MoveSideBar,
     /// Dock the panel on a window edge.
     SetPanelLocation(crate::PanelLocation),
     /// Align the horizontal panel with the editor or adjacent side bars.
@@ -503,6 +509,12 @@ impl WorkbenchApp {
             ChromeContextAction::TogglePanel => self.execute_command(CommandId::TOGGLE_PANEL),
             ChromeContextAction::ToggleStatusBar => {
                 self.status_bar_visible = !self.status_bar_visible;
+            }
+            ChromeContextAction::FocusView(cmd) => self.execute_command(cmd),
+            ChromeContextAction::SetActivityLocation(location) => self.activity_bar_location = location,
+            ChromeContextAction::MoveSideBar => {
+                use crate::SideBarLocation::{Left, Right};
+                self.side_bar_location = if self.side_bar_location == Left { Right } else { Left };
             }
             ChromeContextAction::SetPanelLocation(location) => self.panel_location = location,
             ChromeContextAction::SetPanelAlignment(alignment) => self.panel_alignment = alignment,

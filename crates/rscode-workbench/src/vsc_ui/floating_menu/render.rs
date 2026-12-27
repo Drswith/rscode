@@ -252,16 +252,24 @@ fn menu_overlay<'a>(
 ) -> cpui::Response {
     let sigma = SHADOW_BLUR / 2.0;
     let shadow_radius = (FLOATING_MENU_OUTER_RADIUS.powi(2) + 2.0 * sigma.powi(2)).sqrt();
+    let shadow = pal.widget_shadow.alpha(0.14);
+    // shortcut: approximate frostedGlass.css's 92% tint over the half-shadow at the
+    // edge, like Quick Input, until cpui exposes a filtered backdrop.
+    let bg = if pal.modern_ui {
+        pal.menu_bg.mix(shadow.alpha(1.0), (1.0 - 0.92) * shadow.a * 0.5)
+    } else {
+        pal.menu_bg
+    };
     ui.overlay(Place::At(x, y))
         .w(width)
         .rounded(shadow_radius)
-        .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
+        .shadow(SHADOW_BLUR, 0, shadow)
         .children_with_response(|ui| {
             ui.container(
                 Style::column()
                     .w_fill()
                     .py(MENU_PADDING_Y)
-                    .bg(pal.menu_bg)
+                    .bg(bg)
                     .border(STROKE_THICKNESS, pal.menu_border)
                     .rounded(FLOATING_MENU_OUTER_RADIUS),
             )
