@@ -281,12 +281,16 @@ pub(super) fn render_scm_file_row(
     } else {
         0
     };
-    let indent_left = 17.0 + (depth as f32) * 8.0;
+    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+    // tree.css twistie spacer, scm.css trailing column and Modern padding.css.
+    let indent_left = 18.0 + (depth as f32) * 8.0;
     let (badge, badge_color) = crate::explorer::tree::git_status_badge(entry.status, theme)
         .unwrap_or(("", muted));
     let lang = LanguageId::from_path(&entry.rel_path);
     let file_icon = file_icon_for_path(icons, &entry.rel_path, lang);
     let is_focused = *focused_row_key == Some(key_id);
+    // listWidget.ts and iconlabel.css inherit the focused row's text color.
+    let icon_fg = if is_focused { fg } else { crate::to_cpui_color(theme.colors.icon_fg) };
     let row_visual = crate::focus_zone::row_visual_state(
         crate::focus_zone::FocusZone::Scm,
         is_focused,
@@ -309,10 +313,10 @@ pub(super) fn render_scm_file_row(
                 .w_fill()
                 .h(22)
                 .pl(indent_left)
-                .pr(4)
+                .pr(if modern { 7 } else { 15 })
                 .gap(4)
                 .rounded(list_colors.row_radius)
-                .border(1, row_border)
+                .border(if row_border.a > 0.0 { 1 } else { 0 }, row_border)
                 .items_center()
                 .justify_between()
                 .bg(row_bg),
@@ -337,19 +341,19 @@ pub(super) fn render_scm_file_row(
                     {
                         ui.container(Style::row().w(6));
                         ui.text(dir)
-                            .text_size(11)
+                            .text_size(12)
                             .truncate()
                             .w_fill()
-                            .text_color(muted);
+                            .text_color(if is_focused { fg } else { muted });
                     }
                 });
 
-            ui.row().gap(2).items_center().children(|ui| {
+            ui.row().gap(if modern { 2 } else { 0 }).items_center().children(|ui| {
                 let (_, open_r) = ui
                     .container(Style::row().size(20, 20).rounded(3).center())
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, "go-to-file", "↗", 13.0, fg);
+                        render_codicon(ui, icons, font_kinds, "go-to-file", "↗", 16.0, icon_fg);
                     });
                 if open_r.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -363,7 +367,7 @@ pub(super) fn render_scm_file_row(
                         .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "remove", "-", 12.0, fg);
+                            render_codicon(ui, icons, font_kinds, "remove", "-", 16.0, icon_fg);
                         });
                     if unstage_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -376,7 +380,7 @@ pub(super) fn render_scm_file_row(
                         .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "discard", "↺", 12.0, muted);
+                            render_codicon(ui, icons, font_kinds, "discard", "↺", 16.0, icon_fg);
                         });
                     if discard_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -389,7 +393,7 @@ pub(super) fn render_scm_file_row(
                         .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "add", "+", 12.0, fg);
+                            render_codicon(ui, icons, font_kinds, "add", "+", 16.0, icon_fg);
                         });
                     if stage_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -399,11 +403,13 @@ pub(super) fn render_scm_file_row(
                     }
                 }
 
-                ui.container(Style::row().w(14).center()).children(|ui| {
+                // iconlabel.css: 5px before the decoration, including the action gap.
+                let margin = if modern { 3 } else { 5 };
+                ui.container(Style::row().pl(margin).w(16 + margin).center()).children(|ui| {
                     ui.text(badge)
                         .text_size(11)
                         .font_semibold()
-                        .text_color(badge_color);
+                        .text_color(badge_color.alpha(badge_color.a * 0.75));
                 });
             });
         })
@@ -454,13 +460,14 @@ pub(super) fn render_group_header(
     is_staged: bool,
     show_bulk_action: bool,
     fg: Color,
-    muted: Color,
+    icon_fg: Color,
     hover_bg: Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) -> (bool, ScmAction) {
+    let pal = crate::vsc_ui::VscPalette::current();
     let mut act = ScmAction::None;
     let hdr_key = if is_staged { 0x5100_0001_u64 } else { 0x5100_0002_u64 };
     let prev_hovered = ui.local_mut(hdr_key, || false, |v| *v);
@@ -469,8 +476,8 @@ pub(super) fn render_group_header(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(10)
-                .pr(6)
+                .pl(11)
+                .pr(if pal.modern_ui { 7 } else { 15 })
                 .gap(4)
                 .items_center()
                 .justify_between(),
@@ -485,7 +492,7 @@ pub(super) fn render_group_header(
                     if expanded { "chevron-down" } else { "chevron-right" },
                     if expanded { "▾" } else { "▸" },
                     16.0,
-                    muted,
+                    icon_fg,
                 );
                 ui.text(label).text_size(13).text_color(fg);
             });
@@ -500,7 +507,7 @@ pub(super) fn render_group_header(
                         .container(Style::row().size(20, 18).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, icon, fallback, 13.0, fg);
+                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
                         });
                     if btn.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
@@ -510,7 +517,6 @@ pub(super) fn render_group_header(
                         act = emit;
                     }
                 }
-                let pal = crate::vsc_ui::VscPalette::current();
                 ui.container(
                     Style::row()
                         .min_w(if pal.modern_ui { 19 } else { 18 })
@@ -522,8 +528,8 @@ pub(super) fn render_group_header(
                 )
                 .children(|ui| {
                     ui.text(count_str)
-                        .text_size(11)
-                        .font_semibold()
+                        .text_size(if pal.modern_ui { 10 } else { 11 })
+                        .line_height(11)
                         .text_color(pal.badge_fg);
                 });
             });

@@ -91,12 +91,12 @@ impl<'a> VscInputOptionToggle<'a> {
         let bg = if opt.active {
             pal.input_opt_active_bg
         } else {
-            Color::hex(0x000000).alpha(0.0)
+            crate::transparent()
         };
         let border = if opt.active {
             pal.input_opt_active_border
         } else {
-            Color::hex(0x000000).alpha(0.0)
+            crate::transparent()
         };
         let fg = if opt.active {
             pal.input_opt_active_fg
@@ -160,7 +160,7 @@ impl<'a> VscInputOptionToggle<'a> {
 /// `outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px;` over
 /// `border: 1px solid var(--vscode-input-border)` (`inputBox.css`).
 #[inline]
-fn focused_input_border(pal: &VscPalette) -> Color {
+pub(crate) fn focused_input_border(pal: &VscPalette) -> Color {
     let fg = pal.focus_border;
     let a = fg.a.clamp(0.0, 1.0);
     if a >= 0.999 {
@@ -213,17 +213,8 @@ impl VscTextInput {
         width: f32,
         force_focus_border: bool,
     ) -> VscTextInputOutput {
-        Self::show_inner(
-            ui,
-            value,
-            placeholder,
-            width,
-            INPUT_BOX_HEIGHT,
-            false,
-            force_focus_border.then(|| focused_input_border(&VscPalette::current())),
-            &[],
-            |_, _| {},
-        )
+        let border = force_focus_border.then(|| focused_input_border(&VscPalette::current()));
+        Self::show_inner(ui, value, placeholder, width, INPUT_BOX_HEIGHT, false, border, &[], |_, _| {})
     }
 
     /// Panel input borders override input.border (panelpart.css).
@@ -327,15 +318,7 @@ impl VscTextInput {
         autofocus: bool,
         options: &[VscInputOptionToggle<'_>],
     ) -> VscTextInputOutput {
-        Self::show_with_options_sized(
-            ui,
-            value,
-            placeholder,
-            width,
-            INPUT_BOX_HEIGHT,
-            autofocus,
-            options,
-        )
+        Self::show_with_options_sized(ui, value, placeholder, width, INPUT_BOX_HEIGHT, autofocus, options)
     }
 
     /// Renders a custom-height single-line text input with trailing `20x20`
@@ -349,17 +332,7 @@ impl VscTextInput {
         autofocus: bool,
         options: &[VscInputOptionToggle<'_>],
     ) -> VscTextInputOutput {
-        Self::show_inner(
-            ui,
-            value,
-            placeholder,
-            width,
-            height,
-            autofocus,
-            None,
-            options,
-            |_, _| {},
-        )
+        Self::show_inner(ui, value, placeholder, width, height, autofocus, None, options, |_, _| {})
     }
 
     /// Renders a single-line text input with custom trailing inline controls (e.g. clear + filter).
@@ -371,15 +344,7 @@ impl VscTextInput {
         autofocus: bool,
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
     ) -> VscTextInputOutput {
-        Self::show_with_trailing_sized(
-            ui,
-            value,
-            placeholder,
-            width,
-            INPUT_BOX_HEIGHT,
-            autofocus,
-            trailing,
-        )
+        Self::show_with_trailing_sized(ui, value, placeholder, width, INPUT_BOX_HEIGHT, autofocus, trailing)
     }
 
     /// Renders a custom-height single-line text input with custom trailing inline controls
@@ -393,17 +358,7 @@ impl VscTextInput {
         autofocus: bool,
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
     ) -> VscTextInputOutput {
-        Self::show_inner(
-            ui,
-            value,
-            placeholder,
-            width,
-            height,
-            autofocus,
-            None,
-            &[],
-            trailing,
-        )
+        Self::show_inner(ui, value, placeholder, width, height, autofocus, None, &[], trailing)
     }
 
     /// Renders an auto-growing text input whose empty and single-line outer height is
@@ -444,7 +399,6 @@ impl VscTextInput {
         let use_multiline = value.contains('\n') || line_count > 1;
         let needs_scroll = unclamped_h > max_h + 0.5;
 
-        let mut inner_resp = None;
         let outer_style = Style::row()
             .w_fill()
             .h(outer_h)
@@ -456,42 +410,18 @@ impl VscTextInput {
             .items_center()
             .overflow_hidden();
 
-        let (_, outer_resp) = ui.key(scope_key, |ui| {
+        let (response, outer_resp) = ui.key(scope_key, |ui| {
             let focus_border = focused_input_border(&pal);
             ui.container(outer_style)
                 .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
                 .children_with_response(|ui| {
+                    let rows = use_multiline.then_some(line_count.clamp(2, 64) as u32);
                     if needs_scroll {
-                        let visible_rows = line_count.clamp(2, 64) as u32;
                         VscScrollArea::new().w_fill().h(inner_h).children(ui, |ui| {
-                            inner_resp = Some(Self::render_core(
-                                ui,
-                                value,
-                                placeholder,
-                                0.0,
-                                Some(visible_rows),
-                                autofocus,
-                            ));
-                        });
-                    } else if use_multiline {
-                        let rows = line_count.clamp(2, 64) as u32;
-                        inner_resp = Some(Self::render_core(
-                            ui,
-                            value,
-                            placeholder,
-                            inner_h,
-                            Some(rows),
-                            autofocus,
-                        ));
+                            Self::render_core(ui, value, placeholder, 0.0, rows, autofocus)
+                        })
                     } else {
-                        inner_resp = Some(Self::render_core(
-                            ui,
-                            value,
-                            placeholder,
-                            inner_h,
-                            None,
-                            autofocus,
-                        ));
+                        Self::render_core(ui, value, placeholder, inner_h, rows, autofocus)
                     }
                 })
         });
@@ -502,7 +432,7 @@ impl VscTextInput {
         }
 
         VscTextInputOutput {
-            response: inner_resp.expect("VscTextInput autogrow response"),
+            response,
             outer_rect: rect,
             toggled_option: None,
         }
@@ -519,7 +449,6 @@ impl VscTextInput {
     ) -> VscTextInputOutput {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
-        let mut inner_resp = None;
         let outer_style = Style::row()
             .w_fill()
             .px(6.0)
@@ -530,29 +459,22 @@ impl VscTextInput {
             .overflow_hidden();
 
         let focus_border = focused_input_border(&pal);
-        let (_, outer_resp) = ui
+        let (response, outer_resp) = ui
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
-                inner_resp = Some(Self::render_core(
-                    ui,
-                    value,
-                    placeholder,
-                    0.0,
-                    Some(rows),
-                    autofocus,
-                ));
+                Self::render_core(ui, value, placeholder, 0.0, Some(rows), autofocus)
             });
 
         VscTextInputOutput {
-            response: inner_resp.expect("VscTextInput multiline response"),
+            response,
             outer_rect: outer_resp.rect(),
             toggled_option: None,
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn show_inner(
+    pub(crate) fn show_inner(
         ui: &mut Ui<'_>,
         value: &mut String,
         placeholder: &str,
@@ -565,7 +487,6 @@ impl VscTextInput {
     ) -> VscTextInputOutput {
         let pal = VscPalette::current();
         let radius = Self::corner_radius(pal.modern_ui);
-        let mut inner_resp = None;
         let mut toggled_option = None;
         let focus_border = focused_input_border(&pal);
         let border = border.unwrap_or(pal.input_border);
@@ -587,21 +508,14 @@ impl VscTextInput {
         };
 
         let inner_h = (height - STROKE_THICKNESS * 2.0).max(16.0);
-        let (_, outer_resp) = ui
+        let (response, outer_resp) = ui
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
-                inner_resp = Some(Self::render_core(
-                    ui,
-                    value,
-                    placeholder,
-                    inner_h,
-                    None,
-                    autofocus,
-                ));
-
+                let input = Self::render_core(ui, value, placeholder, inner_h, None, autofocus);
                 if !options.is_empty() {
-                    ui.row().gap(2.0).items_center().children(|ui| {
+                    // findInput.css and searchview.css set right: 2px.
+                    ui.row().pr(2).gap(2).items_center().children(|ui| {
                         for (idx, opt) in options.iter().enumerate() {
                             if VscInputOptionToggle::show_descriptor(ui, *opt) {
                                 toggled_option = Some(idx);
@@ -610,10 +524,11 @@ impl VscTextInput {
                     });
                 }
                 trailing(ui, &pal);
+                input
             });
 
         VscTextInputOutput {
-            response: inner_resp.expect("VscTextInput inner text_input response"),
+            response,
             outer_rect: outer_resp.rect(),
             toggled_option,
         }

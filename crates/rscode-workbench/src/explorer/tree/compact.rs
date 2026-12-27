@@ -315,13 +315,13 @@ pub fn render_explorer_tree_compact(
                                             .text_color(label_fg);
                                     }
                                     if let Some(cnt) = match_badge {
-                                        ui.container(Style::row().w(6));
+                                        ui.container(Style::row().w(4));
                                         ui.container(
                                             Style::row()
-                                                .min_w(16)
-                                                .h(16)
-                                                .px(5)
-                                                .rounded(8)
+                                                .min_w(if modern { 19 } else { 18 })
+                                                .h(if modern { 19 } else { 18 })
+                                                .px(if modern { 6 } else { 5 })
+                                                .rounded(11)
                                                 .bg(to_cpui_color(
                                                     colors.widget_surface.badge_background,
                                                 ))
@@ -329,8 +329,8 @@ pub fn render_explorer_tree_compact(
                                         )
                                         .children(|ui| {
                                             ui.text(cnt)
-                                                .text_size(10)
-                                                .font_semibold()
+                                                .text_size(if modern { 10 } else { 11 })
+                                                .font_normal()
                                                 .text_color(to_cpui_color(
                                                     colors.widget_surface.badge_foreground,
                                                 ));
