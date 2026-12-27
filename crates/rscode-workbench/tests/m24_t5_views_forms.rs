@@ -151,7 +151,7 @@ fn debug_welcome_view_and_scm_autogrow_controls_present() {
     assert!(labels.iter().any(|l| l == "Run and Debug"));
     assert!(labels.iter().any(|l| l == "JavaScript Debug Terminal"));
     assert!(labels.iter().any(|l| l == "Debug URL"));
-    assert!(labels.iter().any(|l| l == "launch.json file."));
+    assert!(labels.iter().any(|l| l == "launch.json file"));
 
     h.app.execute_command(CommandId::VIEW_SCM);
     h.settle();

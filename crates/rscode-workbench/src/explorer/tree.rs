@@ -186,7 +186,7 @@ pub(super) fn render_git_status_decorator(
         return;
     };
     if is_dir {
-        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 11.0, color.alpha(0.55));
+        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 16.0, color.alpha(0.55));
     } else {
         ui.text(letter)
             .text_size(11)
@@ -196,12 +196,15 @@ pub(super) fn render_git_status_decorator(
 }
 
 /// Renders consistent `1px` vertical tree indent guide lines centered beneath expanded chevrons.
-pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color) {
+/// Matches `tree.css:35` (`opacity: 0` when tree is unhovered).
+pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color, visible: bool) {
     for _ in 0..depth {
         ui.container(Style::row().w(9).h(22).items_center())
             .children(|ui| {
-                ui.container(Style::row().absolute().left(11.0).top(0.0).w(1).h(22).bg(guide_color))
-                    .children(|_| {});
+                if visible {
+                    ui.container(Style::row().absolute().left(11.0).top(0.0).w(1).h(22).bg(guide_color))
+                        .children(|_| {});
+                }
             });
     }
 }
@@ -253,13 +256,16 @@ pub fn render_explorer_tree_compact(
     let mut action = ExplorerAction::None;
     let mut next_hovered_seg: Option<(u64, usize)> = None;
 
+    let modern_tree = crate::vsc_ui::VscPalette::current().modern_ui;
+    let show_indent_guides = ui.pointer().is_some_and(|(px, _)| (48.0..=348.0).contains(&px));
     let (_, blank_resp) = ui
         .container(Style::column().fill())
         .children_with_response(|ui| {
+            let modern = crate::vsc_ui::VscPalette::current().modern_ui;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column()
                     .w_fill()
-                    .px(4)
+                    .px(if modern { 4 } else { 0 })
                     .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
                         && edit.kind != InlineEditKind::Rename
@@ -311,10 +317,17 @@ pub fn render_explorer_tree_compact(
                             crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                         };
                         let badge = git_status_badge(row.git_status, theme.is_dark);
-                        let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
-                            Some(DiagnosticSeverity::ERROR) => error_fg,
-                            Some(DiagnosticSeverity::WARNING) => warning_fg,
-                            _ => badge.map_or(fg, |(_, c)| c),
+                        let label_fg = if row_paint == crate::focus_zone::RowPaintStyle::ActiveSelected
+                            && !modern_tree
+                            && theme.is_dark
+                        {
+                            Color::hex(0xFFFFFF)
+                        } else {
+                            match file_diagnostics.get(&row.rel_path).copied() {
+                                Some(DiagnosticSeverity::ERROR) => error_fg,
+                                Some(DiagnosticSeverity::WARNING) => warning_fg,
+                                _ => badge.map_or(fg, |(_, c)| c),
+                            }
                         };
                         let match_badge = if row.is_dir && !row.is_expanded && !filter_q.is_empty() {
                             ux.cached_match_badges.get(&row.rel_path).copied()
@@ -331,7 +344,7 @@ pub fn render_explorer_tree_compact(
                                     .w_fill()
                                     .h(22)
                                     .pl(6.0)
-                                    .pr(4.0)
+                                    .pr(12.0)
                                     .gap(5)
                                     .rounded(list_colors.row_radius)
                                     .border(1, row_border)
@@ -352,7 +365,7 @@ pub fn render_explorer_tree_compact(
                                     Style::row().w_fill().gap(5).items_center().overflow_hidden(),
                                 )
                                 .children(|ui| {
-                                    render_tree_indent_guides(ui, row.depth, muted.alpha(0.24));
+                                    render_tree_indent_guides(ui, row.depth, muted.alpha(0.24), show_indent_guides);
                                     if row.is_dir {
                                         if !icons.hides_explorer_arrows() {
                                             render_codicon(
@@ -597,8 +610,9 @@ pub fn render_explorer_tree(
     let (_, blank_resp) = ui
         .container(Style::column().fill())
         .children_with_response(|ui| {
+            let modern = crate::vsc_ui::VscPalette::current().modern_ui;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().px(4).children(|ui| {
+        ui.column().w_fill().px(if modern { 4 } else { 0 }).children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
                 && edit.kind != InlineEditKind::Rename
@@ -834,7 +848,7 @@ fn render_single_row(
                 .w_fill()
                 .h(22)
                 .pl(6.0)
-                .pr(4.0)
+                .pr(12.0)
                 .gap(5)
                 .rounded(list_colors.row_radius)
                 .border(1, row_border)
@@ -853,7 +867,7 @@ fn render_single_row(
         .children_with_response(|ui| {
             ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
                 .children(|ui| {
-                    render_tree_indent_guides(ui, depth, muted.alpha(0.24));
+                    render_tree_indent_guides(ui, depth, muted.alpha(0.24), false);
                     if is_dir {
                         if !icons.hides_explorer_arrows() {
                             let chevron = if is_expanded {

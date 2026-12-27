@@ -238,33 +238,49 @@ pub fn render_tree_filter_overlay(
     if !filter.open {
         return FilterOverlayAction::None;
     }
-    let bg = to_cpui_color(colors.widget_surface.editor_widget_background);
-    let border = to_cpui_color(colors.widget_surface.editor_widget_border);
+    let pal = crate::vsc_ui::VscPalette::current();
+    let bg = if pal.modern_ui && !pal.is_dark {
+        Color::hex(0xFAFAFD)
+    } else if pal.modern_ui && pal.is_dark {
+        Color::hex(0x202122)
+    } else if pal.is_dark {
+        Color::hex(0x202020)
+    } else {
+        to_cpui_color(colors.widget_surface.editor_widget_background)
+    };
+    let border = if pal.modern_ui && !pal.is_dark {
+        Color::hex(0xE2E2E5)
+    } else if pal.modern_ui && pal.is_dark {
+        Color::hex(0x2A2B2C)
+    } else if pal.is_dark {
+        Color::hex(0x313131)
+    } else {
+        to_cpui_color(colors.widget_surface.editor_widget_border)
+    };
     let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let accent = to_cpui_color(colors.focus_border);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
     let mut action = FilterOverlayAction::None;
-    // Upstream `tree.css:76-119`: top-right `.monaco-tree-type-filter` pill (`max-width: 200px`).
-    // Keeping it in flow shifts rows down by the exact `33px` clearance seen in golden `05_04`.
+    // Upstream `tree.css:76-119`: top-right `.monaco-tree-type-filter` pill (`188x31`, bottom `4px` radius).
     ui.container(
         Style::row()
             .w_fill()
             .pl(6.0)
             .pr(10.0)
-            .pt(1.0)
+            .pt(0.0)
             .pb(2.0)
             .justify_end(),
     )
     .children(|ui| {
     ui.container(
         Style::row()
-            .w(200.0)
-            .h(30.0)
+            .w(188.0)
+            .h(31.0)
             .p(3.0)
             .gap(4.0)
-            .rounded(4.0)
+            .rounded_b(4.0)
             .items_center()
             .bg(bg)
             .border(1, border),

@@ -130,12 +130,25 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
             };
             let fallback = if expanded { "▾" } else { "▸" };
             let modern = app.shell_metrics.is_modern();
+            let is_light_modern = modern && !app.is_dark_theme;
             ui.container(
                 Style::row()
-                    .w(if modern { 18.0 } else { 17.0 })
-                    .pl(if modern { 5.0 } else { 0.0 })
-                    .pr(if modern { 0.0 } else { 4.0 })
-                    .pt(if modern { 3.0 } else { 0.0 })
+                    .w(if modern {
+                        if is_light_modern { 16.0 } else { 18.0 }
+                    } else {
+                        13.0
+                    })
+                    .pl(if modern {
+                        if is_light_modern { 2.0 } else { 5.0 }
+                    } else {
+                        0.0
+                    })
+                    .pr(0.0)
+                    .pt(if modern {
+                        3.0
+                    } else {
+                        1.0
+                    })
                     .items_center()
                     .justify_center(),
             )
@@ -146,7 +159,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     app.font_kinds,
                     chev,
                     fallback,
-                    if modern && !app.is_dark_theme { 16.0 } else { 14.0 },
+                    if is_light_modern { 16.0 } else { 14.0 },
                     color,
                 );
             });

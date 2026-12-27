@@ -153,7 +153,7 @@ fn debug_welcome_view_replaces_fake_sidebar_toolbar_until_session_active() {
             >= 2,
         "Expected sidebar header ('Run and Debug: Run') + welcome primary blue 'Run and Debug' button"
     );
-    assert!(has_label(&h, "create a") && has_label(&h, "launch.json file."));
+    assert!(has_label(&h, "create a") && has_label(&h, "launch.json file") && has_label(&h, "."));
     assert!(has_label(&h, "BREAKPOINTS"));
     assert!(
         !has_label(&h, "Idle"),
