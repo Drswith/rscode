@@ -208,26 +208,10 @@ impl FindWidgetState {
 
         let colors = &theme.colors;
         let pal = crate::vsc_ui::VscPalette::current();
-        let bg = if pal.modern_ui && !pal.is_dark {
-            cpui::Color::hex(0xFAFAFD)
-        } else if pal.modern_ui && pal.is_dark {
-            cpui::Color::hex(0x202122)
-        } else if pal.is_dark {
-            cpui::Color::hex(0x202020)
-        } else {
-            to_cpui_color(colors.widget_surface.editor_widget_background)
-        };
-        let fg = to_cpui_color(colors.widget_surface.editor_widget_foreground);
+        let bg = pal.editor_widget_bg;
+        let fg = pal.editor_widget_fg;
         let muted = to_cpui_color(colors.tab_inactive_fg);
-        let border = if pal.modern_ui && !pal.is_dark {
-            cpui::Color::hex(0xE2E2E5)
-        } else if pal.modern_ui && pal.is_dark {
-            cpui::Color::hex(0x2A2B2C)
-        } else if pal.is_dark {
-            cpui::Color::hex(0x313131)
-        } else {
-            to_cpui_color(colors.widget_surface.editor_widget_border)
-        };
+        let border = pal.editor_widget_border;
         let hover_bg = to_cpui_color(colors.list_hover_bg);
 
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
@@ -253,7 +237,7 @@ impl FindWidgetState {
         let input_w = (widget_w - 203.0).clamp(120.0, 216.0);
         let no_results = self.error.is_some() || (!self.query.is_empty() && self.matches.is_empty());
 
-        let shadow_color = cpui::Color::hex(0x000000).alpha(if pal.is_dark { 0.14 } else { 0.08 });
+        let shadow_color = pal.widget_shadow.alpha(0.14);
         ui.overlay(Place::At(x, y))
             .size(widget_w, widget_h)
             .bg(bg)
@@ -261,6 +245,10 @@ impl FindWidgetState {
             .rounded(radius)
             .shadow(12.0, 0.0, shadow_color)
             .children(|ui| {
+                // findWidget.css .monaco-sash at the left edge of the input.
+                ui.container(
+                    Style::row().absolute().left(1).top(1).bottom(1).w(2).bg(border),
+                );
                 // Full-height left `.button.toggle` (`findWidget.css:160`: `width: 18px`, `top: 0`, `left: 0`).
                 let (_, toggle_rep) = ui
                     .container(
@@ -285,7 +273,7 @@ impl FindWidgetState {
                                 "chevron-right"
                             },
                             if self.replace_expanded { "▾" } else { "▸" },
-                            12.0,
+                            16.0,
                             muted,
                         );
                     });
@@ -329,7 +317,7 @@ impl FindWidgetState {
                                     self.is_regex,
                                 ),
                             ];
-                            let find_out = crate::vsc_ui::VscTextInput::show_with_options_sized(
+                            let find_out = find_input(
                                 ui,
                                 &mut self.query,
                                 "Find",
@@ -370,6 +358,7 @@ impl FindWidgetState {
                                     .w(74.0)
                                     .h(25.0)
                                     .pl(5.0)
+                                    .pt(2.0)
                                     .items_center()
                                     .justify_start()
                                     .overflow_hidden(),
@@ -407,7 +396,7 @@ impl FindWidgetState {
                                         .container(Style::row().size(22, 22).rounded(5).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, fg);
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, fg);
                                         });
                                     if r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -430,7 +419,7 @@ impl FindWidgetState {
                                     "Preserve Case",
                                     false,
                                 )];
-                                let rep_resp = crate::vsc_ui::VscTextInput::show_with_options_sized(
+                                let rep_resp = find_input(
                                     ui,
                                     &mut self.replace_text,
                                     "Replace",
@@ -457,7 +446,7 @@ impl FindWidgetState {
                                         .container(Style::row().size(22, 22).rounded(4).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, fg);
+                                            render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, fg);
                                         });
                                     if r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
@@ -474,4 +463,30 @@ impl FindWidgetState {
         self.input_focused = any_focused;
         action
     }
+}
+
+// findInput.css and findWidget.css put both sets of controls 2px from the right edge.
+fn find_input(
+    ui: &mut Ui<'_>,
+    value: &mut String,
+    placeholder: &str,
+    width: f32,
+    height: f32,
+    focus: bool,
+    options: &[crate::vsc_ui::VscInputOptionToggle<'_>],
+) -> crate::vsc_ui::VscTextInputOutput {
+    let mut toggled = None;
+    let mut out = crate::vsc_ui::VscTextInput::show_with_trailing_sized(
+        ui, value, placeholder, width, height, focus, |ui, _| {
+            ui.row().gap(2).pr(2).items_center().children(|ui| {
+                for (i, option) in options.iter().enumerate() {
+                    if crate::vsc_ui::VscInputOptionToggle::show_descriptor(ui, *option) {
+                        toggled = Some(i);
+                    }
+                }
+            });
+        },
+    );
+    out.toggled_option = toggled;
+    out
 }

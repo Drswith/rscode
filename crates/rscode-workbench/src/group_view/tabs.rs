@@ -27,7 +27,8 @@ use crate::{file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_co
 
 const CLOSE_SLOT_SIZE: f32 = 20.0;
 /// Classic action slot after the 10px tab inset (multieditortabscontrol.css).
-const CLASSIC_CLOSE_SLOT_SIZE: f32 = 28.0;
+const CLASSIC_ACTION_PAD: f32 = 2.0;
+const CLASSIC_CLOSE_SLOT_SIZE: f32 = 28.0 - CLASSIC_ACTION_PAD;
 
 pub(super) struct TabPalette {
     pub(super) active_bg: Color,
@@ -165,7 +166,7 @@ pub(super) fn render_group_tab_bar(
                             events.hovered_tab = Some(tab.id);
                         }
                         workbench_tooltip_owned(
-                            ui, &tab_resp, tab.rel_path.display(), None, Side::Bottom,
+                            ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path), None, Side::Bottom,
                             ctx.keymap, ctx.when_ctx,
                         );
                         let tab_ctx_act = render_tab_context_menu(
@@ -354,7 +355,7 @@ fn render_connected_tab(
     } else {
         let mut inner_resp = None;
         let (_, outer_resp) = ui
-            .container(Style::row().h(slot_h).bg(pal.inactive_bg).items_center())
+            .container(Style::row().h(slot_h).pl(if is_first { 4 } else { 0 }).bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -368,7 +369,7 @@ fn render_connected_tab(
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: if is_compact { 2.0 } else { 4.0 },
-                    pad_x: 5.0,
+                    pad_x: 6.0,
                     radius: 5.0,
                     bg: pal.inactive_bg,
                     hover_bg: pal.hover_bg,
@@ -509,8 +510,8 @@ fn render_tab_inner(
             ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
         }
     });
-    let close_slot_actual = if !is_active && git_dec.is_some() && ctx.shell_metrics.is_modern() {
-        close_slot_size - 2.0
+    let close_slot_actual = if !is_active && ctx.shell_metrics.is_modern() {
+        if git_dec.is_some() { close_slot_size - 2.0 } else { 16.0 }
     } else {
         close_slot_size
     };
@@ -524,7 +525,7 @@ fn render_tab_inner(
     // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
     let (_, close_r) = ui
         .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE)
-            .pr(if !is_active && ctx.shell_metrics.is_modern() { 4 } else { 0 })
+            .pr(if ctx.shell_metrics.is_modern() { 0.0 } else { CLASSIC_ACTION_PAD })
             .rounded(4).center())
         .hover(|s| {
             if show_close_glyph {

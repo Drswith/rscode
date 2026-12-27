@@ -8,7 +8,7 @@ use cpui::{Color, Rect};
 use cpui_render::Frame;
 use rscode_core::TextBuffer;
 use rscode_syntax::SyntaxSnapshot;
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::to_cpui_color;
 
@@ -18,6 +18,28 @@ pub const MINIMAP_STRIP_WIDTH: f32 = 108.0;
 pub const OVERVIEW_RULER_WIDTH: f32 = 14.0;
 /// Combined right gutter width reserved when `editor.minimap.enabled == true`.
 pub const MINIMAP_TOTAL_WIDTH: f32 = MINIMAP_STRIP_WIDTH + OVERVIEW_RULER_WIDTH;
+
+thread_local! {
+    // ui() and custom-area paint() run on the same thread, with one pointer per window.
+    static POINTER: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn update_pointer(canvas: Rect, pointer: Option<(f32, f32)>) -> bool {
+    POINTER.set(pointer);
+    pointer.is_some_and(|(x, y)| {
+        canvas.contains(x, y) && x >= canvas.x + canvas.w - MINIMAP_TOTAL_WIDTH
+            && x < canvas.x + canvas.w - OVERVIEW_RULER_WIDTH
+    })
+}
+
+#[test]
+fn minimap_hover_excludes_editor_and_overview_ruler() {
+    let canvas = Rect::new(300.0, 90.0, 600.0, 400.0);
+    assert!(!update_pointer(canvas, Some((770.0, 100.0))));
+    assert!(update_pointer(canvas, Some((820.0, 100.0))));
+    assert!(!update_pointer(canvas, Some((895.0, 100.0))));
+    assert!(!update_pointer(canvas, None));
+}
 
 /// Returns the reserved right gutter width for the minimap (`0.0` when disabled).
 #[inline]
@@ -49,16 +71,6 @@ pub fn paint_editor_minimap(
 
     let bg = to_cpui_color(theme.colors.editor_bg);
     let fg_dim = to_cpui_color(theme.colors.editor_fg).alpha(0.32);
-    let ruler_border = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xFFFFFF12)
-    } else {
-        Rgba8::rgba(0x00000012)
-    });
-    let slider_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x79797924)
-    } else {
-        Rgba8::rgba(0x64646418)
-    });
 
     let strip_w = (minimap_rect.w - OVERVIEW_RULER_WIDTH).max(0.0);
     let strip_rect = Rect::new(minimap_rect.x, minimap_rect.y, strip_w, minimap_rect.h);
@@ -66,11 +78,6 @@ pub fn paint_editor_minimap(
 
     frame.within(minimap_rect, |frame| {
         frame.rect(minimap_rect, bg);
-        // Subtle 1px left divider (`minimap.css:41`: `.no-minimap-shadow .minimap-shadow-visible`).
-        frame.rect(
-            Rect::new(minimap_rect.x, minimap_rect.y, 1.0, minimap_rect.h),
-            ruler_border,
-        );
 
         let row_step = 3.0_f32;
         let run_h = 2.0_f32;
@@ -130,7 +137,10 @@ pub fn paint_editor_minimap(
             }
         }
 
-        // Viewport slider rectangle matching visible lines.
+        // editorOptions.ts defaults to slider-mouseover (minimap.css).
+        let Some((x, y)) = POINTER.get().filter(|&(x, y)| strip_rect.contains(x, y)) else {
+            return;
+        };
         let safe_lh = line_h.max(1.0);
         let first_line = (scroll_y / safe_lh).max(0.0);
         let vis_lines = (viewport_h / safe_lh).max(1.0);
@@ -140,10 +150,15 @@ pub fn paint_editor_minimap(
             .max(12.0)
             .min((minimap_rect.y + minimap_rect.h - slider_y).max(0.0));
         if slider_h >= 1.0 {
-            frame.rect(
-                Rect::new(strip_rect.x, slider_y, strip_w, slider_h),
-                slider_bg,
-            );
+            let slider = Rect::new(strip_rect.x, slider_y, strip_w, slider_h);
+            let surface = &theme.colors.widget_surface;
+            let color = to_cpui_color(if slider.contains(x, y) {
+                surface.scrollbar_slider_hover_background
+            } else {
+                surface.scrollbar_slider_background
+            });
+            // minimapColors.ts derives the slider at half scrollbar opacity.
+            frame.rect(slider, color.alpha(color.a * 0.5));
         }
     });
 }

@@ -11,7 +11,7 @@
 
 use std::cell::RefCell;
 
-use cpui::{Color, CursorIcon, FontKind, Key, Place, Style, Ui};
+use cpui::{CursorIcon, FontKind, Key, Place, Style, Ui};
 
 use super::{
     SELECT_BOX_HEIGHT, SELECT_BOX_RADIUS, STROKE_THICKNESS, VscPalette, active_codicon_font,
@@ -24,7 +24,15 @@ thread_local! {
 
 /// Resets any open `VscSelect` dropdown state (used by deterministic tests).
 pub fn reset_select_dropdown_state() {
-    OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+    dismiss_dropdown();
+}
+
+pub(crate) fn dropdown_open() -> bool {
+    OPEN_SELECT.with_borrow(Option::is_some)
+}
+
+pub(crate) fn dismiss_dropdown() -> bool {
+    OPEN_SELECT.with(|s| s.borrow_mut().take().is_some())
 }
 
 /// Metadata for rendering an authentic VS Code `selectBoxCustom` option list.
@@ -61,18 +69,10 @@ impl VscSelect {
         let pal = VscPalette::current();
         let box_w = width.max(100.0);
         let current_label = options.get(*selected).map_or("", |&(_, label)| label);
-        let box_bg = if pal.is_dark {
-            Color::hex(0x313131)
-        } else {
-            pal.input_bg
-        };
-        let box_border = if pal.is_dark {
-            Color::hex(0x3C3C3C)
-        } else {
-            pal.input_border
-        };
-
-        let any_open = OPEN_SELECT.with(|slot| slot.borrow().is_some());
+        // shortcut: use input colors until settings.dropdown* is exposed by the palette.
+        let box_bg = pal.input_bg;
+        let box_border = pal.input_border;
+        let any_open = dropdown_open();
         let (_, trigger) = ui
             .container(
                 Style::row()
@@ -104,7 +104,7 @@ impl VscSelect {
                 {
                     ui.text(ch)
                         .font(codicon_font)
-                        .text_size(12.0)
+                        .text_size(16.0)
                         .text_color(pal.muted_fg);
                 } else {
                     ui.text("v").text_size(11.0).text_color(pal.muted_fg);
@@ -120,6 +120,7 @@ impl VscSelect {
         let mut opened_now = false;
 
         if trigger.clicked() {
+            ui.focus(&trigger);
             OPEN_SELECT.with(|slot| {
                 let mut guard = slot.borrow_mut();
                 if guard.is_some_and(|(id, _)| id == key) {
@@ -164,38 +165,19 @@ impl VscSelect {
         let tr = trigger.rect();
         let drop_x = tr.x;
         let drop_y = tr.y + tr.h;
-        let drop_bg = if pal.is_dark {
-            if pal.modern_ui {
-                Color::hex(0x191A1B)
-            } else {
-                Color::hex(0x1F1F1F)
-            }
-        } else {
-            pal.menu_bg
-        };
-        let sel_bg = if pal.is_dark {
-            if pal.modern_ui {
-                Color::hex(0x297AA0)
-            } else {
-                Color::hex(0x04395E)
-            }
-        } else {
-            Color::hex(0x0069CC)
-        };
-        let sel_fg = Color::hex(0xFFFFFF);
-        let desc_fg = pal.fg.alpha(0.88);
-        let row_radius = if pal.modern_ui { 4.0 } else { 0.0 };
-        let outer_radius = if pal.modern_ui { 4.0 } else { 2.0 };
-
+        let drop_bg = if pal.modern_ui { pal.input_bg } else { pal.menu_bg };
+        let sel_bg = pal.list_focus_bg;
+        let sel_fg = pal.list_focus_fg;
+        let row_radius = if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { 0.0 };
         let mut picked: Option<usize> = None;
-        let mut clicked_inside = false;
-
-        ui.overlay(Place::At(drop_x, drop_y))
+        let (_, dropdown) = ui.overlay(Place::At(drop_x, drop_y))
             .w(box_w)
             .bg(drop_bg)
             .border(STROKE_THICKNESS, box_border)
-            .rounded(outer_radius)
-            .children(|ui| {
+            .rounded(super::CORNER_RADIUS_LARGE)
+            .shadow(12.0, 0.0, pal.widget_shadow.alpha(0.14))
+            .p(STROKE_THICKNESS)
+            .children_with_response(|ui| {
                 ui.column().w_fill().children(|ui| {
                     for (idx, &(_, label)) in options.iter().enumerate() {
                         let is_focused = idx == focused_idx;
@@ -211,7 +193,7 @@ impl VscSelect {
                                     .bg(if is_focused {
                                         sel_bg
                                     } else {
-                                        Color::hex(0x000000).alpha(0.0)
+                                        crate::transparent()
                                     })
                                     .items_center()
                                     .justify_between(),
@@ -228,17 +210,16 @@ impl VscSelect {
                                     let lbl = ui
                                         .text(label)
                                         .text_size(13)
-                                        .truncate()
                                         .text_color(if is_focused { sel_fg } else { pal.fg });
                                     if is_focused {
                                         lbl.font_semibold();
                                     }
                                 }
                                 if is_default {
-                                    ui.text("default").text_size(12).text_color(if is_focused {
-                                        sel_fg.alpha(0.85)
+                                    ui.text("default").text_size(13).text_color(if is_focused {
+                                        sel_fg
                                     } else {
-                                        pal.muted_fg
+                                        pal.fg
                                     });
                                 }
                             });
@@ -247,16 +228,15 @@ impl VscSelect {
                         }
                         if row_r.clicked() {
                             picked = Some(idx);
-                            clicked_inside = true;
                         }
                     }
 
                     if let Some(desc) = meta.description {
                         ui.container(Style::row().w_fill().h(1.0).bg(box_border))
                             .children(|_| {});
-                        ui.container(Style::column().w_fill().px(6.0).py(7.0))
+                        ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
-                                ui.text(desc).text_size(12).text_color(desc_fg);
+                                ui.text(desc).text_size(13).text_color(pal.fg);
                             });
                     }
                 });
@@ -276,7 +256,9 @@ impl VscSelect {
             return false;
         }
 
-        if !opened_now && ui.input().pressed && !clicked_inside && !trigger.hovered() {
+        if !opened_now && ui.input().pressed && !trigger.hovered()
+            && !ui.pointer().is_some_and(|(x, y)| dropdown.rect().contains(x, y))
+        {
             OPEN_SELECT.with(|s| *s.borrow_mut() = None);
             ui.request_repaint();
         }

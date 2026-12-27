@@ -91,10 +91,6 @@ pub fn paint_editor_viewport_with_options(
     let c = &theme.colors;
     let editor_bg = to_cpui_color(c.editor_bg);
     let editor_fg = to_cpui_color(c.editor_fg);
-    let line_hi = to_cpui_color(c.editor_line_highlight_bg);
-    let line_hi_border = to_cpui_color(c.editor_line_highlight_border);
-    let line_hi_has_bg = c.editor_line_highlight_bg.a > 0;
-    let line_hi_has_border = c.editor_line_highlight_border.a > 0;
     let sel_bg = to_cpui_color(c.editor_selection_bg);
     let cursor_fg = to_cpui_color(c.editor_cursor_fg);
     let gutter_fg = to_cpui_color(c.editor_line_number_fg);
@@ -156,7 +152,7 @@ pub fn paint_editor_viewport_with_options(
             paint_wrapped_rows(
                 frame, rect, font, cell_w, baseline_offset, &layout, buf, syntax, gutter_diff,
                 folded_starts, hidden_ranges, theme, snap, opts, cols, tab_width,
-                first_display_row, visible_row_cap, primary_line, editor_fg, line_hi, line_hi_border, line_hi_has_bg, line_hi_has_border, sel_bg,
+                first_display_row, visible_row_cap, primary_line, editor_fg, sel_bg,
                 cursor_fg, gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                 gutter_clip, code_clip, code_origin_x,
             );
@@ -180,6 +176,7 @@ pub fn paint_editor_viewport_with_options(
         };
 
         let mut num_buf = [0_u8; 16];
+        let preview = crate::group_view::symbol_preview(snap.group_id, snap.tab_id);
         for &(display_row, line) in visible_lines.iter() {
             let row_y = rect.y + layout.pad_top + display_row as f32 * layout.line_h - snap.scroll_y;
             if row_y + layout.line_h < rect.y || row_y > rect.y + rect.h {
@@ -187,14 +184,11 @@ pub fn paint_editor_viewport_with_options(
             }
             let baseline = row_y + baseline_offset;
             let is_active_line = line == primary_line && snap.is_group_active;
-            if is_active_line && opts.render_line_highlight {
-                if line_hi_has_bg {
-                    frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
-                } else if line_hi_has_border {
-                    frame.rect(Rect::new(rect.x, row_y, rect.w, 1.0), line_hi_border);
-                    frame.rect(Rect::new(rect.x, row_y + layout.line_h - 1.0, rect.w, 1.0), line_hi_border);
-                }
-            }
+            paint_line_background(
+                frame, Rect::new(code_clip.x, row_y, code_clip.w, layout.line_h), theme,
+                is_active_line && opts.render_line_highlight,
+                preview.is_some_and(|(start, end)| start <= line + 1 && line < end),
+            );
 
             paint_gutter_row(
                 frame, font, cell_w, rect.x, row_y, baseline, &layout, opts.line_numbers,
@@ -341,6 +335,32 @@ pub fn paint_editor_viewport_with_options(
     cell_w
 }
 
+// editorOptions.ts defaults to "line". currentLineHighlight.ts uses a 2px border
+// when the theme supplies no fill. Outline previews layer above the current line.
+fn paint_line_background(frame: &mut Frame<'_>, row: Rect, theme: &ThemePackage, current: bool, preview: bool) {
+    let colors = &theme.colors;
+    if current {
+        if colors.editor_line_highlight_bg.a != 0 {
+            frame.rect(row, to_cpui_color(colors.editor_line_highlight_bg));
+        } else if colors.editor_line_highlight_border.a != 0 {
+            let border = to_cpui_color(colors.editor_line_highlight_border);
+            draw_rect_outline(frame, row, border);
+            if row.w > 2.0 {
+                draw_rect_outline(frame, Rect::new(row.x + 1.0, row.y + 1.0, row.w - 2.0, row.h - 2.0), border);
+            }
+        }
+    }
+    if preview {
+        // shortcut: use themed line/hover colors until editor.rangeHighlightBackground is exposed.
+        let fill = if colors.list_hover_bg.a == u8::MAX {
+            colors.editor_line_highlight_border
+        } else {
+            colors.list_hover_bg
+        };
+        frame.rect(row, to_cpui_color(fill));
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_gutter_row(
     frame: &mut Frame<'_>,
@@ -431,10 +451,6 @@ fn paint_wrapped_rows(
     visible_row_cap: usize,
     primary_line: u32,
     editor_fg: Color,
-    line_hi: Color,
-    line_hi_border: Color,
-    line_hi_has_bg: bool,
-    line_hi_has_border: bool,
     sel_bg: Color,
     cursor_fg: Color,
     gutter_fg: Color,
@@ -449,6 +465,7 @@ fn paint_wrapped_rows(
     let line_count = buf.line_count().max(1);
     let mut segs: Vec<WrapSegment> = Vec::new();
     let mut num_buf = [0_u8; 16];
+    let preview = crate::group_view::symbol_preview(snap.group_id, snap.tab_id);
     let mut vis_row = 0_u32;
     let end_vis_row = first_display_row.saturating_add(visible_row_cap as u32);
     let selections = buf.selections().as_slice();
@@ -475,14 +492,11 @@ fn paint_wrapped_rows(
             }
             let row_y = rect.y + layout.pad_top + cur_row as f32 * layout.line_h - snap.scroll_y;
             let baseline = row_y + baseline_offset;
-            if is_active_line && opts.render_line_highlight {
-                if line_hi_has_bg {
-                    frame.rect(Rect::new(rect.x, row_y, rect.w, layout.line_h), line_hi);
-                } else if line_hi_has_border {
-                    frame.rect(Rect::new(rect.x, row_y, rect.w, 1.0), line_hi_border);
-                    frame.rect(Rect::new(rect.x, row_y + layout.line_h - 1.0, rect.w, 1.0), line_hi_border);
-                }
-            }
+            paint_line_background(
+                frame, Rect::new(code_clip.x, row_y, code_clip.w, layout.line_h), theme,
+                is_active_line && opts.render_line_highlight,
+                preview.is_some_and(|(start, end)| start <= line + 1 && line < end),
+            );
             if seg_idx == 0 {
                 paint_gutter_row(
                     frame, font, cell_w, rect.x, row_y, baseline, layout, opts.line_numbers,

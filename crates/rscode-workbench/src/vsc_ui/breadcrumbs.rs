@@ -1,13 +1,13 @@
 //! Skinless VS Code `1.151.1` editor breadcrumbs strip (`ADR-0006` Hard Lock 3).
 //!
 //! Renders a `22px` bar (`breadcrumb.background`) with optional Seti file icon, path segments,
-//! `12px`/`13px` `codicon-chevron-right` separators, optional symbol Codicon, and hover
+//! `16px` `codicon-chevron-right` separators, optional symbol Codicon, and hover
 //! brightening to `breadcrumb.focusForeground`.
 
 use cpui::{Color, CursorIcon, FontKind, Response, Style, Ui};
 
 use super::{
-    BREADCRUMBS_HEIGHT, CORNER_RADIUS_SMALL, VscPalette, active_codicon_font, active_seti_font,
+    BREADCRUMBS_HEIGHT, VscPalette, active_codicon_font, active_seti_font,
     codicon_glyph,
 };
 
@@ -66,6 +66,8 @@ pub struct VscBreadcrumbsOutput {
     pub bar_response: Response,
     /// Clicked segment index (`0..segments.len()`), if any.
     pub clicked_index: Option<usize>,
+    /// Screen-space item bounds for anchoring the picker.
+    pub clicked_rect: cpui::Rect,
 }
 
 /// Locked skinless VS Code `22px` breadcrumbs bar.
@@ -77,12 +79,22 @@ impl VscBreadcrumbs {
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
     ) -> VscBreadcrumbsOutput {
+        Self::show_selected(ui, segments, None, None::<&str>)
+    }
+
+    pub(crate) fn show_selected(
+        ui: &mut Ui<'_>,
+        segments: &[VscBreadcrumbSegment<'_>],
+        selected: Option<usize>,
+        file_path: Option<impl std::fmt::Display>,
+    ) -> VscBreadcrumbsOutput {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
         let seti_font = active_seti_font();
         let chevron = codicon_glyph("chevron-right");
         let pointer = ui.pointer();
         let mut clicked_index = None;
+        let mut clicked_rect = cpui::Rect::default();
 
         let (_, state_anchor) = ui
             .container(Style::row().absolute().left(0.0).top(0.0).size(0.0, 0.0))
@@ -100,69 +112,55 @@ impl VscBreadcrumbs {
                 Style::row()
                     .w_fill()
                     .h(BREADCRUMBS_HEIGHT)
-                    .pl(13.0)
-                    .pr(10.0)
-                    .gap(1.0)
+                    .pl(16.0)
+                    .pr(8.0)
                     .bg(pal.breadcrumb_bg)
                     .items_center()
                     .overflow_hidden(),
             )
             .children_with_response(|ui| {
                 for (idx, seg) in segments.iter().enumerate() {
-                    if idx > 0 {
-                        let chev_fg = if prev_hovered.is_some_and(|h| idx == h + 1) {
-                            pal.breadcrumb_focus_fg
-                        } else {
-                            pal.breadcrumb_fg
-                        };
-                        if let Some(ch) = chevron
-                            && codicon_font != FontKind::Ui
-                        {
-                            ui.text(ch)
-                                .font(codicon_font)
-                                .text_size(12.0)
-                                .text_color(chev_fg);
-                        } else {
-                            ui.text("›")
-                                .text_size(13.0)
-                                .text_color(chev_fg);
-                        }
-                    }
-
-                    let base_fg = if prev_hovered == Some(idx) {
+                    // editortitlecontrol.css and breadcrumbsWidget.ts put the separator inside the item.
+                    let active = selected == Some(idx);
+                    let fg = if active {
+                        pal.breadcrumb_active_sel_fg
+                    } else if prev_hovered == Some(idx) {
                         pal.breadcrumb_focus_fg
                     } else {
                         pal.breadcrumb_fg
                     };
-
-                    let (_, seg_resp) = ui
-                        .container(
-                            Style::row()
-                                .h(BREADCRUMBS_HEIGHT - 2.0)
-                                .px(3.0)
-                                .gap(3.0)
-                                .rounded(CORNER_RADIUS_SMALL)
-                                .items_center(),
-                        )
-                        .hover(|s| s.bg(pal.toolbar_hover_bg))
+                    let (label_clicked, seg_resp) = ui
+                        .container(Style::row().h(BREADCRUMBS_HEIGHT).items_center())
                         .children_with_response(|ui| {
                             if let Some(glyph) = seg.icon_glyph {
-                                let icon_font = if seg.is_seti_icon {
-                                    seti_font
+                                let (font, gap) = if seg.is_seti_icon {
+                                    (seti_font, 6)
                                 } else {
-                                    codicon_font
+                                    (codicon_font, 3)
                                 };
-                                let icon_sz = if seg.is_seti_icon { 14.0 } else { 13.0 };
-                                let color = seg.icon_color.unwrap_or(base_fg);
-                                if icon_font != FontKind::Ui {
-                                    ui.text(glyph).font(icon_font).text_size(icon_sz).text_color(color);
+                                ui.container(Style::row().w(16 + gap).items_center()).children(|ui| {
+                                    ui.text(glyph).font(font).text_size(16).text_color(seg.icon_color.unwrap_or(fg));
+                                });
+                            }
+                            let (_, label) = ui.container(Style::column().items_center()).children_with_response(|ui| {
+                                ui.text(seg.label).text_size(13).text_color(fg);
+                                if active {
+                                    ui.container(Style::row().absolute().bottom(0).left(0).right(0).h(1).bg(fg));
+                                }
+                            });
+                            if seg.is_seti_icon && selected.is_none() && let Some(path) = &file_path {
+                                super::VscHoverTooltip::show_attached(
+                                    ui, &label, path, None::<&str>, cpui::Side::Bottom,
+                                );
+                            }
+                            if idx + 1 < segments.len() {
+                                if let Some(ch) = chevron && codicon_font != FontKind::Ui {
+                                    ui.text(ch).font(codicon_font).text_size(16).text_color(fg);
                                 } else {
-                                    ui.text(glyph).text_size(12.0).text_color(color);
+                                    ui.text("›").text_size(13).text_color(fg);
                                 }
                             }
-                            ui.text(seg.label)
-                                .text_size(12.0)
-                                .text_color(base_fg);
+                            label.clicked()
                         });
                     if idx < seg_rects.len() {
                         seg_rects[idx] = seg_resp.rect();
@@ -172,8 +170,9 @@ impl VscBreadcrumbs {
                     if hovered {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if seg_resp.clicked() {
+                    if label_clicked || seg_resp.clicked() {
                         clicked_index = Some(idx);
+                        clicked_rect = seg_resp.rect();
                     }
                 }
             });
@@ -184,6 +183,7 @@ impl VscBreadcrumbs {
         VscBreadcrumbsOutput {
             bar_response,
             clicked_index,
+            clicked_rect,
         }
     }
 }
