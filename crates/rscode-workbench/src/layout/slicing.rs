@@ -290,6 +290,22 @@ pub fn compute_workbench_rects(
 }
 
 impl WorkbenchRects {
+    // layoutService.ts:206-264, floatingPanels.css:198. With the editor hidden,
+    // the last visible side bar owns the outer gutter inside its grid slot.
+    pub(super) fn primary_card_rect(&self) -> Option<Rect> {
+        let mut card = self.primary_outer_rect?;
+        if self.editor_rect.h == 0.0 && self.secondary_side_bar_rect.is_none()
+            && let Some(panel) = self.panel_rect
+        {
+            let gutter = self.gap.min(card.w);
+            if panel.x < card.x {
+                card.x += gutter;
+            }
+            card.w -= gutter;
+        }
+        Some(card)
+    }
+
     fn slice_bar(
         &mut self,
         rem: &mut Rect,
@@ -550,6 +566,20 @@ fn budget_three(a: f32, b: f32, c: f32, available: f32) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::{LayoutConfig, Rect, ShellMetrics, compute_workbench_rects};
+
+    #[test]
+    fn maximized_panel_changes_card_gutter_without_moving_sash() {
+        let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
+        let metrics = ShellMetrics::modern_default();
+        let config = LayoutConfig { panel_visible: true, ..LayoutConfig::default() };
+        let normal = compute_workbench_rects(bounds, config, metrics);
+        let maximized = compute_workbench_rects(bounds, LayoutConfig {
+            panel_height: f32::INFINITY, ..config
+        }, metrics);
+        assert_eq!(normal.primary_sash, maximized.primary_sash);
+        assert_eq!(normal.primary_card_rect().unwrap().w - metrics.spacing,
+                   maximized.primary_card_rect().unwrap().w);
+    }
 
     #[test]
     fn right_auxiliary_grid_width_includes_floating_margins() {

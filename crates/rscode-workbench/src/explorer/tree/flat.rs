@@ -60,6 +60,7 @@ pub fn render_explorer_tree(
             .w_fill()
             .px(if modern { 4 } else { 0 })
             .pt(if modern { 1 } else { 0 })
+            .pb(22) // explorerView.ts:587 reserves one row below the last entry.
             .children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
@@ -242,7 +243,7 @@ fn render_single_row(
             (list_colors.inactive_selection_bg, transparent())
         }
         crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
-            (transparent(), list_colors.focus_border)
+            (list_colors.inactive_selection_bg, list_colors.focus_border)
         }
         crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
     };

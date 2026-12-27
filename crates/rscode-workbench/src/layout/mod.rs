@@ -10,8 +10,11 @@ mod editor_area;
 pub mod slicing;
 pub mod types;
 
-use cpui::{Rect, Style, Ui};
+use cpui::{Rect, Side, Style, Ui};
+use rscode_workspace::CommandId;
 
+use crate::view_containers::ViewContainerId;
+use crate::vsc_ui::{PANEL_HEADER_CLASSIC_HEIGHT, PANEL_HEADER_MODERN_HEIGHT, VscIconButton};
 use crate::sash::{self, SashStyle};
 use crate::{WorkbenchApp, to_cpui_color};
 
@@ -65,6 +68,14 @@ impl WorkbenchApp {
         let metrics = self.shell_metrics;
         let layout = compute_workbench_rects(Rect::new(0.0, 0.0, win_w, win_h), config, metrics);
         self.last_layout = layout;
+        // gridview.ts:935 skips unchanged leaves. paneCompositePart.ts:686
+        // recomputes floating insets only when its grid slot is laid out.
+        let primary_card = ui.local_mut("primary-card-layout", || (None, None), |cache| {
+            if cache.0 != layout.primary_outer_rect {
+                *cache = (layout.primary_outer_rect, layout.primary_card_rect());
+            }
+            cache.1
+        });
 
         let root_bg = if metrics.is_floating_cards() {
             to_cpui_color(self.colors.shell_bg)
@@ -99,10 +110,10 @@ impl WorkbenchApp {
                     && config.side_bar_visible
                     && !config.zen_mode
                     && layout.activity_bar_rect.is_some()
-                    && layout.primary_outer_rect.is_some();
+                    && primary_card.is_some();
 
                 if compound_ab_sb
-                    && let (Some(ab), Some(pr)) = (layout.activity_bar_rect, layout.primary_outer_rect)
+                    && let (Some(ab), Some(pr)) = (layout.activity_bar_rect, primary_card)
                 {
                     let cx = ab.x.min(pr.x);
                     let cw = (ab.x + ab.w).max(pr.x + pr.w) - cx;
@@ -159,7 +170,7 @@ impl WorkbenchApp {
                             .children(|ui| self.render_activity_bar(ui));
                     }
 
-                    if let Some(pr) = layout.primary_outer_rect {
+                    if let Some(pr) = primary_card {
                         let style = metrics.apply_card_style(
                             Style::column().absolute().left(pr.x).top(pr.y).w(pr.w).h(pr.h),
                             side_bar_bg,
@@ -188,7 +199,7 @@ impl WorkbenchApp {
                         card_border,
                     );
                     ui.container(style)
-                        .children(|ui| self.render_auxiliary_bar(ui));
+                        .children(|ui| self.render_secondary_slot(ui));
                 }
 
                 let er = layout.editor_rect;
@@ -283,5 +294,83 @@ impl WorkbenchApp {
                     );
                 }
             });
+    }
+
+    fn render_secondary_slot(&mut self, ui: &mut Ui<'_>) {
+        // paneCompositePart.ts:280. The built-in preview contributes content only for Markdown.
+        let has_view = match self.view_containers.secondary.as_slice() {
+            [] => false,
+            [ViewContainerId::Preview] => self
+                .editor_groups
+                .active_group()
+                .and_then(|g| g.active_tab_ref())
+                .and_then(|tab| self.preview.markdown_doc(&tab.rel_path))
+                .is_some(),
+            _ => true,
+        };
+        if has_view {
+            self.render_auxiliary_bar(ui);
+            return;
+        }
+
+        let modern = self.shell_metrics.is_modern();
+        let icons = if self.is_dark_theme {
+            &self.icon_theme_dark
+        } else {
+            &self.icon_theme_light
+        };
+        let mut hide = false;
+        let rail = if modern {
+            self.colors.connected_tabs_bg
+        } else {
+            self.colors.side_bar_bg
+        };
+        let height = if modern {
+            PANEL_HEADER_MODERN_HEIGHT + 1.0
+        } else {
+            PANEL_HEADER_CLASSIC_HEIGHT
+        };
+        ui.container(
+            Style::row()
+                .w_fill()
+                .h(height)
+                .pr(if modern { 5 } else { 12 })
+                .bg(to_cpui_color(rail))
+                .items_center(),
+        )
+        .children(|ui| {
+            ui.container(Style::row().w_fill());
+            let close = VscIconButton::show(ui, to_cpui_color(self.colors.list_hover_bg), |ui, _| {
+                crate::render_codicon(
+                    ui,
+                    icons,
+                    self.font_kinds,
+                    "close",
+                    "×",
+                    16.0,
+                    to_cpui_color(self.colors.icon_fg),
+                );
+            });
+            crate::tooltip::workbench_tooltip(
+                ui,
+                &close,
+                "Hide Secondary Side Bar",
+                Some(CommandId::TOGGLE_AUXILIARY_BAR),
+                Side::Bottom,
+                &self.keymap,
+                self.when_context(),
+            );
+            if close.clicked() {
+                hide = true;
+            }
+        });
+        if hide {
+            self.auxiliary_bar_visible = false;
+        }
+        ui.container(Style::column().fill().center()).children(|ui| {
+            ui.text("Drag a view here to display.")
+                .text_size(13)
+                .text_color(to_cpui_color(self.colors.side_bar_fg));
+        });
     }
 }

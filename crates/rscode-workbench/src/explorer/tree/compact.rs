@@ -101,6 +101,9 @@ pub fn render_explorer_tree_compact(
     let active_path = active_path.filter(|_| !ux.selection_cleared);
     // listWidget.ts: selection stays inactive while a blank-area menu owns focus.
     let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+    // listWidget.ts: inactive focus alone does not paint a selection.
+    let paint_focus = !ux.selection_cleared || menu_open
+        || crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer;
     // abstractTree.ts activates an expanded directory's own guide or the parent of a leaf.
     let active_guide = ux.focused_row_idx.and_then(|i| rows.get(i))
         .or_else(|| active_path.and_then(|path| rows.iter().find(|r| r.rel_path == path)))
@@ -158,7 +161,7 @@ pub fn render_explorer_tree_compact(
                     crate::focus_zone::row_paint_style(
                         crate::focus_zone::FocusZone::Explorer,
                         is_selected,
-                        is_row_focused,
+                        is_row_focused && paint_focus,
                         crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
                     )
                 };
@@ -175,14 +178,15 @@ pub fn render_explorer_tree_compact(
                         (list_colors.inactive_selection_bg, transparent())
                     }
                     crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
-                        (transparent(), list_colors.focus_border)
+                        (list_colors.inactive_selection_bg, list_colors.focus_border)
                     }
                     crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                 };
                 let badge = git_status_badge(row.git_status, theme);
                 let row_fg = match row_paint {
                     crate::focus_zone::RowPaintStyle::ActiveSelected => to_cpui_color(colors.list_active_selection_fg),
-                    crate::focus_zone::RowPaintStyle::InactiveSelected => to_cpui_color(colors.list_inactive_selection_fg),
+                    crate::focus_zone::RowPaintStyle::InactiveSelected
+                    | crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => to_cpui_color(colors.list_inactive_selection_fg),
                     _ => fg,
                 };
                 let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
@@ -379,8 +383,7 @@ pub fn render_explorer_tree_compact(
                 );
 
                 if row_resp.secondary_clicked() {
-                    // explorerView.ts onContextMenu replaces the previous editor selection
-                    // only when the pointer targets another entry, without opening it.
+                    // explorerView.ts:716 selects the menu target without opening it.
                     if !is_selected {
                         ux.clear_selection();
                     }
@@ -458,7 +461,7 @@ pub fn render_explorer_tree_compact(
                     ui.column()
                         .w_fill()
                         .pl(inset).pr(inset - stroke)
-                        .pt(stroke)
+                        .pt(stroke).pb(ROW_HEIGHT) // explorerView.ts:587
                         .children(|ui| {
                             if let Some(edit) = inline_edit.as_mut()
                                 && edit.kind != InlineEditKind::Rename
