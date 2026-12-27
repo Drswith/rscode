@@ -60,6 +60,10 @@ impl VscSplitButton {
         let icon_ch = codicon_name.and_then(codicon_glyph);
         let chevron_ch = codicon_glyph("chevron-down");
 
+        // button.css paints the translucent stroke over the button fill.
+        let stroke = pal.btn_border;
+        let border = pal.btn_bg.mix(stroke.alpha(1.0), stroke.a);
+        let hover_border = pal.btn_hover_bg.mix(stroke.alpha(1.0), stroke.a);
         let mut outer_style = Style::row()
             .w_fill()
             .h(Self::HEIGHT)
@@ -79,21 +83,20 @@ impl VscSplitButton {
                 .w_fill()
                 .h(Self::HEIGHT)
                 .px(8.0)
-                .gap(if pal.modern_ui { 0 } else { 4 })
                 .rounded_l(CORNER_RADIUS_SMALL)
                 .bg(pal.btn_bg)
-                .border(STROKE_THICKNESS, pal.btn_border)
+                .border(STROKE_THICKNESS, border)
                 .center();
             let (_, p_resp) = ui
                 .container(primary_style)
-                .hover(|s| if enabled { s.bg(pal.btn_hover_bg) } else { s })
-                .active(|s| if enabled { s.bg(pal.btn_hover_bg) } else { s })
+                .hover(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
+                .active(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .children_with_response(|ui| {
                     if let Some(ch) = icon_ch
                         && codicon_font != FontKind::Ui
                     {
                         // button.css: .monaco-text-button .codicon has 0.2em inline margins.
-                        ui.row().px(if pal.modern_ui { 16.0 * 0.2 } else { 0.0 }).children(|ui| {
+                        ui.row().px(16.0 * 0.2).children(|ui| {
                             ui.text(ch).font(codicon_font).text_size(16.0).text_color(pal.btn_fg);
                         });
                     }
@@ -127,12 +130,12 @@ impl VscSplitButton {
                 .h(Self::HEIGHT)
                 .rounded_r(CORNER_RADIUS_SMALL)
                 .bg(pal.btn_bg)
-                .border(STROKE_THICKNESS, pal.btn_border)
+                .border(STROKE_THICKNESS, border)
                 .center();
             let (_, c_resp) = ui
                 .container(chevron_style)
-                .hover(|s| if enabled { s.bg(pal.btn_hover_bg) } else { s })
-                .active(|s| if enabled { s.bg(pal.btn_hover_bg) } else { s })
+                .hover(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
+                .active(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .children_with_response(|ui| {
                     if let Some(ch) = chevron_ch
                         && codicon_font != FontKind::Ui

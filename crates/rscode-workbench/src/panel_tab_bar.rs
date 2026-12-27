@@ -141,15 +141,17 @@ pub(super) fn render_panel_tab_divider(
                     .h(1.0)
                     .bg(card_border),
             );
-            ui.container(Style::row().w(1).h(12).bg(tab_divider))
+            ui.container(Style::row().w(1).h(16).bg(tab_divider))
                 .children(|_| {});
         });
 }
 
 pub(super) fn render_panel_action_divider(ui: &mut Ui<'_>, tab_divider: Color) {
-    ui.container(Style::row().w(5).h(22).center())
+    // actionbar.css: 1px separator with a 4px horizontal margin.
+    let margin = if crate::vsc_ui::VscPalette::current().modern_ui { 2 } else { 4 };
+    ui.container(Style::row().w(1 + 2 * margin).h(22).center())
         .children(|ui| {
-            ui.container(Style::row().w(1).h(14).bg(tab_divider))
+            ui.container(Style::row().w(1).h(16).bg(tab_divider))
                 .children(|_| {});
         });
 }

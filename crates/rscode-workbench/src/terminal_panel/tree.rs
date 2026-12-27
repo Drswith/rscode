@@ -34,15 +34,15 @@ pub fn render_terminal_panel_actions(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) -> TerminalPanelAction {
-    let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let muted = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let mut action = TerminalPanelAction::None;
 
     ui.row().gap(4).items_center().children(|ui| {
-        // Grouped `+` New Terminal & profile dropdown chevron (`07_01` golden: `22x22` + `16x22`, `0px` gap).
+        // dropdown.css: subtract the chevron's -3px margin from the primary hit area.
         ui.row().gap(0).items_center().children(|ui| {
             let (_, new_r) = ui
-                .container(Style::row().size(22, 22).rounded(4).center())
+                .container(Style::row().size(22 - 3, 22).pl(3).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "add", "+", 16.0, muted);
@@ -68,7 +68,7 @@ pub fn render_terminal_panel_actions(
                 .container(Style::row().size(16, 22).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 10.0, muted);
+                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12.0, crate::vsc_ui::codicon_ink(muted));
                 });
             workbench_tooltip(
                 ui,
@@ -110,29 +110,6 @@ pub fn render_terminal_panel_actions(
             action = TerminalPanelAction::SplitTerminal(None);
         }
 
-        // Clear Terminal
-        let (_, clear_r) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
-            });
-        workbench_tooltip(
-            ui,
-            &clear_r,
-            "Clear Terminal",
-            Some(CommandId::TERMINAL_CLEAR),
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if clear_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if clear_r.clicked() {
-            action = TerminalPanelAction::ClearTerminal;
-        }
-
         // Kill Active Terminal
         let (_, kill_r) = ui
             .container(Style::row().size(22, 22).rounded(4).center())
@@ -154,6 +131,29 @@ pub fn render_terminal_panel_actions(
         }
         if kill_r.clicked() {
             action = TerminalPanelAction::KillActive;
+        }
+
+        // Clear Terminal
+        let (_, clear_r) = ui
+            .container(Style::row().size(22, 22).rounded(4).center())
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
+            });
+        workbench_tooltip(
+            ui,
+            &clear_r,
+            "Clear Terminal",
+            Some(CommandId::TERMINAL_CLEAR),
+            Side::Top,
+            keymap,
+            when_ctx,
+        );
+        if clear_r.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if clear_r.clicked() {
+            action = TerminalPanelAction::ClearTerminal;
         }
     });
 
@@ -181,7 +181,7 @@ pub fn render_terminal_tabs_list(
     when_ctx: WhenContext,
 ) -> TerminalPanelAction {
     let fg = to_cpui_color(theme.colors.editor_fg);
-    let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
+    let muted = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let active_bg = to_cpui_color(if crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
         theme.colors.list_inactive_selection_bg
@@ -275,30 +275,42 @@ fn render_terminal_tab_row(
     ui.key(sess.id, |ui| {
         let mut local = TerminalPanelAction::None;
         let state_key = sess.id ^ 0x7e4a_11ab_0000_0001_u64;
-        let last_rect = ui.local_mut(state_key, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+        let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+        let (last_rect, targeted) = ui.local_mut(state_key,
+            || (cpui::Rect::new(0.0, 0.0, 0.0, 0.0), false),
+            |state| {
+                state.1 &= menu_open;
+                *state
+            },
+        );
         let row_hovered = ui
             .input()
             .pointer
             .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
         let mut next_rect = last_rect;
+        let modern = crate::vsc_ui::VscPalette::current().modern_ui;
         let (row_resp, _) = ui
-            .container(Style::row().w_fill().px(4))
+            .container(Style::row().w_fill().px(if modern { 4 } else { 0 }))
             .children_with_response(|ui| {
                 let (_, row_resp) = ui
                     .container(
                         Style::row()
                             .w_fill()
                             .h(22)
-                            .px(6)
+                            .px(10)
                             .gap(4)
-                            .rounded(4)
+                            .rounded(if modern { 4 } else { 0 })
+                            .border(1, if targeted { accent } else { transparent() })
                             .items_center()
                             .justify_between()
-                            .bg(if is_active { active_bg } else { transparent() })
-                            .border(1.0, if is_active { accent } else { transparent() }),
+                            .bg(if is_active { active_bg } else { transparent() }),
                     )
                     .hover(|s| if is_active { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
+                        // terminal.css .terminal-tabs-entry.is-active::before
+                        if is_active {
+                            ui.container(Style::row().absolute().left(0).top(0).bottom(0).w(1).bg(accent));
+                        }
                         ui.container(Style::row().fill().gap(0).items_center().overflow_hidden())
                             .children(|ui| {
                                 if let Some(cue) = connector_cue {
@@ -381,8 +393,9 @@ fn render_terminal_tab_row(
                 next_rect = row_resp.rect();
                 row_resp
             });
-        if next_rect.w > 0.0 && next_rect != last_rect {
-            ui.local_mut(state_key, || next_rect, |r| *r = next_rect);
+        if next_rect.w > 0.0 && (next_rect != last_rect || row_resp.secondary_clicked()) {
+            let state = (next_rect, targeted || row_resp.secondary_clicked());
+            ui.local_mut(state_key, || state, |r| *r = state);
         }
         if row_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
