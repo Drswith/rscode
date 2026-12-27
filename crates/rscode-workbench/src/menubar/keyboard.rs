@@ -22,7 +22,10 @@ impl WorkbenchApp {
     pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
         if ui.input().secondary {
             self.snapshot_chrome_menu();
+            self.snapshot_explorer_menu(ui.pointer());
             crate::vsc_ui::floating_menu::glass::capture(self, ui);
+        } else {
+            self.sync_explorer_menu_focus();
         }
         if self.native_menubar_active || self.menu_bar_visibility == MenuBarVisibility::Hidden {
             return false;
