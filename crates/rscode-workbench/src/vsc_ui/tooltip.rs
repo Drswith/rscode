@@ -499,7 +499,9 @@ impl VscHoverTooltip {
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();
-            let width = ui.font_system().measure(cpui::Font::ui(12.0), label) + 18.0;
+            // style.css:12, hover.css:37–49: compact text inherits the system family.
+            let font = cpui::Font::new(super::system_font::system_font().kind, 12.0);
+            let width = ui.font_system().measure(font, label).ceil() + 18.0;
             let left = (x + 10.0).min((w - width - 2.0).max(0.0));
             let top = if rect.y >= 25.0 {
                 rect.y - 25.0
@@ -513,7 +515,7 @@ impl VscHoverTooltip {
             let backdrop = scene.filter(|s| s.row.y < bounds.bottom() && s.row.bottom() > bounds.y);
             let image = backdrop.and_then(|s| s.bitmap(ui, bounds, pal.hover_widget_bg));
             Self::card(ui, (left, top), radius, false, image.map(|b| (b, bounds)), |ui| {
-                ui.text(label).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                ui.text(label).font(font.kind).text_size(font.size).line_height(19).text_color(pal.hover_widget_fg);
             });
         }
     }

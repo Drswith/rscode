@@ -15,6 +15,7 @@ enum Visibility {
     Layout(Duration),
     Hover,
     Leaving(Duration),
+    Closed(Duration),
 }
 
 impl Visibility {
@@ -23,13 +24,19 @@ impl Visibility {
     fn update(&mut self, now: Duration, list: Option<bool>) -> Option<f32> {
         match list {
             Some(true) => *self = Self::Hover,
-            Some(false) if matches!(self, Self::Hidden) => *self = Self::Layout(now),
-            _ if matches!(self, Self::Hover) => *self = Self::Leaving(now),
-            None if matches!(self, Self::Layout(_)) => *self = Self::Hidden,
-            None if matches!(self, Self::Leaving(at) if now.saturating_sub(*at) >= FADE) => {
-                *self = Self::Hidden
-            }
-            _ => {}
+            Some(false) => match *self {
+                // No frames are due while closed. Expire the old fade on remount.
+                Self::Closed(at) if now.saturating_sub(at) < FADE => *self = Self::Leaving(at),
+                Self::Closed(_) | Self::Hidden => *self = Self::Layout(now),
+                Self::Hover => *self = Self::Leaving(now),
+                _ => {}
+            },
+            None => match *self {
+                Self::Hover => *self = Self::Closed(now),
+                Self::Leaving(at) => *self = Self::Closed(at),
+                Self::Layout(_) => *self = Self::Hidden,
+                _ => {}
+            },
         }
         let elapsed = match *self {
             Self::Layout(at) => {
@@ -39,7 +46,7 @@ impl Visibility {
                 }
                 age.saturating_sub(SCROLLBAR_HIDE_DELAY)
             }
-            Self::Leaving(at) => now.saturating_sub(at),
+            Self::Leaving(at) | Self::Closed(at) => now.saturating_sub(at),
             Self::Hover | Self::Hidden => return None,
         };
         (elapsed < FADE).then(|| 1.0 - elapsed.div_duration_f32(FADE))
@@ -86,4 +93,16 @@ fn layout_reveals_then_fades_and_mouseleave_survives_reopening() {
     assert_eq!(state.update(ms(1800), None), Some(1.0));
     assert_eq!(state.update(ms(2200), Some(false)), Some(0.5));
     assert_eq!(state.update(ms(2600), Some(false)), None);
+}
+
+#[test]
+fn opening_after_an_idle_close_restarts_the_layout_reveal() {
+    let mut state = Visibility::Hover;
+    state.update(Duration::ZERO, None);
+    assert_eq!(state.update(FADE, Some(false)), Some(0.0));
+    assert_eq!(state.update(FADE + REVEAL, Some(false)), Some(1.0));
+    assert_eq!(
+        state.update(FADE * 2 + SCROLLBAR_HIDE_DELAY, Some(false)),
+        None
+    );
 }

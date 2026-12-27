@@ -14,9 +14,25 @@ pub(crate) struct InputBackdrop<'a> {
     pub opacity: f32,
 }
 
+// frostedGlass.css:156–174 positions ::before at 50% then translates by -50%.
+// Chromium snaps the anchor before translation. An odd device extent leaves
+// the leading half-pixel of the filtered backdrop outside the tint.
+fn tint_inset(extent: f32, scale: f32) -> f32 {
+    let center = (extent * scale).round() * 0.5;
+    (center.round() - center) / scale
+}
+
+#[test]
+fn centered_glass_snaps_in_device_pixels() {
+    assert_eq!(tint_inset(24., 1.), 0.);
+    assert_eq!(tint_inset(25., 1.), 0.5);
+    assert_eq!(tint_inset(25., 2.), 0.);
+}
+
 impl InputBackdrop<'_> {
     pub(super) fn bitmap(self, ui: &mut Ui<'_>, bounds: Rect, tint: Color) -> Option<Bitmap> {
         let row = self.row;
+        let scale = ui.scale_factor();
         let border = super::VscPalette::current().list_focus_fg.alpha(0.30);
         let mut rects = [[0; 4]; 10];
         for (r, bits) in self.caps.iter().zip(&mut rects) {
@@ -32,6 +48,7 @@ impl InputBackdrop<'_> {
                 row.w,
                 row.h,
                 self.opacity,
+                scale,
             ]
             .map(f32::to_bits),
             rects,
@@ -58,13 +75,17 @@ impl InputBackdrop<'_> {
                 }
             }
             let mut rgba = Vec::with_capacity(w * h * 4);
-            for (line, y) in edges.chunks_exact(w).zip(vertical) {
-                for (edge, x) in line.iter().zip(&horizontal) {
+            let left = tint_inset(bounds.w, scale);
+            let top = tint_inset(bounds.h, scale);
+            for (i, (line, y)) in edges.chunks_exact(w).zip(vertical).enumerate() {
+                let dy = (i as f32 + 1. - top).min(1.);
+                for (j, (edge, x)) in line.iter().zip(&horizontal).enumerate() {
+                    let dx = (j as f32 + 1. - left).min(1.);
                     let base = self
                         .surface
                         .mix(self.selection.alpha(1.0), self.selection.a * x * y);
                     let base = base.mix(border.alpha(1.), border.a * edge);
-                    let c = base.mix(tint.alpha(1.0), tint.a * self.opacity);
+                    let c = base.mix(tint.alpha(1.0), tint.a * self.opacity * dx * dy);
                     rgba.extend([c.r, c.g, c.b, 1.0].map(|v| (v * 255.).round() as u8));
                 }
             }
