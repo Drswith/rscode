@@ -61,7 +61,9 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "02_01_connected_tabs_idle"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "01_04_activity_bar_card_idle"),
     ("light_2026_modern", "02_01_connected_tabs_idle"),
+    ("light_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_modern_classic", "02_01_connected_tabs_idle"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
@@ -75,6 +77,7 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
     ("dark_modern_classic", "05_02_explorer_row_focused_active"),
 ];
@@ -352,6 +355,15 @@ fn collect_crop_actual_glyph_boxes(
         let r = el.rect();
         if r.w >= 2.0 && r.h >= 2.0 {
             push_clipped(&mut out, r, el.name().unwrap_or_default().to_owned());
+        }
+    }
+    for role in [Role::TextInput, Role::Button] {
+        for el in h.all(role) {
+            let r = el.rect();
+            let inner = Rect::new(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0);
+            if inner.w >= 2.0 && inner.h >= 2.0 {
+                push_clipped(&mut out, inner, el.name().unwrap_or_default().to_owned());
+            }
         }
     }
     for (r, text) in h.app.collect_visible_canvas_ink_boxes() {

@@ -384,13 +384,13 @@ fn notifications_center_empty_state_modern_title_and_escape() {
         .center_rect
         .expect("empty center rect");
     assert!(
-        (empty_rect.h - 35.0).abs() <= 0.5,
-        "empty Notifications Center must be single-line 35px header, got {}",
+        (empty_rect.h - 37.0).abs() <= 0.5,
+        "empty Notifications Center must be 35px inner header + 2px border (37px), got {}",
         empty_rect.h
     );
     assert!(
-        h.find(Role::Label, "NO NEW NOTIFICATIONS").is_some(),
-        "empty header must display NO NEW NOTIFICATIONS"
+        h.find(Role::Label, "No New Notifications").is_some(),
+        "empty Modern header must display No New Notifications"
     );
     assert!(
         h.find(Role::Label, "All caught up.").is_none(),
