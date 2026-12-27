@@ -111,11 +111,11 @@ pub(super) fn render_setting_row(
                                             } else {
                                                 " (Modified in "
                                             };
-                                            ui.text(preface).text_size(13).text_color(fg.alpha(0.9));
-                                            ui.text(scope_label)
+                                            ui.text(preface).italic().text_size(13).text_color(fg.alpha(0.9));
+                                            ui.text(scope_label).italic()
                                                 .text_size(13)
                                                 .text_color(pal.text_link_fg);
-                                            ui.text(")").text_size(13).text_color(fg.alpha(0.9));
+                                            ui.text(")").italic().text_size(13).text_color(fg.alpha(0.9));
                                         }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {

@@ -1,6 +1,34 @@
 use super::super::{FloatingMenuState, MenuKey, VscFloatingMenu, VscMenuBuilder};
 use super::*;
 
+#[test]
+fn terminal_backdrop_follows_split_order_and_inset_selection() {
+    struct Probe(WorkbenchApp);
+    impl cpui::App for Probe {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let app = &self.0;
+            let panel = app.last_layout.panel_rect.unwrap();
+            let top = panel.y + STROKE_THICKNESS + app.shell_metrics.panel_header_height();
+            let mut area = 0.;
+            terminal::sample(app, ui, |_, y, coverage, fg, _| {
+                if fg == app.colors.list_inactive_selection_bg {
+                    // The third session is the second row, beside its split parent.
+                    assert_eq!(y, top + 4. + 22. + 11.);
+                    area += coverage;
+                }
+            });
+            assert_eq!(area, (app.terminal_tabs_width - 2. * 4.) * 22.);
+        }
+    }
+
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.new_terminal();
+    app.split_terminal(Some(0));
+    app.last_layout.panel_rect = Some(Rect::new(0., 0., 800., 300.));
+    let mut target = cpui::Offscreen::with_fonts(800., 300., 1., &cpui_test::fonts()).unwrap();
+    cpui::Context::new(cpui::Theme::dark()).frame(&mut target, &mut Probe(app));
+}
+
 // menu.ts:1816–1826. Change the entire backing image, leaving the shadow identical.
 #[test]
 fn backdrop_never_changes_the_border_corners_or_outer_shadow() {

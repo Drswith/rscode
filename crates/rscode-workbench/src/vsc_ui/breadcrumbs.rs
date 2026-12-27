@@ -112,8 +112,6 @@ impl VscBreadcrumbs {
                 Style::row()
                     .w_fill()
                     .h(BREADCRUMBS_HEIGHT)
-                    .pl(16.0)
-                    .pr(8.0)
                     .bg(pal.breadcrumb_bg)
                     .items_center()
                     .overflow_hidden(),
@@ -135,8 +133,13 @@ impl VscBreadcrumbs {
                     } else {
                         pal.breadcrumb_fg
                     };
+                    // editortitlecontrol.css:33–43 and breadcrumbsWidget.css:34–36
+                    // put the leading spacer and trailing padding inside the clickable items.
+                    let item = Style::row().h(BREADCRUMBS_HEIGHT).items_center()
+                        .pl(if idx == 0 { 16 } else { 0 })
+                        .pr(if idx + 1 == segments.len() { 8 } else { 0 });
                     let (label_clicked, seg_resp) = ui
-                        .container(Style::row().h(BREADCRUMBS_HEIGHT).items_center())
+                        .container(item)
                         .children_with_response(|ui| {
                             if let Some(glyph) = seg.icon_glyph {
                                 // Seti's 150% font occupies the fixed 16px iconLabel.css slot.
@@ -156,11 +159,18 @@ impl VscBreadcrumbs {
                             let start = advance.round();
                             advance += super::floating_menu::text_width(ui, seg.label);
                             let width = advance.round() - start;
-                            let (_, label) = ui.container(Style::column().w(width).items_start()).children_with_response(|ui| {
-                                let natural = ui.font_system().measure(cpui::Font::ui(13.0), seg.label).ceil();
+                            let slot = Style::column().w(width).h(BREADCRUMBS_HEIGHT).justify_center().items_start();
+                            let (_, label) = ui.container(slot).children_with_response(|ui| {
+                                let font = cpui::Font::ui(13.0);
+                                let natural = ui.font_system().measure(font, seg.label).ceil();
                                 ui.text(seg.label).w(natural).text_size(13).truncate().text_color(fg);
                                 if active {
-                                    ui.container(Style::row().absolute().bottom(0).left(0).right(0).h(1).bg(fg));
+                                    // breadcrumbscontrol.css:52–59 uses a text underline. Follow
+                                    // cpui's baseline_in and rich.rs underline metrics in the 22px line.
+                                    let metrics = ui.font_system().metrics(font);
+                                    let baseline = (BREADCRUMBS_HEIGHT + metrics.cap_height) / 2.0;
+                                    let y = baseline + (metrics.descent * 0.4).max(1.0);
+                                    ui.container(Style::row().absolute().top(y).left(0).right(0).h(1).bg(fg));
                                 }
                             });
                             if idx + 1 < segments.len() {
@@ -199,6 +209,35 @@ impl VscBreadcrumbs {
             clicked_rect,
         }
     }
+}
+
+#[test]
+fn breadcrumb_hit_area_includes_item_padding_but_not_blank_rail() {
+    use std::{cell::Cell, rc::Rc};
+
+    struct Bar(Rc<Cell<Option<usize>>>);
+    impl cpui::App for Bar {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let items = [VscBreadcrumbSegment::path("src"), VscBreadcrumbSegment::path("…")];
+            if let Some(i) = VscBreadcrumbs::show(ui, &items).clicked_index {
+                self.0.set(Some(i));
+            }
+        }
+    }
+
+    let clicked = Rc::new(Cell::new(None));
+    let mut h = cpui_test::Harness::new(Bar(clicked.clone()));
+    h.settle();
+    let labels = h.all(cpui_test::Role::Label);
+    let first = labels.iter().find(|e| e.name() == Some("src")).unwrap().rect();
+    let last = labels.iter().find(|e| e.name() == Some("…")).unwrap().rect();
+    let y = last.y + last.h / 2.0;
+    h.click_at((first.x - 8.0, y));
+    assert_eq!(clicked.take(), Some(0));
+    h.click_at((last.right() + 4.0, y));
+    assert_eq!(clicked.take(), Some(1));
+    h.click_at((last.right() + 12.0, y));
+    assert_eq!(clicked.get(), None);
 }
 
 // editorColors.ts:369–383. The inherited palette uses transparent(foreground, 0.8)

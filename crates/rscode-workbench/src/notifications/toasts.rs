@@ -439,7 +439,7 @@ fn render_notification_card_body_inner(
                 }
 
                 if !item.actions.is_empty() {
-                    // `notificationsList.css:106`: `.monaco-button { margin: 4px 5px; }`.
+                    // `notificationsList.css:119–121`: `.monaco-button { margin: 4px 5px; }`.
                     let btn_pb = if pal.modern_ui { 0.0 } else { 4.0 };
                     ui.container(Style::row().pr(if pal.modern_ui { 4 } else { 5 }).pb(btn_pb).gap(btn_gap).items_center())
                         .children(|ui| {
@@ -455,17 +455,23 @@ fn render_notification_card_body_inner(
                             let pri_hover = pal.btn_hover_bg;
                             let stroke = pal.btn_border;
                             let primary_border = |bg: cpui::Color| bg.mix(stroke.alpha(1.0), stroke.a);
+                            // notificationsList.css:128–132 and button.css:6–19. Keep fit-content
+                            // advances until snapping each edge outwards from the right anchor.
+                            let scale = 2.0 * ui.scale_factor(); // Centered labels use half-device pixels.
+                            let font = cpui::Font::new(font_kinds.system, 12.0);
+                            let button_width = |ui: &Ui<'_>, label: &str| {
+                                (ui.font_system().measure(font, label) + 2.0 * (8.0 + STROKE_THICKNESS)) * scale
+                            };
+                            let mut edge: f32 = item.actions.iter().map(|a| button_width(ui, &a.label)).sum();
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg, btn_border) = if act.is_primary {
                                     (accent, pri_btn_fg, primary_border(accent))
                                 } else {
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
-                                // button.css: border-box with 8px padding inside the 1px stroke.
-                                // Centered labels can land on half-device-pixel boundaries.
-                                let scale = 2.0 * ui.scale_factor();
-                                let label_w = ui.font_system().measure(cpui::Font::ui(12.0), &act.label);
-                                let width = (label_w * scale).floor() / scale + 2.0 * (8.0 + STROKE_THICKNESS);
+                                let left = edge.ceil();
+                                edge -= button_width(ui, &act.label);
+                                let width = (left - edge.ceil()) / scale;
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
@@ -485,6 +491,7 @@ fn render_notification_card_body_inner(
                                     })
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
+                                            .font(font_kinds.system)
                                             .text_size(12)
                                             .line_height(16)
                                             .font_normal()

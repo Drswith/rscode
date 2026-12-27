@@ -140,7 +140,7 @@ pub fn render_settings_editor(
                             }
                             // settingsEditor2.ts SEARCH_DEBOUNCE applies only to user input.
                             if search_resp.changed() || clear_clicked {
-                                state.search_due = Some(ui.elapsed() + std::time::Duration::from_millis(200));
+                                state.schedule_search(ui.elapsed());
                             }
                             if let Some(due) = state.search_due {
                                 if ui.elapsed() >= due {

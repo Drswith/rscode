@@ -254,7 +254,7 @@ impl WorkbenchApp {
                 }
                     });
 
-                // layoutActions.ts inserts a normal space in the inline icon label.
+                // layoutActions.ts:1531,1542 uses one normal space on either side of the label.
                 let space = crate::vsc_ui::floating_menu::text_width(ui, " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
@@ -407,7 +407,7 @@ impl WorkbenchApp {
                                                     );
                                                 }
                                                 if item.icon.is_some() {
-                                                    ui.container(Style::row().w(if is_customize_layout { space.round() } else { 6.0 }));
+                                                    ui.container(Style::row().w(if is_customize_layout { space } else { 6.0 }));
                                                 }
                                                 highlight::render_highlighted_label(
                                                     ui,
@@ -418,9 +418,8 @@ impl WorkbenchApp {
                                                     13.0,
                                                 );
                                                 if item.checked {
-                                                    // Snap the leading space only. Keep both spaces' combined advance.
                                                     if is_customize_layout {
-                                                        ui.container(Style::row().w(2.0 * space - space.round()));
+                                                        ui.container(Style::row().w(space));
                                                     }
                                                     render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, row_icon);
                                                 }

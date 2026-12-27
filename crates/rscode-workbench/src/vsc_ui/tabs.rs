@@ -304,7 +304,12 @@ pub(crate) fn resource_hover(
     let edge = pal.hover_widget_border;
     // hover.css paints the border over the widget background.
     let border = bg.mix(edge.alpha(1.0), edge.a);
-    let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
+    // hover.css:47–48 compact contents padding is 2px 8px inside the 1px border.
+    let card = Style::column()
+        .max_w(max_width + 18.0)
+        .rounded(radius)
+        .border(STROKE_THICKNESS, border)
+        .p(STROKE_THICKNESS);
     let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
     let card = card.bg(if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
@@ -313,7 +318,9 @@ pub(crate) fn resource_hover(
         .shadow(12, 0, shadow)
         .children(|ui| {
             ui.container(card).children(|ui| {
-                ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                ui.container(Style::column().px(8).py(2)).children(|ui| {
+                    ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                });
             });
         });
 }

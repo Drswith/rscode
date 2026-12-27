@@ -72,7 +72,11 @@ pub(super) fn render_modern_connected_panel_tab(
             })
     } else {
         let (slot_resp, _) = ui
-            .container(Style::row().h(slot_h).pl(if prev_is_active { 2 } else { 1 }).pr(1).bg(inactive_bg).items_center())
+            // tabs.css:894–903 and connectedPaneTabs.css:115–127. The preceding
+            // divider occupies one of the two pixels of the indicator inset.
+            .container(Style::row().h(slot_h)
+                .pl(if first || prev_is_active { 2 } else { 1 })
+                .pr(if first { 1 } else { 2 }).bg(inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -115,15 +119,13 @@ pub(super) fn render_modern_connected_panel_tab(
 pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: Color, modern_active: Option<bool>) {
     if let Some(glyph) = icon.and_then(crate::vsc_ui::codicon_glyph) {
         ui.text(glyph).font(crate::vsc_ui::active_codicon_font()).text_size(16).text_color(fg);
-    } else if modern_active == Some(true) {
-        let width = crate::vsc_ui::floating_menu::text_width(ui, label).ceil();
+    } else if modern_active.is_some() {
+        // tabs.css:924–928 uses the same regular body face in both states.
+        let width = crate::vsc_ui::floating_menu::text_width(ui, label);
         let ink = ui.font_system().measure(cpui::Font::ui(13.0), label).ceil();
         ui.container(Style::row().w(width).items_center()).children(|ui| {
             ui.text(label).w(ink).text_size(13).font_normal().text_color(fg);
         });
-    } else if modern_active.is_some() {
-        // tabs.css:926 uses regular body text for both states.
-        ui.text(label).text_size(13).font_normal().text_color(fg);
     } else {
         ui.text(label).text_size(11).font_semibold().text_color(fg);
     }

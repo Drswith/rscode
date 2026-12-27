@@ -98,11 +98,10 @@ impl WorkbenchApp {
         } else {
             PANEL_HEADER_CLASSIC_HEIGHT
         };
-        let hdr_inner_h = if is_modern {
-            hdr_total_h
-        } else {
-            PANEL_HEADER_CLASSIC_HEIGHT - 1.0
-        };
+        // panelpart.css:11-18: only a bottom panel adjacent to the editor has a top rule.
+        let top_rule = !is_modern && self.panel_location == crate::PanelLocation::Bottom
+            && last_layout.editor_rect.h > 0.0;
+        let hdr_inner_h = if top_rule { hdr_total_h - 1.0 } else { hdr_total_h };
         let tab_h = if is_modern {
             PANEL_TAB_MODERN_HEIGHT + 1.0
         } else {
@@ -110,7 +109,7 @@ impl WorkbenchApp {
         };
 
         ui.container(Style::column().w_fill().h(hdr_total_h).bg(if is_modern { rail_bg } else { bg })).children(|ui| {
-            if !is_modern {
+            if top_rule {
                 ui.container(Style::row().w_fill().h(1).bg(border));
             }
             let (_, panel_hdr_resp) = ui

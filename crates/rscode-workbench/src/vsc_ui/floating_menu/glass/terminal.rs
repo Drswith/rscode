@@ -1,4 +1,5 @@
 //! Project the visible xterm cells through the same blur as the editor.
+use super::super::metrics::text_width;
 use super::{STROKE_THICKNESS, sample_span};
 use cpui::{Font, Ui};
 use rscode_terminal::TermCellFlags;
@@ -6,7 +7,9 @@ use rscode_theme::Rgba8;
 
 use crate::{
     WorkbenchApp,
-    terminal_panel::{TERMINAL_PAD_X, TERMINAL_PAD_Y},
+    terminal_panel::{
+        MAX_TERMINAL_TABS_WIDTH, MIN_TERMINAL_TABS_WIDTH, TERMINAL_PAD_X, TERMINAL_PAD_Y,
+    },
 };
 
 pub(super) fn sample(
@@ -60,35 +63,66 @@ pub(super) fn sample(
         });
     }
     if app.terminals.len() > 1 {
-        // terminal.css:425–429, 484–490.
-        let left = if app.terminal_settings.tabs_location
-            == crate::settings::runtime::TerminalTabsLocation::Left
-        {
-            panel.x
+        // terminal.css:305–309, modernUI/padding.css:42–46,71–75 and tabs.css:1225–1228.
+        let width = app
+            .terminal_tabs_width
+            .clamp(MIN_TERMINAL_TABS_WIDTH, MAX_TERMINAL_TABS_WIDTH);
+        let inset = if app.shell_metrics.mode == crate::ShellMode::ModernCompact {
+            2.
         } else {
-            panel.right() - app.terminal_tabs_width
+            4.
         };
+        let on_left = app.terminal_settings.tabs_location
+            == crate::settings::runtime::TerminalTabsLocation::Left;
+        let left = if on_left {
+            panel.x + STROKE_THICKNESS
+        } else {
+            panel.right() - STROKE_THICKNESS - width
+        };
+        let start = left + inset;
+        let end = left + width - inset;
+        // terminalTabsList.ts:58,345–387. Split siblings appear together, in pane order.
+        const ROW: f32 = 22.;
+        const PADDING: f32 = 8.;
+        const ICON: f32 = 16.;
+        let space = text_width(ui, " ");
         let mut y =
-            panel.y + app.shell_metrics.panel_header_height() + STROKE_THICKNESS + 22.0 * 0.5;
-        for (idx, session) in app.terminals.iter().enumerate() {
+            panel.y + app.shell_metrics.panel_header_height() + STROKE_THICKNESS + 4. + ROW / 2.;
+        let sessions = app
+            .terminal_split_groups()
+            .iter()
+            .flat_map(|g| &g.session_ids)
+            .filter_map(|id| app.terminals.iter().position(|s| s.id == *id));
+        for idx in sessions {
             if y >= panel.bottom() {
                 break;
             }
+            let session = &app.terminals[idx];
             // listWidget.ts:980–985 leaves the inactive selection under the menu.
             if idx == app.active_terminal_idx {
-                sample_span(left, left + app.terminal_tabs_width, |x, span| {
-                    add(x, y, span * 22.0, c.list_inactive_selection_bg, c.panel_bg);
+                sample_span(start, end, |x, span| {
+                    add(x, y, span * ROW, c.list_inactive_selection_bg, c.panel_bg);
                 });
             }
-            let width = 16.0 + super::super::text_width(ui, &session.title);
-            add(
-                left + 10.0 + width * 0.5,
-                y,
-                width * body * 0.5,
-                c.editor_fg,
-                c.panel_bg,
-            );
-            y += 22.0;
+            let mut x = start + PADDING;
+            if let Some(cue) = app.terminal_split.connector_for_session(session.id) {
+                let cue_width = text_width(ui, cue);
+                add(
+                    x + cue_width / 2.,
+                    y,
+                    cue_width * body * 0.5,
+                    c.icon_fg,
+                    c.panel_bg,
+                );
+                x += cue_width + space;
+            }
+            add(x + ICON / 2., y, ICON * body * 0.5, c.icon_fg, c.panel_bg);
+            x += ICON + space;
+            let right = (x + text_width(ui, &session.title)).min(end - PADDING);
+            sample_span(x, right, |x, span| {
+                add(x, y, span * body * 0.5, c.editor_fg, c.panel_bg);
+            });
+            y += ROW;
         }
     }
     for slot in 0..app.last_terminal_pane_count() {
@@ -98,7 +132,22 @@ pub(super) fn sample(
         let Some(session) = app.terminals.get(snap.session_index) else {
             continue;
         };
-        // terminalConfigurationService.ts and terminal_panel/paint.rs:141–149.
+        // terminal.css:185–189. The divider precedes the pane, outside its xterm gutter.
+        if slot > 0
+            && let Some(raw) = app.terminal_split.pane_snapshots[slot]
+        {
+            let pane = raw.last_rect;
+            sample_span(pane.y, pane.bottom(), |y, span| {
+                add(
+                    pane.x - STROKE_THICKNESS / 2.,
+                    y,
+                    span * STROKE_THICKNESS,
+                    c.panel_border,
+                    c.panel_bg,
+                );
+            });
+        }
+        // terminalConfigurationService.ts:245–250 and terminal_panel/paint.rs:199–207.
         let rect = snap.last_rect;
         let metrics = ui
             .font_system()

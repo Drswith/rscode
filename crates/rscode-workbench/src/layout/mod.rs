@@ -406,9 +406,14 @@ impl WorkbenchApp {
         if hide {
             self.auxiliary_bar_visible = false;
         }
-        ui.container(Style::column().fill().center()).children(|ui| {
+        // paneCompositePart.css:402-412 centers wrapped lines inside a 12px margin.
+        ui.container(Style::column().fill().p(12).center()).children(|ui| {
+            let font = crate::vsc_ui::system_font::system_font();
             ui.text("Drag a view here to display.")
-                .text_size(13)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .text_size(font.size)
+                .text_align(cpui::Align::Center)
                 .text_color(to_cpui_color(self.colors.side_bar_fg));
         });
     }

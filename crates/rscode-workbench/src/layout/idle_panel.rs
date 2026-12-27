@@ -57,15 +57,23 @@ pub(super) fn render_actions(
     let height = if theme.is_dark { 24.0 } else { 25.0 };
     let filter = ui
         .container(Style::row().w(200).items_center())
+        .text_size(12)
         .children(|ui| {
-            let text = match tasks.as_deref_mut() {
-                Some(state) => &mut state.filter_text,
-                None => &mut debug.console_ui.filter_text,
+            // outputView.ts:96, repl.ts:153 and views.css:318-321.
+            let (text, placeholder) = match tasks.as_deref_mut() {
+                Some(state) => (
+                    &mut state.filter_text,
+                    "Filter (e.g. text, !excludeText, text1,text2)",
+                ),
+                None => (
+                    &mut debug.console_ui.filter_text,
+                    "Filter (e.g. text, !exclude, \\escape)",
+                ),
             };
             VscTextInput::show_panel_filter(
                 ui,
                 text,
-                "Filter",
+                placeholder,
                 height,
                 to_cpui_color(colors.panel_input_border),
             )
@@ -82,12 +90,13 @@ pub(super) fn render_actions(
         if icon(ui, "clear-all", "Clear Output") {
             state.clear_output();
         }
-        let lock = if state.scroll_locked {
-            "unlock"
+        // output.contribution.ts:350-366 describes the action available on click.
+        let (lock, tooltip) = if state.scroll_locked {
+            ("unlock", "Turn Auto Scrolling On")
         } else {
-            "lock"
+            ("lock", "Turn Auto Scrolling Off")
         };
-        if icon(ui, lock, "Toggle Scroll Lock") {
+        if icon(ui, lock, tooltip) {
             state.scroll_locked = !state.scroll_locked;
         }
     } else {
