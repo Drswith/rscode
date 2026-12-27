@@ -99,6 +99,17 @@ fn system_width(text: &str) -> Option<f32> {
     Some(units as f32 * FONT_SIZE / 2048.0)
 }
 
+// compositeBarActions.ts:681–688 uses the action container's bottom center.
+// connectedPaneTabs.css:147–149 removes the title inset. layout/panel.rs
+// starts the strip two strokes in, one more than the floating card border.
+pub(super) fn composite_anchor(r: cpui::Rect, modern: bool) -> (f32, f32) {
+    let mut center = r.x + r.w * 0.5;
+    if modern && r.w > r.h {
+        center -= STROKE_THICKNESS;
+    }
+    (center.floor(), (r.y + r.h).round())
+}
+
 // contextview.ts:302–318 and layout.ts:67–84. Keep the cursor clear of
 // the first/last row. Element-anchored dropdowns already supply the edge.
 pub(super) fn menu_position(
@@ -159,6 +170,15 @@ pub(super) fn submenu_position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn composite_anchor_snaps_the_rail_and_keeps_activity_icons_centered() {
+        let tab = cpui::Rect::new(10.0, 20.5, 81.0, 32.0);
+        assert_eq!(composite_anchor(tab, true), (49.0, 53.0));
+        assert_eq!(composite_anchor(tab, false), (50.0, 53.0));
+        let icon = cpui::Rect::new(8.0, 39.0, 36.0, 36.0);
+        assert_eq!(composite_anchor(icon, true), (26.0, 75.0));
+    }
 
     #[test]
     fn menu_placement_flips_at_viewport_edges() {
