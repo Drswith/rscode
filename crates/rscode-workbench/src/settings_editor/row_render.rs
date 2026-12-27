@@ -111,19 +111,25 @@ pub(super) fn render_setting_row(
                             && !row.blocked_folder_scope
                             && row.tier == SettingSupportTier::WiredAndTested
                         {
-                            if let RowWidgetState::Bool(ref mut val) = row.widget
-                                && crate::vsc_ui::VscCheckbox::show(
-                                    ui,
-                                    val,
-                                    &row.description,
-                                )
-                            {
-                                action = SettingsEditorAction::SetValue {
-                                    scope,
-                                    lang: lang.map(ToOwned::to_owned),
-                                    key: row.key.clone(),
-                                    value: Value::Bool(*val),
-                                };
+                            if let RowWidgetState::Bool(ref mut val) = row.widget {
+                                // settingsEditor2.css:364,653–670. Align the check with the first line.
+                                let (toggled, label) = ui.container(Style::row().w_fill().gap(9).items_start())
+                                    .children_with_response(|ui| {
+                                        let toggled = crate::vsc_ui::VscCheckbox::show(ui, val, "");
+                                        ui.text(&row.description).text_size(13).line_height(13.0 * 1.4)
+                                            .text_color(fg.alpha(0.9));
+                                        toggled
+                                    });
+                                if label.hovered() { ui.set_cursor(cpui::CursorIcon::Pointer); }
+                                if label.clicked() && !toggled { *val = !*val; }
+                                if toggled || label.clicked() {
+                                    action = SettingsEditorAction::SetValue {
+                                        scope,
+                                        lang: lang.map(ToOwned::to_owned),
+                                        key: row.key.clone(),
+                                        value: Value::Bool(*val),
+                                    };
+                                }
                             }
                             return;
                         }

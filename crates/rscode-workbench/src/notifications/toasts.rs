@@ -162,6 +162,8 @@ pub fn render_toast_stack(
     let border = to_cpui_color(theme.colors.notifications.toast_border.unwrap_or(theme.colors.widget_border));
     // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`notificationsToasts.css:50`, `style.css:70`).
     let shadow = VscPalette::current().widget_shadow.alpha(0.14);
+    // notificationsToasts.css: the list casts its shadow inside the toast border.
+    let border = border.mix(shadow.alpha(1.0), shadow.a * 0.5);
     let tick = store.indeterminate_tick;
 
     // Render newest at bottom, older stacked upward (max 3).
@@ -268,7 +270,6 @@ fn render_notification_card_body_inner(
     };
     let id = item.id;
 
-    let border = notification_border(theme);
     let pal = VscPalette::current();
     let (pad_x, pad_y, btn_gap) = if pal.modern_ui {
         (2.0, 6.0, 4.0)
@@ -439,17 +440,20 @@ fn render_notification_card_body_inner(
                     ui.container(Style::row().pr(if pal.modern_ui { 4 } else { 5 }).pb(btn_pb).gap(btn_gap).items_center())
                         .children(|ui| {
                             let sec_fg = pal.btn_secondary_fg;
-                            let sec_border = if pal.is_dark {
+                            let sec_border = if !pal.modern_ui {
+                                // inputColors.ts button.secondaryBorder fallback.
+                                to_cpui_color(theme.colors.foreground).alpha(0.15)
+                            } else if pal.is_dark {
                                 pal.input_border
-                            } else if pal.modern_ui {
-                                pal.btn_secondary_bg
                             } else {
-                                border
+                                pal.btn_secondary_bg
                             };
                             let pri_hover = pal.btn_hover_bg;
+                            let stroke = pal.btn_border;
+                            let primary_border = |bg: cpui::Color| bg.mix(stroke.alpha(1.0), stroke.a);
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg, btn_border) = if act.is_primary {
-                                    (accent, pri_btn_fg, pal.btn_border)
+                                    (accent, pri_btn_fg, primary_border(accent))
                                 } else {
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
@@ -464,11 +468,11 @@ fn render_notification_card_body_inner(
                                             .center(),
                                     )
                                     .hover(|s| {
-                                        s.bg(if act.is_primary {
-                                            pri_hover
+                                        if act.is_primary {
+                                            s.bg(pri_hover).border(STROKE_THICKNESS, primary_border(pri_hover))
                                         } else {
-                                            pal.btn_secondary_hover_bg
-                                        })
+                                            s.bg(pal.btn_secondary_hover_bg)
+                                        }
                                     })
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())

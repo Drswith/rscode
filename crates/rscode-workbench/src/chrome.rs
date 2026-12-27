@@ -430,14 +430,11 @@ impl WorkbenchApp {
                                     LayoutControlMenuAction::ToggleCommandCenter => toggle_cc_from_lc = true,
                                     LayoutControlMenuAction::ToggleLayoutControls => toggle_lc_from_lc = true,
                                 }
-                                workbench_tooltip(
-                                    ui,
-                                    &r,
-                                    tip,
-                                    Some(cmd),
-                                    Side::Bottom,
-                                    &self.keymap,
-                                    when_ctx,
+                                let chord = crate::tooltip::resolve_command_chord(&self.keymap, cmd, when_ctx);
+                                VscHoverTooltip::show_title_action(
+                                    ui, &r, tip,
+                                    chord.map(|c| crate::tooltip::DisplayChord::new(c, self.keymap.platform())),
+                                    self,
                                 );
                                 if r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);

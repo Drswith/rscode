@@ -118,8 +118,9 @@ impl WorkbenchApp {
                     Style::row()
                         .w_fill()
                         .h(hdr_inner_h)
+                        // part.css and padding.css: include the card stroke or trailing action margin.
                         .pl(if is_modern { 2 } else { 8 })
-                        .pr(if is_modern { 4 } else { 8 })
+                        .pr(if is_modern { 4 + 1 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
@@ -138,7 +139,7 @@ impl WorkbenchApp {
                     ui.row()
                         .h_fill()
                         .fill()
-                        .gap(if is_modern { 0 } else { 14 })
+                        .gap(if is_modern { 0 } else { 4 })
                         .items_center()
                         .overflow_hidden()
                         .children(|ui| {
@@ -185,7 +186,7 @@ impl WorkbenchApp {
                                 } else {
                                     let last_r = ui.local_mut(tab_key ^ 0x4141_u64, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
                                     let tab_hov = ui.input().pointer.is_some_and(|(px, py)| last_r.w > 0.0 && last_r.contains(px, py));
-                                    let (u, resp) = ui.container(Style::column().h(tab_h).px(10).justify_between().items_center())
+                                    let (u, resp) = ui.container(Style::column().h(tab_h).px(10).py(2).justify_between().items_center())
                                         .children_with_response(|ui| {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
@@ -259,7 +260,7 @@ impl WorkbenchApp {
                                     PanelTitleMenuAction::ToggleBadge => toggle_badge = true,
                                 }
 
-                                // Crisp 1px x 12px `|` vertical divider centered between adjacent inactive Modern panel tabs.
+                                // Crisp 1px x 16px `|` vertical divider centered between adjacent inactive Modern panel tabs.
                                 if is_modern && !active && !next_is_active && (vis_idx < visible_tab_count || !bar.ports_hidden) {
                                     render_panel_tab_divider(ui, tab_h, rail_bg, card_border, tab_divider);
                                 }
@@ -301,7 +302,7 @@ impl WorkbenchApp {
                                     ui.container(
                                         Style::column()
                                             .h(tab_h)
-                                            .px(10)
+                                            .px(10).py(2)
                                             .justify_between()
                                             .items_center(),
                                     )
@@ -345,7 +346,7 @@ impl WorkbenchApp {
                     ui.container(
                         Style::row()
                             .h(if is_modern { tab_h } else { hdr_inner_h })
-                            .pt(0.0)
+                            .pt(if is_modern { 0 } else { 1 })
                             .gap(4)
                             .items_center()
                             .bg(if is_modern { rail_bg } else { transparent() }),
@@ -365,7 +366,7 @@ impl WorkbenchApp {
                         if active_panel_id == ViewContainerId::Terminal {
                             // terminalView.ts shows the session title inline when the tabs tree is hidden.
                             if let [session] = self.terminals.as_slice() {
-                                ui.container(Style::row().h(22).max_w(160).gap(4).items_center())
+                                ui.container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
                                     .children(|ui| {
                                         render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, inactive_fg);
                                         ui.text(&session.title).text_size(12).truncate()
@@ -408,41 +409,46 @@ impl WorkbenchApp {
                         } else {
                             ("screen-full", "⤢", "Maximize Panel Size")
                         };
-                        let (_, max_resp) = ui
-                            .container(Style::row().size(22, 22).rounded(4).center())
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
-                            });
-                        tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
-                        if max_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if max_resp.clicked() {
-                            maximize_clicked = true;
-                        }
+                        // part.css: each Classic action owns its 4px trailing margin.
+                        ui.row().gap(if is_modern { 4 } else { 0 }).children(|ui| {
+                            let margin = if is_modern { 0 } else { 4 };
+                            let global_button = Style::row().w(22 + margin).pr(margin).h(22).rounded(4).center();
+                            let (_, max_resp) = ui
+                                .container(global_button)
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
+                                });
+                            tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
+                            if max_resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if max_resp.clicked() {
+                                maximize_clicked = true;
+                            }
 
-                        let (_, close_resp) = ui
-                            .container(Style::row().size(22, 22).rounded(4).center())
-                            .hover(|s| s.bg(hover_bg))
-                            .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
-                            });
-                        tooltip::workbench_tooltip(
-                            ui,
-                            &close_resp,
-                            "Close Panel",
-                            Some(CommandId::TOGGLE_PANEL),
-                            Side::Top,
-                            keymap,
-                            when_ctx,
-                        );
-                        if close_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if close_resp.clicked() {
-                            close_clicked = true;
-                        }
+                            let (_, close_resp) = ui
+                                .container(global_button)
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
+                                });
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &close_resp,
+                                "Close Panel",
+                                Some(CommandId::TOGGLE_PANEL),
+                                Side::Top,
+                                keymap,
+                                when_ctx,
+                            );
+                            if close_resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if close_resp.clicked() {
+                                close_clicked = true;
+                            }
+                        });
                     });
                 });
             if !tab_secondary_clicked {

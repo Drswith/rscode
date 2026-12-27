@@ -124,9 +124,13 @@ pub fn compute_workbench_rects(
         0.0
     };
     let raw_aux_w = if has_aux {
-        config
-            .auxiliary_bar_width
-            .clamp(MIN_SIDE_BAR_WIDTH, MAX_SIDE_BAR_WIDTH)
+        let width = config.auxiliary_bar_width.clamp(MIN_SIDE_BAR_WIDTH, MAX_SIDE_BAR_WIDTH);
+        // layoutService.ts: the rightmost card owns its leading gap and outer gutter.
+        // On the left the outer pad was sliced above and the editor owns the gap.
+        match config.side_bar_location {
+            SideBarLocation::Left => (width - gap - outer_pad).max(0.0),
+            SideBarLocation::Right => width,
+        }
     } else {
         0.0
     };
@@ -541,4 +545,19 @@ fn budget_three(a: f32, b: f32, c: f32, available: f32) -> (f32, f32, f32) {
     }
     let scale = (available / sum).clamp(0.0, 1.0);
     (a * scale, b * scale, c * scale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LayoutConfig, Rect, ShellMetrics, compute_workbench_rects};
+
+    #[test]
+    fn right_auxiliary_grid_width_includes_floating_margins() {
+        let config = LayoutConfig { auxiliary_bar_visible: true, ..LayoutConfig::default() };
+        let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
+        for metrics in [ShellMetrics::modern_default(), ShellMetrics::modern_compact()] {
+            let layout = compute_workbench_rects(bounds, config, metrics);
+            assert_eq!(layout.editor_rect.x + layout.editor_rect.w, bounds.w - config.auxiliary_bar_width);
+        }
+    }
 }

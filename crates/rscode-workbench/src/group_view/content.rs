@@ -81,8 +81,16 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                 let active_sym_glyph = active_sym
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
-                let active_sym_color = active_sym
-                    .map(|s| to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon)));
+                let active_sym_color = active_sym.map(|s| {
+                    let ink = to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon));
+                    // Codicon.ttf: the short outlines (<= 12px ink in a 16px em) mix hairlines
+                    // and solid strokes. Balance both coverages for codicon.css grayscale AA.
+                    if matches!(s.kind_codicon, "symbol-interface" | "symbol-string") {
+                        ink.alpha((ink.a * crate::vsc_ui::codicon_ink(ink).a).sqrt())
+                    } else {
+                        ink
+                    }
+                });
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len
@@ -282,6 +290,7 @@ pub(super) fn render_group_body(
         let preview = breadcrumb_picker::symbol_preview(group.id, tab.id);
         let modal = settings_editor.modal_open || keybindings_editor.modal_open;
         let covered = modal
+            || ctx.when_ctx.contains(rscode_workspace::WhenContext::QUICK_INPUT_OPEN)
             || crate::vsc_ui::floating_menu::active_menu_rect().is_some()
             || breadcrumb_picker::is_breadcrumb_picker_open();
         let pointer = ui.pointer().filter(|_| !covered);
@@ -291,11 +300,12 @@ pub(super) fn render_group_body(
         let overlay = crate::editor_canvas::overlays::update(
             ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
             is_group_active && !modal && (editor_focus || preview.is_some()),
-            is_group_active && ctx.find_matches.is_some(), modal,
+            is_group_active && ctx.find_matches.is_some(), modal, covered, ctx.leaf_count > 1,
         );
-        if minimap || overlay.opacity > 0.0 || overlay.bulb {
+        if minimap || overlay.opacity > 0.0 || overlay.bulb || overlay.covered {
             let mut hash = DefaultHasher::new();
             rev.hash(&mut hash);
+            overlay.covered.hash(&mut hash);
             overlay.bulb.hash(&mut hash);
             overlay.opacity.to_bits().hash(&mut hash);
             if minimap || overlay.opacity > 0.0 {

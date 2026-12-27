@@ -98,6 +98,9 @@ pub fn render_explorer_tree_compact(
     // listColors.ts: tree.indentGuidesStroke remains visible for the active branch.
     let guide_color = to_cpui_color(colors.tree_indent_guides_stroke);
     let show_indent_guides = ui.pointer().is_some_and(|(x, y)| ux.viewport.contains(x, y));
+    let active_path = active_path.filter(|_| !ux.selection_cleared);
+    // listWidget.ts: selection stays inactive while a blank-area menu owns focus.
+    let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
     // abstractTree.ts activates an expanded directory's own guide or the parent of a leaf.
     let active_guide = ux.focused_row_idx.and_then(|i| rows.get(i))
         .or_else(|| active_path.and_then(|path| rows.iter().find(|r| r.rel_path == path)))
@@ -146,7 +149,7 @@ pub fn render_explorer_tree_compact(
                 // tree.css gives sticky copies an opaque surface and their own hover state.
                 let row_paint = if sticky.is_some() {
                     crate::focus_zone::RowPaintStyle::None
-                } else if ux.filter.open
+                } else if (ux.filter.open || (menu_open && !is_row_focused))
                     && (is_row_focused || is_selected)
                     && crate::focus_zone::context_menu_target().is_none()
                 {
@@ -307,10 +310,7 @@ pub fn render_explorer_tree_compact(
                                     ui, &row.name, &ux.filter, label_fg, match_bg, false,
                                 );
                             } else {
-                                ui.text(row.name.as_str())
-                                    .text_size(13.0)
-                                    .truncate()
-                                    .text_color(label_fg);
+                                crate::explorer::compact::render_label(ui, &row.name, label_fg);
                             }
                             if let Some(cnt) = match_badge {
                                 // explorerViewer.ts uses list.filterMatchBackground (listColors.ts).
@@ -376,10 +376,18 @@ pub fn render_explorer_tree_compact(
                 );
 
                 if row_resp.secondary_clicked() {
+                    // explorerView.ts onContextMenu replaces the previous editor selection
+                    // only when the pointer targets another entry, without opening it.
+                    if !is_selected {
+                        ux.clear_selection();
+                    }
                     crate::focus_zone::lock_context_menu_target(
                         crate::focus_zone::FocusZone::Explorer,
                         crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
                     );
+                }
+                if row_resp.clicked() || row_resp.double_clicked() || seg_outcome.clicked_segment.is_some() {
+                    ux.selection_cleared = false;
                 }
                 if row_resp.double_clicked() && !row.is_dir {
                     ux.focused_row_idx = Some(row_idx);
@@ -520,6 +528,19 @@ pub fn render_explorer_tree_compact(
             }
         });
 
+    if (blank_resp.clicked() || blank_resp.secondary_clicked())
+        && ui.pointer().is_some_and(|(_, y)| {
+            y >= ux.viewport.y + rows.len() as f32 * ROW_HEIGHT - ux.scroll_y
+        })
+    {
+        // listWidget.ts onContextMenu clears only focus on empty space.
+        if blank_resp.secondary_clicked() {
+            ux.clear_focus();
+        } else {
+            ux.clear_selection();
+        }
+        ui.request_repaint();
+    }
     ux.hovered_segment = next_hovered_seg;
     match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls) {
         ExplorerBlankAction::None => {}

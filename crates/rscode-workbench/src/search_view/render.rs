@@ -216,7 +216,7 @@ impl SearchViewState {
                                 .children_with_response(|ui| {
                                     render_codicon(
                                         ui, icons, font_kinds, "ellipsis", "…",
-                                        16.0, if modern { crate::vsc_ui::codicon_ink(fg) } else { fg },
+                                        16.0, crate::vsc_ui::codicon_ink(fg),
                                     );
                                 });
                             if filt_r.hovered() {
@@ -283,18 +283,12 @@ impl SearchViewState {
                                 .text_size(13)
                                 .text_color(info_fg);
                             } else {
-                                let separator = match (matches, modern) {
-                                    (0, _) => "",
-                                    (_, true) => " -",
-                                    (_, false) => " - ",
-                                };
-                                ui.text(format_args!("{matches} results in {files} files{separator}"))
+                                ui.text(format_args!("{matches} results in {files} files"))
                                     .text_size(13)
                                     .text_color(info_fg);
                                 if matches > 0 {
-                                    if modern {
-                                        ui.container(Style::row().w(2));
-                                    }
+                                    ui.text(" -").text_size(13).text_color(info_fg);
+                                    ui.container(Style::row().w(2));
                                     ui.text("Open in editor").text_size(13).text_color(link_fg);
                                 }
                             }

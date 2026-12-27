@@ -21,6 +21,7 @@ pub struct ExplorerUxState {
     /// Stable node ID of the focused row.
     pub focused_node_id: Option<u64>,
     last_editor: Option<u64>,
+    pub(super) selection_cleared: bool,
     pub(super) reveal_editor: bool,
     /// Active segment index inside a compacted `a/b/c` directory row.
     pub focused_segment_idx: usize,
@@ -63,6 +64,7 @@ impl ExplorerUxState {
             focused_row_idx: None,
             focused_node_id: None,
             last_editor: None,
+            selection_cleared: false,
             reveal_editor: false,
             focused_segment_idx: 0,
             hovered_segment: None,
@@ -85,6 +87,19 @@ impl ExplorerUxState {
         self.cached_filter_query.clear();
     }
 
+    pub(super) fn clear_focus(&mut self) {
+        self.focused_node_id = None;
+        self.focused_row_idx = None;
+        self.focused_segment_idx = 0;
+        self.reveal_editor = false;
+    }
+
+    // listWidget.ts onViewPointer: blank space clears both focus and selection.
+    pub(super) fn clear_selection(&mut self) {
+        self.clear_focus();
+        self.selection_cleared = true;
+    }
+
     // explorerView.ts selectActiveFile: preserve manual tree navigation until the editor changes.
     pub(super) fn sync_editor_focus(
         &mut self,
@@ -94,6 +109,7 @@ impl ExplorerUxState {
         let id = editor.map(|(id, _)| id);
         if self.last_editor != id {
             self.last_editor = id;
+            self.selection_cleared = false;
             self.reveal_editor = id.is_some();
             self.focused_row_idx =
                 editor.and_then(|(_, path)| rows.iter().position(|r| r.rel_path == path));
@@ -222,6 +238,38 @@ impl ExplorerUxState {
     }
 }
 
+pub(super) fn render_label(ui: &mut Ui<'_>, text: &str, fg: Color) {
+    // shortcut: use the keybinding label's macOS 1x coverage pass until cpui
+    // supports the native font smoothing used by style.css.
+    if cfg!(target_os = "macos") && ui.scale_factor() == 1.0 && fg.a == 1.0 {
+        let luma = 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b;
+        if luma < 0.5 {
+            // Fade the grayscale contrast correction out at mid-gray.
+            let ink = crate::vsc_ui::codicon_ink(fg).mix(fg, luma * 2.0);
+            ui.text(text).text_size(13).truncate().text_color(ink);
+            return;
+        }
+        let ink = fg.alpha(luma * luma * (3.0 - 2.0 * luma));
+        ui.row().items_center().children(|ui| {
+            let font = cpui::Font::ui(13.0);
+            let metrics = ui.font_system().metrics(font);
+            ui.container(Style::row().absolute().inset(0).items_center()).children(|ui| {
+                ui.canvas(cpui::Sizing::FILL, metrics.ascent + metrics.descent)
+                    .pointer_events_none()
+                    .paint(|p| {
+                        // Leave ellipsized labels to the text widget.
+                        if p.measure(font, text) <= p.size().0 {
+                            p.text(font, (0., 0.), text, ink);
+                        }
+                    });
+            });
+            ui.text(text).text_size(13).truncate().text_color(fg);
+        });
+    } else {
+        ui.text(text).text_size(13).truncate().text_color(fg);
+    }
+}
+
 /// Renders text with an inline `list.filterMatchBackground` span highlight when `query` matches,
 /// plus a crisp `1px` bottom underline bar on hovered compact folder segments.
 pub fn render_highlighted_label(
@@ -252,7 +300,7 @@ pub fn render_highlighted_label(
                 }
             });
         } else {
-            ui.text(text).text_size(13).truncate().text_color(fg);
+            render_label(ui, text, fg);
         }
     };
     if underline {
@@ -387,8 +435,14 @@ mod tests {
         ux.sync_editor_focus(&rows, first);
         assert_eq!(ux.focused_row_idx, Some(0));
         assert!(!ux.reveal_editor);
+        ux.clear_focus();
+        assert!(!ux.selection_cleared && ux.focused_node_id.is_none());
+        ux.clear_selection();
+        ux.sync_editor_focus(&rows, first);
+        assert!(ux.selection_cleared && ux.focused_node_id.is_none());
         ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
         assert_eq!(ux.focused_row_idx, Some(1));
+        assert!(!ux.selection_cleared);
         ux.sync_editor_focus(&rows, None);
         assert_eq!(ux.focused_node_id, None);
     }

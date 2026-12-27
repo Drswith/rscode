@@ -281,6 +281,9 @@ pub const fn char_cell_width(c: char, col: u32, tab_width: u32) -> u32 {
 /// Computes the visual cell width of a UTF-8 string starting at column `start_col`.
 #[must_use]
 pub fn string_cell_width(text: &str, start_col: u32, tab_width: u32) -> u32 {
+    if text.is_ascii() && !text.as_bytes().contains(&b'\t') {
+        return text.len() as u32;
+    }
     let mut col = start_col;
     for c in text.chars() {
         col += char_cell_width(c, col, tab_width);

@@ -137,20 +137,20 @@ pub fn paint_editor_viewport_with_options(
     let primary_line = buf.char_to_point(primary_sel.head).line;
     let selections: &[Selection] = buf.selections().as_slice();
     let selection_empty = selection_is_empty(buf, snap);
-    let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused);
     let matching_brackets = if primary_sel.is_caret() && snap.is_group_active && opts.bracket_pair_colorization {
         buf.matching_bracket_char(primary_sel.head)
     } else {
         None
     };
-
     let first_display_row = ((snap.scroll_y - layout.pad_top).max(0.0) / layout.line_h).floor() as u32;
     let visible_row_cap = ((rect.h / layout.line_h).ceil() as usize).saturating_add(2);
-
     let overlay = super::overlays::snapshot(snap.group_id);
+    let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused && !overlay.covered);
+    // currentLineHighlight.ts keeps the inactive pane highlighted while editing a split.
+    let show_current = snap.is_group_active || !overlay.covered;
+    let mut widest = 0;
     frame.within(rect, |frame| {
         frame.rect(rect, editor_bg);
-
         for &r_col in &opts.rulers {
             let rx = code_origin_x + r_col as f32 * cell_w;
             if rx >= code_clip.x && rx <= code_clip.x + code_clip.w {
@@ -164,11 +164,10 @@ pub fn paint_editor_viewport_with_options(
                 folded_starts, hidden_ranges, theme, snap, opts, cols, tab_width,
                 first_display_row, visible_row_cap, primary_line, editor_fg, sel_bg,
                 cursor_fg, gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
-                gutter_clip, code_clip, code_origin_x,
+                gutter_clip, code_clip, code_origin_x, word, show_current,
             );
             return;
         }
-
         collect_visible_lines_into(first_display_row, visible_row_cap, line_count, hidden_ranges, visible_lines);
         if visible_lines.is_empty() {
             return;
@@ -193,7 +192,7 @@ pub fn paint_editor_viewport_with_options(
                 continue;
             }
             let baseline = row_y + baseline_offset;
-            let is_active_line = line == primary_line && snap.is_group_active;
+            let is_active_line = line == primary_line && show_current;
             paint_line_background(
                 frame, Rect::new(code_clip.x, row_y, code_clip.w, layout.line_h), theme,
                 is_active_line && opts.render_line_highlight && selection_empty,
@@ -209,6 +208,7 @@ pub fn paint_editor_viewport_with_options(
 
             let line_cow = buf.line_cow_without_newline(line);
             let line_str = line_cow.as_ref();
+            if overlay.opacity > 0.0 { widest = widest.max(string_cell_width(line_str, 0, tab_width)); }
 
             if !line_str.is_empty() {
                 let mut lead_cells = 0_u32;
@@ -306,7 +306,7 @@ pub fn paint_editor_viewport_with_options(
         if minimap_w >= 16.0 {
             let minimap_rect = Rect::new(rect.x + rect.w - minimap_w, rect.y, minimap_w, rect.h);
             super::minimap::paint_editor_minimap_with_tabs(
-                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h, tab_width,
+                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h, tab_width, word,
             );
         }
 
@@ -357,7 +357,7 @@ pub fn paint_editor_viewport_with_options(
     }
     if wrap_cols.is_none() {
         super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
-            layout.line_h, snap, theme, overlay.opacity);
+            layout.line_h, snap, theme, overlay.opacity, (code_clip, widest, cell_w));
     }
     if snap.is_group_active && overlay.find_mounted && snap.find_matches.is_none() {
         crate::find_widget::paint_hidden_shadow(frame, rect, theme);
@@ -495,6 +495,8 @@ fn paint_wrapped_rows(
     gutter_clip: Rect,
     code_clip: Rect,
     code_origin_x: f32,
+    word: Option<ropey::RopeSlice<'_>>,
+    show_current: bool,
 ) {
     let line_count = buf.line_count().max(1);
     let mut segs: Vec<WrapSegment> = Vec::new();
@@ -504,7 +506,6 @@ fn paint_wrapped_rows(
     let end_vis_row = first_display_row.saturating_add(visible_row_cap as u32);
     let selections = buf.selections().as_slice();
     let selection_empty = selection_is_empty(buf, snap);
-    let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused);
 
     for line in 0..line_count {
         if is_line_hidden(line, hidden_ranges) {
@@ -515,7 +516,7 @@ fn paint_wrapped_rows(
         compute_wrap_segments_into(line_str, wrap_cols, tab_width, &mut segs);
         let line_start_char = buf.rope().line_to_char(line as usize);
         let spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
-        let is_active_line = line == primary_line && snap.is_group_active;
+        let is_active_line = line == primary_line && show_current;
 
         for (seg_idx, seg) in segs.iter().enumerate() {
             let cur_row = vis_row;

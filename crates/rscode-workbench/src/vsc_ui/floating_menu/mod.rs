@@ -10,6 +10,7 @@
 mod builder;
 pub(crate) mod glass;
 mod metrics;
+mod outline;
 mod render;
 mod state;
 
