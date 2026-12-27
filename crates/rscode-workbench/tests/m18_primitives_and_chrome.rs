@@ -425,7 +425,9 @@ fn text_input_has_single_1px_focus_border_zero_halo_and_primitives_render_bevel_
     let snap = h.snapshot();
     let ir = h.app.input_rect;
     assert!((ir.h - 26.0).abs() <= 0.5, "input height {} != 26", ir.h);
-    let exp_focus = colors.input.focus_border.composite_over(colors.input.background);
+    // CSS `inputBox.css` draws `outline: 1px solid focusBorder; outline-offset: -1px;` over `input.border`
+    // (`#3994BCB3` over `#323334` = exact `#377894` in live Electron `04_02`, `08_03`, `06_02`, `fw_40`).
+    let exp_focus = colors.input.focus_border.composite_over(colors.input.border);
     assert_swatch_close(
         "text_input.focus_border_1px",
         sample_rgb(snap, ir.x + ir.w * 0.5, ir.y),
