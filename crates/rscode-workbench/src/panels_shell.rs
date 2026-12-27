@@ -519,7 +519,7 @@ impl WorkbenchApp {
                         .w_fill()
                         .h(hdr_inner_h)
                         .pl(if is_modern { 0 } else { 8 })
-                        .pr(if is_modern { 5 } else { 8 })
+                        .pr(if is_modern { 7 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
