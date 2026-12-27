@@ -2,6 +2,7 @@
 //! Panel top-right action bar, and input bridge (`DRS-322`, `ADR-0004` Decision G).
 
 mod input;
+mod hint;
 mod paint;
 mod split_group;
 mod tree;

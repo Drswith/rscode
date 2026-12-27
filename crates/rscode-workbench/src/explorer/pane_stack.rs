@@ -359,11 +359,8 @@ fn render_single_root_folders_pane(
         }
     }
 
-    let active_path = app
-        .editor_groups
-        .active_group()
-        .and_then(EditorGroup::active_tab_ref)
-        .map(|t| t.rel_path.as_path());
+    let editor = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+    let active_path = editor.map(|t| t.rel_path.as_path());
     let diag_map = if app.problems_decorations_enabled {
         app.diagnostics.explorer_severities()
     } else {
@@ -393,23 +390,27 @@ fn render_single_root_folders_pane(
         } else {
             index.compact_tree_rows()
         };
-        if app.explorer_inline.is_none() && !app.explorer_panes.ux.filter.open {
-            app.explorer_panes.ux.poll_segment_keys(ui, rows);
-            if app.explorer_panes.ux.focused_row_idx.is_some()
-                && let Some(prefix) = app
-                    .explorer_panes
-                    .ux
-                    .type_nav
-                    .poll_ui(ui, std::time::Instant::now())
+        // listWidget.ts TypeNavigationController listens only on the list, outside editables.
+        let tree_focused = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer
+            && !app.text_input_owns_focus()
+            && app.explorer_inline.is_none()
+            && crate::vsc_ui::floating_menu::active_menu_rect().is_none();
+        let ux = &mut app.explorer_panes.ux;
+        if !ux.filter.open {
+            ux.sync_editor_focus(rows, editor.map(|t| (t.id, t.rel_path.as_path())));
+        }
+        if tree_focused && !ux.filter.open {
+            ux.poll_segment_keys(ui, rows);
+            if ux.focused_row_idx.is_some()
+                && let Some(prefix) = ux.type_nav.poll_ui(ui, std::time::Instant::now())
                 && let Some(hit) = super::filter::find_type_nav_match(
                     rows.iter().map(|r| r.name.as_str()),
                     &prefix,
                 )
             {
-                app.explorer_panes.ux.focused_row_idx = Some(hit);
-                app.explorer_panes.ux.focused_node_id = Some(rows[hit].node_id);
-                app.explorer_panes.ux.focused_segment_idx =
-                    rows[hit].segments.len().saturating_sub(1);
+                ux.focused_row_idx = Some(hit);
+                ux.focused_node_id = Some(rows[hit].node_id);
+                ux.focused_segment_idx = rows[hit].segments.len().saturating_sub(1);
                 crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
             }
         }

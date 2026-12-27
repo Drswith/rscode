@@ -273,6 +273,8 @@ pub struct TerminalSplitState {
     pub last_group_height: f32,
     /// Number of side-by-side canvases rendered in the most recent frame.
     pub last_pane_count: usize,
+    pub(super) initial_hint: Option<u64>,
+    pub(super) hints_disabled: bool,
 }
 
 impl Default for TerminalSplitState {
@@ -295,6 +297,8 @@ impl TerminalSplitState {
             last_group_width: 0.0,
             last_group_height: 0.0,
             last_pane_count: 0,
+            initial_hint: None,
+            hints_disabled: false,
         }
     }
 
@@ -351,11 +355,21 @@ impl TerminalSplitState {
     pub fn record_new_standalone(&mut self, new_id: u64) {
         if !self.groups.iter().any(|g| g.contains(new_id)) {
             self.groups.push(TerminalSplitGroup::new_single(new_id));
+            if !self.hints_disabled {
+                self.initial_hint = Some(new_id);
+            }
+        }
+    }
+
+    pub(super) fn dismiss_hint(&mut self, session_id: u64) {
+        if self.initial_hint == Some(session_id) {
+            self.initial_hint = None;
         }
     }
 
     /// Records a split child placed physically beside `parent_id` inside the same group.
     pub fn record_split(&mut self, parent_id: u64, child_id: u64) {
+        self.dismiss_hint(parent_id);
         if let Some(group) = self.groups.iter_mut().find(|g| g.contains(parent_id)) {
             group.insert_after(parent_id, child_id);
         } else {
@@ -367,6 +381,7 @@ impl TerminalSplitState {
 
     /// Removes a killed terminal session from its group and drops the group if empty.
     pub fn remove_session(&mut self, session_id: u64) {
+        self.dismiss_hint(session_id);
         if let Some(idx) = self.groups.iter().position(|g| g.contains(session_id)) {
             self.groups[idx].remove(session_id);
             if self.groups[idx].is_empty() {

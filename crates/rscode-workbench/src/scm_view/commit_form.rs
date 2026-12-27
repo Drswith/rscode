@@ -15,6 +15,7 @@ use super::repo_section::{render_group_header, render_scm_file_row};
 use super::{ScmAction, ScmViewState};
 use crate::extensions::ExtensionsState;
 use crate::tooltip::workbench_tooltip;
+use crate::vsc_ui::{PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack};
 use crate::vsc_ui::{VscButton, VscButtonKind, VscSplitButton, VscTextInput, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
@@ -70,257 +71,371 @@ pub(super) fn render_single_repo(
 
         if !state.has_git_repo && state.snapshot.is_none() {
             ui.column().fill().px(12).pt(8).gap(6).children(|ui| {
-                ui.text("No Git repository open.")
-                    .text_size(11)
-                    .text_color(muted);
+                ui.text("No Git repository open.").text_size(11).text_color(muted);
             });
             return;
         }
 
-        // `Changes` pane header matching `scmViewPane.ts` (`08_02` golden: `v Changes` + `✓` `↻` `...`).
-        let pane_act = render_changes_pane_header(
+        // scm.contribution.ts registers Changes and Graph at equal weight.
+        let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+        let pane = |i: usize, key, title| PaneDescriptor {
+            key,
+            title,
+            expanded: state.pane_expanded[i],
+            ratio: state.pane_weights[i],
+            min_body_h: 120.0, // paneview.ts vertical minimum
+        };
+        let panes = [
+            pane(0, "scm", if modern { "Changes" } else { "CHANGES" }),
+            pane(1, "scm.history", if modern { "Graph" } else { "GRAPH" }),
+        ];
+        let bg = to_cpui_color(colors.side_bar_bg);
+        let icon = to_cpui_color(colors.icon_fg);
+        let palette = PaneStackColors {
+            header_bg: bg,
+            header_hover_bg: bg,
+            header_fg: fg,
+            chevron_fg: icon,
+            header_border: to_cpui_color(colors.side_bar_border),
+            sash_hover_border: to_cpui_color(colors.widget_surface.sash_hover_border),
+            show_header_border: true,
+        };
+        let mut stack = state.panes;
+        let count = if state.git_provider_active { 2 } else { 1 };
+        let mut header_action = ScmAction::None;
+        let event = VscPaneStack::show(
             ui,
-            fg,
-            to_cpui_color(colors.icon_fg),
-            hover_bg,
-            icons,
-            font_kinds,
-            keymap,
-            when_ctx,
-        );
-        if pane_act != ScmAction::None {
-            action = pane_act;
-        }
-
-        ui.column().fill().gap(5).children(|ui| {
-            // `scm.css:409,544`: Modern `x=61 w=273` (`pl=12, pr=12`); Classic `x=67 w=268` (`pl=19, pr=12`).
-            let modern_scm = crate::vsc_ui::VscPalette::current().modern_ui;
-            ui.column()
-                .w_fill()
-                .pl(if modern_scm { 13 } else { 19 })
-                .pr(if modern_scm { 13 } else { 12 })
-                .pt(if modern_scm { 5 } else { 4 })
-                .gap(9)
-                .children(|ui| {
-                state.focus_commit_pending = false;
-                let placeholder = state.commit_placeholder.as_str();
-                let msg_out = VscTextInput::show_autogrow(
-                    ui,
-                    "scm.commit_message",
-                    &mut state.commit_message,
-                    placeholder,
-                    26.0,
-                    134.0,
-                    false,
-                );
-                state.commit_input_rect = Some(msg_out.outer_rect);
-                if msg_out.response.focused() {
-                    commit_focused = true;
-                    if ui.input().command && ui.take_key(Key::Enter) {
-                        action = ScmAction::Commit;
-                    }
-                }
-
-                // Locked `26px` `VscSplitButton` (`[✓ Commit | ▾]`).
-                let split_act = render_split_commit_button(ui, keymap, when_ctx);
-                if split_act != ScmAction::None {
-                    action = split_act;
-                }
-
-                if let Some(err) = &state.error_message {
-                    ui.container(
-                        Style::row()
-                            .w_fill()
-                            .px(8)
-                            .py(6)
-                            .rounded(3)
-                            .bg(err_bg)
-                            .border(1, err_fg.alpha(0.45)),
-                    )
+            state,
+            &mut stack,
+            &panes[..count],
+            palette,
+            |_, ui, expanded, tint| {
+                let (name, fallback) = if expanded {
+                    ("chevron-down", "▾")
+                } else {
+                    ("chevron-right", "▸")
+                };
+                ui.row()
+                    .w(if modern { 17 } else { 14 })
+                    .pl(if modern { 2 } else { 0 })
+                    .pt(if modern { 4 } else { 0 })
+                    .center()
                     .children(|ui| {
-                        ui.text(err.as_str())
-                            .text_size(11)
-                            .truncate()
-                            .w_fill()
-                            .text_color(err_fg);
+                        render_codicon(ui, icons, font_kinds, name, fallback, 16.0, tint);
                     });
-                } else if let Some(status) = &state.status_message {
-                    ui.text(status.as_str())
-                        .text_size(11)
-                        .truncate()
-                        .w_fill()
-                        .text_color(muted);
-                }
-
-                if let Some(pending_path) = state.pending_discard.clone() {
-                    ui.container(
-                        Style::column()
-                            .w_fill()
-                            .p(8)
-                            .gap(6)
-                            .rounded(4)
-                            .bg(warn_bg)
-                            .border(1, warn_fg.alpha(0.55)),
-                    )
-                    .children(|ui| {
-                        ui.text(state.pending_discard_prompt.as_str())
-                            .text_size(11)
-                            .font_semibold()
-                            .truncate()
-                            .w_fill()
-                            .text_color(fg);
-                        ui.row().w_fill().gap(6).justify_end().children(|ui| {
-                            if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true)
-                                .clicked()
-                            {
-                                action = ScmAction::CancelDiscard;
-                            }
-                            if VscButton::show(ui, "Discard", VscButtonKind::Danger, true).clicked()
-                            {
-                                action = ScmAction::ConfirmDiscard(pending_path);
-                            }
+            },
+            |_, ui, i, _| {
+                if i == 0 {
+                    ui.row().pr(if modern { 1 } else { 4 }).children(|ui| {
+                        header_action =
+                            render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx);
+                    });
+                } else {
+                    // scmHistoryViewPane.ts: automatic references for the current branch.
+                    ui.row().pt(2).items_center().children(|ui| {
+                        render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
+                        ui.text("Auto").text_size(11).text_color(icon);
+                    });
+                    let (_, refresh) = ui
+                        .container(Style::row().size(20, 20).rounded(4).center())
+                        .hover(|s| s.bg(hover_bg))
+                        .children_with_response(|ui| {
+                            render_codicon(ui, icons, font_kinds, "refresh", "↻", 16.0, icon);
                         });
-                    });
-                }
-            });
-
-            let Some(snap) = &state.snapshot else {
-                return;
-            };
-
-            let mut list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
-            // keyboardFocusOnly.css suppresses pointer focus rings on Modern surfaces.
-            if !ui.input().shortcuts.is_empty() {
-                state.mouse_focus = false;
-            }
-            if modern_scm && state.mouse_focus && crate::focus_zone::context_menu_target().is_none() {
-                list_colors.focus_border = crate::transparent();
-            }
-            if state.focus_only {
-                list_colors.active_selection_bg = crate::to_cpui_color(theme.colors.list_focus_bg);
-                list_colors.inactive_selection_bg = crate::transparent();
-            }
-            let mut focused_row_key = state.focused_row_key;
-            let view_as_tree = state.view_as_tree;
-            crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().px(if modern_scm { 5 } else { 0 }).gap(0).children(|ui| {
-                    if !snap.staged.is_empty() {
-                        let (toggled, hdr_act) = render_group_header(
-                            ui,
-                            "Staged Changes",
-                            state.staged_count_str.as_str(),
-                            state.staged_expanded,
-                            true,
-                            true,
-                            fg,
-                            to_cpui_color(colors.icon_fg),
-                            hover_bg,
-                            icons,
-                            font_kinds,
-                            keymap,
-                            when_ctx,
-                        );
-                        if toggled {
-                            state.staged_expanded = !state.staged_expanded;
-                        }
-                        if hdr_act != ScmAction::None {
-                            action = hdr_act;
-                        }
-                        if state.staged_expanded {
-                            for (idx, entry) in snap.staged.iter().enumerate() {
-                                let row_act = render_scm_file_row(
-                                    ui,
-                                    super::reveal::STAGED + idx as u64,
-                                    entry,
-                                    true,
-                                    view_as_tree,
-                                    fg,
-                                    muted,
-                                    hover_bg,
-                                    list_colors,
-                                    &mut focused_row_key,
-                                    theme,
-                                    icons,
-                                    icon_bitmaps,
-                                    font_kinds,
-                                    keymap,
-                                    when_ctx,
-                                    extensions,
-                                    nls,
-                                );
-                                if row_act != ScmAction::None {
-                                    action = row_act;
-                                }
-                            }
-                        }
-                    }
-
-                    let (toggled, hdr_act) = render_group_header(
+                    workbench_tooltip(
                         ui,
-                        "Changes",
-                        state.changes_count_str.as_str(),
-                        state.changes_expanded,
-                        false,
-                        !snap.working_tree.is_empty(),
-                        fg,
-                        to_cpui_color(colors.icon_fg),
-                        hover_bg,
-                        icons,
-                        font_kinds,
+                        &refresh,
+                        "Refresh",
+                        Some(CommandId::GIT_REFRESH),
+                        Side::Bottom,
                         keymap,
                         when_ctx,
                     );
-                    if toggled {
-                        state.changes_expanded = !state.changes_expanded;
+                    if refresh.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if hdr_act != ScmAction::None {
-                        action = hdr_act;
+                    if refresh.clicked() {
+                        header_action = ScmAction::Refresh;
                     }
-                    if state.changes_expanded {
-                        for (idx, entry) in snap.working_tree.iter().enumerate() {
-                            let row_act = render_scm_file_row(
+                }
+            },
+            |_, _, _, _| {},
+            |state, ui, i, _| {
+                if i == 1 {
+                    if let Some(branch) = state.snapshot.as_ref().and_then(|snap| snap.branch.as_deref()) {
+                        ui.row()
+                            .w_fill()
+                            .h(22)
+                            .px(8)
+                            .gap(4)
+                            .items_center()
+                            .children(|ui| {
+                                render_codicon(ui, icons, font_kinds, "target", "◎", 16.0, icon);
+                                ui.text(branch).text_size(13).truncate().text_color(fg);
+                            });
+                    }
+                    return;
+                }
+                ui.column().fill().gap(5).children(|ui| {
+                    // `scm.css:409,544`: Modern `x=61 w=273` (`pl=12, pr=12`); Classic `x=67 w=268` (`pl=19, pr=12`).
+                    let modern_scm = crate::vsc_ui::VscPalette::current().modern_ui;
+                    ui.column()
+                        .w_fill()
+                        .pl(if modern_scm { 13 } else { 19 })
+                        .pr(if modern_scm { 13 } else { 12 })
+                        .pt(if modern_scm { 5 } else { 4 })
+                        .gap(9)
+                        .children(|ui| {
+                            state.focus_commit_pending = false;
+                            let placeholder = state.commit_placeholder.as_str();
+                            let msg_out = VscTextInput::show_autogrow(
                                 ui,
-                                super::reveal::WORKING + idx as u64,
-                                entry,
+                                "scm.commit_message",
+                                &mut state.commit_message,
+                                placeholder,
+                                26.0,
+                                134.0,
                                 false,
-                                view_as_tree,
-                                fg,
-                                muted,
-                                hover_bg,
-                                list_colors,
-                                &mut focused_row_key,
-                                theme,
-                                icons,
-                                icon_bitmaps,
-                                font_kinds,
-                                keymap,
-                                when_ctx,
-                                extensions,
-                                nls,
                             );
-                            if row_act != ScmAction::None {
-                                action = row_act;
+                            state.commit_input_rect = Some(msg_out.outer_rect);
+                            if msg_out.response.focused() {
+                                commit_focused = true;
+                                if ui.input().command && ui.take_key(Key::Enter) {
+                                    action = ScmAction::Commit;
+                                }
                             }
-                        }
+
+                            // Locked `26px` `VscSplitButton` (`[✓ Commit | ▾]`).
+                            let split_act = render_split_commit_button(ui, keymap, when_ctx);
+                            if split_act != ScmAction::None {
+                                action = split_act;
+                            }
+
+                            if let Some(err) = &state.error_message {
+                                ui.container(
+                                    Style::row()
+                                        .w_fill()
+                                        .px(8)
+                                        .py(6)
+                                        .rounded(3)
+                                        .bg(err_bg)
+                                        .border(1, err_fg.alpha(0.45)),
+                                )
+                                .children(|ui| {
+                                    ui.text(err.as_str())
+                                        .text_size(11)
+                                        .truncate()
+                                        .w_fill()
+                                        .text_color(err_fg);
+                                });
+                            } else if let Some(status) = &state.status_message {
+                                ui.text(status.as_str())
+                                    .text_size(11)
+                                    .truncate()
+                                    .w_fill()
+                                    .text_color(muted);
+                            }
+
+                            if let Some(pending_path) = state.pending_discard.clone() {
+                                ui.container(
+                                    Style::column()
+                                        .w_fill()
+                                        .p(8)
+                                        .gap(6)
+                                        .rounded(4)
+                                        .bg(warn_bg)
+                                        .border(1, warn_fg.alpha(0.55)),
+                                )
+                                .children(|ui| {
+                                    ui.text(state.pending_discard_prompt.as_str())
+                                        .text_size(11)
+                                        .font_semibold()
+                                        .truncate()
+                                        .w_fill()
+                                        .text_color(fg);
+                                    ui.row().w_fill().gap(6).justify_end().children(|ui| {
+                                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true)
+                                            .clicked()
+                                        {
+                                            action = ScmAction::CancelDiscard;
+                                        }
+                                        if VscButton::show(ui, "Discard", VscButtonKind::Danger, true)
+                                            .clicked()
+                                        {
+                                            action = ScmAction::ConfirmDiscard(pending_path);
+                                        }
+                                    });
+                                });
+                            }
+                        });
+
+                    let Some(snap) = &state.snapshot else {
+                        return;
+                    };
+
+                    let mut list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+                    // keyboardFocusOnly.css suppresses pointer focus rings on Modern surfaces.
+                    if !ui.input().shortcuts.is_empty() {
+                        state.mouse_focus = false;
                     }
+                    if modern_scm && state.mouse_focus && crate::focus_zone::context_menu_target().is_none() {
+                        list_colors.focus_border = crate::transparent();
+                    }
+                    if state.focus_only {
+                        list_colors.active_selection_bg = if crate::focus_zone::context_menu_target().is_some() {
+                            crate::transparent()
+                        } else {
+                            to_cpui_color(colors.list_focus_bg)
+                        };
+                        list_colors.inactive_selection_bg = crate::transparent();
+                    }
+                    let mut focused_row_key = state.focused_row_key;
+                    let view_as_tree = state.view_as_tree;
+                    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+                        ui.column()
+                            .w_fill()
+                            .px(if modern_scm { 5 } else { 0 })
+                            .gap(0)
+                            .children(|ui| {
+                                if !snap.staged.is_empty() {
+                                    let (toggled, hdr_act) = render_group_header(
+                                        ui,
+                                        "Staged Changes",
+                                        state.staged_count_str.as_str(),
+                                        state.staged_expanded,
+                                        true,
+                                        true,
+                                        fg,
+                                        to_cpui_color(colors.icon_fg),
+                                        hover_bg,
+                                        icons,
+                                        font_kinds,
+                                        keymap,
+                                        when_ctx,
+                                    );
+                                    if toggled {
+                                        state.staged_expanded = !state.staged_expanded;
+                                    }
+                                    if hdr_act != ScmAction::None {
+                                        action = hdr_act;
+                                    }
+                                    if state.staged_expanded {
+                                        for (idx, entry) in snap.staged.iter().enumerate() {
+                                            let row_act = render_scm_file_row(
+                                                ui,
+                                                super::reveal::STAGED + idx as u64,
+                                                entry,
+                                                true,
+                                                view_as_tree,
+                                                fg,
+                                                muted,
+                                                hover_bg,
+                                                list_colors,
+                                                &mut focused_row_key,
+                                                theme,
+                                                icons,
+                                                icon_bitmaps,
+                                                font_kinds,
+                                                keymap,
+                                                when_ctx,
+                                                extensions,
+                                                nls,
+                                            );
+                                            if row_act != ScmAction::None {
+                                                action = row_act;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                let (toggled, hdr_act) = render_group_header(
+                                    ui,
+                                    "Changes",
+                                    state.changes_count_str.as_str(),
+                                    state.changes_expanded,
+                                    false,
+                                    !snap.working_tree.is_empty(),
+                                    fg,
+                                    to_cpui_color(colors.icon_fg),
+                                    hover_bg,
+                                    icons,
+                                    font_kinds,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if toggled {
+                                    state.changes_expanded = !state.changes_expanded;
+                                }
+                                if hdr_act != ScmAction::None {
+                                    action = hdr_act;
+                                }
+                                if state.changes_expanded {
+                                    for (idx, entry) in snap.working_tree.iter().enumerate() {
+                                        let row_act = render_scm_file_row(
+                                            ui,
+                                            super::reveal::WORKING + idx as u64,
+                                            entry,
+                                            false,
+                                            view_as_tree,
+                                            fg,
+                                            muted,
+                                            hover_bg,
+                                            list_colors,
+                                            &mut focused_row_key,
+                                            theme,
+                                            icons,
+                                            icon_bitmaps,
+                                            font_kinds,
+                                            keymap,
+                                            when_ctx,
+                                            extensions,
+                                            nls,
+                                        );
+                                        if row_act != ScmAction::None {
+                                            action = row_act;
+                                        }
+                                    }
+                                }
+                            });
+                    });
+                    if matches!(action, ScmAction::OpenDiff { .. }) {
+                        state.focus_only = false;
+                    } else if focused_row_key != state.focused_row_key {
+                        state.focus_only = matches!(
+                            crate::focus_zone::context_menu_target(),
+                            Some(crate::focus_zone::ContextMenuTarget::ScmRow(_))
+                        );
+                    }
+                    state.focused_row_key = focused_row_key;
                 });
-            });
-            if focused_row_key != state.focused_row_key || matches!(action, ScmAction::OpenDiff { .. }) {
-                state.focus_only = false;
+            },
+        );
+        state.panes = stack;
+        match event {
+            PaneStackEvent::ToggleExpanded(i) if header_action == ScmAction::None => {
+                state.pane_expanded[i] = !state.pane_expanded[i];
             }
-            state.focused_row_key = focused_row_key;
-        });
+            PaneStackEvent::ResizedPair {
+                upper_ratio,
+                lower_ratio,
+                ..
+            } => {
+                state.pane_weights = [upper_ratio, lower_ratio];
+            }
+            _ => {}
+        }
+        if header_action != ScmAction::None {
+            action = header_action;
+        }
     });
 
     state.commit_input_focused = commit_focused;
     action
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_changes_pane_header(
+fn render_changes_actions(
     ui: &mut Ui<'_>,
-    fg: Color,
-    icon_fg: Color,
+    theme: &ThemePackage,
     hover_bg: Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -328,67 +443,61 @@ fn render_changes_pane_header(
     when_ctx: WhenContext,
 ) -> ScmAction {
     let mut act = ScmAction::None;
+    let icon_fg = to_cpui_color(theme.colors.icon_fg);
     let modern = crate::vsc_ui::VscPalette::current().modern_ui;
-    let mut more_resp: Option<cpui::Response> = None;
-    ui.container(
-        Style::row()
-            .w_fill()
-            .h(if modern { 28 } else { 22 })
-            .pl(if modern { 11 } else { 2 })
-            .pr(if modern { 9 } else { 12 })
-            .items_center()
-            .justify_between(),
-    )
-    .children(|ui| {
-        ui.row().gap(2).items_center().children(|ui| {
-            // viewPane.ts: the twisty is a 16px inline codicon in the header line.
-            ui.row().pt(if modern { 4 } else { 0 }).children(|ui| {
-                render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, icon_fg);
-            });
-            ui.text(if modern { "Changes" } else { "CHANGES" })
-                .text_size(if modern { 12 } else { 11 })
-                .font_semibold()
-                .text_color(fg);
-        });
-        ui.row().gap(4).items_center().children(|ui| {
-            for (icon, fallback, tip, cmd, emit) in [
-                ("check", "✓", "Commit", Some(CommandId::GIT_COMMIT), ScmAction::Commit),
-                ("refresh", "↻", "Refresh", Some(CommandId::GIT_REFRESH), ScmAction::Refresh),
-            ] {
-                let (_, btn) = ui
-                    .container(Style::row().size(20, 20).rounded(4).center())
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
-                    });
-                if btn.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
-                if btn.clicked() {
-                    act = emit;
-                }
-            }
-            let (_, resp) = ui
+    let more_fg = if modern {
+        to_cpui_color(theme.colors.tab_inactive_fg).alpha(0.83)
+    } else {
+        icon_fg
+    };
+    let mut more_resp = None;
+    ui.row().gap(4).items_center().children(|ui| {
+        for (icon, fallback, tip, cmd, emit) in [
+            (
+                "check",
+                "✓",
+                "Commit",
+                Some(CommandId::GIT_COMMIT),
+                ScmAction::Commit,
+            ),
+            (
+                "refresh",
+                "↻",
+                "Refresh",
+                Some(CommandId::GIT_REFRESH),
+                ScmAction::Refresh,
+            ),
+        ] {
+            let (_, btn) = ui
                 .container(Style::row().size(20, 20).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, icon_fg);
+                    render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
                 });
-            if resp.hovered() {
+            if btn.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            workbench_tooltip(ui, &resp, "More Actions...", None, Side::Bottom, keymap, when_ctx);
-            more_resp = Some(resp);
-        });
+            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
+            if btn.clicked() {
+                act = emit;
+            }
+        }
+        let (_, resp) = ui
+            .container(Style::row().size(20, 20).rounded(4).center())
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", if modern { 14.0 } else { 16.0 }, more_fg);
+            });
+        if resp.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        workbench_tooltip(ui, &resp, "More Actions...", None, Side::Bottom, keymap, when_ctx);
+        more_resp = Some(resp);
     });
 
     if let Some(resp) = &more_resp {
-        let mut routes: [(usize, ScmAction); 3] = [
-            (0, ScmAction::None),
-            (0, ScmAction::None),
-            (0, ScmAction::None),
-        ];
+        let mut routes: [(usize, ScmAction); 3] =
+            [(0, ScmAction::None), (0, ScmAction::None), (0, ScmAction::None)];
         let chosen = vsc_dropdown_menu(ui, resp, |menu| {
             routes[0] = (menu.item("Stage All Changes").id(), ScmAction::StageAll);
             routes[1] = (menu.item("Unstage All Changes").id(), ScmAction::UnstageAll);
@@ -408,11 +517,7 @@ fn render_changes_pane_header(
     act
 }
 
-fn render_split_commit_button(
-    ui: &mut Ui<'_>,
-    keymap: &KeychordMachine,
-    when_ctx: WhenContext,
-) -> ScmAction {
+fn render_split_commit_button(ui: &mut Ui<'_>, keymap: &KeychordMachine, when_ctx: WhenContext) -> ScmAction {
     let mut action = ScmAction::None;
     // scm.css:573 and button.css:113 — 16px icon, 4px per side and one outer border.
     let out = VscSplitButton::show_with_dropdown(ui, "Commit", Some("check"), true, 25.0);

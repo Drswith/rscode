@@ -47,7 +47,14 @@ pub fn render_extensions_sidebar(
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let installed_label = if modern { "Installed" } else { "INSTALLED" };
-    let popular_label = if modern { "Popular" } else { "POPULAR" };
+    // extensionsViewlet.ts: DefaultPopularExtensionsView requires !hasInstalledExtensions.
+    let recommended = state.search_query.trim().is_empty() && !state.installed.is_empty();
+    let popular_label = match (recommended, modern) {
+        (true, true) => "Recommended",
+        (true, false) => "RECOMMENDED",
+        (false, true) => "Popular",
+        (false, false) => "POPULAR",
+    };
     let header_h = if modern { 28.0 } else { 22.0 };
     let list_pad_l = if modern { 5.0 } else { 0.0 };
     let list_pad_r = if modern { 6.0 } else { 1.0 };
@@ -65,6 +72,17 @@ pub fn render_extensions_sidebar(
     let gear_fg = if modern { desc_fg } else { fg };
 
     let mut action = ExtensionsAction::None;
+    // Keyboard activation focuses the search box. Wait for a pointer event over the new list.
+    let pointer = ui.pointer();
+    let pointer_action = ui.input().pressed || ui.input().scroll != 0.0;
+    let hover_enabled = ui.local_mut("extensions.pointer", || None, |start| {
+        if state.focus_search_pending {
+            *start = pointer;
+        } else if pointer_action || *start != pointer {
+            *start = None;
+        }
+        start.is_none()
+    });
 
     // Auto-trigger off-thread Open VSX `POPULAR` fetch once on first open with empty query
     // (strictly `open-vsx.org` only, never blocks `ui()`).
@@ -274,7 +292,7 @@ pub fn render_extensions_sidebar(
             }
 
             let show_installed = !filter_builtin_only && !filter_popular;
-            let hover_bg = if crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
+            let hover_bg = if !hover_enabled || crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
                 transparent()
             } else {
                 hover_bg
@@ -285,7 +303,7 @@ pub fn render_extensions_sidebar(
                 && !filter_themes_only
                 && !filter_builtin_only;
 
-            let pin_popular_bottom = show_popular && state.marketplace_rows.is_empty();
+            let pin_popular_bottom = show_popular && (recommended || state.marketplace_rows.is_empty());
             ui.container(Style::column().fill().overflow_hidden())
                 .children(|ui| {
                     VscScrollArea::new()
@@ -460,11 +478,16 @@ pub fn render_extensions_sidebar(
                         .children(|ui| {
                             ui.container(Style::row().w_fill().h(1).bg(border))
                                 .children(|_| {});
+                            let expanded = if recommended {
+                                ui.local_mut("extensions.recommended", || true, |v| *v)
+                            } else {
+                                state.popular_expanded
+                            };
                             if accordion_header(
                                 ui,
                                 popular_label,
                                 0,
-                                state.popular_expanded,
+                                expanded,
                                 header_h,
                                 modern,
                                 icons,
@@ -474,7 +497,11 @@ pub fn render_extensions_sidebar(
                                 count_bg,
                                 count_fg,
                             ) {
-                                state.popular_expanded = !state.popular_expanded;
+                                if recommended {
+                                    ui.local_mut("extensions.recommended", || true, |v| *v = !expanded);
+                                } else {
+                                    state.popular_expanded = !expanded;
+                                }
                             }
                         });
                     }
