@@ -130,6 +130,7 @@ pub(super) fn build_rows(
             rows.push(SettingsEditorRow {
                 key: ext.key.clone(),
                 category: ext.category.clone(),
+                display_category: ext.category.clone(),
                 title: ext.title.clone(),
                 description: ext.description.clone(),
                 tier: ext.tier,
@@ -189,10 +190,17 @@ fn build_builtin_row(
         let effective = resolved.effective_value(desc.key, lang);
         build_widget_state(desc.value_type, effective.as_ref(), desc.default_json)
     };
+    let display_category = desc.display_category();
+    // Some descriptor titles include their subgroup for standalone use.
+    let title = display_category.rsplit_once(" › ")
+        .and_then(|(_, group)| desc.title.strip_prefix(group))
+        .and_then(|rest| rest.strip_prefix(' '))
+        .unwrap_or(desc.title);
     SettingsEditorRow {
         key: desc.key.to_owned(),
         category: desc.category.to_owned(),
-        title: desc.title.to_owned(),
+        display_category,
+        title: title.to_owned(),
         description: desc.description.to_owned(),
         tier: desc.tier,
         scope: desc.scope,

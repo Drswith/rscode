@@ -86,6 +86,33 @@ pub struct SettingDescriptor {
     pub tags: &'static [&'static str],
 }
 
+impl SettingDescriptor {
+    /// Row headings follow settingsTreeModels.ts settingKeyToDisplayFormat, independently
+    /// of the navigation group. Split the dotted prefix and wordify its camel-case parts.
+    #[must_use]
+    pub fn display_category(&self) -> String {
+        let mut category = String::new();
+        if let Some((prefix, _)) = self.key.rsplit_once('.') {
+            for part in prefix.split('.') {
+                if !category.is_empty() {
+                    category.push_str(" › ");
+                }
+                let mut chars = part.chars();
+                if let Some(first) = chars.next() {
+                    category.push(first.to_ascii_uppercase());
+                }
+                for ch in chars {
+                    if ch.is_ascii_uppercase() {
+                        category.push(' ');
+                    }
+                    category.push(ch);
+                }
+            }
+        }
+        category
+    }
+}
+
 /// Lightweight property schema imported from `.vsix` `contributes.configuration`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtensionConfigProperty {
@@ -192,7 +219,8 @@ const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 /// Static catalog of 126 honest VS Code setting descriptors (64 Tier A, 50 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
-    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls editor font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
+    // editorOptions.ts:2201. Save descriptions follow files.contribution.ts:293,426.
+    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls the font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
     setting!(PlannedUnwired, UserOrWorkspace, "editor.fontFamily", "Text Editor", "Font Family", "Controls the editor font family list.", SettingValueType::String, "\"Menlo, Monaco, 'Courier New', monospace\"", ["font", "planned"]),
     setting!(WiredAndTested, UserOrWorkspace, "editor.lineHeight", "Text Editor", "Line Height", "Controls line height (`0` derives from font size).", SettingValueType::Float { min: Some(0.0), max: Some(100.0) }, "0", ["font", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.tabSize", "Text Editor", "Tab Size", "Number of spaces equivalent to one tab.", SettingValueType::Int { min: Some(1), max: Some(16) }, "4", ["indent", "m11"]),
@@ -203,7 +231,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, LanguageOverridable, "editor.cursorStyle", "Text Editor", "Cursor Style", "Controls the visual shape of the editor cursor.", SettingValueType::Enum { options: CURSOR_STYLE_OPTS }, "\"line\"", ["cursor", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.renderWhitespace", "Text Editor", "Render Whitespace", "Controls whitespace glyph rendering.", SettingValueType::Enum { options: WHITESPACE_OPTS }, "\"selection\"", ["whitespace", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.rulers", "Text Editor", "Rulers", "Vertical column ruler positions (integer array).", SettingValueType::Object, "[]", ["ruler", "m11"]),
-    setting!(WiredAndTested, LanguageOverridable, "editor.formatOnSave", "Text Editor", "Format On Save", "Format the active file via LSP before saving.", SettingValueType::Bool, "false", ["format", "m11"]),
+    setting!(WiredAndTested, LanguageOverridable, "editor.formatOnSave", "Text Editor", "Format On Save", "Format a file on save. A formatter must be available and the editor must not be shutting down. When Files: Auto Save is set to afterDelay, the file will only be formatted when saved explicitly.", SettingValueType::Bool, "false", ["format", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.lineNumbers", "Text Editor", "Line Numbers", "Controls display of gutter line numbers.", SettingValueType::Enum { options: LINE_NUMBERS_OPTS }, "\"on\"", ["gutter", "m11"]),
     setting!(PlannedUnwired, UserOrWorkspace, "editor.fontLigatures", "Text Editor", "Font Ligatures", "Enables or disables font ligatures.", SettingValueType::Bool, "false", ["font", "planned"]),
     setting!(PlannedUnwired, LanguageOverridable, "editor.autoClosingBrackets", "Text Editor", "Auto Closing Brackets", "Controls automatic bracket closing behavior.", SettingValueType::Enum { options: AUTO_CLOSE_OPTS }, "\"languageDefined\"", ["brackets", "planned"]),
@@ -216,7 +244,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(WiredAndTested, Window, "editor.tokenColorCustomizations", "Text Editor", "Token Color Customizations", "Overrides syntax token colors for themes.", SettingValueType::Object, "{}", ["theme", "m12"]),
 
     // --- Tier A: Files (6) ---
-    setting!(WiredAndTested, UserOrWorkspace, "files.autoSave", "Files", "Auto Save", "Controls automatic saving of dirty editors.", SettingValueType::Enum { options: AUTO_SAVE_OPTS }, "\"off\"", ["save", "m11"]),
+    setting!(WiredAndTested, UserOrWorkspace, "files.autoSave", "Files", "Auto Save", "Controls [auto save](https://code.visualstudio.com/docs/editor/codebasics#_save-auto-save) of editors that have unsaved changes.", SettingValueType::Enum { options: AUTO_SAVE_OPTS }, "\"off\"", ["save", "m11"]),
     setting!(WiredAndTested, UserOrWorkspace, "files.autoSaveDelay", "Files", "Auto Save Delay", "Delay in ms before `afterDelay` auto-save triggers.", SettingValueType::Int { min: Some(0), max: Some(600_000) }, "1000", ["save", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "files.trimTrailingWhitespace", "Files", "Trim Trailing Whitespace", "Trims trailing whitespace when saving.", SettingValueType::Bool, "false", ["save", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "files.insertFinalNewline", "Files", "Insert Final Newline", "Ensures a trailing newline when saving.", SettingValueType::Bool, "false", ["save", "m11"]),

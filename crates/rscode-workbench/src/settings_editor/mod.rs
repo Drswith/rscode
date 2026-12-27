@@ -171,6 +171,8 @@ pub struct SettingsEditorRow {
     pub key: String,
     /// Category heading (e.g. `"Text Editor"`).
     pub category: String,
+    /// Key-derived category displayed alongside the title, separate from the TOC.
+    pub display_category: String,
     /// Short human-readable title.
     pub title: String,
     /// Single-line description.
@@ -519,4 +521,18 @@ fn settings_search_keeps_common_rows_until_debounce_expires() {
     state.search_due = None;
     state.ensure_synced(&resolved, 2, &[], 0, 0);
     assert_eq!(state.rows[0].key, "editor.minimap.enabled");
+}
+
+#[test]
+fn row_metadata_separates_navigation_groups_from_key_prefixes() {
+    let mut state = SettingsEditorState::new();
+    let resolved = ResolvedSettings::from_maps(Default::default(), Default::default());
+    state.ensure_synced(&resolved, 1, &[], 0, 0);
+    let row = |key| state.rows.iter().find(|r| r.key == key).unwrap();
+    assert_eq!(row("editor.fontSize").category, "Text Editor");
+    assert_eq!(row("editor.fontSize").display_category, "Editor");
+    assert_eq!(row("editor.fontSize").description, "Controls the font size in pixels.");
+    assert!(row("editor.formatOnSave").description.contains("Files: Auto Save"));
+    assert_eq!(row("editor.minimap.enabled").display_category, "Editor › Minimap");
+    assert_eq!(row("editor.minimap.enabled").title, "Enabled");
 }

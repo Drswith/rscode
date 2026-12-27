@@ -51,6 +51,18 @@ fn sticky_ancestors(rows: &[CompactTreeRow], offset: f32, height: f32) -> [Optio
     pinned
 }
 
+// abstractTree.ts:1653-1662. With uniform rows, only the descendant intersecting
+// the last sticky slot can push it up. A deeper next row keeps the slot full.
+fn sticky_position(rows: &[CompactTreeRow], offset: f32, level: usize) -> f32 {
+    let top = level as f32 * ROW_HEIGHT;
+    let next = (offset / ROW_HEIGHT).floor() as usize + level + 1;
+    if rows.get(next).is_some_and(|row| usize::from(row.depth) > level) {
+        return top;
+    }
+    let bottom_of_last_child = next as f32 * ROW_HEIGHT - offset;
+    (bottom_of_last_child - ROW_HEIGHT).min(top)
+}
+
 /// Compact/UX-aware Explorer tree renderer supporting `explorer.compactFolders` segments,
 /// per-segment hover underline, `Left`/`Right`/`Home`/`End` focus ring, segment-scoped context
 /// menus, `list.filterMatchBackground` span highlights, and collapsed-folder match count badges.
@@ -96,8 +108,9 @@ pub fn render_explorer_tree_compact(
                 Some((r.rel_path.parent()?, r.depth.checked_sub(1)?))
             }
         });
+    let offset = ux.scroll_y;
     let pinned = if inline_edit.is_none() {
-        sticky_ancestors(rows, ux.scroll_y, ux.viewport.h)
+        sticky_ancestors(rows, offset, ux.viewport.h)
     } else {
         [None; MAX_STICKY]
     };
@@ -108,7 +121,7 @@ pub fn render_explorer_tree_compact(
             let stroke = if modern { 1.0 } else { 0.0 };
             let inset = if modern { 5.0 } else { 0.0 };
             let bar = if modern { 8.0 } else { crate::vsc_ui::scrollbar_geometry(false).0 };
-            let mut render_row = |ui: &mut Ui<'_>, row_idx: usize, sticky: Option<usize>,
+            let mut render_row = |ui: &mut Ui<'_>, row_idx: usize, sticky: Option<f32>,
                                   inline_edit: &mut Option<ExplorerInlineEdit>, action: &mut ExplorerAction| {
                 let row = &rows[row_idx];
                 let is_renaming = inline_edit.as_ref().is_some_and(|e| {
@@ -194,9 +207,9 @@ pub fn render_explorer_tree_compact(
                     12.0
                 };
                 let (_, row_resp) = ui.key(row.node_id, |ui| {
-                    let style = if let Some(level) = sticky {
+                    let style = if let Some(top) = sticky {
                         Style::row().absolute().left(inset).right(0)
-                            .top(stroke + level as f32 * ROW_HEIGHT)
+                            .top(top)
                     } else {
                         Style::row().w_fill()
                     };
@@ -283,7 +296,7 @@ pub fn render_explorer_tree_compact(
                                         row,
                                         focused_seg,
                                         hovered_seg,
-                                        filter_q,
+                                        &ux.filter,
                                         label_fg,
                                         muted,
                                         focus_border,
@@ -291,7 +304,7 @@ pub fn render_explorer_tree_compact(
                                     );
                             } else if !filter_q.is_empty() {
                                 crate::explorer::compact::render_highlighted_label(
-                                    ui, &row.name, filter_q, label_fg, match_bg, false,
+                                    ui, &row.name, &ux.filter, label_fg, match_bg, false,
                                 );
                             } else {
                                 ui.text(row.name.as_str())
@@ -458,7 +471,9 @@ pub fn render_explorer_tree_compact(
             });
             // tree.css: the sticky container sits above the scroll decoration, below the thumb.
             if pinned[0].is_some() {
-                let height = pinned.iter().flatten().count() as f32 * ROW_HEIGHT;
+                let last = pinned.iter().flatten().count() - 1;
+                let position = sticky_position(rows, offset, last);
+                let height = position + ROW_HEIGHT;
                 let surface = Style::column().absolute().left(0).right(bar + stroke)
                     .top(0).h(height + stroke).bg(to_cpui_color(colors.side_bar_bg));
                 if !modern {
@@ -474,7 +489,17 @@ pub fn render_explorer_tree_compact(
                 ui.container(surface)
                     .children(|ui| {
                         for (level, &i) in pinned.iter().flatten().enumerate() {
-                            render_row(ui, i, Some(level), inline_edit, &mut action);
+                            let top = level as f32 * ROW_HEIGHT;
+                            if level == last && position < top {
+                                // Clip both paint and hit testing below the preceding ancestor.
+                                ui.container(Style::column().absolute().left(0).right(0)
+                                    .top(stroke + top).h(height - top).overflow_hidden())
+                                    .children(|ui| {
+                                        render_row(ui, i, Some(position - top), inline_edit, &mut action);
+                                    });
+                            } else {
+                                render_row(ui, i, Some(stroke + top), inline_edit, &mut action);
+                            }
                         }
                     });
             }
@@ -508,14 +533,30 @@ pub fn render_explorer_tree_compact(
 
 #[cfg(test)]
 mod tests {
-    use super::{CompactTreeRow, ROW_HEIGHT, sticky_ancestors};
+    use super::{CompactTreeRow, ROW_HEIGHT, sticky_ancestors, sticky_position};
+
+    fn branch() -> [CompactTreeRow; 5] {
+        [(0, true), (1, true), (2, false), (2, false), (0, false)].map(|(depth, dir)| CompactTreeRow {
+            node_id: 0, depth, is_dir: dir, is_expanded: dir, rel_path: Default::default(),
+            name: String::new(), git_status: rscode_workspace::GitFileStatus::Clean, segments: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn sticky_child_slides_under_parent_until_next_branch_reaches_the_slot() {
+        let rows = branch();
+        assert_eq!(sticky_position(&rows, 1.5 * ROW_HEIGHT, 1), ROW_HEIGHT);
+        let offset = 2.5 * ROW_HEIGHT;
+        assert_eq!(sticky_ancestors(&rows, offset, 200.0)[1], Some(1));
+        assert_eq!(sticky_position(&rows, offset, 1), ROW_HEIGHT / 2.0);
+        assert_eq!(sticky_position(&rows, offset, 0), 0.0);
+        assert_eq!(sticky_ancestors(&rows, 3.0 * ROW_HEIGHT, 200.0)[1], None);
+        assert_eq!(sticky_position(&rows, 3.5 * ROW_HEIGHT, 0), -ROW_HEIGHT / 2.0);
+    }
 
     #[test]
     fn sticky_rows_track_the_visible_branch_and_respect_the_height_limit() {
-        let rows = [(0, true), (1, true), (2, false), (2, false), (0, false)].map(|(depth, dir)| CompactTreeRow {
-            node_id: 0, depth, is_dir: dir, is_expanded: dir, rel_path: Default::default(),
-            name: String::new(), git_status: rscode_workspace::GitFileStatus::Clean, segments: Vec::new(),
-        });
+        let rows = branch();
         assert_eq!(&sticky_ancestors(&rows, ROW_HEIGHT, 200.0)[..2], &[Some(0), Some(1)]);
         assert_eq!(&sticky_ancestors(&rows, ROW_HEIGHT, 100.0)[..2], &[Some(0), None]);
         assert_eq!(sticky_ancestors(&rows, ROW_HEIGHT * 4.0, 200.0)[0], None);

@@ -70,9 +70,7 @@ pub(super) fn render_setting_row(
 
                 ui.container(Style::column().fill().px(14))
                     .children(|ui| {
-                        let cat_label = if nls.is_empty() && row.category == "Text Editor" {
-                            "Editor"
-                        } else { localized_settings_category(row.category.as_str(), nls) };
+                        let cat_label = localized_settings_category(&row.display_category, nls);
                         ui.container(
                             Style::row()
                                 .w_fill()
@@ -91,22 +89,12 @@ pub(super) fn render_setting_row(
                                             ui.text(lang_id).text_size(13).text_color(muted);
                                             ui.text("] ").text_size(13).text_color(muted);
                                         }
-                                        if row.key == "editor.minimap.enabled" {
-                                            ui.text("Editor › Minimap: ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
-                                            ui.text("Enabled")
-                                                .text_size(13)
-                                                .font_semibold()
-                                                .truncate()
-                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
-                                        } else {
-                                            ui.text(cat_label).text_size(13).font_semibold().text_color(fg.alpha(0.9));
-                                            ui.text(": ").text_size(13).font_semibold().text_color(fg.alpha(0.9));
-                                            ui.text(row.title.as_str())
-                                                .text_size(13)
-                                                .font_semibold()
-                                                .truncate()
-                                                .text_color(if is_muted { muted } else { pal.settings_header_fg });
-                                        }
+                                        ui.text(format_args!("{cat_label}: ")).text_size(13).font_semibold().text_color(fg.alpha(0.9));
+                                        ui.text(row.title.as_str())
+                                            .text_size(13)
+                                            .font_semibold()
+                                            .truncate()
+                                            .text_color(if is_muted { muted } else { pal.settings_header_fg });
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
                                         crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
@@ -123,15 +111,11 @@ pub(super) fn render_setting_row(
                             && !row.blocked_folder_scope
                             && row.tier == SettingSupportTier::WiredAndTested
                         {
-                            // files.contribution.ts:426 and editorOptions.ts:2201.
-                            let description = if nls.is_empty() && row.key == "editor.formatOnSave" {
-                                "Format a file on save. A formatter must be available and the editor must not be shutting down. When Files: Auto Save is set to afterDelay, the file will only be formatted when saved explicitly."
-                            } else { row.description.as_str() };
                             if let RowWidgetState::Bool(ref mut val) = row.widget
                                 && crate::vsc_ui::VscCheckbox::show(
                                     ui,
                                     val,
-                                    description,
+                                    &row.description,
                                 )
                             {
                                 action = SettingsEditorAction::SetValue {
@@ -146,28 +130,22 @@ pub(super) fn render_setting_row(
 
                         ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                // files.contribution.ts:293 and settingsEditor2.css:519–525.
-                                if nls.is_empty() && row.key == "files.autoSave" {
+                                // settingsEditor2.css:519,587. Let cpui lay out inline runs at
+                                // their natural widths, including the link's surrounding spaces.
+                                let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
+                                    if !text.is_empty() {
+                                        ui.text(text).text_size(13).line_height(13.0 * 1.4)
+                                            .text_color(color.alpha(0.9));
+                                    }
+                                };
+                                if let Some((before, label, after)) = inline_link(&row.description) {
                                     ui.row().children(|ui| {
-                                        // style.css uses -apple-system. NSFont 13pt advances, in em units of 1/2048.
-                                        for (text, color, advance) in [
-                                            ("Controls ", fg, 8633),
-                                            ("auto save", pal.text_link_fg, 9134),
-                                            (" of editors that have unsaved changes.", fg, 36838),
-                                        ] {
-                                            let natural = ui.font_system().measure(cpui::Font::ui(13.0), text);
-                                            let spacing = if cfg!(target_os = "macos") {
-                                                (advance as f32 * 13.0 / 2048.0 - natural) / (text.len() - 1) as f32
-                                            } else { 0.0 };
-                                            ui.text(text).text_size(13).letter_spacing(spacing)
-                                                .line_height(13.0 * 1.4).text_color(color.alpha(0.9));
-                                        }
+                                        draw(ui, before, fg);
+                                        draw(ui, label, pal.text_link_fg);
+                                        draw(ui, after, fg);
                                     });
                                 } else {
-                                    let text = if nls.is_empty() && row.key == "editor.fontSize" {
-                                        "Controls the font size in pixels."
-                                    } else { row.description.as_str() };
-                                    ui.text(text).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
+                                    draw(ui, &row.description, fg);
                                 }
                             });
 
@@ -538,6 +516,19 @@ fn parse_validated_float(raw: &str, min: Option<f64>, max: Option<f64>) -> Resul
         return Err(format!("Value must be <= {hi}"));
     }
     Ok(val)
+}
+
+fn inline_link(text: &str) -> Option<(&str, &str, &str)> {
+    let (before, link) = text.split_once('[')?;
+    let (label, target) = link.split_once("](")?;
+    let (_, after) = target.split_once(')')?;
+    Some((before, label, after))
+}
+
+#[test]
+fn inline_link_preserves_spaces_and_leaves_incomplete_markup_alone() {
+    assert_eq!(inline_link("See [details](url) here."), Some(("See ", "details", " here.")));
+    assert_eq!(inline_link("See [details](url"), None);
 }
 
 pub(super) fn localized_settings_category<'a>(

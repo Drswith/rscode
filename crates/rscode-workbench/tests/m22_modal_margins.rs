@@ -271,23 +271,26 @@ fn settings_modal_full_width_search_inset_toc_and_dirty_only_apply() {
     );
 
     // Single-line `Category: Title` header check (no stacked `Text Editor · editor.fontSize` meta line).
-    let sep_el = h
-        .all(Role::Label)
-        .into_iter()
-        .find(|el| el.name() == Some(": "))
-        .expect("expected single-line `Category: Title` separator in Settings items");
-    let sep_rect = sep_el.rect();
+    // settingsTree.ts:1029 includes the separator in the category span.
+    let labels = h.all(Role::Label);
+    let category = labels.iter().find(|el| el.name() == Some("Editor: "))
+        .expect("expected Settings row category with separator");
+    let title = labels.iter().find(|el| el.name() == Some("Font Size"))
+        .expect("expected Font Size setting label");
+    let category_rect = category.rect();
+    assert_eq!(category.center().1, title.center().1, "category and title must share a line");
+    assert!(category_rect.x + category_rect.w <= title.rect().x);
     assert!(
-        sep_rect.h >= 10.0,
+        category_rect.h >= 10.0,
         "Settings `Category: Title` header must not collapse vertically (got h={})",
-        sep_rect.h
+        category_rect.h
     );
     let img = h.snapshot();
     let editor_bg = 0x121314_u32;
-    let y0 = sep_rect.y.max(0.0) as u32;
-    let y1 = (sep_rect.y + sep_rect.h).min(img.height as f32 - 1.0) as u32;
-    let x0 = (sep_rect.x - 100.0).max(0.0) as u32;
-    let x1 = (sep_rect.x + 160.0).min(img.width as f32 - 1.0) as u32;
+    let y0 = category_rect.y.max(0.0) as u32;
+    let y1 = (category_rect.y + category_rect.h).min(img.height as f32 - 1.0) as u32;
+    let x0 = (category_rect.x - 100.0).max(0.0) as u32;
+    let x1 = (category_rect.x + 160.0).min(img.width as f32 - 1.0) as u32;
     let mut ink_pixels = 0usize;
     for y in y0..=y1 {
         for x in x0..=x1 {

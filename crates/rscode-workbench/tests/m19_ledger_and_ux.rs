@@ -297,3 +297,38 @@ fn local_history_save_timeline_diff_restore_rename_and_max_entries() {
     assert!(app.quick_input_open);
     assert_eq!(app.quick_input_mode, QuickInputMode::LocalHistoryPicker);
 }
+
+#[test]
+fn explorer_fuzzy_toggle_refilters_the_visible_tree_on_click() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_theme::IconThemeProvider;
+
+    let ws = TempDir::new("fuzzy-toggle");
+    let root = ws.path().join("project");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("finder.rs"), "").unwrap();
+    fs::write(root.join("fr.rs"), "").unwrap();
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::new(vec![root]);
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let glyph = |name| app.icon_theme().codicon_char(name).unwrap().to_string();
+    let mode = glyph("list-filter");
+    let fuzzy = glyph("search-fuzzy");
+    let mut harness = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    harness.settle();
+    harness.shortcut(cpui::Shortcut::parse("cmd-alt-f").unwrap());
+    harness.settle();
+    harness.type_text("fr");
+    harness.settle();
+    for (toggle, expect_subsequence) in [(&mode, true), (&fuzzy, false), (&fuzzy, true)] {
+        let center = harness.all(Role::Label).into_iter()
+            .find(|el| el.name() == Some(toggle.as_str())).expect("tree toggle").center();
+        harness.move_to(center);
+        harness.click_at(center);
+        harness.settle();
+        let labels = harness.all(Role::Label);
+        assert!(labels.iter().any(|el| el.name() == Some("fr")));
+        assert_eq!(labels.iter().any(|el| el.name() == Some("inde")), expect_subsequence);
+        assert!(!labels.iter().any(|el| el.name() == Some("finder.rs")));
+    }
+}
