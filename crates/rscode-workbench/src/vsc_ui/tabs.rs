@@ -304,16 +304,30 @@ pub(crate) fn resource_hover(
     let edge = pal.hover_widget_border;
     // hover.css paints the border over the widget background.
     let border = bg.mix(edge.alpha(1.0), edge.a);
-    let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
+    let card = Style::column().max_w(max_width + 18.0).rounded(radius);
+    // frostedGlass.css:142–174 clips the Modern hover material to the padding box.
+    // As in tooltip/glass.rs, integrate the unit tent from the pixel center to its
+    // support limit. Only the first device pixel inside the frame overlaps it.
+    let (card, content) = if pal.modern_ui {
+        let fill = bg.alpha(1.0);
+        let pixel = ui.scale_factor().recip();
+        let overlap = (1.0 - 0.5_f32).powi(2) / 2.0;
+        let padding_box = Style::column().rounded(radius - STROKE_THICKNESS)
+            .bg(fill).border(pixel, fill.mix(border, overlap));
+        (card.bg(border).p(STROKE_THICKNESS), padding_box)
+    } else {
+        (card.bg(bg).border(STROKE_THICKNESS, border).p(STROKE_THICKNESS), Style::column())
+    };
     let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
-    let card = card.bg(if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
         .rounded(radius)
         .shadow(12, 0, shadow)
         .children(|ui| {
             ui.container(card).children(|ui| {
-                ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                ui.container(content.px(8).py(2)).children(|ui| {
+                    ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                });
             });
         });
 }
