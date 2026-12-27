@@ -341,7 +341,10 @@ fn render_changes_pane_header(
     )
     .children(|ui| {
         ui.row().gap(2).items_center().children(|ui| {
-            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, icon_fg);
+            // viewPane.ts: the twisty is a 16px inline codicon in the header line.
+            ui.row().pt(if modern { 4 } else { 0 }).children(|ui| {
+                render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, icon_fg);
+            });
             ui.text(if modern { "Changes" } else { "CHANGES" })
                 .text_size(if modern { 12 } else { 11 })
                 .font_semibold()

@@ -99,7 +99,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         } else {
             to_cpui_color(app.colors.side_bar_fg)
         },
-        sash_hover_border: to_cpui_color(app.colors.focus_border),
+        sash_hover_border: to_cpui_color(app.colors.widget_surface.sash_hover_border),
         show_header_border: true,
     };
 
@@ -243,7 +243,13 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 if app.multi_root.workspace.roots().len() >= 2 {
                     render_multi_root_explorer_tree(app, ui);
                 } else {
-                    pending_explorer_act = render_single_root_folders_pane(app, ui, when_ctx, nls.as_ref());
+                    // The tree filter shadow clips at the inner edge of the pane (tree.css).
+                    let stroke = app.shell_metrics.is_modern() && app.explorer_panes.ux.filter.open;
+                    ui.column().fill().pt(if stroke { 1 } else { 0 }).children(|ui| {
+                        ui.column().fill().overflow_hidden().children(|ui| {
+                            pending_explorer_act = render_single_root_folders_pane(app, ui, when_ctx, nls.as_ref());
+                        });
+                    });
                 }
             }
             ExplorerPaneId::Outline => {
@@ -318,14 +324,9 @@ fn render_single_root_folders_pane(
             .filter
             .open_overlay(expanded, app.explorer_panes.ux.scroll_y);
     }
-    if let Some(index) = app.workspace_index.as_ref() {
-        app.explorer_panes.ux.sync_filter_cache(index);
-    }
-    let match_count = app.explorer_panes.ux.cached_filtered_rows.len();
     let mut overlay_act = super::filter::render_tree_filter_overlay(
         ui,
         &mut app.explorer_panes.ux.filter,
-        match_count,
         &app.colors,
         icons,
         app.font_kinds,
@@ -341,6 +342,10 @@ fn render_single_root_folders_pane(
         super::filter::FilterOverlayAction::None => {}
         super::filter::FilterOverlayAction::ToggleMode => {
             app.explorer_panes.ux.filter.mode = app.explorer_panes.ux.filter.mode.toggle();
+        }
+        super::filter::FilterOverlayAction::ToggleFuzzy => {
+            app.explorer_panes.ux.filter.toggle_fuzzy();
+            ui.request_repaint();
         }
         super::filter::FilterOverlayAction::CloseAndRestore => {
             let (saved_exp, saved_scroll) = app.explorer_panes.ux.filter.close_and_restore();
@@ -366,6 +371,7 @@ fn render_single_root_folders_pane(
     };
 
     if let Some(index) = app.workspace_index.as_ref() {
+        app.explorer_panes.ux.sync_filter_cache(index);
         let use_filtered = app.explorer_panes.ux.filter.open
             && app.explorer_panes.ux.filter.mode == super::filter::TreeFilterMode::Filter
             && !app.explorer_panes.ux.filter.query.trim().is_empty();

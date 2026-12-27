@@ -145,19 +145,69 @@ fn push_compact_subtree(
     }
 }
 
-/// Computes `(expanded_matching_rows, descendant_match_counts_for_collapsed_dirs)` for a
-/// case-insensitive substring query across the full tree.
+/// Byte ranges for a complete tree label match. Prefer a contiguous hit, otherwise
+/// replay the ordered subsequence without allocating a per-row list of highlights.
+pub fn tree_match_spans<'a>(
+    text: &'a str,
+    query: &'a str,
+    fuzzy: bool,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let needle = query.trim();
+    let contiguous = if needle.is_empty() {
+        None
+    } else if text.is_ascii() && needle.is_ascii() {
+        text.as_bytes()
+            .windows(needle.len())
+            .position(|part| part.eq_ignore_ascii_case(needle.as_bytes()))
+            .map(|start| (start, start + needle.len()))
+    } else {
+        text.char_indices().find_map(|(start, _)| {
+            let mut chars = text[start..].chars();
+            for wanted in needle.chars() {
+                if !chars.next()?.to_lowercase().eq(wanted.to_lowercase()) {
+                    return None;
+                }
+            }
+            Some((start, text.len() - chars.as_str().len()))
+        })
+    };
+
+    let mut chars = text.char_indices();
+    let hits = needle.chars().map(move |wanted| {
+        chars
+            .find(|&(_, ch)| ch.to_lowercase().eq(wanted.to_lowercase()))
+            .map(|(start, ch)| (start, start + ch.len_utf8()))
+    });
+    let complete = fuzzy && contiguous.is_none() && hits.clone().all(|hit| hit.is_some());
+    let mut positions = hits.flatten().peekable();
+    contiguous.into_iter().chain(std::iter::from_fn(move || {
+        if !complete {
+            return None;
+        }
+        let (start, mut end) = positions.next()?;
+        while let Some((_, next)) = positions.next_if(|&(i, _)| i == end) {
+            end = next;
+        }
+        Some((start, end))
+    }))
+}
+
+/// Computes matching rows and collapsed directory badges with the same predicate as the label.
 pub(crate) fn compute_filter_projection(
     nodes: &[ProjNode<'_>],
     root_children: &[usize],
-    query_lower: &str,
+    query: &str,
     compact: bool,
+    fuzzy: bool,
     git_status_for: impl Fn(&Path) -> GitFileStatus,
 ) -> (Vec<CompactTreeRow>, HashMap<PathBuf, usize>) {
     let mut subtree_counts = vec![0usize; nodes.len()];
-    let mut self_matched = vec![false; nodes.len()];
+    let self_matched: Vec<_> = nodes
+        .iter()
+        .map(|node| tree_match_spans(node.name, query, fuzzy).next().is_some())
+        .collect();
     for &idx in root_children {
-        count_matches_dfs(nodes, idx, query_lower, &mut subtree_counts, &mut self_matched);
+        count_matches_dfs(nodes, idx, &mut subtree_counts, &self_matched);
     }
 
     let mut badge_counts = HashMap::new();
@@ -186,16 +236,13 @@ pub(crate) fn compute_filter_projection(
 fn count_matches_dfs(
     nodes: &[ProjNode<'_>],
     idx: usize,
-    query_lower: &str,
     subtree_counts: &mut [usize],
-    self_matched: &mut [bool],
+    self_matched: &[bool],
 ) -> usize {
     let node = &nodes[idx];
-    let hit = !query_lower.is_empty() && node.name.to_ascii_lowercase().contains(query_lower);
-    self_matched[idx] = hit;
-    let mut total = usize::from(hit);
+    let mut total = usize::from(self_matched[idx]);
     for &child in node.children {
-        total += count_matches_dfs(nodes, child, query_lower, subtree_counts, self_matched);
+        total += count_matches_dfs(nodes, child, subtree_counts, self_matched);
     }
     subtree_counts[idx] = total;
     total

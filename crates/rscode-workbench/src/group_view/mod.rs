@@ -174,11 +174,8 @@ pub(crate) fn render_group_node(
             let unit_min = min_per_leaf.min(total / (first_leaves + second_leaves));
             let min_px = first_leaves * unit_min;
             let max_px = (total - second_leaves * unit_min).max(min_px);
-            let seam_gap = if ctx.shell_metrics.is_modern() {
-                ctx.shell_metrics.spacing.max(1.0)
-            } else {
-                1.0
-            };
+            // splitview.css: editor groups share a 1px separator, independent of panel spacing.
+            let seam_gap = 1.0;
             let usable = (total - seam_gap).max(1.0);
             let mut first_px = (*ratio * usable).clamp(min_px, max_px.min(usable));
             let second_px = (usable - first_px).max(0.0);

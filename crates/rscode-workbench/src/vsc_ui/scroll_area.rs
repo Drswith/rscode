@@ -76,6 +76,7 @@ pub struct VscScrollArea {
     h: Option<f32>,
     max_h: Option<f32>,
     settings_tree: Option<bool>,
+    sticky_header: bool,
     pad_x: f32,
     pad_y: f32,
     bg: Option<Color>,
@@ -98,6 +99,7 @@ impl VscScrollArea {
             h: None,
             max_h: None,
             settings_tree: None,
+            sticky_header: false,
             pad_x: 0.0,
             pad_y: 0.0,
             bg: None,
@@ -135,6 +137,12 @@ impl VscScrollArea {
     /// Settings uses the workbench scrollbar width and keeps a subdued thumb after filtering.
     pub(crate) const fn settings_tree(mut self, filtered: bool) -> Self {
         self.settings_tree = Some(filtered);
+        self
+    }
+
+    /// tree.css:124 places the sticky header above the scroll shadow, below the thumb.
+    pub(crate) const fn sticky_header(mut self, visible: bool) -> Self {
+        self.sticky_header = visible;
         self
     }
 
@@ -338,7 +346,7 @@ impl VscScrollArea {
             }
 
             // 3px top scrollbar.shadow strip whenever scrolled below the top edge.
-            if metrics.offset > 0.5 {
+            if !self.sticky_header && metrics.offset > 0.5 {
                 let shadow_color = Color::hex(0x000000).alpha(if pal.is_dark { 0.36 } else { 0.14 });
                 ui.container(
                     Style::row()

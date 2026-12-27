@@ -79,7 +79,7 @@ impl VscSplitButton {
                 .w_fill()
                 .h(Self::HEIGHT)
                 .px(8.0)
-                .gap(4.0)
+                .gap(if pal.modern_ui { 0 } else { 4 })
                 .rounded_l(CORNER_RADIUS_SMALL)
                 .bg(pal.btn_bg)
                 .border(STROKE_THICKNESS, pal.btn_border)
@@ -92,10 +92,10 @@ impl VscSplitButton {
                     if let Some(ch) = icon_ch
                         && codicon_font != FontKind::Ui
                     {
-                        ui.text(ch)
-                            .font(codicon_font)
-                            .text_size(16.0)
-                            .text_color(pal.btn_fg);
+                        // button.css: .monaco-text-button .codicon has 0.2em inline margins.
+                        ui.row().px(if pal.modern_ui { 16.0 * 0.2 } else { 0.0 }).children(|ui| {
+                            ui.text(ch).font(codicon_font).text_size(16.0).text_color(pal.btn_fg);
+                        });
                     }
                     ui.text(label).text_size(12.0).font_medium().truncate().text_color(pal.btn_fg);
                 });

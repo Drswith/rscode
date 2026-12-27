@@ -16,7 +16,7 @@ use rscode_workspace::{CommandId, GitFileStatus};
 use super::tab_actions::render_group_actions;
 use super::tab_geometry::{SHOULDER_RADIUS, render_concave_shoulder, render_convex_top_corner};
 use super::{GroupEvents, GroupRenderCtx};
-use crate::editor_groups::{EditorGroup, EditorTab};
+use crate::editor_groups::{EditorGroup, EditorTab, TabKind};
 use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
 use crate::settings_editor::SettingsScopeTab;
@@ -165,9 +165,16 @@ pub(super) fn render_group_tab_bar(
                             ui.set_cursor(CursorIcon::Pointer);
                             events.hovered_tab = Some(tab.id);
                         }
-                        crate::vsc_ui::VscHoverTooltip::show_tab_title(
-                            ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay,
-                        );
+                        if tab.kind == TabKind::Text {
+                            crate::vsc_ui::tabs::resource_hover(
+                                ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path),
+                                ctx.tab_hover_delay, if is_modern { 1.0 } else { 0.0 },
+                            );
+                        } else {
+                            crate::vsc_ui::VscHoverTooltip::show_tab_title(
+                                ui, &tab_resp, &tab.title, ctx.tab_hover_delay,
+                            );
+                        }
                         let tab_ctx_act = render_tab_context_menu(
                             ui, &tab_resp, tab.is_preview, ctx.leaf_count,
                             ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
@@ -376,7 +383,7 @@ fn render_connected_tab(
                     hover_fg: pal.hover_fg,
                     active: false,
                 };
-                inner_resp = Some(VscInsetTabPill::show(ui, tab.id, pill_style, |ui, fg| {
+                inner_resp = Some(VscInsetTabPill::render(ui, tab.id, pill_style, true, |ui, fg| {
                     render_tab_inner(
                         ui, group_id, idx, tab, false, is_hovered, show_close_glyph,
                         git_status, fg, CLOSE_SLOT_SIZE, 4.0, ctx, pal, events, close_hovered,

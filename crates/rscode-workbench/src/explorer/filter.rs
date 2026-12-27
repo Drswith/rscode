@@ -150,18 +150,7 @@ pub fn find_type_nav_match<'a>(
 /// Finds the byte range `(start, end)` of the first case-insensitive match of `query` in `text`.
 #[must_use]
 pub fn match_highlight_span(text: &str, query: &str) -> Option<(usize, usize)> {
-    let needle = query.trim();
-    if needle.is_empty() {
-        return None;
-    }
-    let start = text.as_bytes().windows(needle.len())
-        .position(|part| part.eq_ignore_ascii_case(needle.as_bytes()))?;
-    let end = start + needle.len();
-    if text.is_char_boundary(start) && text.is_char_boundary(end) {
-        Some((start, end))
-    } else {
-        None
-    }
+    rscode_workspace::tree_projection::tree_match_spans(text, query, false).next()
 }
 
 /// Returns `true` if `Cmd/Ctrl+Alt+F` or `F3` was pressed this frame.
@@ -179,7 +168,7 @@ pub fn filter_shortcut_pressed(ui: &Ui<'_>) -> bool {
 }
 
 /// State for the compact inline Explorer filter overlay (`Cmd/Ctrl+Alt+F` / `F3`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TreeFilterState {
     /// Whether the inline filter overlay is visible.
     pub open: bool,
@@ -187,6 +176,8 @@ pub struct TreeFilterState {
     pub query: String,
     /// Active display mode (`Highlight` vs `Filter`).
     pub mode: TreeFilterMode,
+    /// Allow non-contiguous matches (listService.ts defaultFindMatchType).
+    pub fuzzy: bool,
     /// Saved expanded paths captured when opening the overlay (restored on `Escape`).
     pub saved_expanded: Option<Vec<PathBuf>>,
     /// Saved vertical scroll position captured when opening the overlay (restored on `Escape`).
@@ -195,7 +186,30 @@ pub struct TreeFilterState {
     pub autofocus_pending: bool,
 }
 
+impl Default for TreeFilterState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            query: String::new(),
+            mode: TreeFilterMode::default(),
+            fuzzy: true,
+            saved_expanded: None,
+            saved_scroll_y: None,
+            autofocus_pending: false,
+        }
+    }
+}
+
 impl TreeFilterState {
+    pub(super) fn toggle_fuzzy(&mut self) {
+        self.fuzzy = !self.fuzzy;
+    }
+
+    pub(super) fn spans<'a>(&'a self, text: &'a str) -> impl Iterator<Item = (usize, usize)> + 'a {
+        let query = if self.open { self.query.as_str() } else { "" };
+        rscode_workspace::tree_projection::tree_match_spans(text, query, self.fuzzy)
+    }
+
     /// Opens the filter overlay, snapshotting prior expansion & scroll state for `Escape` restore.
     pub fn open_overlay(&mut self, expanded_snapshot: Vec<PathBuf>, scroll_y: f32) {
         if !self.open {
@@ -224,13 +238,14 @@ pub enum FilterOverlayAction {
     CloseAndRestore,
     /// Toggle between `Highlight` and `Filter`.
     ToggleMode,
+    /// Switch between fuzzy and contiguous matching.
+    ToggleFuzzy,
 }
 
 /// Renders the compact inline `VscTextInput` filter overlay in the Explorer top-right.
 pub fn render_tree_filter_overlay(
     ui: &mut Ui<'_>,
     filter: &mut TreeFilterState,
-    match_count: usize,
     colors: &WorkbenchColors,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
@@ -240,9 +255,9 @@ pub fn render_tree_filter_overlay(
     }
     let pal = crate::vsc_ui::VscPalette::current();
     let bg = pal.editor_widget_bg;
-    let border = pal.editor_widget_border;
+    let border = to_cpui_color(colors.widget_border);
     let fg = to_cpui_color(colors.side_bar_fg);
-    let muted = to_cpui_color(colors.tab_inactive_fg);
+    let icon_fg = to_cpui_color(colors.icon_fg);
     let accent = pal.input_opt_active_border;
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
@@ -253,118 +268,158 @@ pub fn render_tree_filter_overlay(
             .w_fill()
             .pl(6.0)
             .pr(if pal.modern_ui { 11 } else { 9 })
-            .pt(if pal.modern_ui { 1 } else { 0 })
-            .h(30.0)
+            // The Modern pane already reserves the top card stroke.
+            .h(if pal.modern_ui { 29 } else { 30 })
             .justify_end(),
     )
     .children(|ui| {
-    ui.container(
-        Style::row()
-            .w(188.0)
-            .h(31.0)
-            .p(4.0)
-            .gap(4.0)
-            .rounded_b(4.0)
-            .items_center()
-            .bg(bg)
-            .border(1, border)
-            // abstractTree.ts: 0 0 8px 2px listFilterWidget.shadow.
-            .box_shadow(cpui::BoxShadow::new(8, pal.widget_shadow).spread(2)),
-    )
-    .children(|ui| {
-        let autofocus = filter.autofocus_pending;
-        filter.autofocus_pending = false;
-        let is_filter = filter.mode == TreeFilterMode::Filter;
-        // The tree routes typing to its overlay even when native input focus is lost.
-        let out = VscTextInput::show_inner(
-            ui,
-            &mut filter.query,
-            "Filter",
-            0.0,
-            23.0,
-            autofocus,
-            Some(crate::vsc_ui::text_input::focused_input_border(&pal)),
-            &[],
-            |ui, _| {
-                let (_, mode_resp) = ui
-                    .container(
-                        Style::row()
-                            .size(20, 20)
-                            .rounded(3)
-                            .center()
-                            .bg(if is_filter {
-                                pal.input_opt_active_bg
-                            } else {
-                                crate::transparent()
-                            })
-                            .border(
-                                1,
-                                if is_filter {
-                                    accent
-                                } else {
-                                    crate::transparent()
-                                },
+        ui.container(
+            Style::row()
+                .w(188.0)
+                .h(31.0)
+                .p(4.0)
+                .gap(4.0)
+                .rounded_b(4.0)
+                .items_center()
+                .bg(bg)
+                .border(1, border)
+                // abstractTree.ts: 0 0 8px 2px listFilterWidget.shadow.
+                .box_shadow(cpui::BoxShadow::new(8, pal.widget_shadow).spread(2)),
+        )
+        .children(|ui| {
+            let autofocus = filter.autofocus_pending;
+            filter.autofocus_pending = false;
+            let is_filter = filter.mode == TreeFilterMode::Filter;
+            // The tree routes typing to its overlay even when native input focus is lost.
+            let out = VscTextInput::show_inner(
+                ui,
+                &mut filter.query,
+                "Filter",
+                0.0,
+                23.0,
+                autofocus,
+                Some(crate::vsc_ui::text_input::focused_input_border(&pal)),
+                &[],
+                |ui, _| {
+                    // findInput.css: controls are inset 2px from the input edge.
+                    ui.row().pr(2).gap(2).items_center().children(|ui| {
+                        for (icon, fallback, checked, toggle) in [
+                            (
+                                "list-filter",
+                                "≡",
+                                is_filter,
+                                FilterOverlayAction::ToggleMode,
                             ),
-                    )
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(
-                            ui,
-                            icons,
-                            font_kinds,
-                            "list-filter",
-                            "≡",
-                            16.0,
-                            fg,
-                        );
+                            (
+                                "search-fuzzy",
+                                "⌕",
+                                filter.fuzzy,
+                                FilterOverlayAction::ToggleFuzzy,
+                            ),
+                        ] {
+                            let style = Style::row().size(20, 20).rounded(3).center();
+                            let style = if checked {
+                                style.bg(pal.input_opt_active_bg).border(1, accent)
+                            } else {
+                                style.border(1, crate::transparent())
+                            };
+                            let (_, resp) = ui
+                                .container(style)
+                                .hover(|s| {
+                                    if checked {
+                                        s
+                                    } else {
+                                        s.bg(pal.input_opt_hover_bg)
+                                    }
+                                })
+                                .children_with_response(|ui| {
+                                    let color = if checked { pal.input_opt_active_fg } else { fg };
+                                    render_codicon(
+                                        ui, icons, font_kinds, icon, fallback, 16.0, color,
+                                    );
+                                });
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
+                                action = toggle;
+                            }
+                        }
                     });
-                if mode_resp.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if mode_resp.clicked() {
-                    action = FilterOverlayAction::ToggleMode;
-                }
-                ui.container(
-                    Style::row()
-                        .size(20, 20)
-                        .rounded(3)
-                        .bg(pal.input_opt_active_bg)
-                        .center(),
-                )
-                .children(|ui| {
-                    render_codicon(ui, icons, font_kinds, "search-fuzzy", "⌕", 16.0, fg);
-                });
-            },
-        );
-        if autofocus {
-            ui.focus(&out.response);
-        }
-        if !out.response.focused() {
-            if !ui.input().command {
-                for ch in ui.input().text.chars() {
-                    if !ch.is_control() {
-                        filter.query.push(ch);
+                },
+            );
+            if autofocus {
+                ui.focus(&out.response);
+            }
+            if !out.response.focused() {
+                if !ui.input().command {
+                    for ch in ui.input().text.chars() {
+                        if !ch.is_control() {
+                            filter.query.push(ch);
+                        }
                     }
                 }
+            } else if ui.take_key(Key::Escape) {
+                action = FilterOverlayAction::CloseAndRestore;
             }
-        } else if ui.take_key(Key::Escape) {
-            action = FilterOverlayAction::CloseAndRestore;
-        }
 
-        let (_, close_resp) = ui
-            .container(Style::row().size(20, 20).rounded(3).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "close", "×", 16.0, muted);
-            });
-        if close_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if close_resp.clicked() {
-            action = FilterOverlayAction::CloseAndRestore;
-        }
-        let _ = match_count;
-    });
+            let (_, close_resp) = ui
+                .container(Style::row().size(20, 20).rounded(3).center())
+                .hover(|s| s.bg(hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "close", "×", 16.0, icon_fg);
+                });
+            if close_resp.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if close_resp.clicked() {
+                action = FilterOverlayAction::CloseAndRestore;
+            }
+        });
     });
     action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TreeFilterState;
+    use crate::explorer::compact::ExplorerUxState;
+    use rscode_workspace::WorkspaceIndex;
+    use std::path::Path;
+
+    #[test]
+    fn fuzzy_highlights_only_complete_matches_on_character_boundaries() {
+        let mut filter = TreeFilterState::default();
+        filter.open_overlay(Vec::new(), 0.0);
+        assert!(filter.fuzzy);
+        filter.query = "文rs".into();
+        assert_eq!(
+            filter.spans("文件.RS").collect::<Vec<_>>(),
+            [(0, 3), (7, 9)]
+        );
+        assert_eq!(filter.spans("文件.sr").next(), None);
+        filter.toggle_fuzzy();
+        assert!(!filter.fuzzy);
+        assert_eq!(filter.spans("文件.RS").next(), None);
+        assert_eq!(filter.spans("a文Rs").next(), Some((1, 6)));
+        filter.query = "é".into();
+        assert_eq!(filter.spans("aÉ").next(), Some((1, 3)));
+    }
+
+    #[test]
+    fn toggle_refilters_rows_and_badges_without_changing_query() {
+        let index = WorkspaceIndex::from_relative_paths(
+            Default::default(),
+            vec!["src/finder.rs".into(), "src/fr.rs".into()],
+        );
+        let mut ux = ExplorerUxState::new();
+        ux.filter.open_overlay(Vec::new(), 0.0);
+        ux.filter.query = "fr".into();
+        for count in [2, 1, 2] {
+            ux.sync_filter_cache(&index);
+            assert_eq!(ux.cached_match_badges[Path::new("src")], count);
+            assert_eq!(ux.cached_filtered_rows.len(), count + 1);
+            ux.filter.toggle_fuzzy();
+        }
+    }
 }

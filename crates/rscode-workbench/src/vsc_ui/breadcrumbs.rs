@@ -79,14 +79,14 @@ impl VscBreadcrumbs {
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
     ) -> VscBreadcrumbsOutput {
-        Self::show_selected(ui, segments, None, None::<&str>)
+        Self::show_selected(ui, segments, None, None::<(&str, std::time::Duration)>)
     }
 
     pub(crate) fn show_selected(
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
         selected: Option<usize>,
-        file_path: Option<impl std::fmt::Display>,
+        file_path: Option<(impl std::fmt::Display, std::time::Duration)>,
     ) -> VscBreadcrumbsOutput {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
@@ -148,11 +148,6 @@ impl VscBreadcrumbs {
                                     ui.container(Style::row().absolute().bottom(0).left(0).right(0).h(1).bg(fg));
                                 }
                             });
-                            if seg.is_seti_icon && selected.is_none() && let Some(path) = &file_path {
-                                super::VscHoverTooltip::show_attached(
-                                    ui, &label, path, None::<&str>, cpui::Side::Bottom,
-                                );
-                            }
                             if idx + 1 < segments.len() {
                                 if let Some(ch) = chevron && codicon_font != FontKind::Ui {
                                     ui.text(ch).font(codicon_font).text_size(16).text_color(super::codicon_ink(fg));
@@ -162,6 +157,9 @@ impl VscBreadcrumbs {
                             }
                             label.clicked()
                         });
+                    if seg.is_seti_icon && selected.is_none() && let Some((path, delay)) = &file_path {
+                        super::tabs::resource_hover(ui, &seg_resp, path, *delay, 0.0);
+                    }
                     if idx < seg_rects.len() {
                         seg_rects[idx] = seg_resp.rect();
                     }

@@ -12,7 +12,9 @@ mod metrics;
 mod render;
 mod state;
 
-use cpui::{Response, Ui};
+use cpui::{Rect, Response, Ui};
+
+use crate::focus_zone::{FocusZone, current_focus_zone};
 
 pub use builder::{MenuItemHandle, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect};
 pub use render::{VscFloatingMenu, VscFloatingMenuOutput};
@@ -49,9 +51,27 @@ pub fn vsc_context_menu_with_extra_trigger(
     extra_secondary_click: bool,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
+    let text_focus = (target.secondary_clicked() || extra_secondary_click)
+        && inherits_editor_focus(target.rect(), current_focus_zone());
+    pointer_context_menu(ui, target, extra_secondary_click, text_focus, build)
+}
+
+// toolbar.ts:222 prevents secondary actions taking focus from the editor.
+// shortcut: identify title controls by their bounds until chrome passes focus explicitly.
+fn inherits_editor_focus(r: Rect, zone: FocusZone) -> bool {
+    zone == FocusZone::Editor && r.y >= 0.0 && r.h > 0.0 && r.y + r.h <= super::TITLE_BAR_HEIGHT
+}
+
+pub(crate) fn pointer_context_menu(
+    ui: &mut Ui<'_>,
+    target: &Response,
+    extra_secondary_click: bool,
+    text_focus: bool,
+    build: impl FnOnce(&mut VscMenuBuilder),
+) -> Option<usize> {
     let r = target.rect();
     let anchor = ui.pointer().unwrap_or((r.x, r.y + r.h));
-    context_menu_at(ui, target, extra_secondary_click, anchor, build)
+    context_menu_at(ui, target, extra_secondary_click, anchor, text_focus, build)
 }
 
 // compositeBarActions.ts:681–688 anchors actions at the bottom center of the item.
@@ -61,7 +81,8 @@ pub(crate) fn composite_item_menu(
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
     let r = target.rect();
-    context_menu_at(ui, target, false, ((r.x + r.w * 0.5).floor(), r.y + r.h), build)
+    let anchor = metrics::composite_anchor(r, super::VscPalette::current().modern_ui);
+    context_menu_at(ui, target, false, anchor, false, build)
 }
 
 fn context_menu_at(
@@ -69,6 +90,7 @@ fn context_menu_at(
     target: &Response,
     extra_secondary_click: bool,
     anchor: (f32, f32),
+    text_focus: bool,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
     let key = MenuKey {
@@ -77,7 +99,7 @@ fn context_menu_at(
     };
     let mut opened_now = false;
     if target.secondary_clicked() || extra_secondary_click {
-        open_menu_state(key, anchor);
+        open_menu_state(key, anchor, text_focus);
         opened_now = true;
     }
     drive_open_menu(ui, key, opened_now, build)
@@ -123,7 +145,7 @@ fn vsc_dropdown_menu_impl(
             return None;
         }
         let r = trigger.rect();
-        open_menu_state(key, (r.x, r.y + r.h + 2.0));
+        open_menu_state(key, (r.x, r.y + r.h + 2.0), false);
         opened_now = true;
     }
     drive_open_menu_impl(ui, key, opened_now, use_list_focus_bg, build)
@@ -147,10 +169,12 @@ fn drive_open_menu_impl(
 ) -> Option<usize> {
     let is_open = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
     if !is_open {
-        // Track Chromium `:focus-visible` modality while closed: a primary click clears it,
-        // while `Escape`/`Enter` closing a menu sets it (in `state.rs`).
-        if ui.input().pressed {
+        // menu.ts:1851–1855. Keyboard focus can also originate outside the menu.
+        let input = ui.input();
+        if input.pressed {
             state::set_focus_visible_modality(false);
+        } else if !input.keys.is_empty() || !input.shortcuts.is_empty() {
+            state::set_focus_visible_modality(true);
         }
         return None;
     }
@@ -195,4 +219,13 @@ fn drive_open_menu_impl(
     state.prev_pointer = pointer;
     MENU_STATE.with(|s| *s.borrow_mut() = state);
     None
+}
+
+#[test]
+fn only_title_controls_inherit_editor_focus() {
+    let mut rect = Rect::new(0.0, 0.0, 100.0, super::TITLE_BAR_HEIGHT);
+    assert!(inherits_editor_focus(rect, FocusZone::Editor));
+    assert!(!inherits_editor_focus(rect, FocusZone::Explorer));
+    rect.y += rect.h;
+    assert!(!inherits_editor_focus(rect, FocusZone::Editor));
 }

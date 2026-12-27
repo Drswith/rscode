@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use cpui::{Color, CursorIcon, Key, Style, Ui};
 use rscode_workspace::{CompactSegment, CompactTreeRow, GitFileStatus};
 
-use super::filter::{TreeFilterState, TypeNavState, match_highlight_span};
+use super::filter::{TreeFilterState, TypeNavState};
 
 /// Combined runtime UX state for Explorer compact folders, keyboard segment focus,
 /// `TypeNavigation`, and the `Cmd/Ctrl+Alt+F` (`F3`) inline filter overlay.
@@ -43,6 +43,7 @@ pub struct ExplorerUxState {
     pub cached_match_badges: std::collections::HashMap<PathBuf, usize>,
     /// Signature guarding `cached_filtered_rows`.
     cached_filter_compact: bool,
+    cached_fuzzy: bool,
 }
 
 impl Default for ExplorerUxState {
@@ -71,6 +72,7 @@ impl ExplorerUxState {
             cached_filtered_rows: Vec::new(),
             cached_match_badges: std::collections::HashMap::new(),
             cached_filter_compact: true,
+            cached_fuzzy: true,
         }
     }
 
@@ -98,7 +100,7 @@ impl ExplorerUxState {
         &self.cached_flat_uncollapsed
     }
 
-    /// Rebuilds the cached filter projection only when query or compact flag changed.
+    /// Rebuilds the cached filter projection only when query, match type or compact flag changed.
     pub fn sync_filter_cache(
         &mut self,
         index: &rscode_workspace::WorkspaceIndex,
@@ -112,10 +114,16 @@ impl ExplorerUxState {
             }
             return;
         }
-        if self.cached_filter_query == trimmed && self.cached_filter_compact == self.compact_folders {
+        if self.cached_filter_query == trimmed
+            && self.cached_filter_compact == self.compact_folders
+            && self.cached_fuzzy == self.filter.fuzzy
+        {
             return;
         }
-        let (rows, badges) = index.filter_tree_rows(trimmed, self.compact_folders);
+        let (rows, badges) = index.filter_tree_rows_with_match_type(
+            trimmed, self.compact_folders, self.filter.fuzzy,
+        );
+        self.cached_fuzzy = self.filter.fuzzy;
         self.cached_filtered_rows = rows;
         self.cached_match_badges = badges;
         self.cached_filter_query.clear();
@@ -191,26 +199,28 @@ impl ExplorerUxState {
 pub fn render_highlighted_label(
     ui: &mut Ui<'_>,
     text: &str,
-    query: &str,
+    filter: &TreeFilterState,
     fg: Color,
     match_bg: Color,
     underline: bool,
 ) {
     let draw = |ui: &mut Ui<'_>| {
-        if let Some((start, end)) = match_highlight_span(text, query) {
-            let before = &text[..start];
-            let hit = &text[start..end];
-            let after = &text[end..];
+        let mut spans = filter.spans(text).peekable();
+        if spans.peek().is_some() {
             ui.row().items_center().children(|ui| {
-                if !before.is_empty() {
-                    ui.text(before).text_size(13).text_color(fg);
+                let mut cursor = 0;
+                for (start, end) in spans {
+                    if cursor < start {
+                        ui.text(&text[cursor..start]).text_size(13).text_color(fg);
+                    }
+                    ui.container(Style::row().rounded(2).bg(match_bg).items_center())
+                        .children(|ui| {
+                            ui.text(&text[start..end]).text_size(13).text_color(fg);
+                        });
+                    cursor = end;
                 }
-                ui.container(Style::row().rounded(2).bg(match_bg).items_center())
-                    .children(|ui| {
-                        ui.text(hit).text_size(13).text_color(fg);
-                    });
-                if !after.is_empty() {
-                    ui.text(after).text_size(13).text_color(fg);
+                if cursor < text.len() {
+                    ui.text(&text[cursor..]).text_size(13).text_color(fg);
                 }
             });
         } else {
@@ -245,7 +255,7 @@ pub fn render_compact_dir_segments(
     row: &CompactTreeRow,
     focused_segment_idx: Option<usize>,
     hovered_segment_idx: Option<usize>,
-    filter_query: &str,
+    filter: &TreeFilterState,
     label_fg: Color,
     muted: Color,
     focus_border: Color,
@@ -284,7 +294,7 @@ pub fn render_compact_dir_segments(
                         render_highlighted_label(
                             ui,
                             &seg.name,
-                            filter_query,
+                            filter,
                             label_fg,
                             match_bg,
                             is_seg_hovered,

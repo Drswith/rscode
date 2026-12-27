@@ -143,7 +143,8 @@ fn parse(data: &str, now: u64) -> Option<String> {
 #[test]
 fn reads_git_porcelain_author_and_time() {
     let record = "ab12 1 1 1\nauthor Jane Doe\nauthor-time 100\n\tbody";
-    assert_eq!(parse(record, 115).as_deref(), Some("Jane Doe (now)"));
+    assert_eq!(parse(record, 129).as_deref(), Some("Jane Doe (now)"));
+    assert_eq!(parse(record, 130).as_deref(), Some("Jane Doe (30 seconds ago)"));
     assert_eq!(
         parse(record, 3700).as_deref(),
         Some("Jane Doe (1 hour ago)")

@@ -476,7 +476,7 @@ pub(super) fn render_group_header(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(11)
+                .pl(if pal.modern_ui { 10 } else { 11 })
                 .pr(if pal.modern_ui { 7 } else { 15 })
                 .gap(4)
                 .items_center()

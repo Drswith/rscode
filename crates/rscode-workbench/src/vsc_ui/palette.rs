@@ -99,6 +99,8 @@ pub struct VscPalette {
     pub input_border: Color,
     /// `--vscode-input-placeholderForeground`
     pub input_placeholder_fg: Color,
+    /// Monaco editor placeholder (placeholderText.contribution.ts:16).
+    pub editor_placeholder_fg: Color,
     /// `--vscode-focusBorder`
     pub focus_border: Color,
     /// `--vscode-inputOption-activeBackground`
@@ -364,6 +366,7 @@ impl VscPalette {
             input_fg: rgba_to_color(inp.foreground),
             input_border: rgba_to_color(inp.border),
             input_placeholder_fg: rgba_to_color(inp.placeholder_foreground),
+            editor_placeholder_fg: rgba_to_color(colors.editor_placeholder_fg.unwrap_or(colors.editor_ghost_text_fg)),
             focus_border: rgba_to_color(inp.focus_border),
             input_opt_active_bg: rgba_to_color(inp.option_active_background),
             input_opt_active_border: rgba_to_color(inp.option_active_border),

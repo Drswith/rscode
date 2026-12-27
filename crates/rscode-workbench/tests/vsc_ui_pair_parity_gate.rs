@@ -97,6 +97,19 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "03_02_ctx_command_center"),
     ("dark_2026_modern", "06_01_editor_find_replace_aa_active"),
     ("light_2026_modern", "06_01_editor_find_replace_aa_active"),
+    // Wave 3k
+    ("dark_modern_classic", "02_02_inactive_tab_hover_close_x"),
+    ("dark_2026_modern", "03_01_ctx_titlebar_blank"),
+    ("light_2026_modern", "03_01_ctx_titlebar_blank"),
+    ("dark_2026_modern", "03_10_ctx_terminal_canvas"),
+    ("light_2026_modern", "03_10_ctx_terminal_canvas"),
+    ("dark_modern_classic", "05_04_explorer_tree_filter_highlight"),
+    ("dark_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("dark_modern_classic", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("light_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("dark_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
+    ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
+    ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -167,6 +180,21 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "08_01_search_widget_replace_expanded"),
     ("dark_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
     ("light_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
+    // Wave 3k
+    ("dark_modern_classic", "02_02_inactive_tab_hover_close_x"),
+    ("dark_2026_modern", "03_01_ctx_titlebar_blank"),
+    ("light_2026_modern", "03_01_ctx_titlebar_blank"),
+    ("dark_modern_classic", "03_10_ctx_terminal_canvas"),
+    ("dark_2026_modern", "05_04_explorer_tree_filter_highlight"),
+    ("dark_modern_classic", "05_04_explorer_tree_filter_highlight"),
+    ("light_2026_modern", "05_04_explorer_tree_filter_highlight"),
+    ("dark_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("dark_modern_classic", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("light_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
+    ("dark_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
+    ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
+    ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
+    ("dark_2026_modern", "07_04_notification_toast_button_hover"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -944,7 +972,6 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     let triptychs_root = out_root
         .parent()
         .map_or_else(|| repo_root().join("target/visual-audit/triptychs"), |p| p.join("triptychs"));
-    let ws = build_ui_pair_fixture(&manifest, "gate");
     let ext_dir = prepare_vsix_extensions_dir("uipair-gate");
 
     let mut total = 0usize;
@@ -961,6 +988,8 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     };
 
     for mode in MODES {
+        // capture-vscode-ui-pairs.mjs creates a fresh Git workspace per mode (blame.ts:201).
+        let ws = build_ui_pair_fixture(&manifest, "gate");
         let mode_frames = manifest["modes"][mode]["frames"]
             .as_object()
             .unwrap_or_else(|| panic!("missing frames for mode `{mode}`"));
@@ -1428,9 +1457,8 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                 previous = Some((h, colors));
             }
         }
+        let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
     }
-
-    let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
     let _ = std::fs::remove_dir_all(&ext_dir);
     let rects_path = out_root
         .parent()
