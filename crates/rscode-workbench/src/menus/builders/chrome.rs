@@ -31,12 +31,31 @@ struct ChromeMenuState {
     bar: crate::view_containers::PanelBar,
     panel_shortcut: Option<DisplayChord>,
     checkout: bool,
+    /// `Some("Source Control Publish"|"Source Control Sync")` from porcelain `# branch.ab`.
+    scm_sync: Option<&'static str>,
     blame: bool,
     screen_reader: bool,
 }
 
 thread_local! {
     static CHROME: std::cell::Cell<ChromeMenuState> = std::cell::Cell::default();
+    static SCM_SYNC_VISIBLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Visibility of the second SCM status command (`scm/browser/activity.ts:151–165`).
+#[must_use]
+fn scm_sync_visible() -> bool {
+    SCM_SYNC_VISIBLE.get()
+}
+
+// extensions/git/src/statusbar.ts:214–259. Publish when the branch has no
+// resolved upstream (`# branch.ab` absent); Sync when `# branch.ab` is present.
+fn scm_sync_label(upstream: Option<bool>) -> Option<&'static str> {
+    match upstream {
+        Some(false) => Some("Source Control Publish"),
+        Some(true) => Some("Source Control Sync"),
+        None => None,
+    }
 }
 
 impl WorkbenchApp {
@@ -125,6 +144,17 @@ impl WorkbenchApp {
             bar: self.view_containers.panel_bar,
             panel_shortcut: shortcut(CommandId::TOGGLE_PANEL),
             checkout: self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some(),
+            scm_sync: {
+                let branch = self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some();
+                let sync_on = self.git_enabled
+                    && settings.effective_value("git.enableStatusBarSync", None)
+                        .and_then(|v| v.as_bool()).unwrap_or(true);
+                if branch && sync_on {
+                    scm_sync_label(self.git_scm_worker.as_ref().and_then(|w| w.branch_has_upstream()))
+                } else {
+                    None
+                }
+            },
             blame: self.scm_view.has_git_repo() && settings.effective_value("git.blame.statusBarItem.enabled", None)
                 .and_then(|v| v.as_bool()).unwrap_or(true),
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
@@ -201,6 +231,7 @@ pub fn render_status_bar_context_menu(
 ) -> StatusBarContextAction {
     let env = MenuWhenEnv::from_when_context(WhenContext::empty());
     let mut routes = Vec::new();
+    let mut sync_id = None;
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::StatusBarContext, &env, |m, cmd_id, title, _| {
             if cmd_id == "statusBarContext.hide.status.bar" {
@@ -210,21 +241,31 @@ pub fn render_status_bar_context_menu(
                 if item_id == StatusBarItemId::ScreenReaderMode && !state.screen_reader {
                     return;
                 }
-                let mut toggle = |label: &str, id| {
-                    let route = m.item(label).checked(visibility.is_visible(id)).id();
-                    routes.push((route, StatusBarContextAction::ToggleItem(id)));
-                };
-                toggle(title, item_id);
-                // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
-                if item_id == StatusBarItemId::RemoteHost && state.checkout {
-                    toggle("Source Control Checkout", StatusBarItemId::Checkout);
+                {
+                    let mut toggle = |label: &str, id| {
+                        let route = m.item(label).checked(visibility.is_visible(id)).id();
+                        routes.push((route, StatusBarContextAction::ToggleItem(id)));
+                    };
+                    toggle(title, item_id);
+                    // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
+                    if item_id == StatusBarItemId::RemoteHost && state.checkout {
+                        toggle("Source Control Checkout", StatusBarItemId::Checkout);
+                    }
+                    if item_id == StatusBarItemId::Problems && state.blame {
+                        toggle("Git Blame Information", StatusBarItemId::Blame);
+                    }
                 }
-                if item_id == StatusBarItemId::Problems && state.blame {
-                    toggle("Git Blame Information", StatusBarItemId::Blame);
+                if item_id == StatusBarItemId::RemoteHost && state.checkout
+                    && let Some(label) = state.scm_sync
+                {
+                    sync_id = Some(m.item(label).checked(scm_sync_visible()).id());
                 }
             }
         });
     });
+    if chosen.is_some() && chosen == sync_id {
+        SCM_SYNC_VISIBLE.set(!scm_sync_visible());
+    }
     pick_route(chosen, routes).unwrap_or(StatusBarContextAction::None)
 }
 
