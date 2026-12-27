@@ -45,6 +45,15 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     let editor_visible = app.last_layout.editor_rect.h > 0.0;
     let panel = app.last_layout.panel_rect;
     let bar = app.view_containers.panel_bar;
+    let terminal = app
+        .terminal_paint_snapshot
+        .filter(|snap| {
+            panel.is_some()
+                && app.panel_tab == crate::PanelTab::Terminal
+                && snap.last_rect.y < rect.bottom() + 3.0 * SIGMA
+                && snap.last_rect.bottom() > rect.y - 3.0 * SIGMA
+        })
+        .and_then(|snap| Some((snap, app.terminals.get(snap.session_index)?)));
     let key = (
         "quick-glass",
         tab.id,
@@ -83,7 +92,21 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             app.nls().locale(),
             app.shell_metrics.mode as u8,
         ),
-        c.quick_input_bg,
+        (
+            c.quick_input_bg,
+            terminal.map(|(snap, session)| {
+                let r = snap.last_rect;
+                (
+                    session.id,
+                    session.revision(),
+                    session.display_offset(),
+                    [r.x, r.y, r.w, r.h, app.terminal_cell_width, snap.line_height, snap.font_size]
+                        .map(f32::to_bits),
+                    snap.palette.foreground,
+                    snap.palette.background,
+                )
+            }),
+        ),
         (
             c.title_bar_bg,
             c.widget_surface.widget_shadow,
@@ -166,6 +189,31 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                 tab_label("Ports", false);
             }
         }
+        // terminal.css and terminal_panel/paint.rs: include the visible grid in the blur.
+        if let Some((snap, session)) = terminal {
+            let cell = app.terminal_cell_width;
+            let height = fonts.metrics(Font::mono(snap.font_size)).x_height;
+            let top = snap.last_rect.y + crate::terminal_panel::TERMINAL_PAD_Y;
+            let left = snap.last_rect.x + 20.0 + crate::vsc_ui::STROKE_THICKNESS;
+            for row in 0..session.rows {
+                let y = top + (f32::from(row) + 0.5) * snap.line_height;
+                if y > rect.bottom() + 3.0 * SIGMA {
+                    break;
+                }
+                if y < rect.y - 3.0 * SIGMA {
+                    continue;
+                }
+                for (col, glyph) in session.display_row(row).iter().enumerate() {
+                    let x = left + (col as f32 + 0.5) * cell;
+                    if x > rect.right() + 3.0 * SIGMA {
+                        break;
+                    }
+                    if x >= rect.x - 3.0 * SIGMA && !glyph.ch.is_whitespace() {
+                        add_ink(x, y, cell * height * 0.5);
+                    }
+                }
+            }
+        }
         // A maximized panel covers the last editor view, including its breadcrumbs.
         if editor_visible {
             let path_segments = tab.rel_path.components().count();
@@ -241,15 +289,10 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             let y = rect.y + (i / w) as f32 * rect.h / h as f32;
             let (under, tint) = if y < title_bottom {
                 (title, opacity)
-            } else if panel.is_some_and(|p| {
-                p.contains(x, y) && y < p.y + app.shell_metrics.panel_header_height()
-            }) {
+            } else if let Some((snap, _)) = terminal.filter(|(s, _)| s.last_rect.contains(x, y)) {
+                (snap.palette.background.mix(snap.palette.foreground, ink), opacity)
+            } else if panel.is_some_and(|p| p.contains(x, y)) {
                 (c.panel_bg.mix(c.panel_title_active_fg, ink), opacity)
-            } else if panel.is_some_and(|p| {
-                p.contains(x, y) && y >= p.y + app.shell_metrics.panel_header_height() + 3.0 * SIGMA
-            }) {
-                // Beyond the title's blur footprint only the panel surface contributes.
-                (c.panel_bg, opacity)
             } else if editor_visible && canvas.contains(x, y) {
                 (c.editor_bg.mix(c.editor_fg, ink), opacity)
             } else {
@@ -296,4 +339,72 @@ fn blur_preserves_ink_and_is_symmetric() {
     assert!((grid.iter().sum::<f32>() - 1.0).abs() < 0.01);
     assert_eq!(grid[7 * 16 + 7], grid[8 * 16 + 8]);
     assert!(grid[7 * 16 + 7] > grid[6 * 16 + 7]);
+}
+
+// frostedGlass.css: the hover blurs the focused keycaps as well as the row.
+pub(super) fn hint_keys(ui: &mut Ui<'_>, keys: Rect, card: Rect, pal: crate::vsc_ui::VscPalette) {
+    let left = (keys.x - 3.0 * SIGMA).max(card.x + 1.0);
+    let right = (keys.right() + 3.0 * SIGMA).min(card.right() - 1.0);
+    if left >= right || keys.h <= 0.0 {
+        return;
+    }
+    // Tint both the row and its foreground through the same glass layer.
+    let ink = pal.list_focus_fg.mix(pal.hover_widget_bg, 0.80);
+    let height = card.h - 2.0;
+    let width = right - left;
+    let metrics = ui.font_system().metrics(Font::ui(11.0));
+    let image = ui.local(
+        (
+            "hover-keycaps",
+            [
+                left - keys.x,
+                keys.y - card.y,
+                keys.w,
+                keys.h,
+                width,
+                metrics.x_height,
+                metrics.cell,
+                ink.r,
+                ink.g,
+                ink.b,
+                ink.a,
+            ]
+            .map(f32::to_bits),
+        ),
+        || {
+            let w = (width / STEP).ceil() as usize;
+            let h = (height / STEP).ceil() as usize;
+            let mut grid = vec![0.0; w * h];
+            // keybindingLabel.css: 12px minimum content, 5px padding, 1px border, 4px gap.
+            let count = ((keys.w + 4.0) / 28.0).round().max(1.0);
+            let stride = (keys.w + 4.0) / count;
+            let center = (keys.y + keys.h * 0.5 - card.y - 1.0) / STEP;
+            for i in 0..count as usize {
+                let x = (keys.x - left + (i as f32 + 0.5) * stride - 2.0) / STEP;
+                // shortcut: integrate the 30% border and glyph body until cpui exposes backdrop pixels.
+                let border = 2.0 * (stride - 4.0 + keys.h - 2.0) * 0.30;
+                scatter(
+                    &mut grid,
+                    w,
+                    h,
+                    x,
+                    center,
+                    border + metrics.cell * metrics.x_height * 0.5,
+                );
+            }
+            let mut rgba = Vec::with_capacity(w * h * 4);
+            for coverage in grid {
+                let alpha = coverage.min(1.0) * ink.a;
+                rgba.extend([ink.r, ink.g, ink.b, alpha].map(|v| (v * 255.0).round() as u8));
+            }
+            Bitmap::from_rgba(w as u32, h as u32, rgba)
+        },
+    );
+    let Some(image) = image else {
+        return;
+    };
+    ui.container(Style::row().absolute().left(left - card.x).top(1))
+        .children(|ui| {
+            ui.image(&image).size(width, height);
+        });
 }

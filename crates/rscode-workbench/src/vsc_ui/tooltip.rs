@@ -518,6 +518,7 @@ impl VscHoverTooltip {
         rect: Rect,
         label: &str,
         first_row: Option<Color>,
+        paint_backdrop: impl FnOnce(&mut Ui<'_>, Rect),
     ) {
         if Self::should_show(ui, input, TOOLTIP_DELAY, Some(HoverGroup::Workbench), Some(rect))
             && let Some((x, _)) = ui.pointer()
@@ -537,6 +538,9 @@ impl VscHoverTooltip {
             let below = first_row.filter(|_| top > rect.y);
             let backdrop = below.map(|row| (row, edge, width));
             Self::card(ui, (left, top), radius, backdrop, |ui| {
+                if pal.modern_ui && below.is_some() {
+                    paint_backdrop(ui, Rect::new(left, top, width, 25.0));
+                }
                 ui.text(label).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
             });
         }
