@@ -82,7 +82,17 @@ pub fn render_explorer_header_toolbar(
         ),
     ];
 
-    ui.row().gap(4.0).items_center().children(|ui| {
+    let right_pad = if pal.modern_ui {
+        if pal.is_dark { 0.0 } else { 2.0 }
+    } else {
+        4.0
+    };
+    let top_pad = if pal.modern_ui && !pal.is_dark {
+        1.0
+    } else {
+        0.0
+    };
+    ui.row().pr(right_pad).pt(top_pad).gap(4.0).items_center().children(|ui| {
         for (idx, (icon, fallback, tip, cmd, emit)) in specs.into_iter().enumerate() {
             let pressed_now = ui.input().pressed || ui.input().down;
             let (_, btn_r) = ui.key(910_000 + idx as u64, |ui| {

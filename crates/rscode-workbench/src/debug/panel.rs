@@ -82,6 +82,9 @@ pub fn render_debug_sidebar(
         } else {
             Color::hex(0x0069CC)
         }
+    } else if pal_dbg.is_dark {
+        // `dark_modern.json` `textLink.foreground` (`#4DAAFC`).
+        Color::hex(0x4DAAFC)
     } else {
         to_cpui_color(theme.colors.tab_active_border_top)
     };
@@ -122,7 +125,7 @@ pub fn render_debug_sidebar(
                             action = DebugSidebarAction::StartOrContinue;
                         }
                         ui.column().w_fill().gap(2).children(|ui| {
-                            ui.row().w_fill().gap(4).items_center().children(|ui| {
+                            ui.row().w_fill().gap(0.0).items_center().children(|ui| {
                                 ui.text("To customize Run and Debug")
                                     .text_size(13)
                                     .text_color(fg);
@@ -144,7 +147,7 @@ pub fn render_debug_sidebar(
                                 let (_, link_r) = ui
                                     .container(Style::row().items_center())
                                     .children_with_response(|ui| {
-                                        ui.text("launch.json file.")
+                                        ui.text("launch.json file")
                                             .text_size(13)
                                             .text_color(accent);
                                     });
@@ -154,6 +157,14 @@ pub fn render_debug_sidebar(
                                 if link_r.clicked() {
                                     action = DebugSidebarAction::CreateLaunchJson;
                                 }
+                                ui.container(
+                                    Style::row().absolute().left(90.5).top(0.0).items_center(),
+                                )
+                                .children(|ui| {
+                                    ui.text(".")
+                                        .text_size(13)
+                                        .text_color(fg);
+                                });
                             });
                         });
                         // `debugViewlet.ts` / `welcomeView.ts` (`08_04` golden):
@@ -180,11 +191,20 @@ pub fn render_debug_sidebar(
                         if crate::vsc_ui::VscButton::clicked_inside(ui, &js_btn, true) {
                             action = DebugSidebarAction::CreateLaunchJson;
                         }
-                        ui.column().w_fill().gap(11).children(|ui| {
-                            ui.text("You can use the JavaScript Debug Terminal to debug Node.js processes run on the command line.")
-                                .text_size(13)
-                                .w_fill()
-                                .text_color(fg);
+                        ui.column().w_fill().gap(12.4).children(|ui| {
+                            // `views.css`: `13px * 1.4 = 18.2px` line height (`y = 174.41, 192.61, 210.81`).
+                            ui.column().w_fill().gap(0.0).children(|ui| {
+                                for line in [
+                                    "You can use the JavaScript Debug",
+                                    "Terminal to debug Node.js processes run",
+                                    "on the command line.",
+                                ] {
+                                    ui.container(Style::row().w_fill().h(18.2).items_center())
+                                        .children(|ui| {
+                                            ui.text(line).text_size(13).text_color(fg);
+                                        });
+                                }
+                            });
                             let (_, url_btn) = ui
                             .container(
                                 Style::row()

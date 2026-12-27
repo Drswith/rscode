@@ -155,7 +155,7 @@ pub(super) fn toggle_for_segment(
             .unwrap_or(0)
     };
 
-    let anchor = (bar_rect.x + 8.0 + (clicked_idx as f32) * 32.0, bar_rect.y + bar_rect.h);
+    let anchor = (bar_rect.x + 8.0 + (clicked_idx as f32) * 59.0, bar_rect.y + bar_rect.h);
     PICKER_STATE.with(|s| {
         *s.borrow_mut() = Some(BreadcrumbPickerState {
             group_id,
@@ -254,7 +254,7 @@ pub(super) fn render_if_open(
         let visible_count = state.rows.len().clamp(1, max_vis);
         let popup_h = (visible_count as f32 * row_h) + 16.0;
         let x = state.anchor.0.clamp(4.0, (win_w - popup_w - 4.0).max(4.0));
-        let y = (state.anchor.1 + 5.0).clamp(4.0, (win_h - popup_h - 4.0).max(4.0));
+        let y = (state.anchor.1 + 10.0).clamp(4.0, (win_h - popup_h - 4.0).max(4.0));
         let sel_bg = if pal.modern_ui {
             if pal.is_dark {
                 Color::hex(0x3D3E3F)
@@ -273,7 +273,7 @@ pub(super) fn render_if_open(
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(0.0)
-            .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
+            .shadow(12, 0, Color::hex(0x000000).alpha(0.14))
             .children_with_response(|ui| {
                 if state.rows.is_empty() {
                     let msg = match state.mode {

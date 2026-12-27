@@ -1,13 +1,13 @@
 //! Locked VS Code `1.151.1` chrome bar items: Command Center, Icon Button, Activity Bar Item,
 //! and Status Bar Item (`ADR-0005` Decision A).
 
-use cpui::{Color, CursorIcon, FontKind, Response, Style, Ui};
+use cpui::{Color, CursorIcon, Response, Style, Ui};
 
 use super::{
     ACTIVITY_BAR_ITEM_CLASSIC_SIZE, ACTIVITY_BAR_ITEM_MODERN_SIZE, ACTIVITY_BAR_ITEM_RADIUS,
     COMMAND_CENTER_HEIGHT, COMMAND_CENTER_RADIUS, LAYOUT_CONTROL_RADIUS, LAYOUT_CONTROL_SIZE,
     STATUS_BAR_ITEM_CLASSIC_HEIGHT, STATUS_BAR_ITEM_MODERN_HEIGHT, STATUS_BAR_ITEM_RADIUS,
-    STROKE_THICKNESS, VscPalette, active_codicon_font, codicon_glyph,
+    STROKE_THICKNESS, VscPalette,
 };
 
 /// Locked Title Bar Command Center capsule (`24px` height, `6px` radius, `1px` border).
@@ -61,36 +61,20 @@ impl VscCommandCenter {
         hover_bg: Color,
         hover_border: Color,
     ) -> Response {
-        let is_modern = VscPalette::current().modern_ui;
-        let codicon_font = active_codicon_font();
-        let search_glyph = codicon_glyph("search");
-        let mut style = Style::row()
+        let style = Style::row()
             .w(width.clamp(0.0, 600.0))
             .h(COMMAND_CENTER_HEIGHT)
             .rounded(COMMAND_CENTER_RADIUS)
             .border(STROKE_THICKNESS, border)
-            .bg(bg);
-        style = if is_modern {
-            style.pl(8.0).pr(8.0).items_center().justify_start()
-        } else {
-            style.px(10.0).gap(6.0).center()
-        };
+            .bg(bg)
+            .pl(8.0)
+            .pr(8.0)
+            .items_center()
+            .justify_start();
         let (_, resp) = ui
             .container(style)
             .hover(|s| s.bg(hover_bg).border(STROKE_THICKNESS, hover_border))
             .children_with_response(|ui| {
-                if !is_modern {
-                    if let Some(ch) = search_glyph
-                        && codicon_font != FontKind::Ui
-                    {
-                        ui.text(ch)
-                            .font(codicon_font)
-                            .text_size(12.0)
-                            .text_color(fg);
-                    } else {
-                        ui.text("Q").text_size(11.0).text_color(fg);
-                    }
-                }
                 ui.text(label).text_size(12).truncate().text_color(fg);
             });
         if resp.hovered() {

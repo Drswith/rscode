@@ -66,7 +66,7 @@ pub fn render_notifications_center(
     let fg = to_cpui_color(theme.colors.quick_input_fg);
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let shadow = Color::hex(0x000000).alpha(if theme.is_dark { 0.46 } else { 0.18 });
+    let shadow = Color::hex(0x000000).alpha(0.14);
     let tick = store.indeterminate_tick;
     let is_dnd = store.do_not_disturb;
     let is_empty = store.items.is_empty();
@@ -77,9 +77,16 @@ pub fn render_notifications_center(
         .bg(bg)
         .border(STROKE_THICKNESS, border)
         .rounded(CORNER_RADIUS_LARGE)
-        .shadow(14, 4, shadow)
-        .overflow_hidden()
+        .shadow(12, 0, shadow)
         .children_with_response(|ui| {
+            ui.container(
+                Style::column()
+                    .w_fill()
+                    .h_fill()
+                    .rounded(CORNER_RADIUS_LARGE)
+                    .overflow_hidden(),
+            )
+            .children(|ui| {
             // Header row: title + Clear All + DND toggle + Collapse chevron.
             ui.container(
                 Style::row()
@@ -226,6 +233,7 @@ pub fn render_notifications_center(
                         });
                     });
             }
+            });
         });
     store.rects.center_rect = Some(center_resp.rect());
 }

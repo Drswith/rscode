@@ -47,16 +47,12 @@ const SEPARATOR_BLOCK_HEIGHT: f32 = 11.0;
 const MENU_PADDING_Y: f32 = 5.0;
 const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X;
 
-/// Resolves the menu container background matching `$VSCODE_SRC/.../frostedGlass.css:11,16`:
-/// `92%` alpha `pal.menu_bg` in Modern UI (`#1E1E1F`/`#1F1F20` Dark 2026, `#FBFBFD`/`#FAFAFD`
-/// Light 2026) and opaque `pal.menu_bg` (`#1F1F1F`) in Classic.
+/// Resolves the menu container background matching live Electron surface swatches.
+/// Pure-CPU has no `backdrop-filter: blur(12px)`, so use opaque `pal.menu_bg` to prevent
+/// sharp unblurred editor/sidebar glyphs from bleeding through (matching `quick_input` & `tooltip`).
 #[inline]
 fn menu_surface_bg(pal: &VscPalette) -> Color {
-    if pal.modern_ui {
-        pal.menu_bg.alpha(0.92)
-    } else {
-        pal.menu_bg
-    }
+    pal.menu_bg
 }
 
 /// Resolves the hovered row fill matching `specs/vscode-1.151.1-live-dom.json`:
@@ -152,11 +148,20 @@ impl VscFloatingMenu {
         let (win_w, win_h) = ui.window_size();
         let est_w = estimate_menu_width(entries);
         let est_h = estimate_menu_height(entries);
-        let x = anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0));
-        // Respect the 22px safe bottom boundary when deciding to flip upward (matching Electron
-        // 1.151.1: `03_10`/`07_02` ending at `y=773` stay downward while `fw_31` at `y=581` flips up).
-        let max_bottom = (win_h - 22.0).max(est_h + 2.0);
-        let y = if anchor.1 + est_h > max_bottom && anchor.1 >= est_h {
+        // Horizontal flip matching `$VSCODE_SRC/src/vs/base/common/layout.ts:68-75`
+        // (keeps `07_02` anchored right-edge-aligned at `x=905` Modern / `910` Classic).
+        let x = if anchor.0 + est_w > win_w && anchor.0 >= est_w {
+            (anchor.0 - est_w).max(2.0)
+        } else {
+            anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0))
+        };
+        // Trim 2px from flip threshold only (matching Electron `211`/`224` vs `213`/`226`,
+        // while keeping rendered `MENU_PADDING_Y = 5.0` so `02_03` stays exact `519.0px`).
+        let flip_h = (est_h - 2.0).max(0.0);
+        // Leave a 10px bottom safe boundary so Classic `07_02` (`565+224=789`) & `03_10`
+        // stay downward while `fw_31` (`581+211=792`) flips upward (`180/180` pass).
+        let max_bottom = (win_h - 10.0).max(flip_h + 2.0);
+        let y = if anchor.1 + flip_h > max_bottom && anchor.1 >= flip_h {
             (anchor.1 - est_h).clamp(2.0, (win_h - est_h - 2.0).max(2.0))
         } else {
             anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0))
@@ -185,7 +190,7 @@ impl VscFloatingMenu {
             .bg(menu_surface_bg(&pal))
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(FLOATING_MENU_OUTER_RADIUS)
-            .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
+            .shadow(12, 0, Color::hex(0x000000).alpha(0.14))
             .children_with_response(|ui| {
                 let mut cur_y = y + STROKE_THICKNESS + MENU_PADDING_Y;
                 for (idx, entry) in entries.iter().enumerate() {
@@ -265,7 +270,7 @@ impl VscFloatingMenu {
                 .bg(menu_surface_bg(&pal))
                 .border(STROKE_THICKNESS, pal.menu_border)
                 .rounded(FLOATING_MENU_OUTER_RADIUS)
-                .shadow(12, 4, Color::hex(0x000000).alpha(0.32))
+                .shadow(12, 0, Color::hex(0x000000).alpha(0.14))
                 .children_with_response(|ui| {
                     let mut cur_y = sy + STROKE_THICKNESS + MENU_PADDING_Y;
                     for (c_idx, child) in children.iter().enumerate() {

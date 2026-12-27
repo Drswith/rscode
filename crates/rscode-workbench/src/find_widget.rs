@@ -207,23 +207,36 @@ impl FindWidgetState {
         }
 
         let colors = &theme.colors;
-        let bg = to_cpui_color(colors.widget_surface.editor_widget_background);
+        let pal = crate::vsc_ui::VscPalette::current();
+        let bg = if pal.modern_ui && !pal.is_dark {
+            cpui::Color::hex(0xFAFAFD)
+        } else if pal.modern_ui && pal.is_dark {
+            cpui::Color::hex(0x202122)
+        } else if pal.is_dark {
+            cpui::Color::hex(0x202020)
+        } else {
+            to_cpui_color(colors.widget_surface.editor_widget_background)
+        };
         let fg = to_cpui_color(colors.widget_surface.editor_widget_foreground);
         let muted = to_cpui_color(colors.tab_inactive_fg);
-        let border = to_cpui_color(colors.widget_surface.editor_widget_border);
+        let border = if pal.modern_ui && !pal.is_dark {
+            cpui::Color::hex(0xE2E2E5)
+        } else if pal.modern_ui && pal.is_dark {
+            cpui::Color::hex(0x2A2B2C)
+        } else if pal.is_dark {
+            cpui::Color::hex(0x313131)
+        } else {
+            to_cpui_color(colors.widget_surface.editor_widget_border)
+        };
         let hover_bg = to_cpui_color(colors.list_hover_bg);
 
         let widget_w = 419.0_f32.min((anchor_rect.w - 20.0).max(280.0)).min(viewport.w.max(200.0));
         // `findWidget.css`: 34px single row (collapsed) / 62px with Replace expanded.
         let widget_h = if self.replace_expanded { 62.0 } else { 34.0 };
-        let radius = if crate::vsc_ui::VscPalette::current().modern_ui {
-            8.0
-        } else {
-            4.0
-        };
-        // When minimap + overview ruler are visible, reserve 131px right gutter so widget matches
-        // live Electron `06_01` (`x = 726`, `w = 419` in `1280x800`).
-        let right_inset = if self.minimap_enabled { 131.0 } else { 16.0 };
+        let radius = 8.0;
+        // When minimap + overview ruler are visible, reserve 133px right gutter so widget matches
+        // live Electron `06_01` (`x = 726` / `730`, `w = 419`).
+        let right_inset = if self.minimap_enabled { 133.0 } else { 16.0 };
         let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
         let (x, y) = crate::layout::clamp_overlay_to_viewport(
@@ -240,13 +253,13 @@ impl FindWidgetState {
         let input_w = (widget_w - 203.0).clamp(120.0, 216.0);
         let no_results = self.error.is_some() || (!self.query.is_empty() && self.matches.is_empty());
 
+        let shadow_color = cpui::Color::hex(0x000000).alpha(if pal.is_dark { 0.36 } else { 0.14 });
         ui.overlay(Place::At(x, y))
             .size(widget_w, widget_h)
             .bg(bg)
             .border(1, border)
             .rounded(radius)
-            .shadow(crate::vsc_ui::SHADOW_MD_BLUR, crate::vsc_ui::SHADOW_MD_OFFSET, crate::vsc_ui::vsc_widget_shadow())
-            .overflow_hidden()
+            .shadow(12.0, 0.0, shadow_color)
             .children(|ui| {
                 // Full-height left `.button.toggle` (`findWidget.css:160`: `width: 18px`, `top: 0`, `left: 0`).
                 let (_, toggle_rep) = ui
@@ -283,13 +296,13 @@ impl FindWidgetState {
                     self.replace_expanded = !self.replace_expanded;
                 }
 
-                // Inner stacked rows: `margin: 3px 4px 0 26px` (`findWidget.css:14,64`: `9px + 17px = 26px`).
+                // Inner stacked rows: `margin: 3px 4px 0 26px` (`findWidget.css:14,64`); `+1px` border = `y=12,36,40,64`.
                 ui.column()
                     .fill()
-                    .pl(26.0)
-                    .pr(4.0)
-                    .pt(3.0)
-                    .pb(3.0)
+                    .pl(27.0)
+                    .pr(3.0)
+                    .pt(4.0)
+                    .pb(2.0)
                     .gap(3.0)
                     .children(|ui| {
                         // Row 1 (`.find-part`): Find input (`216x25`), count (`69x25`), ↑/↓/≡/× (`22x22`).
@@ -316,11 +329,12 @@ impl FindWidgetState {
                                     self.is_regex,
                                 ),
                             ];
-                            let find_out = crate::vsc_ui::VscTextInput::show_with_options(
+                            let find_out = crate::vsc_ui::VscTextInput::show_with_options_sized(
                                 ui,
                                 &mut self.query,
                                 "Find",
                                 input_w,
+                                25.0,
                                 focus_find,
                                 &find_opts,
                             );
@@ -353,7 +367,7 @@ impl FindWidgetState {
 
                             ui.container(
                                 Style::row()
-                                    .w(69.0)
+                                    .w(74.0)
                                     .h(25.0)
                                     .pl(5.0)
                                     .items_center()
@@ -416,11 +430,12 @@ impl FindWidgetState {
                                     "Preserve Case",
                                     false,
                                 )];
-                                let rep_resp = crate::vsc_ui::VscTextInput::show_with_options(
+                                let rep_resp = crate::vsc_ui::VscTextInput::show_with_options_sized(
                                     ui,
                                     &mut self.replace_text,
                                     "Replace",
                                     input_w,
+                                    25.0,
                                     focus_rep,
                                     &rep_opts,
                                 )

@@ -208,10 +208,10 @@ pub(super) fn render_search_results(
                             }
                             ui.container(
                                 Style::row()
-                                    .min_w(16)
-                                    .h(16)
-                                    .px(5)
-                                    .rounded(8)
+                                    .min_w(18)
+                                    .h(18)
+                                    .px(6)
+                                    .rounded(9)
                                     .bg(badge_bg)
                                     .center(),
                             )

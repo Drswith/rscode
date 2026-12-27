@@ -62,7 +62,7 @@ impl WorkbenchApp {
         let bg = to_cpui_color(self.colors.quick_input_bg);
         let fg = to_cpui_color(self.colors.quick_input_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let border = to_cpui_color(self.colors.side_bar_border);
+        let border = to_cpui_color(self.colors.widget_surface.editor_widget_border);
         let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
         let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
@@ -85,7 +85,8 @@ impl WorkbenchApp {
         let (win_w, win_h) = ui.window_size();
         // `live-dom.json`: `.quick-input-widget` outer box is `602px` (`600px` inner + `2px` border).
         let modal_w = 602.0_f32.min((win_w - 40.0).max(300.0));
-        let modal_x = ((win_w - modal_w) * 0.5).max(8.0);
+        // Live Electron `1.151.1` places `.quick-input-widget` (`602px`) at `x=340, y=6`.
+        let modal_x = ((win_w - modal_w) * 0.5).max(8.0) + 1.0;
         let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
         let show_match_highlights = !is_customize_layout && !stripped_query.trim().is_empty();
 
@@ -97,7 +98,7 @@ impl WorkbenchApp {
         let nls = std::sync::Arc::clone(&self.nls_catalog);
         let placeholder = match self.quick_input_mode {
             QuickInputMode::Files => {
-                "Search files by name (type > commands, @ symbols, @: category, : line, ? help)"
+                "Search files by name (append : to go to line or @ to go to symbol), or paste a link"
             }
             QuickInputMode::Commands => "Type a command...",
             QuickInputMode::Symbols => "Search symbols in active file...",
@@ -170,16 +171,26 @@ impl WorkbenchApp {
 
         // No outer padding around `VscScrollArea` so the overlay scrollbar sits `0px` edge-flush
         // against the modal border (`ADR-0009` Decision E / `DRS-351`).
+        // Exact `--vscode-shadow-xl: 0 0 20px rgba(0, 0, 0, 0.15)` (`quickInput.css:13`, `style.css:71`).
+        // Keep `.overflow_hidden()` on the inner column so `cpui` does NOT clip the outer shadow!
+        let inner_gap = if is_customize_layout { 0.0 } else { 6.0 };
         let (_, modal_resp) = ui
             .overlay(Place::At(modal_x, modal_y))
             .size(modal_w, modal_h)
             .bg(bg)
             .border(1, border)
             .rounded(modal_radius)
-            .shadow(crate::vsc_ui::SHADOW_LG_BLUR, crate::vsc_ui::SHADOW_LG_OFFSET, crate::vsc_ui::vsc_widget_shadow())
-            .gap(6)
-            .overflow_hidden()
+            .shadow(20, 0, cpui::Color::hex(0x000000).alpha(0.15))
             .children_with_response(|ui| {
+                ui.container(
+                    Style::column()
+                        .w_fill()
+                        .h_fill()
+                        .gap(inner_gap)
+                        .rounded(modal_radius)
+                        .overflow_hidden(),
+                )
+                .children(|ui| {
                 if !self.notifications_escape_blocked() && !self.notifications.center_open {
                     self.poll_quick_input_keys(ui);
                 }
@@ -187,20 +198,21 @@ impl WorkbenchApp {
                     return;
                 }
 
-                ui.container(Style::column().w_fill().px(6).pt(6))
+                let header_pt = if is_customize_layout { 3.0 } else { 6.0 };
+                ui.container(Style::column().w_fill().px(6).pt(header_pt))
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
-                    ui.container(Style::stack().w_fill().h(24).items_center())
+                    ui.container(Style::stack().w_fill().h(27).items_center())
                         .children(|ui| {
-                            ui.container(Style::row().w_fill().h(24).center())
+                            ui.container(Style::row().w_fill().h(27).center())
                                 .children(|ui| {
                                     ui.text(nls.lookup_plain(crate::nls::keys::CUSTOMIZE_LAYOUT_TITLE))
                                         .text_size(12)
                                         .font_semibold()
                                         .text_color(fg);
                                 });
-                            ui.container(Style::row().w_fill().h(24).pr(4).gap(4).items_center().justify_end())
+                            ui.container(Style::row().w_fill().h(27).pr(4).gap(2).items_center().justify_end())
                                 .children(|ui| {
                                     let icons = if is_dark {
                                         &self.icon_theme_dark
@@ -559,6 +571,7 @@ impl WorkbenchApp {
                             }
                         });
                     });
+                });
             });
 
         if prev_hovered_row != next_hovered_row {

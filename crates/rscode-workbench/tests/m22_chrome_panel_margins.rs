@@ -145,7 +145,7 @@ fn modern_command_center_left_aligns_and_omits_search_icon() {
         "modern command center must omit fallback search icon"
     );
 
-    // Classic mode: label is centered inside the capsule.
+    // Classic mode: Code - OSS 1.151.1 (`titlebarpart.css:186-188`) also left-aligns the label.
     let classic_json = r#"{
         "workbench.colorTheme": "Dark Modern",
         "workbench.experimental.modernUI": false
@@ -167,8 +167,8 @@ fn modern_command_center_left_aligns_and_omits_search_icon() {
         });
     let left_offset_cls = lbl_cls.rect().x - cc_cls.x;
     assert!(
-        left_offset_cls > cc_cls.w * 0.25,
-        "classic command center label must remain centered, got {left_offset_cls:.2}px inside {cc_cls:?}"
+        (7.0..=12.0).contains(&left_offset_cls),
+        "classic command center label must be left-aligned at ~8px inset per titlebarpart.css, got {left_offset_cls:.2}px inside {cc_cls:?}"
     );
 }
 

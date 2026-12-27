@@ -111,6 +111,9 @@ impl WorkbenchApp {
                             let icon_color = if is_active {
                                 if is_modern && self.is_dark_theme {
                                     to_cpui_color(rscode_theme::Rgba8::rgb(0xEDEDED))
+                                } else if is_modern && !self.is_dark_theme {
+                                    // Live Electron `1.151.1` `light_2026_modern` `01_04` active icon stroke (`#3B3B3B`).
+                                    to_cpui_color(rscode_theme::Rgba8::rgb(0x3B3B3B))
                                 } else {
                                     active_fg
                                 }
@@ -196,7 +199,7 @@ impl WorkbenchApp {
                                                     ui.container(
                                                         Style::row()
                                                             .absolute()
-                                                            .right(1.0)
+                                                            .right(3.0)
                                                             .top(18.0)
                                                             .min_w(16.0)
                                                             .h(16.0)
@@ -206,7 +209,7 @@ impl WorkbenchApp {
                                                             .center(),
                                                     )
                                                     .children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
+                                                        ui.text(badge).text_size(10).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
                                                     });
                                                 });
                                             } else {

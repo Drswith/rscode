@@ -93,8 +93,15 @@ pub(super) fn render_single_repo(
         }
 
         ui.column().fill().gap(4).children(|ui| {
-            // `scm.css:409,544`: `padding-left: 11px`, `pr(12)`, `gap(8)` between input and split button.
-            ui.column().w_fill().pl(13).pr(13).pt(5).gap(8).children(|ui| {
+            // `scm.css:409,544`: Modern `x=61 w=273` (`pl=12, pr=12`); Classic `x=67 w=268` (`pl=19, pr=12`).
+            let modern_scm = crate::vsc_ui::VscPalette::current().modern_ui;
+            ui.column()
+                .w_fill()
+                .pl(if modern_scm { 12 } else { 19 })
+                .pr(12)
+                .pt(5)
+                .gap(8)
+                .children(|ui| {
                 state.focus_commit_pending = false;
                 let placeholder = state.commit_placeholder.as_str();
                 let msg_out = VscTextInput::show_autogrow(
