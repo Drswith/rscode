@@ -356,7 +356,7 @@ pub fn render_settings_editor(
                                     "chevron-down",
                                     "▾",
                                     16.0,
-                                    fg.alpha(0.9),
+                                    if pal.is_dark { fg.alpha(0.9) } else { crate::vsc_ui::codicon_ink(fg.alpha(0.9)) },
                                 );
                                 ui.text(first_cat)
                                     .text_size(13)
@@ -380,9 +380,11 @@ pub fn render_settings_editor(
                                         .items_center(),
                                 )
                                 .children(|ui| {
-                                    ui.text(format_args!("Minimap ({match_count})"))
-                                        .text_size(13)
-                                        .text_color(fg.alpha(0.9));
+                                    // Keep the count in the same accessible label as the category.
+                                    ui.rich_text::<()>(|t| {
+                                        t.text("Minimap ").text_color(fg.alpha(0.9));
+                                        t.text(format_args!("({match_count})")).text_color(fg.alpha(0.72));
+                                    }).text_size(13);
                                 });
                             }
                             return;
@@ -394,19 +396,20 @@ pub fn render_settings_editor(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .px(8)
-                                    .gap(4)
+                                    .pl(11)
+                                    .pr(8)
+                                    .gap(3)
                                     .rounded(4)
                                     .items_center()
                                     .bg(transparent()),
                             )
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
-                                ui.container(Style::row().w(12).h(12)).children(|_| {});
+                                ui.container(Style::row().w(16).h(16)).children(|_| {});
                                 let lbl = ui
                                     .text("All Settings")
                                     .text_size(13)
-                                    .text_color(if all_active { fg } else { muted });
+                                    .text_color(if all_active { fg } else { fg.alpha(0.9) });
                                 if all_active {
                                     lbl.font_semibold();
                                 }
@@ -426,8 +429,9 @@ pub fn render_settings_editor(
                                     Style::row()
                                         .w_fill()
                                         .h(22)
-                                        .px(8)
-                                        .gap(4)
+                                        .pl(11)
+                                        .pr(8)
+                                        .gap(3)
                                         .rounded(4)
                                         .items_center()
                                         .bg(transparent()),
@@ -440,14 +444,14 @@ pub fn render_settings_editor(
                                         font_kinds,
                                         "chevron-right",
                                         "▸",
-                                        12.0,
-                                        if is_active { fg } else { muted },
+                                        16.0,
+                                        if is_active { fg } else { fg.alpha(0.9) },
                                     );
                                     let lbl = ui
                                         .text(cat_label)
                                         .text_size(13)
                                         .truncate()
-                                        .text_color(if is_active { fg } else { muted });
+                                        .text_color(if is_active { fg } else { fg.alpha(0.9) });
                                     if is_active {
                                         lbl.font_semibold();
                                     }

@@ -25,6 +25,7 @@ use crate::nls::keys as nk;
 use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu};
 
 mod chrome;
+pub(crate) use chrome::panel_header_menu;
 pub use chrome::{
     StatusBarContextAction, TitleBarContextAction, render_chrome_visibility_menu, render_manage_gear_menu,
     render_status_bar_context_menu, render_terminal_context_menu, render_terminal_tab_menu,

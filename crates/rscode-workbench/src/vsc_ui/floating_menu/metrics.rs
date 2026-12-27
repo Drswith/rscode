@@ -36,7 +36,7 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
     width.round().min(FLOATING_MENU_MAX_WIDTH)
 }
 
-pub(super) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
+pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
     #[cfg(target_os = "macos")]
     if let Some(width) = system_width(text) {
         return width;

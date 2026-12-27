@@ -5,6 +5,7 @@ mod draw;
 pub mod folds;
 pub mod ink;
 pub mod minimap;
+pub(crate) mod overlays;
 pub mod paint;
 pub mod wrap;
 

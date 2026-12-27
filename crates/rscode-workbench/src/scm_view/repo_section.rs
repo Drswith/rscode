@@ -527,10 +527,12 @@ pub(super) fn render_group_header(
                         .center(),
                 )
                 .children(|ui| {
-                    ui.text(count_str)
-                        .text_size(if pal.modern_ui { 10 } else { 11 })
-                        .line_height(11)
-                        .text_color(pal.badge_fg);
+                    let count = ui.text(count_str).line_height(11).text_color(pal.badge_fg);
+                    if pal.modern_ui {
+                        count.text_size(10).font_semibold();
+                    } else {
+                        count.text_size(11);
+                    }
                 });
             });
         });

@@ -4,7 +4,9 @@ use cpui::{Response, Ui};
 use rscode_workspace::CommandId;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActivityView, PanelTab, WorkbenchApp};
+use crate::{ActivityView, PanelTab};
+
+mod relocation;
 
 /// Host workbench slot capable of docking any [`ViewContainerId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -274,6 +276,17 @@ pub struct ViewContainerRegistry {
     /// Last synced legacy `PanelTab` (detects direct field writes like `app.panel_tab = ...`).
     #[serde(skip)]
     last_synced_panel: Option<PanelTab>,
+    #[serde(skip)]
+    pub(crate) panel_bar: PanelBar,
+}
+
+/// Per-window composite bar state. A focused unpinned view stays visible until switched away.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PanelBar {
+    pub(crate) unpinned: [bool; 4],
+    pub(crate) ports_hidden: bool,
+    pub(crate) icons: bool,
+    pub(crate) problems_badge_hidden: bool,
 }
 
 impl Default for ViewContainerRegistry {
@@ -308,6 +321,7 @@ impl ViewContainerRegistry {
             active_panel: ViewContainerId::Terminal,
             last_synced_activity: Some(ActivityView::Explorer),
             last_synced_panel: Some(PanelTab::Terminal),
+            panel_bar: PanelBar::default(),
         }
     }
 
@@ -552,84 +566,5 @@ pub(crate) fn render_view_relocation_menu(
         act
     } else {
         ViewRelocationAction::None
-    }
-}
-
-impl WorkbenchApp {
-    /// Relocates `id` to `target`, opens `target`, and syncs legacy `activity_view`/`panel_tab`.
-    pub fn move_view_to_slot(&mut self, id: ViewContainerId, target: ViewSlot) {
-        self.view_containers.move_to_slot(id.clone(), target);
-        match target {
-            ViewSlot::PrimarySideBar => {
-                self.side_bar_visible = true;
-                if let Some(av) = id.to_activity_view() {
-                    self.activity_view = av;
-                }
-            }
-            ViewSlot::SecondarySideBar => {
-                self.auxiliary_bar_visible = true;
-            }
-            ViewSlot::Panel => {
-                self.panel_visible = true;
-                if let Some(pt) = id.to_panel_tab() {
-                    self.panel_tab = pt;
-                    self.terminal_focused = pt == PanelTab::Terminal;
-                    if pt == PanelTab::Terminal {
-                        self.ensure_terminal_for_panel();
-                        self.focus_terminal_pending = true;
-                    }
-                }
-            }
-        }
-        self.sync_legacy_view_fields_from_registry();
-    }
-
-    /// Restores every view container to its default slot and ordering.
-    pub fn reset_view_locations(&mut self) {
-        self.view_containers.reset_defaults();
-        self.sync_legacy_view_fields_from_registry();
-    }
-
-    /// Activates `id` and ensures whichever slot currently owns it is visible.
-    pub(crate) fn reveal_view_slot(&mut self, id: &ViewContainerId) {
-        self.view_containers.set_active(id);
-        match self.view_containers.slot_of(id) {
-            ViewSlot::PrimarySideBar => self.side_bar_visible = true,
-            ViewSlot::SecondarySideBar => self.auxiliary_bar_visible = true,
-            ViewSlot::Panel => self.panel_visible = true,
-        }
-    }
-
-    /// Keeps legacy `activity_view` and `panel_tab` synchronized with `view_containers`.
-    pub(crate) fn sync_legacy_view_fields_from_registry(&mut self) {
-        if let Some(av) = self
-            .view_containers
-            .active_view(ViewSlot::PrimarySideBar)
-            .and_then(ViewContainerId::to_activity_view)
-        {
-            self.activity_view = av;
-        }
-        if let Some(pt) = self
-            .view_containers
-            .active_view(ViewSlot::Panel)
-            .and_then(ViewContainerId::to_panel_tab)
-        {
-            self.panel_tab = pt;
-        }
-        self.view_containers
-            .mark_legacy_synced(self.activity_view, self.panel_tab);
-    }
-
-    /// Applies a [`ViewRelocationAction`] emitted by any header/tab/Activity Bar context menu.
-    pub(crate) fn apply_view_relocation_action(
-        &mut self,
-        id: &ViewContainerId,
-        action: ViewRelocationAction,
-    ) {
-        match action {
-            ViewRelocationAction::None => {}
-            ViewRelocationAction::MoveTo(target) => self.move_view_to_slot(id.clone(), target),
-            ViewRelocationAction::ResetLocations => self.reset_view_locations(),
-        }
     }
 }

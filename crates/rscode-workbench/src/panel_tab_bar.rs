@@ -19,6 +19,7 @@ pub(super) fn render_modern_connected_panel_tab(
     ui: &mut Ui<'_>,
     id: u64,
     label: &str,
+    icon: Option<&str>,
     active: bool,
     prev_is_active: bool,
     next_is_active: bool,
@@ -52,10 +53,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 // connectedPaneTabs.css uses 16px inline padding inside the card edge.
                 ui.container(Style::row().h_fill().px(16).gap(4).items_center())
                     .children(|ui| {
-                        ui.text(label)
-                            .text_size(13)
-                            .font_medium()
-                            .text_color(active_fg);
+                        panel_label(ui, label, icon, active_fg, Some(true));
                         if show_badge {
                             render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                         }
@@ -103,16 +101,25 @@ pub(super) fn render_modern_connected_panel_tab(
                     active: false,
                 };
                 VscInsetTabPill::render(ui, id, pill_style, true, |ui, fg| {
-                    ui.text(label)
-                        .text_size(13)
-                        .font_normal()
-                        .text_color(fg);
+                    panel_label(ui, label, icon, fg, Some(false));
                     if show_badge {
                         render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                     }
                 })
             });
         ((), slot_resp)
+    }
+}
+
+pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: Color, modern_active: Option<bool>) {
+    if let Some(glyph) = icon.and_then(crate::vsc_ui::codicon_glyph) {
+        ui.text(glyph).font(crate::vsc_ui::active_codicon_font()).text_size(16).text_color(fg);
+    } else {
+        match modern_active {
+            Some(true) => { ui.text(label).text_size(13).font_medium().text_color(fg); }
+            Some(false) => { ui.text(label).text_size(13).font_normal().text_color(fg); }
+            None => { ui.text(label).text_size(11).font_semibold().text_color(fg); }
+        }
     }
 }
 

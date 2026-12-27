@@ -119,7 +119,16 @@ impl WorkbenchApp {
                 }
             }
         } else {
-            seed_headless_terminal(id, palette)
+            // The startup banner belongs to the initial session. New shells start at a prompt.
+            let mut shell = TerminalSession::headless(
+                id,
+                "shell",
+                self.terminal_size.cols,
+                self.terminal_size.rows,
+                palette,
+            );
+            shell.feed_output(b"$ ");
+            shell
         };
         if let Some(pid) = parent_id {
             self.terminal_split_pairs.push((pid, id));
@@ -207,6 +216,10 @@ impl WorkbenchApp {
                     self.terminal_size = TerminalSize { cols, rows };
                 }
             }
+        }
+
+        if self.terminal_split.initial_hint == Some(self.terminals[session_idx].id) {
+            self.show_initial_hint(ui, session_idx, rect, cell_w);
         }
 
         // Mouse wheel scrolls display history of whichever pane is hovered.
@@ -363,6 +376,7 @@ impl WorkbenchApp {
             self.clipboard_mirror = Some(text);
         }
         if !ctrl_bytes.is_empty() {
+            self.terminal_split.dismiss_hint(self.terminals[idx].id);
             self.cursor_blink.notify_activity();
             let _ = self.terminals[idx].write_input(&ctrl_bytes);
             self.terminals[idx].scroll_to_bottom();
@@ -372,6 +386,7 @@ impl WorkbenchApp {
         if let Some(ime) = ui.ime_on(resp) {
             let committed = ime.text();
             if !self.chord_consumed_text_this_frame && !committed.is_empty() {
+                self.terminal_split.dismiss_hint(self.terminals[idx].id);
                 self.cursor_blink.notify_activity();
                 let _ = self.terminals[idx].write_input(committed.as_bytes());
                 self.terminals[idx].scroll_to_bottom();
@@ -385,6 +400,7 @@ impl WorkbenchApp {
                 .or_else(|| self.clipboard_mirror.clone())
             && !clip.is_empty()
         {
+            self.terminal_split.dismiss_hint(self.terminals[idx].id);
             self.cursor_blink.notify_activity();
             if bracketed {
                 let _ = self.terminals[idx].write_input(b"\x1b[200~");
@@ -432,6 +448,7 @@ impl WorkbenchApp {
             if ui.key_pressed_on(resp, key)
                 && let Some(bytes) = encode_cpui_terminal_key(key, mods, app_cursor)
             {
+                self.terminal_split.dismiss_hint(self.terminals[idx].id);
                 self.cursor_blink.notify_activity();
                 let _ = self.terminals[idx].write_input(&bytes);
                 self.terminals[idx].scroll_to_bottom();

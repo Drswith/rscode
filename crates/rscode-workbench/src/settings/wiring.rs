@@ -246,6 +246,10 @@ impl WorkbenchApp {
             self.panel_alignment =
                 crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
         }
+        if !pending("workbench.panel.showLabels") {
+            self.view_containers.panel_bar.icons = resolved.effective_value("workbench.panel.showLabels", None)
+                .and_then(|v| v.as_bool()) == Some(false);
+        }
         self.window_command_center = resolved.window_command_center();
         self.menu_bar_visibility =
             crate::menubar::MenuBarVisibility::parse(&resolved.window_menu_bar_visibility());

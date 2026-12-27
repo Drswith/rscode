@@ -279,13 +279,31 @@ pub(super) fn render_group_body(
             last_rect.h,
         );
         let mut rev = rev;
-        if crate::editor_canvas::minimap::update_pointer(last_rect, ui.pointer()) {
+        let preview = breadcrumb_picker::symbol_preview(group.id, tab.id);
+        let modal = settings_editor.modal_open || keybindings_editor.modal_open;
+        let covered = modal
+            || crate::vsc_ui::floating_menu::active_menu_rect().is_some()
+            || breadcrumb_picker::is_breadcrumb_picker_open();
+        let pointer = ui.pointer().filter(|_| !covered);
+        let minimap = crate::editor_canvas::minimap::update_pointer(last_rect, pointer);
+        let editor_focus = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Editor
+            && (ctx.editor_focused || ctx.focus_editor_pending);
+        let overlay = crate::editor_canvas::overlays::update(
+            ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
+            is_group_active && !modal && (editor_focus || preview.is_some()),
+            is_group_active && ctx.find_matches.is_some(), modal,
+        );
+        if minimap || overlay.opacity > 0.0 || overlay.bulb {
             let mut hash = DefaultHasher::new();
             rev.hash(&mut hash);
-            ui.pointer().map(|(_, y)| y.to_bits()).hash(&mut hash);
+            overlay.bulb.hash(&mut hash);
+            overlay.opacity.to_bits().hash(&mut hash);
+            if minimap || overlay.opacity > 0.0 {
+                pointer.map(|(x, y)| (x.to_bits(), y.to_bits())).hash(&mut hash);
+            }
             rev = hash.finish();
         }
-        let rev = breadcrumb_picker::symbol_preview(group.id, tab.id)
+        let rev = preview
             .map_or(rev, |(start, end)| rev ^ (u64::from(start) << 32) ^ u64::from(end));
         // editorBorder.css uses border-box, with a shared left seam in compact mode.
         let frame = match ctx.shell_metrics.mode {

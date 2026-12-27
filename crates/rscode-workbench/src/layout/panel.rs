@@ -17,7 +17,7 @@ use crate::{PanelTab, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 use super::panel_tab_bar::{
     render_modern_connected_panel_tab, render_panel_action_divider,
-    render_panel_tab_divider, render_problem_count_badge,
+    render_panel_tab_divider, render_problem_count_badge, panel_label,
 };
 
 impl WorkbenchApp {
@@ -66,7 +66,12 @@ impl WorkbenchApp {
         let last_layout = &self.last_layout;
         let keymap = &self.keymap;
         let shell_metrics = self.shell_metrics;
-        let problems_visibility = self.problems_visibility;
+        let bar = self.view_containers.panel_bar;
+        let mut toggle_badge = false;
+        let visible = |id: &ViewContainerId| {
+            (*id != ViewContainerId::Problems || self.problems_visibility)
+                && (*id == active_panel_id || id.to_panel_tab().is_none_or(|t| !bar.unpinned[t as usize]))
+        };
         let diag_counts = self.diagnostics.counts();
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
@@ -118,11 +123,11 @@ impl WorkbenchApp {
                     // and the active Modern tab gets bottom-open concave shoulders (`ADR-0009` Decision C).
                     let active_vis_pos = panel_ids
                         .iter()
-                        .filter(|id| **id != ViewContainerId::Problems || problems_visibility)
+                        .filter(|id| visible(id))
                         .position(|id| *id == active_panel_id);
                     let visible_tab_count = panel_ids
                         .iter()
-                        .filter(|id| **id != ViewContainerId::Problems || problems_visibility)
+                        .filter(|id| visible(id))
                         .count();
 
                     ui.row()
@@ -134,7 +139,7 @@ impl WorkbenchApp {
                         .children(|ui| {
                             let mut vis_idx = 0usize;
                             for (idx, id) in panel_ids.iter().enumerate() {
-                                if *id == ViewContainerId::Problems && !problems_visibility {
+                                if !visible(id) {
                                     continue;
                                 }
                                 let my_vis = vis_idx;
@@ -144,16 +149,18 @@ impl WorkbenchApp {
                                 } else {
                                     id.localized_title(nls.as_ref())
                                 };
+                                let icon = bar.icons.then(|| id.codicon());
                                 let active = *id == active_panel_id;
                                 let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
                                 let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
-                                let show_badge = *id == ViewContainerId::Problems && problems_total > 0;
+                                let show_badge = *id == ViewContainerId::Problems && !bar.problems_badge_hidden && problems_total > 0;
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
                                     render_modern_connected_panel_tab(
                                         ui,
                                         tab_key,
                                         label,
+                                        icon,
                                         active,
                                         prev_is_active,
                                         next_is_active,
@@ -177,10 +184,8 @@ impl WorkbenchApp {
                                         .children_with_response(|ui| {
                                             ui.container(Style::row().h(1)).children(|_| {});
                                             ui.row().gap(4).items_center().children(|ui| {
-                                                ui.text(label)
-                                                    .text_size(11)
-                                                    .font_semibold()
-                                                    .text_color(if active || tab_hov { active_fg } else { inactive_fg });
+                                                let fg = if active || tab_hov { active_fg } else { inactive_fg };
+                                                panel_label(ui, label, icon, fg, None);
                                                 if show_badge {
                                                     render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                                                 }
@@ -234,87 +239,86 @@ impl WorkbenchApp {
                                 let pt_act = render_panel_title_context_menu(
                                     ui,
                                     &resp,
-                                    id.title(),
-                                    keymap,
-                                    when_ctx,
+                                    id,
+                                    nls.as_ref(),
+                                    bar.problems_badge_hidden,
+                                    panel_ids.iter().filter_map(ViewContainerId::to_panel_tab)
+                                        .any(|t| Some(t) != id.to_panel_tab() && !bar.unpinned[t as usize]
+                                            && (t != PanelTab::Problems || self.problems_visibility)),
                                 );
                                 match pt_act {
                                     PanelTitleMenuAction::None => {}
                                     PanelTitleMenuAction::ConfigureKeybinding => open_keybindings = true,
                                     PanelTitleMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
-                                    PanelTitleMenuAction::SelectTab(tab) => {
-                                        chrome_action = menus::ChromeContextAction::SelectPanelTab(tab);
-                                    }
-                                    PanelTitleMenuAction::HidePanel => {
-                                        close_clicked = true;
-                                    }
+                                    PanelTitleMenuAction::Chrome(action) => chrome_action = action,
+                                    PanelTitleMenuAction::ToggleBadge => toggle_badge = true,
                                 }
 
                                 // Crisp 1px x 12px `|` vertical divider centered between adjacent inactive Modern panel tabs.
-                                if is_modern && !active && !next_is_active {
+                                if is_modern && !active && !next_is_active && (vis_idx < visible_tab_count || !bar.ports_hidden) {
                                     render_panel_tab_divider(ui, tab_h, rail_bg, card_border, tab_divider);
                                 }
                             }
 
-                            // Built-in VS Code `Ports` tab (`07_01`, `08_06`, `ADR-0012`) rendered after
-                            // Terminal so tab bar geometry, dividers, and concave shoulders match live Electron.
-                            let ports_label = if nls.is_empty() {
-                                shell_metrics.header_label("PORTS", "Ports")
-                            } else {
-                                "Ports"
-                            };
-                            let ports_prev_active =
-                                active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
-                            let (_, ports_resp) = if is_modern {
-                                render_modern_connected_panel_tab(
+                            if !bar.ports_hidden {
+                                // Built-in VS Code `Ports` tab (`07_01`, `08_06`, `ADR-0012`) rendered after
+                                // Terminal so tab bar geometry, dividers, and concave shoulders match live Electron.
+                                let ports_label = if nls.is_empty() {
+                                    shell_metrics.header_label("PORTS", "Ports")
+                                } else {
+                                    "Ports"
+                                };
+                                let ports_prev_active =
+                                    active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
+                                let (_, ports_resp) = if is_modern {
+                                    render_modern_connected_panel_tab(
+                                        ui,
+                                        0x7a00_00ff_u64,
+                                        ports_label,
+                                        bar.icons.then_some("plug"),
+                                        false,
+                                        ports_prev_active,
+                                        false,
+                                        tab_h,
+                                        bg,
+                                        rail_bg,
+                                        card_border,
+                                        panel_hover_pill_bg,
+                                        active_fg,
+                                        panel_hover_fg,
+                                        inactive_fg,
+                                        false,
+                                        0,
+                                        badge_bg,
+                                        badge_fg,
+                                    )
+                                } else {
+                                    ui.container(
+                                        Style::column()
+                                            .h(tab_h)
+                                            .px(10)
+                                            .justify_between()
+                                            .items_center(),
+                                    )
+                                    .children_with_response(|ui| {
+                                        ui.container(Style::row().h(1)).children(|_| {});
+                                        ui.row().gap(4).items_center().children(|ui| {
+                                            panel_label(ui, ports_label, bar.icons.then_some("plug"), inactive_fg, None);
+                                        });
+                                        ui.container(Style::row().w_fill().h(1).bg(transparent()))
+                                            .children(|_| {});
+                                    })
+                                };
+                                tooltip::workbench_tooltip(
                                     ui,
-                                    0x7a00_00ff_u64,
-                                    ports_label,
-                                    false,
-                                    ports_prev_active,
-                                    false,
-                                    tab_h,
-                                    bg,
-                                    rail_bg,
-                                    card_border,
-                                    panel_hover_pill_bg,
-                                    active_fg,
-                                    panel_hover_fg,
-                                    inactive_fg,
-                                    false,
-                                    0,
-                                    badge_bg,
-                                    badge_fg,
-                                )
-                            } else {
-                                ui.container(
-                                    Style::column()
-                                        .h(tab_h)
-                                        .px(10)
-                                        .justify_between()
-                                        .items_center(),
-                                )
-                                .children_with_response(|ui| {
-                                    ui.container(Style::row().h(1)).children(|_| {});
-                                    ui.row().gap(4).items_center().children(|ui| {
-                                        ui.text(ports_label)
-                                            .text_size(11)
-                                            .font_semibold()
-                                            .text_color(inactive_fg);
-                                    });
-                                    ui.container(Style::row().w_fill().h(1).bg(transparent()))
-                                        .children(|_| {});
-                                })
-                            };
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &ports_resp,
-                                "Ports",
-                                None,
-                                Side::Top,
-                                keymap,
-                                when_ctx,
-                            );
+                                    &ports_resp,
+                                    "Ports",
+                                    None,
+                                    Side::Top,
+                                    keymap,
+                                    when_ctx,
+                                );
+                            }
 
                             // Trailing rail carrying bottom 1px border.
                             if is_modern {
@@ -455,6 +459,9 @@ impl WorkbenchApp {
         ui.container(body)
             .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
 
+        if toggle_badge {
+            self.view_containers.panel_bar.problems_badge_hidden = !bar.problems_badge_hidden;
+        }
         if open_keybindings {
             self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
         }
@@ -495,24 +502,29 @@ enum PanelTitleMenuAction {
     None,
     ConfigureKeybinding,
     Relocate(ViewRelocationAction),
-    SelectTab(PanelTab),
-    HidePanel,
+    Chrome(menus::ChromeContextAction),
+    ToggleBadge,
 }
 
 fn render_panel_title_context_menu(
     ui: &mut Ui<'_>,
     resp: &cpui::Response,
-    tab_label: &str,
-    keymap: &rscode_workspace::KeychordMachine,
-    ctx: rscode_workspace::WhenContext,
+    id: &ViewContainerId,
+    nls: &rscode_workspace::nls::NlsCatalog,
+    badge_hidden: bool,
+    can_hide: bool,
 ) -> PanelTitleMenuAction {
     let mut routes: Vec<(usize, PanelTitleMenuAction)> = Vec::new();
     let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, |menu| {
         routes.push((menu.item("Configure Keybinding").id(), PanelTitleMenuAction::ConfigureKeybinding));
-        let mut hide_buf = [0u8; 64];
-        let hide_label = fmt_hide_panel_tab(tab_label, &mut hide_buf);
-        routes.push((menu.item(hide_label).id(), PanelTitleMenuAction::None));
-        routes.push((menu.item("Hide Badge").id(), PanelTitleMenuAction::None));
+        if let Some(tab) = id.to_panel_tab() {
+            let hide = menu.item(format!("Hide '{}'", id.localized_title(nls))).disabled(!can_hide);
+            routes.push((hide.id(), PanelTitleMenuAction::Chrome(menus::ChromeContextAction::TogglePanelPin(tab))));
+        }
+        if *id == ViewContainerId::Problems {
+            let label = if badge_hidden { "Show Badge" } else { "Hide Badge" };
+            routes.push((menu.item(label).id(), PanelTitleMenuAction::ToggleBadge));
+        }
         menu.separator();
         menu.submenu("Move To", |sub| {
             for (target, label) in [
@@ -530,43 +542,11 @@ fn render_panel_title_context_menu(
             ));
         });
         menu.separator();
-        for (tab, label) in [
-            (PanelTab::Problems, "Problems"),
-            (PanelTab::Output, "Output"),
-            (PanelTab::DebugConsole, "Debug Console"),
-            (PanelTab::Terminal, "Terminal"),
-        ] {
-            routes.push((menu.item(label).checked(true).id(), PanelTitleMenuAction::SelectTab(tab)));
-        }
-        routes.push((menu.item("Ports").checked(true).id(), PanelTitleMenuAction::None));
-        menu.separator();
-        menu.submenu("Panel Position", |sub| {
-            for label in ["Top", "Bottom", "Left", "Right"] {
-                let _ = sub.item(label).checked(label == "Bottom");
-            }
-        });
-        menu.submenu("Align Panel", |sub| {
-            for label in ["Left", "Right", "Center", "Justify"] {
-                let _ = sub.item(label).checked(label == "Center");
-            }
-        });
-        let _ = menu.item("Show Icons");
-        let id = menus::vsc_menu_item_for_cmd(menu, "Hide Panel", Some(CommandId::TOGGLE_PANEL), keymap, ctx, true);
-        routes.push((id, PanelTitleMenuAction::HidePanel));
+        let mut common = Vec::new();
+        menus::builders::panel_header_menu(menu, nls, &mut common);
+        routes.extend(common.into_iter().map(|(id, action)| (id, PanelTitleMenuAction::Chrome(action))));
     });
     chosen
         .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
         .unwrap_or(PanelTitleMenuAction::None)
-}
-
-fn fmt_hide_panel_tab<'a>(label: &str, buf: &'a mut [u8; 64]) -> &'a str {
-    let prefix = b"Hide '";
-    let suffix = b"'";
-    let lb = label.as_bytes();
-    let max_l = buf.len().saturating_sub(prefix.len() + suffix.len());
-    let l = lb.len().min(max_l);
-    buf[..prefix.len()].copy_from_slice(prefix);
-    buf[prefix.len()..prefix.len() + l].copy_from_slice(&lb[..l]);
-    buf[prefix.len() + l..prefix.len() + l + suffix.len()].copy_from_slice(suffix);
-    std::str::from_utf8(&buf[..prefix.len() + l + suffix.len()]).unwrap_or("Hide")
 }

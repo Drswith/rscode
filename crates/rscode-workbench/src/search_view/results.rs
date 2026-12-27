@@ -46,6 +46,11 @@ pub(super) fn render_search_results(
     let mut focused_row_key = state.focused_row_key;
     let view_as_tree = state.view_as_tree;
     let show_replace_preview = state.replace_expanded && !state.replace_text.is_empty();
+    let match_indent = match (modern, show_replace_preview) {
+        (false, _) => 38.0,
+        (true, true) => 39.0,
+        (true, false) => 37.0,
+    };
     let replace_text = state.replace_text.as_str();
     let mut action = SearchViewAction::None;
 
@@ -214,10 +219,12 @@ pub(super) fn render_search_results(
                                     .center(),
                             )
                             .children(|ui| {
-                                ui.text(group.matches.len())
-                                    .text_size(if modern { 10 } else { 11 })
-                                    .line_height(11)
-                                    .text_color(badge_fg);
+                                let count = ui.text(group.matches.len()).line_height(11).text_color(badge_fg);
+                                if modern {
+                                    count.text_size(10).font_semibold();
+                                } else {
+                                    count.text_size(11);
+                                }
                             });
                         });
                     })
@@ -264,7 +271,7 @@ pub(super) fn render_search_results(
                             Style::row()
                                 .w_fill()
                                 .h(22)
-                                .pl(38.0 + tree_indent)
+                                .pl(match_indent + tree_indent)
                                 .pr(4)
                                 .gap(4)
                                 .rounded(list_colors.row_radius)

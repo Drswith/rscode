@@ -1,0 +1,303 @@
+//! Monaco's editor-only transient decorations, sampled during layout and painted with live metrics.
+use std::{cell::RefCell, time::Duration};
+
+use cpui::{Motion, Rect, Ui};
+use cpui_render::{Font, Frame};
+use rscode_core::TextBuffer;
+use rscode_syntax::{LanguageId, SyntaxSnapshot};
+use rscode_theme::ThemePackage;
+
+use super::{EditorLayout, EditorPaintSnapshot, minimap::OVERVIEW_RULER_WIDTH};
+use crate::{to_cpui_color, vsc_ui};
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct Overlays {
+    pub(crate) opacity: f32,
+    pub(crate) bulb: bool,
+}
+
+thread_local! {
+    // Reuse the current frame's group list across the separate UI and canvas paint passes.
+    static GROUPS: RefCell<Vec<(u64, Overlays)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn snapshot(group: u64) -> Overlays {
+    GROUPS.with_borrow(|items| {
+        items
+            .iter()
+            .find(|(id, _)| *id == group)
+            .map_or_else(Overlays::default, |v| v.1)
+    })
+}
+
+#[derive(Default)]
+struct Activity {
+    scroll: Option<(f32, f32)>,
+    hide_at: Duration,
+    find_open: bool,
+    cursor: Option<(u64, usize)>,
+    ready_at: Duration,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update(
+    ui: &mut Ui<'_>,
+    first: bool,
+    group: u64,
+    tab: u64,
+    view: Option<&crate::TabViewState>,
+    entry: &crate::BufferEntry,
+    focused: bool,
+    find_open: bool,
+    modal: bool,
+) -> Overlays {
+    let now = ui.elapsed();
+    let hovered = view.is_some_and(|v| super::minimap::pointer_in(v.last_rect));
+    let scroll = view.map(|v| (v.scroll_x, v.scroll_y));
+    let cursor = (
+        entry.buffer.version(),
+        entry.buffer.selections().primary().head,
+    );
+    let ts = matches!(entry.language, LanguageId::TypeScript | LanguageId::Tsx);
+    let (hide_at, ready_at) = ui.local_mut(("editor-decorations", tab), Activity::default, |s| {
+        // scrollableElement.ts: mouse leave hides immediately, scrolling starts a hide timer.
+        if modal || (s.find_open && !find_open) {
+            s.hide_at = now;
+        } else if (s.scroll.is_some() && s.scroll != scroll) || (find_open && !s.find_open) {
+            s.hide_at = now + vsc_ui::SCROLLBAR_HIDE_DELAY;
+        }
+        s.scroll = scroll;
+        s.find_open = find_open;
+        if s.cursor != Some(cursor) {
+            s.cursor = Some(cursor);
+            s.ready_at = now + Duration::from_millis(250); // codeActionModel.ts CodeActionOracle
+        }
+        (s.hide_at, s.ready_at)
+    });
+    if !hovered && hide_at > now {
+        ui.request_repaint_after(hide_at - now);
+    }
+    if ts && focused && ready_at > now {
+        ui.request_repaint_after(ready_at - now);
+    }
+    let visible = hovered || now < hide_at;
+    // scrollbars.css transitions, respecting reduced motion.
+    let opacity = ui.animate_with(
+        ("editor-scrollbar", tab),
+        f32::from(visible),
+        Motion::new(if visible { 0.1 } else { 0.8 }).linear(),
+    );
+    let state = Overlays {
+        opacity,
+        bulb: ts && focused && now >= ready_at,
+    };
+    GROUPS.with_borrow_mut(|items| {
+        if first {
+            items.clear();
+        }
+        items.push((group, state));
+    });
+    state
+}
+
+pub(super) fn paint_scrollbar(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    rows: u32,
+    line_height: f32,
+    snap: &EditorPaintSnapshot,
+    theme: &ThemePackage,
+    opacity: f32,
+) {
+    if rect.w < OVERVIEW_RULER_WIDTH || rect.h <= 0.0 {
+        return;
+    }
+    // viewLayout.ts scrollBeyondLastLine and scrollbarState.ts _computeValues.
+    // findWidget.ts _showViewZone adds a zone above the first row and scrolls past it.
+    let zone = if snap.is_group_active && snap.find_matches.is_some() {
+        crate::find_widget::view_zone_height()
+    } else {
+        0.0
+    };
+    // scrollDecoration.ts and scrollDecoration.css: inset 0 6px 6px -6px when scrolled.
+    // shortcut: use the Classic dark shadow RGB until scrollbar.shadow is exposed by rscode-theme.
+    let modern = vsc_ui::VscPalette::current().modern_ui;
+    if snap.scroll_y + zone > 0.0 && !modern && theme.is_dark {
+        let shadow = to_cpui_color(theme.colors.widget_surface.widget_shadow);
+        // Discrete Gaussian half-kernel, sigma = CSS blur radius / 2.
+        let weights =
+            std::array::from_fn::<_, 9, _>(|i| (-0.5 * ((i + 1) as f32 / 3.0).powi(2)).exp());
+        let mut tail = weights.iter().sum::<f32>();
+        let norm = 1.0 + tail * 2.0;
+        for (i, weight) in weights.into_iter().take(6).enumerate() {
+            frame.rect_clipped(
+                Rect::new(
+                    rect.x,
+                    rect.y + i as f32,
+                    rect.w - OVERVIEW_RULER_WIDTH,
+                    1.0,
+                ),
+                0.0,
+                shadow.alpha(tail / norm),
+                rect,
+            );
+            tail -= weight;
+        }
+    }
+    if opacity == 0.0 || rows <= 1 {
+        return;
+    }
+    let travel = (rows - 1) as f32 * line_height + zone;
+    let h = (rect.h * rect.h / (rect.h + travel))
+        .floor()
+        .clamp(vsc_ui::SCROLLBAR_MIN_THUMB_HEIGHT.min(rect.h), rect.h);
+    let y = ((rect.h - h) * ((snap.scroll_y + zone) / travel).clamp(0.0, 1.0)).round();
+    let thumb = Rect::new(
+        rect.x + rect.w - OVERVIEW_RULER_WIDTH,
+        rect.y + y,
+        OVERVIEW_RULER_WIDTH,
+        h,
+    );
+    let surface = &theme.colors.widget_surface;
+    let color = to_cpui_color(if super::minimap::pointer_in(thumb) {
+        surface.scrollbar_slider_hover_background
+    } else {
+        surface.scrollbar_slider_background
+    });
+    let radius = if modern {
+        vsc_ui::CORNER_RADIUS_SMALL
+    } else {
+        0.0
+    };
+    frame.rounded(thumb, radius, color.alpha(color.a * opacity));
+}
+
+// shortcut: The canvas has no CodeActionSet. Infer TS declaration refactors from the
+// current syntax snapshot until the language server publishes automatic action availability.
+fn action_line(syntax: &SyntaxSnapshot, buf: &TextBuffer, line: u32) -> bool {
+    if syntax.version != buf.version()
+        || buf.selections().as_slice().len() != 1
+        || !buf.selections().primary().is_caret()
+    {
+        return false;
+    }
+    // codeActionModel.ts OnCode requires non-whitespace on at least one side.
+    let head = buf.selections().primary().head;
+    if [head.checked_sub(1), Some(head)]
+        .into_iter()
+        .flatten()
+        .all(|i| buf.rope().get_char(i).is_none_or(char::is_whitespace))
+    {
+        return false;
+    }
+    let symbols = &syntax.symbols;
+    let start = symbols.partition_point(|s| *s.line_range.start() < line);
+    symbols[start..]
+        .iter()
+        .take_while(|s| *s.line_range.start() == line)
+        .any(|s| {
+            matches!(
+                s.kind_codicon,
+                "symbol-interface" | "symbol-class" | "symbol-function"
+            )
+        })
+}
+
+// lightBulbWidget.ts uses the indent when it exceeds 22px, otherwise a free adjacent line.
+fn bulb_slot(buf: &TextBuffer, line: u32, cell: f32, tab_width: u32) -> Option<(u32, f32)> {
+    let chars = |row: u32| buf.rope().line(row as usize).chars();
+    let mut indent = 0;
+    for c in chars(line).take_while(|c| matches!(c, ' ' | '\t')) {
+        indent += super::char_cell_width(c, indent, tab_width);
+        if indent as f32 * cell > 22.0 {
+            return Some((line, 0.0));
+        }
+    }
+    for row in [
+        line.checked_sub(1),
+        (line + 1 < buf.line_count()).then_some(line + 1),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let mut it = chars(row);
+        if it.next().is_none_or(char::is_whitespace) {
+            return Some((row, 0.0));
+        }
+        if it.all(char::is_whitespace) {
+            return Some((row, cell));
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_bulb(
+    frame: &mut Frame<'_>,
+    buf: &TextBuffer,
+    syntax: &SyntaxSnapshot,
+    theme: &ThemePackage,
+    line: u32,
+    layout: &EditorLayout,
+    tab_width: u32,
+    origin: (f32, f32),
+    clip: Rect,
+    visible: &[(u32, u32)],
+) {
+    if !action_line(syntax, buf, line) {
+        return;
+    }
+    let Some((row, dx)) = bulb_slot(buf, line, layout.cell_w, tab_width) else {
+        return;
+    };
+    let Some(&(display, _)) = visible.iter().find(|&&(_, l)| l == row) else {
+        return;
+    };
+    let Some(icon) = vsc_ui::codicon_glyph("light-bulb") else {
+        return;
+    };
+    let font = Font::new(vsc_ui::active_codicon_font(), 16.0);
+    let m = frame.metrics(font);
+    let y = origin.1
+        + display as f32 * layout.line_h
+        + ((font.size + m.ascent - m.descent) * 0.5).round();
+    frame.cell_char(
+        font,
+        (origin.0 + dx, y),
+        font.size,
+        1,
+        icon,
+        to_cpui_color(theme.colors.light_bulb_fg),
+        clip,
+    );
+}
+
+#[test]
+fn bulb_uses_indentation_or_an_unoccupied_neighbor() {
+    let buf = TextBuffer::from_bytes_auto_detect(
+        rscode_core::BufferId(1),
+        None,
+        b"interface Example {\n  id: string;\n}\nexport class A {}\n    method() {}",
+    );
+    assert_eq!(bulb_slot(&buf, 0, 8.0, 4), Some((1, 0.0)));
+    assert_eq!(bulb_slot(&buf, 3, 8.0, 4), Some((2, 8.0)));
+    assert_eq!(bulb_slot(&buf, 4, 8.0, 4), Some((4, 0.0)));
+}
+
+#[test]
+fn declaration_bulb_requires_current_syntax_and_a_caret_on_code() {
+    use rscode_core::{BufferId, Selection, SelectionSet};
+    let id = BufferId(1);
+    let mut buf = TextBuffer::from_str(id, "const value = 1;\n    function transform() {}");
+    let syntax = rscode_syntax::SyntaxEngine::new().parse_full(
+        id, buf.version(), LanguageId::TypeScript, buf.rope(),
+    );
+    assert!(!action_line(&syntax, &buf, 0));
+    let start = buf.rope().line_to_char(1);
+    buf.set_selections(SelectionSet::single(Selection::caret(start)));
+    assert!(!action_line(&syntax, &buf, 1));
+    buf.set_selections(SelectionSet::single(Selection::caret(start + 4)));
+    assert!(action_line(&syntax, &buf, 1));
+    buf.set_selections(SelectionSet::single(Selection::range(start, start + 4)));
+    assert!(!action_line(&syntax, &buf, 1));
+}

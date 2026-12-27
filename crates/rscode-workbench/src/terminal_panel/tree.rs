@@ -183,7 +183,11 @@ pub fn render_terminal_tabs_list(
     let fg = to_cpui_color(theme.colors.editor_fg);
     let muted = to_cpui_color(theme.colors.panel_title_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let active_bg = to_cpui_color(theme.colors.list_active_selection_bg);
+    let active_bg = to_cpui_color(if crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
+        theme.colors.list_inactive_selection_bg
+    } else {
+        theme.colors.list_active_selection_bg
+    });
     let border = to_cpui_color(theme.colors.panel_border);
     let accent = to_cpui_color(theme.colors.focus_border);
 
@@ -195,7 +199,7 @@ pub fn render_terminal_tabs_list(
                 .children(|_| {});
         }
         crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
-            ui.container(Style::column().w_fill().py(4).gap(1))
+            ui.container(Style::column().w_fill().py(4).gap(0))
                 .children(|ui| {
                     // Emit split-group siblings contiguously so `┌ / ├ / └` connectors line up
                     // visually even when standalone terminals exist between them.
@@ -295,7 +299,7 @@ fn render_terminal_tab_row(
                     )
                     .hover(|s| if is_active { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
-                        ui.container(Style::row().fill().gap(4).items_center().overflow_hidden())
+                        ui.container(Style::row().fill().gap(0).items_center().overflow_hidden())
                             .children(|ui| {
                                 if let Some(cue) = connector_cue {
                                     ui.container(
@@ -314,11 +318,11 @@ fn render_terminal_tab_row(
                                     font_kinds,
                                     "terminal",
                                     "$",
-                                    12.0,
+                                    16.0,
                                     if is_active { fg } else { muted },
                                 );
                                 ui.text(sess.title.as_str())
-                                    .text_size(11)
+                                    .text_size(13)
                                     .truncate()
                                     .w_fill()
                                     .text_color(if is_active { fg } else { muted });

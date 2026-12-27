@@ -452,12 +452,23 @@ impl WorkbenchApp {
     /// Computes live [`WhenContext`] flags across all workbench zones (`DRS-321`).
     pub(crate) fn compute_live_when_context(&self) -> WhenContext {
         let mut ctx = WhenContext::empty();
+        use crate::focus_zone::{FocusZone, current_focus_zone};
         let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
+        // The default editor zone has no key target in an empty workspace window.
+        let tree_focus = match current_focus_zone() {
+            FocusZone::Explorer => true,
+            FocusZone::Editor => !self.terminal_focused
+                && self.editor_groups.active_group().and_then(|g| g.active_tab_ref()).is_none(),
+            _ => false,
+        };
         if self.quick_input_open {
             ctx |= WhenContext::QUICK_INPUT_OPEN;
         } else if self.find_widget.open && self.find_widget.input_focused {
             ctx |= WhenContext::FIND_WIDGET_OPEN;
-        } else if explorer_editing {
+        } else if explorer_editing
+            || (self.side_bar_visible && !self.zen_mode && self.activity_view == ActivityView::Explorer && tree_focus)
+        {
+            // listCommands.ts:875: list.find and editor Replace share Cmd+Alt+F on macOS.
             ctx |= WhenContext::EXPLORER_FOCUS;
         } else if self.terminal_focused && self.panel_visible {
             ctx |= WhenContext::TERMINAL_FOCUS;

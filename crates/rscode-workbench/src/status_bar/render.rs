@@ -65,7 +65,8 @@ impl WorkbenchApp {
             (enabled.and_then(|v| v.as_bool()).unwrap_or(true),
              support.as_ref().and_then(|v| v.as_str()) == Some("on"))
         });
-        let attribution = if show_blame {
+        let sb_vis = status_bar_item_visibility();
+        let attribution = if show_blame && sb_vis.is_visible(StatusBarItemId::Blame) {
             super::blame::current(self, ui, cursor_line)
         } else {
             None
@@ -90,7 +91,6 @@ impl WorkbenchApp {
         let font_kinds = self.font_kinds;
         let nls = std::sync::Arc::clone(&self.nls_catalog);
 
-        let sb_vis = status_bar_item_visibility();
         let (_, status_resp) = ui
             .container(Style::column().w_fill().h(bar_h).bg(bg))
             .children_with_response(|ui| {
@@ -141,7 +141,7 @@ impl WorkbenchApp {
                         let branch_label = self.scm_view.status_branch_label()
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
-                        if let Some(branch) = branch_label {
+                        if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
                             let (_, br_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
                                 let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
@@ -233,7 +233,8 @@ impl WorkbenchApp {
                             let (_, resp) = ui.container(entry.gap(space.floor()))
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, fg);
+                                    // statusbarpart.css inherits the label ink, codicon.css uses grayscale smoothing.
+                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(fg));
                                     ui.text(label).w(width).text_size(12).truncate().text_color(fg);
                                 });
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
@@ -241,7 +242,9 @@ impl WorkbenchApp {
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
                             let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
                             let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
-                            ui.container(entry.bg(prominent))
+                            // statusbarpart.css: .has-background-color absorbs both 3px margins.
+                            // Align the 12px label baseline with the adjacent Codicon line box.
+                            ui.container(entry.mx(-3).px(8).pb(2).bg(prominent))
                                 .hover(|s| s.bg(hover_bg))
                                 .children(|ui| {
                                     let label = "Screen Reader Optimized";
