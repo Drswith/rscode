@@ -58,7 +58,7 @@ pub(super) fn render_setting_row(
     // A select's list takes focus in an overlay outside the setting row.
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
         && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
-    ui.container(Style::column().w_fill().pt(12).pb(18).bg(card_bg)
+    ui.container(Style::column().w_fill().pt(12).pb(if matches!(row.widget, RowWidgetState::Bool(_)) { 26 } else { 18 }).bg(card_bg)
         .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
         .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
         .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
@@ -70,7 +70,9 @@ pub(super) fn render_setting_row(
 
                 ui.container(Style::column().fill().px(14))
                     .children(|ui| {
-                        let cat_label = localized_settings_category(row.category.as_str(), nls);
+                        let cat_label = if nls.is_empty() && row.category == "Text Editor" {
+                            "Editor"
+                        } else { localized_settings_category(row.category.as_str(), nls) };
                         ui.container(
                             Style::row()
                                 .w_fill()
@@ -121,11 +123,15 @@ pub(super) fn render_setting_row(
                             && !row.blocked_folder_scope
                             && row.tier == SettingSupportTier::WiredAndTested
                         {
+                            // files.contribution.ts:426 and editorOptions.ts:2201.
+                            let description = if nls.is_empty() && row.key == "editor.formatOnSave" {
+                                "Format a file on save. A formatter must be available and the editor must not be shutting down. When Files: Auto Save is set to afterDelay, the file will only be formatted when saved explicitly."
+                            } else { row.description.as_str() };
                             if let RowWidgetState::Bool(ref mut val) = row.widget
                                 && crate::vsc_ui::VscCheckbox::show(
                                     ui,
                                     val,
-                                    row.description.as_str(),
+                                    description,
                                 )
                             {
                                 action = SettingsEditorAction::SetValue {
@@ -143,16 +149,25 @@ pub(super) fn render_setting_row(
                                 // files.contribution.ts:293 and settingsEditor2.css:519–525.
                                 if nls.is_empty() && row.key == "files.autoSave" {
                                     ui.row().children(|ui| {
-                                        for (text, color) in [
-                                            ("Controls ", fg),
-                                            ("auto save", pal.text_link_fg),
-                                            (" of editors that have unsaved changes.", fg),
+                                        // style.css uses -apple-system. NSFont 13pt advances, in em units of 1/2048.
+                                        for (text, color, advance) in [
+                                            ("Controls ", fg, 8633),
+                                            ("auto save", pal.text_link_fg, 9134),
+                                            (" of editors that have unsaved changes.", fg, 36838),
                                         ] {
-                                            ui.text(text).text_size(13).line_height(13.0 * 1.4).text_color(color.alpha(0.9));
+                                            let natural = ui.font_system().measure(cpui::Font::ui(13.0), text);
+                                            let spacing = if cfg!(target_os = "macos") {
+                                                (advance as f32 * 13.0 / 2048.0 - natural) / (text.len() - 1) as f32
+                                            } else { 0.0 };
+                                            ui.text(text).text_size(13).letter_spacing(spacing)
+                                                .line_height(13.0 * 1.4).text_color(color.alpha(0.9));
                                         }
                                     });
                                 } else {
-                                    ui.text(row.description.as_str()).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
+                                    let text = if nls.is_empty() && row.key == "editor.fontSize" {
+                                        "Controls the font size in pixels."
+                                    } else { row.description.as_str() };
+                                    ui.text(text).text_size(13).line_height(13.0 * 1.4).text_color(fg.alpha(0.9));
                                 }
                             });
 
@@ -281,7 +296,7 @@ fn render_scalar_input_widget(
             let mut commit = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = VscTextInput::show(ui, draft, "", 140.0, false).response;
+                    let resp = VscTextInput::show(ui, draft, "", 200.0, false).response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }
@@ -336,7 +351,7 @@ fn render_scalar_input_widget(
             let mut commit = false;
             ui.container(Style::row().gap(6).items_center())
                 .children(|ui| {
-                    let resp = VscTextInput::show(ui, draft, "", 140.0, false).response;
+                    let resp = VscTextInput::show(ui, draft, "", 200.0, false).response;
                     if resp.focused() {
                         *any_input_focused = true;
                     }

@@ -126,7 +126,7 @@ pub fn render_keybindings_editor(
                 let placeholder = if state.record_filter_active {
                     nls.lookup_plain(crate::nls::keys::KB_RECORD_PLACEHOLDER)
                 } else if nls.is_empty() {
-                    "Type to search in keybindings (e.g. @source:user or \"cmd+k\")"
+                    "Type to search in keybindings"
                 } else {
                     nls.lookup_plain(crate::nls::keys::KB_SEARCH_PLACEHOLDER)
                 };

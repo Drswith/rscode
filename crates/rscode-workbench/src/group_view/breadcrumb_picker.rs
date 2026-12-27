@@ -332,7 +332,8 @@ pub(super) fn render_if_open(
                                         ui,
                                         row,
                                         fg,
-                                        pal.muted_fg,
+                                        if is_sel { fg } else { pal.icon_fg },
+                                        is_sel,
                                         ctx,
                                     );
                                 });
@@ -400,6 +401,7 @@ fn render_picker_row_content(
     row: &BreadcrumbPickerRow,
     fg: Color,
     muted: Color,
+    selected: bool,
     ctx: &GroupRenderCtx<'_>,
 ) {
     let icons = ctx.icons;
@@ -446,7 +448,8 @@ fn render_picker_row_content(
                     .children(|_| {});
             }
             crate::render_codicon(ui, icons, font_kinds, "chevron-right", "›", 16.0, muted);
-            let sym_color = crate::to_cpui_color(ctx.theme.colors.symbol_icon_fg(kind_codicon));
+            // list.css: focused tree rows inherit the foreground for symbol icons.
+            let sym_color = if selected { fg } else { to_cpui_color(ctx.theme.colors.symbol_icon_fg(kind_codicon)) };
             crate::render_codicon(ui, icons, font_kinds, kind_codicon, "", 16.0, sym_color);
             ui.container(Style::row().w_fill().items_center()).children(|ui| {
                 ui.text(name.as_str()).text_size(13.0).truncate().text_color(fg);

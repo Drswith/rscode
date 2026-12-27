@@ -119,7 +119,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                 }
                 let selected = breadcrumb_picker::selected_segment(group.id, tab.id);
                 let out = VscBreadcrumbs::show_selected(
-                    ui, &segs[..total_len], selected, Some(super::TabPath(ctx.workspace_root, &tab.rel_path)),
+                    ui, &segs[..total_len], selected, Some((super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay)),
                 );
                 if let Some(clicked_idx) = out.clicked_index {
                     let is_sym = breadcrumb_picker::is_symbol_segment_idx(

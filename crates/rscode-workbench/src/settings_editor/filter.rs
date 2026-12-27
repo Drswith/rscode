@@ -147,7 +147,20 @@ pub(super) fn build_rows(
         }
     }
 
+    // settingsLayout.ts getCommonlyUsedData skips entries outside the installed catalog.
+    if selected_category.is_none() && !filter.has_query() {
+        rows.sort_by_key(|r| common_rank(&r.key));
+    }
     rows
+}
+
+pub(super) fn common_rank(key: &str) -> usize {
+    const COMMON: &[&str] = &[
+        "editor.fontSize", "editor.formatOnSave", "files.autoSave", "GitHub.copilot-chat.manageExtension",
+        "editor.defaultFormatter", "editor.fontFamily", "editor.wordWrap", "chat.agent.maxRequests",
+        "files.exclude", "workbench.colorTheme", "editor.tabSize", "editor.mouseWheelZoom", "editor.formatOnPaste",
+    ];
+    COMMON.iter().position(|&id| id == key).unwrap_or(usize::MAX)
 }
 
 fn build_builtin_row(

@@ -309,6 +309,7 @@ pub struct SettingsEditorState {
     pub synced_settings_revision: u64,
     /// Last synced query string.
     synced_query: String,
+    search_due: Option<std::time::Duration>,
     /// Last synced scope tab.
     synced_scope: SettingsScopeTab,
     /// Last synced category selection.
@@ -356,6 +357,7 @@ impl SettingsEditorState {
             dirty: true,
             synced_settings_revision: 0,
             synced_query: String::new(),
+            search_due: None,
             synced_scope: SettingsScopeTab::User,
             synced_category: None,
             synced_ext_count: 0,
@@ -365,6 +367,7 @@ impl SettingsEditorState {
 
     /// Marks the cached row list stale so the next `ensure_synced` rebuilds it.
     pub fn mark_dirty(&mut self) {
+        self.search_due = None;
         self.dirty = true;
     }
 
@@ -379,7 +382,7 @@ impl SettingsEditorState {
     ) {
         let needs_rebuild = self.dirty
             || self.synced_settings_revision != settings_revision
-            || self.synced_query != self.query
+            || (self.search_due.is_none() && self.synced_query != self.query)
             || self.synced_scope != self.scope_tab
             || self.synced_category != self.selected_category
             || self.synced_ext_count != ext_count
@@ -395,7 +398,10 @@ impl SettingsEditorState {
                 .collect();
         }
 
-        self.parsed_filter = ParsedSearchFilter::parse(&self.query);
+        if self.search_due.is_none() {
+            self.synced_query.clone_from(&self.query);
+            self.parsed_filter = ParsedSearchFilter::parse(&self.query);
+        }
         self.categories = filter::collect_categories(&self.ext_descriptors);
         self.security_banner_lines = resolved
             .security_warnings()
@@ -417,7 +423,6 @@ impl SettingsEditorState {
 
         self.dirty = false;
         self.synced_settings_revision = settings_revision;
-        self.synced_query.clone_from(&self.query);
         self.synced_scope = self.scope_tab;
         self.synced_category.clone_from(&self.selected_category);
         self.synced_ext_count = ext_count;
@@ -500,3 +505,18 @@ impl SettingsEditorState {
     }
 }
 
+
+#[test]
+fn settings_search_keeps_common_rows_until_debounce_expires() {
+    let mut state = SettingsEditorState::new();
+    let resolved = ResolvedSettings::from_maps(Default::default(), Default::default());
+    state.ensure_synced(&resolved, 1, &[], 0, 0);
+    assert_eq!(state.rows[0].key, "editor.fontSize");
+    state.query.push_str("minimap");
+    state.search_due = Some(std::time::Duration::from_millis(200));
+    state.ensure_synced(&resolved, 2, &[], 0, 0);
+    assert_eq!(state.rows[0].key, "editor.fontSize");
+    state.search_due = None;
+    state.ensure_synced(&resolved, 2, &[], 0, 0);
+    assert_eq!(state.rows[0].key, "editor.minimap.enabled");
+}

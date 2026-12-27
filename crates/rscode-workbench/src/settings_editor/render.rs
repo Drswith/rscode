@@ -42,8 +42,10 @@ pub fn render_settings_editor(
     let accent = to_cpui_color(c.tab_active_border_top);
     let warn_fg = to_cpui_color(c.editor_warning_fg);
     let err_fg = to_cpui_color(c.editor_error_fg);
-    let has_query = !state.query.trim().is_empty();
+    let has_query = state.parsed_filter.has_query();
+    let show_clear = !state.query.is_empty();
     let match_count = state.rows.len();
+    let browsing = !has_query && state.selected_category.is_none();
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
@@ -55,7 +57,7 @@ pub fn render_settings_editor(
                             let focus_search = state.focus_search_pending;
                             state.focus_search_pending = false;
                             let placeholder = if nls.is_empty() {
-                                "Search settings (@modified, @ext:, @lang:, @unsupported)"
+                                "Search settings"
                             } else {
                                 nls.lookup_plain(crate::nls::keys::SETTINGS_SEARCH_PLACEHOLDER)
                             };
@@ -89,6 +91,8 @@ pub fn render_settings_editor(
                                                 .text_color(muted);
                                             }
                                         });
+                                    }
+                                    if show_clear {
                                         let (_, clr_r) = ui
                                             .container(
                                                 Style::row().size(22, 22).rounded(3).center(),
@@ -123,6 +127,18 @@ pub fn render_settings_editor(
                             .response;
                             if clear_clicked {
                                 state.query.clear();
+                            }
+                            // settingsEditor2.ts SEARCH_DEBOUNCE applies only to user input.
+                            if search_resp.changed() || clear_clicked {
+                                state.search_due = Some(ui.elapsed() + std::time::Duration::from_millis(200));
+                            }
+                            if let Some(due) = state.search_due {
+                                if ui.elapsed() >= due {
+                                    state.search_due = None;
+                                    ui.request_repaint();
+                                } else {
+                                    ui.request_repaint_after(due - ui.elapsed());
+                                }
                             }
                             if search_resp.focused() {
                                 any_input_focused = true;
@@ -185,7 +201,7 @@ pub fn render_settings_editor(
                                                 .children(|ui| {
                                                     ui.text(tab.label())
                                                         .text_size(13)
-                                                        .text_color(if is_active { to_cpui_color(c.tab_active_fg) } else { fg });
+                                                        .text_color(if is_active { to_cpui_color(c.tab_active_fg) } else { fg.alpha(0.9) });
                                                 });
                                             ui.container(Style::row().w_fill().h(1).bg(
                                                 if is_active { to_cpui_color(c.tab_active_fg) } else { border },
@@ -476,7 +492,16 @@ pub fn render_settings_editor(
                                             });
                                         return;
                                     }
+                                    let mut common = browsing;
+                                    if common {
+                                        let title = localized_settings_category("Commonly Used", nls);
+                                        group_heading(ui, title, pal.settings_header_fg);
+                                    }
                                     for row in &mut state.rows {
+                                        if common && super::filter::common_rank(&row.key) == usize::MAX {
+                                            group_heading(ui, "All Settings", pal.settings_header_fg);
+                                            common = false;
+                                        }
                                         let row_id = stable_key_hash(&row.key);
                                         ui.key(row_id, |ui| {
                                             let row_act = render_setting_row(
@@ -505,4 +530,11 @@ pub fn render_settings_editor(
 
     state.input_focused = any_input_focused;
     action
+}
+
+// settingsTree.ts estimateHeight and settingsEditor2.css .settings-group-level-1.
+fn group_heading(ui: &mut Ui<'_>, title: &str, color: cpui::Color) {
+    ui.container(Style::row().w_fill().h(42).pl(15).items_center()).children(|ui| {
+        ui.text(title).text_size(26).font_semibold().text_color(color).truncate();
+    });
 }
