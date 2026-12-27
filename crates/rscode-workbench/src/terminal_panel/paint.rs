@@ -3,6 +3,7 @@
 use cpui::{Color, Rect};
 use cpui_render::{Font, Frame};
 use rscode_terminal::{TermCellFlags, TermCursorShape, TerminalPalette, TerminalSession};
+use rscode_theme::Rgba8;
 
 use crate::to_cpui_color;
 
@@ -84,6 +85,64 @@ fn cell_is_selected(signed_row: i32, col: u16, selection: Option<((i32, u16), (i
     }
 }
 
+// terminalColorRegistry.ts:184–236 shares these four bright colors across light and dark.
+// Replace the legacy defaults before SGR resolution, leaving customized palettes intact.
+pub(super) fn resolve_bright_ansi(mut palette: TerminalPalette) -> TerminalPalette {
+    if palette.ansi == TerminalPalette::light_modern().ansi {
+        let shared = TerminalPalette::dark_modern().ansi;
+        palette.ansi[9] = shared[9];
+        palette.ansi[12..15].copy_from_slice(&shared[12..15]);
+    }
+    palette
+}
+
+// terminalConfiguration.ts:242 and base/common/color.ts:329–449 (xterm minimum contrast).
+fn terminal_ink(fg: Rgba8, bg: Rgba8) -> Rgba8 {
+    const MIN_RATIO: f32 = 4.5;
+    if fg.contrast_ratio(bg) >= MIN_RATIO {
+        return fg;
+    }
+    let lighter = fg.relative_luminance() >= bg.relative_luminance();
+    for increase in [lighter, !lighter] {
+        let step = |v: u8| {
+            if increase { v + (255 - v).div_ceil(10) } else { v - v.div_ceil(10) }
+        };
+        let mut ink = fg;
+        loop {
+            let next = Rgba8 { r: step(ink.r), g: step(ink.g), b: step(ink.b), ..ink };
+            if next == ink {
+                break;
+            }
+            ink = next;
+            if ink.contrast_ratio(bg) >= MIN_RATIO {
+                return ink;
+            }
+        }
+    }
+    fg
+}
+
+#[test]
+fn terminal_contrast_preserves_legible_ink_and_adjusts_in_both_directions() {
+    let light = TerminalPalette::light_modern();
+    let dark = TerminalPalette::dark_modern();
+    let resolved = resolve_bright_ansi(light);
+    assert_eq!(resolved.ansi[..8], light.ansi[..8]);
+    assert_eq!(resolved.ansi[12], dark.ansi[12]);
+    let mut custom = light;
+    custom.ansi[12] = light.foreground;
+    assert_eq!(resolve_bright_ansi(custom), custom);
+    for bg in [light.background, dark.background] {
+        for fg in dark.ansi {
+            let ink = terminal_ink(fg, bg);
+            assert!(ink.contrast_ratio(bg) >= 4.5);
+            if fg.contrast_ratio(bg) >= 4.5 {
+                assert_eq!(ink, fg);
+            }
+        }
+    }
+}
+
 /// Paints the terminal cell grid strictly in pure CPU using `Frame::rect`, `Frame::cell_ascii_run`,
 /// and `Frame::cell_char`. Reuses `ascii_run_buf` so steady frames allocate zero bytes.
 ///
@@ -149,6 +208,8 @@ pub fn paint_terminal_viewport_with_metrics(
     let display_offset = session.display_offset() as i32;
     let cols = session.cols;
     let rows = session.rows;
+    let resolved = resolve_bright_ansi(palette);
+    let mut last_ink = None;
 
     frame.within(rect, |frame| {
         frame.rect(rect, default_bg);
@@ -283,12 +344,26 @@ pub fn paint_terminal_viewport_with_metrics(
                 if cell.flags.contains(TermCellFlags::WIDE_SPACER) {
                     continue;
                 }
-                let fg_rgba = if cell.flags.contains(TermCellFlags::INVERSE) {
-                    cell.bg
+                let (fg, bg) = if cell.flags.contains(TermCellFlags::INVERSE) {
+                    (cell.bg, cell.fg)
                 } else {
-                    cell.fg
+                    (cell.fg, cell.bg)
                 };
-                let fg = to_cpui_color(fg_rgba);
+                // Keep contrast work per color run. Powerline separators must match adjoining fills.
+                let fg = if matches!(cell.ch, '\u{e0a0}'..='\u{e0d7}') {
+                    to_cpui_color(fg)
+                } else if let Some((key, ink)) = last_ink && key == (fg, bg) {
+                    ink
+                } else {
+                    // Only adjust bright ANSI foregrounds. Keep normal ANSI output unchanged.
+                    let ink = to_cpui_color(if resolved.ansi[8..].contains(&fg) {
+                        terminal_ink(fg, bg)
+                    } else {
+                        fg
+                    });
+                    last_ink = Some(((fg, bg), ink));
+                    ink
+                };
                 let bold = cell.flags.contains(TermCellFlags::BOLD);
                 let italic = cell.flags.contains(TermCellFlags::ITALIC);
                 let style = (fg, bold, italic);

@@ -7,6 +7,26 @@ use crate::{EditorLayout, WordWrapMode, WorkbenchApp, editor_canvas::char_cell_w
 const SIGMA: f32 = 12.0;
 const STEP: f32 = SIGMA / 2.0;
 
+pub(crate) fn opacity(app: &WorkbenchApp) -> Option<f32> {
+    let settings = app.resolved_settings();
+    if settings
+        .effective_value("workbench.modernUIFrostedGlass", None)
+        .is_some_and(|v| v.as_bool() == Some(false))
+        || settings
+            .effective_value("workbench.reduceTransparency", None)
+            .is_some_and(|v| v == "on")
+    {
+        return None;
+    }
+    // layoutService.ts ModernUIFrostedGlassOpacity overrides the CSS fallback.
+    let configured = settings
+        .effective_value("workbench.modernUIFrostedGlassOpacity", None)
+        .and_then(|v| v.as_f64())
+        .map(|v| v.clamp(50.0, 100.0) as f32 / 100.0);
+    let opacity = configured.unwrap_or(0.80);
+    (opacity < 1.0).then_some(opacity)
+}
+
 pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     let Some(tab) = app
         .editor_groups
@@ -45,6 +65,15 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     let editor_visible = app.last_layout.editor_rect.h > 0.0;
     let panel = app.last_layout.panel_rect;
     let bar = app.view_containers.panel_bar;
+    let terminal = app
+        .terminal_paint_snapshot
+        .filter(|snap| {
+            panel.is_some()
+                && app.panel_tab == crate::PanelTab::Terminal
+                && snap.last_rect.y < rect.bottom() + 3.0 * SIGMA
+                && snap.last_rect.bottom() > rect.y - 3.0 * SIGMA
+        })
+        .and_then(|snap| Some((snap, app.terminals.get(snap.session_index)?)));
     let key = (
         "quick-glass",
         tab.id,
@@ -83,34 +112,28 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             app.nls().locale(),
             app.shell_metrics.mode as u8,
         ),
-        c.quick_input_bg,
         (
-            c.title_bar_bg,
-            c.widget_surface.widget_shadow,
+            c.quick_input_bg,
+            terminal.map(|(snap, session)| {
+                let r = snap.last_rect;
+                (
+                    session.id,
+                    session.revision(),
+                    session.display_offset(),
+                    [r.x, r.y, r.w, r.h, app.terminal_cell_width, snap.line_height, snap.font_size]
+                        .map(f32::to_bits),
+                    snap.palette.foreground,
+                    snap.palette.background,
+                )
+            }),
+        ),
+        (
+            c.title_bar_bg, c.connected_tabs_bg,
             c.breadcrumb.foreground,
         ),
     );
     let layer = ui.local(key, || {
-        let settings = app.resolved_settings();
-        if settings
-            .effective_value("workbench.modernUIFrostedGlass", None)
-            .is_some_and(|v| v.as_bool() == Some(false))
-            || settings
-                .effective_value("workbench.reduceTransparency", None)
-                .is_some_and(|v| v == "on")
-        {
-            return None;
-        }
-        // layoutService.ts ModernUIFrostedGlassOpacity overrides the CSS fallback.
-        let configured = settings
-            .effective_value("workbench.modernUIFrostedGlassOpacity", None)
-            .and_then(|v| v.as_f64())
-            .map(|v| v.clamp(50.0, 100.0) as f32 / 100.0);
-        let opacity = configured.unwrap_or(0.80);
-        let fallback = configured.unwrap_or(0.92);
-        if opacity >= 1.0 {
-            return None;
-        }
+        let opacity = opacity(app)?;
         let w = (rect.w / STEP).ceil() as usize;
         let h = (rect.h / STEP).ceil() as usize;
         let mut density = vec![0.0; w * h];
@@ -164,6 +187,31 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             }
             if !bar.ports_hidden {
                 tab_label("Ports", false);
+            }
+        }
+        // terminal.css and terminal_panel/paint.rs: include the visible grid in the blur.
+        if let Some((snap, session)) = terminal {
+            let cell = app.terminal_cell_width;
+            let height = fonts.metrics(Font::mono(snap.font_size)).x_height;
+            let top = snap.last_rect.y + crate::terminal_panel::TERMINAL_PAD_Y;
+            let left = snap.last_rect.x + 20.0 + crate::vsc_ui::STROKE_THICKNESS;
+            for row in 0..session.rows {
+                let y = top + (f32::from(row) + 0.5) * snap.line_height;
+                if y > rect.bottom() + 3.0 * SIGMA {
+                    break;
+                }
+                if y < rect.y - 3.0 * SIGMA {
+                    continue;
+                }
+                for (col, glyph) in session.display_row(row).iter().enumerate() {
+                    let x = left + (col as f32 + 0.5) * cell;
+                    if x > rect.right() + 3.0 * SIGMA {
+                        break;
+                    }
+                    if x >= rect.x - 3.0 * SIGMA && !glyph.ch.is_whitespace() {
+                        add_ink(x, y, cell * height * 0.5);
+                    }
+                }
             }
         }
         // A maximized panel covers the last editor view, including its breadcrumbs.
@@ -224,39 +272,30 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                 }
             }
         }
-        // shortcut: keep the shadow-edge approximation for unsampled chrome until cpui exposes the backdrop.
-        let chrome = c
-            .quick_input_bg
-            .mix(c.widget_surface.widget_shadow.opaque(), 0.15 * 0.5);
+        // The connected tab strip lies above the breadcrumb row.
+        let chrome = c.connected_tabs_bg;
         let crumb_fg = c.breadcrumb.foreground.composite_over(chrome);
-        let title = c.title_bar_bg.mix(
-            c.widget_surface
-                .widget_shadow
-                .composite_over(c.title_bar_bg),
-            0.15 * 0.5,
-        );
+        let title = c.title_bar_bg;
         let mut rgba = Vec::with_capacity(w * h * 4);
         for (i, ink) in density.into_iter().enumerate() {
             let x = rect.x + (i % w) as f32 * rect.w / w as f32;
             let y = rect.y + (i / w) as f32 * rect.h / h as f32;
-            let (under, tint) = if y < title_bottom {
-                (title, opacity)
-            } else if panel.is_some_and(|p| {
-                p.contains(x, y) && y < p.y + app.shell_metrics.panel_header_height()
-            }) {
-                (c.panel_bg.mix(c.panel_title_active_fg, ink), opacity)
-            } else if panel.is_some_and(|p| {
-                p.contains(x, y) && y >= p.y + app.shell_metrics.panel_header_height() + 3.0 * SIGMA
-            }) {
-                // Beyond the title's blur footprint only the panel surface contributes.
-                (c.panel_bg, opacity)
+            let under = if y < title_bottom {
+                title
+            } else if let Some((snap, _)) = terminal.filter(|(s, _)| s.last_rect.contains(x, y)) {
+                snap.palette.background.mix(snap.palette.foreground, ink)
+            } else if panel.is_some_and(|p| p.contains(x, y)) {
+                c.panel_bg.mix(c.panel_title_active_fg, ink)
             } else if editor_visible && canvas.contains(x, y) {
-                (c.editor_bg.mix(c.editor_fg, ink), opacity)
+                c.editor_bg.mix(c.editor_fg, ink)
             } else {
-                (chrome.mix(crumb_fg, ink), fallback)
+                chrome.mix(crumb_fg, ink)
             };
-            let px = under.mix(c.quick_input_bg, tint);
-            rgba.extend_from_slice(&[px.r, px.g, px.b, px.a]);
+            // Composite the glass into the 8-bit backdrop before uploading it.
+            let tint = c.quick_input_bg;
+            let alpha = opacity * f32::from(tint.a) / 255.0;
+            let channel = |s: u8, d: u8| (f32::from(s) * alpha + f32::from(d) * (1.0 - alpha)) as u8;
+            rgba.extend([channel(tint.r, under.r), channel(tint.g, under.g), channel(tint.b, under.b), 255]);
         }
         Bitmap::from_rgba(w as u32, h as u32, rgba)
     });

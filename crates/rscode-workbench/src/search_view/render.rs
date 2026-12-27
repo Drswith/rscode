@@ -197,7 +197,7 @@ impl SearchViewState {
                     ui.row()
                         .w_fill()
                         // 1em min-height, 6px container padding and -5px message margin.
-                        .h(if self.filters_expanded { 18 + 4 } else if modern { 13 + 6 - 5 } else { 16 })
+                        .h(if self.filters_expanded { 18 + 4 } else { 13 + 6 - 5 })
                         .pl(18)
                         .items_center()
                         .justify_end()
@@ -264,7 +264,7 @@ impl SearchViewState {
                     }
 
                     // Summary line (`searchview.css:168`: `padding: 0 22px 8px`).
-                    ui.row().w_fill().pl(20).pb(8).min_h(if modern { 18 + 8 } else { 0 }).items_center().children(|ui| {
+                    ui.row().w_fill().pl(20).pb(8).min_h(18 + 8).items_center().children(|ui| {
                         if let Some(err) = &self.error {
                             ui.text(err.as_str())
                                 .text_size(13)

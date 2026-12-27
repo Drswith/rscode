@@ -305,16 +305,12 @@ pub(crate) fn resource_hover(
     // hover.css paints the border over the widget background.
     let border = bg.mix(edge.alpha(1.0), edge.a);
     let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
-    let card = if pal.modern_ui {
-        // layoutService.ts ModernUIFrostedGlassOpacity.Default
-        card.bg(bg.alpha(bg.a * 0.80))
-    } else {
-        card.bg(bg)
-    };
+    let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
+    let card = card.bg(if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
         .rounded(radius)
-        .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+        .shadow(12, 0, shadow)
         .children(|ui| {
             ui.container(card).children(|ui| {
                 ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);

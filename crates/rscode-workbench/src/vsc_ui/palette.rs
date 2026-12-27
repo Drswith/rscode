@@ -311,6 +311,7 @@ impl crate::WorkbenchApp {
             self.theme_dirty = false;
         }
         set_active_vsc_palette(self.vsc_palette);
+        super::system_font::activate(self.font_kinds.system);
         set_active_icon_fonts(self.font_kinds.codicon, self.font_kinds.seti);
     }
 }

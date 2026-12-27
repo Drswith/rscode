@@ -1,7 +1,11 @@
 //! Zero-allocation stack-bitmask fuzzy/tokenized match highlighter for Quick Input rows
 //! (`ADR-0008` Decision C / `DRS-343`).
 
+use crate::vsc_ui::system_font::system_font;
 use cpui::{Color, Font, Ui};
+
+// quickInput.css: --vscode-bodyFontSize-xSmall.
+pub(super) const SEPARATOR_FONT: Font = Font::ui(11.0);
 
 /// Stack-allocated 128-character match bitmask (zero heap allocations per rendered row).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,13 +82,12 @@ pub fn compute_match_mask(label: &str, query: &str) -> MatchMask {
         {
             if let Some(pe) = prev_end
                 && start_char > pe
-                && label
-                    .chars()
-                    .skip(pe)
-                    .take(start_char - pe)
-                    .all(char::is_whitespace)
             {
-                for k in pe..start_char {
+                // The separator belongs to the preceding match even when the next word is skipped.
+                for (k, ch) in label.chars().enumerate().take(start_char).skip(pe) {
+                    if !ch.is_whitespace() {
+                        break;
+                    }
                     mask.set(k);
                 }
             }
@@ -197,12 +200,19 @@ pub fn render_highlighted_label(
     text_size: f32,
 ) {
     if mask.is_empty() {
-        let (_, spacing) = run_metrics(ui, text, text_size, false);
-        ui.text(text)
-            .text_size(text_size)
-            .letter_spacing(spacing)
-            .truncate()
-            .text_color(base_fg);
+        let font = system_font();
+        // Snap the inline advance once. The text node itself rounds its width up.
+        let width = crate::vsc_ui::floating_menu::text_width(ui, text);
+        let intrinsic = ui.font_system().measure(font, text).ceil();
+        ui.row().w(width.floor()).children(|ui| {
+            ui.text(text)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .w(intrinsic)
+                .text_size(text_size)
+                .truncate()
+                .text_color(base_fg);
+        });
         return;
     }
 
@@ -218,15 +228,27 @@ pub fn render_highlighted_label(
                 run_start = byte_idx;
                 run_matched = is_hit;
             } else if is_hit != run_matched {
-                let slice = &text[run_start..byte_idx];
-                emit_run(ui, slice, run_matched, base_fg, highlight_fg, text_size);
+                emit_run(
+                    ui,
+                    &text[run_start..byte_idx],
+                    run_matched,
+                    base_fg,
+                    highlight_fg,
+                    text_size,
+                );
                 run_start = byte_idx;
                 run_matched = is_hit;
             }
         }
         if started && run_start < text.len() {
-            let slice = &text[run_start..];
-            emit_run(ui, slice, run_matched, base_fg, highlight_fg, text_size);
+            emit_run(
+                ui,
+                &text[run_start..],
+                run_matched,
+                base_fg,
+                highlight_fg,
+                text_size,
+            );
         }
     });
 }
@@ -240,108 +262,108 @@ fn emit_run(
     highlight_fg: Color,
     text_size: f32,
 ) {
-    let (width, spacing) = run_metrics(ui, slice, text_size, matched);
-    // Inline spans share fractional advances. Rounding each one drifts at every highlight.
-    ui.container(cpui::Style::row().w(width)).children(|ui| {
-        let run = ui
-            .text(slice)
-            .w(width.ceil())
-            .text_size(text_size)
-            .letter_spacing(spacing);
-        if matched {
-            run.font_bold().text_color(highlight_fg);
+    let mut font = system_font();
+    font.size = text_size;
+    // quickInput.css `.highlight { font-weight: bold }`
+    let font = if matched { font.bold() } else { font };
+    // Snap complete words to the device grid. Keep fractional gaps and inline spans.
+    let scale = ui.scale_factor();
+    let fonts = ui.font_system();
+    let mut advance = 0.0;
+    let mut words = slice.split_inclusive(char::is_whitespace).peekable();
+    while let Some(token) = words.next() {
+        let word = token.trim_end();
+        if words.peek().is_none() {
+            advance += fonts.measure(font, token) + font.letter_spacing;
         } else {
-            run.text_color(base_fg);
+            advance += (fonts.measure(font, word) * scale).round() / scale;
+            advance += fonts.measure(font, &token[word.len()..]) + font.letter_spacing;
         }
+    }
+    let intrinsic = fonts.measure(font, slice).ceil();
+    ui.container(cpui::Style::row().w(advance)).children(|ui| {
+        // Inline CSS does not clip glyph AA to the advance box.
+        ui.text(slice)
+            .w(intrinsic)
+            .text_size(text_size)
+            .font(font.kind)
+            .font_weight(font.weight)
+            .letter_spacing(font.letter_spacing)
+            .text_color(if matched { highlight_fg } else { base_fg });
     });
 }
 
-// inputBox.css: inherit the workbench face, with 6px inline padding and ellipsis.
-// Keep the native placeholder for accessibility. The editing core cannot track
-// the system font's advances, so draw the visible text with the list's metrics.
+pub(super) fn placeholder(
+    mode: super::QuickInputMode,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> &str {
+    use super::QuickInputMode;
+    match mode {
+        QuickInputMode::Files => {
+            "Search files by name (append : to go to line or @ to go to symbol), or paste a link"
+        }
+        QuickInputMode::Commands => "Type a command...",
+        QuickInputMode::Symbols => "Search symbols in active file...",
+        QuickInputMode::CategorizedSymbols => {
+            "Categorized symbols (Up/Down peek scroll, Escape revert)..."
+        }
+        QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
+        QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
+        QuickInputMode::Help => "Select a Quick Open prefix...",
+        QuickInputMode::Views => "Open a workbench view (view )...",
+        QuickInputMode::Terminals => "Switch to or create a terminal (term )...",
+        QuickInputMode::Tasks | QuickInputMode::TaskPicker => "Select a workspace task to run...",
+        QuickInputMode::Extensions => "Filter installed extensions (ext )...",
+        QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
+        QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
+        QuickInputMode::ConfigureLocale => nls.lookup_plain(crate::nls::keys::LOCALE_PICKER_TITLE),
+        QuickInputMode::LocalHistoryPicker => "Select Local History entry to restore",
+        QuickInputMode::SettingsImport => {
+            "Select editor & assets to import (Space toggle, Enter confirm)"
+        }
+        QuickInputMode::CustomizeLayout => "",
+        QuickInputMode::RemotePicker => "Select a remote window action...",
+        QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",
+        QuickInputMode::IndentationPicker => "Select Action",
+        QuickInputMode::EncodingPicker => "Select encoding for active file...",
+        QuickInputMode::EolPicker => "Select End of Line sequence...",
+        QuickInputMode::LanguagePicker => "Select Language Mode...",
+    }
+}
+
 pub(super) fn filter_input(
     ui: &mut Ui<'_>,
     query: &mut String,
-    placeholder: &str,
+    hint: &str,
 ) -> crate::vsc_ui::VscTextInputOutput {
-    use crate::vsc_ui::{VscPalette, VscTextInput, set_active_vsc_palette};
-
-    let pal = VscPalette::current();
-    set_active_vsc_palette(VscPalette {
-        input_placeholder_fg: crate::transparent(),
-        ..pal
-    });
-    let input = VscTextInput::show(ui, query, placeholder, 0.0, true);
-    set_active_vsc_palette(pal);
-    if query.is_empty() && ui.input().preedit.is_empty() {
-        ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
-            .children(|ui| {
-                let (_, spacing) = run_metrics(ui, placeholder, 13.0, false);
-                ui.text(placeholder)
-                    .text_size(13)
-                    .letter_spacing(spacing)
-                    .truncate()
-                    .text_color(pal.input_placeholder_fg);
-            });
+    use crate::vsc_ui::{INPUT_BOX_HEIGHT, VscTextInput, text_input::InputHint};
+    // cpui's native placeholder cannot use the system face. Label the input for
+    // assistive technology and lay out the hint only once, inside inputBox.css padding.
+    let input = VscTextInput::show_inner(
+        ui,
+        query,
+        InputHint::Label(hint),
+        0.0,
+        INPUT_BOX_HEIGHT,
+        true,
+        None,
+        &[],
+        |_, _| {},
+    );
+    if hint.is_empty() || !query.is_empty() || !ui.input().preedit.is_empty() {
+        return input;
     }
+    let font = system_font();
+    ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
+        .children(|ui| {
+            ui.text(hint)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .text_size(font.size)
+                .truncate()
+                .text_color(crate::vsc_ui::VscPalette::current().input_placeholder_fg);
+        });
     input
-}
-
-// iconlabel.css: add 0.5em after the name. Snap its end once rather than rounding up.
-pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
-    let margin = 12.0 * 0.5;
-    if matched {
-        return margin;
-    }
-    let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-    margin + width.floor() - width.ceil()
-}
-
-// style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
-fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
-    let font = Font::ui(size);
-    let natural = ui
-        .font_system()
-        .measure(if bold { font.bold() } else { font }, text);
-    if !cfg!(target_os = "macos")
-        || size != 13.0
-        || text.len() < 2
-        || !text.bytes().all(|b| (b' '..=b'~').contains(&b))
-    {
-        return (natural, 0.0);
-    }
-    let mut width = crate::vsc_ui::floating_menu::text_width(ui, text);
-    if bold {
-        // quickInput.css .highlight: bold. U+0020..007e weight deltas in 1/8192 em,
-        // NSString.size(NSFont.systemFont(ofSize: 13, weight: .bold)) minus regular.
-        const DELTAS: [i32; 95] = [
-            -192, 370, 748, 340, 340, 904, 270, 416, 384, 384, 104, 340, 416, 104, 416, 244, 448,
-            392, 324, 344, 356, 370, 384, 288, 452, 384, 416, 416, 340, 340, 340, 364, 74, 480,
-            296, 208, 170, 214, 206, 112, 336, 416, 516, 414, 220, 266, 212, 122, 314, 122, 336,
-            310, 216, 188, 388, 340, 416, 432, 114, 219, 244, 219, 340, 358, 0, 310, 304, 228, 304,
-            242, 378, 294, 358, 328, 330, 478, 344, 508, 358, 236, 300, 312, 444, 352, 404, 358,
-            334, 596, 460, 444, 224, 384, 332, 384, 340,
-        ];
-        let delta: i32 = text.bytes().map(|b| DELTAS[(b - b' ') as usize]).sum();
-        // Rounded lowercase kerning classes in 1/2048 em, relative to floating_menu.
-        let kern: i32 = text
-            .as_bytes()
-            .windows(2)
-            .map(|pair| match pair {
-                [b'e', b'v' | b'y'] => -10,
-                [b'e', b'w'] => -20,
-                [b'e', b'x'] => -45,
-                [b'b' | b'o' | b'p', b'v' | b'w' | b'y'] => -5,
-                [b'b' | b'o' | b'p', b'x'] => -60,
-                [b'b' | b'o' | b'p', b'z'] => -25,
-                _ => 0,
-            })
-            .sum();
-        width += (delta + 4 * kern) as f32 * size / 8192.0;
-    }
-    // Spread the weight adjustment across all glyphs, including the final side bearing.
-    let gaps = if bold { text.len() } else { text.len() - 1 };
-    (width, (width - natural) / gaps as f32)
 }
 
 #[cfg(test)]
@@ -362,10 +384,13 @@ mod tests {
         h.settle();
         for label in ["Visibility", "Panel Alignment", "Quick Input Position"] {
             let actual = h.find(Role::Label, label).unwrap().rect().w;
-            assert_eq!(actual, metrics.measure(Font::ui(11.0), label).ceil());
+            assert_eq!(actual, metrics.measure(SEPARATOR_FONT, label).ceil());
         }
         let modes = h.find(Role::Label, "Modes").unwrap();
-        assert_eq!(modes.rect().w, metrics.measure(Font::ui(11.0), "Modes").round());
+        assert_eq!(
+            modes.rect().w,
+            metrics.measure(SEPARATOR_FONT, "Modes").round()
+        );
     }
 
     #[test]
@@ -382,7 +407,17 @@ mod tests {
         h.settle();
         let hint =
             "Search files by name (append : to go to line or @ to go to symbol), or paste a link";
-        assert!(h.find(Role::Label, hint).is_some());
+        assert_eq!(
+            h.all(Role::Label)
+                .iter()
+                .filter(|el| el.name() == Some(hint))
+                .count(),
+            1
+        );
+        let input = h
+            .find(Role::TextInput, hint)
+            .expect("accessible quick input");
+        assert_ne!(input.node.placeholder(), Some(hint));
         h.click_at((500.0, 25.0));
         h.type_text(">View:");
         h.settle();
@@ -403,6 +438,7 @@ mod tests {
         for i in 0.."View: Close".len() {
             assert!(m2.is_set(i), "expected prefix char {i} highlighted");
         }
+        assert!(m2.is_set("View: Close".len()));
         let all_pos = label.find("All").unwrap();
         for i in all_pos..all_pos + 3 {
             assert!(m2.is_set(i), "expected token char {i} highlighted");

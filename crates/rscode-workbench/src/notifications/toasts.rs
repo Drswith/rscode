@@ -462,8 +462,10 @@ fn render_notification_card_body_inner(
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
                                 // button.css: border-box with 8px padding inside the 1px stroke.
-                                let width = ui.font_system().measure(cpui::Font::ui(12.0), &act.label)
-                                    + 2.0 * (8.0 + STROKE_THICKNESS);
+                                // Centered labels can land on half-device-pixel boundaries.
+                                let scale = 2.0 * ui.scale_factor();
+                                let label_w = ui.font_system().measure(cpui::Font::ui(12.0), &act.label);
+                                let width = (label_w * scale).floor() / scale + 2.0 * (8.0 + STROKE_THICKNESS);
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
@@ -484,6 +486,7 @@ fn render_notification_card_body_inner(
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
                                             .text_size(12)
+                                            .line_height(16)
                                             .font_normal()
                                             .text_color(btn_fg);
                                     });
