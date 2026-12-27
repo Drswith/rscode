@@ -35,8 +35,17 @@ pub const TOOLTIP_CARET_SIZE: f32 = 3.0;
 /// Classic hover tooltip corner radius (`3px`, matching `ref-dom-boxes.json`).
 const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 
+// hoverService.ts:153 only shares warm hovers within the same delegate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HoverGroup {
+    Workbench,
+    CommandCenter,
+    StatusBar,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct HoverTooltipState {
+    last_group: Option<HoverGroup>,
     pending_id: Option<Id>,
     pending_since: Option<Duration>,
     active_id: Option<Id>,
@@ -81,10 +90,10 @@ impl VscHoverTooltip {
     fn should_show(
         ui: &mut Ui<'_>,
         anchor: &Response,
-        resource_delay: Option<Duration>,
+        delay: Duration,
+        group: Option<HoverGroup>,
         bounds: Option<Rect>,
     ) -> bool {
-        let delay = resource_delay.unwrap_or(TOOLTIP_DELAY);
         let now = ui.elapsed();
         let id = anchor.id();
         let hovered = bounds.map_or_else(
@@ -150,8 +159,7 @@ impl VscHoverTooltip {
                     || st
                         .last_active_at
                         .is_some_and(|t| now.saturating_sub(t) < TOOLTIP_WARM_WINDOW);
-                // hoverService.ts:153: only grouped hovers hand off immediately.
-                if warm && resource_delay.is_none() {
+                if warm && group.is_some() && st.last_group == group {
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -172,6 +180,7 @@ impl VscHoverTooltip {
                 let since = st.pending_since.unwrap_or(now);
                 let elapsed = now.saturating_sub(since);
                 if elapsed >= delay {
+                    st.last_group = group;
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -434,7 +443,7 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show(ui, anchor, None, None) {
+        if !Self::should_show(ui, anchor, TOOLTIP_DELAY, Some(HoverGroup::Workbench), None) {
             return None;
         }
         Self::render_label(ui, anchor.rect(), label, shortcut, side)
@@ -447,14 +456,37 @@ impl VscHoverTooltip {
         label: impl Display,
         delay: Duration,
     ) {
-        if Self::should_show(ui, anchor, Some(delay), None) {
+        if Self::should_show(ui, anchor, delay, None, None) {
             Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom);
+        }
+    }
+
+    // workbench.contribution.ts:794 defaults for managed text hovers.
+    pub(crate) fn managed_delay(app: &crate::WorkbenchApp) -> Duration {
+        let mac = app.keymap.platform() == rscode_workspace::Platform::MacOs;
+        let ms = app.resolved_settings().effective_value("workbench.hover.delay", None)
+            .and_then(|value| value.as_u64()).unwrap_or(if mac { 1500 } else { 500 });
+        Duration::from_millis(ms)
+    }
+
+    // statusbarPart.ts enables instantHover while respecting the configured cold delay.
+    pub(crate) fn show_status_item(ui: &mut Ui<'_>, anchor: &Response, label: &str, delay: Duration) {
+        if Self::should_show(ui, anchor, delay, Some(HoverGroup::StatusBar), None) {
+            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Top);
         }
     }
 
     // titlebarpart.css: the quick-pick action sits inside the capsule's border.
     pub(crate) fn show_inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display) {
-        if Self::should_show(ui, anchor, None, None) {
+        Self::inner_action(ui, anchor, label, TOOLTIP_DELAY, HoverGroup::Workbench);
+    }
+
+    pub(crate) fn show_command_center(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
+        Self::inner_action(ui, anchor, label, delay, HoverGroup::CommandCenter);
+    }
+
+    fn inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration, group: HoverGroup) {
+        if Self::should_show(ui, anchor, delay, Some(group), None) {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
@@ -470,7 +502,7 @@ impl VscHoverTooltip {
         label: &str,
         first_row: Option<Color>,
     ) {
-        if Self::should_show(ui, input, None, Some(rect))
+        if Self::should_show(ui, input, TOOLTIP_DELAY, Some(HoverGroup::Workbench), Some(rect))
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();

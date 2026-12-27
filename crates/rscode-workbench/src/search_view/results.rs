@@ -46,11 +46,8 @@ pub(super) fn render_search_results(
     let mut focused_row_key = state.focused_row_key;
     let view_as_tree = state.view_as_tree;
     let show_replace_preview = state.replace_expanded && !state.replace_text.is_empty();
-    let match_indent = match (modern, show_replace_preview) {
-        (false, _) => 38.0,
-        (true, true) => 39.0,
-        (true, false) => 37.0,
-    };
+    // searchview.css: a replacement preview adds the removed span's 1px border.
+    let match_indent = 37.0 + f32::from(!modern || show_replace_preview);
     let replace_text = state.replace_text.as_str();
     let mut action = SearchViewAction::None;
 

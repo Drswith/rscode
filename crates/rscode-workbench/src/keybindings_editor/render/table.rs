@@ -18,14 +18,21 @@ pub(super) fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
 }
 
 pub(super) fn keybinding_column_widths(table_w: f32) -> (f32, f32, f32, f32) {
-    // Exact weights from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
-    // tableWidget.ts:205–206 weights use the whole split view, then clamp the actions column.
-    let usable = table_w.max(200.0);
-    let col_cmd = (usable * 0.30).round();
-    let col_key = (usable * 0.20).round();
-    let col_when = (usable * 0.35).round();
-    let col_src = (usable - 40.0 - col_cmd - col_key - col_when).max(60.0);
-    (col_cmd, col_key, col_when, col_src)
+    // tableWidget.ts:125 and keybindingsEditor.ts:479–513. SplitView distributes
+    // the fixed actions column's deficit from right to left, down to each minimum.
+    let mut remaining = table_w - 40.0;
+    let mut column = |weight: f32, following: f32| {
+        let width = (table_w * weight).round().min(remaining - following * 120.0).max(120.0);
+        remaining -= width;
+        width
+    };
+    (column(0.30, 3.0), column(0.20, 2.0), column(0.35, 1.0), remaining.max(120.0))
+}
+
+#[test]
+fn keybinding_table_reserves_minimum_source_width() {
+    assert_eq!(keybinding_column_widths(995.0), (299.0, 199.0, 337.0, 120.0));
+    assert_eq!(keybinding_column_widths(1200.0), (360.0, 240.0, 420.0, 140.0));
 }
 
 pub(super) fn render_header_row(

@@ -14,6 +14,7 @@ use crate::{to_cpui_color, vsc_ui};
 pub(crate) struct Overlays {
     pub(crate) opacity: f32,
     pub(crate) bulb: bool,
+    pub(crate) find_mounted: bool,
 }
 
 thread_local! {
@@ -35,6 +36,7 @@ struct Activity {
     scroll: Option<(f32, f32)>,
     hide_at: Duration,
     find_open: bool,
+    find_mounted: bool,
     cursor: Option<(u64, usize)>,
     ready_at: Duration,
 }
@@ -59,7 +61,7 @@ pub(crate) fn update(
         entry.buffer.selections().primary().head,
     );
     let ts = matches!(entry.language, LanguageId::TypeScript | LanguageId::Tsx);
-    let (hide_at, ready_at) = ui.local_mut(("editor-decorations", tab), Activity::default, |s| {
+    let (hide_at, ready_at, find_mounted) = ui.local_mut(("editor-decorations", tab), Activity::default, |s| {
         // scrollableElement.ts: mouse leave hides immediately, scrolling starts a hide timer.
         if modal || (s.find_open && !find_open) {
             s.hide_at = now;
@@ -68,11 +70,12 @@ pub(crate) fn update(
         }
         s.scroll = scroll;
         s.find_open = find_open;
+        s.find_mounted |= find_open;
         if s.cursor != Some(cursor) {
             s.cursor = Some(cursor);
             s.ready_at = now + Duration::from_millis(250); // codeActionModel.ts CodeActionOracle
         }
-        (s.hide_at, s.ready_at)
+        (s.hide_at, s.ready_at, s.find_mounted)
     });
     if !hovered && hide_at > now {
         ui.request_repaint_after(hide_at - now);
@@ -89,6 +92,7 @@ pub(crate) fn update(
     );
     let state = Overlays {
         opacity,
+        find_mounted,
         bulb: ts && focused && now >= ready_at,
     };
     GROUPS.with_borrow_mut(|items| {

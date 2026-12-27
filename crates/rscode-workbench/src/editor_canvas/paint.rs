@@ -304,8 +304,8 @@ pub fn paint_editor_viewport_with_options(
         }
         if minimap_w >= 16.0 {
             let minimap_rect = Rect::new(rect.x + rect.w - minimap_w, rect.y, minimap_w, rect.h);
-            super::minimap::paint_editor_minimap(
-                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h,
+            super::minimap::paint_editor_minimap_with_tabs(
+                frame, minimap_rect, buf, syntax, theme, snap.scroll_y, layout.line_h, rect.h, tab_width,
             );
         }
 
@@ -357,6 +357,9 @@ pub fn paint_editor_viewport_with_options(
     if wrap_cols.is_none() {
         super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
             layout.line_h, snap, theme, overlay.opacity);
+    }
+    if snap.is_group_active && overlay.find_mounted && snap.find_matches.is_none() {
+        crate::find_widget::paint_hidden_shadow(frame, rect, theme);
     }
     cell_w
 }

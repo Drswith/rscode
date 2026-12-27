@@ -1,0 +1,170 @@
+//! FilterViewPane title controls and the read-only REPL before a session starts.
+
+use cpui::{Side, Style, Ui};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{KeychordMachine, WhenContext};
+
+use crate::debug::{DebugSessionStatus, DebugState};
+use crate::refactor::{TasksUiState, tasks_ui::DEFAULT_OUTPUT_CHANNELS};
+use crate::tooltip::workbench_tooltip;
+use crate::vsc_ui::{VscIconButton, VscSelect, VscTextInput};
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+
+pub(super) fn idle_tasks(tasks: &TasksUiState) -> bool {
+    tasks.selected_channel() == DEFAULT_OUTPUT_CHANNELS[0]
+        && !tasks.running
+        && tasks.active_label.is_none()
+        && tasks.exit_summary.is_none()
+        && tasks.output_lines.is_empty()
+}
+
+pub(super) fn idle_console(debug: &DebugState) -> bool {
+    matches!(
+        debug.status,
+        DebugSessionStatus::Idle | DebugSessionStatus::Exited
+    ) && debug.console_output.is_empty()
+        && debug.console_input.is_empty()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_actions(
+    ui: &mut Ui<'_>,
+    mut tasks: Option<&mut TasksUiState>,
+    debug: &mut DebugState,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    fonts: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    ctx: WhenContext,
+) {
+    let colors = &theme.colors;
+    let icon = |ui: &mut Ui<'_>, name, tip| {
+        let resp = VscIconButton::show(ui, to_cpui_color(colors.list_hover_bg), |ui, _| {
+            render_codicon(
+                ui,
+                icons,
+                fonts,
+                name,
+                "",
+                16.0,
+                to_cpui_color(colors.icon_fg),
+            );
+        });
+        workbench_tooltip(ui, &resp, tip, None, Side::Top, keymap, ctx);
+        resp.clicked()
+    };
+    // views.css .viewpane-filter-container and panelpart.css .monaco-inputbox.
+    let height = if theme.is_dark { 24.0 } else { 25.0 };
+    let filter = ui
+        .container(Style::row().w(200).items_center())
+        .children(|ui| {
+            let text = match tasks.as_deref_mut() {
+                Some(state) => &mut state.filter_text,
+                None => &mut debug.console_ui.filter_text,
+            };
+            VscTextInput::show_panel_filter(
+                ui,
+                text,
+                "Filter",
+                height,
+                to_cpui_color(colors.panel_input_border),
+            )
+        });
+    if let Some(state) = tasks {
+        // actionbar.css limits the channel selector to 170px.
+        let options = std::array::from_fn::<_, { DEFAULT_OUTPUT_CHANNELS.len() }, _>(|i| {
+            (i, DEFAULT_OUTPUT_CHANNELS[i])
+        });
+        let mut selected = 0;
+        if VscSelect::show(ui, &mut selected, &options, 170.0) {
+            state.active_channel = DEFAULT_OUTPUT_CHANNELS[selected].to_owned();
+        }
+        if icon(ui, "clear-all", "Clear Output") {
+            state.clear_output();
+        }
+        let lock = if state.scroll_locked {
+            "unlock"
+        } else {
+            "lock"
+        };
+        if icon(ui, lock, "Toggle Scroll Lock") {
+            state.scroll_locked = !state.scroll_locked;
+        }
+    } else {
+        if icon(ui, "search", "Focus Filter") {
+            ui.focus(&filter.response);
+        }
+        if icon(ui, "clear-all", "Clear Console") {
+            debug.console_output.clear();
+        }
+    }
+}
+
+pub(super) fn render_prompt(
+    ui: &mut Ui<'_>,
+    debug: &mut DebugState,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    fonts: WorkbenchFontKinds,
+) {
+    let fg = to_cpui_color(theme.colors.editor_fg);
+    ui.container(Style::column().fill());
+    ui.container(
+        Style::row()
+            .w_fill()
+            .h(1)
+            .bg(to_cpui_color(theme.colors.panel_input_border)),
+    );
+    // repl.css reserves 8 + 16 + 6px for the prompt. repl.ts decorates only the focused input.
+    let (_, prompt) = ui
+        .container(Style::row().w_fill().h(22).pl(8).gap(6).items_center())
+        .children_with_response(|ui| {
+            render_codicon(
+                ui,
+                icons,
+                fonts,
+                "chevron-right",
+                ">",
+                16.0,
+                to_cpui_color(theme.colors.icon_fg),
+            );
+            if debug.console_input_focused || debug.focus_console_pending {
+                ui.text("Please start a debug session to evaluate expressions")
+                    .mono()
+                    .text_size(if cfg!(target_os = "macos") { 12 } else { 14 })
+                    .truncate()
+                    .text_color(fg.alpha(fg.a * 0.4));
+            }
+        });
+    if std::mem::take(&mut debug.focus_console_pending) || prompt.clicked() {
+        ui.focus(&prompt);
+    }
+    debug.console_input_focused = prompt.focused();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn console_hands_off_to_live_session_or_pending_input() {
+        let mut debug = DebugState::new();
+        assert!(idle_console(&debug));
+        debug.status = DebugSessionStatus::Starting;
+        assert!(!idle_console(&debug));
+        debug.status = DebugSessionStatus::Exited;
+        debug.console_input.push('x');
+        assert!(!idle_console(&debug));
+    }
+
+    #[test]
+    fn output_hands_off_to_channel_or_task_content() {
+        let mut state = TasksUiState::new();
+        assert!(idle_tasks(&state));
+        state.active_channel = "Workbench".into();
+        assert!(!idle_tasks(&state));
+        state.active_channel.clear();
+        state.running = true;
+        assert!(!idle_tasks(&state));
+    }
+}

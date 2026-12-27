@@ -71,7 +71,8 @@ pub fn render_notifications_center(
     let outline = to_cpui_color(theme.colors.notifications.center_border.unwrap_or(theme.colors.widget_border));
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let shadow = Color::hex(0x000000).alpha(0.14);
+    let shadow = crate::vsc_ui::vsc_widget_shadow().alpha(0.14);
+    let radius = if modern_ui { CORNER_RADIUS_LARGE } else { CORNER_RADIUS_SMALL };
     let tick = store.indeterminate_tick;
     let is_dnd = store.do_not_disturb;
     let is_empty = store.items.is_empty();
@@ -81,14 +82,14 @@ pub fn render_notifications_center(
         .size(width, total_h)
         .bg(bg)
         .border(STROKE_THICKNESS, outline)
-        .rounded(CORNER_RADIUS_LARGE)
+        .rounded(radius)
         .shadow(12, 0, shadow)
         .children_with_response(|ui| {
             ui.container(
                 Style::column()
                     .w_fill()
                     .h_fill()
-                    .rounded(CORNER_RADIUS_LARGE)
+                    .rounded(radius)
                     .overflow_hidden(),
             )
             .children(|ui| {
@@ -98,13 +99,13 @@ pub fn render_notifications_center(
                     .w_fill()
                     .h(CENTER_HEADER_HEIGHT)
                     .pl(8.0)
-                    .pr(2.0)
+                    .pr(if modern_ui { 2 } else { 5 })
                     .bg(header_bg)
                     .items_center()
                     .justify_between(),
             )
             .children(|ui| {
-                ui.text(if is_empty {
+                let title = ui.text(if is_empty {
                     if modern_ui {
                         "No New Notifications"
                     } else if nls.is_empty() {
@@ -119,9 +120,13 @@ pub fn render_notifications_center(
                 } else {
                     nls.lookup_plain(crate::nls::keys::NOTIF_TITLE)
                 })
-                .text_size(11)
-                .font_semibold()
+                .text_size(if modern_ui { 12 } else { 11 })
                 .text_color(fg);
+                if modern_ui {
+                    title.font_semibold();
+                } else {
+                    title.font_normal();
+                }
 
                 ui.container(Style::row().gap(4.0).items_center())
                     .children(|ui| {

@@ -42,6 +42,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         .last_layout
         .title_bar_rect
         .map_or(0.0, |bar| bar.bottom());
+    let editor_visible = app.last_layout.editor_rect.h > 0.0;
     let key = (
         "quick-glass",
         tab.id,
@@ -62,7 +63,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             rect.h,
         ]
         .map(f32::to_bits),
-        c.editor_bg,
+        (c.editor_bg, editor_visible, app.is_dark_theme),
         c.editor_fg,
         c.quick_input_bg,
         (
@@ -82,13 +83,13 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         {
             return None;
         }
-        // frostedGlass.css fallback for hosts without native compositing.
-        let opacity = settings
+        // layoutService.ts ModernUIFrostedGlassOpacity overrides the CSS fallback.
+        let configured = settings
             .effective_value("workbench.modernUIFrostedGlassOpacity", None)
             .and_then(|v| v.as_f64())
-            .unwrap_or(92.0)
-            .clamp(50.0, 100.0) as f32
-            / 100.0;
+            .map(|v| v.clamp(50.0, 100.0) as f32 / 100.0);
+        let opacity = configured.unwrap_or(0.80);
+        let fallback = configured.unwrap_or(0.92);
         if opacity >= 1.0 {
             return None;
         }
@@ -109,55 +110,62 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             let y = (y - rect.y) * h as f32 / rect.h;
             scatter(&mut density, w, h, x, y, area);
         };
-        let path_segments = tab.rel_path.components().count();
-        let label_height = fonts.metrics(font).x_height;
-        let mut left = canvas.x + 16.0;
-        for (index, name) in labels.iter().enumerate() {
-            if index > 0 {
-                left += 16.0;
+        // A maximized panel covers the last editor view, including its breadcrumbs.
+        if editor_visible {
+            let path_segments = tab.rel_path.components().count();
+            let label_height = fonts.metrics(font).x_height;
+            let mut left = canvas.x + 16.0;
+            for (index, name) in labels.iter().enumerate() {
+                if index > 0 {
+                    left += 16.0;
+                }
+                let icon = if index + 1 >= path_segments {
+                    16.0 + 6.0
+                } else {
+                    0.0
+                };
+                let width = icon + fonts.measure(font, name);
+                let mut x = left;
+                while x < left + width && x < canvas.right() {
+                    let span = STEP.min(left + width - x);
+                    add_ink(
+                        x + span * 0.5,
+                        canvas.y - crumbs * 0.5,
+                        span * label_height * 0.5,
+                    );
+                    x += STEP;
+                }
+                left += width;
             }
-            let icon = if index + 1 >= path_segments {
-                16.0 + 6.0
-            } else {
-                0.0
-            };
-            let width = icon + fonts.measure(font, name);
-            let mut x = left;
-            while x < left + width && x < canvas.right() {
-                let span = STEP.min(left + width - x);
-                add_ink(
-                    x + span * 0.5,
-                    canvas.y - crumbs * 0.5,
-                    span * label_height * 0.5,
-                );
-                x += STEP;
-            }
-            left += width;
-        }
-        let first = (view.scroll_y / layout.line_h) as usize;
-        for line in first..buf.rope().len_lines() {
-            let y = canvas.y + layout.pad_top + (line as f32 + 0.5) * layout.line_h - view.scroll_y;
-            if y > canvas.bottom().min(rect.bottom() + 3.0 * SIGMA) {
-                break;
-            }
-            if y < rect.y - 3.0 * SIGMA {
-                continue;
-            }
-            let mut col = 0;
-            for ch in buf.rope().line(line).chars() {
-                let cells = char_cell_width(ch, col, opts.tab_width);
-                let width = cells as f32 * layout.cell_w;
-                let x = canvas.x + layout.code_origin_x + col as f32 * layout.cell_w + width * 0.5;
-                if x > canvas.right().min(rect.right() + 3.0 * SIGMA) {
+            // minimapCharRenderer.ts:18 softens dark glyphs on light backgrounds.
+            let soften = if app.is_dark_theme { 1.0 } else { 50.0 / 60.0 };
+            let first = (view.scroll_y / layout.line_h) as usize;
+            for line in first..buf.rope().len_lines() {
+                let y =
+                    canvas.y + layout.pad_top + (line as f32 + 0.5) * layout.line_h - view.scroll_y;
+                if y > canvas.bottom().min(rect.bottom() + 3.0 * SIGMA) {
                     break;
                 }
-                col += cells;
-                if ch.is_whitespace() || x < rect.x - 3.0 * SIGMA {
+                if y < rect.y - 3.0 * SIGMA {
                     continue;
                 }
-                // minimapCharRenderer.ts blockRenderChar: half coverage of the glyph body.
-                let area = width * metrics.x_height * 0.5;
-                add_ink(x, y, area);
+                let mut col = 0;
+                for ch in buf.rope().line(line).chars() {
+                    let cells = char_cell_width(ch, col, opts.tab_width);
+                    let width = cells as f32 * layout.cell_w;
+                    let x =
+                        canvas.x + layout.code_origin_x + col as f32 * layout.cell_w + width * 0.5;
+                    if x > canvas.right().min(rect.right() + 3.0 * SIGMA) {
+                        break;
+                    }
+                    col += cells;
+                    if ch.is_whitespace() || x < rect.x - 3.0 * SIGMA {
+                        continue;
+                    }
+                    // minimapCharRenderer.ts blockRenderChar: half coverage of the glyph body.
+                    let area = width * metrics.x_height * 0.5 * soften;
+                    add_ink(x, y, area);
+                }
             }
         }
         // shortcut: keep the shadow-edge approximation for unsampled chrome until cpui exposes the backdrop.
@@ -165,18 +173,24 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             .quick_input_bg
             .mix(c.widget_surface.widget_shadow.opaque(), 0.15 * 0.5);
         let crumb_fg = c.breadcrumb.foreground.composite_over(chrome);
+        let title = c.title_bar_bg.mix(
+            c.widget_surface
+                .widget_shadow
+                .composite_over(c.title_bar_bg),
+            0.15 * 0.5,
+        );
         let mut rgba = Vec::with_capacity(w * h * 4);
         for (i, ink) in density.into_iter().enumerate() {
             let x = rect.x + (i % w) as f32 * rect.w / w as f32;
             let y = rect.y + (i / w) as f32 * rect.h / h as f32;
-            let under = if y < title_bottom {
-                c.title_bar_bg
-            } else if canvas.contains(x, y) {
-                c.editor_bg.mix(c.editor_fg, ink)
+            let (under, tint) = if y < title_bottom {
+                (title, opacity)
+            } else if editor_visible && canvas.contains(x, y) {
+                (c.editor_bg.mix(c.editor_fg, ink), opacity)
             } else {
-                chrome.mix(crumb_fg, ink)
+                (chrome.mix(crumb_fg, ink), fallback)
             };
-            let px = under.mix(c.quick_input_bg, opacity);
+            let px = under.mix(c.quick_input_bg, tint);
             rgba.extend_from_slice(&[px.r, px.g, px.b, px.a]);
         }
         Bitmap::from_rgba(w as u32, h as u32, rgba)

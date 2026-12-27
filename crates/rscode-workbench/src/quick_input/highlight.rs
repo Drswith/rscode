@@ -1,7 +1,7 @@
 //! Zero-allocation stack-bitmask fuzzy/tokenized match highlighter for Quick Input rows
 //! (`ADR-0008` Decision C / `DRS-343`).
 
-use cpui::{Color, Ui};
+use cpui::{Color, Font, Ui};
 
 /// Stack-allocated 128-character match bitmask (zero heap allocations per rendered row).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,7 +73,9 @@ pub fn compute_match_mask(label: &str, query: &str) -> MatchMask {
     let mut token_count = 0usize;
     for tok in trimmed.split_whitespace() {
         token_count += 1;
-        if let Some((start_char, end_char)) = find_and_mark_contiguous_ci(label, tok, search_from, &mut mask) {
+        if let Some((start_char, end_char)) =
+            find_and_mark_contiguous_ci(label, tok, search_from, &mut mask)
+        {
             if let Some(pe) = prev_end
                 && start_char > pe
                 && label
@@ -195,8 +197,10 @@ pub fn render_highlighted_label(
     text_size: f32,
 ) {
     if mask.is_empty() {
+        let (_, spacing) = run_metrics(ui, text, text_size, false);
         ui.text(text)
             .text_size(text_size)
+            .letter_spacing(spacing)
             .truncate()
             .text_color(base_fg);
         return;
@@ -236,14 +240,67 @@ fn emit_run(
     highlight_fg: Color,
     text_size: f32,
 ) {
-    if matched {
-        ui.text(slice)
+    let (width, spacing) = run_metrics(ui, slice, text_size, matched);
+    // Inline spans share fractional advances. Rounding each one drifts at every highlight.
+    ui.container(cpui::Style::row().w(width)).children(|ui| {
+        let run = ui
+            .text(slice)
+            .w(width.ceil())
             .text_size(text_size)
-            .font_bold()
-            .text_color(highlight_fg);
-    } else {
-        ui.text(slice).text_size(text_size).text_color(base_fg);
+            .letter_spacing(spacing);
+        if matched {
+            run.font_bold().text_color(highlight_fg);
+        } else {
+            run.text_color(base_fg);
+        }
+    });
+}
+
+// style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
+fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
+    let font = Font::ui(size);
+    let natural = ui
+        .font_system()
+        .measure(if bold { font.bold() } else { font }, text);
+    if !cfg!(target_os = "macos")
+        || size != 13.0
+        || text.len() < 2
+        || !text.bytes().all(|b| (b' '..=b'~').contains(&b))
+    {
+        return (natural, 0.0);
     }
+    let mut width = crate::vsc_ui::floating_menu::text_width(ui, text);
+    if bold {
+        // quickInput.css .highlight: bold. U+0020..007e weight deltas in 1/8192 em,
+        // NSString.size(NSFont.systemFont(ofSize: 13, weight: .bold)) minus regular.
+        const DELTAS: [i32; 95] = [
+            -192, 370, 748, 340, 340, 904, 270, 416, 384, 384, 104, 340, 416, 104, 416, 244, 448,
+            392, 324, 344, 356, 370, 384, 288, 452, 384, 416, 416, 340, 340, 340, 364, 74, 480,
+            296, 208, 170, 214, 206, 112, 336, 416, 516, 414, 220, 266, 212, 122, 314, 122, 336,
+            310, 216, 188, 388, 340, 416, 432, 114, 219, 244, 219, 340, 358, 0, 310, 304, 228, 304,
+            242, 378, 294, 358, 328, 330, 478, 344, 508, 358, 236, 300, 312, 444, 352, 404, 358,
+            334, 596, 460, 444, 224, 384, 332, 384, 340,
+        ];
+        let delta: i32 = text.bytes().map(|b| DELTAS[(b - b' ') as usize]).sum();
+        // Rounded lowercase kerning classes in 1/2048 em, relative to floating_menu.
+        let kern: i32 = text
+            .as_bytes()
+            .windows(2)
+            .map(|pair| match pair {
+                [b'e', b'v' | b'y'] => -10,
+                [b'e', b'w'] => -20,
+                [b'e', b'x'] => -45,
+                [b'b' | b'o' | b'p', b'v' | b'w' | b'y'] => -5,
+                [b'b' | b'o' | b'p', b'x'] => -60,
+                [b'b' | b'o' | b'p', b'z'] => -25,
+                _ => 0,
+            })
+            .sum();
+        width += (delta + 4 * kern) as f32 * size / 8192.0;
+    }
+    // Spread the weight adjustment across all glyphs, including the final side bearing.
+    let gaps = if bold { text.len() } else { text.len() - 1 };
+    (width, (width - natural) / gaps as f32)
 }
 
 #[cfg(test)]

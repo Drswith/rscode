@@ -4,6 +4,9 @@
 use cpui::{CursorIcon, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
+#[path = "idle_panel.rs"]
+mod idle_panel;
+
 use crate::menus;
 use crate::tooltip;
 use crate::view_containers::{
@@ -76,6 +79,8 @@ impl WorkbenchApp {
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let panel_hover_pill_bg = to_cpui_color(self.colors.modern_tab_hover_bg);
+        let idle_output = active_panel_id == ViewContainerId::Output && idle_panel::idle_tasks(&self.tasks_ui);
+        let idle_debug = active_panel_id == ViewContainerId::DebugConsole && idle_panel::idle_console(&self.debug);
         let is_problems_panel = active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
@@ -380,6 +385,12 @@ impl WorkbenchApp {
                                 term_bar_action = ta;
                             }
                             render_panel_action_divider(ui, tab_divider);
+                        } else if idle_output || idle_debug {
+                            idle_panel::render_actions(
+                                ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
+                                active_theme, icons, font_kinds, keymap, when_ctx,
+                            );
+                            render_panel_action_divider(ui, tab_divider);
                         } else if is_problems_panel {
                             crate::problems_panel::render_problems_header_actions(
                                 ui,
@@ -456,8 +467,16 @@ impl WorkbenchApp {
         } else {
             body
         };
-        ui.container(body)
-            .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
+        if idle_debug {
+            ui.container(body).children(|ui| {
+                idle_panel::render_prompt(ui, &mut self.debug, active_theme, icons, font_kinds);
+            });
+        } else if idle_output {
+            ui.container(body);
+        } else {
+            ui.container(body)
+                .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
+        }
 
         if toggle_badge {
             self.view_containers.panel_bar.problems_badge_hidden = !bar.problems_badge_hidden;
@@ -481,6 +500,9 @@ impl WorkbenchApp {
             if let Some(pt) = id.to_panel_tab() {
                 self.panel_tab = pt;
                 self.terminal_focused = pt == PanelTab::Terminal;
+                if pt == PanelTab::DebugConsole {
+                    self.debug.focus_console_pending = true;
+                }
                 if pt == PanelTab::Terminal {
                     self.ensure_terminal_for_panel();
                     self.focus_terminal_pending = true;

@@ -45,10 +45,20 @@ enum IconRequest {
     },
 }
 
-struct DecodedIconResult {
+pub(super) struct DecodedIconResult {
     dir_key: String,
     list_rgba: Option<Arc<[u8]>>,
     detail_rgba: Option<Arc<[u8]>>,
+}
+
+pub(super) fn decode_local(dir_key: String, install_dir: &std::path::Path) -> DecodedIconResult {
+    let decoded = read_extension_icon(install_dir)
+        .and_then(|(fmt, bytes)| decode_icon_pair(fmt, &bytes));
+    DecodedIconResult {
+        dir_key,
+        list_rgba: decoded.as_ref().map(|d| Arc::clone(&d.0)),
+        detail_rgba: decoded.map(|d| d.1),
+    }
 }
 
 enum IconEntry {
@@ -92,13 +102,7 @@ impl IconWorker {
                             dir_key,
                             install_dir,
                         } => {
-                            let decoded = read_extension_icon(&install_dir)
-                                .and_then(|(fmt, bytes)| decode_icon_pair(fmt, &bytes));
-                            DecodedIconResult {
-                                dir_key,
-                                list_rgba: decoded.as_ref().map(|d| Arc::clone(&d.0)),
-                                detail_rgba: decoded.map(|d| d.1),
-                            }
+                            decode_local(dir_key, &install_dir)
                         }
                         IconRequest::Remote {
                             dir_key,
@@ -309,28 +313,24 @@ impl ExtensionIconCache {
 
     /// Non-blockingly drains completed icon decodes into `cpui::Bitmap::from_rgba` entries.
     pub fn poll(&mut self) -> bool {
-        let Some(worker) = &self.worker else {
-            return false;
-        };
         let mut updated = false;
-        while let Ok(res) = worker.rx.try_recv() {
-            let entry = match res.list_rgba {
-                Some(rgba) => {
-                    if let Some(list) = Bitmap::from_rgba(LIST_ICON_SIZE, LIST_ICON_SIZE, rgba) {
-                        let detail = res.detail_rgba.and_then(|d| {
-                            Bitmap::from_rgba(DETAIL_ICON_SIZE, DETAIL_ICON_SIZE, d)
-                        });
-                        IconEntry::Ready { list, detail }
-                    } else {
-                        IconEntry::Unavailable
-                    }
-                }
-                None => IconEntry::Unavailable,
-            };
-            self.entries.insert(res.dir_key, entry);
-            updated = true;
+        while let Some(res) = self.worker.as_ref().and_then(|w| w.rx.try_recv().ok()) {
+            // A newer installed snapshot may already have replaced this remote icon.
+            if matches!(self.entries.get(&res.dir_key), Some(IconEntry::Pending)) {
+                self.install(res);
+                updated = true;
+            }
         }
         updated
+    }
+
+    pub(super) fn install(&mut self, res: DecodedIconResult) {
+        let entry = res.list_rgba.and_then(|rgba| Bitmap::from_rgba(LIST_ICON_SIZE, LIST_ICON_SIZE, rgba))
+            .map_or(IconEntry::Unavailable, |list| IconEntry::Ready {
+                list,
+                detail: res.detail_rgba.and_then(|d| Bitmap::from_rgba(DETAIL_ICON_SIZE, DETAIL_ICON_SIZE, d)),
+            });
+        self.entries.insert(res.dir_key, entry);
     }
 
     fn ensure_worker(
@@ -384,6 +384,10 @@ mod tests {
             .expect("extract fixture vsix");
             let (fmt, bytes) =
                 read_extension_icon(&pkg.install_dir).expect("read cached fixture icon");
+            let mut cache = ExtensionIconCache::new();
+            cache.install(decode_local(pkg.id.dir_key(), &pkg.install_dir));
+            assert!(cache.get_list_icon(&pkg.id.dir_key()).is_some());
+            assert!(cache.get_detail_icon(&pkg.id.dir_key()).is_some());
             let list = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
             let (rgba, _) = decode_icon_pair(fmt, &bytes)
                 .expect("decode icon to 36x36 RGBA");
