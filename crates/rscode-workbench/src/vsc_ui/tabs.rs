@@ -294,15 +294,24 @@ pub(crate) fn resource_hover(
 
     // hover.css: compact mouse hovers keep the 5px radius and 19px line box.
     let pal = super::VscPalette::current();
+    // frostedGlass.css and layoutService.ts use an 80% tint for Modern hovers.
     let bg = pal.hover_widget_bg;
+    let shadow = pal.widget_shadow.alpha(0.14);
+    // shortcut: use the half-shadow at the edge until cpui supports backdrop-filter.
+    let fill = if pal.modern_ui {
+        bg.mix(shadow.alpha(1.0), (1.0 - 0.80) * shadow.a * 0.5)
+    } else {
+        bg
+    };
     let edge = pal.hover_widget_border;
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
-        .rounded(12)
-        .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+        // style.css shadow-lg has sigma 6. cpui smoothstep has variance radius² / 5.
+        .rounded((5.0_f32.powi(2) + 2.0 * 6.0_f32.powi(2)).sqrt())
+        .shadow(6.0 * 5.0_f32.sqrt(), 0, shadow)
         .children(|ui| {
             ui.container(Style::column().max_w(max_width + 18.0).px(8).py(2)
-                .rounded(5).bg(bg).border(1, bg.mix(edge.alpha(1.0), edge.a)))
+                .rounded(5).bg(fill).border(1, bg.mix(edge.alpha(1.0), edge.a)))
                 .children(|ui| {
                     ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
                 });

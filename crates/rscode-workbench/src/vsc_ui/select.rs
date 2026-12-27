@@ -180,7 +180,7 @@ impl VscSelect {
             .w(box_w)
             .bg(drop_bg)
             .border(STROKE_THICKNESS, if has_border { box_border } else { crate::transparent() })
-            .rounded(super::CORNER_RADIUS_LARGE)
+            .rounded(if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { super::CORNER_RADIUS_LARGE })
             .shadow(12.0, 0.0, pal.widget_shadow.alpha(0.14))
             .p(STROKE_THICKNESS)
             .children_with_response(|ui| {
@@ -212,15 +212,9 @@ impl VscSelect {
                                 }
                             })
                             .children_with_response(|ui| {
-                                {
-                                    let lbl = ui
-                                        .text(label)
-                                        .text_size(13)
-                                        .text_color(if is_focused { sel_fg } else { pal.settings_dropdown_fg });
-                                    if is_focused {
-                                        lbl.font_semibold();
-                                    }
-                                }
+                                // selectBoxCustom.ts changes focus colors without changing weight.
+                                ui.text(label).text_size(13)
+                                    .text_color(if is_focused { sel_fg } else { pal.settings_dropdown_fg });
                                 if is_default {
                                     ui.text("default").text_size(13).text_color(if is_focused {
                                         sel_fg

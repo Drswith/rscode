@@ -98,7 +98,12 @@ impl WorkbenchApp {
         let surfaces = &self.colors.widget_surface;
         let shadow = to_cpui_color(surfaces.widget_shadow);
         let backdrop = shadow.alpha(0.50);
-        let modal_border = to_cpui_color(surfaces.editor_widget_border);
+        // editorBorder.css:75 overrides modalEditorPart.css on floating Modern panels.
+        let modal_border = to_cpui_color(if crate::vsc_ui::VscPalette::current().modern_ui {
+            self.colors.card_border
+        } else {
+            surfaces.editor_widget_border
+        });
         let header_border = to_cpui_color(self.colors.title_bar_border);
         let header_bg = to_cpui_color(self.colors.title_bar_bg);
         let body_bg = to_cpui_color(self.colors.editor_bg);

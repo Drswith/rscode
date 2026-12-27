@@ -31,12 +31,33 @@ struct ChromeMenuState {
     bar: crate::view_containers::PanelBar,
     panel_shortcut: Option<DisplayChord>,
     checkout: bool,
+    sync_label: Option<&'static str>,
     blame: bool,
     screen_reader: bool,
 }
 
 thread_local! {
     static CHROME: std::cell::Cell<ChromeMenuState> = std::cell::Cell::default();
+    static SCM_SYNC_VISIBLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Visibility of the second provider command, shared by Publish and Sync (activity.ts:165).
+#[must_use]
+pub fn scm_sync_visible() -> bool {
+    SCM_SYNC_VISIBLE.get()
+}
+
+// extensions/git/src/statusbar.ts:214–259 and scm/browser/util.ts:212.
+// shortcut: assume a publisher and an untracked branch at zero divergence until
+// GitScmSnapshot carries the publisher, remote and branch.upstream state.
+fn sync_label(snapshot: Option<&rscode_workspace::GitScmSnapshot>) -> Option<&'static str> {
+    let snapshot = snapshot?;
+    snapshot.branch.as_ref()?;
+    Some(if snapshot.ahead != 0 || snapshot.behind != 0 {
+        "Source Control Sync"
+    } else {
+        "Source Control Publish"
+    })
 }
 
 impl WorkbenchApp {
@@ -125,6 +146,10 @@ impl WorkbenchApp {
             bar: self.view_containers.panel_bar,
             panel_shortcut: shortcut(CommandId::TOGGLE_PANEL),
             checkout: self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some(),
+            sync_label: if self.git_enabled && settings.effective_value("git.enableStatusBarSync", None)
+                .and_then(|v| v.as_bool()).unwrap_or(true) {
+                sync_label(self.scm_view.snapshot())
+            } else { None },
             blame: self.scm_view.has_git_repo() && settings.effective_value("git.blame.statusBarItem.enabled", None)
                 .and_then(|v| v.as_bool()).unwrap_or(true),
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
@@ -199,33 +224,50 @@ pub fn render_status_bar_context_menu(
     resp: &Response,
     visibility: StatusBarItemVisibility,
 ) -> StatusBarContextAction {
-    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
     let mut routes = Vec::new();
+    let mut sync_id = None;
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped(menu, MenuId::StatusBarContext, &env, |m, cmd_id, title, _| {
-            if cmd_id == "statusBarContext.hide.status.bar" {
-                routes.push((m.item(title).id(), StatusBarContextAction::HideStatusBar));
-            } else if let Some(item_id) = StatusBarItemId::from_command_id(cmd_id) {
-                let state = CHROME.get();
-                if item_id == StatusBarItemId::ScreenReaderMode && !state.screen_reader {
-                    return;
-                }
-                let mut toggle = |label: &str, id| {
-                    let route = m.item(label).checked(visibility.is_visible(id)).id();
-                    routes.push((route, StatusBarContextAction::ToggleItem(id)));
-                };
-                toggle(title, item_id);
-                // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
-                if item_id == StatusBarItemId::RemoteHost && state.checkout {
-                    toggle("Source Control Checkout", StatusBarItemId::Checkout);
-                }
-                if item_id == StatusBarItemId::Problems && state.blame {
-                    toggle("Git Blame Information", StatusBarItemId::Blame);
-                }
-            }
-        });
+        sync_id = status_bar_items(menu, visibility, &mut routes);
     });
+    if chosen.is_some() && chosen == sync_id {
+        SCM_SYNC_VISIBLE.set(!scm_sync_visible());
+    }
     pick_route(chosen, routes).unwrap_or(StatusBarContextAction::None)
+}
+
+// statusbarPart.ts:687–701 lists each provider entry once, including hidden entries.
+fn status_bar_items(
+    menu: &mut VscMenuBuilder,
+    visibility: StatusBarItemVisibility,
+    routes: &mut Vec<(usize, StatusBarContextAction)>,
+) -> Option<usize> {
+    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
+    let mut sync_id = None;
+    let state = CHROME.get();
+    for_each_grouped(menu, MenuId::StatusBarContext, &env, |m, cmd_id, title, _| {
+        if cmd_id == "statusBarContext.hide.status.bar" {
+            routes.push((m.item(title).id(), StatusBarContextAction::HideStatusBar));
+        } else if let Some(item_id) = StatusBarItemId::from_command_id(cmd_id) {
+            if item_id == StatusBarItemId::ScreenReaderMode && !state.screen_reader {
+                return;
+            }
+            let mut toggle = |label: &str, id| {
+                let route = m.item(label).checked(visibility.is_visible(id)).id();
+                routes.push((route, StatusBarContextAction::ToggleItem(id)));
+            };
+            toggle(title, item_id);
+            // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
+            if item_id == StatusBarItemId::RemoteHost && state.checkout {
+                toggle("Source Control Checkout", StatusBarItemId::Checkout);
+                if let Some(label) = state.sync_label {
+                    sync_id = Some(m.item(label).checked(scm_sync_visible()).id());
+                }
+            } else if item_id == StatusBarItemId::Problems && state.blame {
+                toggle("Git Blame Information", StatusBarItemId::Blame);
+            }
+        }
+    });
+    sync_id
 }
 
 /// Zone 6a: Integrated Terminal canvas context menu evaluated from `MenuId.TerminalInstanceContext`.
@@ -494,61 +536,4 @@ pub(crate) fn panel_header_menu(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vsc_ui::floating_menu::VscMenuEntry;
-
-    #[test]
-    fn rail_uses_view_commands_and_the_invoking_windows_shortcuts() {
-        let mut app = WorkbenchApp::new(Vec::new());
-        app.side_bar_location = SideBarLocation::Right;
-        app.view_containers.move_to_slot(ViewContainerId::Search, crate::view_containers::ViewSlot::SecondarySideBar);
-        app.snapshot_chrome_menu();
-        let mut menu = VscMenuBuilder::new();
-        let mut routes = Vec::new();
-        activity_bar_menu(&mut menu, &app.nls_catalog, &mut routes);
-        let entries = menu.into_entries();
-        let VscMenuEntry::Item { id, checked: true, shortcut: Some(_), .. } = entries[0]
-            else { panic!("missing checked view and shortcut") };
-        assert!(routes.contains(&(id, ChromeContextAction::FocusView(CommandId::VIEW_EXPLORER))));
-        assert!(!routes.iter().any(|(_, action)| *action == ChromeContextAction::FocusView(CommandId::VIEW_SEARCH)));
-        assert!(matches!(routes.last(), Some((_, ChromeContextAction::MoveSideBar))));
-        assert!(matches!(entries.last(), Some(VscMenuEntry::Item { label, .. }) if label == "Move Primary Side Bar Left"));
-        assert!(routes.iter().any(|(_, action)| *action == ChromeContextAction::SetActivityLocation(crate::ActivityBarLocation::Hidden)));
-        app.apply_chrome_context_action(ChromeContextAction::MoveSideBar);
-        assert_eq!(app.side_bar_location, SideBarLocation::Left);
-    }
-
-    #[test]
-    fn panel_background_omits_item_actions_and_routes_both_submenus() {
-        let mut app = WorkbenchApp::new(Vec::new());
-        app.panel_location = PanelLocation::Top;
-        app.panel_alignment = PanelAlignment::Left;
-        app.snapshot_chrome_menu();
-        let mut menu = VscMenuBuilder::new();
-        let mut routes = Vec::new();
-        panel_header_menu(&mut menu, &NlsCatalog::english_arc(), &mut routes);
-        let entries = menu.into_entries();
-        assert!(matches!(&entries[0], VscMenuEntry::Item { label, checked: true, .. } if label == "Problems"));
-        let VscMenuEntry::Item { id, checked: true, disabled: false, .. } = entries[4] else { panic!("Ports") };
-        assert!(routes.contains(&(id, ChromeContextAction::TogglePorts)));
-        app.apply_chrome_context_action(ChromeContextAction::TogglePorts);
-        assert!(app.view_containers.panel_bar.ports_hidden);
-        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
-        assert_ne!(app.view_containers.active_panel, ViewContainerId::Terminal);
-        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
-        assert_eq!(app.view_containers.active_panel, ViewContainerId::Terminal);
-        assert!(routes.iter().any(|(_, a)| *a == ChromeContextAction::TogglePanelLabels));
-        assert!(matches!(entries[5], VscMenuEntry::Separator));
-        for (i, expected) in [
-            (6, ChromeContextAction::SetPanelLocation(PanelLocation::Top)),
-            (7, ChromeContextAction::SetPanelAlignment(PanelAlignment::Left)),
-        ] {
-            let VscMenuEntry::Submenu { children, .. } = &entries[i] else { panic!("missing submenu") };
-            let VscMenuEntry::Item { id, checked: true, disabled: false, .. } = children[0] else { panic!("missing action") };
-            assert!(routes.contains(&(id, expected)));
-            assert!(children[1..].iter().all(|item| matches!(item, VscMenuEntry::Item { checked: false, .. })));
-        }
-        assert!(matches!(routes.last(), Some((_, ChromeContextAction::TogglePanel))));
-    }
-}
+mod tests;

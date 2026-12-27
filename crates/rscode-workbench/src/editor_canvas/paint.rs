@@ -104,7 +104,6 @@ pub fn paint_editor_viewport_with_options(
     let diff_added = to_cpui_color(c.diff_inserted_char_bg.opaque());
     let diff_modified = to_cpui_color(c.activity_bar_active_border);
     let diff_removed = to_cpui_color(c.editor_error_fg);
-
     let font = Font::mono(opts.font_size.clamp(6.0, 120.0));
     let metrics = frame.metrics(font);
     let cell_w = super::minimap::editor_cell_width(metrics.cell, font.size).max(4.0);
@@ -146,7 +145,7 @@ pub fn paint_editor_viewport_with_options(
     let visible_row_cap = ((rect.h / layout.line_h).ceil() as usize).saturating_add(2);
     let overlay = super::overlays::snapshot(snap.group_id);
     let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused && !overlay.covered);
-    // currentLineHighlight.ts keeps the inactive pane highlighted while editing a split.
+    // renderLineHighlightOnlyWhenFocus defaults to false. Keep covered inactive panes dimmed.
     let show_current = snap.is_group_active || !overlay.covered;
     let mut widest = 0;
     frame.within(rect, |frame| {
@@ -208,7 +207,7 @@ pub fn paint_editor_viewport_with_options(
 
             let line_cow = buf.line_cow_without_newline(line);
             let line_str = line_cow.as_ref();
-            if overlay.opacity > 0.0 { widest = widest.max(string_cell_width(line_str, 0, tab_width)); }
+            widest = widest.max(string_cell_width(line_str, 0, tab_width));
 
             if !line_str.is_empty() {
                 let mut lead_cells = 0_u32;
@@ -356,6 +355,7 @@ pub fn paint_editor_viewport_with_options(
         frame.rect(Rect::new(left + 1.0, rect.y, ruler_w - 1.0, 1.0), stroke);
     }
     if wrap_cols.is_none() {
+        let widest = buf.record_line_width(tab_width, widest);
         super::overlays::paint_scrollbar(frame, rect, super::total_display_rows(line_count, hidden_ranges),
             layout.line_h, snap, theme, overlay.opacity, (code_clip, widest, cell_w));
     }
@@ -367,7 +367,7 @@ pub fn paint_editor_viewport_with_options(
 
 // currentLineHighlight.ts suppresses the fill during a selection, including findModel.ts matches.
 fn selection_is_empty(buf: &TextBuffer, snap: &EditorPaintSnapshot) -> bool {
-    buf.selections().primary().is_caret()
+    buf.selections().as_slice().iter().all(|s| s.is_caret())
         && snap.find_matches.as_ref().and_then(|m| m.get(snap.active_find_match)).is_none_or(|m| m.is_empty())
 }
 

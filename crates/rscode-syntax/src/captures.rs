@@ -4,6 +4,13 @@ use std::ops::Range;
 
 use crate::CaptureStyleId;
 
+impl CaptureStyleId {
+    /// Punctuation inheriting the surrounding TextMate `meta.block` foreground.
+    pub const BLOCK_PUNCTUATION: Self = Self(34);
+    /// Punctuation inheriting `meta.embedded` inside a template substitution.
+    pub const EMBEDDED_PUNCTUATION: Self = Self(35);
+}
+
 /// Byte span within a line associated with a resolved syntax capture style.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HighlightSpan {

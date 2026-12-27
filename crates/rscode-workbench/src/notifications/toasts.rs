@@ -162,8 +162,6 @@ pub fn render_toast_stack(
     let border = to_cpui_color(theme.colors.notifications.toast_border.unwrap_or(theme.colors.widget_border));
     // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`notificationsToasts.css:50`, `style.css:70`).
     let shadow = VscPalette::current().widget_shadow.alpha(0.14);
-    // notificationsToasts.css: the list casts its shadow inside the toast border.
-    let border = border.mix(shadow.alpha(1.0), shadow.a * 0.5);
     let tick = store.indeterminate_tick;
 
     // Render newest at bottom, older stacked upward (max 3).
@@ -185,28 +183,33 @@ pub fn render_toast_stack(
             .overlay(Place::At(x, y))
             .w(card_w)
             .h(est_h)
-            .bg(card_bg)
+            .bg(bg)
+            .p(STROKE_THICKNESS)
             .border(STROKE_THICKNESS, border)
             .rounded(toast_radius)
-            .shadow(12, 0, shadow)
             .children_with_response(|ui| {
                 // Reveal secondary actions on the message row, independently of the footer.
                 let header_hovered = pointer.is_some_and(|(px, py)| {
                     px >= x && px <= x + card_w && py >= y && py <= y + (est_h - 56.0).max(28.0)
                 });
-                render_notification_card_body_inner(
-                    ui,
-                    item,
-                    card_w,
-                    tick,
-                    true,
-                    header_hovered,
-                    theme,
-                    icons,
-                    font_kinds,
-                    &mut store.rects,
-                    actions,
-                );
+                // notificationsToasts.css:49 and notificationsToasts.ts:588.
+                // The inner list casts the shadow over the toast's border.
+                ui.container(Style::column().fill().bg(card_bg).rounded(toast_radius)
+                    .shadow(12, 0, shadow)).children(|ui| {
+                    render_notification_card_body_inner(
+                        ui,
+                        item,
+                        card_w,
+                        tick,
+                        true,
+                        header_hovered,
+                        theme,
+                        icons,
+                        font_kinds,
+                        &mut store.rects,
+                        actions,
+                    );
+                });
             });
         store.rects.toast_rects.push((id, card_resp.rect()));
         bottom_y = y - TOAST_STACK_GAP_PX;
@@ -279,7 +282,8 @@ fn render_notification_card_body_inner(
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
     let icon_sz = if pal.modern_ui { 16.0 } else { 18.0 };
     let body_style = {
-        let base = Style::column().w_fill().px(pad_x + STROKE_THICKNESS).py(pad_y + STROKE_THICKNESS).gap(6.0);
+        let inset = if is_toast { 0.0 } else { STROKE_THICKNESS };
+        let base = Style::column().w_fill().px(pad_x + inset).py(pad_y + inset).gap(6.0);
         if is_toast {
             base.h_fill().justify_between()
         } else {

@@ -287,6 +287,32 @@ pub(super) fn filter_input(
     input
 }
 
+// iconlabel.css positions descriptions after the unrounded name, with a 0.5em margin.
+pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
+    let margin = 13.0 * 0.9 * 0.5;
+    if matched {
+        return margin;
+    }
+    let width = crate::vsc_ui::floating_menu::text_width(ui, label);
+    // style.css -apple-system: remaining lowercase kerning before x, measured in
+    // 1/2048 em with NSFont.systemFont(ofSize: 13), width(ab) - width(a) - width(b).
+    let kern = if cfg!(target_os = "macos") && label.is_ascii() {
+        label
+            .as_bytes()
+            .windows(2)
+            .map(|pair| match pair {
+                [b'b' | b'o' | b'p', b'x'] => -50,
+                [b'e', b'x'] => -40,
+                [b's', b'x'] => -20,
+                _ => 0,
+            })
+            .sum::<i32>()
+    } else {
+        0
+    };
+    margin + width - width.ceil() + kern as f32 * 13.0 / 2048.0
+}
+
 // style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
 fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
     let font = Font::ui(size);

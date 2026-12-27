@@ -92,6 +92,9 @@ const TS_EXTRA_HIGHLIGHTS: &str = r#"
   "from"
 ] @keyword.control
 
+; typescript-basics/syntaxes/TypeScript.tmLanguage.json
+(type_annotation ":" @keyword.operator.type.annotation)
+(arrow_function "=>" @keyword.storage)
 (interface_declaration name: (type_identifier) @type.interface)
 (enum_declaration name: (identifier) @type.enum)
 (class_declaration name: (type_identifier) @type.struct)

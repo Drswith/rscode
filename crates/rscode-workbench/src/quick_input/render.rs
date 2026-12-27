@@ -18,7 +18,7 @@ use crate::quick_input::{
     strip_mode_prefix,
 };
 use crate::tooltip::workbench_tooltip;
-use crate::vsc_ui::VscPalette;
+use crate::vsc_ui::{VscPalette, set_active_vsc_palette};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 thread_local! {
@@ -50,6 +50,8 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
+        let closing = self.last_quick_input_rect.filter(|_| !self.quick_input_open);
+        let fade = super::scrollbar::fade(ui, closing);
         if !self.quick_input_open {
             self.last_quick_input_rect = None;
             return;
@@ -259,7 +261,8 @@ impl WorkbenchApp {
                     });
                     let input_resp = input_out.response;
                     if self.quick_input_query.is_empty() {
-                        let first = (!items.is_empty() && self.quick_input_selected == 0).then_some(focus_bg);
+                        let first = items.first().filter(|_| self.quick_input_selected == 0)
+                            .map(|item| (focus_bg, if item.hint_is_plain_text { "" } else { item.hint.as_str() }));
                         crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input_resp, input_out.outer_rect, placeholder, first);
                     }
                     if input_resp.changed() {
@@ -284,6 +287,12 @@ impl WorkbenchApp {
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
                 let viewport = (header_h + list_h + 7.0).round() - header_h;
+                let fading = fade.filter(|_| !hover_enabled && raw_h > list_h && self.quick_input_selected == 0);
+                if let Some(opacity) = fading {
+                    if opacity > 0.0 { ui.request_repaint(); }
+                    let scrollbar_bg = pal.scrollbar_bg.alpha(pal.scrollbar_bg.a * opacity);
+                    set_active_vsc_palette(VscPalette { scrollbar_bg, ..pal });
+                }
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
@@ -441,27 +450,19 @@ impl WorkbenchApp {
                                                     13.0,
                                                 );
                                                 if item.checked {
-                                                    render_codicon(
-                                                        ui,
-                                                        icons,
-                                                        font_kinds,
-                                                        "check",
-                                                        "✓",
-                                                        16.0,
-                                                        row_icon,
-                                                    );
+                                                    render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, row_icon);
                                                 }
                                                 if !item.detail.is_empty() {
                                                     // iconlabel.css: 90% description on the name baseline.
-                                                    ui.row().pl(12.0 * 0.5).pt(2).children(|ui| {
-                                                        ui.text(&item.detail).text_size(12).truncate().text_color(
-                                                            if !is_dark && !is_selected { fg.alpha(0.95) } else { row_sep_fg }
-                                                        );
+                                                    let gap = highlight::description_gap(ui, &item.label, !match_mask.is_empty());
+                                                    ui.row().pl(gap).pt(2).children(|ui| {
+                                                        let surface = if is_hovered_row { hover_bg } else { bg };
+                                                        let color = if !is_dark && !is_selected { surface.mix(fg, 0.95) } else { row_sep_fg };
+                                                        ui.text(&item.detail).text_size(12).truncate().text_color(color);
                                                     });
                                                 }
                                             });
-                                            let show_keycaps =
-                                                !item.hint.is_empty() && !item.hint_is_plain_text;
+                                            let show_keycaps = !item.hint.is_empty() && !item.hint_is_plain_text;
                                             let gap = if modern_ui || !show_keycaps { 4.0 } else { 8.0 };
                                             // quickInput.css: only the action bar has margin-top. A separator adds its own border.
                                             let inset = !is_customize_layout || show_sep_border || is_selected || is_hovered_row;
@@ -544,6 +545,7 @@ impl WorkbenchApp {
                             }
                         });
                     });
+                if fading.is_some() { set_active_vsc_palette(pal); }
                 if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
                     super::glass::scroll_shadow(ui, header_h, pal.widget_shadow);
                 }
