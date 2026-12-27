@@ -18,6 +18,45 @@ struct RawSymbol {
 }
 
 impl WorkbenchApp {
+    pub(super) fn cached_quick_input_items(
+        &self,
+        ui: &mut cpui::Ui<'_>,
+    ) -> Option<std::rc::Rc<Vec<QuickInputItem>>> {
+        use std::rc::Rc;
+
+        Some(match self.quick_input_mode {
+            QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::CustomizeLayout => super::customize_layout::cached_items(self, ui),
+            QuickInputMode::IndentationPicker => {
+                let key = ("indentation", crate::status_bar::active_buffer_indentation(self));
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
+            QuickInputMode::Files
+                if self.quick_input_from_command_center && self.quick_input_query.is_empty() =>
+            {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let recent = self.nav_history.recent_files();
+                // files.rs falls back to the active group when history is empty.
+                let mut tabs = DefaultHasher::new();
+                if recent.is_empty() && let Some(group) = self.editor_groups.active_group() {
+                    group.active_tab.hash(&mut tabs);
+                    for tab in &group.tabs {
+                        tab.rel_path.hash(&mut tabs);
+                    }
+                }
+                let key = (
+                    "quick-open-guide",
+                    recent,
+                    tabs.finish(),
+                    self.keymap_revision,
+                    self.when_context().bits(),
+                );
+                ui.local(key, || Rc::new(self.quick_input_file_items()))
+            }
+            _ => return None,
+        })
+    }
+
     /// Computes candidate items matching the current Quick Input mode and query.
     #[must_use]
     pub fn quick_input_items(&self) -> Vec<QuickInputItem> {

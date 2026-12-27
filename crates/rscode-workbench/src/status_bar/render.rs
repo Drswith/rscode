@@ -29,11 +29,9 @@ impl WorkbenchApp {
         let bg = to_cpui_color(self.colors.status_bar_bg);
         let fg = to_cpui_color(self.colors.status_bar_fg);
         let border = to_cpui_color(self.colors.status_bar_border);
-        let hover_bg = if self.is_dark_theme {
-            Color::hex(0xFFFFFF).alpha(0.12)
-        } else {
-            Color::hex(0x000000).alpha(0.12)
-        };
+        // theme.ts: statusBarItem.hoverBackground defaults to 12% white or black.
+        let channel = if self.is_dark_theme { 1.0 } else { 0.0 };
+        let hover_bg = Color { r: channel, g: channel, b: channel, a: 0.12 };
         let bar_h = metrics.status_bar_height();
         let item_h = metrics.status_bar_item_height();
 
@@ -56,6 +54,19 @@ impl WorkbenchApp {
             .active_buffer_entry()
             .map_or("UTF-8", |e| e.buffer.encoding().name());
         let (insert_spaces, tab_size) = active_buffer_indentation(self);
+
+        let (show_blame, screen_reader) = ui.local(("status-config", self.settings_revision), || {
+            let settings = self.resolved_settings();
+            let enabled = settings.effective_value("git.blame.statusBarItem.enabled", None);
+            let support = settings.effective_value("editor.accessibilitySupport", None);
+            (enabled.and_then(|v| v.as_bool()).unwrap_or(true),
+             support.as_ref().and_then(|v| v.as_str()) == Some("on"))
+        });
+        let attribution = if show_blame {
+            super::blame::current(self, ui, cursor_line)
+        } else {
+            None
+        };
 
         let mut indent_buf = [0u8; 24];
         let indent_label = format_indentation_label(insert_spaces, tab_size, &mut indent_buf);
@@ -122,19 +133,20 @@ impl WorkbenchApp {
                         }
 
                         // 2. Git Branch & sync
-                        let branch_label = self
-                            .scm_view
-                            .status_branch_label()
-                            .or_else(|| {
-                                if self.workspace_index.is_some() {
-                                    self.git_branch.as_deref()
-                                } else {
-                                    Some("main")
-                                }
-                            });
+                        // The built-in sample workspace retains its compact branch item.
+                        let sample = self.workspace_index.is_none();
+                        let branch_label = self.scm_view.status_branch_label()
+                            .or(self.git_branch.as_deref())
+                            .or(sample.then_some("main"));
                         if let Some(branch) = branch_label {
                             let (_, br_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "git-branch", "⎇", 12.0, fg);
+                                // extensions/git/src/statusbar.ts: detached HEAD has no branch.
+                                let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
+                                    "git-commit"
+                                } else {
+                                    "git-branch"
+                                };
+                                render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, fg);
                                 ui.text(branch).text_size(12).text_color(fg);
                             });
                             if br_resp.hovered() {
@@ -197,6 +209,24 @@ impl WorkbenchApp {
 
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
                     ui.row().gap(if is_modern { 6 } else { 4 }).items_center().children(|ui| {
+                        // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
+                        if let Some(label) = attribution.as_deref() {
+                            let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                                render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, fg);
+                                ui.text(label).text_size(12).truncate().text_color(fg);
+                            });
+                            workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
+                        }
+                        if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
+                            // shortcut: theme.ts default until statusBarItem.prominentBackground is exposed.
+                            let prominent = self.vsc_palette.widget_shadow.alpha(0.5);
+                            ui.row().h(item_h).px(5).items_center().bg(prominent)
+                                .rounded(if is_modern { STATUS_BAR_ITEM_RADIUS } else { 0.0 })
+                                .hover(|s| s.bg(hover_bg))
+                                .children(|ui| {
+                                    ui.text("Screen Reader Optimized").text_size(12).text_color(fg);
+                                });
+                        }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
                             let (_, cur_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
                                 ui.text(cursor_label).text_size(12).text_color(fg);
