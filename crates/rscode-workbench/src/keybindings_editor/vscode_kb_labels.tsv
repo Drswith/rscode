@@ -1,0 +1,900 @@
+# VS Code 1.151.1 keybindings editor labels: MenuRegistry f1 / Command Palette / EditorAction
+DYNAMIC_	Implicit
+_manageAccountPreferencesForExtension	Accounts: Manage Extension Account Preferences...
+_manageTrustedExtensionsForAccount	Accounts: Manage Trusted Extensions For Account
+_manageTrustedMCPServersForAccount	Accounts: Manage Trusted MCP Servers For Account
+_notebook.selectKernel	Notebook: Select Notebook Kernel
+_update.applyupdate	Apply Update from File...
+_workbench.extensions.action.cleanUpExtensionsFolder	Cleanup Extensions Folder
+a	Explicit
+accessibility.announcement.help	Help: List Signal Announcements
+agentFeedbackEditor.action.addAtCurrentLine	Chat: Add Feedback at Current Line
+agentFeedbackEditor.action.submitActiveSession	Chat: Submit Feedback
+agentHost.openSessionEventsFile	Open Agent Host State File
+agentSession.dumpTerminalTracking	Dump Terminal Tracking
+agentSession.exitAgentSessionProjection	Chat: Exit Agent Session Projection
+agentSession.showAllTerminals	Show All Terminals
+agents.openVSCodeWindow	Open VS Code Window
+agentsVoice.disconnect	Disconnect Voice Mode
+agentsVoice.openSettings	Voice Mode Settings
+agentsVoice.pushToTalk	Voice Mode: Push to Talk
+agentsVoice.resetOnboarding	Voice: Reset Onboarding
+agentsVoice.showOnboarding	Voice Mode: Show Introduction
+agentsVoice.showTranscripts	Agents Voice: Show Voice Transcripts
+agentsVoice.simulateConnection	Voice: Simulate Connection (Dev)
+agentsVoice.toggleMute	Voice Mode: Toggle Mute Microphone
+aiCustomization.focusView	Chat Customization: Focus Chat Customizations
+b	Implicit
+breadcrumbs.copyPath	Copy Breadcrumbs Path
+breadcrumbs.focus	Focus Breadcrumbs
+breadcrumbs.focusAndSelect	Focus and Select Breadcrumbs
+breadcrumbs.toggle	Toggle Breadcrumbs
+chat.configureToolSets	Chat: Configure Tool Sets...
+chat.nextActionPrediction.openSettings	Open Settings
+chat.pet.changeColor	Change Blobby
+chat.pet.developer.resetAchievements	Reset Pet Achievements
+chat.pet.developer.resetSize	Reset Pet Size
+chat.pet.developer.unlockAllAchievements	Unlock All Pet Achievements
+chat.pet.openAchievements	Open Achievements
+codelens.showLensesInCurrentLine	Show CodeLens Commands for Current Line
+command	Cloud
+commandPalette	Cloud Changes: Turn on Cloud Changes...
+cursorRedo	Cursor Redo
+cursorUndo	Cursor Undo
+debug.addConfiguration	Debug: Add Configuration...
+debug.jumpToCursor	Debug: Jump to Cursor
+debug.toggleExceptionBreakpoints	Debug: Toggle Exception Breakpoints
+decreaseSearchEditorContextLines	Decrease Context Lines
+deleteAllLeft	Delete All Left
+deleteAllRight	Delete All Right
+deleteInsideWord	Delete Word
+developer.onboarding.copyTryoutLink	Copy Feature Example Link
+diffEditor.collapseAllUnchangedRegions	Diff Editor: Collapse All Unchanged Regions
+diffEditor.revert	Diff Editor: Revert
+diffEditor.showAllUnchangedRegions	Diff Editor: Show All Unchanged Regions
+diffEditor.switchSide	Diff Editor: Switch Side
+editor.action.accessibleDiffViewer.next	Accessible Diff Viewer: Go to Next Difference
+editor.action.accessibleDiffViewer.prev	Accessible Diff Viewer: Go to Previous Difference
+editor.action.accessibleViewAcceptInlineCompletion	Accept Inline Completion
+editor.action.accessibleViewDisableHint	Disable Accessible View Hint
+editor.action.accessibleViewGoToSymbol	Go To Symbol in Accessible View
+editor.action.accessibleViewNext	Show Next in Accessible View
+editor.action.accessibleViewPrevious	Show Previous in Accessible View
+editor.action.addCommentLine	Add Line Comment
+editor.action.addCursorsToBottom	Add Cursors to Bottom
+editor.action.addCursorsToTop	Add Cursors to Top
+editor.action.addSelectionToNextFindMatch	Add Selection to Next Find Match
+editor.action.addSelectionToPreviousFindMatch	Add Selection to Previous Find Match
+editor.action.announceCursorPosition	Announce Cursor Position
+editor.action.autoFix	Auto Fix...
+editor.action.blockComment	Toggle Block Comment
+editor.action.cancelSelectionAnchor	Cancel Selection Anchor
+editor.action.changeAll	Change All Occurrences
+editor.action.changeTabDisplaySize	Change Tab Display Size
+editor.action.clipboardCopyWithSyntaxHighlightingAction	Copy with Syntax Highlighting
+editor.action.commentLine	Toggle Line Comment
+editor.action.copyLinesDownAction	Copy Line Down
+editor.action.copyLinesUpAction	Copy Line Up
+editor.action.debugEditorGpuRenderer	Developer: Debug Editor GPU Renderer
+editor.action.decreaseHoverVerbosityLevel	Decrease Hover Verbosity Level
+editor.action.defineKeybinding	Define Keybinding
+editor.action.deleteLines	Delete Line
+editor.action.detectIndentation	Detect Indentation from Content
+editor.action.dirtydiff.next	Show Next Change
+editor.action.dirtydiff.previous	Show Previous Change
+editor.action.duplicateSelection	Duplicate Selection
+editor.action.fixAll	Fix All
+editor.action.focusNextCursor	Focus Next Cursor
+editor.action.focusPreviousCursor	Focus Previous Cursor
+editor.action.fontZoomIn	Increase Editor Font Size
+editor.action.fontZoomOut	Decrease Editor Font Size
+editor.action.fontZoomReset	Reset Editor Font Size
+editor.action.forceRetokenize	Developer: Force Retokenize
+editor.action.formatChanges	Format Modified Lines
+editor.action.formatDocument	Format Document
+editor.action.formatDocument.multiple	Format Document With...
+editor.action.formatDocument.none	Format Document
+editor.action.formatSelection	Format Selection
+editor.action.formatSelection.multiple	Format Selection With...
+editor.action.goToBottomHover	Go To Bottom Hover
+editor.action.goToSelectionAnchor	Go to Selection Anchor
+editor.action.goToTopHover	Go To Top Hover
+editor.action.gotoOffset	Go to Offset...
+editor.action.hideColorPicker	Hide the Color Picker
+editor.action.hideHover	Hide Hover
+editor.action.inPlaceReplace.down	Replace with Next Value
+editor.action.inPlaceReplace.up	Replace with Previous Value
+editor.action.increaseHoverVerbosityLevel	Increase Hover Verbosity Level
+editor.action.indentLines	Indent Line
+editor.action.indentUsingSpaces	Indent Using Spaces
+editor.action.indentUsingTabs	Indent Using Tabs
+editor.action.indentationToSpaces	Convert Indentation to Spaces
+editor.action.indentationToTabs	Convert Indentation to Tabs
+editor.action.inlineSuggest.acceptNextLine	Accept Next Line Of Inline Suggestion
+editor.action.inlineSuggest.acceptNextWord	Accept Next Word Of Inline Suggestion
+editor.action.inlineSuggest.cancelSnooze	Cancel Snooze Inline Suggestions
+editor.action.inlineSuggest.commit	Accept Inline Suggestion
+editor.action.inlineSuggest.commitAlternativeAction	Accept Inline Suggestion Alternative Action
+editor.action.inlineSuggest.dev.extractRepro	Developer: Extract Inline Suggest State
+editor.action.inlineSuggest.hide	Hide Inline Suggestion
+editor.action.inlineSuggest.jump	Jump to next inline edit
+editor.action.inlineSuggest.showNext	Show Next Inline Suggestion
+editor.action.inlineSuggest.showPrevious	Show Previous Inline Suggestion
+editor.action.inlineSuggest.snooze	Snooze Inline Suggestions
+editor.action.inlineSuggest.toggleShowCollapsed	Toggle Inline Suggestions Show Collapsed
+editor.action.inlineSuggest.trigger	Trigger Inline Suggestion
+editor.action.insertColorWithStandaloneColorPicker	Insert Color with Standalone Color Picker
+editor.action.insertCursorAbove	Add Cursor Above
+editor.action.insertCursorAtEndOfEachLineSelected	Add Cursors to Line Ends
+editor.action.insertCursorBelow	Add Cursor Below
+editor.action.insertFinalNewLine	Insert Final New Line
+editor.action.insertLineAfter	Insert Line Below
+editor.action.insertLineBefore	Insert Line Above
+editor.action.inspectTMScopes	Developer: Inspect Editor Tokens and Scopes
+editor.action.inspectTokens	Developer: Inspect Tokens
+editor.action.joinLines	Join Lines
+editor.action.jumpToBracket	Go to Bracket
+editor.action.linkedEditing	Start Linked Editing
+editor.action.marker.next	Open Local...
+editor.action.marker.nextInFiles	Go to Next Problem in Files (Error, Warning, Info)
+editor.action.marker.prev	Open Local...
+editor.action.marker.prevInFiles	Go to Previous Problem in Files (Error, Warning, Info)
+editor.action.measureExtHostLatency	Measure Extension Host Latency
+editor.action.moveCarretLeftAction	Move Selected Text Left
+editor.action.moveCarretRightAction	Move Selected Text Right
+editor.action.moveLinesDownAction	Move Line Down
+editor.action.moveLinesUpAction	Move Line Up
+editor.action.moveSelectionToNextFindMatch	Move Last Selection to Next Find Match
+editor.action.moveSelectionToPreviousFindMatch	Move Last Selection to Previous Find Match
+editor.action.openLink	Open Link
+editor.action.organizeImports	Organize Imports
+editor.action.outdentLines	Outdent Line
+editor.action.pageDownHover	Page Down Hover
+editor.action.pageUpHover	Page Up Hover
+editor.action.pasteAs	Paste As...
+editor.action.pasteAsText	Paste as Text
+editor.action.quickCommand	Go to Line/Column...
+editor.action.quickFix	Quick Fix...
+editor.action.quickOutline	Go to Symbol...
+editor.action.refactor	Refactor...
+editor.action.reindentlines	Reindent Lines
+editor.action.reindentselectedlines	Reindent Selected Lines
+editor.action.removeBrackets	Remove Brackets
+editor.action.removeCommentLine	Remove Line Comment
+editor.action.removeDuplicateLines	Delete Duplicate Lines
+editor.action.rename	Rename Symbol
+editor.action.resetSuggestSize	Reset Suggest Widget Size
+editor.action.reverseLines	Reverse lines
+editor.action.scrollDownHover	Scroll Down Hover
+editor.action.scrollLeftHover	Scroll Left Hover
+editor.action.scrollRightHover	Scroll Right Hover
+editor.action.scrollUpHover	Scroll Up Hover
+editor.action.selectFromAnchorToCursor	Select from Anchor to Cursor
+editor.action.selectHighlights	Select All Occurrences of Find Match
+editor.action.selectToBracket	Select to Bracket
+editor.action.selectionClipboardPaste	Paste Selection Clipboard
+editor.action.setSelectionAnchor	Set Selection Anchor
+editor.action.showContextMenu	Show Editor Context Menu
+editor.action.showDefinitionPreviewHover	Show Definition Preview Hover
+editor.action.showHover	Show or Focus Hover
+editor.action.smartSelect.expand	Expand Selection
+editor.action.smartSelect.shrink	Shrink Selection
+editor.action.sortLinesAscending	Sort Lines Ascending
+editor.action.sortLinesDescending	Sort Lines Descending
+editor.action.sourceAction	Source Action...
+editor.action.startDebugTextMate	Start TextMate Syntax Grammar Logging
+editor.action.toggleHighContrast	Toggle High Contrast Theme
+editor.action.toggleRenderWhitespace	Toggle Render Whitespace
+editor.action.toggleScreenReaderAccessibilityMode	Toggle Screen Reader Accessibility Mode
+editor.action.toggleStickyScroll	Sticky Scroll
+editor.action.toggleTabFocusMode	Toggle Tab Key Moves Focus
+editor.action.toggleWordWrap	View: Toggle Word Wrap
+editor.action.transformToCamelcase	Transform to Camel Case
+editor.action.transformToKebabcase	Transform to Kebab Case
+editor.action.transformToLowercase	Transform to Lowercase
+editor.action.transformToPascalcase	Transform to Pascal Case
+editor.action.transformToSnakecase	Transform to Snake Case
+editor.action.transformToTitlecase	Transform to Title Case
+editor.action.transformToUppercase	Transform to Uppercase
+editor.action.transpose	Transpose Characters around the Cursor
+editor.action.transposeLetters	Transpose Letters
+editor.action.triggerParameterHints	Trigger Parameter Hints
+editor.action.trimTrailingWhitespace	Trim Trailing Whitespace
+editor.action.wordHighlight.next	Go to Next Symbol Highlight
+editor.action.wordHighlight.prev	Go to Previous Symbol Highlight
+editor.action.wordHighlight.trigger	Trigger Symbol Highlight
+editor.debug.action.addLogPoint	Debug: Add Logpoint...
+editor.debug.action.closeExceptionWidget	Close Exception Widget
+editor.debug.action.conditionalBreakpoint	Debug: Add Conditional Breakpoint...
+editor.debug.action.editBreakpoint	Debug: Edit Breakpoint
+editor.debug.action.goToNextBreakpoint	Debug: Go to Next Breakpoint
+editor.debug.action.goToPreviousBreakpoint	Debug: Go to Previous Breakpoint
+editor.debug.action.runToCursor	Debug: Open Local...
+editor.debug.action.selectionToRepl	Debug: Open Local...
+editor.debug.action.selectionToWatch	Debug: Open Local...
+editor.debug.action.showDebugHover	Debug: Show Hover
+editor.debug.action.stepIntoTargets	Open Local...
+editor.debug.action.toggleInlineBreakpoint	Debug: Inline Breakpoint
+editor.debug.action.triggerByBreakpoint	Debug: Add Triggered Breakpoint...
+editor.detectLanguage	Detect Language from Content
+editor.emmet.action.expandAbbreviation	Emmet: Expand Abbreviation
+editor.inlayHints.Reset	Reset Language Status Interaction Counter
+editor.showCallHierarchy	Peek Call Hierarchy
+editor.showTypeHierarchy	Peek Type Hierarchy
+expandLineSelection	Expand Line Selection
+extension.bisect.next	Continue Extension Bisect
+extension.bisect.start	Start Extension Bisect
+extension.bisect.stop	Stop Extension Bisect
+imagePreview.reopenAsPreview	Image Preview: Reopen as Image Preview
+imagePreview.reopenAsText	Image Preview: Reopen as Source Text
+imagePreview.selectZoomLevel	Image Preview: Select Zoom Level
+imagePreview.zoomIn	Image Preview: Zoom In
+imagePreview.zoomOut	Image Preview: Zoom Out
+increaseSearchEditorContextLines	Increase Context Lines
+inlayHints.startReadingLineWithHint	Read Line with Inlay Hints
+inlayHints.stopReadingLineWithHint	Stop Inlay Hints Reading
+inlineChat.askInChat	Notifications: Ask in Chat
+inlineChat.focus	Notifications: Focus Input
+inlineChat.start	Notifications: Open Inline Chat
+interactive.history.focus	Interactive Window: Focus History
+interactive.input.focus	Interactive Window: Focus Input Editor
+keybindings.editor.clearSearchHistory	Clear Keyboard Shortcuts Search History
+menu.resetHiddenStates	Reset All Menus
+merge.dev.copyContentsJson	Merge Editor (Dev): Copy Merge Editor State as JSON
+merge.dev.loadContentsFromFolder	Merge Editor (Dev): Load Merge Editor State from Folder
+merge.dev.openContentsJson	Merge Editor (Dev): Open Merge Editor State from JSON
+merge.dev.saveContentsToFolder	Merge Editor (Dev): Save Merge Editor State to Folder
+mergeEditor.resetCloseWithConflictsChoice	Merge Editor: Reset Choice for \
+multiDiffEditor.collapseAll	Collapse All Diffs
+multiDiffEditor.expandAll	Expand All Diffs
+multiDiffEditor.focusFileList	Focus File List
+multiDiffEditor.goToNextChange	Go to Next Change
+multiDiffEditor.goToPreviousChange	Go to Previous Change
+multiDiffEditor.toggleFileList	Toggle Files
+notebook.action.toggleNotebookStickyScroll	Sticky Scroll
+notebook.clearNotebookEdtitorTypeCache	Clear Notebook Editor Type Cache
+notebook.clearNotebookKernelsMRUCache	Clear Notebook Kernels MRU Cache
+notebook.developer.addViewZones	Toggle Notebook View Zones
+notebook.fold	Notebook: Fold Cell
+notebook.format	Notebook: Format Notebook
+notebook.formatCell	Format Cell
+notebook.inlineChat.acceptChangesAndRun	Accept and Run
+notebook.inspectLayout	Inspect Notebook Layout
+notebook.saveMimeTypeOrder	Notebook: Save Mimetype Display Order
+notebook.toggleLayoutTroubleshoot	Toggle Notebook Layout Troubleshoot
+notebook.toggleLineNumbers	Notebook: Toggle Notebook Line Numbers
+notebook.toggleLineNumbersFromEditorTitle	Notebook: Toggle Notebook Line Numbers
+notebook.unfold	Notebook: Unfold Cell
+notification.acceptPrimaryAction	Notifications: Accept Notification Primary Action
+notifications.clearAll	Notifications: Clear All Notifications
+notifications.focusToasts	Notifications: Focus Notification Toast
+notifications.hideList	Notifications: Hide Notifications
+notifications.showList	Notifications: Show Notifications
+notifications.toggleDoNotDisturbMode	Notifications: Toggle Do Not Disturb Mode
+notifications.toggleDoNotDisturbModeBySource	Notifications: Toggle Do Not Disturb Mode By Source...
+perf.event.profiling	Print Emitter Profiles
+perf.insta.printAsyncCycles	Print Service Cycles
+perf.insta.printTraces	Print Service Traces
+perfview.show	Startup Performance
+planReviewFeedback.action.clearAll	Chat: Clear
+registryLeakCheck.test.command	Command
+registryLeakCheck.test.implicit	Implicit
+repl.action.acceptInput	Debug Console: Accept Input
+repl.action.copyAll	Debug: Console Copy All
+repl.focusLastItemExecuted	REPL: Focus Most Recent REPL Execution
+repl.input.focus	REPL: Focus Input Editor
+rerunSearchEditorSearch	Search Again
+resetGettingStartedProgress	Developer: Reset Welcome Page Walkthrough Progress
+search.action.cancel	Cancel Search
+search.action.clearHistory	Clear Search History
+search.action.clearSearchResults	Clear Search Results
+search.action.collapseSearchResults	Collapse All
+search.action.expandSearchResults	Expand All
+search.action.focusFilesToExclude	Focus Search Editor Files to Exclude
+search.action.focusFilesToInclude	Focus Search Editor Files to Include
+search.action.focusNextSearchResult	Focus Next Search Result
+search.action.focusPreviousSearchResult	Focus Previous Search Result
+search.action.focusQueryEditorWidget	Focus Search Editor Input
+search.action.focusSearchList	Focus List
+search.action.openEditor	Open Search Editor
+search.action.openInEditor	Open Results in Editor
+search.action.openNewEditor	New Search Editor
+search.action.openNewEditorToSide	Open New Search Editor to the Side
+search.action.refreshSearchResults	Refresh
+search.action.searchWithAI	Search with AI
+search.action.viewAsList	View as List
+search.action.viewAsTree	View as Tree
+search.searchEditor.action.deleteFileResults	Delete File Results
+selectAllSearchEditorMatches	Select All Matches
+sessions.aquarium.simulateStreak	Simulate Fish Feeding Streak
+sessions.aquarium.toggleActionVisibility	Toggle Aquarium Action Visibility
+sessions.arrangeSessions	Arrange Sessions in a Balanced Grid
+sessions.chat.disableSessionStorageCleanupSuggestions	Chat: Disable Session Storage Cleanup Suggestions
+sessions.chat.manageAgentSessionWorktrees	Chat: Open Worktree Cleanup
+sessions.chatCompositeBar.close	Close Session
+sessions.chatCompositeBar.closeAllChats	Close All Chats
+sessions.chatCompositeBar.deleteChat	Delete Chat
+sessions.chatCompositeBar.navigateNextChat	Go to Next Chat
+sessions.chatCompositeBar.navigatePreviousChat	Go to Previous Chat
+sessions.chatCompositeBar.reopenLastClosedChat	Reopen Last Closed Chat
+sessions.chatCompositeBar.toggleMaximize	Maximize
+sessions.chatWindow.moveToMainWindow	Move to Main Window
+sessions.chatWindow.newSession	Agents: New Session
+sessions.closeAllSessions	Close All Sessions
+sessions.compareModels	Compare Models
+sessions.customView.hideTestView	Hide Test Custom View
+sessions.customView.showTestView	Show Test Custom View
+sessions.debug.showFakeChatPills	Configure Fake Session Chat UI
+sessions.detachChat	Detach Chat into New Pane
+sessions.devContainer.installAppleContainer	Install Apple Container
+sessions.evenSessionSizes	Reset Session Sizes
+sessions.focusActiveSession	Focus Active Session
+sessions.focusNewSessionBranchPicker	Chat: Focus Branch Picker
+sessions.focusNewSessionEnvironmentPicker	Chat: Focus Environment Picker
+sessions.focusNewSessionHarnessPicker	Chat: Focus Harness Picker
+sessions.focusNewSessionWorkspacePicker	Chat: Focus Workspace Picker
+sessions.focusNewSessionWorktreePicker	Chat: Focus Worktree Picker
+sessions.focusNextChatGroup	Focus Next Chat Group
+sessions.focusPreviousChatGroup	Focus Previous Chat Group
+sessions.focusSessionSyncAction	Chat: Focus Sync Action
+sessions.getStarted.reset	Reset Getting Started Checklist
+sessions.getStarted.show	Show Getting Started Checklist
+sessions.groups.new	Chat: New Group...
+sessions.inbox.editPriorities	Edit Inbox Priorities...
+sessions.inbox.hidePrioritiesHint	Hide Inbox Priorities Hint
+sessions.moveChatToNextGroup	Move Chat to Next Group
+sessions.moveChatToPreviousGroup	Move Chat to Previous Group
+sessions.openActiveChatInChatWindow	Open Chat in New Window
+sessions.openRemotes	Manage Remote Environments
+sessions.ports.forward	Forward a Port...
+sessions.reopenLastClosedItem	Reopen Closed Chat or Session
+sessions.sendInBackground	Chat: Send in Background
+sessions.sendLater	Chat: Send Later...
+sessions.showChatsPicker	Go to Chat in Session
+sessions.showConnectionDiagnostics	Remote Agent Hosts: Show Connection Information
+sessions.showSessionDetails	Show Session Details
+sessions.showSessionsPicker	Show Sessions Picker
+sessions.splitChatGroupDown	Split Chat Group Down
+sessions.splitChatGroupRight	Split Chat Group Right
+sessions.updateSessionFoldersWithChats	Update Session Folders with Chats
+sessions.workspaces.new	Chat: New Workspace...
+sessions.worktreeSuggestion.preview	Preview Worktree Suggestion...
+sessions.worktreeSuggestion.reset	Reset Worktree Suggestion State
+sessionsView.newQuickChat	New Quick Chat
+sessionsViewPane.inboxMode	Toggle Inbox
+sessionsViewPane.openHostSettings	Open Host Settings
+sessionsViewPane.refresh	Refresh Sessions
+settings.action.clearSearchResults	Clear Settings Search Results
+settings.action.focusLevelUp	Move Focus Up One Level
+settings.action.focusTOC	Focus Settings Table of Contents
+settings.action.search	Focus Settings Search
+settings.action.showContextMenu	Show Setting Context Menu
+settings.action.toggleAiSearch	Toggle AI Settings Search
+signals.sounds.help	Help: List Signal Sounds
+test.guardedCommand	Test
+testLang1	Agents: Open Workspace from File
+testing.cancelRun	Cancel Test Run
+testing.clearTestResults	Clear All Results
+testing.configureProfile	Configure Test Profiles
+testing.coverage.close	Clear Coverage
+testing.coverage.goToNextMissedLine	Go to Next Uncovered Line
+testing.coverage.goToPreviousMissedLine	Go to Previous Uncovered Line
+testing.coverageFilterToTest	Filter Coverage by Test
+testing.coverageToggleToolbar	Show Test Coverage Toolbar
+testing.goToNextMessage	Go to Next Test Failure
+testing.goToPreviousMessage	Go to Previous Test Failure
+testing.openCoverage	Open Coverage
+testing.openOutputPeek	Peek Output
+testing.showMostRecentOutput	Show Output
+testing.toggleCoverageInExplorer	Toggle Coverage in Explorer
+testing.toggleInlineCoverage	Toggle Inline Coverage
+testing.toggleInlineTestOutput	Toggle Inline Test Output
+testing.toggleTestingPeekHistory	Toggle Test History in Peek
+toggle.diff.renderSideBySide	Changes: Toggle Preferred Diff View
+toggleSearchEditorCaseSensitive	Toggle Match Case
+toggleSearchEditorContextLines	Toggle Context Lines
+toggleSearchEditorRegex	Toggle Use Regular Expression
+toggleSearchEditorWholeWord	Toggle Match Whole Word
+turnOn	Remote Tunnels: Turn on Remote Tunnel Access...
+update.checkForUpdate	Check for Updates...
+update.downloadUpdate	Download Update
+update.installUpdate	Install Update
+update.restartToUpdate	Restart to Update
+update.showUpdateInfo	Show Update Info
+welcome.goBack	Go Back
+welcome.showAllWalkthroughs	Open Walkthrough...
+welcome.showNewFileEntries	New File...
+workbench.action.addRootFolder	Workspaces: Add Folder to Workspace...
+workbench.action.agentSessions.addFileAsContext	Add File as Context
+workbench.action.agentSessions.newBrowserTab	Browser
+workbench.action.agentSessions.newCanvasSession	Open Canvas
+workbench.action.agentSessions.newFileTab	Files
+workbench.action.agentSessions.newSearchTab	Search
+workbench.action.agentSessions.newSideChat	New Side Chat
+workbench.action.agentSessions.pickCanvasToAddToSidebar	Add Canvas to Sidebar...
+workbench.action.agentSessions.toggleFloatingDetails	Floating Details Panel
+workbench.action.agentSessions.toggleSessionActivityBarFixedColumn	Toggle Session Activity Bar Docked or Floating
+workbench.action.agentSessions.toggleSessionActivityBarLayoutActions	Toggle Layout Actions in Session Activity Bar
+workbench.action.agentsLauncher	Show Agents Launcher
+workbench.action.agentsView.closeChatPart	Chat: Close Chat Area
+workbench.action.agentsView.focusChatPart	Chat: Focus Chat Area
+workbench.action.agentsView.newSession	Chat: New Session
+workbench.action.askVScode	Ask @vscode
+workbench.action.browseColorThemesInMarketplace	Browse Color Themes in Marketplace
+workbench.action.browser.addAreaScreenshotToChat	Browser: Add Area Screenshot to Chat
+workbench.action.browser.addConsoleLogsToChat	Browser: Add Console Logs to Chat
+workbench.action.browser.addElementCommentToChat	Browser: Comment on Elements
+workbench.action.browser.addElementToChat	Browser: Add Element to Chat
+workbench.action.browser.addFullPageScreenshotToChat	Browser: Add Full Page Screenshot to Chat (Experimental)
+workbench.action.browser.addScreenshotToChat	Browser: Add Screenshot to Chat
+workbench.action.browser.clearAgentStorage	Browser: Clear Storage (Agent)
+workbench.action.browser.clearEphemeralStorage	Browser: Clear Storage (Ephemeral)
+workbench.action.browser.clearGlobalStorage	Browser: Clear Storage (Global)
+workbench.action.browser.clearWorkspaceStorage	Browser: Clear Storage (Workspace)
+workbench.action.browser.closeAll	Browser: Close All Browser Tabs
+workbench.action.browser.closeAllInGroup	Browser: Close All Browser Tabs in Group
+workbench.action.browser.focusUrlInput	Browser: Focus URL Input
+workbench.action.browser.goBack	Browser: Go Back
+workbench.action.browser.goForward	Browser: Go Forward
+workbench.action.browser.hardReload	Browser: Hard Reload
+workbench.action.browser.managePermissions	Browser: Site Permissions
+workbench.action.browser.newTab	Browser: New Tab
+workbench.action.browser.open	Browser: Open Integrated Browser
+workbench.action.browser.openExternal	Browser: Open in External Browser
+workbench.action.browser.openFile	Browser: Open in Integrated Browser
+workbench.action.browser.pickDevicePreset	Browser: Emulate Device...
+workbench.action.browser.quickOpen	Browser: Quick Open Browser Tab...
+workbench.action.browser.reload	Browser: Reload
+workbench.action.browser.resetEmulation	Browser: Reset Emulation
+workbench.action.browser.resetZoom	Browser: Reset Zoom
+workbench.action.browser.setUserAgent	Browser: Emulate User Agent...
+workbench.action.browser.showFind	Browser: Find in Page
+workbench.action.browser.showHistory	Browser: History
+workbench.action.browser.toggleDevTools	Browser: Developer Tools
+workbench.action.browser.toggleDeviceEmulation	Browser: Device Emulation
+workbench.action.browser.toggleFavorite	Browser: Add to Favorites
+workbench.action.browser.toggleMobileEmulation	Browser: Toggle Mobile Emulation
+workbench.action.browser.zoomIn	Browser: Zoom In
+workbench.action.browser.zoomOut	Browser: Zoom Out
+workbench.action.chat.addPluginMarketplace	Chat: Add Plugin Marketplace
+workbench.action.chat.agentHost.otel.exportAgentTracesDB	Chat: Export Agent Host Traces Database...
+workbench.action.chat.agentHostNetworkDiagnostics	Network Diagnostics
+workbench.action.chat.archiveAllAgentSessions	Chat Agent Sessions: Open Workspace from File
+workbench.action.chat.attachAppWindowScreenshot	Chat: Attach Screenshot of App Window
+workbench.action.chat.attachPinnedEditors	Chat: Add Pinned Editors to Chat
+workbench.action.chat.attachSelection	Chat: Add Selection to Chat
+workbench.action.chat.changeAgentSessionsBackground	Chat: Set Background...
+workbench.action.chat.changeAgentSessionsBackgroundLayout	Chat: Change Background Layout...
+workbench.action.chat.clearHistory	Chat Agent Sessions: Delete All Local Workspace Chat Sessions
+workbench.action.chat.clearInputHistory	Chat: Clear Input History
+workbench.action.chat.configure.hooks	Chat: Configure Hooks...
+workbench.action.chat.configure.instructions	Chat: Configure Instructions & Rules...
+workbench.action.chat.configure.prompts	Chat: Configure Prompt Files...
+workbench.action.chat.configure.skills	Chat: Configure Skills...
+workbench.action.chat.connectMissionControlEnvironment	Connect to Environment...
+workbench.action.chat.createPlugin	Chat: Create Plugin
+workbench.action.chat.debugAgentHostInDevTools	Debug Local Agent Host Process In Dev Tools
+workbench.action.chat.editToolApproval	Chat: Manage Tool Approval
+workbench.action.chat.export	Chat: Export Chat...
+workbench.action.chat.exportAgentDebugLog	Export Agent Debug Log...
+workbench.action.chat.exportAgentHostDebugLogs	Export Agent Host Debug Logs...
+workbench.action.chat.exportAsZip	Chat: Export Chat as Zip...
+workbench.action.chat.find	Chat: Find in Chat
+workbench.action.chat.focusQuestionCarousel	Chat: Toggle Focus Between Question and Input
+workbench.action.chat.focusQuestionCarouselTerminal	Chat: Focus Terminal from Question Carousel
+workbench.action.chat.focusTip	Chat: Toggle Focus Between Notice and Input
+workbench.action.chat.focusTodosView	Chat: Toggle Focus Between TODOs and Input
+workbench.action.chat.forgetSSHHostKey	Chat: Forget SSH Host Key
+workbench.action.chat.generateAgent	Chat: Generate Custom Agent
+workbench.action.chat.generateAgentInstructions	Chat: Generate Agent Instructions
+workbench.action.chat.generateHook	Chat: Generate Hook
+workbench.action.chat.generateOnDemandInstructions	Chat: Generate On-Demand Instructions
+workbench.action.chat.generatePrompt	Chat: Generate Prompt File
+workbench.action.chat.generateSkill	Chat: Generate Skill
+workbench.action.chat.import	Chat: Import Chat...
+workbench.action.chat.importAgentDebugLog	Import Agent Debug Log...
+workbench.action.chat.insertForkConversationCommand	Chat: Insert Fork Command
+workbench.action.chat.insertTroubleshootCommand	Chat: Insert Troubleshoot Command
+workbench.action.chat.inspectAgentHostSubscriptions	Inspect Agent Host Subscriptions
+workbench.action.chat.inspectChatModel	Inspect Chat Model
+workbench.action.chat.inspectChatModelReferences	Inspect Chat Model References
+workbench.action.chat.installDictationModel	Chat: Install Dictation Model from Local Package...
+workbench.action.chat.installPluginFromSource	Chat: Install Plugin from Source
+workbench.action.chat.logChatIndex	Log Chat Index
+workbench.action.chat.logInputHistory	Log Chat Input History
+workbench.action.chat.manage	Chat: Manage Language Models
+workbench.action.chat.manageAdditionalSpend	Chat: Manage GitHub Copilot Budget
+workbench.action.chat.manageLanguageModelAuthentication	Chat: Manage Language Model Access...
+workbench.action.chat.managePluginMarketplaces	Chat: Manage Plugin Marketplaces
+workbench.action.chat.managePlugins	Chat: Plugins
+workbench.action.chat.manageSettings	Chat: Manage Copilot Settings
+workbench.action.chat.manageTrustedCA	Sandbox: Manage Trusted CA
+workbench.action.chat.markAllAgentSessionsRead	Chat Agent Sessions: Mark All as Read
+workbench.action.chat.nextCodeBlock	Chat: Next Code Block
+workbench.action.chat.nextFileTree	Chat: Next File Tree
+workbench.action.chat.nextQuestion	Chat: Next Question
+workbench.action.chat.nextUserPrompt	Chat: Next User Prompt
+workbench.action.chat.openAgentDebugPanel	Open Agent Debug Logs
+workbench.action.chat.openAgentHostSettings	Open Host Settings
+workbench.action.chat.openFeatureSettings	Chat: Chat Settings
+workbench.action.chat.openInEditor	Chat: Move Chat into Editor Area
+workbench.action.chat.openInNewWindow	Chat: Move Chat into New Window
+workbench.action.chat.openInSidebar	Chat: Move Chat into Side Bar
+workbench.action.chat.openModelRoutersFolder	Chat: Open Model Routers Folder
+workbench.action.chat.openSkillAtCursor	Chat: Open Skill at Cursor
+workbench.action.chat.openStorageFolder	Open Chat Storage Folder
+workbench.action.chat.pickAppWindowScreenshot	Chat: Pick App Window to Screenshot...
+workbench.action.chat.planAwareness.focusMoment	Chat: Focus Copilot Plan Suggestion
+workbench.action.chat.planAwareness.preview	Preview Copilot Plan Suggestion...
+workbench.action.chat.planAwareness.useCopilotFromCustomization	Chat: Use Copilot
+workbench.action.chat.previousCodeBlock	Chat: Previous Code Block
+workbench.action.chat.previousFileTree	Chat: Previous File Tree
+workbench.action.chat.previousQuestion	Chat: Previous Question
+workbench.action.chat.previousUserPrompt	Chat: Previous User Prompt
+workbench.action.chat.profileAgentHost	Profile Local Agent Host Process
+workbench.action.chat.resetConnectorSuggestions	Chat: Reset Connector Suggestions
+workbench.action.chat.resetCopilotHarnessIntroduction	Reset Copilot Harness Introduction
+workbench.action.chat.resetDismissedTips	Reset Dismissed Tips
+workbench.action.chat.resetGrowthSession	Developer: Reset Growth Session Notification
+workbench.action.chat.resetPermissionWarningDialogs	Reset Permission Warning Dialogs (Autopilot, Bypass Approvals)
+workbench.action.chat.resetSpeechToTextIntroduction	Chat: Dictate: Reset Onboarding
+workbench.action.chat.resetTrustedTools	Chat: Reset Tool Confirmations
+workbench.action.chat.restartLocalAgentHost	Restart Local Agent Host
+workbench.action.chat.restoreLastCheckpoint	Chat: Restore to Last Checkpoint
+workbench.action.chat.run.prompt	Chat: Run Prompt...
+workbench.action.chat.runAutomation	Chat: Run Automation...
+workbench.action.chat.selectSpeechToTextMicrophone	Chat: Select Microphone
+workbench.action.chat.showContextUsage	Chat: Show Context Window Usage
+workbench.action.chat.showExtensionsUsingCopilot	Extensions: Show Extensions using Copilot
+workbench.action.chat.showSpeechToTextIntroduction	Chat: Dictate: Show Introduction
+workbench.action.chat.simulateEntitlement	Simulate Copilot Plan...
+workbench.action.chat.startVoiceChat	Chat: Start Voice Chat
+workbench.action.chat.stopAgentHostProfile	Stop Local Agent Host Profile
+workbench.action.chat.stopListening	Chat: Stop Listening
+workbench.action.chat.stopListeningAndSubmit	Chat: Stop Listening and Submit
+workbench.action.chat.switchToNextModel	Chat: Switch to Next Model
+workbench.action.chat.switchToNextPinnedModel	Chat: Switch to Next Pinned Model
+workbench.action.chat.toggleAgentMode	Chat: Switch to Next Agent
+workbench.action.chat.toggleAgentSessionsBackgroundTint	Chat: Tint Window to Match Background
+workbench.action.chat.upgradePlan	Chat: Upgrade to GitHub Copilot Pro
+workbench.action.chatWindow.resetLayout	Reset Chat Window Layout
+workbench.action.chatWindow.toggleArrangement	Agents: Stacked
+workbench.action.chatWindow.toggleChat	Agents: Show Chat
+workbench.action.chatWindow.toggleConversation	Agents: Toggle Chat Conversation
+workbench.action.chatWindow.toggleEditor	Agents: Show Editor
+workbench.action.chatWindow.toggleTerminal	Agents: Toggle Terminal in Chat Window
+workbench.action.clearCommandHistory	Clear Command History
+workbench.action.clearEditorHistory	Clear Editor History
+workbench.action.clearEditorHistoryWithoutConfirm	Clear Editor History without Confirmation
+workbench.action.clearLocalePreference	Open Local...
+workbench.action.clearRecentFiles	Clear Recently Opened...
+workbench.action.closeActiveEditor	Close Editor
+workbench.action.closeActivePinnedEditor	Close Pinned Editor
+workbench.action.closeAuxiliaryBar	Hide Secondary Side Bar
+workbench.action.closeEditorInAllGroups	Close Editor in All Groups
+workbench.action.closeEditorsAndGroup	Close Editor Group
+workbench.action.closeEditorsInGroup	Close All Editors in Group
+workbench.action.closeEditorsInOtherGroups	Close Editors in Other Groups
+workbench.action.closeEditorsToTheLeft	Close Editors to the Left in Group
+workbench.action.closeEditorsToTheRight	Close Editors to the Right in Group
+workbench.action.closeFolder	Workspaces: Close Workspace
+workbench.action.closeModalEditor	Close Modal Editor
+workbench.action.closeOtherEditors	Close Other Editors in Group
+workbench.action.closeOtherWindows	Close Other Windows
+workbench.action.closePanel	Hide Panel
+workbench.action.closeSidebar	Close Primary Side Bar
+workbench.action.closeUnmodifiedEditors	Close Saved Editors in Group
+workbench.action.compareEditor.nextChange	Go to Next Change
+workbench.action.compareEditor.openSide	Open Active Diff Side
+workbench.action.compareEditor.previousChange	Go to Previous Change
+workbench.action.compareEditor.swapSides	Compare: Swap Left and Right Editor Side
+workbench.action.configureLanguageBasedSettings	Open Local...
+workbench.action.configureLocale	Configure Display Language
+workbench.action.configureMeteredConnection	Configure Metered Connection
+workbench.action.configureRuntimeArguments	Configure Runtime Arguments
+workbench.action.customizeLayout	Customize Layout...
+workbench.action.debug.callStackBottom	Debug: Navigate to Bottom of Call Stack
+workbench.action.debug.callStackDown	Debug: Navigate Down Call Stack
+workbench.action.debug.callStackTop	Debug: Navigate to Top of Call Stack
+workbench.action.debug.callStackUp	Debug: Navigate Up Call Stack
+workbench.action.debug.continue	Debug: Continue
+workbench.action.debug.disconnect	Debug: Disconnect
+workbench.action.debug.disconnectAndSuspend	Debug: Disconnect and Suspend
+workbench.action.debug.nextConsole	Debug: Focus Next Debug Console
+workbench.action.debug.pause	Debug: Pause
+workbench.action.debug.prevConsole	Debug: Focus Previous Debug Console
+workbench.action.debug.restart	Debug: Restart
+workbench.action.debug.run	Debug: Start Without Debugging
+workbench.action.debug.selectDebugConsole	Debug: Select Debug Console
+workbench.action.debug.selectDebugSession	Debug: Select Debug Session
+workbench.action.debug.selectandstart	Debug: Select and Start Debugging
+workbench.action.debug.showLoadedScripts	Debug: Open Loaded Script...
+workbench.action.debug.start	Debug: Start Debugging
+workbench.action.debug.stepInto	Debug: Step Into
+workbench.action.debug.stepIntoTarget	Debug: Step Into Target
+workbench.action.debug.stepOut	Debug: Step Out
+workbench.action.debug.stepOver	Debug: Step Over
+workbench.action.debug.stop	Debug: Stop
+workbench.action.debug.terminateThread	Debug: Terminate Thread
+workbench.action.debugExtensionHostAndRenderer	Debug Extension Host and Renderer In New Window
+workbench.action.debugRenderer	Debug Renderer In New Window
+workbench.action.deleteLayout	Delete Layout...
+workbench.action.download	Download {0}
+workbench.action.duplicateWorkspaceInNewWindow	Workspaces: Duplicate As Workspace in New Window
+workbench.action.editor.changeEOL	Change End of Line Sequence
+workbench.action.editor.changeEncoding	Change File Encoding
+workbench.action.editor.changeLanguageMode	Change Language Mode
+workbench.action.editor.nextChange	Go to Next Change
+workbench.action.editor.previousChange	Go to Previous Change
+workbench.action.editorActionsDefault	Move Editor Actions to Tab Bar
+workbench.action.editorActionsTitleBar	Move Editor Actions to Title Bar
+workbench.action.editorDictation.start	Voice: Start Dictation in Editor
+workbench.action.editorDictation.stop	Voice: Stop Dictation in Editor
+workbench.action.evenEditorWidths	Reset Editor Group Sizes
+workbench.action.files.openFile	Open File...
+workbench.action.files.openFileFolder	Open Local...
+workbench.action.files.openFolder	Open Folder...
+workbench.action.files.openFolderViaWorkspace	Open Folder...
+workbench.action.files.openLocalFileFolder	Tasks: Configure Task
+workbench.action.files.saveAll	Save All
+workbench.action.files.showOpenedFileInNewWindow	Open Local...
+workbench.action.focusActiveEditorGroup	Focus Active Editor Group
+workbench.action.focusActivityBar	Focus Activity Bar
+workbench.action.focusAuxiliaryBar	Open Local...
+workbench.action.focusBanner	Open Local...
+workbench.action.focusFirstSideEditor	Focus First Side in Active Editor
+workbench.action.focusOtherSideEditor	Focus Other Side in Active Editor
+workbench.action.focusPanel	Focus into Panel
+workbench.action.focusSecondSideEditor	Focus Second Side in Active Editor
+workbench.action.focusSideBar	Focus into Primary Side Bar
+workbench.action.focusStatusBar	Focus Status Bar
+workbench.action.focusWindow	Focus Window
+workbench.action.generateColorTheme	Generate Color Theme From Current Settings
+workbench.action.getStartedWithAccessibilityFeatures	Get Started with Accessibility Features
+workbench.action.hideEditorActions	Hide Editor Actions
+workbench.action.inspectContextKeys	Inspect Context Keys
+workbench.action.inspectKeyMappings	Inspect Key Mappings
+workbench.action.inspectKeyMappingsJSON	Inspect Key Mappings (JSON)
+workbench.action.installCommandLine	Shell Command: Install
+workbench.action.joinAllGroups	Join All Editor Groups
+workbench.action.joinEditorInGroup	Join Editor in Group
+workbench.action.joinTwoGroups	Join Editor Group with Next Group
+workbench.action.keepEditor	Keep Editor
+workbench.action.localHistory.create	Local History: Create Entry
+workbench.action.localHistory.deleteAll	Local History: Delete All
+workbench.action.localHistory.restoreViaPicker	Local History: Find Entry to Restore
+workbench.action.lockEditorGroup	Lock Editor Group
+workbench.action.logStorage	Log Storage Database Contents
+workbench.action.logWorkingCopies	Log Working Copies
+workbench.action.manageAccounts	Accounts: Manage Accounts
+workbench.action.manageSandboxProfiles	Sandbox: Manage Sandbox Profiles
+workbench.action.maximizeAuxiliaryBar	Maximize Secondary Side Bar
+workbench.action.maximizeEditorHideSidebar	Maximize Editor Group and Hide Side Bars
+workbench.action.minimizeOtherEditors	Expand Editor Group
+workbench.action.minimizeOtherEditorsHideSidebar	Expand Editor Group and Hide Side Bars
+workbench.action.moveEditorToPart	Move Editor to Part...
+workbench.action.moveFocusedView	Move Focused View
+workbench.action.moveModalEditorToMain	Open Modal Editor in Main Window
+workbench.action.moveModalEditorToWindow	Open Modal Editor in New Window
+workbench.action.moveView	Move View
+workbench.action.navigateBackInEditLocations	Go Back in Edit Locations
+workbench.action.navigateBackInNavigationLocations	Go Back in Navigation Locations
+workbench.action.navigateEditorGroups	Navigate Between Editor Groups
+workbench.action.navigateForwardInEditLocations	Go Forward in Edit Locations
+workbench.action.navigateForwardInNavigationLocations	Go Forward in Navigation Locations
+workbench.action.navigateLast	Go Previous
+workbench.action.navigatePreviousInEditLocations	Go Previous in Edit Locations
+workbench.action.navigatePreviousInNavigationLocations	Go Previous in Navigation Locations
+workbench.action.navigateToLastEditLocation	Go to Last Edit Location
+workbench.action.navigateToLastNavigationLocation	Go to Last Navigation Location
+workbench.action.newLayout	New Layout...
+workbench.action.onboarding.resetShownState	Reset Onboarding Shown State
+workbench.action.openAccessibilitySettings	Open Accessibility Settings
+workbench.action.openAgentsWindow	Chat: Open Agents Window
+workbench.action.openApplicationSettingsJson	Open Application Settings (JSON)
+workbench.action.openChat	Chat: New Chat Editor
+workbench.action.openChatToSide	Chat: New Chat Editor to the Side
+workbench.action.openDefaultKeybindingsFile	Open Default Keyboard Shortcuts (JSON)
+workbench.action.openFolderSettings	Open Folder Settings
+workbench.action.openFolderSettingsFile	Open Folder Settings (JSON)
+workbench.action.openGlobalKeybindingsFile	Open Keyboard Shortcuts (JSON)
+workbench.action.openGlobalSettings	Open User Settings
+workbench.action.openKeyboardLayoutPicker	Change Keyboard Layout
+workbench.action.openLanguageModelsJson	Chat: Open Language Models (JSON)
+workbench.action.openLogFile	Open Log...
+workbench.action.openNewsletterSignupUrl	Signup for the VS Code Newsletter
+workbench.action.openNextRecentlyUsedEditor	Open Next Recently Used Editor
+workbench.action.openNextRecentlyUsedEditorInGroup	Open Next Recently Used Editor In Group
+workbench.action.openPreviousEditorFromHistory	Quick Open Previous Editor from History
+workbench.action.openPreviousRecentlyUsedEditor	Open Previous Recently Used Editor
+workbench.action.openPreviousRecentlyUsedEditorInGroup	Open Previous Recently Used Editor In Group
+workbench.action.openProcessExplorer	Open Process Explorer
+workbench.action.openRawDefaultSettings	Open Default Settings (JSON)
+workbench.action.openRemoteSettings	Open Remote Settings ({0})
+workbench.action.openRemoteSettingsFile	Open Remote Settings (JSON) ({0})
+workbench.action.openSettings2	Open Settings (UI)
+workbench.action.openSettingsJson	Open User Settings (JSON)
+workbench.action.openSurvey	Open Survey
+workbench.action.openView	Open View
+workbench.action.openWalkthrough	Welcome
+workbench.action.openWorkspace	Open Workspace from File...
+workbench.action.openWorkspaceConfigFile	Workspaces: Open Workspace Configuration File
+workbench.action.openWorkspaceInAgentsWindow	Chat: Open in Agents
+workbench.action.openWorkspaceSettings	Open Workspace Settings
+workbench.action.openWorkspaceSettingsFile	Open Workspace Settings (JSON)
+workbench.action.output.addCompoundLog	Output: Add Compound Log...
+workbench.action.output.remove	Output: Remove Output...
+workbench.action.pauseSocketWriting	Connection: Pause socket writing
+workbench.action.pinEditor	Pin Editor
+workbench.action.quickOpen	Go to File...
+workbench.action.quickTextSearch	Quick Search
+workbench.action.reloadWindow	Reload Window
+workbench.action.reloadWindowWithExtensionsDisabled	Reload with Extensions Disabled
+workbench.action.removeDynamicAuthenticationProviders	Authentication: Remove Dynamic Authentication Providers
+workbench.action.removeLargeStorageDatabaseEntries	Remove Large Storage Database Entries...
+workbench.action.removeRootFolder	Workspaces: Remove Folder from Workspace...
+workbench.action.renameLayout	Rename Layout...
+workbench.action.reopenClosedEditor	Reopen Closed Editor
+workbench.action.reopenWithEditor	Reopen Editor With...
+workbench.action.replaceInFiles	Replace in Files
+workbench.action.reportPerformanceIssueUsingReporter	Report Performance Issue...
+workbench.action.resetFocusedViewLocation	Reset Focused View Location
+workbench.action.resetUserData	Reset User Data
+workbench.action.resetViewLocations	Reset View Locations
+workbench.action.restartExtensionHost	Restart Extension Host
+workbench.action.restoreAuxiliaryBar	Restore Secondary Side Bar
+workbench.action.revealUserDataFolder	Reveal User Data Folder
+workbench.action.revertAndCloseActiveEditor	Revert and Close Editor
+workbench.action.saveLayout	Save Layout
+workbench.action.saveWorkspaceAs	Workspaces: Save Workspace As...
+workbench.action.selectIconTheme	File Icon Theme
+workbench.action.selectProductIconTheme	Product Icon Theme
+workbench.action.selectTheme	Color Theme
+workbench.action.sessions.changeRemoteAgentHostLocationPreference	Chat: Configure Remote Agent Run Behavior
+workbench.action.sessions.customizeWelcomeMessage	Chat: Customize Welcome Message...
+workbench.action.sessions.newSession.pickFolderQuickPick	Chat: New Session in Folder...
+workbench.action.share	Open Local...
+workbench.action.showAgentSessionsQuickAccess	Show Agent Sessions
+workbench.action.showAiToolUsageProfile	Show AI Tool Usage Profile
+workbench.action.showAllEditors	Show All Editors By Appearance
+workbench.action.showAllEditorsByMostRecentlyUsed	Show All Editors By Most Recently Used
+workbench.action.showCommands	Show All Commands
+workbench.action.showCommandsQuickAccess	Show Commands (Unified)
+workbench.action.showContentTracing	Show Content Tracing
+workbench.action.showEditorActions	Show Editor Actions
+workbench.action.showEditorsInActiveGroup	Show Editors in Active Group By Most Recently Used
+workbench.action.showFilesQuickAccess	Show Files (Unified)
+workbench.action.showGPUInfo	Show GPU Info
+workbench.action.showInteractivePlayground	Open Local...
+workbench.action.showLogs	Show Logs...
+workbench.action.showOutputChannels	Output: Show Output Channels...
+workbench.action.showPolicyDiagnostics	Policy Diagnostics
+workbench.action.showRuntimeExtensions	Show Running Extensions
+workbench.action.showTelemetry	Show Telemetry
+workbench.action.showWindowLog	Show Window Log
+workbench.action.snapshotTrackedDisposables	Snapshot Tracked Disposables
+workbench.action.speech.stopReadAloud	Chat: Stop Reading Aloud
+workbench.action.splitEditorInGroup	Split Editor in Group
+workbench.action.startHeapTracing	Start Heap Tracing
+workbench.action.startTracing	Start Tracing
+workbench.action.startTrackDisposables	Start Tracking Disposables
+workbench.action.stopTracing	Stop Tracing
+workbench.action.stopTrackDisposables	Stop Tracking Disposables
+workbench.action.switchLayout	Switch Layout...
+workbench.action.switchToDefaultLayout	Switch to Default Layout
+workbench.action.switchToMainWindow	Switch to Main Window
+workbench.action.syncAccountPolicy	Sync Account Policy
+workbench.action.tasks.build	Tasks: Run Build Task
+workbench.action.tasks.clean	Run Clean Task
+workbench.action.tasks.configureDefaultBuildTask	Tasks: Configure Default Build Task
+workbench.action.tasks.configureDefaultTestTask	Tasks: Configure Default Test Task
+workbench.action.tasks.manageAutomaticRunning	Tasks: Open Local...
+workbench.action.tasks.openUserTasks	Tasks: Open User Tasks
+workbench.action.tasks.openWorkspaceFileTasks	Tasks: Open Workspace Tasks
+workbench.action.tasks.reRunTask	Tasks: Rerun Last Task
+workbench.action.tasks.rebuild	Run Rebuild Task
+workbench.action.tasks.rerunAllRunningTasks	Tasks: Rerun All Running Tasks
+workbench.action.tasks.restartTask	Tasks: Restart Running Task
+workbench.action.tasks.runTask	Tasks: Run Task
+workbench.action.tasks.showLog	Tasks: Show Task Log
+workbench.action.tasks.showTasks	Tasks: Show Running Tasks
+workbench.action.tasks.terminate	Tasks: Terminate Task
+workbench.action.tasks.test	Tasks: Run Test Task
+workbench.action.terminal.chat.focusMostRecentChatTerminal	Chat: Focus Most Recent Terminal
+workbench.action.terminal.chat.focusMostRecentChatTerminalOutput	Chat: Focus Most Recent Terminal Output
+workbench.action.terminal.chat.viewHiddenChatTerminals	Terminal: View Hidden Chat Terminals
+workbench.action.terminal.newWithProfile	Create New Terminal (With Profile)
+workbench.action.terminal.openNativeConsole	Open New External Terminal
+workbench.action.toggleAutoSave	Toggle Auto Save
+workbench.action.toggleAuxiliaryBar	Hide Secondary Side Bar
+workbench.action.toggleCompactAuxiliaryWindow	Toggle Window Compact Mode
+workbench.action.toggleDevTools	Toggle Developer Tools
+workbench.action.toggleEditorGroupLayout	Toggle Vertical/Horizontal Editor Layout
+workbench.action.toggleEditorGroupLock	Toggle Editor Group Lock
+workbench.action.toggleEditorType	Toggle Editor Type
+workbench.action.toggleEditorWidths	Toggle Editor Group Sizes
+workbench.action.toggleKeybindingsLog	Toggle Keyboard Shortcuts Troubleshooting
+workbench.action.toggleLightDarkThemes	Toggle between Light/Dark Themes
+workbench.action.toggleMaximizeEditorGroup	Toggle Maximize Editor Group
+workbench.action.toggleMaximizedAuxiliaryBar	Toggle Maximized Secondary Side Bar
+workbench.action.toggleMaximizedPanel	Toggle Maximized Panel
+workbench.action.toggleModalEditorMaximized	Maximize Modal Editor
+workbench.action.toggleModalEditorSidebar	Toggle Modal Editor Sidebar
+workbench.action.toggleMultiCursorModifier	Toggle Multi-Cursor Modifier
+workbench.action.toggleNotebookClipboardLog	Toggle Notebook Clipboard Troubleshooting
+workbench.action.togglePanel	Hide Panel
+workbench.action.toggleScreencastMode	Toggle Screencast Mode
+workbench.action.toggleSeparatePinnedEditorTabs	Separate Pinned Editor Tabs
+workbench.action.toggleSidebarPosition	Toggle Primary Side Bar Position
+workbench.action.toggleSidebarVisibility	Toggle Primary Side Bar Visibility
+workbench.action.toggleSplitEditorInGroup	Toggle Split Editor in Group
+workbench.action.toggleSplitEditorInGroupLayout	Toggle Layout of Split Editor in Group
+workbench.action.toggleWindowAlwaysOnTop	Toggle Window Always on Top
+workbench.action.triggerReconnect	Connection: Trigger Reconnect
+workbench.action.troubleshootIssue.start	Troubleshoot Issue...
+workbench.action.troubleshootIssue.stop	Stop Troubleshoot Issue
+workbench.action.tryNewDefaultThemes	Try New Default Themes
+workbench.action.unifiedQuickAccess	Show Agent Quick Access
+workbench.action.uninstallCommandLine	Shell Command: Uninstall
+workbench.action.unlockEditorGroup	Unlock Editor Group
+workbench.action.unpinEditor	Unpin Editor
+workbench.action.url.openUrl	Open URL
+workbench.action.webview.openDeveloperTools	Open Webview Developer Tools
+workbench.action.webview.reloadWebviewAction	Open Local...
+workbench.action.welcomeOnboarding2026	Welcome Onboarding 2026
+workbench.agentPlugins.checkForUpdates	Chat: Update Plugins
+workbench.agentPlugins.forceUpdate	Chat: Update Plugins (Force)
+workbench.agentPlugins.refreshMarketplaces	Chat: Refresh Plugin Marketplaces
+workbench.command.new.skill	Chat: New Skill File...
+workbench.command.new.untitled.prompt	Chat: New Untitled Prompt File
+workbench.debug.viewlet.action.reapplyBreakpointsAction	Reapply All Breakpoints
+workbench.debug.viewlet.action.toggleBreakpointsActivatedAction	Toggle Activate Breakpoints
+workbench.debug.viewlet.action.toggleBreakpointsPresentation	Toggle Breakpoints View Presentation
+workbench.editSessions.actions.resetAuth	Cloud Changes: Turn off Cloud Changes...
+workbench.editSessions.actions.resumeFromSerializedPayload	Developer: Resume Changes from Serialized Data
+workbench.editSessions.actions.resumeLatest	Cloud Changes: Resume Latest Changes from Cloud
+workbench.editSessions.actions.showEditSessions	Cloud Changes: Show Cloud Changes
+workbench.editSessions.actions.storeCurrent	Cloud Changes: Store Working Changes in Cloud
+workbench.extensions.action.debugExtensionHost	Debug Extension Host In New Window
+workbench.extensions.action.devtoolsExtensionHost	Debug Extension Host In Dev Tools
+workbench.extensions.action.manageAuthorizedExtensionURIs	Extensions: Manage Authorized Extension URIs...
+workbench.extensions.action.openExtensionsFolder	Open Extensions Folder
+workbench.extensions.action.openInstalledWebExtensionsResource	Open Installed Web Extensions Resource
+workbench.extensions.actions.installLocalExtensionsInRemote	Remote: Install Remote Extensions Locally...
+workbench.extensions.installMissingDependencies	Extensions: Install Missing Dependencies
+workbench.files.action.collapseExplorerFolders	Collapse Folders in Explorer
+workbench.files.action.compareFileWith	Open Local...
+workbench.files.action.compareNewUntitledTextFiles	Open Local...
+workbench.files.action.compareWithClipboard	Open Local...
+workbench.files.action.focusFilesExplorer	Open Local...
+workbench.files.action.refreshFilesExplorer	Refresh Explorer
+workbench.files.action.showActiveFileInExplorer	Open Local...
+workbench.mcp.addConfiguration	Add Server...
+workbench.mcp.browseResources	Browse Resources...
+workbench.mcp.browseServers	Browse MCP Servers
+workbench.mcp.installFromManifest	Install Server from Manifest...
+workbench.mcp.listServer	List Servers
+workbench.mcp.openRemoteUserMcpJson	Open Remote User Configuration
+workbench.mcp.openUserMcpJson	Open User Configuration
+workbench.mcp.openWorkspaceFolderMcpJson	Open Workspace Folder MCP Configuration
+workbench.mcp.openWorkspaceMcpJson	Open Workspace MCP Configuration
+workbench.mcp.resetCachedTools	Reset Cached Tools
+workbench.mcp.resetTrust	Reset Trust
+workbench.mcp.showInstalledServers	Show Installed Servers
+workbench.notebook.layout.configure	Notebook: Customize Notebook Layout
+workbench.notebook.layout.gettingStarted	Reset notebook getting started
+workbench.notebook.layout.select	notebooks: Select between Notebook Layouts
+workbench.profiles.actions.cleanupProfiles	Cleanup Profiles
+workbench.profiles.actions.createFromCurrentProfile	Save Current Profile As...
+workbench.profiles.actions.createProfile	New Profile...
+workbench.profiles.actions.deleteProfile	Delete Profile...
+workbench.profiles.actions.help	Profiles
+workbench.profiles.actions.manageProfiles	Open Profiles (UI)
+workbench.profiles.actions.resetWorkspaces	Reset Workspace Profiles Associations
+workbench.remote.action.closeUnusedPorts	Remote: Close Unused Forwarded Ports
+workbench.trust.configure	Workspaces: Configure Workspace Trust Settings
+workbench.trust.manage	Workspaces: Manage Workspace Trust
+workbench.userData.actions.openSyncBackupsFolder	Settings Sync: Open Local Backups Folder
+workbench.userDataSync.actions.help	Settings Sync
+workbench.userDataSync.actions.showLog	{0}: Show Log
+workbench.userDataSync.actions.turnOn	Settings Sync: Backup and Sync Settings...

@@ -2,17 +2,21 @@
 //! and cached virtualized row model (`DRS-321`, `ADR-0004` Decision F).
 
 mod io;
+mod labels;
 pub mod record;
 pub mod render;
 mod wiring;
 
 pub(crate) use io::KeybindingsIoWorker;
+use labels::vscode_ui_chord_display;
 
 use std::collections::HashSet;
 
-use rscode_workspace::{CommandId, CommandRegistry, KeyChord, KeybindingSource, KeychordMachine};
+use rscode_workspace::{
+    CommandId, CommandRegistry, KeyChord, KeybindingSource, KeychordMachine, Platform,
+};
 
-use crate::tooltip::DisplayChord;
+use labels::{dump_keybindings, vscode_command_label};
 use record::RecordKeysState;
 
 /// Canonical virtual identifier stored on `TabKind::KeybindingsEditor` tabs.
@@ -299,14 +303,12 @@ fn build_filtered_rows(
 
     for rule in keymap.rules().iter().rev() {
         seen_cmds.insert(rule.command.0);
-        let title = registry
-            .get(rule.command)
-            .map_or_else(|| rule.command.0.to_owned(), |d| d.palette_label());
+        let title = vscode_command_label(rule.command.0).to_owned();
         let row = KeybindingRow {
             command: rule.command,
             title,
             chord: Some(rule.chord),
-            key_display: DisplayChord::new(rule.chord, platform).to_string(),
+            key_display: vscode_ui_chord_display(rule.chord, platform),
             key_spec: rule.chord.to_jsonc_spec(),
             key_vscode_lower: rule.chord.display_for_platform(platform).to_ascii_lowercase(),
             raw_when: rule.raw_when.clone(),
@@ -324,7 +326,7 @@ fn build_filtered_rows(
         seen_cmds.insert(desc.id.0);
         let row = KeybindingRow {
             command: desc.id,
-            title: desc.palette_label(),
+            title: vscode_command_label(desc.id.0).to_owned(),
             chord: None,
             key_display: String::new(),
             key_spec: String::new(),
@@ -349,7 +351,7 @@ fn build_filtered_rows(
             .and_then(|spec| KeyChord::parse_for_platform(spec, platform).ok());
         let (key_display, key_spec, key_vscode_lower) = match chord {
             Some(c) => (
-                DisplayChord::new(c, platform).to_string(),
+                vscode_ui_chord_display(c, platform),
                 c.to_jsonc_spec(),
                 c.display_for_platform(platform).to_ascii_lowercase(),
             ),
@@ -357,7 +359,7 @@ fn build_filtered_rows(
         };
         let row = KeybindingRow {
             command: CommandId(id_str),
-            title: entry.palette_label.clone(),
+            title: vscode_command_label(id_str).to_owned(),
             chord,
             key_display,
             key_spec,
@@ -370,6 +372,39 @@ fn build_filtered_rows(
         }
     }
 
+    // Catalog skips dump rows with `title: null`. Keyboard Shortcuts still lists those
+    // commands; `getCommandLabel` fills MenuRegistry / Command Palette / editor-action text.
+    for entry in dump_keybindings() {
+        if !seen_cmds.insert(entry.id) {
+            continue;
+        }
+        let chord = entry
+            .key_for_platform(platform)
+            .and_then(|spec| KeyChord::parse_for_platform(spec, platform).ok());
+        let (key_display, key_spec, key_vscode_lower) = match chord {
+            Some(c) => (
+                vscode_ui_chord_display(c, platform),
+                c.to_jsonc_spec(),
+                c.display_for_platform(platform).to_ascii_lowercase(),
+            ),
+            None => (String::new(), String::new(), String::new()),
+        };
+        let row = KeybindingRow {
+            command: CommandId(entry.id),
+            title: vscode_command_label(entry.id).to_owned(),
+            chord,
+            key_display,
+            key_spec,
+            key_vscode_lower,
+            raw_when: entry.when.clone(),
+            source: KeybindingSource::System,
+        };
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+
+    expand_inline_suggest_defaults(&mut rows, platform, filter);
     if sort_by_precedence {
         rows.sort_by_key(|row| {
             let src_rank = match row.source {
@@ -380,15 +415,99 @@ fn build_filtered_rows(
             (src_rank, row.chord.is_none())
         });
     } else {
-        // keybindingsEditorModel.ts compareKeybindingData puts assigned commands first.
+        // keybindingsEditorModel.ts compareKeybindingData: assigned first, then labeled
+        // commands by `commandLabel.localeCompare`, unlabeled commands last.
         rows.sort_by(|a, b| {
-            a.chord.is_none().cmp(&b.chord.is_none())
-                .then_with(|| a.title.cmp(&b.title))
+            a.chord.is_none()
+                .cmp(&b.chord.is_none())
+                .then_with(|| a.title.is_empty().cmp(&b.title.is_empty()))
+                .then_with(|| a.title.to_ascii_lowercase().cmp(&b.title.to_ascii_lowercase()))
                 .then_with(|| a.command.0.cmp(b.command.0))
         });
     }
 
     rows
+}
+
+/// Extra default rows from `inlineCompletions/browser/controller/commands.ts`.
+/// `commands.ts` registers a second Tab / Shift+Tab rule for `inInlineEditsPreviewEditor`.
+fn expand_inline_suggest_defaults(
+    rows: &mut Vec<KeybindingRow>,
+    platform: Platform,
+    filter: &ParsedKeybindingFilter,
+) {
+    const COMMIT_WHEN: &str = "inlineEditIsVisible && tabShouldAcceptInlineEdit && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineEditIsVisible && inlineSuggestionVisible && tabShouldAcceptInlineEdit && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineSuggestionHasIndentationLessThanTabSize && inlineSuggestionVisible && !editor.hasSelection && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineEditIsVisible && inlineSuggestionHasIndentationLessThanTabSize && inlineSuggestionVisible && !editor.hasSelection && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible";
+    const PREVIEW_WHEN: &str = "inInlineEditsPreviewEditor";
+    const ALT_WHEN: &str = "inlineEditIsVisible && inlineSuggestionAlternativeActionVisible";
+    replace_system_defaults(
+        rows,
+        platform,
+        filter,
+        InlineSuggestDefault {
+            command: "editor.action.inlineSuggest.commit",
+            title: "Accept Inline Suggestion",
+            key: "tab",
+            primary_when: COMMIT_WHEN,
+            extra_when: PREVIEW_WHEN,
+        },
+    );
+    replace_system_defaults(
+        rows,
+        platform,
+        filter,
+        InlineSuggestDefault {
+            command: "editor.action.inlineSuggest.commitAlternativeAction",
+            title: "Accept Inline Suggestion Alternative Action",
+            key: "shift+tab",
+            primary_when: PREVIEW_WHEN,
+            extra_when: ALT_WHEN,
+        },
+    );
+}
+
+struct InlineSuggestDefault {
+    command: &'static str,
+    title: &'static str,
+    key: &'static str,
+    primary_when: &'static str,
+    extra_when: &'static str,
+}
+
+fn replace_system_defaults(
+    rows: &mut Vec<KeybindingRow>,
+    platform: Platform,
+    filter: &ParsedKeybindingFilter,
+    spec: InlineSuggestDefault,
+) {
+    let Ok(chord) = KeyChord::parse_for_platform(spec.key, platform) else {
+        return;
+    };
+    rows.retain(|row| !(row.command.0 == spec.command && row.source == KeybindingSource::System));
+    for when in [spec.primary_when, spec.extra_when] {
+        let row = default_kb_row(spec.command, spec.title, chord, platform, when);
+        if row_matches_filter(&row, filter) {
+            rows.push(row);
+        }
+    }
+}
+
+fn default_kb_row(
+    command: &'static str,
+    title: &str,
+    chord: KeyChord,
+    platform: Platform,
+    when: &str,
+) -> KeybindingRow {
+    KeybindingRow {
+        command: CommandId(command),
+        title: title.to_owned(),
+        chord: Some(chord),
+        key_display: vscode_ui_chord_display(chord, platform),
+        key_spec: chord.to_jsonc_spec(),
+        key_vscode_lower: chord.display_for_platform(platform).to_ascii_lowercase(),
+        raw_when: when.to_owned(),
+        source: KeybindingSource::System,
+    }
 }
 
 fn row_matches_filter(row: &KeybindingRow, filter: &ParsedKeybindingFilter) -> bool {

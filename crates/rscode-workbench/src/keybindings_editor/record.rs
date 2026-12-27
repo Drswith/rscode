@@ -7,7 +7,7 @@ use rscode_workspace::{
     KeychordMachine, Platform, WhenExpr,
 };
 
-use crate::tooltip::DisplayChord;
+use super::vscode_ui_chord_display;
 
 /// Conflict entry displayed live while recording a replacement key chord.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,7 +139,7 @@ impl RecordKeysState {
             self.conflicts.clear();
             return;
         };
-        self.captured_display = DisplayChord::new(chord, platform).to_string();
+        self.captured_display = vscode_ui_chord_display(chord, platform);
         let raw_conflicts = keymap.find_conflicts(chord, &self.parsed_when, Some(self.command));
         self.conflicts = raw_conflicts
             .into_iter()

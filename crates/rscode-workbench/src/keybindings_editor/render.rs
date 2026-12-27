@@ -24,8 +24,7 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 pub const ROW_HEIGHT: f32 = 24.0;
 
 /// Exact prompt shown inside the centered `.defineKeybindingWidget` modal recorder.
-pub const DEFINE_KEYBINDING_PROMPT: &str =
-    "Press desired key combination and then press ENTER.";
+pub const DEFINE_KEYBINDING_PROMPT: &str = "Press desired key combination and then press ENTER.";
 
 thread_local! {
     static KB_HOVERED_ROW: Cell<Option<usize>> = const { Cell::new(None) };
@@ -439,12 +438,11 @@ pub fn render_keybindings_editor(
                 .container(Style::column().fill().pl(27).pt(1).overflow_hidden())
                 .children_with_response(|ui| {
                     if total_rows == 0 {
-                        ui.container(Style::row().w_fill().py(24))
-                            .children(|ui| {
-                                ui.text("No keybindings match your query.")
-                                    .text_sm()
-                                    .text_color(muted);
-                            });
+                        ui.container(Style::row().w_fill().py(24)).children(|ui| {
+                            ui.text("No keybindings match your query.")
+                                .text_sm()
+                                .text_color(muted);
+                        });
                         return;
                     }
                     for idx in first_idx..end_idx {
@@ -495,8 +493,15 @@ pub fn render_keybindings_editor(
 
     // Centered translucent-backdrop `Define Keybinding` modal recorder (`.defineKeybindingWidget`).
     if let Some(rec) = state.recording.as_ref() {
-        let (dismiss, filter_query, modal_rect) =
-            render_define_keybinding_modal(ui, rec, &pal, pal.editor_widget_fg, muted, warn_fg);
+        let (dismiss, filter_query, modal_rect) = render_define_keybinding_modal(
+            ui,
+            rec,
+            &pal,
+            pal.editor_widget_fg,
+            muted,
+            warn_fg,
+            state.modal_open.then_some(state.modal_maximized),
+        );
         state.last_record_modal_rect = Some(modal_rect);
         if let Some(q) = filter_query {
             state.recording = None;

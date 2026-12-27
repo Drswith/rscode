@@ -1,5 +1,4 @@
-//! Bidirectional lossless JSONC CST synchronization, VS Code import, and `WorkbenchApp`
-//! tab wiring for the `Settings Editor` (`DRS-315`).
+//! Bidirectional lossless JSONC CST synchronization and Settings Editor tab wiring.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,15 +7,12 @@ use std::sync::Arc;
 use rscode_core::{BufferId, EditCommand, LineEnding, TextBuffer};
 use rscode_syntax::{LanguageId, SyntaxRequest};
 use rscode_workspace::settings::{mutate_jsonc_setting, parse_jsonc_object};
-use rscode_workspace::{
-    ResolvedSettings, WorkspaceIndex, is_application_scoped, read_vscode_user_settings,
-};
+use rscode_workspace::{ResolvedSettings, WorkspaceIndex, is_application_scoped, read_vscode_user_settings};
 use serde_json::{Map, Value};
 
-use crate::editor_groups::{EditorGroupNode, EditorTab, TabKind};
-use crate::settings_editor::workspace_file::{
-    mutate_setting_for_path, parse_workspace_settings_map,
-};
+use super::sync_fs::{find_settings_editor_tab, non_empty_or_default, paths_match, write_atomic_text};
+use crate::editor_groups::{EditorTab, TabKind};
+use crate::settings_editor::workspace_file::{mutate_setting_for_path, parse_workspace_settings_map};
 use crate::settings_editor::{SettingsEditorAction, SettingsEditorState, SettingsScopeTab};
 use crate::{BufferEntry, WorkbenchApp, empty_syntax_snapshot};
 
@@ -25,12 +21,10 @@ pub const SETTINGS_EDITOR_VIRTUAL_PATH: &str = "rscode://settings";
 
 impl WorkbenchApp {
     /// Opens the floating `1.151.1` `Settings` modal by default (focusing a docked tab if one exists).
-    ///
-    /// Performs **zero disk I/O and zero JSONC parsing** on the UI thread by reading pre-parsed
-    /// maps directly from [`ResolvedSettings`].
     pub fn open_settings_editor(&mut self) {
         self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
         self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
+        self.enqueue_settings_layers_reload();
         if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
             self.keybindings_editor.modal_open = false;
             self.settings_editor.modal_open = false;
@@ -58,6 +52,7 @@ impl WorkbenchApp {
         self.settings_editor.modal_open = false;
         self.settings_editor.user_raw = self.resolved_settings.user_raw().clone();
         self.settings_editor.workspace_raw = self.resolved_settings.workspace_raw().clone();
+        self.enqueue_settings_layers_reload();
         if let Some((gid, idx)) = find_settings_editor_tab(&self.editor_groups.root) {
             self.editor_groups.focus_group(gid);
             if let Some(group) = self.editor_groups.root.find_group_mut(gid) {
@@ -121,8 +116,6 @@ impl WorkbenchApp {
     }
 
     /// Opens the target `settings.json` for `scope` in a regular editable text tab.
-    ///
-    /// Creates an empty `{}` file if missing so users can immediately edit JSONC.
     pub fn open_settings_json(&mut self, scope: SettingsScopeTab) -> bool {
         let Some(abs_path) = self.settings_file_path(scope) else {
             self.settings_editor.status_banner = Some((
@@ -181,8 +174,7 @@ impl WorkbenchApp {
         opened
     }
 
-    /// Mutates (or removes when `value == None`) a single setting key via lossless JSONC CST,
-    /// refreshes `ResolvedSettings`, and updates any open `settings.json` buffer.
+    /// Mutates (or removes when `value == None`) a single setting key via lossless JSONC CST.
     pub fn mutate_setting_in_scope(
         &mut self,
         scope: SettingsScopeTab,
@@ -251,8 +243,7 @@ impl WorkbenchApp {
         Ok(())
     }
 
-    /// Imports host VS Code user settings strictly read-only into `rscode` User settings
-    /// using lossless CST node updates so existing comments and keys stay intact.
+    /// Imports host VS Code user settings into User settings via lossless CST updates.
     pub fn import_vscode_settings(&mut self) -> Result<usize, String> {
         let imported = read_vscode_user_settings().map_err(|err| {
             let msg = err.to_string();
@@ -603,51 +594,5 @@ impl WorkbenchApp {
         self.focus_editor_pending = true;
         self.sync_active_metadata();
         true
-    }
-}
-
-fn find_settings_editor_tab(node: &EditorGroupNode) -> Option<(u64, usize)> {
-    match node {
-        EditorGroupNode::Leaf(group) => group
-            .tabs
-            .iter()
-            .position(|t| t.kind == TabKind::SettingsEditor)
-            .map(|idx| (group.id, idx)),
-        EditorGroupNode::Split { first, second, .. } => {
-            find_settings_editor_tab(first).or_else(|| find_settings_editor_tab(second))
-        }
-    }
-}
-
-fn non_empty_or_default(src: &str) -> &str {
-    if src.trim().is_empty() { "{\n}\n" } else { src }
-}
-
-fn write_atomic_text(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.json");
-    let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
-    fs::write(&tmp_path, text)?;
-    if let Err(err) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-    Ok(())
-}
-
-fn paths_match(a: &Path, b: &Path) -> bool {
-    if a == b {
-        return true;
-    }
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(ca), Ok(cb)) => ca == cb,
-        _ => false,
     }
 }

@@ -1,8 +1,56 @@
 use cpui::{Color, CursorIcon, Place, Style, Ui};
 
-use super::DEFINE_KEYBINDING_PROMPT;
 use super::super::record::RecordKeysState;
+use super::DEFINE_KEYBINDING_PROMPT;
 use crate::vsc_ui::VscPalette;
+
+/// `.keybindings-editor { padding: 11px 0 0 27px }` (`keybindingsEditor.css:7`).
+const KEYBINDINGS_EDITOR_PAD_LEFT: f32 = 27.0;
+const KEYBINDINGS_EDITOR_PAD_TOP: f32 = 11.0;
+/// `modalEditorPart.ts` `MODAL_BORDER_WIDTH`.
+const MODAL_BORDER: f32 = 1.0;
+/// `DefineKeybindingWidget.WIDTH` / `.HEIGHT` (`keybindingWidgets.ts:137-138`).
+const DEFINE_WIDGET_WIDTH: f32 = 400.0;
+const DEFINE_WIDGET_HEIGHT: f32 = 110.0;
+
+/// Places `.defineKeybindingWidget` with the live Electron layout math.
+///
+/// `KeybindingsEditor.layout` sizes the overlay to the modal editor part
+/// (`modalWidth - 2`, `modalHeight - 2 - 33`). The overlay is `position:absolute`
+/// with `left/top:auto`, so its static origin is the editor padding box
+/// (`+27`, `+11`). `layout()` then sets
+/// `left = round((layout.width - 400) / 2)` and
+/// `top = round((layout.height - 110) / 2)` on the `400×110` content box
+/// (`+20px` pad `+2px` border → `422×132`).
+fn define_keybinding_card_origin(
+    win_w: f32,
+    win_h: f32,
+    modal_host: Option<bool>,
+    card_w: f32,
+    card_h: f32,
+) -> (f32, f32) {
+    if let Some(modal_maximized) = modal_host {
+        let modal = crate::preferences_modal::preferences_modal_rect(win_w, win_h, modal_maximized);
+        let layout_w = (modal.w - MODAL_BORDER * 2.0).max(DEFINE_WIDGET_WIDTH);
+        let layout_h =
+            (modal.h - MODAL_BORDER * 2.0 - crate::preferences_modal::PREFERENCES_MODAL_HEADER_H)
+                .max(DEFINE_WIDGET_HEIGHT);
+        let widget_left = ((layout_w - DEFINE_WIDGET_WIDTH) * 0.5).round();
+        let widget_top = ((layout_h - DEFINE_WIDGET_HEIGHT) * 0.5).round();
+        let card_x = modal.x + MODAL_BORDER + KEYBINDINGS_EDITOR_PAD_LEFT + widget_left;
+        let card_y = modal.y
+            + MODAL_BORDER
+            + crate::preferences_modal::PREFERENCES_MODAL_HEADER_H
+            + KEYBINDINGS_EDITOR_PAD_TOP
+            + widget_top;
+        (card_x, card_y)
+    } else {
+        (
+            ((win_w - card_w) * 0.5).max(8.0),
+            ((win_h - card_h) * 0.5 + 39.0).max(8.0),
+        )
+    }
+}
 
 /// Renders the centered translucent-backdrop `.defineKeybindingWidget` modal card.
 /// Returns `(dismiss_requested, optional_conflict_filter_query, card_rect)`.
@@ -13,11 +61,11 @@ pub(super) fn render_define_keybinding_modal(
     fg: Color,
     muted: Color,
     warn_fg: Color,
+    modal_host: Option<bool>,
 ) -> (bool, Option<String>, cpui::Rect) {
     let (win_w, win_h) = ui.window_size();
     // Exact upstream `DefineKeybindingWidget` (`keybindingWidgets.ts:138`, `keybindings.css:7`):
-    // `WIDTH=400 + 20px pad + 2px border = 422`, `HEIGHT=110 + 20px pad + 2px border = 132`,
-    // centered vertically inside the `Preferences` modal body (`y=373..504` at `1280×800`).
+    // `WIDTH=400 + 20px pad + 2px border = 422`, `HEIGHT=110 + 20px pad + 2px border = 132`.
     let card_w = 422.0_f32.min((win_w - 32.0).max(260.0));
     let conflict_lines = rec.conflicts.len().min(3) as f32;
     let card_h = if rec.conflicts.is_empty() {
@@ -25,8 +73,7 @@ pub(super) fn render_define_keybinding_modal(
     } else {
         152.0 + conflict_lines * 18.0
     };
-    let card_x = ((win_w - card_w) * 0.5).max(8.0);
-    let card_y = ((win_h - card_h) * 0.5 + 39.0).max(8.0);
+    let (card_x, card_y) = define_keybinding_card_origin(win_w, win_h, modal_host, card_w, card_h);
     let backdrop = crate::transparent();
 
     let mut filter_query: Option<String> = None;
@@ -97,9 +144,7 @@ pub(super) fn render_define_keybinding_modal(
                     let (_, link_r) = ui
                         .container(Style::row().w_fill().items_center())
                         .children_with_response(|ui| {
-                            ui.text(link_label)
-                                .text_size(11)
-                                .text_color(warn_fg);
+                            ui.text(link_label).text_size(11).text_color(warn_fg);
                         });
                     if link_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);

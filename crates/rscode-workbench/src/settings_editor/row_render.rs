@@ -95,6 +95,28 @@ pub(super) fn render_setting_row(
                                             .font_semibold()
                                             .truncate()
                                             .text_color(if is_muted { muted } else { pal.settings_header_fg });
+                                        if let Some(scope_label) =
+                                            super::filter::override_scope_label(
+                                                scope,
+                                                lang,
+                                                raw_maps.user,
+                                                raw_maps.workspace,
+                                                &row.key,
+                                            )
+                                        {
+                                            // settingsEditorSettingIndicators.ts: isConfigured →
+                                            // "Also modified in", else "Modified in".
+                                            let preface = if row.modified_in_active_scope {
+                                                " (Also modified in "
+                                            } else {
+                                                " (Modified in "
+                                            };
+                                            ui.text(preface).text_size(13).text_color(fg.alpha(0.9));
+                                            ui.text(scope_label)
+                                                .text_size(13)
+                                                .text_color(pal.text_link_fg);
+                                            ui.text(")").text_size(13).text_color(fg.alpha(0.9));
+                                        }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
                                         crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
@@ -549,6 +571,7 @@ pub(super) fn localized_settings_category<'a>(
         "Text Editor" => nls.lookup_plain(nk::SETTINGS_TEXT_EDITOR),
         "Workbench" => nls.lookup_plain(nk::SETTINGS_WORKBENCH),
         "Window" => nls.lookup_plain(nk::SETTINGS_WINDOW),
+        "Chat" => cat,
         "Features" => nls.lookup_plain(nk::SETTINGS_FEATURES),
         "Application" => nls.lookup_plain(nk::SETTINGS_APPLICATION),
         "Security" => nls.lookup_plain(nk::SETTINGS_SECURITY),
