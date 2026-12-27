@@ -310,13 +310,3 @@ pub(crate) fn resource_hover(
                 });
         });
 }
-
-// codicon.css requests grayscale smoothing. A centered 1px diagonal covers
-// 1 - (1 - 1/√2)² of a pixel. Undo cpui-render's gamma boost at that coverage.
-pub(crate) fn stroke_ink(fg: Color) -> Color {
-    // Rounding a fractional origin loses another E[offset²] = 1/12 pixel.
-    let coverage = std::f32::consts::SQRT_2 - 0.5 - 1.0 / 12.0;
-    let light = 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b >= 0.5;
-    let gamma = if light { 1.25 } else { 1.1 };
-    fg.alpha(fg.a * coverage / (1.0 - (1.0 - coverage).powf(gamma)))
-}

@@ -148,7 +148,7 @@ impl VscBreadcrumbs {
                                 ui.container(Style::row().w(16 + gap).items_center()).children(|ui| {
                                     let ink = seg.icon_color.unwrap_or(fg);
                                     ui.text(glyph).font(font).text_size(size).text_color(
-                                        if seg.is_seti_icon { ink } else { super::tabs::stroke_ink(ink) },
+                                        if seg.is_seti_icon { ink } else { super::diagonal_ink(ink) },
                                     );
                                 });
                             }
@@ -165,7 +165,7 @@ impl VscBreadcrumbs {
                             });
                             if idx + 1 < segments.len() {
                                 if let Some(ch) = chevron && codicon_font != FontKind::Ui {
-                                    ui.text(ch).font(codicon_font).text_size(16).text_color(super::tabs::stroke_ink(fg));
+                                    ui.text(ch).font(codicon_font).text_size(16).text_color(super::diagonal_ink(fg));
                                 } else {
                                     ui.text("›").text_size(13).text_color(fg);
                                 }

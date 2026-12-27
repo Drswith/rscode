@@ -109,7 +109,9 @@ pub(super) fn render_search_results(
                             .w_fill()
                             .h(22)
                             .pl(11.0 + tree_indent)
-                            .pr(if modern { 12 } else { 11 })
+                            // searchview.css:339 measures 12px. Classic already reserves
+                            // the sidebarPart.ts divider outside the tree (panels_shell.rs).
+                            .pr(if modern { 12.0 } else { 12.0 - crate::vsc_ui::STROKE_THICKNESS })
                             .gap(4)
                             .rounded(list_colors.row_radius)
                             .border(1, file_border)

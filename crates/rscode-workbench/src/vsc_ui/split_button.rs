@@ -58,13 +58,7 @@ impl VscSplitButton {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
         let icon_ch = codicon_name.and_then(codicon_glyph);
-        // codicon.css grayscale smoothing. A centered 1px diagonal leaves two
-        // triangles uncovered. Invert cpui-render's gammas_for at this coverage.
-        let ink = pal.btn_fg;
-        let light = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b >= 0.5;
-        let uncovered = (1.0 - std::f32::consts::FRAC_1_SQRT_2).powi(2);
-        let boosted = 1.0 - uncovered.powf(if light { 1.25 } else { 1.1 });
-        let icon_fg = ink.alpha(ink.a * (1.0 - uncovered) / boosted);
+        let icon_fg = super::diagonal_ink(pal.btn_fg);
         let chevron_ch = codicon_glyph("chevron-down");
 
         // button.css paints the translucent stroke over the button fill.

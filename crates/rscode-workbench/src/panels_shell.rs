@@ -26,6 +26,8 @@ impl WorkbenchApp {
         let editor = self.editor_groups.active_group().and_then(|g| g.active_tab_ref());
         // scm.contribution.ts gates Graph on a provider, not just a status snapshot.
         self.scm_view.git_provider_active = self.git_scm_worker.is_some();
+        self.scm_view.branch_has_upstream =
+            self.git_scm_worker.as_ref().and_then(|worker| worker.branch_has_upstream());
         self.scm_view.reveal_editor(editor.map(|t| (t.id, t.rel_path.as_path())));
         let bg = to_cpui_color(self.colors.side_bar_bg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);

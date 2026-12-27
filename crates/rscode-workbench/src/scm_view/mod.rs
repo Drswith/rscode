@@ -157,6 +157,7 @@ pub struct ScmViewState {
     pub focused_row_key: Option<u64>,
     panes: crate::vsc_ui::VscPaneStackState,
     pub(crate) git_provider_active: bool,
+    pub(crate) branch_has_upstream: Option<bool>,
     pane_expanded: [bool; 2],
     pane_weights: [f32; 2],
     last_editor: Option<u64>,
@@ -196,6 +197,7 @@ impl Default for ScmViewState {
             focused_row_key: None,
             panes: Default::default(),
             git_provider_active: false,
+            branch_has_upstream: None,
             pane_expanded: [true; 2],
             pane_weights: [40.0; 2],
             last_editor: None,
@@ -547,4 +549,28 @@ impl ScmViewState {
         self.commit_input_focused = commit_focused;
         action
     }
+}
+
+// codiconsLibrary.ts U+EA7C. At 1x, sample each quadrant of the three
+// codicon.ttf dots on a 2×2 grid to avoid the text renderer's contrast boost.
+fn render_toolbar_more(ui: &mut Ui<'_>, icons: &VsCodeIconTheme, fonts: WorkbenchFontKinds, fg: cpui::Color) {
+    if ui.scale_factor() != 1.0 {
+        crate::render_codicon(ui, icons, fonts, "more", "⋯", 16.0, fg);
+        return;
+    }
+    const UNIT: f32 = 16.0 / 300.0;
+    let radius = 19.0 * UNIT;
+    let samples = [0.25_f32, 0.75];
+    let mut covered = 0;
+    for x in samples {
+        for y in samples {
+            covered += u8::from(x * x + y * y <= radius * radius);
+        }
+    }
+    let ink = fg.alpha(fg.a * f32::from(covered) / 4.0);
+    ui.canvas(16, 16).pointer_events_none().paint(|p| {
+        for x in [75.0, 150.0, 225.0] {
+            p.rect(cpui::Rect::new(x * UNIT - 1.0, 7.0, 2.0, 2.0), ink);
+        }
+    });
 }

@@ -4,16 +4,12 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, mpsc};
-use std::thread;
-use std::time::{Duration, Instant};
-
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use thiserror::Error;
 
 use crate::GitFileStatus;
 
-const WATCHER_DEBOUNCE: Duration = Duration::from_millis(60);
+mod worker;
+pub use worker::GitScmWorker;
 
 /// Errors returned by headless Git SCM operations.
 #[derive(Debug, Error)]
@@ -78,7 +74,12 @@ pub struct GitScmSnapshot {
 /// detached `HEAD`, and unborn branches.
 #[must_use]
 pub fn parse_porcelain_v2_z(bytes: &[u8]) -> GitScmSnapshot {
+    parse_status(bytes).0
+}
+
+fn parse_status(bytes: &[u8]) -> (GitScmSnapshot, bool) {
     let mut snapshot = GitScmSnapshot::default();
+    let mut resolved_upstream = false;
     let mut records = bytes.split(|&b| b == 0);
 
     while let Some(record) = records.next() {
@@ -86,7 +87,12 @@ pub fn parse_porcelain_v2_z(bytes: &[u8]) -> GitScmSnapshot {
             continue;
         }
         match record[0] {
-            b'#' => parse_header_record(record, &mut snapshot),
+            b'#' => {
+                // historyProvider.ts:122 requires a resolved upstream commit. Git omits
+                // branch.ab for a gone ref and emits +0 -0 for an up-to-date ref.
+                resolved_upstream |= record.starts_with(b"# branch.ab ");
+                parse_header_record(record, &mut snapshot);
+            }
             b'1' => parse_ordinary_record(record, &mut snapshot),
             b'2' => {
                 let orig_path = records.next().filter(|p| !p.is_empty()).map(bytes_to_pathbuf);
@@ -107,7 +113,7 @@ pub fn parse_porcelain_v2_z(bytes: &[u8]) -> GitScmSnapshot {
         }
     }
 
-    snapshot
+    (snapshot, resolved_upstream)
 }
 
 fn parse_header_record(record: &[u8], snapshot: &mut GitScmSnapshot) {
@@ -275,6 +281,10 @@ pub fn resolve_git_dir(root: &Path) -> Option<PathBuf> {
 
 /// Reads the current Git SCM snapshot using `git status --porcelain=v2 --branch -z`.
 pub fn read_scm_snapshot(root: &Path) -> Result<GitScmSnapshot, GitError> {
+    read_status(root).map(|(snapshot, _)| snapshot)
+}
+
+fn read_status(root: &Path) -> Result<(GitScmSnapshot, bool), GitError> {
     if resolve_git_dir(root).is_none() {
         return Err(GitError::NotARepository(root.to_path_buf()));
     }
@@ -285,11 +295,12 @@ pub fn read_scm_snapshot(root: &Path) -> Result<GitScmSnapshot, GitError> {
             "status",
             "--porcelain=v2",
             "--branch",
+            "--ahead-behind",
             "-z",
             "--untracked-files=all",
         ],
     )?;
-    Ok(parse_porcelain_v2_z(&output))
+    Ok(parse_status(&output))
 }
 
 /// Reads the raw bytes of `rel_path` from the Git index (`git show :<rel_path>`).
@@ -550,317 +561,4 @@ fn run_git_with_stdin(root: &Path, args: &[&str], stdin_bytes: &[u8]) -> Result<
 /// Returns `Ok(Vec::new())` cleanly when `HEAD` is unborn or `rel_path` does not exist in `HEAD`.
 pub fn read_head_blob(root: &Path, rel_path: &Path) -> Result<Vec<u8>, GitError> {
     read_head_blob_inner(root, rel_path)
-}
-
-enum WorkerCmd {
-    Refresh,
-    SetGitProgram(Option<PathBuf>),
-    SetAutorefresh(bool),
-    StageFile(PathBuf),
-    StageAll,
-    UnstageFile(PathBuf),
-    UnstageAll,
-    DiscardChanges(PathBuf),
-    StageHunkPatch(String),
-    RevertHunkPatch(String),
-    Commit(String),
-    Shutdown,
-}
-
-/// Non-blocking background Git SCM worker that watches `.git/index` and `.git/HEAD`, executes
-/// SCM actions off the UI thread, and wakes the caller whenever a fresh snapshot arrives.
-pub struct GitScmWorker {
-    root: PathBuf,
-    cmd_tx: mpsc::Sender<WorkerCmd>,
-    snapshot_rx: mpsc::Receiver<GitScmSnapshot>,
-    error_rx: mpsc::Receiver<GitError>,
-    latest: Option<GitScmSnapshot>,
-    last_error: Option<String>,
-    _watcher: Option<RecommendedWatcher>,
-    thread: Option<thread::JoinHandle<()>>,
-}
-
-impl GitScmWorker {
-    /// Starts a background SCM worker for `root`, invoking `wake` whenever a new snapshot or
-    /// error is ready to be polled.
-    pub fn open(root: PathBuf, wake: Box<dyn Fn() + Send + Sync>) -> Result<Self, GitError> {
-        let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCmd>();
-        let (snapshot_tx, snapshot_rx) = mpsc::channel::<GitScmSnapshot>();
-        let (error_tx, error_rx) = mpsc::channel::<GitError>();
-        let wake_arc: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
-
-        let watcher = if let Some(git_dir) = resolve_git_dir(&root) {
-            let watch_tx = cmd_tx.clone();
-            let mut w = notify::recommended_watcher(move |res: notify::Result<Event>| {
-                let Ok(event) = res else {
-                    return;
-                };
-                // Linux inotify emits `Access` events when `git status` reads `.git/index` or `HEAD`.
-                if matches!(event.kind, EventKind::Access(_)) {
-                    return;
-                }
-                if event.paths.iter().any(|p| is_watched_git_metadata(p)) {
-                    let _ = watch_tx.send(WorkerCmd::Refresh);
-                }
-            })?;
-            w.watch(&git_dir, RecursiveMode::NonRecursive)?;
-            Some(w)
-        } else {
-            None
-        };
-
-        let worker_root = root.clone();
-        let worker_wake = Arc::clone(&wake_arc);
-        let thread = thread::Builder::new()
-            .name("rscode-git-scm".to_owned())
-            .spawn(move || {
-                run_worker_loop(&worker_root, cmd_rx, snapshot_tx, error_tx, worker_wake);
-            })?;
-
-        // Kick off initial async snapshot load.
-        let _ = cmd_tx.send(WorkerCmd::Refresh);
-
-        Ok(Self {
-            root,
-            cmd_tx,
-            snapshot_rx,
-            error_rx,
-            latest: None,
-            last_error: None,
-            _watcher: watcher,
-            thread: Some(thread),
-        })
-    }
-
-    /// Returns the workspace root directory managed by this worker.
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
-    /// Requests an asynchronous SCM status refresh.
-    pub fn refresh(&self) {
-        let _ = self.cmd_tx.send(WorkerCmd::Refresh);
-    }
-
-    /// Configures a custom `git` executable path (from `Application`-scoped `git.path`).
-    pub fn set_git_program(&self, program: Option<PathBuf>) {
-        let _ = self.cmd_tx.send(WorkerCmd::SetGitProgram(program));
-    }
-
-    /// Enables or disables automatic refresh on `.git` watcher events (`git.autorefresh`).
-    pub fn set_autorefresh(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(WorkerCmd::SetAutorefresh(enabled));
-    }
-
-    /// Non-blockingly drains queued snapshots, returning the newest one if any arrived.
-    pub fn poll_snapshot(&mut self) -> Option<GitScmSnapshot> {
-        let mut newest = None;
-        while let Ok(snap) = self.snapshot_rx.try_recv() {
-            newest = Some(snap);
-        }
-        if let Some(ref snap) = newest {
-            self.latest = Some(snap.clone());
-        }
-        newest
-    }
-
-    /// Returns the most recently polled snapshot, if available.
-    #[must_use]
-    pub fn latest_snapshot(&self) -> Option<&GitScmSnapshot> {
-        self.latest.as_ref()
-    }
-
-    /// Non-blockingly drains queued action/refresh errors, returning the newest one if any arrived.
-    pub fn poll_error(&mut self) -> Option<GitError> {
-        let mut newest = None;
-        while let Ok(err) = self.error_rx.try_recv() {
-            newest = Some(err);
-        }
-        if let Some(ref err) = newest {
-            self.last_error = Some(err.to_string());
-        }
-        newest
-    }
-
-    /// Returns the most recently drained error message, if any.
-    #[must_use]
-    pub fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
-    }
-
-    /// Dispatches staging of a single file on the worker thread and triggers a refresh.
-    pub fn stage_file(&self, rel_path: PathBuf) {
-        let _ = self.cmd_tx.send(WorkerCmd::StageFile(rel_path));
-    }
-
-    /// Dispatches staging of all files on the worker thread and triggers a refresh.
-    pub fn stage_all(&self) {
-        let _ = self.cmd_tx.send(WorkerCmd::StageAll);
-    }
-
-    /// Dispatches unstaging of a single file on the worker thread and triggers a refresh.
-    pub fn unstage_file(&self, rel_path: PathBuf) {
-        let _ = self.cmd_tx.send(WorkerCmd::UnstageFile(rel_path));
-    }
-
-    /// Dispatches unstaging of all files on the worker thread and triggers a refresh.
-    pub fn unstage_all(&self) {
-        let _ = self.cmd_tx.send(WorkerCmd::UnstageAll);
-    }
-
-    /// Dispatches discarding changes for a single file on the worker thread and triggers a refresh.
-    pub fn discard_changes(&self, rel_path: PathBuf) {
-        let _ = self.cmd_tx.send(WorkerCmd::DiscardChanges(rel_path));
-    }
-
-    /// Dispatches staging a single hunk patch on the worker thread and triggers a refresh.
-    pub fn stage_hunk_patch(&self, patch: String) {
-        let _ = self.cmd_tx.send(WorkerCmd::StageHunkPatch(patch));
-    }
-
-    /// Dispatches reverting a single hunk patch on the worker thread and triggers a refresh.
-    pub fn revert_hunk_patch(&self, patch: String) {
-        let _ = self.cmd_tx.send(WorkerCmd::RevertHunkPatch(patch));
-    }
-
-    /// Dispatches a commit on the worker thread and triggers a refresh.
-    pub fn commit(&self, message: String) {
-        let _ = self.cmd_tx.send(WorkerCmd::Commit(message));
-    }
-}
-
-impl Drop for GitScmWorker {
-    fn drop(&mut self) {
-        let _ = self.cmd_tx.send(WorkerCmd::Shutdown);
-        if let Some(handle) = self.thread.take() {
-            let _ = handle.join();
-        }
-    }
-}
-
-fn is_watched_git_metadata(path: &Path) -> bool {
-    matches!(
-        path.file_name().and_then(|n| n.to_str()),
-        Some(
-            "index"
-                | "index.lock"
-                | "HEAD"
-                | "HEAD.lock"
-                | "MERGE_HEAD"
-                | "REBASE_HEAD"
-                | "CHERRY_PICK_HEAD"
-                | "packed-refs"
-        )
-    )
-}
-
-fn run_worker_loop(
-    root: &Path,
-    cmd_rx: mpsc::Receiver<WorkerCmd>,
-    snapshot_tx: mpsc::Sender<GitScmSnapshot>,
-    error_tx: mpsc::Sender<GitError>,
-    wake: Arc<dyn Fn() + Send + Sync>,
-) {
-    let mut pending_refresh = false;
-    let mut autorefresh = true;
-    while let Ok(cmd) = cmd_rx.recv() {
-        let mut current = Some(cmd);
-        let mut debounce_deadline: Option<Instant> = None;
-        while let Some(c) = current.take() {
-            let action_res = match c {
-                WorkerCmd::Refresh => {
-                    if autorefresh {
-                        pending_refresh = true;
-                    }
-                    Ok(())
-                }
-                WorkerCmd::SetGitProgram(program) => {
-                    WORKER_GIT_PROGRAM.with(|slot| {
-                        *slot.borrow_mut() = program.filter(|p| !p.as_os_str().is_empty());
-                    });
-                    if autorefresh {
-                        pending_refresh = true;
-                    }
-                    Ok(())
-                }
-                WorkerCmd::SetAutorefresh(enabled) => {
-                    autorefresh = enabled;
-                    Ok(())
-                }
-                WorkerCmd::StageFile(p) => {
-                    pending_refresh = true;
-                    stage_file(root, &p)
-                }
-                WorkerCmd::StageAll => {
-                    pending_refresh = true;
-                    stage_all(root)
-                }
-                WorkerCmd::UnstageFile(p) => {
-                    pending_refresh = true;
-                    unstage_file(root, &p)
-                }
-                WorkerCmd::UnstageAll => {
-                    pending_refresh = true;
-                    unstage_all(root)
-                }
-                WorkerCmd::DiscardChanges(p) => {
-                    pending_refresh = true;
-                    discard_changes(root, &p)
-                }
-                WorkerCmd::StageHunkPatch(patch) => {
-                    pending_refresh = true;
-                    stage_hunk_patch(root, &patch)
-                }
-                WorkerCmd::RevertHunkPatch(patch) => {
-                    pending_refresh = true;
-                    revert_hunk_patch(root, &patch)
-                }
-                WorkerCmd::Commit(msg) => {
-                    pending_refresh = true;
-                    commit(root, &msg)
-                }
-                WorkerCmd::Shutdown => return,
-            };
-
-            if let Err(err) = action_res {
-                let _ = error_tx.send(err);
-                (wake)();
-            }
-
-            // Coalesce rapid refresh bursts from filesystem watchers with a bounded deadline
-            // so continuous watcher traffic cannot starve snapshot publishing.
-            if pending_refresh {
-                let deadline = *debounce_deadline
-                    .get_or_insert_with(|| Instant::now() + WATCHER_DEBOUNCE);
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    break;
-                }
-                match cmd_rx.recv_timeout(remaining) {
-                    Ok(next) => current = Some(next),
-                    Err(mpsc::RecvTimeoutError::Timeout) => break,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                }
-            }
-        }
-
-        if pending_refresh {
-            pending_refresh = false;
-            if resolve_git_dir(root).is_some() {
-                match read_scm_snapshot(root) {
-                    Ok(snap) => {
-                        if snapshot_tx.send(snap).is_err() {
-                            return;
-                        }
-                        (wake)();
-                    }
-                    Err(err) => {
-                        let _ = error_tx.send(err);
-                        (wake)();
-                    }
-                }
-            }
-        }
-    }
 }

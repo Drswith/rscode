@@ -537,7 +537,7 @@ fn render_tab_inner(
                 // editorActions.ts:461 uses closeSmall (codiconsLibrary.ts, absent in the name map).
                 let glyph = if ctx.font_kinds.codicon == cpui::FontKind::Ui { '×' } else { '\u{ecee}' };
                 ui.text(glyph).font(ctx.font_kinds.codicon).text_size(16)
-                    .text_color(crate::vsc_ui::tabs::stroke_ink(base_fg));
+                    .text_color(crate::vsc_ui::diagonal_ink(base_fg));
             }
         });
     if close_r.hovered() {

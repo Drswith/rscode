@@ -137,6 +137,16 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
     ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
     ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
+    // Wave 3p
+    ("dark_2026_modern", "02_02_inactive_tab_hover_close_x"),
+    ("light_2026_modern", "02_02_inactive_tab_hover_close_x"),
+    ("dark_2026_modern", "02_04_breadcrumbs_idle"),
+    ("dark_2026_modern", "03_08_ctx_scm_modified_file"),
+    ("light_2026_modern", "03_08_ctx_scm_modified_file"),
+    ("dark_modern_classic", "08_02_scm_commit_autogrow_and_split_button"),
+    ("light_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
+    ("dark_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
+    ("light_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -270,6 +280,12 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "07_03_sidebar_sash_hover_drag"),
     ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
     ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
+    // Wave 3p
+    ("dark_2026_modern", "02_02_inactive_tab_hover_close_x"),
+    ("light_2026_modern", "02_02_inactive_tab_hover_close_x"),
+    ("dark_modern_classic", "06_02_search_sidebar_input_focus"),
+    ("dark_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
+    ("light_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
 ];
 
 fn repo_root() -> PathBuf {

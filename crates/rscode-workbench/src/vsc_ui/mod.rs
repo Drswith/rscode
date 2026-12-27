@@ -280,7 +280,31 @@ pub fn cpui_theme_from_workbench(colors: &WorkbenchColors, is_dark: bool) -> The
 // codicon.css requests grayscale smoothing. Undo cpui-render 0.4.3's text
 // contrast boost for hairlines using mean ramp coverage ∫(1-(1-x)^γ)dx = γ/(γ+1).
 pub(crate) fn codicon_ink(color: Color) -> Color {
-    let light = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b >= 0.5;
-    let gamma = if light { 1.25 } else { 1.1 };
+    let gamma = glyph_gamma(color);
     color.alpha(color.a * (gamma + 1.0) / (2.0 * gamma))
+}
+
+// codicon.css requests grayscale smoothing. For a 1px diagonal the covered
+// area is 1 - (1 - 1/√2)², less E[offset²] = 1/12 for a rounded origin.
+// Undo the cpui-render 0.4.3 coverage curve once at that mean coverage.
+pub(crate) fn diagonal_ink(color: Color) -> Color {
+    let coverage = std::f32::consts::SQRT_2 - 0.5 - 1.0 / 12.0;
+    let boosted = 1.0 - (1.0 - coverage).powf(glyph_gamma(color));
+    color.alpha(color.a * coverage / boosted)
+}
+
+fn glyph_gamma(color: Color) -> f32 {
+    let light = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b >= 0.5;
+    if light { 1.25 } else { 1.1 }
+}
+
+#[test]
+fn diagonal_grayscale_preserves_tint_and_transparency() {
+    for value in [0.0, 1.0] {
+        let color = Color { r: value, g: value, b: value, a: 1.0 };
+        let ink = diagonal_ink(color.alpha(0.5));
+        assert_eq!((ink.r, ink.g, ink.b), (color.r, color.g, color.b));
+        assert!(ink.a > 0.0 && ink.a < 0.5);
+        assert_eq!(diagonal_ink(color.alpha(0.0)).a, 0.0);
+    }
 }
