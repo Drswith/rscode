@@ -289,11 +289,21 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
             .set_selections(SelectionSet::single(Selection::range(0, 4)));
     }
     h.frame();
-    h.secondary_click_at((650.0, 260.0));
+    let canvas = h.app.active_tab_view().unwrap().last_rect;
+    h.secondary_click_at((canvas.x + 74.0, canvas.y + 10.0));
+    assert_eq!(h.app.active_buffer_entry().unwrap().buffer.selections().primary(), Selection::range(0, 4));
     assert!(
         has_menu_item(&h, "Acme Selection Only"),
         "Zone 1 should mount editorHasSelection ext menu item when text is selected"
     );
+    h.key(Key::Escape);
+    h.settle();
+
+    h.secondary_click_at((650.0, 260.0));
+    let selection = h.app.active_buffer_entry().unwrap().buffer.selections().primary();
+    assert_eq!(selection.anchor, selection.head);
+    assert!(selection.head > 4);
+    assert!(!has_menu_item(&h, "Acme Selection Only"));
     h.key(Key::Escape);
     h.settle();
 

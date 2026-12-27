@@ -76,7 +76,7 @@ impl SvgIconCache {
         if let Some(&existing) = self.key_by_source.get(source_id) {
             return Some(existing);
         }
-        let bitmap = rasterize_svg(svg, size)?;
+        let bitmap = rasterize_svg(svg, size, false)?;
         let key = self.next_key;
         self.next_key = self.next_key.checked_add(1)?;
         self.bitmaps.insert(key, bitmap);

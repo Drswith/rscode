@@ -45,7 +45,7 @@ impl WorkbenchApp {
             && let Some(parent) = rel_path.parent()
             && !parent.as_os_str().is_empty()
         {
-            index.expand_ancestors(parent);
+            index.expand_ancestors(rel_path);
             self.explorer_panes.ux.invalidate_filter_cache();
         }
     }

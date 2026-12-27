@@ -93,6 +93,10 @@ impl VscHoverTooltip {
             if st.hidden_id == Some(id) && !hovered {
                 st.hidden_id = None;
             }
+            // A click may arrive before the first hover timer is armed.
+            if clicked {
+                st.hidden_id = Some(id);
+            }
             if escaped || clicked {
                 if st.active_id == Some(id) || st.pending_id == Some(id) {
                     st.active_id = None;
@@ -294,23 +298,25 @@ impl VscHoverTooltip {
                 });
             }
             Side::Right => {
-                let cx = card.x - TOOLTIP_CARET_SIZE;
-                let cy = (anchor_cy - span * 0.5)
+                // hover.css rotates a 6px square 135 degrees, projecting 4px beyond the card.
+                let cx = card.x - depth;
+                let span = depth * 2.0;
+                let cy = (anchor_cy - span * 0.5).floor()
                     .clamp(card.y + 4.0, (card.y + card.h - span - 4.0).max(card.y + 4.0));
                 ui.overlay(Place::At(cx, cy)).children(|ui| {
-                    ui.canvas(depth, span).paint(|p| {
-                        for c in 0..3_usize {
+                    ui.canvas(depth + 1.0, span).paint(|p| {
+                        for c in 0..4_usize {
                             let cf = c as f32;
-                            let outer_h = cf * 2.0 + 1.0;
+                            let outer_h = cf * 2.0 + 2.0;
                             let outer_y = (span - outer_h) * 0.5;
-                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
+                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border.mix(bg, 0.3));
                             if c >= 1 {
-                                let inner_h = (c - 1) as f32 * 2.0 + 1.0;
+                                let inner_h = cf * 2.0;
                                 let inner_y = (span - inner_h) * 0.5;
                                 p.rect(Rect::new(cf, inner_y, 1.0, inner_h), bg);
                             }
                         }
-                        p.rect(Rect::new(TOOLTIP_CARET_SIZE, 1.0, 1.0, span - 2.0), bg);
+                        p.rect(Rect::new(depth, 1.0, 1.0, span - 2.0), bg);
                     });
                 });
             }
@@ -361,6 +367,7 @@ impl VscHoverTooltip {
             .shadow(12, 0, shadow_color)
             .px(8.0)
             .py(2.0)
+            .justify_center()
             .items_center()
             .children_with_response(content);
         resp.rect()

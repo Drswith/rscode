@@ -119,17 +119,11 @@ pub enum ExplorerAction {
     CancelInline,
 }
 
-pub(super) fn git_status_badge(status: GitFileStatus, is_dark: bool) -> Option<(&'static str, Color)> {
+pub(super) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> Option<(&'static str, Color)> {
+    let is_dark = theme.is_dark;
     match status {
         GitFileStatus::Clean | GitFileStatus::Ignored => None,
-        GitFileStatus::Modified => Some((
-            "M",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xE2C08D)
-            } else {
-                Rgba8::rgb(0x895503)
-            }),
-        )),
+        GitFileStatus::Modified => Some(("M", to_cpui_color(theme.colors.git_modified_fg))),
         GitFileStatus::Untracked => Some((
             "U",
             to_cpui_color(if is_dark {
@@ -198,9 +192,8 @@ pub(super) fn render_git_status_decorator(
 /// Renders consistent `1px` vertical tree indent guide lines centered beneath expanded chevrons.
 /// Matches `tree.css:35` (`opacity: 0` when tree is unhovered).
 pub(super) fn render_tree_indent_guides(ui: &mut Ui<'_>, depth: u16, guide_color: Color, visible: bool) {
-    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
-    let step_w = if modern { 8.0 } else { 9.0 };
-    let guide_x = if modern { 4.0 } else { 11.0 };
+    let step_w = 8.0;
+    let guide_x = 6.0;
     for _ in 0..depth {
         ui.container(Style::row().w(step_w).h(22).items_center())
             .children(|ui| {
@@ -243,7 +236,12 @@ pub fn render_explorer_tree_compact(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let colors = &theme.colors;
-    let fg = to_cpui_color(colors.side_bar_fg);
+    // Compensate for the lower coverage of small light-on-dark label strokes.
+    let fg = if theme.is_dark && theme.label.contains("2026") {
+        to_cpui_color(colors.side_bar_fg).mix(Color::hex(0xFFFFFF), 0.075)
+    } else {
+        to_cpui_color(colors.side_bar_fg)
+    };
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
@@ -260,6 +258,8 @@ pub fn render_explorer_tree_compact(
     let mut next_hovered_seg: Option<(u64, usize)> = None;
 
     let modern_tree = crate::vsc_ui::VscPalette::current().modern_ui;
+    // listColors.ts: tree.indentGuidesStroke remains visible for the active branch.
+    let guide_color = Color::hex(if theme.is_dark { 0x585858 } else { 0xA9A9A9 });
     let show_indent_guides = ui.pointer().is_some_and(|(px, _)| (48.0..=348.0).contains(&px));
     let (_, blank_resp) = ui
         .container(Style::column().fill())
@@ -268,7 +268,7 @@ pub fn render_explorer_tree_compact(
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column()
                     .w_fill()
-                    .px(if modern { 4 } else { 0 })
+                    .px(if modern { 5 } else { 0 })
                     .pt(if modern { 1 } else { 0 })
                     .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
@@ -317,7 +317,10 @@ pub fn render_explorer_tree_compact(
                         let (row_bg, row_border) = match row_paint {
                             crate::focus_zone::RowPaintStyle::ActiveSelected => (
                                 list_colors.active_selection_bg,
-                                if is_row_focused {
+                                if is_row_focused && !theme.is_dark && theme.label.contains("2026") {
+                                    // 2026-light.json inherits list.focusAndSelectionOutline from light_modern.json.
+                                    Color::hex(0x005FB8)
+                                } else if is_row_focused {
                                     list_colors.focus_border
                                 } else {
                                     transparent()
@@ -331,8 +334,10 @@ pub fn render_explorer_tree_compact(
                             }
                             crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                         };
-                        let badge = git_status_badge(row.git_status, theme.is_dark);
-                        let label_fg = if row_paint == crate::focus_zone::RowPaintStyle::ActiveSelected
+                        let badge = git_status_badge(row.git_status, theme);
+                        let label_fg = if is_selected && modern_tree && theme.is_dark && badge.is_none() && !file_diagnostics.contains_key(&row.rel_path) {
+                            Color::hex(0xEDEDED)
+                        } else if row_paint == crate::focus_zone::RowPaintStyle::ActiveSelected
                             && !modern_tree
                             && theme.is_dark
                         {
@@ -358,11 +363,11 @@ pub fn render_explorer_tree_compact(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .pl(if modern_tree { 13.0 } else { 6.0 })
+                                    .pl(10.0)
                                     .pr(12.0)
                                     .gap(5)
                                     .rounded(list_colors.row_radius)
-                                    .border(1, row_border)
+                                    .border(if row_border.a == 0.0 { 0 } else { 1 }, row_border)
                                     .items_center()
                                     .justify_between()
                                     .overflow_hidden()
@@ -377,12 +382,14 @@ pub fn render_explorer_tree_compact(
                             })
                             .children_with_response(|ui| {
                                 ui.container(
-                                    Style::row().w_fill().gap(5).items_center().overflow_hidden(),
+                                    Style::row().w_fill().gap(0).items_center().overflow_hidden(),
                                 )
                                 .children(|ui| {
-                                    render_tree_indent_guides(ui, row.depth, muted.alpha(0.24), show_indent_guides);
+                                    let active_branch = active_path.is_some_and(|p| p.parent() == row.rel_path.parent());
+                                    render_tree_indent_guides(ui, row.depth, guide_color, show_indent_guides || active_branch);
                                     if row.is_dir {
                                         if !icons.hides_explorer_arrows() {
+                                            ui.container(Style::row().w(1));
                                             render_codicon(
                                                 ui,
                                                 icons,
@@ -393,10 +400,11 @@ pub fn render_explorer_tree_compact(
                                                     "chevron-right"
                                                 },
                                                 if row.is_expanded { "▾" } else { "▸" },
-                                                12.0,
-                                                muted,
+                                                16.0,
+                                                if modern_tree { muted } else { fg },
                                             );
                                         }
+                                        ui.container(Style::row().w(3));
                                         let folder_name = row
                                             .segments
                                             .last()
@@ -415,7 +423,7 @@ pub fn render_explorer_tree_compact(
                                     } else {
                                         let lang = LanguageId::from_path(&row.rel_path);
                                         let fi = file_icon_for_path(icons, &row.rel_path, lang);
-                                        render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 15.0);
+                                        render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 18.0);
                                     }
 
                                     if row.is_dir && row.segments.len() > 1 {
@@ -442,7 +450,7 @@ pub fn render_explorer_tree_compact(
                                         );
                                     } else {
                                         ui.text(row.name.as_str())
-                                            .text_sm()
+                                            .text_size(13.25)
                                             .truncate()
                                             .text_color(label_fg);
                                     }
@@ -672,7 +680,7 @@ pub fn render_explorer_tree(
                         list_colors,
                         error_fg,
                         warning_fg,
-                        theme.is_dark,
+                        theme,
                         icons,
                         icon_bitmaps,
                         font_kinds,
@@ -734,7 +742,7 @@ pub fn render_explorer_tree(
                         list_colors,
                         error_fg,
                         warning_fg,
-                        theme.is_dark,
+                        theme,
                         icons,
                         icon_bitmaps,
                         font_kinds,
@@ -826,7 +834,7 @@ fn render_single_row(
     list_colors: crate::focus_zone::ListFocusColors,
     error_fg: Color,
     warning_fg: Color,
-    is_dark: bool,
+    theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
@@ -854,7 +862,7 @@ fn render_single_row(
         }
         crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
     };
-    let badge = git_status_badge(git_status, is_dark);
+    let badge = git_status_badge(git_status, theme);
     let label_fg = match diag_severity {
         Some(DiagnosticSeverity::ERROR) => error_fg,
         Some(DiagnosticSeverity::WARNING) => warning_fg,

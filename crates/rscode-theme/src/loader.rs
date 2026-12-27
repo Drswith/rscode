@@ -217,6 +217,12 @@ impl ThemeLoader {
         if !has("titleBar.border") && let Some(c) = base_border { colors.title_bar_border = c; }
         if !has("sideBar.foreground") && let Some(c) = base_fg { colors.side_bar_fg = c; }
         if !has("sideBar.border") && let Some(c) = base_border { colors.side_bar_border = c; }
+        if !has("modernActivityBarItem.hoverForeground") {
+            colors.modern_activity_bar_hover_fg = colors.activity_bar_fg;
+        }
+        if !has("modernActivityBarItem.hoverBackground") {
+            colors.modern_activity_bar_hover_bg = colors.list_hover_bg;
+        }
         if !has("tab.border") && let Some(c) = base_border { colors.tab_border = c; }
         if !has("editor.foreground") && let Some(c) = base_fg { colors.editor_fg = c; }
         if !has("panel.border") && let Some(c) = base_border { colors.panel_border = c; }

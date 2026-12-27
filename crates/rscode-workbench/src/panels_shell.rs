@@ -522,8 +522,8 @@ impl WorkbenchApp {
                     Style::row()
                         .w_fill()
                         .h(hdr_inner_h)
-                        .pl(if is_modern { 0 } else { 8 })
-                        .pr(if is_modern { 7 } else { 8 })
+                        .pl(if is_modern { 2 } else { 8 })
+                        .pr(if is_modern { 5 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
@@ -569,6 +569,7 @@ impl WorkbenchApp {
                                         tab_key,
                                         label,
                                         active,
+                                        my_vis == 0,
                                         prev_is_active,
                                         next_is_active,
                                         tab_h,
@@ -685,6 +686,7 @@ impl WorkbenchApp {
                                     0x7a00_00ff_u64,
                                     ports_label,
                                     false,
+                                    visible_tab_count == 0,
                                     ports_prev_active,
                                     false,
                                     tab_h,
@@ -768,6 +770,15 @@ impl WorkbenchApp {
                             );
                         }
                         if active_panel_id == ViewContainerId::Terminal {
+                            // terminalView.ts shows the session title inline when the tabs tree is hidden.
+                            if let [session] = self.terminals.as_slice() {
+                                ui.container(Style::row().h(22).max_w(160).gap(4).items_center())
+                                    .children(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, inactive_fg);
+                                        ui.text(&session.title).text_size(12).truncate()
+                                            .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
+                                    });
+                            }
                             let ta = crate::terminal_panel::render_terminal_panel_actions(
                                 ui,
                                 panel_maximized,
@@ -851,7 +862,13 @@ impl WorkbenchApp {
             }
         });
 
-        ui.container(Style::column().fill().bg(bg))
+        let body = Style::column().fill().bg(bg);
+        let body = if is_modern && is_problems_panel {
+            body.pl(shell_metrics.spacing + 1.0).pr(1)
+        } else {
+            body
+        };
+        ui.container(body)
             .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
 
         if open_keybindings {

@@ -97,7 +97,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 cpui::Color::hex(0x636363)
             }
         } else {
-            to_cpui_color(app.colors.side_bar_fg)
+            to_cpui_color(app.colors.side_bar_fg).alpha(0.96)
         },
         sash_hover_border: to_cpui_color(app.colors.focus_border),
         show_header_border: true,
@@ -136,7 +136,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     .w(if modern {
                         if is_light_modern { 16.0 } else { 18.0 }
                     } else {
-                        13.0
+                        14.0
                     })
                     .pl(if modern {
                         if is_light_modern { 2.0 } else { 5.0 }

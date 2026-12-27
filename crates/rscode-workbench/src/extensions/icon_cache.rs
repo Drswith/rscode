@@ -23,7 +23,7 @@ use rscode_vsix::{
     read_extension_icon,
 };
 
-use super::png_decode::{decode_png_rgba, scale_rgba_bilinear, scale_rgba_contain};
+use super::png_decode::{decode_png_rgba, scale_rgba_contain, scale_rgba_gaussian};
 
 /// List row extension icon edge length matching `extensionsWidgets.css` (`36×36` logical px)
 /// and live Electron `08_03_extensions_list_item_real_icon` (`icon_0: 36×36`).
@@ -172,11 +172,8 @@ pub fn decode_icon_bytes_to_rgba(
 type DecodedIconPair = (Arc<[u8]>, Arc<[u8]>);
 
 fn scale_png_list_icon(src: &[u8], src_w: u32, src_h: u32) -> Vec<u8> {
-    // Match macOS 2×→1× backing-store downsampling when source is between 1× and 2× target size.
-    let hi_size = LIST_ICON_SIZE * 2;
-    if src_w == src_h && src_w > LIST_ICON_SIZE && src_w < hi_size {
-        let up = scale_rgba_bilinear(src, src_w, src_h, hi_size, hi_size);
-        return scale_rgba_contain(&up, hi_size, hi_size, LIST_ICON_SIZE, LIST_ICON_SIZE);
+    if src_w == src_h && src_w > LIST_ICON_SIZE && src_w < LIST_ICON_SIZE * 2 {
+        return scale_rgba_gaussian(src, src_w, LIST_ICON_SIZE);
     }
     scale_rgba_contain(src, src_w, src_h, LIST_ICON_SIZE, LIST_ICON_SIZE)
 }
@@ -198,8 +195,7 @@ fn decode_icon_pair(format: ExtensionIconFormat, bytes: &[u8]) -> Option<Decoded
         ExtensionIconFormat::Svg => {
             let raw = std::str::from_utf8(bytes).ok()?;
             let mut cache = SvgIconCache::new();
-            let list_key = cache.insert_svg("ext-icon-list", raw, LIST_ICON_SIZE as u16)?;
-            let list = cache.get(list_key)?.rgba.clone();
+            let list = rscode_theme::RgbaBitmap::from_svg_multisampled(raw, LIST_ICON_SIZE as u16)?.rgba;
             let detail_key = cache.insert_svg("ext-icon-detail", raw, DETAIL_ICON_SIZE as u16)?;
             let detail = cache.get(detail_key)?.rgba.clone();
             Some((list, detail))
@@ -354,6 +350,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn list_icons_preserve_coverage_and_ignore_transparent_rgb() {
+        let svg = r##"<svg viewBox="0 0 2 2"><rect width="1" height="2" fill="#ff0000"/></svg>"##;
+        let half = rscode_theme::RgbaBitmap::from_svg_multisampled(svg, 1).unwrap();
+        assert_eq!(&*half.rgba, &[255, 0, 0, 128]);
+        let mut src = [10, 20, 30, 128].repeat(64 * 64);
+        assert_eq!(scale_png_list_icon(&src, 64, 64), [10, 20, 30, 128].repeat(36 * 36));
+        src[..4].copy_from_slice(&[255, 255, 255, 0]);
+        let scaled = scale_png_list_icon(&src, 64, 64);
+        assert_eq!(&scaled[..3], &[10, 20, 30]);
+        assert!(scaled[3] < 128);
+    }
+
+    #[test]
     fn decodes_vsix_icon_fixtures_png_and_svg_to_36x36_rgba() {
         let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../specs/ui-pairs/fixtures/vsix");
@@ -375,8 +384,10 @@ mod tests {
             .expect("extract fixture vsix");
             let (fmt, bytes) =
                 read_extension_icon(&pkg.install_dir).expect("read cached fixture icon");
-            let rgba = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE)
+            let list = decode_icon_bytes_to_rgba(fmt, &bytes, LIST_ICON_SIZE).unwrap();
+            let (rgba, _) = decode_icon_pair(fmt, &bytes)
                 .expect("decode icon to 36x36 RGBA");
+            assert_eq!(list.len(), rgba.len());
             assert_eq!(rgba.len(), (LIST_ICON_SIZE * LIST_ICON_SIZE * 4) as usize);
             // Center pixel must be opaque and colorful, not empty placeholder.
             let mid = ((LIST_ICON_SIZE / 2) * LIST_ICON_SIZE + (LIST_ICON_SIZE / 2)) as usize * 4;

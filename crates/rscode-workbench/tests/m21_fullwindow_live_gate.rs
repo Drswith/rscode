@@ -458,7 +458,11 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
                 (pn.x + pn.w * 0.44 + ox, pn.y + 120.0)
             }
         }
-        "editor.canvas" => (er.x + ox.max(80.0), er.y + 64.0 + oy.max(40.0)),
+        "editor.canvas" => {
+            // capture-fullwindow-ui-pairs.mjs targets .view-lines after the gutter and breadcrumbs.
+            let canvas = h.app.active_tab_view().expect("active editor canvas").last_rect;
+            (canvas.x + 70.0 + ox.max(80.0), canvas.y + oy.max(40.0))
+        }
         "find.toggle_replace" => {
             let zone = Rect::new(er.x + er.w - 460.0, er.y, 120.0, 140.0);
             let chev_r = char::from_u32(60086).unwrap_or('▸').to_string();
@@ -660,17 +664,17 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
         }
         "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
         "Find" => h.app.execute_command(CommandId::FIND_IN_FILE),
-        "Git: Open Changes" => {
-            // Replicate Electron `capture-fullwindow-ui-pairs.mjs:391`: execute via Command Palette
-            // (in golden `fw_36`, `app.ts` is unmodified so no diff tab opens on `app.ts`).
-            click_command_center_palette(h);
+        "Git: Open Changes" | "View: Close Active Editor" => {
+            // Replay runCommandByLabel verbatim. "Close Active Editor" differs from the
+            // registered "Close Editor" title, so dispatching its ID changes the result.
+            let _ = h.key(Key::Escape);
             let cc = h
                 .app
                 .last_command_center_rect
                 .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
             h.click_at((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
             h.frame();
-            h.type_text(">Git: Open Changes");
+            h.type_text(&format!(">{cmd}"));
             h.frame();
             let _ = h.key(Key::Enter);
             h.settle();
@@ -721,10 +725,6 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
         }
         "View: Split Editor Right" => {
             h.app.execute_command(CommandId::SPLIT_EDITOR);
-            click_command_center_palette(h);
-        }
-        "View: Close Active Editor" => {
-            h.app.execute_command(CommandId("workbench.action.closeActiveEditor"));
             click_command_center_palette(h);
         }
         "View: Toggle Primary Side Bar Visibility" => {

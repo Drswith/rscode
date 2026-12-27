@@ -113,7 +113,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                             }
                             crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
                         };
-                        let badge = super::tree::git_status_badge(row.git_status, app.is_dark_theme);
+                        let badge = super::tree::git_status_badge(row.git_status, &app.active_theme);
                         let label_fg = badge.map_or(fg, |(_, c)| c);
                         let (_, row_r) = ui.key(row_key, |ui| {
                             ui.container(

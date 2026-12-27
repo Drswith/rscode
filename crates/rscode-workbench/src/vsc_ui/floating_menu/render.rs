@@ -499,11 +499,12 @@ fn render_menu_entry(
                                 ui.container(
                                     Style::row()
                                         .pl(FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP)
-                                        .pr(FLOATING_MENU_CHECK_GUTTER_WIDTH)
+                                        .pr(FLOATING_MENU_CHECK_GUTTER_WIDTH - STROKE_THICKNESS)
+                                        .pt(2.0)
                                         .items_center(),
                                 )
                                 .children(|ui| {
-                                    ui.text(sc).text_size(12).text_color(sc_fg);
+                                    ui.text(sc).text_size(13).text_color(sc_fg);
                                 });
                             }
                         });

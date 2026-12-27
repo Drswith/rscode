@@ -172,6 +172,20 @@ fn empty_window_split_closes_via_header_and_watermark_clicks() {
 }
 
 #[test]
+fn close_active_editor_prunes_single_tab_split_and_keeps_original_buffer() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    let original = app.active_buffer_id().expect("initial editor");
+    let group = app.editor_groups.active_group_id;
+    app.execute_command(CommandId::SPLIT_EDITOR);
+    assert_eq!(app.editor_groups.leaf_count(), 2);
+    assert_eq!(app.editor_groups.active_group().unwrap().tabs.len(), 1);
+    app.execute_command(CommandId::CLOSE_ACTIVE_EDITOR);
+    assert_eq!(app.editor_groups.leaf_count(), 1);
+    assert_eq!(app.editor_groups.active_group_id, group);
+    assert_eq!(app.active_buffer_id(), Some(original));
+}
+
+#[test]
 fn deleting_only_open_file_in_split_auto_collapses_empty_group() {
     let dir = make_temp_dir("auto-prune");
     fs::write(dir.join("a.rs"), "fn a() {}\n").expect("write a.rs");

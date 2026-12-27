@@ -69,11 +69,7 @@ impl WorkbenchApp {
         let list_colors = list_focus_colors_for_theme(&self.active_theme);
         let toolbar_active_bg = VscPalette::current().toolbar_active_bg;
         let sep_fg = quick_input_group_header_color(&self.colors);
-        let sep_border_color = if self.is_dark_theme {
-            cpui::Color::hex(0x3A3B3C).alpha(0.6)
-        } else {
-            cpui::Color::hex(0xE0E0E2)
-        };
+        let sep_border_color = to_cpui_color(self.colors.picker_group_border);
         let modal_radius = if modern_ui { 8.0 } else { 12.0 };
         let row_radius = if modern_ui { 4.0 } else { 3.0 };
         let row_right_pad = if modern_ui { 4.0 } else { 14.0 };

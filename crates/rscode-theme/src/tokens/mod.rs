@@ -119,6 +119,8 @@ pub struct WorkbenchColors {
     pub panel_bg: Rgba8,
     /// `panel.border`
     pub panel_border: Rgba8,
+    /// `panelInput.border` (panelpart.css)
+    pub panel_input_border: Rgba8,
     /// `panelTitle.activeBorder`
     pub panel_title_active_border: Rgba8,
     /// `panelTitle.activeForeground`
@@ -133,6 +135,14 @@ pub struct WorkbenchColors {
     pub status_bar_border: Rgba8,
     /// `quickInput.background`
     pub quick_input_bg: Rgba8,
+    /// `gitDecoration.modifiedResourceForeground`
+    pub git_modified_fg: Rgba8,
+    /// `modernActivityBarItem.hoverBackground`
+    pub modern_activity_bar_hover_bg: Rgba8,
+    /// `modernActivityBarItem.hoverForeground`
+    pub modern_activity_bar_hover_fg: Rgba8,
+    /// `pickerGroup.border`
+    pub picker_group_border: Rgba8,
     /// `quickInput.foreground`
     pub quick_input_fg: Rgba8,
     /// `quickInputList.focusBackground`
@@ -240,6 +250,7 @@ impl WorkbenchColors {
             diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0x181818),
             panel_border: Rgba8::rgb(0x2B2B2B),
+            panel_input_border: Rgba8::rgb(0x2B2B2B),
             panel_title_active_border: Rgba8::rgb(0x0078D4),
             panel_title_active_fg: Rgba8::rgb(0xCCCCCC),
             panel_title_inactive_fg: Rgba8::rgb(0x9D9D9D),
@@ -247,6 +258,10 @@ impl WorkbenchColors {
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
+            git_modified_fg: Rgba8::rgb(0xE2C08D),
+            modern_activity_bar_hover_bg: Rgba8::rgb(0x28292A),
+            modern_activity_bar_hover_fg: Rgba8::rgb(0xEDEDED),
+            picker_group_border: Rgba8::rgb(0x3C3C3C),
             quick_input_fg: Rgba8::rgb(0xCCCCCC),
             quick_input_list_focus_bg: Rgba8::rgb(0x04395E),
             quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
@@ -335,6 +350,7 @@ impl WorkbenchColors {
             diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0xF8F8F8),
             panel_border: Rgba8::rgb(0xE5E5E5),
+            panel_input_border: Rgba8::rgb(0xE5E5E5),
             panel_title_active_border: Rgba8::rgb(0x005FB8),
             panel_title_active_fg: Rgba8::rgb(0x3B3B3B),
             panel_title_inactive_fg: Rgba8::rgb(0x3B3B3B),
@@ -342,6 +358,10 @@ impl WorkbenchColors {
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
+            git_modified_fg: Rgba8::rgb(0x895503),
+            modern_activity_bar_hover_bg: Rgba8::rgb(0xF2F2F2),
+            modern_activity_bar_hover_fg: Rgba8::rgb(0x3B3B3B),
+            picker_group_border: Rgba8::rgb(0xE5E5E5),
             quick_input_fg: Rgba8::rgb(0x3B3B3B),
             quick_input_list_focus_bg: Rgba8::rgb(0x005FB8),
             quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
@@ -492,6 +512,7 @@ pub(crate) fn apply_color_key(
         "diffEditor.removedTextBackground" => colors.diff_removed_char_bg = value,
         "panel.background" => colors.panel_bg = value,
         "panel.border" => colors.panel_border = value,
+        "panelInput.border" => colors.panel_input_border = value,
         "panelTitle.activeBorder" => colors.panel_title_active_border = value,
         "panelTitle.activeForeground" => colors.panel_title_active_fg = value,
         "panelTitle.inactiveForeground" => colors.panel_title_inactive_fg = value,
@@ -499,6 +520,10 @@ pub(crate) fn apply_color_key(
         "statusBar.foreground" => colors.status_bar_fg = value,
         "statusBar.border" => colors.status_bar_border = value,
         "quickInput.background" => colors.quick_input_bg = value,
+        "gitDecoration.modifiedResourceForeground" => colors.git_modified_fg = value,
+        "modernActivityBarItem.hoverBackground" => colors.modern_activity_bar_hover_bg = value,
+        "modernActivityBarItem.hoverForeground" => colors.modern_activity_bar_hover_fg = value,
+        "pickerGroup.border" => colors.picker_group_border = value,
         "quickInput.foreground" => colors.quick_input_fg = value,
         "quickInputList.focusBackground" => colors.quick_input_list_focus_bg = value,
         "quickInputList.focusForeground" => colors.quick_input_list_focus_fg = value,

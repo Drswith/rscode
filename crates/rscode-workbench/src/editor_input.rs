@@ -83,26 +83,19 @@ impl WorkbenchApp {
         }
 
         // Mouse pointer hit-testing: fold click, caret, Alt+Click, Shift+Click, drag, double/triple click.
-        let pointer = ui.pointer();
-        if let Some((px, py)) = pointer
+        if let Some((px, py)) = ui.pointer()
             && rect.contains(px, py)
         {
             let local_x = px - rect.x;
             let local_y = py - rect.y;
-            let rel_path = self
-                .editor_groups
-                .root
-                .find_group(group_id)
-                .and_then(EditorGroup::active_tab_ref)
-                .map(|t| t.rel_path.clone());
-            if let Some(path) = rel_path
-                && let Some(&buf_id) = self.path_to_buffer.get(&path)
+            if let Some(tab) = self.editor_groups.root.find_group(group_id).and_then(EditorGroup::active_tab_ref)
+                && let Some(&buf_id) = self.path_to_buffer.get(&tab.rel_path)
             {
                 let (scroll_x, scroll_y) = self
                     .tab_views
                     .get(&tab_id)
                     .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let (hit, line_h) = {
+                let (hit, line_h, code_x) = {
                     let entry = &self.buffers[&buf_id];
                     let eff = self.editor_settings_for_lang(entry.language);
                     let folded = self.tab_views.get(&tab_id).map(|v| &v.folded_lines);
@@ -133,7 +126,7 @@ impl WorkbenchApp {
                         eff.render.tab_width,
                         wrap_cols,
                     );
-                    (target, eff.render.line_height)
+                    (target, eff.render.line_height, layout.code_origin_x)
                 };
 
                 if resp.hovered() {
@@ -193,7 +186,20 @@ impl WorkbenchApp {
                     self.hover_card.dwell_target = None;
                 }
 
-                if ui.input().pressed && resp.hovered() {
+                // contextmenu.ts: preserve all cursors when any selection contains the click.
+                if resp.secondary_clicked() && local_x >= code_x
+                    && let EditorHitTarget::Text { char_idx } = hit
+                    && let Some(entry) = self.buffers.get_mut(&buf_id)
+                {
+                    ui.focus(resp);
+                    self.editor_groups.focus_group(group_id);
+                    self.terminal_focused = false;
+                    if !entry.buffer.selections().as_slice().iter().any(|s| (s.start()..=s.end()).contains(&char_idx)) {
+                        entry.buffer.set_selections(SelectionSet::single(Selection::caret(char_idx)));
+                    }
+                    self.sync_active_metadata();
+                } else if ui.input().pressed && resp.hovered() {
+                    let path = tab.rel_path.clone();
                     self.editor_groups.focus_group(group_id);
                     self.terminal_focused = false;
                     let bp_line_count = self.buffers.get(&buf_id).map_or(1, |e| e.buffer.line_count());
