@@ -56,6 +56,8 @@ pub fn render_extensions_sidebar(
         (false, false) => "POPULAR",
     };
     let header_h = if modern { 28.0 } else { 22.0 };
+    // paneview.css:25-35 uses border-box, including the divider in the header height.
+    let divided_header_h = header_h - crate::vsc_ui::STROKE_THICKNESS;
     let list_pad_l = if modern { 5.0 } else { 0.0 };
     let list_pad_r = if modern { 6.0 } else { 1.0 };
     let search_header_h = if modern { 42.0 } else { 41.0 };
@@ -410,7 +412,7 @@ pub fn render_extensions_sidebar(
                                             popular_label,
                                             state.marketplace_rows.len(),
                                             state.popular_expanded,
-                                            header_h,
+                                            divided_header_h,
                                             modern,
                                             icons,
                                             font_kinds,
@@ -488,7 +490,7 @@ pub fn render_extensions_sidebar(
                                 popular_label,
                                 0,
                                 expanded,
-                                header_h,
+                                divided_header_h,
                                 modern,
                                 icons,
                                 font_kinds,

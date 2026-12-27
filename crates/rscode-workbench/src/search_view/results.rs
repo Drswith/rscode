@@ -46,8 +46,8 @@ pub(super) fn render_search_results(
     let mut focused_row_key = state.focused_row_key;
     let view_as_tree = state.view_as_tree;
     let show_replace_preview = state.replace_expanded && !state.replace_text.is_empty();
-    // searchview.css: a replacement preview adds the removed span's 1px border.
-    let match_indent = 37.0 + f32::from(show_replace_preview);
+    // searchview.css:351 puts the replacement border on the hit, outside the prefix.
+    let match_indent = 37.0;
     let replace_text = state.replace_text.as_str();
     let mut action = SearchViewAction::None;
 
@@ -290,7 +290,10 @@ pub(super) fn render_search_results(
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
                                     if !before.is_empty() {
-                                        let advance = ui.font_system().measure(cpui::Font::ui(13.0), before);
+                                        // Snap the inline background edge to the device grid.
+                                        let scale = ui.scale_factor();
+                                        let width = ui.font_system().measure(cpui::Font::ui(13.0), before);
+                                        let advance = (width * scale).round() / scale;
                                         ui.text(before).w(advance).text_size(13).line_height(22).text_color(fg);
                                     }
                                     if !hit.is_empty() {
@@ -298,6 +301,7 @@ pub(super) fn render_search_results(
                                             ui.container(
                                                 Style::stack()
                                                     .h(18)
+                                                    .pl(crate::vsc_ui::STROKE_THICKNESS)
                                                     .bg(removed_bg)
                                                     .border(1, removed_bg)
                                                     .items_center(),
