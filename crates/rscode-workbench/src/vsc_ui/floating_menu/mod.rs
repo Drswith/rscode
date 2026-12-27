@@ -25,7 +25,7 @@ pub use state::{
     clear_post_menu_close_hover_pointer, is_context_menu_open, point_in_safe_triangle,
     post_menu_close_hover_pointer, reset_floating_menu_state,
 };
-pub(crate) use metrics::{small_text_width, text_width};
+pub(crate) use metrics::text_width;
 pub(crate) use state::record_close_hover_pointer;
 
 use state::{

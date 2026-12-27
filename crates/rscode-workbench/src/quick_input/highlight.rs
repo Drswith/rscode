@@ -348,25 +348,24 @@ fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn separator_preserves_system_font_advances() {
-        struct Probe;
-        impl cpui::App for Probe {
-            fn ui(&mut self, ui: &mut Ui<'_>) {
-                use crate::vsc_ui::floating_menu::small_text_width;
-                let separator_width = |ui: &Ui<'_>, s: &str| small_text_width(ui, s, 11.0);
-                assert_eq!(separator_width(ui, "["), 683.0 * 11.0 / 2048.0);
-                assert_eq!(small_text_width(ui, "]", 12.0), 682.0 * 12.0 / 2048.0);
-                assert_eq!(separator_width(ui, "Modes"), 35.234375);
-                assert_eq!(separator_width(ui, "ABC"), 22.708984);
-                assert_eq!(
-                    separator_width(ui, "帮助"),
-                    ui.font_system().measure(Font::ui(11.0), "帮助")
-                );
-            }
+    fn separator_uses_the_rendered_font_width() {
+        use crate::WorkbenchApp;
+        use cpui_test::{Harness, Role, Setup};
+
+        let mut app = WorkbenchApp::new(Vec::new());
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let metrics = cpui_render::FontSystem::new(&fonts).unwrap();
+        app.execute_command(rscode_workspace::CommandId::CUSTOMIZE_LAYOUT);
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        for label in ["Visibility", "Panel Alignment", "Quick Input Position"] {
+            let actual = h.find(Role::Label, label).unwrap().rect().w;
+            assert_eq!(actual, metrics.measure(Font::ui(11.0), label).ceil());
         }
-        cpui_test::Harness::with(cpui_test::Setup::new().fonts(cpui_test::fonts()), Probe).settle();
+        let modes = h.find(Role::Label, "Modes").unwrap();
+        assert_eq!(modes.rect().w, metrics.measure(Font::ui(11.0), "Modes").round());
     }
 
     #[test]

@@ -462,7 +462,7 @@ fn render_notification_card_body_inner(
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
                                 // button.css: border-box with 8px padding inside the 1px stroke.
-                                let width = crate::vsc_ui::floating_menu::small_text_width(ui, &act.label, 12.0)
+                                let width = ui.font_system().measure(cpui::Font::ui(12.0), &act.label)
                                     + 2.0 * (8.0 + STROKE_THICKNESS);
                                 let (_, br) = ui
                                     .container(
