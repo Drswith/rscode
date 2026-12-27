@@ -226,6 +226,9 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     }) {
         h.move_to(tab_el.center());
         h.advance(Duration::from_millis(120));
+        assert!(rscode_workbench::vsc_ui::active_tooltip_id().is_none(),
+            "tab resource titles do not inherit the status bar warm hover");
+        h.advance(Duration::from_millis(1500));
         let tab_labels = all_text_labels(&h);
         assert!(
             tab_labels.iter().any(|l| l.contains(&active_rel)),

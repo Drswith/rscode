@@ -78,7 +78,8 @@ impl VscHoverTooltip {
 
     /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
     /// Returns `true` when the tooltip should render this frame.
-    fn should_show(ui: &mut Ui<'_>, anchor: &Response) -> bool {
+    fn should_show(ui: &mut Ui<'_>, anchor: &Response, resource_delay: Option<Duration>) -> bool {
+        let delay = resource_delay.unwrap_or(TOOLTIP_DELAY);
         let now = ui.elapsed();
         let id = anchor.id();
         let hovered = anchor.hovered();
@@ -141,7 +142,8 @@ impl VscHoverTooltip {
                     || st
                         .last_active_at
                         .is_some_and(|t| now.saturating_sub(t) < TOOLTIP_WARM_WINDOW);
-                if warm {
+                // hoverService.ts:153: only grouped hovers hand off immediately.
+                if warm && resource_delay.is_none() {
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -154,14 +156,14 @@ impl VscHoverTooltip {
                 if st.pending_id != Some(id) {
                     st.pending_id = Some(id);
                     st.pending_since = Some(now);
-                    repaint_after = Some(TOOLTIP_DELAY);
+                    repaint_after = Some(delay);
                     cell.set(st);
                     return false;
                 }
 
                 let since = st.pending_since.unwrap_or(now);
                 let elapsed = now.saturating_sub(since);
-                if elapsed >= TOOLTIP_DELAY {
+                if elapsed >= delay {
                     st.active_id = Some(id);
                     st.pending_id = None;
                     st.pending_since = None;
@@ -171,7 +173,7 @@ impl VscHoverTooltip {
                     return true;
                 }
 
-                repaint_after = Some(TOOLTIP_DELAY - elapsed);
+                repaint_after = Some(delay - elapsed);
                 cell.set(st);
                 return false;
             }
@@ -413,15 +415,22 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show(ui, anchor) {
+        if !Self::should_show(ui, anchor, None) {
             return None;
         }
         Self::render_label(ui, anchor.rect(), label, shortcut, side)
     }
 
+    // editorTabsControl.ts getHoverTitle: resource labels use the managed hover delay.
+    pub(crate) fn show_tab_title(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
+        if Self::should_show(ui, anchor, Some(delay)) {
+            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom);
+        }
+    }
+
     // titlebarpart.css: the quick-pick action sits inside the capsule's border.
     pub(crate) fn show_inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display) {
-        if Self::should_show(ui, anchor) {
+        if Self::should_show(ui, anchor, None) {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
@@ -431,7 +440,7 @@ impl VscHoverTooltip {
 
     // inputBox.ts setTooltip and hoverService.ts resolveMouseStyleHoverTarget.
     pub(crate) fn show_input_hint(ui: &mut Ui<'_>, input: &Response, rect: Rect, label: &str) {
-        if Self::should_show(ui, input)
+        if Self::should_show(ui, input, None)
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();

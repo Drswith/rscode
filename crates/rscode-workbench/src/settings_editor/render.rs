@@ -35,7 +35,7 @@ pub fn render_settings_editor(
     let bg = to_cpui_color(c.editor_bg);
     let fg = to_cpui_color(c.editor_fg);
     let muted = to_cpui_color(c.tab_inactive_fg);
-    let icon_fg = if pal.modern_ui { muted } else { fg };
+    let icon_fg = pal.icon_fg;
     let border = to_cpui_color(c.tab_border);
     let hover_bg = to_cpui_color(c.list_hover_bg);
     let active_bg = to_cpui_color(c.list_active_selection_bg);

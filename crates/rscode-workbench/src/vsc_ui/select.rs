@@ -69,9 +69,8 @@ impl VscSelect {
         let pal = VscPalette::current();
         let box_w = width.max(100.0);
         let current_label = options.get(*selected).map_or("", |&(_, label)| label);
-        // shortcut: use input colors until settings.dropdown* is exposed by the palette.
-        let box_bg = pal.input_bg;
-        let box_border = pal.input_border;
+        let box_bg = pal.settings_dropdown_bg;
+        let box_border = pal.settings_dropdown_border;
         let any_open = dropdown_open();
         let (_, trigger) = ui
             .container(
@@ -97,7 +96,7 @@ impl VscSelect {
                 ui.text(current_label)
                     .text_size(13)
                     .truncate()
-                    .text_color(pal.input_fg);
+                    .text_color(pal.settings_dropdown_fg);
                 let codicon_font = active_codicon_font();
                 if let Some(ch) = codicon_glyph("chevron-down")
                     && codicon_font != FontKind::Ui
@@ -165,7 +164,7 @@ impl VscSelect {
         let tr = trigger.rect();
         let drop_x = tr.x;
         let drop_y = tr.y + tr.h;
-        let drop_bg = if pal.modern_ui { pal.input_bg } else { pal.menu_bg };
+        let drop_bg = pal.settings_dropdown_list_bg;
         let sel_bg = pal.list_focus_bg;
         let sel_fg = pal.list_focus_fg;
         let row_radius = if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { 0.0 };
@@ -173,7 +172,7 @@ impl VscSelect {
         let (_, dropdown) = ui.overlay(Place::At(drop_x, drop_y))
             .w(box_w)
             .bg(drop_bg)
-            .border(STROKE_THICKNESS, box_border)
+            .border(STROKE_THICKNESS, pal.settings_dropdown_list_border)
             .rounded(super::CORNER_RADIUS_LARGE)
             .shadow(12.0, 0.0, pal.widget_shadow.alpha(0.14))
             .p(STROKE_THICKNESS)
@@ -210,7 +209,7 @@ impl VscSelect {
                                     let lbl = ui
                                         .text(label)
                                         .text_size(13)
-                                        .text_color(if is_focused { sel_fg } else { pal.fg });
+                                        .text_color(if is_focused { sel_fg } else { pal.settings_dropdown_fg });
                                     if is_focused {
                                         lbl.font_semibold();
                                     }
@@ -219,7 +218,7 @@ impl VscSelect {
                                     ui.text("default").text_size(13).text_color(if is_focused {
                                         sel_fg
                                     } else {
-                                        pal.fg
+                                        pal.settings_dropdown_fg
                                     });
                                 }
                             });
@@ -232,11 +231,11 @@ impl VscSelect {
                     }
 
                     if let Some(desc) = meta.description {
-                        ui.container(Style::row().w_fill().h(1.0).bg(box_border))
+                        ui.container(Style::row().w_fill().h(1.0).bg(pal.settings_dropdown_list_border))
                             .children(|_| {});
                         ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
-                                ui.text(desc).text_size(13).text_color(pal.fg);
+                                ui.text(desc).text_size(13).text_color(pal.settings_dropdown_fg);
                             });
                     }
                 });

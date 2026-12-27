@@ -100,6 +100,8 @@ pub enum ScmAction {
 /// Persistent UI state for the `ActivityView::SourceControl` sidebar.
 #[derive(Debug)]
 pub struct ScmViewState {
+    /// Outer bounds of the single-repository commit message field.
+    pub commit_input_rect: Option<cpui::Rect>,
     /// Multi-line commit message input text (single-repo mode).
     pub commit_message: String,
     /// Whether the `Staged Changes` section is expanded.
@@ -157,6 +159,7 @@ pub struct ScmViewState {
 impl Default for ScmViewState {
     fn default() -> Self {
         Self {
+            commit_input_rect: None,
             commit_message: String::new(),
             staged_expanded: true,
             changes_expanded: true,

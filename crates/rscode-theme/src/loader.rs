@@ -212,6 +212,9 @@ impl ThemeLoader {
                 apply_color_key(&mut colors, &mut modern, &mut explicit, &mut sources, key, val);
             }
         }
+        if !is_dark && !merged.colors.contains_key("dropdown.foreground") {
+            colors.dropdown.foreground = colors.foreground;
+        }
         let has = |k: &str| merged.colors.contains_key(k);
         if !has("titleBar.activeForeground") && let Some(c) = base_fg { colors.title_bar_fg = c; }
         if !has("titleBar.border") && let Some(c) = base_border { colors.title_bar_border = c; }

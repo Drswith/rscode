@@ -507,7 +507,7 @@ fn render_panel_title_context_menu(
     ctx: rscode_workspace::WhenContext,
 ) -> PanelTitleMenuAction {
     let mut routes: Vec<(usize, PanelTitleMenuAction)> = Vec::new();
-    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+    let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, |menu| {
         routes.push((menu.item("Configure Keybinding").id(), PanelTitleMenuAction::ConfigureKeybinding));
         let mut hide_buf = [0u8; 64];
         let hide_label = fmt_hide_panel_tab(tab_label, &mut hide_buf);

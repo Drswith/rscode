@@ -49,8 +49,6 @@ pub enum CustomizeLayoutAction {
     ToggleZenMode,
     /// Toggle Centered Layout focus state.
     ToggleCenteredLayout,
-    /// Execute `workbench.action.resetViewLocations`.
-    ResetViewLocations,
 }
 
 /// Builds all 6 upstream sections of `Customize Layout...` matching `Code - OSS 1.151.1`
@@ -133,11 +131,11 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
         // 5. Layout Density
         QuickInputItem::new("Default", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityDefault))
             .with_inline_group("Layout Density")
-            .with_icon("layout")
+            .with_icon("layout-density-default")
             .with_checked(!is_compact),
         QuickInputItem::new("Compact", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::DensityCompact))
             .with_inline_group("Layout Density")
-            .with_icon("layout")
+            .with_icon("layout-density-compact")
             .with_checked(is_compact),
         // 6. Modes (exact upstream order: Full Screen, Zen Mode, Centered Layout)
         QuickInputItem::new("Full Screen", "", fullscreen_key, QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleFullScreen))
@@ -151,9 +149,6 @@ pub(crate) fn customize_layout_items(app: &WorkbenchApp) -> Vec<QuickInputItem> 
             .with_inline_group("Modes")
             .with_icon("layout-centered")
             .with_checked(app.centered_layout),
-        QuickInputItem::new("Reset View Locations", "", "", QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ResetViewLocations))
-            .with_inline_group("Modes")
-            .with_icon("discard"),
     ];
     if !app.shell_metrics.is_modern() {
         items.retain(|item| item.inline_group != Some("Layout Density"));
@@ -225,7 +220,6 @@ pub(crate) fn apply_customize_layout_action(app: &mut WorkbenchApp, action: Cust
         }
         CustomizeLayoutAction::ToggleZenMode => app.execute_command(CommandId::TOGGLE_ZEN_MODE),
         CustomizeLayoutAction::ToggleCenteredLayout => app.execute_command(CommandId::CENTERED_LAYOUT),
-        CustomizeLayoutAction::ResetViewLocations => app.execute_command(CommandId::RESET_VIEW_LOCATIONS),
     }
 }
 

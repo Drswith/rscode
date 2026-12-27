@@ -3,10 +3,11 @@
 use std::time::Instant;
 
 use cpui::{CursorIcon, Key, Place, Rect, Style, Ui};
+use cpui_render::{Font, Frame};
 use lsp_types::CodeActionOrCommand;
 use rscode_core::BufferId;
 use rscode_lsp::LspRequestId;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
@@ -185,11 +186,7 @@ pub fn render_code_action_menu(
     let sel_bg = to_cpui_color(colors.quick_input_list_focus_bg);
     let sel_fg = to_cpui_color(colors.quick_input_list_focus_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
-    let bulb_color = to_cpui_color(if theme.is_dark {
-        Rgba8::rgb(0xFFCC00)
-    } else {
-        Rgba8::rgb(0xC99000)
-    });
+    let bulb_color = to_cpui_color(theme.colors.light_bulb_fg);
 
     let visible = state.entries.len().min(MAX_VISIBLE_ACTIONS);
     let popup_w = 380.0_f32.min((viewport.w - 8.0).max(220.0));
@@ -240,7 +237,7 @@ pub fn render_code_action_menu(
                                     if entry.is_preferred {
                                         "lightbulb-autofix"
                                     } else {
-                                        "lightbulb"
+                                        "light-bulb"
                                     },
                                     "💡",
                                     13.0,
@@ -271,4 +268,36 @@ pub fn render_code_action_menu(
         });
 
     action
+}
+
+/// Draws a subtle gutter lightbulb glyph on `active_line` when diagnostics exist on that line.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_gutter_lightbulb(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    line_count: u32,
+    active_line: u32,
+    visible_lines: &[(u32, u32)],
+    scroll_y: f32,
+    cell_w: f32,
+    theme: &ThemePackage,
+) {
+    let Some(&(display_row, _)) = visible_lines.iter().find(|&&(_, l)| l == active_line) else {
+        return;
+    };
+    let Some(bulb) = crate::vsc_ui::codicon_glyph("light-bulb") else { return };
+    let font = Font::new(crate::vsc_ui::active_codicon_font(), 16.0);
+    let metrics = frame.metrics(font);
+    let layout = crate::editor_canvas::EditorLayout::compute(line_count.max(1), cell_w);
+    let row_y = rect.y + layout.pad_top + display_row as f32 * layout.line_h - scroll_y;
+    if row_y + layout.line_h < rect.y || row_y > rect.y + rect.h {
+        return;
+    }
+    let baseline = row_y + ((layout.line_h + metrics.ascent - metrics.descent) * 0.5).round();
+    let bulb_fg = to_cpui_color(theme.colors.light_bulb_fg);
+    let gutter_clip = Rect::new(rect.x, rect.y, layout.gutter_w.min(rect.w), rect.h);
+    let x = rect.x + layout.diff_bar_x + crate::editor_canvas::GUTTER_DIFF_W + 1.0;
+    frame.within(rect, |frame| {
+        frame.cell_char(font, (x, baseline), font.size, 1, bulb, bulb_fg, gutter_clip);
+    });
 }

@@ -21,7 +21,7 @@ use crate::menus::TabContextAction;
 use crate::menus::builders::render_tab_context_menu;
 use crate::settings_editor::SettingsScopeTab;
 use crate::shell_metrics::{EditorTabStyle, ShellMode};
-use crate::tooltip::{workbench_tooltip, workbench_tooltip_owned};
+use crate::tooltip::workbench_tooltip;
 use crate::vsc_ui::{CORNER_RADIUS_SMALL, VscInsetTabPill, VscInsetTabPillStyle, VscPalette};
 use crate::{file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color, transparent};
 
@@ -165,9 +165,8 @@ pub(super) fn render_group_tab_bar(
                             ui.set_cursor(CursorIcon::Pointer);
                             events.hovered_tab = Some(tab.id);
                         }
-                        workbench_tooltip_owned(
-                            ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path), None, Side::Bottom,
-                            ctx.keymap, ctx.when_ctx,
+                        crate::vsc_ui::VscHoverTooltip::show_tab_title(
+                            ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay,
                         );
                         let tab_ctx_act = render_tab_context_menu(
                             ui, &tab_resp, tab.is_preview, ctx.leaf_count,

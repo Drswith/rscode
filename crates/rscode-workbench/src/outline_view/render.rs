@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use cpui::{Color, CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Side, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme, WorkbenchColors};
 use rscode_workspace::{KeychordMachine, WhenContext};
 
@@ -188,7 +188,6 @@ pub fn render_outline_rows(
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
     let sel_bg = to_cpui_color(colors.list_active_selection_bg);
-    let accent = to_cpui_color(colors.activity_bar_active_border);
 
     let mut action = OutlineViewAction::None;
     let mut filter_changed = false;
@@ -308,7 +307,7 @@ pub fn render_outline_rows(
                                             row.kind_codicon,
                                             "•",
                                             13.0,
-                                            symbol_color(row.kind_codicon, accent, fg),
+                                            to_cpui_color(colors.symbol_icon_fg(row.kind_codicon)),
                                         );
                                         ui.text(row.name.as_str())
                                             .text_size(12)
@@ -335,12 +334,6 @@ pub fn render_outline_rows(
     (action, filter_changed)
 }
 
-fn symbol_color(kind_codicon: &str, accent: Color, fallback: Color) -> Color {
-    match kind_codicon {
-        "symbol-struct" | "symbol-class" | "symbol-interface" | "symbol-enum" => accent,
-        _ => fallback,
-    }
-}
 
 /// Renders the pure-CPU `Preview` view inside a sidebar slot.
 pub(crate) fn render_preview_sidebar_view(

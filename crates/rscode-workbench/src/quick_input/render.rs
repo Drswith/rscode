@@ -59,8 +59,8 @@ impl WorkbenchApp {
         // editor glyphs do not bleed through vs Electron's blurred glass surface.
         let bg = to_cpui_color(self.colors.quick_input_bg);
         let fg = to_cpui_color(self.colors.quick_input_fg);
-        let muted = to_cpui_color(self.colors.tab_inactive_fg);
-        let border = to_cpui_color(self.colors.widget_surface.editor_widget_border);
+        let icon_fg = to_cpui_color(self.colors.icon_fg);
+        let border = to_cpui_color(self.colors.widget_border);
         let focus_bg = to_cpui_color(self.colors.quick_input_list_focus_bg);
         let focus_fg = to_cpui_color(self.colors.quick_input_list_focus_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
@@ -206,7 +206,7 @@ impl WorkbenchApp {
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).
-                    ui.container(Style::stack().w_fill().h(27).items_center())
+                    ui.container(Style::stack().w_fill().h(27).bg(to_cpui_color(self.colors.quick_input_title_bg)).items_center())
                         .children(|ui| {
                             ui.container(Style::row().w_fill().h(27).pr(44).pb(4).center())
                                 .children(|ui| {
@@ -321,7 +321,12 @@ impl WorkbenchApp {
                                 let is_selected = idx == self.quick_input_selected;
                                 let is_hovered_row = prev_hovered_row == Some(idx);
                                 let row_fg = if is_selected { focus_fg } else { fg };
-                                let row_muted = if is_selected { focus_fg } else { muted };
+                                let row_icon = if is_selected {
+                                    to_cpui_color(self.colors.quick_input_focus_icon_fg
+                                        .or(self.colors.list_active_icon_fg).unwrap_or(self.colors.quick_input_list_focus_fg))
+                                } else {
+                                    icon_fg
+                                };
                                 let row_sep_fg = if is_selected { focus_fg } else { sep_fg };
                                 let row_highlight_fg = if is_selected {
                                     list_colors.focus_highlight_fg
@@ -411,7 +416,11 @@ impl WorkbenchApp {
                                                         icon_name,
                                                         "",
                                                         16.0,
-                                                        row_muted,
+                                                        if icon_name.starts_with("symbol-") {
+                                                            to_cpui_color(self.colors.symbol_icon_fg(icon_name))
+                                                        } else {
+                                                            row_icon
+                                                        },
                                                     );
                                                 }
                                                 highlight::render_highlighted_label(
@@ -430,7 +439,7 @@ impl WorkbenchApp {
                                                         "check",
                                                         "✓",
                                                         16.0,
-                                                        row_muted,
+                                                        row_icon,
                                                     );
                                                 }
                                                 if !item.detail.is_empty() {
@@ -466,13 +475,13 @@ impl WorkbenchApp {
                                                         Style::row().size(20, 20).rounded(3).center(),
                                                     ).hover(|s| s.bg(if pressed_now { toolbar_active_bg } else { hover_bg }))
                                                     .children_with_response(|ui| {
-                                                        render_codicon(ui, icons, font_kinds, icon, "", 16.0, row_fg);
+                                                        render_codicon(ui, icons, font_kinds, icon, "", 16.0, row_icon);
                                                     });
                                                     workbench_tooltip(ui, &button, tip, None, Side::Left, &self.keymap, when_ctx);
                                                     button.clicked()
                                                 };
                                                 if let Some(id) = gear_cmd {
-                                                    row_gear_clicked = action_button("settings-gear", "Configure Keybinding");
+                                                    row_gear_clicked = action_button("gear", "Configure Keybinding");
                                                     if item.inline_group == Some("recently used")
                                                         && action_button("close", "Remove from Recently Used") {
                                                         forget_command = Some(id);

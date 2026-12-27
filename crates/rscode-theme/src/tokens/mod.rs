@@ -7,6 +7,9 @@
 //! - `src/vs/platform/theme/common/colorRegistry.ts`
 
 mod derive;
+mod keys;
+mod symbols;
+pub(crate) use keys::apply_color_key;
 mod modern;
 mod subpalettes;
 
@@ -39,6 +42,27 @@ pub struct HighlightStyle {
 /// and ANSI 16 terminal colors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchColors {
+    /// Common workbench foreground, also used by uncolored symbols.
+    pub foreground: Rgba8,
+    /// `disabledForeground`
+    pub disabled_fg: Rgba8,
+    /// `icon.foreground`
+    pub icon_fg: Rgba8,
+    /// `editorLightBulb.foreground`
+    pub light_bulb_fg: Rgba8,
+    /// `editor.rangeHighlightBackground`
+    pub range_highlight_bg: Rgba8,
+    /// `quickInputTitle.background`
+    pub quick_input_title_bg: Rgba8,
+    /// `quickInputList.focusIconForeground` inherits the active list selection icon.
+    pub quick_input_focus_icon_fg: Option<Rgba8>,
+    /// `list.activeSelectionIconForeground`
+    pub list_active_icon_fg: Option<Rgba8>,
+    /// `widget.border` is independent of `editorWidget.border`.
+    pub widget_border: Rgba8,
+    /// Generic dropdown colors and Settings overrides.
+    pub dropdown: DropdownTokens,
+    symbols: symbols::SymbolColors,
     /// `titleBar.activeBackground`
     pub title_bar_bg: Rgba8,
     /// `titleBar.activeForeground`
@@ -227,6 +251,27 @@ pub struct WorkbenchColors {
     pub terminal_ansi: [Rgba8; 16],
 }
 
+/// inputColors.ts and settingsEditorColorRegistry.ts:24–27.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DropdownTokens {
+    /// `dropdown.background`
+    pub background: Rgba8,
+    /// `dropdown.foreground`
+    pub foreground: Rgba8,
+    /// `dropdown.border` defaults to the dark dropdown surface.
+    pub border: Option<Rgba8>,
+    /// `dropdown.listBackground`
+    pub list_background: Option<Rgba8>,
+    /// `settings.dropdownBackground`
+    pub settings_background: Option<Rgba8>,
+    /// `settings.dropdownForeground`
+    pub settings_foreground: Option<Rgba8>,
+    /// `settings.dropdownBorder`
+    pub settings_border: Option<Rgba8>,
+    /// `settings.dropdownListBorder`
+    pub settings_list_border: Option<Rgba8>,
+}
+
 impl WorkbenchColors {
     /// Standard VS Code dark workbench fallback defaults seeded before overlaying theme JSON keys.
     #[must_use]
@@ -244,6 +289,28 @@ impl WorkbenchColors {
     #[must_use]
     pub const fn dark_modern() -> Self {
         Self {
+            // VS Code registry defaults (baseColors.ts, editorColors.ts, quickpickColors.ts,
+            // inputColors.ts and editor/common/core/editorColorRegistry.ts). JSON overrides follow.
+            foreground: Rgba8::rgb(0xCCCCCC),
+            disabled_fg: Rgba8::rgba(0xCCCCCC80),
+            icon_fg: Rgba8::rgb(0xC5C5C5),
+            light_bulb_fg: Rgba8::rgb(0xFFCC00),
+            range_highlight_bg: Rgba8::rgba(0xFFFFFF0B),
+            quick_input_title_bg: Rgba8::rgba(0xFFFFFF1B),
+            quick_input_focus_icon_fg: None,
+            list_active_icon_fg: None,
+            widget_border: Rgba8::rgba(0),
+            symbols: symbols::SymbolColors::new(true),
+            dropdown: DropdownTokens {
+                background: Rgba8::rgb(0x3C3C3C),
+                foreground: Rgba8::rgb(0xF0F0F0),
+                border: None,
+                list_background: None,
+                settings_background: None,
+                settings_foreground: None,
+                settings_border: None,
+                settings_list_border: None,
+            },
             title_bar_bg: Rgba8::rgb(0x181818),
             title_bar_fg: Rgba8::rgb(0xCCCCCC),
             title_bar_border: Rgba8::rgb(0x2B2B2B),
@@ -361,6 +428,28 @@ impl WorkbenchColors {
     #[must_use]
     pub const fn light_modern() -> Self {
         Self {
+            // VS Code registry defaults (baseColors.ts, editorColors.ts, quickpickColors.ts,
+            // inputColors.ts and editor/common/core/editorColorRegistry.ts). JSON overrides follow.
+            foreground: Rgba8::rgb(0x616161),
+            disabled_fg: Rgba8::rgba(0x61616180),
+            icon_fg: Rgba8::rgb(0x424242),
+            light_bulb_fg: Rgba8::rgb(0xDDB100),
+            range_highlight_bg: Rgba8::rgba(0xFDFF0033),
+            quick_input_title_bg: Rgba8::rgba(0x0000000F),
+            quick_input_focus_icon_fg: None,
+            list_active_icon_fg: None,
+            widget_border: Rgba8::rgba(0),
+            symbols: symbols::SymbolColors::new(false),
+            dropdown: DropdownTokens {
+                background: Rgba8::rgb(0xFFFFFF),
+                foreground: Rgba8::rgb(0x616161),
+                border: Some(Rgba8::rgb(0xCECECE)),
+                list_background: None,
+                settings_background: None,
+                settings_foreground: None,
+                settings_border: None,
+                settings_list_border: None,
+            },
             title_bar_bg: Rgba8::rgb(0xF8F8F8),
             title_bar_fg: Rgba8::rgb(0x1E1E1E),
             title_bar_border: Rgba8::rgb(0xE5E5E5),
@@ -471,183 +560,6 @@ impl WorkbenchColors {
                 Rgba8::rgb(0x0598BC),
                 Rgba8::rgb(0xA5A5A5),
             ],
-        }
-    }
-}
-
-/// Applies a single VS Code workbench color key onto `colors` and captures metadata flags.
-///
-/// Shared by both `ThemeLoader` and runtime `workbench.colorCustomizations` overlays.
-pub(crate) fn apply_color_key(
-    colors: &mut WorkbenchColors,
-    modern: &mut ModernUiInputs,
-    explicit: &mut ExplicitSubpaletteFlags,
-    sources: &mut FallbackSources,
-    key: &str,
-    value: Rgba8,
-) {
-    if subpalettes::apply_subpalette_key(colors, explicit, key, value) {
-        if key == "surface.border" {
-            modern.surface_border = Some(value);
-        }
-        return;
-    }
-
-    match key {
-        "foreground" => modern.base_fg = Some(value),
-        "titleBar.activeBackground" => colors.title_bar_bg = value,
-        "titleBar.activeForeground" => colors.title_bar_fg = value,
-        "titleBar.inactiveForeground" => {
-            sources.title_bar_inactive_fg = Some(value);
-            explicit.title_bar_inactive_fg = true;
-        }
-        "titleBar.border" => colors.title_bar_border = value,
-        "dropdown.background" => {
-            sources.dropdown_bg = Some(value);
-            explicit.dropdown_bg = true;
-        }
-        "dropdown.foreground" => {
-            sources.dropdown_fg = Some(value);
-            explicit.dropdown_fg = true;
-        }
-        "activityBar.background" => colors.activity_bar_bg = value,
-        "activityBar.foreground" => colors.activity_bar_fg = value,
-        "activityBar.inactiveForeground" => colors.activity_bar_inactive_fg = value,
-        "activityBar.activeBackground" => modern.activity_bar_active_bg = Some(value),
-        "activityBar.activeBorder" => colors.activity_bar_active_border = value,
-        "sideBar.background" => colors.side_bar_bg = value,
-        "sideBar.foreground" => colors.side_bar_fg = value,
-        "sideBar.border" => colors.side_bar_border = value,
-        "list.activeSelectionBackground" => colors.list_active_selection_bg = value,
-        "list.activeSelectionForeground" => {
-            colors.list_active_selection_fg = value;
-            sources.list_active_selection_fg = Some(value);
-            explicit.list_active_selection_fg = true;
-        }
-        "list.inactiveSelectionBackground" => colors.list_inactive_selection_bg = value,
-        "list.inactiveSelectionForeground" => colors.list_inactive_selection_fg = value,
-        "list.focusOutline" => colors.list_focus_outline = value,
-        "list.focusAndSelectionOutline" => colors.list_focus_and_selection_outline = value,
-        "tree.indentGuidesStroke" => colors.tree_indent_guides_stroke = value,
-        "list.highlightForeground" => colors.list_highlight_fg = value,
-        "quickInputList.focusHighlightForeground" => colors.quick_input_focus_highlight_fg = value,
-        "modernTab.activeForeground" => colors.modern_tab_active_fg = value,
-        "modernTab.hoverForeground" => colors.modern_tab_hover_fg = value,
-        "modernTab.hoverBackground" => colors.modern_tab_hover_bg = value,
-        "modernEditorTab.activeForeground" => colors.modern_editor_tab_active_fg = value,
-        "modernEditorTab.hoverForeground" => colors.modern_editor_tab_hover_fg = value,
-        "modernEditorTab.activeBackground" => colors.modern_editor_tab_active_bg = value,
-        "modernEditorTab.hoverBackground" => colors.modern_editor_tab_hover_bg = value,
-        "list.dropBackground" => {
-            sources.list_drop_bg = Some(value);
-            explicit.list_drop_bg = true;
-        }
-        "list.hoverBackground" => colors.list_hover_bg = value,
-        "widget.border" => {
-            sources.widget_border = Some(value);
-            explicit.widget_border = true;
-        }
-        "editorGroupHeader.tabsBackground" => colors.tab_bar_bg = value,
-        "editorGroupHeader.connectedTabsBackground" => {
-            modern.connected_tabs_bg = Some(value);
-            colors.connected_tabs_bg = value;
-        }
-        "tab.activeBackground" => colors.tab_active_bg = value,
-        "tab.activeForeground" => colors.tab_active_fg = value,
-        "tab.activeBorderTop" => colors.tab_active_border_top = value,
-        "tab.inactiveBackground" => colors.tab_inactive_bg = value,
-        "tab.inactiveForeground" => colors.tab_inactive_fg = value,
-        "tab.border" => colors.tab_border = value,
-        "tab.hoverBackground" => {
-            colors.tab_hover_bg = value;
-            explicit.tab_hover_bg = true;
-        }
-        "tab.unfocusedHoverBackground" => {
-            colors.tab_unfocused_hover_bg = value;
-            explicit.tab_unfocused_hover_bg = true;
-        }
-        "tab.hoverForeground" => {
-            colors.tab_hover_fg = value;
-            explicit.tab_hover_fg = true;
-        }
-        "tab.hoverBorder" => {
-            colors.tab_hover_border = value;
-            explicit.tab_hover_border = true;
-        }
-        "tab.divider" => {
-            modern.tab_divider = Some(value);
-            colors.tab_divider = value;
-        }
-        "editor.background" => colors.editor_bg = value,
-        "editor.foreground" => colors.editor_fg = value,
-        "editorLineNumber.foreground" => colors.editor_line_number_fg = value,
-        "editorLineNumber.activeForeground" => colors.editor_line_number_active_fg = value,
-        "editor.lineHighlightBackground" => colors.editor_line_highlight_bg = value,
-        "editor.lineHighlightBorder" => colors.editor_line_highlight_border = value,
-        "editor.findMatchHighlightBackground" => colors.editor_find_match_highlight_bg = value,
-        "editor.selectionBackground" => colors.editor_selection_bg = value,
-        "editorCursor.foreground" => colors.editor_cursor_fg = value,
-        "editorError.foreground" => colors.editor_error_fg = value,
-        "editorWarning.foreground" => colors.editor_warning_fg = value,
-        "diffEditor.insertedLineBackground" => colors.diff_inserted_line_bg = value,
-        "diffEditor.removedLineBackground" => colors.diff_removed_line_bg = value,
-        "diffEditor.insertedTextBackground" => colors.diff_inserted_char_bg = value,
-        "diffEditor.removedTextBackground" => colors.diff_removed_char_bg = value,
-        "panel.background" => colors.panel_bg = value,
-        "panel.border" => colors.panel_border = value,
-        "panelInput.border" => colors.panel_input_border = value,
-        "panelTitle.activeBorder" => colors.panel_title_active_border = value,
-        "panelTitle.activeForeground" => colors.panel_title_active_fg = value,
-        "panelTitle.inactiveForeground" => colors.panel_title_inactive_fg = value,
-        "statusBar.background" => colors.status_bar_bg = value,
-        "statusBar.foreground" => colors.status_bar_fg = value,
-        "statusBar.border" => colors.status_bar_border = value,
-        "quickInput.background" => colors.quick_input_bg = value,
-        "gitDecoration.modifiedResourceForeground" => colors.git_modified_fg = value,
-        "modernActivityBarItem.hoverBackground" => colors.modern_activity_bar_hover_bg = value,
-        "modernActivityBarItem.hoverForeground" => colors.modern_activity_bar_hover_fg = value,
-        "pickerGroup.border" => colors.picker_group_border = value,
-        "quickInput.foreground" => colors.quick_input_fg = value,
-        "quickInputList.focusBackground" => colors.quick_input_list_focus_bg = value,
-        "quickInputList.focusForeground" => colors.quick_input_list_focus_fg = value,
-        "modernUI.shellBackground" => {
-            modern.shell_bg = Some(value);
-            colors.shell_bg = value;
-        }
-        "modernActivityBarItem.activeBackground" => {
-            modern.modern_activity_bar_active_bg = Some(value);
-            colors.modern_activity_bar_active_bg = value;
-        }
-        "modernUI.cardBorder" => {
-            modern.card_border = Some(value);
-            colors.card_border = value;
-        }
-        "modernUI.sashGripForeground" => {
-            modern.sash_grip_fg = Some(value);
-            colors.sash_grip_fg = value;
-        }
-        _ => {
-            const ANSI_KEYS: [&str; 16] = [
-                "terminal.ansiBlack",
-                "terminal.ansiRed",
-                "terminal.ansiGreen",
-                "terminal.ansiYellow",
-                "terminal.ansiBlue",
-                "terminal.ansiMagenta",
-                "terminal.ansiCyan",
-                "terminal.ansiWhite",
-                "terminal.ansiBrightBlack",
-                "terminal.ansiBrightRed",
-                "terminal.ansiBrightGreen",
-                "terminal.ansiBrightYellow",
-                "terminal.ansiBrightBlue",
-                "terminal.ansiBrightMagenta",
-                "terminal.ansiBrightCyan",
-                "terminal.ansiBrightWhite",
-            ];
-            if let Some(idx) = ANSI_KEYS.iter().position(|&k| k == key) {
-                colors.terminal_ansi[idx] = value;
-            }
         }
     }
 }

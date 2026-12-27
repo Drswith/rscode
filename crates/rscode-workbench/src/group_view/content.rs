@@ -82,7 +82,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
                 let active_sym_color = active_sym
-                    .map(|s| symbol_icon_color(s.kind_codicon, ctx.theme));
+                    .map(|s| to_cpui_color(ctx.theme.colors.symbol_icon_fg(s.kind_codicon)));
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len
@@ -337,17 +337,6 @@ fn resolve_symbol_codicon(kind_codicon: &str) -> Option<char> {
         "symbol-property" => char::from_u32(0xEB65),
         _ => None,
     })
-}
-
-// Use the matching syntax token until symbolIcon.* is exposed by WorkbenchColors.
-fn symbol_icon_color(kind: &str, theme: &rscode_theme::ThemePackage) -> cpui::Color {
-    let capture = match kind {
-        "symbol-function" | "symbol-method" | "symbol-constructor" => "function",
-        "symbol-class" | "symbol-struct" | "symbol-interface" | "symbol-enum" => "type",
-        _ => "variable",
-    };
-    let style = theme.style_for(rscode_syntax::capture_style_id_for_name(capture));
-    to_cpui_color(style.fg.unwrap_or(theme.colors.breadcrumb.foreground))
 }
 
 fn render_external_conflict_banner(

@@ -261,7 +261,7 @@ pub fn render_explorer_tree_compact(
                                                 },
                                                 if row.is_expanded { "▾" } else { "▸" },
                                                 16.0,
-                                                if modern { muted } else { row_fg },
+                                                to_cpui_color(colors.icon_fg),
                                             );
                                         }
                                         ui.container(Style::row().w(if modern { 4 } else { 3 }));

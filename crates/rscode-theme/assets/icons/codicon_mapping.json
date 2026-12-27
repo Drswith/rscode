@@ -275,6 +275,8 @@
   "layout-activitybar-right": 60397,
   "layout-centered": 60407,
   "layout-menubar": 60406,
+  "layout-density-compact": 60660,
+  "layout-density-default": 60661,
   "layout-panel": 60402,
   "layout-panel-center": 60399,
   "layout-panel-justify": 60400,

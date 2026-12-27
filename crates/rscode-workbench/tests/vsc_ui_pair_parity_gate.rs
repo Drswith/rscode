@@ -76,6 +76,15 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_modern_classic", "05_03_explorer_row_blurred_inactive"),
     ("dark_modern_classic", "08_03_extensions_list_item_real_icon"),
     ("light_2026_modern", "08_03_extensions_list_item_real_icon"),
+    ("dark_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
+    ("dark_2026_modern", "01_03_command_center_hover"),
+    ("dark_2026_modern", "03_02_ctx_command_center"),
+    ("dark_2026_modern", "03_05_ctx_explorer_blank"),
+    ("dark_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
+    ("dark_modern_classic", "03_02_ctx_command_center"),
+    ("dark_modern_classic", "03_05_ctx_explorer_blank"),
+    ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
+    ("light_2026_modern", "03_05_ctx_explorer_blank"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -109,6 +118,18 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "05_01_explorer_header_hover_4_actions"),
     ("light_2026_modern", "05_02_explorer_row_focused_active"),
     ("light_2026_modern", "08_03_extensions_list_item_real_icon"),
+    ("dark_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
+    ("dark_2026_modern", "01_03_command_center_hover"),
+    ("dark_2026_modern", "03_02_ctx_command_center"),
+    ("dark_2026_modern", "06_03_settings_editor_badge_checkbox"),
+    ("dark_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
+    ("dark_modern_classic", "02_03_tab_right_click_menu"),
+    ("dark_modern_classic", "03_01_ctx_titlebar_blank"),
+    ("dark_modern_classic", "03_02_ctx_command_center"),
+    ("dark_modern_classic", "03_05_ctx_explorer_blank"),
+    ("dark_modern_classic", "03_07_ctx_editor_canvas_escape_restore"),
+    ("dark_modern_classic", "06_03_settings_editor_badge_checkbox"),
+    ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -187,15 +208,15 @@ fn make_workbench(mode: &str, ws: PathBuf, ext_dir: PathBuf) -> (Harness<Workben
 
     let (jsonc, pkg) = match mode {
         "dark_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
             ThemePackage::dark_2026(),
         ),
         "light_2026_modern" => (
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
             ThemePackage::light_2026(),
         ),
         "dark_modern_classic" => (
-            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay" }"#,
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "editor.tabSize": 4, "editor.minimap.enabled": true, "files.autoSave": "afterDelay", "workbench.hover.delay": 150 }"#,
             ThemePackage::dark_modern(),
         ),
         other => panic!("unknown mode `{other}`"),
@@ -459,7 +480,8 @@ fn find_settings_search_point(h: &Harness<WorkbenchApp>, er: Rect) -> (f32, f32)
         .into_iter()
         .find(|el| {
             let (cx, cy) = el.center();
-            top_band.contains(cx, cy)
+            // The Search sidebar remains mounted behind the modal.
+            top_band.contains(cx, cy) && el.rect().x >= bounds.x
         })
         .map(|el| el.center())
         .unwrap_or((bounds.x + bounds.w * 0.5, bounds.y + 62.0))
@@ -586,7 +608,12 @@ fn resolve_target_point(h: &Harness<WorkbenchApp>, target: &Value) -> (f32, f32)
         "settings.select:files.autoSave" => find_settings_autosave_select_point(h, er),
         "sash.sidebar" => (sb.x + sb.w, sb.y + 220.0),
         "sash.sidebar_dragged" => (sb.x + sb.w + ox, sb.y + 220.0),
-        "toast.primary_button" => (1130.0, 725.0),
+        "toast.primary_button" => find_label(h, "Allow", None)
+            .and_then(|label| h.app.notifications.rects.action_rects.iter()
+                .map(|(_, _, rect)| rect)
+                .find(|r| r.contains(label.center().0, label.center().1)))
+            .map(|r| (r.x + r.w * 0.5, r.y + r.h * 0.5))
+            .expect("visible Allow button"),
         "toast.dismiss" => (1252.0, 675.0),
         s if s.starts_with("menu.item:") => menu_item_point(h, nth, text_match)
             .unwrap_or((640.0, 400.0)),
@@ -618,12 +645,44 @@ fn expand_folder_by_name(h: &mut Harness<WorkbenchApp>, name: &str) {
     }
 }
 
+fn pick(h: &mut Harness<WorkbenchApp>, shortcut: Shortcut, query: &str) {
+    h.shortcut(shortcut);
+    h.settle();
+    h.type_text(query);
+    h.settle();
+    assert_eq!(h.app.quick_input_items()[0].label, query);
+    h.key(Key::Enter);
+    h.settle();
+}
+
+fn open_pinned(h: &mut Harness<WorkbenchApp>, name: &str) {
+    pick(h, Shortcut::command('p'), name);
+    let pt = tab_point(h, name);
+    h.click_at(pt);
+    h.click_at(pt);
+    h.settle();
+}
+
+// capture-vscode-ui-pairs.mjs runs suites 01–03 in the same window before Quick Input.
+fn seed_quick_input_history(h: &mut Harness<WorkbenchApp>) {
+    for (shortcut, query) in [
+        (Shortcut::command('p'), "README.md"),
+        (Shortcut::command('p'), "app.ts"),
+        (Shortcut::command('p').shift(), "View: Toggle Terminal"),
+        (Shortcut::command('p').shift(), "View: Toggle Maximized Panel"),
+    ] {
+        pick(h, shortcut, query);
+    }
+    h.shortcut(Shortcut::command('j'));
+    h.settle();
+    assert!(h.app.last_layout.panel_rect.is_none());
+}
+
 fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f32, f32)) {
     match step["action"].as_str().unwrap_or_default() {
         "open_file" => {
             if let Some(f) = step["file"].as_str() {
-                let _ = h.app.open_file(Path::new(f), false);
-                h.settle();
+                open_pinned(h, f.rsplit('/').next().unwrap());
             }
         }
         "ensure_activity_view" => {
@@ -799,6 +858,8 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
         "scroll_wheel" => {
             let pt = resolve_target_point(h, &step["target"]);
             let dy = step["delta_y"].as_f64().unwrap_or(120.0) as f32;
+            // scrollableElement.ts:23,535 normalizes a wheel notch to 50 CSS pixels.
+            let dy = if step["target"]["semantic"] == "quickinput.list" { dy.signum() * 50.0 } else { dy };
             h.scroll_at(pt, 0.0, dy);
             h.frame();
         }
@@ -881,10 +942,13 @@ fn replay_all_144_ui_pair_frames_and_audit() {
             let suite_name = suite_json["suite"].as_str().unwrap_or_default();
             let is_tabs_suite = suite_name == "02_modern_connected_tabs_breadcrumbs";
             let is_suite_08 = suite_name == "08_blindspot_panels_and_extensions";
-            if is_tabs_suite {
+            if suite_name == "04_quick_input_highlights_gear_keycaps" {
+                seed_quick_input_history(&mut h);
+            }
+            if is_tabs_suite || suite_name == "03_ten_zone_context_menus_and_submenus" {
                 // Match VS Code tab ordering `[app.ts, README.md]` with `app.ts` active organically.
-                let _ = h.app.open_file(Path::new("src/app.ts"), false);
-                let _ = h.app.open_file(Path::new("README.md"), false);
+                open_pinned(&mut h, "app.ts");
+                open_pinned(&mut h, "README.md");
                 h.settle();
                 let pt = tab_point(&h, "app.ts");
                 h.click_at(pt);
@@ -893,9 +957,9 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                 last_mouse_pos = (640.0, 786.0);
                 h.advance(Duration::from_millis(300));
             } else if is_suite_08 {
-                let _ = h.app.open_file(Path::new("README.md"), false);
-                let _ = h.app.open_file(Path::new("src/lib.rs"), false);
-                let _ = h.app.open_file(Path::new("src/app.ts"), false);
+                open_pinned(&mut h, "README.md");
+                open_pinned(&mut h, "lib.rs");
+                open_pinned(&mut h, "app.ts");
                 h.settle();
                 let pt = tab_point(&h, "app.ts");
                 h.click_at(pt);
@@ -951,9 +1015,34 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                 }
 
                 for step in frame_entry["steps"].as_array().expect("frame.steps") {
-                    run_step(&mut h, step, &mut last_mouse_pos);
+                    // Replay Electron's actual pointer within each target, including fractional DOM centers.
+                    if step["action"] == "right_click"
+                        || step["target"]["semantic"] == "quickinput.list" {
+                        let recorded = mframe["resolved_steps"].as_array().unwrap().iter()
+                            .find(|s| s["action"] == step["action"] && s["semantic"] == step["target"]["semantic"])
+                            .expect("recorded Electron pointer");
+                        let mut resolved = step.clone();
+                        resolved["target"]["kind"] = "point".into();
+                        resolved["target"]["x"] = recorded["x"].as_f64().unwrap().floor().into();
+                        resolved["target"]["y"] = recorded["y"].as_f64().unwrap().floor().into();
+                        run_step(&mut h, &resolved, &mut last_mouse_pos);
+                    } else {
+                        run_step(&mut h, step, &mut last_mouse_pos);
+                    }
                 }
 
+                if frame_id == "06_02_search_sidebar_input_focus" {
+                    for _ in 0..200 {
+                        if !h.app.search_view.is_searching() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                        h.advance(Duration::from_millis(20));
+                    }
+                    assert!(!h.app.search_view.is_searching(), "search timed out");
+                    h.settle(); // Drain the worker's final batch before sampling.
+                    assert!(h.app.search_view.results.total_matches() > 0);
+                }
                 let crop = crop_box_of(mframe);
                 let actual = export_crop_rgb(h.snapshot(), crop, colors.editor_bg);
                 let out_path = out_root.join(mode).join(format!("{frame_id}.png"));
@@ -1070,18 +1159,9 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                             "surface_id": "search_sidebar_bg",
                             "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
                         }));
-                        let top_inputs: Vec<Rect> = h
-                            .all(Role::TextInput)
-                            .into_iter()
-                            .map(|el| el.rect())
-                            .filter(|r| sb.contains(r.x + 4.0, r.y + 4.0))
-                            .collect();
-                        if let Some(r0) = top_inputs.first() {
-                            push_rect(&mut actual_dom_rects, mode, "search.input", *r0);
-                        }
-                        if let Some(r1) = top_inputs.get(1) {
-                            push_rect(&mut actual_dom_rects, mode, "search.replace_input", *r1);
-                        }
+                        let search = &h.app.search_view;
+                        push_rect(&mut actual_dom_rects, mode, "search.input", search.query_rect.expect("Search field"));
+                        push_rect(&mut actual_dom_rects, mode, "search.replace_input", search.replace_rect.expect("Replace field"));
                     }
                     "08_02_scm_commit_autogrow_and_split_button" => {
                         let sb = h.app.last_layout.side_bar_rect.unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
@@ -1091,14 +1171,8 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                             "surface_id": "scm_sidebar_bg",
                             "hex": format!("#{:02X}{:02X}{:02X}", px.r, px.g, px.b),
                         }));
-                        if let Some(inp) = h
-                            .all(Role::TextInput)
-                            .into_iter()
-                            .map(|el| el.rect())
-                            .find(|r| sb.contains(r.x + 4.0, r.y + 4.0))
-                        {
-                            push_rect(&mut actual_dom_rects, mode, "scm.commit_input", inp);
-                        }
+                        let field = h.app.scm_view().commit_input_rect.expect("commit message field");
+                        push_rect(&mut actual_dom_rects, mode, "scm.commit_input", field);
                     }
                     "02_01_connected_tabs_idle" => {
                         let g = h.app.editor_groups.active_group().expect("active group");
@@ -1107,6 +1181,8 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     }
                     "04_02_quick_input_view_prefix_highlights" => {
                         let items = h.app.quick_input_items();
+                        assert_eq!(items[0].inline_group, Some("recently used"));
+                        assert_eq!(items[2].inline_group, Some("other commands"));
                         assert!(
                             items.iter().any(|it| it.label.starts_with("View:")),
                             "{mode}/{frame_id}: >View: must show localized 'View: ...' labels"

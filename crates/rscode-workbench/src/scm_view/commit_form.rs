@@ -113,6 +113,7 @@ pub(super) fn render_single_repo(
                     134.0,
                     false,
                 );
+                state.commit_input_rect = Some(msg_out.outer_rect);
                 if msg_out.response.focused() {
                     commit_focused = true;
                     if ui.input().command && ui.take_key(Key::Enter) {

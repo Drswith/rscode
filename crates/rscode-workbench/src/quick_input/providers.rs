@@ -148,6 +148,7 @@ impl WorkbenchApp {
                             col: Some(1),
                         },
                     )
+                    .with_icon(s.kind_codicon)
                     .with_plain_hint()
                 })
                 .collect();
@@ -172,6 +173,7 @@ impl WorkbenchApp {
                         col: Some(1),
                     },
                 )
+                .with_icon(s.kind_codicon)
                 .with_plain_hint()
                 .with_group(cat)
             })

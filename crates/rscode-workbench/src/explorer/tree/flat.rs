@@ -293,7 +293,7 @@ fn render_single_row(
                                 chevron,
                                 if is_expanded { "▾" } else { "▸" },
                                 14.0,
-                                muted,
+                                to_cpui_color(theme.colors.icon_fg),
                             );
                         }
                         if let Some(folder_icon) = icons.resolve_folder_icon(name, is_expanded) {

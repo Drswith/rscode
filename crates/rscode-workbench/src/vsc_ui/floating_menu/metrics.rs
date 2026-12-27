@@ -110,14 +110,15 @@ pub(super) fn menu_position(
     let gap = if context_menu { 2.0 } else { 0.0 };
     let below = if context_menu { y.floor() + gap } else { y };
     let left = if x + width > win_w && x >= width {
-        x - width
+        // contextview.ts:311–318: a mouse event has a 2×2 anchor.
+        x + gap - width
     } else {
         x
     };
     // Keep one standard deviation of the CSS shadow visible when flipping is possible.
     let clearance = SHADOW_BLUR * 0.5;
     let top = if below + height + clearance > win_h && y >= height + gap + clearance {
-        y - height - gap
+        y - height
     } else {
         below
     };
@@ -177,11 +178,11 @@ mod tests {
         );
         assert_eq!(
             menu_position((40.0, 353.0), size, screen, true),
-            (40.0, 231.0)
+            (40.0, 233.0)
         );
         assert_eq!(
             menu_position((600.0, 420.0), size, screen, true),
-            (380.0, 298.0)
+            (382.0, 300.0)
         );
         assert_eq!(
             submenu_position((600.0, 420.0), 380.0, size, screen),

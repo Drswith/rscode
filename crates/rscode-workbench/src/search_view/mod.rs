@@ -63,6 +63,10 @@ pub enum SearchViewAction {
 
 /// State backing the `ActivityView::Search` global project search & replace sidebar.
 pub struct SearchViewState {
+    /// Visible outer fields, including the trailing option buttons.
+    pub query_rect: Option<cpui::Rect>,
+    /// Replace field, absent when collapsed.
+    pub replace_rect: Option<cpui::Rect>,
     /// Search pattern input text.
     pub query: String,
     /// Replacement input text.
@@ -114,6 +118,8 @@ pub struct SearchViewState {
 impl Default for SearchViewState {
     fn default() -> Self {
         Self {
+            query_rect: None,
+            replace_rect: None,
             query: String::new(),
             replace_text: String::new(),
             // searchView.ts restores the saved state and defaults to showing Replace.

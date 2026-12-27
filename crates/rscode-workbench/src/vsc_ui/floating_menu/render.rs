@@ -269,16 +269,6 @@ struct RowRenderOutcome {
     highlighted: bool,
 }
 
-// shortcut: until VscPalette exposes disabledForeground, use the muted text token
-// with baseColors.ts half opacity or menu.ts:1686 disabled opacity on light surfaces.
-fn disabled_foreground(pal: &VscPalette) -> Color {
-    if pal.modern_ui {
-        pal.muted_fg.alpha(if pal.is_dark { 0.5 } else { 0.4 })
-    } else {
-        pal.menu_fg.alpha(0.5)
-    }
-}
-
 // Match the CSS advance without changing the glyph size on a fallback face.
 fn menu_text(ui: &mut Ui<'_>, text: &str, color: Color) {
     let natural = ui.font_system().measure(cpui::Font::ui(FONT_SIZE), text);
@@ -367,7 +357,7 @@ fn render_menu_entry(
                 (pal.menu_sel_bg, pal.menu_sel_fg)
             };
             let fg = if *disabled {
-                disabled_foreground(pal)
+                pal.disabled_fg
             } else if is_highlighted {
                 row_hl_fg
             } else {
@@ -470,7 +460,7 @@ fn render_menu_entry(
             let row_pointer_hovered = pointer.is_some_and(|(px, py)| prehit_rect.contains(px, py));
             let is_highlighted = !*disabled && (keyboard_focused || row_pointer_hovered);
             let fg = if *disabled {
-                disabled_foreground(pal)
+                pal.disabled_fg
             } else if is_highlighted || parent_sub_locked {
                 pal.menu_sel_fg
             } else {

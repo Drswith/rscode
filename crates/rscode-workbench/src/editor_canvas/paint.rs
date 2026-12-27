@@ -351,13 +351,7 @@ fn paint_line_background(frame: &mut Frame<'_>, row: Rect, theme: &ThemePackage,
         }
     }
     if preview {
-        // shortcut: use themed line/hover colors until editor.rangeHighlightBackground is exposed.
-        let fill = if colors.list_hover_bg.a == u8::MAX {
-            colors.editor_line_highlight_border
-        } else {
-            colors.list_hover_bg
-        };
-        frame.rect(row, to_cpui_color(fill));
+        frame.rect(row, to_cpui_color(colors.range_highlight_bg));
     }
 }
 

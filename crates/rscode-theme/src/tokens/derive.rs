@@ -52,7 +52,9 @@ pub(crate) fn derive_ui_subpalettes(
         colors.widget_surface.editor_widget_foreground = base_fg;
     }
     if !explicit.editor_widget_border {
-        colors.widget_surface.editor_widget_border = sources.widget_border.unwrap_or(surface_border);
+        let fg = colors.widget_surface.editor_widget_foreground;
+        colors.widget_surface.editor_widget_border =
+            super::WidgetAndSurfaceTokens::default_editor_border(fg);
     }
     if !explicit.widget_shadow {
         colors.widget_surface.widget_shadow = if is_dark {

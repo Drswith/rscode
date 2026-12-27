@@ -37,6 +37,8 @@ impl SearchViewState {
         let err_color = to_cpui_color(colors.editor_error_fg);
         let match_hl_bg = to_cpui_color(colors.editor_find_match_highlight_bg);
 
+        self.query_rect = None;
+        self.replace_rect = None;
         let mut action = SearchViewAction::None;
         let mut any_focused = false;
 
@@ -109,6 +111,7 @@ impl SearchViewState {
                                     focus_query,
                                     &query_opts,
                                 );
+                                self.query_rect = Some(q_out.outer_rect);
                                 if let Some(opt_idx) = q_out.toggled_option {
                                     match opt_idx {
                                         0 => self.case_sensitive = !self.case_sensitive,
@@ -144,6 +147,7 @@ impl SearchViewState {
                                             focus_rep,
                                             &rep_opts,
                                         );
+                                        self.replace_rect = Some(r_out.outer_rect);
                                         if r_out.toggled_option == Some(0) {
                                             self.preserve_case = !self.preserve_case;
                                         }

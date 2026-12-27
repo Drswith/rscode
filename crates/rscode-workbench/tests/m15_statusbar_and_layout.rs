@@ -217,8 +217,10 @@ fn customize_layout_centered_scrollable_in_short_420px_window() {
     assert!(rect.y + rect.h <= 420.0, "must fit inside short 420px window: {rect:?}");
 
     // Navigate with Down arrow all the way down to `Modes` / `Zen Mode`.
-    let total = h.app.quick_input_items().len();
-    for _ in 0..(total - 3) {
+    let zen = h.app.quick_input_items().iter()
+        .position(|item| item.action == QuickInputAction::CustomizeLayout(CustomizeLayoutAction::ToggleZenMode))
+        .expect("Zen Mode");
+    for _ in 0..zen {
         h.key(Key::Down);
     }
     h.settle();
