@@ -209,13 +209,13 @@ fn settings_modal_full_width_search_inset_toc_and_dirty_only_apply() {
         "expected Settings search input width >= 940px inside 1024px modal, got {sr:?}"
     );
 
-    // Left TOC active pill (`All Settings`) must be horizontally inset from `modal_rect.x`.
-    let all_settings = h
+    // Left TOC active pill (`Commonly Used`) must be horizontally inset from `modal_rect.x`.
+    let commonly_used = h
         .all(Role::Label)
         .into_iter()
-        .find(|el| el.name() == Some("All Settings"))
-        .expect("All Settings TOC label");
-    let toc_y = all_settings.center().1.round() as u32;
+        .find(|el| el.name() == Some("Commonly Used") && el.rect().x < rect.x + 200.0)
+        .expect("Commonly Used TOC label");
+    let toc_y = commonly_used.center().1.round() as u32;
     let img = h.snapshot();
     let editor_bg = snap_px(img, (rect.x + 4.0) as u32, (rect.y + 200.0) as u32);
     for x in ((rect.x + 2.0) as u32)..=((rect.x + 12.0) as u32) {

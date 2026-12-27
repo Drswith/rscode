@@ -345,7 +345,10 @@ pub fn render_settings_editor(
                         if has_query && !state.rows.is_empty() {
                             // Filtered TOC rail (`06_03` golden: `v Text Editor (1)` / `Minimap (1)`).
                             let first_cat = localized_settings_category(
-                                state.rows[0].category.as_str(),
+                                super::filter::toc_group(
+                                    state.rows[0].category.as_str(),
+                                    state.rows[0].key.as_str(),
+                                ),
                                 nls,
                             );
                             ui.container(
@@ -407,8 +410,9 @@ pub fn render_settings_editor(
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
                                 ui.container(Style::row().w(16).h(16)).children(|_| {});
+                                let commonly_used = localized_settings_category("Commonly Used", nls);
                                 let lbl = ui
-                                    .text("All Settings")
+                                    .text(commonly_used)
                                     .text_size(13)
                                     .text_color(if all_active { fg } else { fg.alpha(0.9) });
                                 if all_active {

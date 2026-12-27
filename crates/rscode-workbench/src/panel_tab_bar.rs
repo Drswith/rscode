@@ -12,12 +12,13 @@ use cpui::{Color, Response, Style, Ui};
 
 use crate::vsc_ui::{VscInsetTabPill, VscInsetTabPillStyle};
 
-const PANEL_SHOULDER_RADIUS: f32 = 6.0;
+const PANEL_SHOULDER_RADIUS: f32 = crate::vsc_ui::CORNER_RADIUS_MEDIUM + crate::vsc_ui::STROKE_THICKNESS;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_modern_connected_panel_tab(
     ui: &mut Ui<'_>,
     id: u64,
+    first: bool,
     label: &str,
     icon: Option<&str>,
     active: bool,
@@ -51,7 +52,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
                 // connectedPaneTabs.css uses 16px inline padding inside the card edge.
-                ui.container(Style::row().h_fill().px(16).gap(4).items_center())
+                ui.container(Style::row().h_fill().pl(if first { 17 } else { 16 }).pr(16).gap(4).items_center())
                     .children(|ui| {
                         panel_label(ui, label, icon, active_fg, Some(true));
                         if show_badge {
@@ -71,7 +72,7 @@ pub(super) fn render_modern_connected_panel_tab(
             })
     } else {
         let (slot_resp, _) = ui
-            .container(Style::row().h(slot_h).px(1.0).bg(inactive_bg).items_center())
+            .container(Style::row().h(slot_h).pl(if prev_is_active { 2 } else { 1 }).pr(1).bg(inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -114,12 +115,17 @@ pub(super) fn render_modern_connected_panel_tab(
 pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: Color, modern_active: Option<bool>) {
     if let Some(glyph) = icon.and_then(crate::vsc_ui::codicon_glyph) {
         ui.text(glyph).font(crate::vsc_ui::active_codicon_font()).text_size(16).text_color(fg);
+    } else if modern_active == Some(true) {
+        let width = crate::vsc_ui::floating_menu::text_width(ui, label).ceil();
+        let ink = ui.font_system().measure(cpui::Font::ui(13.0), label).ceil();
+        ui.container(Style::row().w(width).items_center()).children(|ui| {
+            ui.text(label).w(ink).text_size(13).font_normal().text_color(fg);
+        });
+    } else if modern_active.is_some() {
+        // tabs.css:926 uses regular body text for both states.
+        ui.text(label).text_size(13).font_normal().text_color(fg);
     } else {
-        match modern_active {
-            Some(true) => { ui.text(label).text_size(13).font_medium().text_color(fg); }
-            Some(false) => { ui.text(label).text_size(13).font_normal().text_color(fg); }
-            None => { ui.text(label).text_size(11).font_semibold().text_color(fg); }
-        }
+        ui.text(label).text_size(11).font_semibold().text_color(fg);
     }
 }
 

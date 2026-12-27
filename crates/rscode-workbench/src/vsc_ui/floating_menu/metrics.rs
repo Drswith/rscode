@@ -44,6 +44,19 @@ pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
     ui.font_system().measure(Font::ui(FONT_SIZE), text)
 }
 
+// NSFont.systemFont 11/12px tracking relative to 13px, in 1/2048 em per point.
+pub(crate) fn small_text_width(ui: &Ui<'_>, text: &str, size: f32) -> f32 {
+    #[cfg(target_os = "macos")]
+    if text.is_ascii() && let Some(width) = system_width(text) {
+        let tracking: f32 = text.bytes().map(|b| match b {
+            b'[' | b']' => 1.0,
+            _ => 12.0,
+        }).sum();
+        return (width / FONT_SIZE + tracking * (FONT_SIZE - size) / 2048.0) * size;
+    }
+    ui.font_system().measure(Font::ui(size), text)
+}
+
 // workbench/browser/media/style.css:12 uses -apple-system. Measure independently of
 // the renderer fallback face. Advances in 1/2048 em from NSString.size with
 // NSFont.systemFont(ofSize: 13) for U+0020..007e and the four modifier symbols.

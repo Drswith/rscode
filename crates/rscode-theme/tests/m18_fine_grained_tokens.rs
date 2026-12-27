@@ -7,6 +7,26 @@
 use rscode_theme::{Rgba8, ThemeLoader, ThemePackage, WorkbenchColors};
 use serde_json::json;
 
+#[test]
+fn minimap_occurrences_inherit_editor_highlights_until_overridden() {
+    let base = ThemeLoader::load_from_jsonc("sample", r##"{"colors":{
+        "editor.background":"#000000", "editor.selectionBackground":"#ffffff"
+    }}"##).unwrap();
+    assert_eq!(base.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0xb3b3b399));
+    let custom = base.with_color_customizations(&json!({
+        "editor.selectionHighlightBackground": "#11223344"
+    }));
+    assert_eq!(custom.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0x11223344));
+    let scoped = custom.with_color_customizations(&json!({
+        "minimap.selectionOccurrenceHighlight": "#55667788",
+        "[sample]": { "minimap.selectionOccurrenceHighlight": "#abcdef00" }
+    }));
+    assert_eq!(scoped.colors.editor_selection_highlight_bg(), Rgba8::rgba(0x11223344));
+    assert_eq!(scoped.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0xabcdef00));
+    let classic = ThemePackage::dark_modern();
+    assert_eq!(classic.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0xadd6ff26));
+}
+
 fn assert_rgb_close(actual: Rgba8, expected: Rgba8, label: &str) {
     let dr = actual.r.abs_diff(expected.r);
     let dg = actual.g.abs_diff(expected.g);

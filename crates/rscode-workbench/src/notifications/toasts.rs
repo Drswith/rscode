@@ -461,11 +461,14 @@ fn render_notification_card_body_inner(
                                 } else {
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
+                                // button.css: border-box with 8px padding inside the 1px stroke.
+                                let width = crate::vsc_ui::floating_menu::small_text_width(ui, &act.label, 12.0)
+                                    + 2.0 * (8.0 + STROKE_THICKNESS);
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
                                             .h(26.0)
-                                            .px(8.0)
+                                            .w(width)
                                             .rounded(CORNER_RADIUS_SMALL)
                                             .border(STROKE_THICKNESS, btn_border)
                                             .bg(btn_bg)
@@ -481,11 +484,17 @@ fn render_notification_card_body_inner(
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
                                             .text_size(12)
-                                            .font_medium()
+                                            .font_normal()
                                             .text_color(btn_fg);
                                     });
                                 // notificationsViewer.ts sets title: true for overflowing buttons.
-                                crate::vsc_ui::VscHoverTooltip::show_inner_action(ui, &br, act.label.as_str());
+                                if is_toast {
+                                    crate::vsc_ui::VscHoverTooltip::show_attached(
+                                        ui, &br, act.label.as_str(), None::<&str>, cpui::Side::Bottom,
+                                    );
+                                } else {
+                                    crate::vsc_ui::VscHoverTooltip::show_inner_action(ui, &br, act.label.as_str());
+                                }
                                 rects.action_rects.push((id, a_idx, br.rect()));
                                 if br.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);

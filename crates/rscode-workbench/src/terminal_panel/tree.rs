@@ -133,26 +133,42 @@ pub fn render_terminal_panel_actions(
             action = TerminalPanelAction::KillActive;
         }
 
-        // Clear Terminal
-        let (_, clear_r) = ui
+        // terminalMenus.ts:532 keeps Clear Terminal in overflow by default.
+        let (_, more_r) = ui
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "clear-all", "⌫", 13.0, muted);
+                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, crate::vsc_ui::codicon_ink(muted));
             });
         workbench_tooltip(
             ui,
-            &clear_r,
-            "Clear Terminal",
-            Some(CommandId::TERMINAL_CLEAR),
+            &more_r,
+            "More Actions...",
+            None,
             Side::Top,
             keymap,
             when_ctx,
         );
-        if clear_r.hovered() {
+        if more_r.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
-        if clear_r.clicked() {
+        let mut clear = None;
+        let picked = crate::vsc_ui::vsc_dropdown_menu(ui, &more_r, |menu| {
+            let registry = crate::menus::global_menu_registry();
+            let command = crate::nls::keys::MI_CLEAR_TERMINAL;
+            if registry.entries_for(crate::menus::MenuId::TerminalInstanceContext)
+                .any(|e| e.command_id == command.key)
+            {
+                let mut item = menu.item(command.default_en);
+                if let Some(keys) = crate::tooltip::format_command_shortcut(
+                    keymap, CommandId::TERMINAL_CLEAR, when_ctx,
+                ) {
+                    item = item.shortcut(keys);
+                }
+                clear = Some(item.id());
+            }
+        });
+        if picked.is_some() && picked == clear {
             action = TerminalPanelAction::ClearTerminal;
         }
     });
@@ -199,7 +215,12 @@ pub fn render_terminal_tabs_list(
 
     let mut action = TerminalPanelAction::None;
 
-    ui.container(Style::row().w(width).h_fill()).children(|ui| {
+    // The list owns its separator outside the configured content width.
+    let stroke = crate::vsc_ui::STROKE_THICKNESS;
+    let edge = if crate::vsc_ui::VscPalette::current().modern_ui { stroke } else { 0.0 };
+    let list = Style::row().w(width + stroke + edge).h_fill();
+    let list = if border_on_left { list.pr(edge) } else { list.pl(edge) };
+    ui.container(list).children(|ui| {
         if border_on_left {
             ui.container(Style::row().w(1).h_fill().bg(border))
                 .children(|_| {});

@@ -290,20 +290,25 @@ pub(super) fn render_search_results(
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
                                     if !before.is_empty() {
-                                        let advance = ui.font_system().measure(cpui::Font::ui(13.0), before);
-                                        ui.text(before).w(advance).text_size(13).line_height(22).text_color(fg);
+                                        if show_replace_preview {
+                                            preview_text(ui, before, fg);
+                                        } else {
+                                            let advance = ui.font_system().measure(cpui::Font::ui(13.0), before);
+                                            ui.text(before).w(advance).text_size(13).line_height(22).text_color(fg);
+                                        }
                                     }
                                     if !hit.is_empty() {
                                         if show_replace_preview {
                                             ui.container(
                                                 Style::stack()
                                                     .h(18)
+                                                    .px(1)
                                                     .bg(removed_bg)
                                                     .border(1, removed_bg)
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(hit).text_size(13).text_color(fg);
+                                                preview_text(ui, hit, fg);
                                                 ui.container(
                                                     Style::row()
                                                         .w_fill()
@@ -315,7 +320,7 @@ pub(super) fn render_search_results(
                                                         Style::row()
                                                             .w_fill()
                                                             .h(1.0)
-                                                            .bg(fg.alpha(0.75)),
+                                                            .bg(fg),
                                                     )
                                                     .children(|_| {});
                                                 });
@@ -323,12 +328,13 @@ pub(super) fn render_search_results(
                                             ui.container(
                                                 Style::row()
                                                     .h(18)
+                                                    .px(1)
                                                     .bg(inserted_bg)
                                                     .border(1, inserted_border)
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(replace_text).text_size(13).text_color(fg);
+                                                preview_text(ui, replace_text, fg);
                                             });
                                         } else {
                                             ui.container(
@@ -394,6 +400,34 @@ pub(super) fn render_search_results(
         ui.request_repaint();
     }
     action
+}
+
+// searchview.css:272 and style.css:12. Keep preformatted spans on the system
+// font's fractional advances, including trailing spaces before each match.
+fn preview_text(ui: &mut Ui<'_>, text: &str, fg: Color) {
+    let natural = ui.font_system().measure(cpui::Font::ui(13.0), text);
+    // Bound the system advance table to match.ts MAX_PREVIEW_CHARS.
+    // Keep native shaping for complex scripts and longer runs.
+    if !cfg!(target_os = "macos") || text.len() > 250 || !text.is_ascii() {
+        ui.text(text).w(natural).text_size(13).text_color(fg);
+        return;
+    }
+    let width = crate::vsc_ui::floating_menu::text_width(ui, text);
+    let gaps = text.len().saturating_sub(1).max(1);
+    ui.container(Style::row().w(width)).children(|ui| {
+        ui.text(text)
+            .w(width.ceil())
+            .text_size(13)
+            .letter_spacing((width - natural) / gaps as f32)
+            .text_color(fg);
+    });
+}
+
+#[test]
+fn preview_prefix_keeps_whitespace_and_utf8_match_boundaries() {
+    let line = "    let 名 = value();";
+    let (before, hit, after) = split_match_snippet(line, line.find("value").unwrap(), 5);
+    assert_eq!((before, hit, after), ("let 名 = ", "value", "();"));
 }
 
 /// Safely slices a match line into `(before, matched, after)` trimming leading whitespace

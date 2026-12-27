@@ -282,8 +282,9 @@ pub struct EffectiveTerminalSettings {
 impl Default for EffectiveTerminalSettings {
     fn default() -> Self {
         Self {
-            font_size: TERMINAL_FONT_SIZE,
-            line_height: TERMINAL_LINE_HEIGHT,
+            // terminalConfiguration.ts defaults to 12px on macOS (14px xterm line box).
+            font_size: if cfg!(target_os = "macos") { 12.0 } else { TERMINAL_FONT_SIZE },
+            line_height: if cfg!(target_os = "macos") { 14.0 } else { TERMINAL_LINE_HEIGHT },
             scrollback: 10_000,
             cursor_blinking: false,
             cursor_style: TermCursorShape::Block,
@@ -297,7 +298,13 @@ impl EffectiveTerminalSettings {
     /// Resolves terminal settings from a `ResolvedSettings` snapshot.
     #[must_use]
     pub fn from_resolved(settings: &ResolvedSettings) -> Self {
-        let font_size = settings.terminal_font_size().clamp(6, 100) as f32;
+        let font_size = if settings.layer_source("terminal.integrated.fontSize", None)
+            == rscode_workspace::SettingsLayer::Default
+        {
+            Self::default().font_size
+        } else {
+            settings.terminal_font_size().clamp(6, 100) as f32
+        };
         let mult = match settings.get_typed_value("terminal.integrated.lineHeight", None) {
             Some(TypedSettingValue::Float(v)) => v.clamp(1.0, 5.0) as f32,
             _ => 1.2,

@@ -348,6 +348,27 @@ fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn separator_preserves_system_font_advances() {
+        struct Probe;
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                use crate::vsc_ui::floating_menu::small_text_width;
+                let separator_width = |ui: &Ui<'_>, s: &str| small_text_width(ui, s, 11.0);
+                assert_eq!(separator_width(ui, "["), 683.0 * 11.0 / 2048.0);
+                assert_eq!(small_text_width(ui, "]", 12.0), 682.0 * 12.0 / 2048.0);
+                assert_eq!(separator_width(ui, "Modes"), 35.234375);
+                assert_eq!(separator_width(ui, "ABC"), 22.708984);
+                assert_eq!(
+                    separator_width(ui, "帮助"),
+                    ui.font_system().measure(Font::ui(11.0), "帮助")
+                );
+            }
+        }
+        cpui_test::Harness::with(cpui_test::Setup::new().fonts(cpui_test::fonts()), Probe).settle();
+    }
+
     #[test]
     fn quick_open_hint_yields_to_typing() {
         use crate::WorkbenchApp;

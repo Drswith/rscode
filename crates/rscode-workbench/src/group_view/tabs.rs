@@ -167,7 +167,7 @@ pub(super) fn render_group_tab_bar(
                         if tab.kind == TabKind::Text {
                             crate::vsc_ui::tabs::resource_hover(
                                 ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path),
-                                ctx.tab_hover_delay, if is_modern { 1.0 } else { 0.0 },
+                                ctx.tab_hover_delay, Some(if is_modern { 1.0 } else { 0.0 }),
                             );
                         } else {
                             crate::vsc_ui::VscHoverTooltip::show_tab_title(
@@ -364,8 +364,9 @@ fn render_connected_tab(
         let fill_h = inactive_fill_height(is_compact, is_hovered);
         // connectedEditorTabs.css:88–99 places the divider inside the following tab.
         let left = leading + 6.0 + if divider { 0.0 } else { crate::vsc_ui::STROKE_THICKNESS };
+        // tabs.css keeps the 8px trailing inset. Reserve the full action before hover.
         let (_, resp) = ui
-            .container(Style::row().h(slot_h).pl(left).pr(8).gap(5)
+            .container(Style::row().h(slot_h).pl(left).pr(8).gap(crate::vsc_ui::STROKE_THICKNESS)
                 .bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
                 if divider {
@@ -503,11 +504,6 @@ fn render_tab_inner(
             ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
         }
     });
-    let close_slot_actual = if !is_active && ctx.shell_metrics.is_modern() {
-        16.0
-    } else {
-        close_slot_size
-    };
     if !is_active && !ctx.shell_metrics.is_modern()
         && let Some((badge, badge_color)) = git_dec
     {
@@ -515,10 +511,10 @@ fn render_tab_inner(
             ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
         });
     }
-    // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
+    // tabs.css:86–87 reserves the 16px Codicon plus 2px on both sides for hit testing.
     let (_, close_r) = ui
-        .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE)
-            .pr(if ctx.shell_metrics.is_modern() { CLOSE_SLOT_SIZE - close_slot_actual } else { CLASSIC_ACTION_PAD })
+        .container(Style::row().size(close_slot_size, CLOSE_SLOT_SIZE)
+            .pr(if ctx.shell_metrics.is_modern() { 0.0 } else { CLASSIC_ACTION_PAD })
             .rounded(4).center())
         .hover(|s| {
             if show_close_glyph {

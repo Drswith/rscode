@@ -324,7 +324,7 @@ fn keybindings_editor_centered_modal_zero_id_leak_and_search_icons() {
     assert!(!h.app.keybindings_editor.record_filter_active);
     assert_eq!(h.app.keybindings_editor.query, format!("\"{p}+k\""));
 
-    // Start centered Define Keybinding modal recorder.
+    // The editor offsets the centered content by its padding and the widget box edges.
     let sidebar_chord = KeyChord::parse_for_platform(&format!("{p}+b"), Platform::host()).unwrap();
     h.app.apply_keybindings_editor_action(KeybindingsEditorAction::StartRecord(
         CommandId::TOGGLE_SIDEBAR,
@@ -339,9 +339,11 @@ fn keybindings_editor_centered_modal_zero_id_leak_and_search_icons() {
         .expect("centered define keybinding modal rect");
     let center_x = modal.x + modal.w * 0.5;
     let center_y = modal.y + modal.h * 0.5;
+    // keybindingsEditor.css + keybindingWidgets.ts: 27px editor inset, 10px padding, 1px stroke.
+    let expected_x = 640.0 + 27.0 + 10.0 + 1.0;
     assert!(
-        (center_x - 640.0).abs() <= 4.0 && (center_y - 439.0).abs() <= 4.0,
-        "expected centered modal inside Preferences body (y=373..505), got {modal:?} (center=({center_x}, {center_y}))"
+        (center_x - expected_x).abs() <= 1.0 && (center_y - 439.0).abs() <= 1.0,
+        "expected recorder at x={expected_x} inside Preferences body (y=373..505), got {modal:?} (center=({center_x}, {center_y}))"
     );
     let prompt_el = h
         .all(Role::Label)

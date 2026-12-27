@@ -200,8 +200,13 @@ pub(crate) fn render_bell_item(
     store.ensure_tooltip_fresh();
     let icon_name = store.bell_icon_name();
     let fallback = if store.do_not_disturb { "🔕" } else { "🔔" };
+    // statusBar.css:92 and statusbarpart.css:97,134. Account for the
+    // parent's 12px/8px rail inset without moving neighboring entries.
+    let inset = if is_modern { 6 } else { 2 };
     let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-        render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, fg);
+        ui.row().offset(5 - inset, 0).children(|ui| {
+            render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, fg);
+        });
     });
     store.rects.bell_rect = Some(bell_resp.rect());
     if bell_resp.hovered() {

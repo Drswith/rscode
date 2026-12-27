@@ -261,7 +261,7 @@ impl WorkbenchApp {
                     });
                     let input_resp = input_out.response;
                     if self.quick_input_query.is_empty() {
-                        let first = (!items.is_empty() && self.quick_input_selected == 0).then_some(focus_bg);
+                        let first = items.first().filter(|item| self.quick_input_selected == 0 && item.group.is_none()).map(|_| focus_bg);
                         crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input_resp, input_out.outer_rect, placeholder, first);
                     }
                     if input_resp.changed() {
@@ -479,8 +479,8 @@ impl WorkbenchApp {
                                                         .text_color(row_sep_fg);
                                                 }
                                                 if let Some(sep_label) = inline_sep_label {
-                                                    let width = ui.font_system().measure(cpui::Font::ui(11.0), sep_label);
-                                                    ui.text(sep_label).w(if show_keycaps { width.round() } else { width.ceil() })
+                                                    let width = crate::vsc_ui::floating_menu::small_text_width(ui, sep_label, 11.0);
+                                                    ui.text(sep_label).w(width)
                                                         .text_size(11.0)
                                                         .text_color(row_sep_fg);
                                                 }

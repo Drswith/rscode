@@ -173,7 +173,7 @@ impl VscBreadcrumbs {
                             label.clicked()
                         });
                     if seg.is_seti_icon && selected.is_none() && let Some((path, delay)) = &file_path {
-                        super::tabs::resource_hover(ui, &seg_resp, path, *delay, 0.0);
+                        super::tabs::resource_hover(ui, &seg_resp, path, *delay, None);
                     }
                     if idx < seg_rects.len() {
                         seg_rects[idx] = seg_resp.rect();

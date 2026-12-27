@@ -166,8 +166,11 @@ pub(crate) fn apply_color_key(
         "editorBracketHighlight.foreground5" => colors.editor_bracket_fg[4] = value,
         "editorBracketHighlight.foreground6" => colors.editor_bracket_fg[5] = value,
         "editor.wordHighlightBackground" => colors.editor_word_highlight_bg = value,
+        "terminalCommandDecoration.defaultBackground" => colors.terminal_decoration_bg = value,
         "terminal.initialHintForeground" => colors.terminal_initial_hint_fg = value,
         "editor.selectionBackground" => colors.editor_selection_bg = value,
+        "editor.selectionHighlightBackground" => colors.editor_selection_highlight_bg = Some(value),
+        "minimap.selectionOccurrenceHighlight" => colors.minimap_selection_occurrence_highlight = Some(value),
         "editorCursor.foreground" => colors.editor_cursor_fg = value,
         "editorError.foreground" => colors.editor_error_fg = value,
         "editorWarning.foreground" => colors.editor_warning_fg = value,
@@ -235,8 +238,33 @@ pub(crate) fn apply_color_key(
     }
 }
 
-// colorizedBracketPairsDecorationProvider.ts skips transparent entries before cycling.
 impl WorkbenchColors {
+    /// `editor.selectionHighlightBackground`, with editorColors.ts's lessProminent fallback.
+    #[must_use]
+    pub fn editor_selection_highlight_bg(&self) -> Rgba8 {
+        self.editor_selection_highlight_bg.unwrap_or_else(|| {
+            // colorUtils.ts and base/common/color.ts round luminance to 4 places and HSLA to 3.
+            let luminance = |c: Rgba8| (c.relative_luminance() * 10000.0).round();
+            let round = |v: f32| (v * 1000.0).round() / 1000.0;
+            let selection = self.editor_selection_bg;
+            let from = luminance(selection);
+            let to = luminance(self.editor_bg);
+            let factor = 0.3 * (to - from) / from.max(to).max(1.0);
+            let (h, s, l) = selection.to_hsl();
+            let alpha = round(round(selection.alpha_f32()) * 0.6);
+            let lightness = round(round(l) * (1.0 + factor));
+            Rgba8::from_hsl(h.round(), round(s), lightness, (alpha * 255.0).round() as u8)
+        })
+    }
+
+    /// minimapColors.ts inherits the editor token unless the minimap has an explicit override.
+    #[must_use]
+    pub fn minimap_selection_occurrence_highlight(&self) -> Rgba8 {
+        self.minimap_selection_occurrence_highlight
+            .unwrap_or_else(|| self.editor_selection_highlight_bg())
+    }
+
+    // colorizedBracketPairsDecorationProvider.ts skips transparent entries before cycling.
     /// Resolve a zero-based bracket nesting level, falling back to syntax if all are transparent.
     #[must_use]
     pub fn bracket_foreground(&self, level: usize) -> Option<Rgba8> {
@@ -253,6 +281,8 @@ mod tests {
     fn editor_and_terminal_colors_follow_the_theme_and_overrides() {
         let dark = ThemePackage::dark_2026();
         let light = ThemePackage::light_2026();
+        assert_eq!(dark.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0x27678260));
+        assert_eq!(light.colors.minimap_selection_occurrence_highlight(), Rgba8::rgba(0x0069CC15));
         assert_eq!(dark.colors.editor_word_highlight_bg, Rgba8::rgba(0x27678250));
         assert_eq!(light.colors.editor_word_highlight_bg, Rgba8::rgba(0x0069CC26));
         assert_eq!(dark.colors.terminal_initial_hint_fg, Rgba8::rgba(0xFFFFFF56));
@@ -263,11 +293,13 @@ mod tests {
             "editorBracketHighlight.foreground2": "#0000",
             "editorBracketHighlight.foreground6": "#123456",
             "editor.wordHighlightBackground": "#34567890",
+            "terminalCommandDecoration.defaultBackground": "#1234",
             "terminal.initialHintForeground": "#1234"
         }));
         assert_eq!(custom.colors.bracket_foreground(5), Some(Rgba8::rgb(0x123456)));
         assert_eq!(custom.colors.editor_word_highlight_bg, Rgba8::rgba(0x34567890));
         assert_eq!(custom.colors.terminal_initial_hint_fg, Rgba8::rgba(0x11223344));
+        assert_eq!(custom.colors.terminal_decoration_bg, custom.colors.terminal_initial_hint_fg);
         let mut colors = custom.colors;
         colors.editor_bracket_fg.fill(Rgba8::rgba(0));
         assert_eq!(colors.bracket_foreground(0), None);
