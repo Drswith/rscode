@@ -227,6 +227,8 @@ fn inset_tab_pill_keeps_zero_neighbor_shift_on_hover() {
 fn palette_plumbs_tab_hover_panel_title_menu_and_input_codicons() {
     let dark_2026 = ThemePackage::dark_2026().colors;
     let pal = VscPalette::from_workbench_colors(&dark_2026, true);
+    assert_eq!(pal.editor_placeholder_fg, rgba_to_color(dark_2026.editor_placeholder_fg.unwrap()));
+    assert_ne!(pal.editor_placeholder_fg, pal.input_placeholder_fg);
     assert_eq!(pal.tab_hover_bg, rgba_to_color(dark_2026.tab_hover_bg));
     assert_eq!(pal.tab_hover_fg, rgba_to_color(dark_2026.tab_hover_fg));
     assert_eq!(pal.tab_unfocused_hover_bg, rgba_to_color(dark_2026.tab_unfocused_hover_bg));
@@ -255,6 +257,10 @@ fn palette_plumbs_tab_hover_panel_title_menu_and_input_codicons() {
     .expect("load theme");
     assert_eq!(custom.colors.shell_bg, Rgba8::rgb(0x222428));
     assert_ne!(custom.colors.menu.background, custom.colors.editor_bg);
+    assert_eq!(
+        VscPalette::from_workbench_colors(&custom.colors, false).editor_placeholder_fg,
+        rgba_to_color(custom.colors.editor_ghost_text_fg),
+    );
 
     // Exact codepoints from crates/rscode-theme/assets/icons/codicon_mapping.json.
     assert_eq!(codicon_glyph("case-sensitive"), char::from_u32(60081));

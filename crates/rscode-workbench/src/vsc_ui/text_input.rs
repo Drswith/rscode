@@ -418,10 +418,10 @@ impl VscTextInput {
                     let rows = use_multiline.then_some(line_count.clamp(2, 64) as u32);
                     if needs_scroll {
                         VscScrollArea::new().w_fill().h(inner_h).children(ui, |ui| {
-                            Self::render_core(ui, value, placeholder, 0.0, rows, autofocus)
+                            Self::render_core(ui, value, placeholder, 0.0, rows, autofocus, pal.editor_placeholder_fg)
                         })
                     } else {
-                        Self::render_core(ui, value, placeholder, inner_h, rows, autofocus)
+                        Self::render_core(ui, value, placeholder, inner_h, rows, autofocus, pal.editor_placeholder_fg)
                     }
                 })
         });
@@ -463,7 +463,7 @@ impl VscTextInput {
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
-                Self::render_core(ui, value, placeholder, 0.0, Some(rows), autofocus)
+                Self::render_core(ui, value, placeholder, 0.0, Some(rows), autofocus, pal.input_placeholder_fg)
             });
 
         VscTextInputOutput {
@@ -512,7 +512,7 @@ impl VscTextInput {
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
             .children_with_response(|ui| {
-                let input = Self::render_core(ui, value, placeholder, inner_h, None, autofocus);
+                let input = Self::render_core(ui, value, placeholder, inner_h, None, autofocus, pal.input_placeholder_fg);
                 if !options.is_empty() {
                     // findInput.css and searchview.css set right: 2px.
                     ui.row().pr(2).gap(2).items_center().children(|ui| {
@@ -542,9 +542,10 @@ impl VscTextInput {
         height: f32,
         multiline_rows: Option<u32>,
         autofocus: bool,
+        placeholder_fg: Color,
     ) -> Response {
         let mut theme = ui.theme();
-        theme.muted_foreground = VscPalette::current().input_placeholder_fg;
+        theme.muted_foreground = placeholder_fg;
         ui.with_theme(theme, |ui| {
             let mut input = ui
                 .text_input(value)

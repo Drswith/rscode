@@ -429,7 +429,8 @@ pub fn render_explorer_tree_compact(
             };
             // modernUI.contribution.ts applies the workbench scrollbar inside the card stroke.
             let (_, scroll) = ui.column().fill().pr(stroke).children(|ui| {
-                crate::vsc_ui::VscScrollArea::new().settings_tree(false).fill().children_with_response(ui, |ui| {
+                crate::vsc_ui::VscScrollArea::new().settings_tree(false)
+                    .sticky_header(pinned[0].is_some()).fill().children_with_response(ui, |ui| {
                     ui.column()
                         .w_fill()
                         .pl(inset).pr(inset - stroke)

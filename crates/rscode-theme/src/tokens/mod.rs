@@ -54,6 +54,10 @@ pub struct WorkbenchColors {
     pub status_bar_prominent_bg: Rgba8,
     /// `statusBarItem.prominentForeground`
     pub status_bar_prominent_fg: Option<Rgba8>,
+    /// `editor.placeholder.foreground` inherits `editorGhostText.foreground`.
+    pub editor_placeholder_fg: Option<Rgba8>,
+    /// `editorGhostText.foreground` (editorColorRegistry.ts:71).
+    pub editor_ghost_text_fg: Rgba8,
     /// `editorOverviewRuler.border`
     pub editor_overview_ruler_border: Rgba8,
     /// `editorWhitespace.foreground`
@@ -309,6 +313,8 @@ impl WorkbenchColors {
             list_focus_bg: Rgba8::rgba(0),
             status_bar_prominent_bg: Rgba8::rgba(0x00000080),
             status_bar_prominent_fg: None,
+            editor_placeholder_fg: None,
+            editor_ghost_text_fg: Rgba8::rgba(0xFFFFFF56),
             editor_overview_ruler_border: Rgba8::rgba(0x7F7F7F4D),
             editor_whitespace_fg: Rgba8::rgba(0xE3E4E229),
             editor_indent_guide: None,
@@ -453,6 +459,8 @@ impl WorkbenchColors {
             list_focus_bg: Rgba8::rgba(0),
             status_bar_prominent_bg: Rgba8::rgba(0x00000080),
             status_bar_prominent_fg: None,
+            editor_placeholder_fg: None,
+            editor_ghost_text_fg: Rgba8::rgba(0x00000077),
             editor_overview_ruler_border: Rgba8::rgba(0x7F7F7F4D),
             editor_whitespace_fg: Rgba8::rgba(0x33333333),
             editor_indent_guide: None,

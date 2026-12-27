@@ -242,7 +242,7 @@ pub fn render_tree_filter_overlay(
     }
     let pal = crate::vsc_ui::VscPalette::current();
     let bg = pal.editor_widget_bg;
-    let border = pal.editor_widget_border;
+    let border = to_cpui_color(colors.widget_border);
     let fg = to_cpui_color(colors.side_bar_fg);
     let icon_fg = to_cpui_color(colors.icon_fg);
     let accent = pal.input_opt_active_border;
@@ -325,6 +325,7 @@ pub fn render_tree_filter_overlay(
                                 .size(20, 20)
                                 .rounded(3)
                                 .bg(pal.input_opt_active_bg)
+                                .border(1, accent) // toggle.ts:236 checked option
                                 .center(),
                         )
                         .children(|ui| {

@@ -27,6 +27,8 @@ pub(crate) fn apply_color_key(
         "list.focusBackground" => colors.list_focus_bg = value,
         "statusBarItem.prominentBackground" => colors.status_bar_prominent_bg = value,
         "statusBarItem.prominentForeground" => colors.status_bar_prominent_fg = Some(value),
+        "editor.placeholder.foreground" => colors.editor_placeholder_fg = Some(value),
+        "editorGhostText.foreground" => colors.editor_ghost_text_fg = value,
         "editorOverviewRuler.border" => colors.editor_overview_ruler_border = value,
         "editorWhitespace.foreground" => colors.editor_whitespace_fg = value,
         "editorIndentGuide.background1" => colors.editor_indent_guide = Some(value),
