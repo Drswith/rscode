@@ -194,7 +194,6 @@ pub(super) fn paint_scrollbar(
         let radius = if modern { vsc_ui::CORNER_RADIUS_SMALL } else { 0.0 };
         frame.rounded(thumb, radius, color.alpha(color.a * opacity));
     };
-    // shortcut: use the widest visible line until the editor caches measured line widths.
     if let Some(thumb) = horizontal_thumb(code, columns, cell, snap.scroll_x) {
         paint(frame, thumb);
     }

@@ -359,9 +359,12 @@ fn render_connected_tab(
             });
         resp
     } else {
+        // Keep the leading edge gutter. Interior fills use spacing-size20 (connectedEditorTabs.css:246).
+        let inset = if is_first { 0.0 } else { 2.0 };
         let mut inner_resp = None;
         let (_, outer_resp) = ui
-            .container(Style::row().h(slot_h).pl(if is_first { 4 } else { 0 }).bg(pal.inactive_bg).items_center())
+            .container(Style::row().h(slot_h).pl(if is_first { 4.0 } else { inset }).pr(inset)
+                .bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -375,7 +378,7 @@ fn render_connected_tab(
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: if is_compact { 2.0 } else { 4.0 },
-                    pad_x: 6.0,
+                    pad_x: 6.0 - inset,
                     radius: 5.0,
                     bg: pal.inactive_bg,
                     hover_bg: pal.hover_bg,
@@ -475,7 +478,7 @@ fn render_tab_inner(
     idx: usize,
     tab: &EditorTab,
     is_active: bool,
-    _is_hovered: bool,
+    is_hovered: bool,
     show_close_glyph: bool,
     git_status: GitFileStatus,
     base_fg: Color,
@@ -542,7 +545,7 @@ fn render_tab_inner(
         })
         .active(|s| s.bg(pal.toolbar_active_bg))
         .children_with_response(|ui| {
-            if tab.is_dirty {
+            if tab.is_dirty && !(ctx.shell_metrics.is_modern() && is_hovered) {
                 render_codicon(
                     ui, ctx.icons, ctx.font_kinds, "circle-filled", "●", 10.0, text_color,
                 );
