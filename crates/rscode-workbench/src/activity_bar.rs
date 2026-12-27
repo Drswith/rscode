@@ -85,7 +85,11 @@ impl WorkbenchApp {
                         .items_center(),
                 )
                 .children(|ui| {
-                    let hover_bg = to_cpui_color(self.colors.list_hover_bg);
+                    let hover_bg = if is_modern {
+                        to_cpui_color(self.colors.modern_activity_bar_hover_bg)
+                    } else {
+                        to_cpui_color(self.colors.list_hover_bg)
+                    };
                     let pointer = ui.pointer();
                     let ab_rect = self.last_layout.activity_bar_rect;
                     ui.column().w_fill().gap(item_gap).items_center().children(|ui| {
@@ -117,6 +121,8 @@ impl WorkbenchApp {
                                 } else {
                                     active_fg
                                 }
+                            } else if slot_hovered && is_modern {
+                                to_cpui_color(self.colors.modern_activity_bar_hover_fg)
                             } else if slot_hovered {
                                 active_fg
                             } else {

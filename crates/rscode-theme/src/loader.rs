@@ -217,6 +217,36 @@ impl ThemeLoader {
         if !has("titleBar.border") && let Some(c) = base_border { colors.title_bar_border = c; }
         if !has("sideBar.foreground") && let Some(c) = base_fg { colors.side_bar_fg = c; }
         if !has("sideBar.border") && let Some(c) = base_border { colors.side_bar_border = c; }
+        // platform/theme/common/colors/listColors.ts and base/browser/ui/list/listWidget.ts
+        let inactive_fg = get_color("list.inactiveSelectionForeground");
+        if inactive_fg.is_none() { colors.list_inactive_selection_fg = colors.side_bar_fg; }
+        if !has("list.focusOutline") { colors.list_focus_outline = colors.focus_border; }
+        if !has("list.focusAndSelectionOutline") {
+            colors.list_focus_and_selection_outline = get_color("list.selectionOutline").unwrap_or(colors.list_focus_outline);
+        }
+        if !has("quickInputList.focusHighlightForeground") {
+            colors.quick_input_focus_highlight_fg = get_color("list.focusHighlightForeground").unwrap_or(colors.list_highlight_fg);
+        }
+
+        // workbench/common/theme.ts: modernEditorTab inherits modernTab, which inherits list.
+        let fg = base_fg.unwrap_or_else(|| Rgba8::rgb(if is_dark { 0xCCCCCC } else { 0x616161 }));
+        if !has("modernTab.activeForeground") { colors.modern_tab_active_fg = inactive_fg.unwrap_or(fg); }
+        if !has("modernTab.hoverForeground") {
+            colors.modern_tab_hover_fg = get_color("list.hoverForeground").unwrap_or(fg);
+        }
+        if !has("modernTab.hoverBackground") { colors.modern_tab_hover_bg = colors.list_hover_bg; }
+        if !has("modernEditorTab.activeBackground") {
+            colors.modern_editor_tab_active_bg = get_color("modernTab.activeBackground").unwrap_or(colors.list_inactive_selection_bg);
+        }
+        if !has("modernEditorTab.activeForeground") { colors.modern_editor_tab_active_fg = colors.modern_tab_active_fg; }
+        if !has("modernEditorTab.hoverBackground") { colors.modern_editor_tab_hover_bg = colors.modern_tab_hover_bg; }
+        if !has("modernEditorTab.hoverForeground") { colors.modern_editor_tab_hover_fg = colors.modern_tab_hover_fg; }
+        if !has("modernActivityBarItem.hoverForeground") {
+            colors.modern_activity_bar_hover_fg = get_color("modernActivityBar.hoverForeground").unwrap_or(colors.modern_tab_hover_fg);
+        }
+        if !has("modernActivityBarItem.hoverBackground") {
+            colors.modern_activity_bar_hover_bg = get_color("modernActivityBar.hoverBackground").unwrap_or(colors.modern_tab_hover_bg);
+        }
         if !has("tab.border") && let Some(c) = base_border { colors.tab_border = c; }
         if !has("editor.foreground") && let Some(c) = base_fg { colors.editor_fg = c; }
         if !has("panel.border") && let Some(c) = base_border { colors.panel_border = c; }
@@ -234,6 +264,11 @@ impl ThemeLoader {
         if !has("input.foreground") && let Some(c) = base_fg { colors.input_fg = c; }
         derive_modern_ui_tokens(&mut colors, &modern);
         derive_ui_subpalettes(&mut colors, &modern, &explicit, &sources);
+
+        // connectedEditorTabs.css:113–118 and modernTabColorCustomizations.ts.
+        colors.connected_tab_active_bg = get_color("modernEditorTab.activeBackground")
+            .or_else(|| get_color("modernTab.activeBackground")).unwrap_or(colors.editor_bg);
+        colors.connected_tab_hover_bg = colors.connected_tabs_bg.mix(fg, 0.06);
 
         let syntax_table = compile_syntax_table(
             colors.editor_fg,

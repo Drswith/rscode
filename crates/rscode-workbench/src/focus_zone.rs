@@ -7,7 +7,7 @@
 use std::cell::Cell;
 
 use cpui::{Color, Ui};
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use crate::vsc_ui::{VscPalette, rgba_to_color};
 use crate::WorkbenchApp;
@@ -97,49 +97,12 @@ pub struct ListFocusColors {
 #[must_use]
 pub fn resolve_list_focus_colors(theme: &ThemePackage, modern_ui: bool) -> ListFocusColors {
     let colors = &theme.colors;
-    let is_2026_light = !theme.is_dark
-        && (theme.label.contains("2026")
-            || theme.id.contains("2026")
-            || colors.quick_input_list_focus_bg == Rgba8::rgb(0x0069CC));
-    let is_2026_dark = theme.is_dark
-        && (theme.label.contains("2026")
-            || theme.id.contains("2026")
-            || colors.quick_input_list_focus_bg == Rgba8::rgb(0x297AA0));
-
-    let (inactive_rgba, highlight_rgba, focus_highlight_rgba) = if is_2026_light {
-        (
-            Rgba8::rgba(0xDADADA99),
-            Rgba8::rgb(0x0069CC),
-            Rgba8::rgb(0xFFFFFF),
-        )
-    } else if is_2026_dark {
-        (
-            Rgba8::rgb(0x2C2D2E),
-            Rgba8::rgb(0x48A0C7),
-            Rgba8::rgb(0xFFFFFF),
-        )
-    } else if theme.is_dark {
-        (
-            Rgba8::rgb(0x37373D),
-            Rgba8::rgb(0x2AAAFF),
-            Rgba8::rgb(0x2AAAFF),
-        )
-    } else {
-        (
-            Rgba8::rgb(0xE4E6F1),
-            Rgba8::rgb(0x0066BF),
-            Rgba8::rgb(0xFFFFFF),
-        )
-    };
-
-    let inactive_selection_bg = rgba_to_color(inactive_rgba);
-
     ListFocusColors {
         active_selection_bg: rgba_to_color(colors.list_active_selection_bg),
-        inactive_selection_bg,
-        focus_border: rgba_to_color(colors.focus_border),
-        highlight_fg: rgba_to_color(highlight_rgba),
-        focus_highlight_fg: rgba_to_color(focus_highlight_rgba),
+        inactive_selection_bg: rgba_to_color(colors.list_inactive_selection_bg),
+        focus_border: rgba_to_color(colors.list_focus_outline),
+        highlight_fg: rgba_to_color(colors.list_highlight_fg),
+        focus_highlight_fg: rgba_to_color(colors.quick_input_focus_highlight_fg),
         row_radius: if modern_ui { 4.0 } else { 0.0 },
     }
 }

@@ -25,15 +25,26 @@ impl Default for SvgPaint {
     }
 }
 
+impl RgbaBitmap {
+    /// Four rotated coverage samples per pixel for small extension icons.
+    pub fn from_svg_multisampled(svg: &str, size: u16) -> Option<Self> {
+        if size > 256 {
+            return None;
+        }
+        rasterize_svg(svg, size, true)
+    }
+}
+
 /// Rasterizes simple icon SVGs (`<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<polygon>`, `<polyline>`, `<g>`)
 /// onto a `size x size` non-premultiplied RGBA8 bitmap using `zeno::Mask`.
-pub(super) fn rasterize_svg(svg: &str, size: u16) -> Option<RgbaBitmap> {
+pub(super) fn rasterize_svg(svg: &str, size: u16, multisample: bool) -> Option<RgbaBitmap> {
     if size == 0 {
         return None;
     }
     let px_size = u32::from(size);
     let mut canvas = vec![0u8; (px_size * px_size * 4) as usize];
-    let mut alpha_buf = vec![0u8; (px_size * px_size) as usize];
+    let raster_size = if multisample { px_size * 4 } else { px_size };
+    let mut alpha_buf = vec![0u8; (raster_size * raster_size) as usize];
 
     let mut view_box = (0.0f32, 0.0f32, px_size as f32, px_size as f32);
     let mut paint_stack = vec![SvgPaint::default()];
@@ -135,8 +146,8 @@ pub(super) fn rasterize_svg(svg: &str, size: u16) -> Option<RgbaBitmap> {
         if vb_w <= 0.0 || vb_h <= 0.0 {
             continue;
         }
-        let sx = px_size as f32 / vb_w;
-        let sy = px_size as f32 / vb_h;
+        let sx = raster_size as f32 / vb_w;
+        let sy = raster_size as f32 / vb_h;
         let transform = Transform::translation(-vb_x, -vb_y).then_scale(sx, sy);
 
         alpha_buf.fill(0);
@@ -145,12 +156,25 @@ pub(super) fn rasterize_svg(svg: &str, size: u16) -> Option<RgbaBitmap> {
             .format(Format::Alpha)
             .origin(Origin::TopLeft)
             .transform(Some(transform))
-            .size(px_size, px_size)
+            .size(raster_size, raster_size)
             .render_into(&mut alpha_buf, None);
+
+        if multisample {
+            // Resolve the standard 4x rotated grid into the front of the coverage buffer.
+            let stride = raster_size as usize;
+            for i in 0..usize::from(size).pow(2) {
+                let base = (i / usize::from(size) * stride + i % usize::from(size)) * 4;
+                let hits = [1, stride + 3, stride * 2, stride * 3 + 2]
+                    .into_iter()
+                    .filter(|offset| alpha_buf[base + offset] >= 128)
+                    .count();
+                alpha_buf[i] = ((hits * 255 + 2) / 4) as u8;
+            }
+        }
 
         blend_mask_non_premultiplied(
             &mut canvas,
-            &alpha_buf,
+            &alpha_buf[..usize::from(size).pow(2)],
             shape_paint.fill,
             shape_paint.opacity,
         );

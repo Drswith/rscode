@@ -319,7 +319,7 @@ pub(crate) fn derive_ui_subpalettes(
 
     // 8. Tab hover tokens (`src/vs/workbench/common/theme.ts:81-158, 751-753`).
     if !explicit.tab_hover_bg {
-        colors.tab_hover_bg = colors.list_hover_bg;
+        colors.tab_hover_bg = colors.tab_inactive_bg;
     }
     if !explicit.tab_unfocused_hover_bg {
         let factor = if is_dark { 0.5 } else { 0.7 };
@@ -327,7 +327,7 @@ pub(crate) fn derive_ui_subpalettes(
         colors.tab_unfocused_hover_bg = colors.tab_hover_bg.with_alpha(alpha);
     }
     if !explicit.tab_hover_fg {
-        colors.tab_hover_fg = colors.tab_active_fg;
+        colors.tab_hover_fg = colors.tab_inactive_fg;
     }
     if !explicit.tab_hover_border {
         colors.tab_hover_border = transparent;

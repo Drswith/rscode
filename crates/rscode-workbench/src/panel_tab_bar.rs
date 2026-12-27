@@ -49,7 +49,8 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                ui.container(Style::row().h_fill().pl(19).pr(14).pt(1.0).gap(4).items_center())
+                // connectedPaneTabs.css uses 16px inline padding inside the card edge.
+                ui.container(Style::row().h_fill().px(16).gap(4).items_center())
                     .children(|ui| {
                         ui.text(label)
                             .text_size(13)
@@ -90,10 +91,10 @@ pub(super) fn render_modern_connected_panel_tab(
                 if next_is_active {
                     render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
                 }
-                // `24px` high inset pill (`4px` top/bottom margin inside `32px` panel header, `08_06`).
+                // ADR-0012 §2.5 excludes the 1px seam from the 32px rail.
                 let pill_style = VscInsetTabPillStyle {
-                    slot_height: slot_h,
-                    inset_y: 4.0,
+                    slot_height: slot_h - 1.0,
+                    inset_y: 5.0,
                     pad_x: 14.0,
                     radius: 4.0,
                     bg: Color::hex(0x000000).alpha(0.0),

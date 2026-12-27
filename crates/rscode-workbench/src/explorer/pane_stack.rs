@@ -136,7 +136,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     .w(if modern {
                         if is_light_modern { 16.0 } else { 18.0 }
                     } else {
-                        13.0
+                        14.0
                     })
                     .pl(if modern {
                         if is_light_modern { 2.0 } else { 5.0 }

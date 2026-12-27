@@ -427,13 +427,12 @@ impl WorkbenchApp {
     pub(crate) fn render_panel(&mut self, ui: &mut Ui<'_>) {
         let is_modern = self.shell_metrics.is_modern();
         let bg = to_cpui_color(self.colors.panel_bg);
-        let active_fg = if is_modern && self.is_dark_theme {
-            // Live Electron `1.151.1` `dark_2026_modern` active panel tab peak (`#EDEDED`, `08_06`).
-            cpui::Color::hex(0xEDEDED)
+        let active_fg = to_cpui_color(if is_modern {
+            self.colors.modern_tab_active_fg
         } else {
-            to_cpui_color(self.colors.panel_title_active_fg)
-        };
-        let panel_hover_fg = to_cpui_color(self.colors.panel_title_active_fg);
+            self.colors.panel_title_active_fg
+        });
+        let panel_hover_fg = to_cpui_color(self.colors.modern_tab_hover_fg);
         let panel_action_fg = if !is_modern && self.is_dark_theme {
             to_cpui_color(self.colors.panel_title_active_fg)
         } else {
@@ -474,16 +473,7 @@ impl WorkbenchApp {
         let diag_counts = self.diagnostics.counts();
         let problems_total = diag_counts.errors + diag_counts.warnings;
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
-        let panel_hover_pill_bg = to_cpui_color(
-            self.colors
-                .panel_bg
-                .opaque()
-                .mix(
-                    self.colors.panel_title_active_fg.opaque(),
-                    if self.is_dark_theme { 0.145 } else { 0.135 },
-                )
-                .opaque(),
-        );
+        let panel_hover_pill_bg = to_cpui_color(self.colors.modern_tab_hover_bg);
         let is_problems_panel = active_panel_id == ViewContainerId::Problems;
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
@@ -522,8 +512,8 @@ impl WorkbenchApp {
                     Style::row()
                         .w_fill()
                         .h(hdr_inner_h)
-                        .pl(if is_modern { 0 } else { 8 })
-                        .pr(if is_modern { 7 } else { 8 })
+                        .pl(if is_modern { 2 } else { 8 })
+                        .pr(if is_modern { 4 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
@@ -768,6 +758,15 @@ impl WorkbenchApp {
                             );
                         }
                         if active_panel_id == ViewContainerId::Terminal {
+                            // terminalView.ts shows the session title inline when the tabs tree is hidden.
+                            if let [session] = self.terminals.as_slice() {
+                                ui.container(Style::row().h(22).max_w(160).gap(4).items_center())
+                                    .children(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, inactive_fg);
+                                        ui.text(&session.title).text_size(12).truncate()
+                                            .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
+                                    });
+                            }
                             let ta = crate::terminal_panel::render_terminal_panel_actions(
                                 ui,
                                 panel_maximized,
@@ -851,7 +850,13 @@ impl WorkbenchApp {
             }
         });
 
-        ui.container(Style::column().fill().bg(bg))
+        let body = Style::column().fill().bg(bg);
+        let body = if is_modern && is_problems_panel {
+            body.pl(shell_metrics.spacing + 1.0).pr(1)
+        } else {
+            body
+        };
+        ui.container(body)
             .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
 
         if open_keybindings {

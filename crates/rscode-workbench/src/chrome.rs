@@ -186,7 +186,8 @@ impl WorkbenchApp {
                     // Zone 1 (Left): custom menubar on Win/Linux or when enabled (zero fake brand on macOS).
                     self.render_title_bar_menubar(ui);
 
-                    if self.window_command_center && capsule_w >= 80.0 {
+                    // commandCenterControl.ts hides the center while a top-aligned picker is open.
+                    if self.window_command_center && !self.quick_input_open && capsule_w >= 80.0 {
                         if left_spacer > 0.0 {
                             ui.container(Style::row().w(left_spacer).h(row_h));
                         }

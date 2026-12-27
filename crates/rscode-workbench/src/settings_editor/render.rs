@@ -90,7 +90,7 @@ pub fn render_settings_editor(
                                         });
                                         let (_, clr_r) = ui
                                             .container(
-                                                Style::row().size(20, 20).rounded(3).center(),
+                                                Style::row().size(22, 22).rounded(3).center(),
                                             )
                                             .hover(|s| s.bg(hover_bg))
                                             .children_with_response(|ui| {
@@ -107,7 +107,7 @@ pub fn render_settings_editor(
                                         }
                                     }
                                     let (_, flt_r) = ui
-                                        .container(Style::row().size(20, 20).rounded(3).center())
+                                        .container(Style::row().size(22, 22).rounded(3).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
                                             render_codicon(
@@ -313,10 +313,9 @@ pub fn render_settings_editor(
                             .w(201)
                             .h_fill()
                             .bg(bg)
-                            .pl(16)
+                            .pl(24)
                             .pr(8)
                             .py(8)
-                            .gap(2)
                             .overflow_hidden(),
                     )
                     .children(|ui| {
@@ -330,8 +329,9 @@ pub fn render_settings_editor(
                                 Style::row()
                                     .w_fill()
                                     .h(22)
-                                    .px(8)
-                                    .gap(4)
+                                    .pl(6)
+                                    .pr(8)
+                                    .gap(6)
                                     .rounded(4)
                                     .items_center(),
                             )
@@ -342,17 +342,16 @@ pub fn render_settings_editor(
                                     font_kinds,
                                     "chevron-down",
                                     "▾",
-                                    12.0,
+                                    16.0,
                                     muted,
                                 );
                                 ui.text(first_cat)
                                     .text_size(13)
-                                    .font_semibold()
                                     .truncate()
-                                    .text_color(fg);
+                                    .text_color(fg.alpha(0.9));
                                 ui.text(format_args!("({match_count})"))
-                                    .text_size(12)
-                                    .text_color(muted);
+                                    .text_size(13)
+                                    .text_color(fg.alpha(0.72));
                             });
                             if state.rows.len() == 1
                                 && state.rows[0].key == "editor.minimap.enabled"
@@ -361,14 +360,15 @@ pub fn render_settings_editor(
                                     Style::row()
                                         .w_fill()
                                         .h(22)
-                                        .pl(24)
+                                        .pl(38)
                                         .pr(8)
-                                        .gap(4)
                                         .rounded(4)
                                         .items_center(),
                                 )
                                 .children(|ui| {
-                                    ui.text("Minimap (1)").text_size(13).text_color(fg);
+                                    ui.text(format_args!("Minimap ({match_count})"))
+                                        .text_size(13)
+                                        .text_color(fg.alpha(0.9));
                                 });
                             }
                             return;

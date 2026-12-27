@@ -61,6 +61,40 @@ pub struct WorkbenchColors {
     pub side_bar_border: Rgba8,
     /// `list.activeSelectionBackground`
     pub list_active_selection_bg: Rgba8,
+    /// `list.activeSelectionForeground`
+    pub list_active_selection_fg: Rgba8,
+    /// `list.inactiveSelectionBackground`
+    pub list_inactive_selection_bg: Rgba8,
+    /// `list.inactiveSelectionForeground`
+    pub list_inactive_selection_fg: Rgba8,
+    /// `list.focusOutline`
+    pub list_focus_outline: Rgba8,
+    /// `list.focusAndSelectionOutline`
+    pub list_focus_and_selection_outline: Rgba8,
+    /// `tree.indentGuidesStroke`
+    pub tree_indent_guides_stroke: Rgba8,
+    /// `list.highlightForeground`
+    pub list_highlight_fg: Rgba8,
+    /// `quickInputList.focusHighlightForeground`
+    pub quick_input_focus_highlight_fg: Rgba8,
+    /// `modernTab.activeForeground`
+    pub modern_tab_active_fg: Rgba8,
+    /// `modernTab.hoverBackground`
+    pub modern_tab_hover_bg: Rgba8,
+    /// `modernTab.hoverForeground`
+    pub modern_tab_hover_fg: Rgba8,
+    /// Connected strip surface and hover fill (connectedEditorTabs.css).
+    pub connected_tab_active_bg: Rgba8,
+    /// Connected row hover, distinct from a standalone modern pill.
+    pub connected_tab_hover_bg: Rgba8,
+    /// `modernEditorTab.activeBackground`
+    pub modern_editor_tab_active_bg: Rgba8,
+    /// `modernEditorTab.activeForeground`
+    pub modern_editor_tab_active_fg: Rgba8,
+    /// `modernEditorTab.hoverBackground`
+    pub modern_editor_tab_hover_bg: Rgba8,
+    /// `modernEditorTab.hoverForeground`
+    pub modern_editor_tab_hover_fg: Rgba8,
     /// `list.hoverBackground`
     pub list_hover_bg: Rgba8,
     /// `editorGroupHeader.tabsBackground`
@@ -119,6 +153,8 @@ pub struct WorkbenchColors {
     pub panel_bg: Rgba8,
     /// `panel.border`
     pub panel_border: Rgba8,
+    /// `panelInput.border` (panelpart.css)
+    pub panel_input_border: Rgba8,
     /// `panelTitle.activeBorder`
     pub panel_title_active_border: Rgba8,
     /// `panelTitle.activeForeground`
@@ -133,6 +169,14 @@ pub struct WorkbenchColors {
     pub status_bar_border: Rgba8,
     /// `quickInput.background`
     pub quick_input_bg: Rgba8,
+    /// `gitDecoration.modifiedResourceForeground`
+    pub git_modified_fg: Rgba8,
+    /// `modernActivityBarItem.hoverBackground`
+    pub modern_activity_bar_hover_bg: Rgba8,
+    /// `modernActivityBarItem.hoverForeground`
+    pub modern_activity_bar_hover_fg: Rgba8,
+    /// `pickerGroup.border`
+    pub picker_group_border: Rgba8,
     /// `quickInput.foreground`
     pub quick_input_fg: Rgba8,
     /// `quickInputList.focusBackground`
@@ -211,6 +255,23 @@ impl WorkbenchColors {
             side_bar_fg: Rgba8::rgb(0xCCCCCC),
             side_bar_border: Rgba8::rgb(0x2B2B2B),
             list_active_selection_bg: Rgba8::rgb(0x04395E),
+            list_active_selection_fg: Rgba8::rgb(0xFFFFFF),
+            list_inactive_selection_bg: Rgba8::rgb(0x37373D),
+            list_inactive_selection_fg: Rgba8::rgb(0xCCCCCC),
+            list_focus_outline: Rgba8::rgb(0x0078D4),
+            list_focus_and_selection_outline: Rgba8::rgb(0x0078D4),
+            tree_indent_guides_stroke: Rgba8::rgb(0x585858),
+            list_highlight_fg: Rgba8::rgb(0x2AAAFF),
+            quick_input_focus_highlight_fg: Rgba8::rgb(0x2AAAFF),
+            modern_tab_active_fg: Rgba8::rgb(0xCCCCCC),
+            modern_tab_hover_bg: Rgba8::rgb(0x2A2D2E),
+            modern_tab_hover_fg: Rgba8::rgb(0xCCCCCC),
+            connected_tab_active_bg: Rgba8::rgb(0x1F1F1F),
+            connected_tab_hover_bg: Rgba8::rgb(0x2A2D2E),
+            modern_editor_tab_active_bg: Rgba8::rgb(0x37373D),
+            modern_editor_tab_active_fg: Rgba8::rgb(0xCCCCCC),
+            modern_editor_tab_hover_bg: Rgba8::rgb(0x2A2D2E),
+            modern_editor_tab_hover_fg: Rgba8::rgb(0xCCCCCC),
             list_hover_bg: Rgba8::rgb(0x2A2D2E),
             tab_bar_bg: Rgba8::rgb(0x181818),
             tab_active_bg: Rgba8::rgb(0x1F1F1F),
@@ -240,6 +301,7 @@ impl WorkbenchColors {
             diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0x181818),
             panel_border: Rgba8::rgb(0x2B2B2B),
+            panel_input_border: Rgba8::rgb(0x2B2B2B),
             panel_title_active_border: Rgba8::rgb(0x0078D4),
             panel_title_active_fg: Rgba8::rgb(0xCCCCCC),
             panel_title_inactive_fg: Rgba8::rgb(0x9D9D9D),
@@ -247,6 +309,10 @@ impl WorkbenchColors {
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
+            git_modified_fg: Rgba8::rgb(0xE2C08D),
+            modern_activity_bar_hover_bg: Rgba8::rgb(0x28292A),
+            modern_activity_bar_hover_fg: Rgba8::rgb(0xEDEDED),
+            picker_group_border: Rgba8::rgb(0x3C3C3C),
             quick_input_fg: Rgba8::rgb(0xCCCCCC),
             quick_input_list_focus_bg: Rgba8::rgb(0x04395E),
             quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
@@ -306,6 +372,23 @@ impl WorkbenchColors {
             side_bar_fg: Rgba8::rgb(0x3B3B3B),
             side_bar_border: Rgba8::rgb(0xE5E5E5),
             list_active_selection_bg: Rgba8::rgb(0xE8E8E8),
+            list_active_selection_fg: Rgba8::rgb(0xFFFFFF),
+            list_inactive_selection_bg: Rgba8::rgb(0xE4E6F1),
+            list_inactive_selection_fg: Rgba8::rgb(0x3B3B3B),
+            list_focus_outline: Rgba8::rgb(0x005FB8),
+            list_focus_and_selection_outline: Rgba8::rgb(0x005FB8),
+            tree_indent_guides_stroke: Rgba8::rgb(0xA9A9A9),
+            list_highlight_fg: Rgba8::rgb(0x0066BF),
+            quick_input_focus_highlight_fg: Rgba8::rgb(0xFFFFFF),
+            modern_tab_active_fg: Rgba8::rgb(0x3B3B3B),
+            modern_tab_hover_bg: Rgba8::rgb(0xF2F2F2),
+            modern_tab_hover_fg: Rgba8::rgb(0x3B3B3B),
+            connected_tab_active_bg: Rgba8::rgb(0xFFFFFF),
+            connected_tab_hover_bg: Rgba8::rgb(0xF2F2F2),
+            modern_editor_tab_active_bg: Rgba8::rgb(0xE4E6F1),
+            modern_editor_tab_active_fg: Rgba8::rgb(0x3B3B3B),
+            modern_editor_tab_hover_bg: Rgba8::rgb(0xF2F2F2),
+            modern_editor_tab_hover_fg: Rgba8::rgb(0x3B3B3B),
             list_hover_bg: Rgba8::rgb(0xF2F2F2),
             tab_bar_bg: Rgba8::rgb(0xF8F8F8),
             tab_active_bg: Rgba8::rgb(0xFFFFFF),
@@ -335,6 +418,7 @@ impl WorkbenchColors {
             diff_removed_char_bg: Rgba8::rgba(0xFF000033),
             panel_bg: Rgba8::rgb(0xF8F8F8),
             panel_border: Rgba8::rgb(0xE5E5E5),
+            panel_input_border: Rgba8::rgb(0xE5E5E5),
             panel_title_active_border: Rgba8::rgb(0x005FB8),
             panel_title_active_fg: Rgba8::rgb(0x3B3B3B),
             panel_title_inactive_fg: Rgba8::rgb(0x3B3B3B),
@@ -342,6 +426,10 @@ impl WorkbenchColors {
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
+            git_modified_fg: Rgba8::rgb(0x895503),
+            modern_activity_bar_hover_bg: Rgba8::rgb(0xF2F2F2),
+            modern_activity_bar_hover_fg: Rgba8::rgb(0x3B3B3B),
+            picker_group_border: Rgba8::rgb(0xE5E5E5),
             quick_input_fg: Rgba8::rgb(0x3B3B3B),
             quick_input_list_focus_bg: Rgba8::rgb(0x005FB8),
             quick_input_list_focus_fg: Rgba8::rgb(0xFFFFFF),
@@ -432,9 +520,24 @@ pub(crate) fn apply_color_key(
         "sideBar.border" => colors.side_bar_border = value,
         "list.activeSelectionBackground" => colors.list_active_selection_bg = value,
         "list.activeSelectionForeground" => {
+            colors.list_active_selection_fg = value;
             sources.list_active_selection_fg = Some(value);
             explicit.list_active_selection_fg = true;
         }
+        "list.inactiveSelectionBackground" => colors.list_inactive_selection_bg = value,
+        "list.inactiveSelectionForeground" => colors.list_inactive_selection_fg = value,
+        "list.focusOutline" => colors.list_focus_outline = value,
+        "list.focusAndSelectionOutline" => colors.list_focus_and_selection_outline = value,
+        "tree.indentGuidesStroke" => colors.tree_indent_guides_stroke = value,
+        "list.highlightForeground" => colors.list_highlight_fg = value,
+        "quickInputList.focusHighlightForeground" => colors.quick_input_focus_highlight_fg = value,
+        "modernTab.activeForeground" => colors.modern_tab_active_fg = value,
+        "modernTab.hoverForeground" => colors.modern_tab_hover_fg = value,
+        "modernTab.hoverBackground" => colors.modern_tab_hover_bg = value,
+        "modernEditorTab.activeForeground" => colors.modern_editor_tab_active_fg = value,
+        "modernEditorTab.hoverForeground" => colors.modern_editor_tab_hover_fg = value,
+        "modernEditorTab.activeBackground" => colors.modern_editor_tab_active_bg = value,
+        "modernEditorTab.hoverBackground" => colors.modern_editor_tab_hover_bg = value,
         "list.dropBackground" => {
             sources.list_drop_bg = Some(value);
             explicit.list_drop_bg = true;
@@ -492,6 +595,7 @@ pub(crate) fn apply_color_key(
         "diffEditor.removedTextBackground" => colors.diff_removed_char_bg = value,
         "panel.background" => colors.panel_bg = value,
         "panel.border" => colors.panel_border = value,
+        "panelInput.border" => colors.panel_input_border = value,
         "panelTitle.activeBorder" => colors.panel_title_active_border = value,
         "panelTitle.activeForeground" => colors.panel_title_active_fg = value,
         "panelTitle.inactiveForeground" => colors.panel_title_inactive_fg = value,
@@ -499,6 +603,10 @@ pub(crate) fn apply_color_key(
         "statusBar.foreground" => colors.status_bar_fg = value,
         "statusBar.border" => colors.status_bar_border = value,
         "quickInput.background" => colors.quick_input_bg = value,
+        "gitDecoration.modifiedResourceForeground" => colors.git_modified_fg = value,
+        "modernActivityBarItem.hoverBackground" => colors.modern_activity_bar_hover_bg = value,
+        "modernActivityBarItem.hoverForeground" => colors.modern_activity_bar_hover_fg = value,
+        "pickerGroup.border" => colors.picker_group_border = value,
         "quickInput.foreground" => colors.quick_input_fg = value,
         "quickInputList.focusBackground" => colors.quick_input_list_focus_bg = value,
         "quickInputList.focusForeground" => colors.quick_input_list_focus_fg = value,

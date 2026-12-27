@@ -456,26 +456,27 @@ pub fn render_problems_header_actions(
     let mut expand_all_clicked = false;
 
     ui.row().gap(4).items_center().children(|ui| {
+        // views.css gives the light theme an extra pixel of filter height.
+        let height = if theme.is_dark { 24.0 } else { 25.0 };
         ui.container(Style::row().w(200).h(24).items_center()).children(|ui| {
-            let _ = VscTextInput::show_sized(
+            let _ = VscTextInput::show_panel_filter(
                 ui,
                 &mut store.filter_text,
                 "Filter (e.g. text, **/*.ts, !**/n...",
-                200.0,
-                24.0,
-                false,
+                height,
+                to_cpui_color(theme.colors.panel_input_border),
             );
             // Trailing `codicon-filter` inside input box (`08_06` live Electron `x=1138, y=484`).
             ui.container(
                 Style::row()
                     .absolute()
-                    .right(1.0)
+                    .right(0.0)
                     .top(2.0)
                     .size(20.0, 20.0)
                     .center(),
             )
             .children(|ui| {
-                render_codicon(ui, icons, font_kinds, "filter", "⏷", 14.0, icon_fg);
+                render_codicon(ui, icons, font_kinds, "filter", "⏷", 16.0, icon_fg);
             });
         });
         if !store.filter_text.trim().is_empty() {
@@ -501,7 +502,7 @@ pub fn render_problems_header_actions(
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, icon, fallback, 15.0, icon_fg);
+                render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
             });
         if btn_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
@@ -517,7 +518,7 @@ pub fn render_problems_header_actions(
             .container(Style::row().size(22, 22).rounded(4).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 15.0, icon_fg);
+                render_codicon(ui, icons, font_kinds, "list-flat", "☰", 16.0, icon_fg);
             });
         if tbl_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
@@ -554,17 +555,16 @@ pub fn render_problems_panel(
     let mut toggle_group: Option<String> = None;
 
     ui.container(Style::column().fill().overflow_hidden()).children(|ui| {
-        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
-
         if store.rows.is_empty() {
-            ui.container(Style::column().fill().pl(24).pr(14).pt(2).pb(6).gap(4))
+            ui.container(Style::column().fill().border(1, border).pl(20).pr(10).pt(2).pb(6))
                 .children(|ui| {
                     ui.text("No problems have been detected in the workspace.")
-                        .text_sm()
-                        .text_color(fg);
+                        .text_size(13)
+                        .text_color(to_cpui_color(theme.colors.side_bar_fg));
                 });
             return;
         }
+        ui.container(Style::row().w_fill().h(1).bg(border)).children(|_| {});
 
         let q_trim = store.filter_text.trim();
         let q_lower = if q_trim.is_empty() {

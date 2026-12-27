@@ -337,7 +337,7 @@ impl VscPaneStack {
                                     let hdr_pl = if crate::vsc_ui::VscPalette::current().modern_ui {
                                         8
                                     } else {
-                                        3
+                                        2
                                     };
                                     ui.container(
                                         Style::row()

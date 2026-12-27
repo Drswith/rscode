@@ -189,7 +189,6 @@ impl WorkbenchApp {
         self.editor_focused = false;
         let mut active_anchor_rect = layout.editor_content_rect;
         let mut pending_editor_ctx: Option<(u64, menus::EditorContextAction)> = None;
-        let menu_when_ctx = self.when_context();
 
         for (group_id, tab_id, resp) in canvas_responses.drain(..) {
             let (preedit, preedit_cursor) = self.handle_editor_input(ui, group_id, tab_id, &resp);
@@ -217,7 +216,7 @@ impl WorkbenchApp {
                 ui,
                 &resp,
                 &self.keymap,
-                menu_when_ctx,
+                self.when_context(),
                 has_diagnostics,
                 Some(&self.extensions),
                 self.nls_catalog.as_ref(),
@@ -305,7 +304,7 @@ impl WorkbenchApp {
                     &resp,
                     &rel_path,
                     &self.keymap,
-                    menu_when_ctx,
+                    self.when_context(),
                     Some(&self.extensions),
                     self.nls_catalog.as_ref(),
                 );

@@ -11,7 +11,6 @@
 //! Both Modern and Classic ALWAYS reserve the fixed `×` slot width so hover causes `0.0px` shift.
 
 use cpui::{Color, CursorIcon, Rect, Side, Style, Ui};
-use rscode_theme::Rgba8;
 use rscode_workspace::{CommandId, GitFileStatus};
 
 use super::tab_actions::render_group_actions;
@@ -27,7 +26,7 @@ use crate::vsc_ui::{CORNER_RADIUS_SMALL, VscInsetTabPill, VscInsetTabPillStyle, 
 use crate::{file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color, transparent};
 
 const CLOSE_SLOT_SIZE: f32 = 20.0;
-/// Upstream Classic `.tab > .tab-actions { width: 28px; }` (`multieditortabscontrol.css`).
+/// Classic action slot after the 10px tab inset (multieditortabscontrol.css).
 const CLASSIC_CLOSE_SLOT_SIZE: f32 = 28.0;
 
 pub(super) struct TabPalette {
@@ -43,19 +42,6 @@ pub(super) struct TabPalette {
     pub(super) hover_fg: Color,
     pub(super) toolbar_hover_bg: Color,
     pub(super) toolbar_active_bg: Color,
-    pub(super) is_dark: bool,
-}
-
-fn modern_tab_hover_bg(colors: &rscode_theme::WorkbenchColors, is_dark: bool) -> Color {
-    // `connectedEditorTabs.css:125`:
-    // `color-mix(in srgb, var(--vscode-foreground) 6%, var(--modern-ui-connected-tab-strip-background))`
-    let strip = colors.connected_tabs_bg.opaque();
-    let fg = if is_dark {
-        colors.tab_active_fg.opaque()
-    } else {
-        colors.editor_fg.opaque()
-    };
-    to_cpui_color(strip.mix(fg, 0.06).opaque())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -82,17 +68,14 @@ pub(super) fn render_group_tab_bar(
         colors.tab_bar_bg
     });
     let pal = TabPalette {
-        active_bg: to_cpui_color(if is_modern {
-            colors.editor_bg
+        active_bg: to_cpui_color(if is_pill {
+            colors.modern_editor_tab_active_bg
+        } else if is_connected {
+            colors.connected_tab_active_bg
         } else {
             colors.tab_active_bg
         }),
-        active_fg: if is_modern && ctx.theme.is_dark {
-            // Live Electron `1.151.1` `dark_2026_modern` active connected tab peak (`#EDEDED`, `02_01`/`08_05`).
-            Color::hex(0xEDEDED)
-        } else {
-            to_cpui_color(colors.tab_active_fg)
-        },
+        active_fg: to_cpui_color(if is_modern { colors.modern_editor_tab_active_fg } else { colors.tab_active_fg }),
         inactive_bg: to_cpui_color(if is_modern {
             colors.connected_tabs_bg
         } else {
@@ -103,19 +86,16 @@ pub(super) fn render_group_tab_bar(
         border: to_cpui_color(colors.tab_border),
         tab_divider: to_cpui_color(colors.tab_divider),
         card_border: to_cpui_color(colors.card_border),
-        hover_bg: if is_modern {
-            modern_tab_hover_bg(colors, ctx.theme.is_dark)
+        hover_bg: if is_connected {
+            to_cpui_color(colors.connected_tab_hover_bg)
+        } else if is_pill {
+            to_cpui_color(colors.modern_editor_tab_hover_bg)
         } else {
             vsc_pal.tab_hover_bg
         },
-        hover_fg: if is_modern {
-            vsc_pal.tab_hover_fg
-        } else {
-            to_cpui_color(colors.tab_inactive_fg)
-        },
-        toolbar_hover_bg: to_cpui_color(colors.list_hover_bg),
+        hover_fg: if is_modern { to_cpui_color(colors.modern_editor_tab_hover_fg) } else { vsc_pal.tab_hover_fg },
+        toolbar_hover_bg: vsc_pal.toolbar_hover_bg,
         toolbar_active_bg: to_cpui_color(colors.button.toolbar_active_background),
-        is_dark: ctx.theme.is_dark,
     };
     let active_idx = group.active_tab;
     let row_h = if is_modern {
@@ -152,7 +132,6 @@ pub(super) fn render_group_tab_bar(
                         let is_active = idx == active_idx;
                         let is_hovered = ctx.hovered_tab == Some(tab.id);
                         let show_close_glyph = tab.is_dirty || is_active || is_hovered;
-                        let prev_is_active = idx > 0 && idx - 1 == active_idx;
                         let next_is_active = idx + 1 == active_idx;
                         let git_status = ctx
                             .workspace_index
@@ -168,8 +147,8 @@ pub(super) fn render_group_tab_bar(
                                 )
                             } else if is_modern {
                                 render_connected_tab(
-                                    ui, group.id, idx, tab, is_active, is_hovered, prev_is_active,
-                                    next_is_active, is_compact, show_close_glyph, git_status,
+                                    ui, group.id, idx, tab, is_active, is_hovered,
+                                    is_compact, show_close_glyph, git_status,
                                     ctx, &pal, events, &mut close_hovered,
                                 )
                             } else {
@@ -321,8 +300,6 @@ fn render_connected_tab(
     tab: &EditorTab,
     is_active: bool,
     is_hovered: bool,
-    prev_is_active: bool,
-    next_is_active: bool,
     is_compact: bool,
     show_close_glyph: bool,
     git_status: GitFileStatus,
@@ -333,8 +310,7 @@ fn render_connected_tab(
 ) -> cpui::Response {
     // Active tab fills full tab bar height (`32px` / `24px` compact), rounded top corners (`6px`),
     // `1px` top/left/right `card_border`, bottomless seam into `editor.background`.
-    // Inactive tab hover uses a uniform 4-corner `25px` `VscInsetTabPill` (`3.5px` top/bottom margin,
-    // `#2A2A2B` Dark 2026 / `#E4E4E6` Light 2026, ZERO `.rounded_t`, ZERO concave shoulders).
+    // ADR-0012 §2.2 reserves the bottom seam for the card border.
     let slot_h = if is_compact { 24.0 } else { 33.0 };
     let is_first = idx == 0;
     let r = SHOULDER_RADIUS;
@@ -380,30 +356,6 @@ fn render_connected_tab(
         let (_, outer_resp) = ui
             .container(Style::row().h(slot_h).bg(pal.inactive_bg).items_center())
             .children_with_response(|ui| {
-                // `connectedEditorTabs.css:213`: non-wrapping hovered inactive tab fills full row
-                // height (`inset-block: 0 calc(-1 * strokeThickness)`) with rounded top corners
-                // sitting flush on the bottom `card_border` line (`02_02`, `08_05`).
-                // Always emit both layers so positional child IDs stay stable on hover enter/leave.
-                let hover_fill = if is_hovered { pal.hover_bg } else { transparent() };
-                ui.container(
-                    Style::row()
-                        .absolute()
-                        .left(0.0)
-                        .right(0.0)
-                        .top(0.0)
-                        .bottom(1.0)
-                        .rounded(r)
-                        .bg(hover_fill),
-                );
-                ui.container(
-                    Style::row()
-                        .absolute()
-                        .left(0.0)
-                        .right(0.0)
-                        .bottom(1.0)
-                        .h(r)
-                        .bg(hover_fill),
-                );
                 ui.container(
                     Style::row()
                         .absolute()
@@ -413,19 +365,13 @@ fn render_connected_tab(
                         .h(1.0)
                         .bg(pal.card_border),
                 );
-                if prev_is_active {
-                    render_concave_shoulder(ui, true, pal);
-                }
-                if next_is_active {
-                    render_concave_shoulder(ui, false, pal);
-                }
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: if is_compact { 2.0 } else { 4.0 },
                     pad_x: 5.0,
                     radius: 5.0,
-                    bg: transparent(),
-                    hover_bg: transparent(),
+                    bg: pal.inactive_bg,
+                    hover_bg: pal.hover_bg,
                     fg: if is_hovered { pal.hover_fg } else { pal.inactive_fg },
                     hover_fg: pal.hover_fg,
                     active: false,
@@ -433,7 +379,7 @@ fn render_connected_tab(
                 inner_resp = Some(VscInsetTabPill::show(ui, tab.id, pill_style, |ui, fg| {
                     render_tab_inner(
                         ui, group_id, idx, tab, false, is_hovered, show_close_glyph,
-                        git_status, fg, CLOSE_SLOT_SIZE, 6.0, ctx, pal, events, close_hovered,
+                        git_status, fg, CLOSE_SLOT_SIZE, 4.0, ctx, pal, events, close_hovered,
                     );
                 }));
             });
@@ -494,60 +440,25 @@ fn render_classic_tab(
             } else {
                 transparent()
             }));
-            ui.container(Style::row().h(33).w_fill().pl(8).pr(0).pt(0).gap(0).items_center().justify_between())
+            ui.container(Style::row().h(33).w_fill().pl(10).pr(0).pt(0).gap(0).items_center().justify_between())
                 .children(|ui| {
                     render_tab_inner(
                         ui, group_id, idx, tab, is_active, is_hovered, show_close_glyph,
-                        git_status, label_fg, CLASSIC_CLOSE_SLOT_SIZE, 6.0, ctx, pal, events,
+                        git_status, label_fg, CLASSIC_CLOSE_SLOT_SIZE, 4.0, ctx, pal, events,
                         close_hovered,
                     );
                 });
             // Classic active tab merges bottom border into `editor.background`; inactive tabs keep `tab.border`.
-            ui.container(Style::row().w_fill().h(1).bg(if is_active {
+            let hover_border = VscPalette::current().tab_hover_border;
+            ui.container(Style::row().w_fill().h(1).bg(if is_hovered && hover_border.a > 0.0 {
+                hover_border
+            } else if is_active {
                 pal.active_bg
             } else {
                 pal.border
             }));
         });
     resp
-}
-
-fn git_tab_decoration(
-    status: GitFileStatus,
-    is_dark: bool,
-    is_modern: bool,
-) -> Option<(&'static str, Color)> {
-    match status {
-        GitFileStatus::Modified => Some((
-            "M",
-            to_cpui_color(if is_dark {
-                if is_modern {
-                    Rgba8::rgb(0xE5BA7D)
-                } else {
-                    Rgba8::rgb(0xE2C08D)
-                }
-            } else {
-                Rgba8::rgb(0x667309)
-            }),
-        )),
-        GitFileStatus::Untracked => Some((
-            "U",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x73C991)
-            } else {
-                Rgba8::rgb(0x007100)
-            }),
-        )),
-        GitFileStatus::Added => Some((
-            "A",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x81B88B)
-            } else {
-                Rgba8::rgb(0x587C0C)
-            }),
-        )),
-        _ => None,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -569,7 +480,12 @@ fn render_tab_inner(
     close_hovered: &mut bool,
 ) {
     let icon = file_icon_for_path(ctx.icons, &tab.rel_path, tab.language);
-    let git_dec = git_tab_decoration(git_status, pal.is_dark, ctx.shell_metrics.is_modern());
+    let git_dec = match git_status {
+        GitFileStatus::Modified | GitFileStatus::Untracked | GitFileStatus::Added => {
+            crate::explorer::tree::git_status_badge(git_status, ctx.theme)
+        }
+        _ => None,
+    };
     let text_color = if is_active {
         pal.active_fg
     } else if let Some((_, c)) = git_dec {
@@ -578,7 +494,7 @@ fn render_tab_inner(
         base_fg
     };
     ui.row().gap(icon_gap).items_center().children(|ui| {
-        render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 14.0);
+        render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 20.0 - icon_gap);
         let title_el = ui.text(&tab.title).text_size(13).text_color(text_color);
         if tab.is_preview {
             let _ = title_el.italic();
@@ -587,27 +503,29 @@ fn render_tab_inner(
         }
         // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right
         // of the filename (Modern) or left of the reserved close slot (Classic).
-        if !is_active && !show_close_glyph && ctx.shell_metrics.is_modern()
+        if !is_active && ctx.shell_metrics.is_modern()
             && let Some((badge, badge_color)) = git_dec
         {
-            ui.text(badge).text_size(11).font_medium().text_color(badge_color);
+            ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
         }
     });
-    let close_slot_actual = if !is_active && !show_close_glyph && git_dec.is_some() && ctx.shell_metrics.is_modern() {
+    let close_slot_actual = if !is_active && git_dec.is_some() && ctx.shell_metrics.is_modern() {
         close_slot_size - 2.0
     } else {
         close_slot_size
     };
-    if !is_active && !show_close_glyph && !ctx.shell_metrics.is_modern()
+    if !is_active && !ctx.shell_metrics.is_modern()
         && let Some((badge, badge_color)) = git_dec
     {
         ui.container(Style::row().pl(17.0).pr(0.0).items_center()).children(|ui| {
-            ui.text(badge).text_size(11).font_medium().text_color(badge_color);
+            ui.text(badge).text_size(11).font_medium().text_color(if show_close_glyph { transparent() } else { badge_color });
         });
     }
     // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
     let (_, close_r) = ui
-        .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE).rounded(4).center())
+        .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE)
+            .pr(if !is_active && ctx.shell_metrics.is_modern() { 4 } else { 0 })
+            .rounded(4).center())
         .hover(|s| {
             if show_close_glyph {
                 s.bg(pal.toolbar_hover_bg)
@@ -622,25 +540,8 @@ fn render_tab_inner(
                     ui, ctx.icons, ctx.font_kinds, "circle-filled", "●", 10.0, text_color,
                 );
             } else if show_close_glyph {
-                let close_fg = if is_active && pal.is_dark {
-                    if ctx.shell_metrics.is_modern() {
-                        Color::hex(0xEDEDED)
-                    } else {
-                        Color::hex(0xFFFFFF)
-                    }
-                } else if !pal.is_dark && ctx.shell_metrics.is_modern() {
-                    Color::hex(0x202020)
-                } else {
-                    base_fg
-                };
-                let close_sz = if !is_active && !pal.is_dark && ctx.shell_metrics.is_modern() {
-                    15.0
-                } else {
-                    14.0
-                };
-                render_codicon(
-                    ui, ctx.icons, ctx.font_kinds, "close", "×", close_sz, close_fg,
-                );
+                // multieditortabscontrol.css: .tab-actions .action-label.codicon inherits color.
+                render_codicon(ui, ctx.icons, ctx.font_kinds, "close", "×", 14.0, base_fg);
             }
         });
     if close_r.hovered() {

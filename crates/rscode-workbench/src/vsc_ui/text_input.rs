@@ -220,10 +220,21 @@ impl VscTextInput {
             width,
             INPUT_BOX_HEIGHT,
             false,
-            force_focus_border,
+            force_focus_border.then(|| focused_input_border(&VscPalette::current())),
             &[],
             |_, _| {},
         )
+    }
+
+    /// Panel input borders override input.border (panelpart.css).
+    pub(crate) fn show_panel_filter(
+        ui: &mut Ui<'_>,
+        value: &mut String,
+        placeholder: &str,
+        height: f32,
+        border: Color,
+    ) -> VscTextInputOutput {
+        Self::show_inner(ui, value, placeholder, 0.0, height, false, Some(border), &[], |_, _| {})
     }
 
     /// Renders a compact or custom-height single-line text input (e.g. `22px` inline tree rename).
@@ -235,7 +246,7 @@ impl VscTextInput {
         height: f32,
         autofocus: bool,
     ) -> VscTextInputOutput {
-        Self::show_inner(ui, value, placeholder, width, height, autofocus, false, &[], |_, _| {})
+        Self::show_inner(ui, value, placeholder, width, height, autofocus, None, &[], |_, _| {})
     }
 
     /// Renders a single-line text input with an inline `20x20` clear (`codicon-close`) button
@@ -269,7 +280,7 @@ impl VscTextInput {
             width,
             height,
             autofocus,
-            false,
+            None,
             &[],
             |ui, pal| {
                 if has_value {
@@ -345,7 +356,7 @@ impl VscTextInput {
             width,
             height,
             autofocus,
-            false,
+            None,
             options,
             |_, _| {},
         )
@@ -389,7 +400,7 @@ impl VscTextInput {
             width,
             height,
             autofocus,
-            false,
+            None,
             &[],
             trailing,
         )
@@ -548,7 +559,7 @@ impl VscTextInput {
         width: f32,
         height: f32,
         autofocus: bool,
-        force_focus_border: bool,
+        border: Option<Color>,
         options: &[VscInputOptionToggle<'_>],
         trailing: impl FnOnce(&mut Ui<'_>, &VscPalette),
     ) -> VscTextInputOutput {
@@ -557,11 +568,7 @@ impl VscTextInput {
         let mut inner_resp = None;
         let mut toggled_option = None;
         let focus_border = focused_input_border(&pal);
-        let border = if force_focus_border {
-            focus_border
-        } else {
-            pal.input_border
-        };
+        let border = border.unwrap_or(pal.input_border);
 
         let mut outer_style = Style::row()
             .h(height)
@@ -621,20 +628,24 @@ impl VscTextInput {
         multiline_rows: Option<u32>,
         autofocus: bool,
     ) -> Response {
-        let mut input = ui
-            .text_input(value)
-            .unframed()
-            .placeholder(placeholder)
-            .w_fill();
-        if let Some(rows) = multiline_rows {
-            input = input.multiline(rows);
-        } else if height > 0.0 {
-            input = input.h(height);
-        }
-        if autofocus {
-            input = input.autofocus();
-        }
-        input.response()
+        let mut theme = ui.theme();
+        theme.muted_foreground = VscPalette::current().input_placeholder_fg;
+        ui.with_theme(theme, |ui| {
+            let mut input = ui
+                .text_input(value)
+                .unframed()
+                .placeholder(placeholder)
+                .w_fill();
+            if let Some(rows) = multiline_rows {
+                input = input.multiline(rows);
+            } else if height > 0.0 {
+                input = input.h(height);
+            }
+            if autofocus {
+                input = input.autofocus();
+            }
+            input.response()
+        })
     }
 }
 

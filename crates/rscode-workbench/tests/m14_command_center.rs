@@ -400,8 +400,12 @@ fn mru_ordering_compound_location_jumps_and_open_to_side() {
     let row_rect = harness
         .all(Role::Label)
         .into_iter()
-        .find(|el| el.name() == Some("beta.rs") && el.rect().y > 35.0)
-        .expect("beta.rs row rect")
+        // Auto-reveal also exposes beta.rs in the Explorer. Target the centered picker.
+        .find(|el| {
+            let rect = el.rect();
+            el.name() == Some("beta.rs") && rect.y > 35.0 && (340.0..940.0).contains(&rect.x)
+        })
+        .expect("beta.rs in Quick Pick")
         .rect();
     // Modal is 600px wide centered in 1280px (x = 340..940), p(8) + px(8) + icon(20) -> click at right edge.
     let split_icon_x = (1280.0 + 600.0) * 0.5 - 8.0 - 8.0 - 10.0;
