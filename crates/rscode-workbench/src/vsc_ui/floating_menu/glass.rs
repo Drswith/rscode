@@ -151,8 +151,35 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         50.0 / 60.0
     };
     let caret = buf.selections().primary();
-    let current = (opts.render_line_highlight && caret.is_caret())
-        .then(|| buf.char_to_point(caret.head).line as usize);
+    // Capture runs before editor_input updates the caret (contextmenu.ts:119–132).
+    let mut head = caret.is_caret().then_some(caret.head);
+    if let Some((x, y)) = ui.pointer()
+        && rect.contains(x, y)
+        && x - rect.x >= layout.code_origin_x
+        && let crate::editor_canvas::EditorHitTarget::Text { char_idx } =
+            crate::editor_canvas::hit_test_editor_point_with_options(
+                buf,
+                &layout,
+                &entry.syntax.folds,
+                &[],
+                view.scroll_x,
+                view.scroll_y,
+                x - rect.x,
+                y - rect.y,
+                opts.tab_width,
+                None,
+            )
+        && !buf
+            .selections()
+            .as_slice()
+            .iter()
+            .any(|s| (s.start()..=s.end()).contains(&char_idx))
+    {
+        head = Some(char_idx);
+    }
+    let current = head
+        .filter(|_| opts.render_line_highlight)
+        .map(|idx| buf.char_to_point(idx).line as usize);
     for line in (view.scroll_y / layout.line_h) as usize..buf.rope().len_lines() {
         let y = layout.pad_top + (line as f32 + 0.5) * layout.line_h - view.scroll_y;
         if y >= rect.h {
