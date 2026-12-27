@@ -142,14 +142,14 @@ pub fn is_context_menu_open(target_id: Id) -> bool {
     })
 }
 
-pub(super) fn open_menu_state(key: MenuKey, anchor: (f32, f32)) {
+pub(super) fn open_menu_state(key: MenuKey, anchor: (f32, f32), text_focus: bool) {
     MENU_STATE.with(|s| {
         *s.borrow_mut() = FloatingMenuState {
             open_key: Some(key),
             anchor,
             focused_idx: usize::MAX,
             keyboard_nav: false,
-            focus_visible: FOCUS_VISIBLE_MODALITY.with(Cell::get),
+            focus_visible: text_focus || FOCUS_VISIBLE_MODALITY.with(Cell::get),
             open_submenu_idx: None,
             submenu_focused_idx: usize::MAX,
             in_submenu: false,

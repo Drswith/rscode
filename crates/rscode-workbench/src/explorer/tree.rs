@@ -161,7 +161,16 @@ pub(crate) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> O
     }
 }
 
-/// Renders `codicon-circle-small-filled` dot for modified folders, or letter badges
+// fontRamp.css:202 overrides the bubble rule in decorationsService.ts:121.
+pub(super) fn bubble_metrics() -> (f32, f32) {
+    if crate::vsc_ui::VscPalette::current().modern_ui {
+        (11.0, 8.0)
+    } else {
+        (14.0, 14.0)
+    }
+}
+
+/// Renders the bubbled badge from decorationsService.ts:121 for modified folders, or letter badges
 /// (`M`/`U`/`A`/`D`/`R`/`!`) strictly for file rows (matching VS Code `1.151.1` `fw_01`).
 pub(super) fn render_git_status_decorator(
     ui: &mut Ui<'_>,
@@ -174,7 +183,7 @@ pub(super) fn render_git_status_decorator(
         return;
     };
     if is_dir {
-        render_codicon(ui, icons, font_kinds, "circle-small-filled", "●", 16.0, color.alpha(0.55));
+        render_codicon(ui, icons, font_kinds, "circle-filled", "●", bubble_metrics().0, color.alpha(0.55));
     } else {
         ui.text(letter)
             .text_size(11)

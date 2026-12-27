@@ -79,7 +79,7 @@ impl WorkbenchApp {
         let sash_style = SashStyle {
             spacing: layout.gap,
             grip_color: to_cpui_color(self.colors.sash_grip_fg),
-            accent_color: to_cpui_color(self.colors.focus_border),
+            accent_color: to_cpui_color(self.colors.widget_surface.sash_hover_border),
             border_color: to_cpui_color(self.colors.side_bar_border),
         };
         let panel_sash_style = SashStyle {

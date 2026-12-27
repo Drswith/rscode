@@ -11,6 +11,7 @@ use crate::menus::{
 };
 use crate::nls::keys as nk;
 use crate::status_bar::visibility::{StatusBarItemId, StatusBarItemVisibility};
+use crate::vsc_ui::floating_menu::pointer_context_menu;
 use crate::vsc_ui::{
     VscMenuBuilder, vsc_context_menu, vsc_context_menu_with_extra_trigger, vsc_dropdown_menu,
 };
@@ -131,7 +132,9 @@ pub fn render_terminal_tab_menu(
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx);
     let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
+    // The terminal text area retains focus while the secondary click opens its tab menu.
+    let text_focus = ctx.contains(WhenContext::TERMINAL_FOCUS);
+    let chosen = pointer_context_menu(ui, resp, false, text_focus, |menu| {
         for_each_grouped(menu, MenuId::TerminalTabContext, &env, |m, cmd_id, title, _| {
             if cmd_id.is_empty() {
                 return;

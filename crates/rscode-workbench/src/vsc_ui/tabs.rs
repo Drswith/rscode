@@ -245,3 +245,66 @@ fn format_u32_stack(mut val: u32, buf: &mut [u8; 16]) -> &str {
     }
     std::str::from_utf8(&buf[i..]).unwrap_or("0")
 }
+
+// hoverService.ts resolveMouseStyleHoverTarget and hoverWidget.ts computeYCordinate.
+// File labels use the managed delay and a pointer-relative card without an arrow.
+pub(crate) fn resource_hover(
+    ui: &mut Ui<'_>,
+    anchor: &Response,
+    path: impl std::fmt::Display,
+    delay: std::time::Duration,
+    seam: f32,
+) {
+    use std::fmt::Write;
+    let now = ui.elapsed();
+    let dismissed = anchor.clicked() || ui.input().pressed || ui.input().down
+        || ui.input().keys.contains(&cpui::Key::Escape);
+    let hovered = anchor.hovered() && !super::is_tooltip_alt_locked();
+    let start = ui.local_mut(anchor.id(), || None, |since| {
+        if !hovered {
+            *since = None;
+        } else if dismissed {
+            *since = Some(std::time::Duration::MAX);
+        } else if since.is_none() {
+            *since = Some(now);
+        }
+        *since
+    });
+    let Some(start) = start.filter(|&t| t <= now) else { return };
+    if now - start < delay {
+        ui.request_repaint_after(delay - (now - start));
+        return;
+    }
+    let Some((x, _)) = ui.pointer() else { return };
+    let mut text = super::kbd::StackBuf::<1024>::new();
+    let (w, h) = ui.window_size();
+    // hoverWidget.css limits markdown contents, excluding the padding and border.
+    let max_width = (w - 18.0).clamp(1.0, 500.0);
+    let measured = if write!(text, "{path}").is_ok() {
+        ui.font_system().measure(cpui::Font::ui(12.0), text.as_str())
+    } else {
+        max_width
+    };
+    let r = anchor.rect();
+    let width = measured.min(max_width) + 18.0;
+    let height = 6.0 + 19.0 * (measured / max_width).ceil().max(1.0);
+    let left = (x.floor() + 10.0).min((w - width - 2.0).max(0.0));
+    let below = r.y + r.h - seam;
+    let top = if below + height > h { (r.y - height).max(0.0) } else { below };
+
+    // hover.css: compact mouse hovers keep the 5px radius and 19px line box.
+    let pal = super::VscPalette::current();
+    let bg = pal.hover_widget_bg;
+    let edge = pal.hover_widget_border;
+    ui.overlay(cpui::Place::Edge(cpui::Side::Left))
+        .offset(left, top)
+        .rounded(12)
+        .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+        .children(|ui| {
+            ui.container(Style::column().max_w(max_width + 18.0).px(8).py(2)
+                .rounded(5).bg(bg).border(1, bg.mix(edge.alpha(1.0), edge.a)))
+                .children(|ui| {
+                    ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
+                });
+        });
+}

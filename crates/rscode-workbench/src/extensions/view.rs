@@ -14,32 +14,15 @@
 //! - `.icon-container`: `width: 52px` (`36px` icon + `16px` right margin), `height: 72px`.
 //! - `.extension-icon .icon`: `36×36`, `border-radius: 2px` (real off-thread `cpui::Bitmap`).
 
-use cpui::{Bitmap, CursorIcon, Key, Style, Ui};
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
-use rscode_vsix::ExtensionId;
+use cpui::{CursorIcon, Key, Style, Ui};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
-use crate::extensions::{
-    ExtensionRecord, ExtensionsAction, ExtensionsState, LIST_ICON_SIZE, MarketplaceRow,
-};
-use crate::vsc_ui::{
-    VscButton, VscPalette, VscScrollArea, VscTextInput, vsc_dropdown_menu,
-};
+use crate::extensions::{ExtensionsAction, ExtensionsState};
+use crate::vsc_ui::{VscPalette, VscScrollArea, VscTextInput, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
-const FILTER_PRESETS: [(&str, &str); 5] = [
-    ("@installed", "Installed"),
-    ("@enabled", "Enabled"),
-    ("@disabled", "Disabled"),
-    ("@builtin", "Built-in"),
-    ("@category:themes", "Category: Themes"),
-];
-
-/// Exact upstream `EXTENSION_LIST_ELEMENT_HEIGHT` from `extensionsList.ts`.
-const EXTENSION_LIST_ROW_HEIGHT: f32 = 72.0;
-/// Exact upstream `.extension-icon .icon` right margin from `extensionsWidgets.css`.
-const EXTENSION_ICON_MARGIN_RIGHT: f32 = 16.0;
-/// Exact upstream `.icon-container` width (`36px` icon + `16px` margin-right).
-const EXTENSION_ICON_CONTAINER_WIDTH: f32 = LIST_ICON_SIZE as f32 + EXTENSION_ICON_MARGIN_RIGHT;
+mod cards;
+use cards::{render_installed_card, render_marketplace_card};
 
 /// Renders the Extensions sidebar panel and returns any user-triggered action.
 pub fn render_extensions_sidebar(
@@ -55,8 +38,8 @@ pub fn render_extensions_sidebar(
     let muted = to_cpui_color(theme.colors.tab_inactive_fg);
     let desc_fg = muted;
     let border = to_cpui_color(theme.colors.side_bar_border);
-    let badge_bg = to_cpui_color(Rgba8::rgb(0x4D3A16));
-    let badge_fg = to_cpui_color(Rgba8::rgb(0xF5C26B));
+    let badge_bg = pal.badge_bg;
+    let badge_fg = pal.badge_fg;
     let count_bg = pal.badge_bg;
     let count_fg = pal.badge_fg;
     let accent_bg = to_cpui_color(theme.colors.focus_border);
@@ -94,12 +77,15 @@ pub fn render_extensions_sidebar(
         action = ExtensionsAction::Search(String::new());
     }
 
-    let query_lower = state.search_query.trim().to_ascii_lowercase();
-    let filter_installed_only = query_lower.contains("@installed");
-    let filter_enabled_only = query_lower.contains("@enabled");
-    let filter_disabled_only = query_lower.contains("@disabled");
-    let filter_themes_only = query_lower.contains("@category:themes");
-    let filter_builtin_only = query_lower.contains("@builtin");
+    let query = state.search_query.trim();
+    let active_filter = query.starts_with('@');
+    let has_filter = |token| contains_filter(query, token);
+    let filter_installed_only = has_filter("@installed");
+    let filter_enabled_only = has_filter("@enabled");
+    let filter_disabled_only = has_filter("@disabled");
+    let filter_themes_only = has_filter("@category:themes") || has_filter("@category:\"themes\"");
+    let filter_builtin_only = has_filter("@builtin");
+    let filter_popular = has_filter("@popular");
 
     ui.container(Style::column().fill().overflow_hidden())
         .children(|ui| {
@@ -160,7 +146,6 @@ pub fn render_extensions_sidebar(
                                 clear_clicked = true;
                             }
 
-                            let active_filter = has_query && query_lower.starts_with('@');
                             let (_, funnel_r) = ui
                                 .container(
                                     Style::row()
@@ -188,21 +173,34 @@ pub fn render_extensions_sidebar(
                             if funnel_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            let mut routes = [(0_usize, ""); FILTER_PRESETS.len()];
+                            // extensions.contribution.ts:1024–1257. Keep unsupported gallery
+                            // capabilities disabled, as in the extension management menu.
+                            let mut routes = [(0, ""); 6];
                             let chosen = vsc_dropdown_menu(ui, &funnel_r, |menu| {
-                                for (i, (token, label)) in FILTER_PRESETS.iter().enumerate() {
-                                    let is_active = query_lower == *token;
-                                    let id = menu.item(*label).checked(is_active).id();
-                                    routes[i] = (id, *token);
-                                }
-                            });
-                            if let Some(target_id) = chosen {
-                                for (id, token) in routes {
-                                    if id == target_id {
-                                        selected_filter = Some(token);
-                                        break;
+                                menu.item("Featured").disabled(true);
+                                routes[0] = (menu.item("Most Popular").checked(filter_popular).id(), "@popular");
+                                menu.item("Recently Published").disabled(true);
+                                menu.item("Recommended").disabled(true);
+                                menu.separator();
+                                menu.submenu("Category", |sub| {
+                                    routes[1] = (sub.item("Themes").checked(filter_themes_only).id(), "@category:themes");
+                                });
+                                menu.separator();
+                                routes[2] = (menu.item("Installed").checked(filter_installed_only).id(), "@installed");
+                                menu.item("Updates").disabled(true);
+                                routes[3] = (menu.item("Built-in").checked(filter_builtin_only).id(), "@builtin");
+                                routes[4] = (menu.item("Enabled").checked(filter_enabled_only).id(), "@enabled");
+                                routes[5] = (menu.item("Disabled").checked(filter_disabled_only).id(), "@disabled");
+                                menu.item("Workspace Unsupported").disabled(true);
+                                menu.separator();
+                                menu.submenu("Sort By", |sub| {
+                                    for label in ["Install Count", "Rating", "Name", "Published Date", "Updated Date"] {
+                                        sub.item(label).disabled(true);
                                     }
-                                }
+                                });
+                            });
+                            if let Some(id) = chosen {
+                                selected_filter = routes.into_iter().find(|r| r.0 == id).map(|r| r.1);
                             }
                         });
                     },
@@ -211,6 +209,10 @@ pub fn render_extensions_sidebar(
                 if let Some(token) = selected_filter {
                     state.search_query = token.to_owned();
                     state.filter_menu_open = false;
+                    if token == "@popular" {
+                        state.popular_expanded = true;
+                        action = ExtensionsAction::Search(String::new());
+                    }
                 } else if clear_clicked {
                     state.search_query.clear();
                     action = ExtensionsAction::Search(String::new());
@@ -271,10 +273,16 @@ pub fn render_extensions_sidebar(
                     });
             }
 
-            let show_installed = !filter_builtin_only;
+            let show_installed = !filter_builtin_only && !filter_popular;
+            let hover_bg = if crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
+                transparent()
+            } else {
+                hover_bg
+            };
             let show_popular = !filter_installed_only
                 && !filter_enabled_only
                 && !filter_disabled_only
+                && !filter_themes_only
                 && !filter_builtin_only;
 
             let pin_popular_bottom = show_popular && state.marketplace_rows.is_empty();
@@ -291,7 +299,7 @@ pub fn render_extensions_sidebar(
                                 .children(|ui| {
                                     // Accordion 1: Installed
                                     if show_installed {
-                                        let visible_installed: Vec<usize> = state
+                                        let visible_installed = state
                                             .installed
                                             .iter()
                                             .enumerate()
@@ -306,14 +314,13 @@ pub fn render_extensions_sidebar(
                                                     return false;
                                                 }
                                                 true
-                                            })
-                                            .map(|(i, _)| i)
-                                            .collect();
+                                            });
+                                        let count = visible_installed.clone().count();
 
                                         if accordion_header(
                                             ui,
                                             installed_label,
-                                            visible_installed.len(),
+                                            count,
                                             state.installed_expanded,
                                             header_h,
                                             modern,
@@ -328,7 +335,7 @@ pub fn render_extensions_sidebar(
                                         }
 
                                         if state.installed_expanded {
-                                            if visible_installed.is_empty() {
+                                            if count == 0 {
                                                 ui.container(
                                                     Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
                                                 )
@@ -338,16 +345,19 @@ pub fn render_extensions_sidebar(
                                                         .text_color(muted);
                                                 });
                                             } else {
-                                                for idx in visible_installed {
-                                                    let rec = &state.installed[idx];
-                                                    let dir_key = rec.pkg.id.dir_key();
-                                                    let icon_bmp =
-                                                        state.icon_cache.get_list_icon(&dir_key);
-                                                    let description = state
-                                                        .descriptions
-                                                        .get(&dir_key)
-                                                        .map(String::as_str)
-                                                        .unwrap_or(rec.meta_line.as_str());
+                                                for (idx, rec) in visible_installed {
+                                                    // Reuse the normalized ExtensionId key across settled frames.
+                                                    let (icon_bmp, description) = ui.local_mut(
+                                                        "installed-extension-key", String::new, |key| {
+                                                            key.clear();
+                                                            key.push_str(&rec.pkg.id.publisher);
+                                                            key.push('.');
+                                                            key.push_str(&rec.pkg.id.name);
+                                                            key.make_ascii_lowercase();
+                                                            (state.icon_cache.get_list_icon(key),
+                                                             state.descriptions.get(key.as_str()).map(String::as_str)
+                                                                .unwrap_or(&rec.meta_line))
+                                                        });
                                                     let row_action = ui.key(idx, |ui| {
                                                         render_installed_card(
                                                             ui,
@@ -519,8 +529,8 @@ fn accordion_header(
                     muted,
                 );
                 ui.text(title)
-                    .text_size(11)
-                    .font_bold()
+                    .text_size(if modern { 12 } else { 11 })
+                    .font_semibold()
                     .text_color(fg);
             });
             let badge_sz = if modern { 19.0 } else { 18.0 };
@@ -544,355 +554,13 @@ fn accordion_header(
     resp.clicked()
 }
 
-/// Renders one `72px` `.extension-list-item` card matching `extension.css` & `extensionsWidgets.css`.
-#[allow(clippy::too_many_arguments)]
-fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
-    ui: &mut Ui<'_>,
-    icon_bmp: Option<&Bitmap>,
-    disabled: bool,
-    title: &str,
-    title_fg: cpui::Color,
-    description: &str,
-    desc_fg: cpui::Color,
-    publisher: &str,
-    muted: cpui::Color,
-    hover_bg: cpui::Color,
-    badge: Option<(&str, cpui::Color, cpui::Color)>,
-    icons: &VsCodeIconTheme,
-    font_kinds: WorkbenchFontKinds,
-    trailing: F,
-) -> bool {
-    let mut open_detail = false;
-    ui.container(
-        Style::row()
-            .w_fill()
-            .h(EXTENSION_LIST_ROW_HEIGHT)
-            .pl(16.0)
-            .overflow_hidden()
-            .items_center(),
-    )
-    .hover(|s| s.bg(hover_bg))
-    .children(|ui| {
-        // `.icon-container` (`52×72` with `36×36` `rounded(2)` icon and `16px` margin-right).
-        let (_, icon_resp) = ui
-            .container(
-                Style::row()
-                    .w(EXTENSION_ICON_CONTAINER_WIDTH)
-                    .min_w(EXTENSION_ICON_CONTAINER_WIDTH)
-                    .h(EXTENSION_LIST_ROW_HEIGHT)
-                    .items_center(),
-            )
-            .children_with_response(|ui| {
-                ui.container(
-                    Style::row()
-                        .size(LIST_ICON_SIZE as f32, LIST_ICON_SIZE as f32)
-                        .rounded(2.0)
-                        .overflow_hidden()
-                        .center(),
-                )
-                .children(|ui| {
-                    if let Some(bmp) = icon_bmp {
-                        ui.image(bmp)
-                            .size(LIST_ICON_SIZE as f32, LIST_ICON_SIZE as f32)
-                            .alt(title);
-                    } else {
-                        render_codicon(
-                            ui,
-                            icons,
-                            font_kinds,
-                            "extensions",
-                            "X",
-                            LIST_ICON_SIZE as f32,
-                            muted,
-                        );
-                    }
-                });
-            });
-        if icon_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if icon_resp.clicked() {
-            open_detail = true;
-        }
-
-        // `.details`: flex column centered vertically (`header-container`, `description`, `footer`).
-        ui.container(
-            Style::column()
-                .w_fill()
-                .min_w(0.0)
-                .h(EXTENSION_LIST_ROW_HEIGHT)
-                .justify_center()
-                .overflow_hidden(),
-        )
-        .children(|ui| {
-            let (_, body_resp) = ui
-                .container(Style::column().w_fill().min_w(0.0))
-                .children_with_response(|ui| {
-                    // `.header-container`: height 20px, padding-right 10px.
-                    ui.container(
-                        Style::row()
-                            .w_fill()
-                            .h(20.0)
-                            .pr(10.0)
-                            .gap(4.0)
-                            .items_center()
-                            .overflow_hidden(),
-                    )
-                    .children(|ui| {
-                        ui.text(title)
-                            .text_size(13)
-                            .font_semibold()
-                            .truncate()
-                            .text_color(if disabled { muted } else { title_fg });
-                        if let Some((btxt, bbg, bfg)) = badge {
-                            ui.container(
-                                Style::row()
-                                    .px(4.0)
-                                    .h(14.0)
-                                    .rounded(3.0)
-                                    .bg(bbg)
-                                    .center(),
-                            )
-                            .children(|ui| {
-                                ui.text(btxt).text_size(9).text_color(bfg);
-                            });
-                        }
-                    });
-
-            // `.description.ellipsis`: padding-right 8px, descriptionForeground.
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .min_w(0.0)
-                    .pr(8.0)
-                    .items_center()
-                    .overflow_hidden(),
-            )
-            .children(|ui| {
-                ui.text(description)
-                    .text_size(13)
-                    .truncate()
-                    .w_fill()
-                    .text_color(if disabled { muted } else { desc_fg });
-            });
-        });
-        if body_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if body_resp.clicked() {
-            open_detail = true;
-        }
-
-        // `.footer`: height 24px, padding-top 2px, padding-right 6px (2px + 4px actionbar margin).
-        ui.container(
-            Style::row()
-                .w_fill()
-                .h(24.0)
-                .pt(2.0)
-                .pr(6.0)
-                .items_center()
-                .justify_between()
-                .overflow_hidden(),
-        )
-            .children(|ui| {
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .min_w(0.0)
-                        .gap(3.0)
-                        .items_center()
-                        .overflow_hidden(),
-                )
-                .children(|ui| {
-                    ui.text(publisher)
-                        .text_size(11)
-                        .font_semibold()
-                        .truncate()
-                        .text_color(if disabled { muted } else { desc_fg });
-                });
-                trailing(ui);
-            });
-        });
-    });
-    open_detail
+fn contains_filter(query: &str, token: &str) -> bool {
+    query.split_ascii_whitespace().any(|s| s.eq_ignore_ascii_case(token))
 }
 
-/// `72px` card for an installed extension; clicking opens `Extension Detail`.
-#[allow(clippy::too_many_arguments)]
-fn render_installed_card(
-    ui: &mut Ui<'_>,
-    rec: &ExtensionRecord,
-    icon_bmp: Option<&Bitmap>,
-    description: &str,
-    icons: &VsCodeIconTheme,
-    font_kinds: WorkbenchFontKinds,
-    fg: cpui::Color,
-    desc_fg: cpui::Color,
-    muted: cpui::Color,
-    gear_fg: cpui::Color,
-    badge_bg: cpui::Color,
-    badge_fg: cpui::Color,
-    hover_bg: cpui::Color,
-) -> ExtensionsAction {
-    let mut action = ExtensionsAction::None;
-    let badge = rec
-        .pkg
-        .has_ignored_js_entrypoint
-        .then_some(("JS ignored", badge_bg, badge_fg));
-    let open = render_card_shell(
-        ui,
-        icon_bmp,
-        rec.disabled,
-        rec.pkg.display_name.as_str(),
-        fg,
-        description,
-        desc_fg,
-        rec.pkg.id.publisher.as_str(),
-        muted,
-        hover_bg,
-        badge,
-        icons,
-        font_kinds,
-        |ui| {
-            let (_, gear_r) = ui
-                .container(Style::row().size(22.0, 22.0).rounded(4.0).center())
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 16.0, gear_fg);
-                });
-            if gear_r.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            let mut id_enable = 0_usize;
-            let mut id_disable = 0_usize;
-            let mut id_uninstall = 0_usize;
-            let mut id_copy = 0_usize;
-            let mut id_copy_id = 0_usize;
-            let chosen = vsc_dropdown_menu(ui, &gear_r, |menu| {
-                // Match live Electron `1.151.1` Extensions manage menu (`fw_21`);
-                // unimplemented actions stay honestly `.disabled(true)`.
-                id_enable = menu.item("Enable").disabled(!rec.disabled).id();
-                menu.item("Enable (Workspace)").disabled(true);
-                menu.separator();
-                id_disable = menu.item("Disable").disabled(rec.disabled).id();
-                menu.item("Disable (Workspace)").disabled(true);
-                menu.separator();
-                menu.item("Auto Update").disabled(true);
-                menu.item("Auto Update All (From Publisher)").checked(true).disabled(true);
-                menu.separator();
-                menu.item("Install Specific Version...").disabled(true);
-                id_uninstall = menu.item("Uninstall").danger().id();
-                menu.separator();
-                id_copy = menu.item("Copy").id();
-                id_copy_id = menu.item("Copy Extension ID").id();
-                menu.separator();
-                menu.item("Apply Extension to all Profiles").disabled(true);
-                menu.separator();
-                menu.item("Add to Workspace Recommendations").disabled(true);
-            });
-            if let Some(id) = chosen {
-                if id == id_enable && rec.disabled {
-                    action = ExtensionsAction::SetDisabled {
-                        id: rec.pkg.id.clone(),
-                        disabled: false,
-                    };
-                } else if id == id_disable && !rec.disabled {
-                    action = ExtensionsAction::SetDisabled {
-                        id: rec.pkg.id.clone(),
-                        disabled: true,
-                    };
-                } else if id == id_uninstall {
-                    action = ExtensionsAction::Uninstall(rec.pkg.id.clone());
-                } else if id == id_copy {
-                    ui.copy_text(format!("{} ({})", rec.pkg.display_name, rec.pkg.id));
-                } else if id == id_copy_id {
-                    ui.copy_text(rec.pkg.id.to_string());
-                }
-            }
-        },
-    );
-    if open && action == ExtensionsAction::None {
-        action = ExtensionsAction::OpenDetail {
-            id: rec.pkg.id.clone(),
-            display_name: rec.pkg.display_name.clone(),
-            version: rec.pkg.version.clone(),
-            description: description.to_owned(),
-        };
-    }
-    action
-}
-
-/// `72px` card for a marketplace extension; clicking opens `Extension Detail`.
-#[allow(clippy::too_many_arguments)]
-fn render_marketplace_card(
-    ui: &mut Ui<'_>,
-    row: &MarketplaceRow,
-    icon_bmp: Option<&Bitmap>,
-    installed: bool,
-    icons: &VsCodeIconTheme,
-    font_kinds: WorkbenchFontKinds,
-    fg: cpui::Color,
-    desc_fg: cpui::Color,
-    muted: cpui::Color,
-    hover_bg: cpui::Color,
-) -> ExtensionsAction {
-    let mut action = ExtensionsAction::None;
-    let summary = if row.description.is_empty() {
-        row.meta_line.as_str()
-    } else {
-        row.description.as_str()
-    };
-    let open = render_card_shell(
-        ui,
-        icon_bmp,
-        false,
-        row.title.as_str(),
-        fg,
-        summary,
-        desc_fg,
-        row.namespace.as_str(),
-        muted,
-        hover_bg,
-        None,
-        icons,
-        font_kinds,
-        |ui| {
-            if installed {
-                ui.text("Installed").text_size(11).text_color(muted);
-            } else {
-                let pal = VscPalette::current();
-                let (_, resp) = ui
-                    .container(
-                        Style::row()
-                            .px(7.0)
-                            .h(18.0)
-                            .rounded(4.0)
-                            .bg(pal.btn_bg)
-                            .center(),
-                    )
-                    .hover(|s| s.bg(pal.btn_hover_bg))
-                    .children_with_response(|ui| {
-                        ui.text("Install").text_size(11).text_color(pal.btn_fg);
-                    });
-                if resp.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if VscButton::clicked_inside(ui, &resp, true) {
-                    action = ExtensionsAction::InstallMarketplace {
-                        id: ExtensionId::new(&row.namespace, &row.name),
-                        version: row.version.clone(),
-                    };
-                }
-            }
-        },
-    );
-    if open && action == ExtensionsAction::None {
-        action = ExtensionsAction::OpenDetail {
-            id: ExtensionId::new(&row.namespace, &row.name),
-            display_name: row.title.clone(),
-            version: row.version.clone(),
-            description: row.description.clone(),
-        };
-    }
-    action
+#[test]
+fn gallery_filters_match_whole_tokens() {
+    assert!(contains_filter("  @POPULAR themes", "@popular"));
+    assert!(!contains_filter("@installedExtra", "@installed"));
+    assert!(contains_filter("rust @enabled", "@enabled"));
 }

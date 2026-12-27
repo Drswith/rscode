@@ -19,11 +19,12 @@ pub(super) fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
 
 pub(super) fn keybinding_column_widths(table_w: f32) -> (f32, f32, f32, f32) {
     // Exact weights from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
-    let usable = (table_w - 40.0).max(200.0);
+    // tableWidget.ts:205–206 weights use the whole split view, then clamp the actions column.
+    let usable = table_w.max(200.0);
     let col_cmd = (usable * 0.30).round();
     let col_key = (usable * 0.20).round();
     let col_when = (usable * 0.35).round();
-    let col_src = (usable - col_cmd - col_key - col_when).max(60.0);
+    let col_src = (usable - 40.0 - col_cmd - col_key - col_when).max(60.0);
     (col_cmd, col_key, col_when, col_src)
 }
 
@@ -189,12 +190,12 @@ pub(super) fn render_row(
             ui.container(Style::row().w(col_when).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
                     if !row.raw_when.is_empty() {
-                        ui.text(&row.raw_when).text_size(13).text_color(muted).truncate();
+                        ui.text(&row.raw_when).mono().text_size(12).text_color(fg.alpha(0.8)).truncate();
                     }
                 });
             ui.container(Style::row().w((col_src - 26.0).max(0.0)).pl(10).items_center().overflow_hidden())
                 .children(|ui| {
-                    ui.text(row.source.label()).text_size(13).text_color(muted);
+                    ui.text(row.source.label()).text_size(13).text_color(fg);
                 });
         }));
 
