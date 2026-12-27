@@ -180,10 +180,16 @@ pub fn render_terminal_tabs_list(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) -> TerminalPanelAction {
-    let fg = to_cpui_color(theme.colors.editor_fg);
+    let fg = to_cpui_color(theme.colors.foreground);
+    let inactive = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+    let selected_fg = to_cpui_color(if inactive {
+        theme.colors.list_inactive_selection_fg
+    } else {
+        theme.colors.list_active_selection_fg
+    });
     let muted = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let active_bg = to_cpui_color(if crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
+    let active_bg = to_cpui_color(if inactive {
         theme.colors.list_inactive_selection_bg
     } else {
         theme.colors.list_active_selection_bg
@@ -214,7 +220,7 @@ pub fn render_terminal_tabs_list(
                             let connector_cue = TerminalSplitGroup::tree_connector(pos, g.len());
                             let row_act = render_terminal_tab_row(
                                 ui, sess, idx, is_active, connector_cue,
-                                fg, muted, hover_bg, active_bg, accent,
+                                if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
                                 icons, font_kinds, keymap, when_ctx,
                             );
                             if row_act != TerminalPanelAction::None {
@@ -237,7 +243,7 @@ pub fn render_terminal_tabs_list(
                         };
                         let row_act = render_terminal_tab_row(
                             ui, sess, idx, is_active, connector_cue,
-                            fg, muted, hover_bg, active_bg, accent,
+                            if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
                             icons, font_kinds, keymap, when_ctx,
                         );
                         if row_act != TerminalPanelAction::None {
@@ -337,7 +343,7 @@ fn render_terminal_tab_row(
                                     .text_size(13)
                                     .truncate()
                                     .w_fill()
-                                    .text_color(if is_active { fg } else { muted });
+                                    .text_color(fg);
                             });
 
                         if row_hovered {
