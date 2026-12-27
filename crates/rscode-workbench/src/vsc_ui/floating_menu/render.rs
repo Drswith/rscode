@@ -1,7 +1,7 @@
 //! Pure-CPU overlay for the vertical action bar in base/browser/ui/menu/menu.ts.
 use super::metrics::{
-    FONT_SIZE, INDICATOR_PADDING, INDICATOR_SIZE, menu_position, menu_width, submenu_position,
-    text_width,
+    FONT_SIZE, INDICATOR_PADDING, INDICATOR_SIZE, SHADOW_BLUR, menu_position, menu_width,
+    submenu_position, text_width,
 };
 use cpui::{Color, CursorIcon, FontKind, Key, Place, Rect, Style, Ui};
 
@@ -107,7 +107,7 @@ impl VscFloatingMenu {
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(FLOATING_MENU_OUTER_RADIUS)
-            .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+            .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
             .children_with_response(|ui| {
                 let mut cur_y = y + MENU_PADDING_Y;
                 for (idx, entry) in entries.iter().enumerate() {
@@ -192,7 +192,7 @@ impl VscFloatingMenu {
                 .bg(pal.menu_bg)
                 .border(STROKE_THICKNESS, pal.menu_border)
                 .rounded(FLOATING_MENU_OUTER_RADIUS)
-                .shadow(12, 0, pal.widget_shadow.alpha(0.14))
+                .shadow(SHADOW_BLUR, 0, pal.widget_shadow.alpha(0.14))
                 .children_with_response(|ui| {
                     let mut cur_y = sy + MENU_PADDING_Y;
                     for (c_idx, child) in children.iter().enumerate() {

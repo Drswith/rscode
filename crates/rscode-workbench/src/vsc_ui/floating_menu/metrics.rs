@@ -8,6 +8,8 @@ use crate::vsc_ui::{
 };
 
 pub(super) const FONT_SIZE: f32 = 13.0;
+// menu.ts:1515 and workbench/browser/media/style.css (--vscode-shadow-lg).
+pub(super) const SHADOW_BLUR: f32 = 12.0;
 pub(super) const INDICATOR_SIZE: f32 = 16.0;
 pub(super) const INDICATOR_PADDING: f32 = 1.8 * INDICATOR_SIZE;
 
@@ -112,7 +114,9 @@ pub(super) fn menu_position(
     } else {
         x
     };
-    let top = if below + height > win_h && y >= height {
+    // Keep one standard deviation of the CSS shadow visible when flipping is possible.
+    let clearance = SHADOW_BLUR * 0.5;
+    let top = if below + height + clearance > win_h && y >= height + gap + clearance {
         y - height - gap
     } else {
         below
@@ -166,6 +170,14 @@ mod tests {
         assert_eq!(
             menu_position((40.0, 50.0), size, screen, false),
             (40.0, 50.0)
+        );
+        assert_eq!(
+            menu_position((40.0, 352.0), size, screen, true),
+            (40.0, 354.0)
+        );
+        assert_eq!(
+            menu_position((40.0, 353.0), size, screen, true),
+            (40.0, 231.0)
         );
         assert_eq!(
             menu_position((600.0, 420.0), size, screen, true),
