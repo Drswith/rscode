@@ -4,10 +4,11 @@
 //! - `$VSCODE_SRC/src/vs/base/browser/ui/menu/menu.ts` (`.monaco-menu`, `24px` rows, `4px 0`
 //!   vertical padding, `1px` full-bleed separator with `5px 0` margin, `.mouse-navigation`)
 //! - `$VSCODE_SRC/src/vs/base/browser/ui/menu/menubar.css`
-//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css` (`92%` menu
+//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css` (`92%` fallback menu
 //!   backdrop tint in Modern UI; opaque `menu.background` in Classic)
 
 mod builder;
+pub(crate) mod glass;
 mod metrics;
 mod render;
 mod state;
@@ -81,7 +82,7 @@ pub(crate) fn composite_item_menu(
     target: &Response,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
-    let r = target.rect();
+    let r = glass::action_rect(target.rect());
     let anchor = metrics::composite_anchor(r, super::VscPalette::current().modern_ui);
     context_menu_at(ui, target, false, anchor, false, build)
 }

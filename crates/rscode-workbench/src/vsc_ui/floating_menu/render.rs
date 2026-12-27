@@ -99,7 +99,8 @@ impl VscFloatingMenu {
         let mut clicked_submenu_idx: Option<usize> = None;
         let mut pointer_in_submenu = false;
 
-        let menu_resp = menu_overlay(ui, (x, y), est_w, &pal, |ui| {
+        let bounds = Rect::new(x, y, est_w, est_h);
+        let menu_resp = menu_overlay(ui, bounds, context_menu, &pal, |ui| {
             let mut cur_y = y + MENU_PADDING_Y;
             for (idx, entry) in entries.iter().enumerate() {
                 let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
@@ -175,7 +176,8 @@ impl VscFloatingMenu {
             );
             let sub_row_x = sx + ROW_OUTER_INSET_X;
             let sub_row_w = (sub_w - 2.0 * ROW_OUTER_INSET_X).max(0.0);
-            let sub_resp = menu_overlay(ui, (sx, sy), sub_w, &pal, |ui| {
+            let sub_bounds = Rect::new(sx, sy, sub_w, sub_h);
+            let sub_resp = menu_overlay(ui, sub_bounds, context_menu, &pal, |ui| {
                 let mut cur_y = sy + MENU_PADDING_Y;
                 for (c_idx, child) in children.iter().enumerate() {
                     let est_row = Rect::new(sub_row_x, cur_y, sub_row_w, FLOATING_MENU_ROW_HEIGHT);
@@ -204,7 +206,7 @@ impl VscFloatingMenu {
             let sr = if raw_sr.w > 0.0 && raw_sr.h > 0.0 {
                 raw_sr
             } else {
-                Rect::new(sx, sy, sub_w, sub_h)
+                sub_bounds
             };
             pointer_in_submenu = pointer.is_some_and(|(px, py)| sr.contains(px, py));
             submenu_rect = Some(sr);
@@ -219,7 +221,7 @@ impl VscFloatingMenu {
         let mr = if raw_mr.w > 0.0 && raw_mr.h > 0.0 {
             raw_mr
         } else {
-            Rect::new(x, y, est_w, est_h)
+            bounds
         };
         (
             VscFloatingMenuOutput {
@@ -245,12 +247,16 @@ impl VscFloatingMenu {
 // the blurred corner by adding the two Gaussian axis variances to its squared radius.
 fn menu_overlay<'a>(
     ui: &mut Ui<'a>,
-    (x, y): (f32, f32),
-    width: f32,
+    rect: Rect,
+    context_menu: bool,
     pal: &VscPalette,
     rows: impl FnOnce(&mut Ui<'a>),
 ) -> cpui::Response {
     let sigma = SHADOW_BLUR / 2.0;
+    // The derivative of cpui's smoothstep has moments r²/5 and 3r⁴/35.
+    // Two equal layers with these radii match the CSS Gaussian's second and fourth moments.
+    let inner = sigma * (5.0 - 10.0_f32.sqrt()).sqrt();
+    let outer = sigma * (5.0 + 10.0_f32.sqrt()).sqrt();
     let shadow_radius = (FLOATING_MENU_OUTER_RADIUS.powi(2) + 2.0 * sigma.powi(2)).sqrt();
     let shadow = pal.widget_shadow.alpha(0.14);
     // shortcut: approximate frostedGlass.css's 92% tint over the half-shadow at the
@@ -260,20 +266,35 @@ fn menu_overlay<'a>(
     } else {
         pal.menu_bg
     };
-    ui.overlay(Place::At(x, y))
-        .w(width)
+    let layer = shadow.alpha(shadow.a / 2.0);
+    let (blur, color) = if pal.modern_ui {
+        (outer, layer)
+    } else {
+        (SHADOW_BLUR, shadow)
+    };
+    ui.overlay(Place::At(rect.x, rect.y))
+        .w(rect.w)
         .rounded(shadow_radius)
-        .shadow(SHADOW_BLUR, 0, shadow)
+        .shadow(blur, 0, color)
         .children_with_response(|ui| {
+            let surface = Style::column().w_fill().py(MENU_PADDING_Y);
+            let surface = if pal.modern_ui {
+                surface.shadow(inner, 0, layer)
+            } else {
+                surface
+            };
             ui.container(
-                Style::column()
-                    .w_fill()
-                    .py(MENU_PADDING_Y)
+                surface
                     .bg(bg)
                     .border(STROKE_THICKNESS, pal.menu_border)
                     .rounded(FLOATING_MENU_OUTER_RADIUS),
             )
-            .children(rows);
+            .children(|ui| {
+                if context_menu && pal.modern_ui {
+                    super::glass::paint(ui, rect);
+                }
+                rows(ui);
+            });
         })
         .1
 }
