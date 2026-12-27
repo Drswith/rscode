@@ -111,6 +111,9 @@ impl WorkbenchApp {
                             let icon_color = if is_active {
                                 if is_modern && self.is_dark_theme {
                                     to_cpui_color(rscode_theme::Rgba8::rgb(0xEDEDED))
+                                } else if is_modern && !self.is_dark_theme {
+                                    // Live Electron `1.151.1` `light_2026_modern` `01_04` active icon stroke (`#3B3B3B`).
+                                    to_cpui_color(rscode_theme::Rgba8::rgb(0x3B3B3B))
                                 } else {
                                     active_fg
                                 }

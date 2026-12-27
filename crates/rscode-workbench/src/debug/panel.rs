@@ -82,6 +82,9 @@ pub fn render_debug_sidebar(
         } else {
             Color::hex(0x0069CC)
         }
+    } else if pal_dbg.is_dark {
+        // `dark_modern.json` `textLink.foreground` (`#4DAAFC`).
+        Color::hex(0x4DAAFC)
     } else {
         to_cpui_color(theme.colors.tab_active_border_top)
     };

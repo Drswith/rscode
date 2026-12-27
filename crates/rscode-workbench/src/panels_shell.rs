@@ -63,8 +63,12 @@ impl WorkbenchApp {
         let is_scm = active_id == ViewContainerId::SourceControl;
         let is_debug = active_id == ViewContainerId::RunAndDebug;
         let is_ext = active_id == ViewContainerId::Extensions;
-        let header = if is_debug && nls.is_empty() && is_modern {
-            "Run and Debug: Run"
+        let header = if is_debug && nls.is_empty() {
+            if is_modern {
+                "Run and Debug: Run"
+            } else {
+                "RUN AND DEBUG: RUN"
+            }
         } else {
             header
         };
@@ -392,11 +396,21 @@ impl WorkbenchApp {
                 _ => {}
             }
         }
+        let classic_debug_focus = !is_modern
+            && is_debug
+            && self.debug.launch_configs.is_empty()
+            && !self.debug.is_session_active();
         ui.container(Style::row().fill().bg(bg)).children(|ui| {
             if border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
-            ui.container(Style::column().fill())
+            let body_style = if classic_debug_focus {
+                let focus = to_cpui_color(self.colors.focus_border);
+                Style::column().fill().border(1.0, focus)
+            } else {
+                Style::column().fill()
+            };
+            ui.container(body_style)
                 .children(|ui| self.render_view_container_body(ui, &active_id, ViewSlot::PrimarySideBar));
             if !is_modern && !border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});

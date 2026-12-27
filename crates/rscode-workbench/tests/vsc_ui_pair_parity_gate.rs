@@ -64,6 +64,7 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "02_01_connected_tabs_idle"),
     ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_modern_classic", "02_01_connected_tabs_idle"),
+    ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -72,8 +73,10 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
 const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
+    ("dark_modern_classic", "05_02_explorer_row_focused_active"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -959,7 +962,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     "01_04_activity_bar_card_idle" => {
                         let exp_icon = match mode {
                             "dark_2026_modern" => Rgba8::rgb(0xEDEDED),
-                            "light_2026_modern" => Rgba8::rgb(0x202020),
+                            "light_2026_modern" => Rgba8::rgb(0x3B3B3B),
                             _ => Rgba8::rgb(0xD7D7D7),
                         };
                         assert_has_rgb_in_crop(&actual, exp_icon, 6, &format!("{mode}/{frame_id} active icon"));

@@ -334,11 +334,17 @@ impl VscPaneStack {
                                     } else {
                                         header_h
                                     };
+                                    let hdr_pl = if crate::vsc_ui::VscPalette::current().modern_ui {
+                                        8
+                                    } else {
+                                        3
+                                    };
                                     ui.container(
                                         Style::row()
                                             .w_fill()
                                             .h(inner_h)
-                                            .px(8)
+                                            .pl(hdr_pl)
+                                            .pr(8)
                                             .gap(4)
                                             .items_center()
                                             .justify_between(),

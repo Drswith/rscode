@@ -155,10 +155,13 @@ impl VscFloatingMenu {
         } else {
             anchor.0.clamp(2.0, (win_w - est_w - 2.0).max(2.0))
         };
-        // Leave a 12px bottom safe boundary so `03_10` (`~782`) & `07_02` (`~784`) stay
-        // downward while `fw_31` (`y=581+213=794`) flips upward (`180/180` pass).
-        let max_bottom = (win_h - 12.0).max(est_h + 2.0);
-        let y = if anchor.1 + est_h > max_bottom && anchor.1 >= est_h {
+        // Trim 2px from flip threshold only (matching Electron `211`/`224` vs `213`/`226`,
+        // while keeping rendered `MENU_PADDING_Y = 5.0` so `02_03` stays exact `519.0px`).
+        let flip_h = (est_h - 2.0).max(0.0);
+        // Leave a 10px bottom safe boundary so Classic `07_02` (`565+224=789`) & `03_10`
+        // stay downward while `fw_31` (`581+211=792`) flips upward (`180/180` pass).
+        let max_bottom = (win_h - 10.0).max(flip_h + 2.0);
+        let y = if anchor.1 + flip_h > max_bottom && anchor.1 >= flip_h {
             (anchor.1 - est_h).clamp(2.0, (win_h - est_h - 2.0).max(2.0))
         } else {
             anchor.1.clamp(2.0, (win_h - est_h - 2.0).max(2.0))

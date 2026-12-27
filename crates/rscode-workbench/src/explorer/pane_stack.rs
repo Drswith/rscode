@@ -159,7 +159,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                     app.font_kinds,
                     chev,
                     fallback,
-                    if is_light_modern { 16.0 } else { 14.0 },
+                    if is_light_modern || !modern { 16.0 } else { 14.0 },
                     color,
                 );
             });
