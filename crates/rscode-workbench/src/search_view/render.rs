@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
-use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
+use crate::vsc_ui::{VscInputOptionToggle, VscTextInput};
+use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 use super::results::render_search_results;
 use super::{SearchViewAction, SearchViewState};
@@ -31,8 +32,6 @@ impl SearchViewState {
         let fg = to_cpui_color(colors.side_bar_fg);
         let muted = to_cpui_color(colors.tab_inactive_fg);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
-        let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.28);
-        let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
         let link_fg = to_cpui_color(colors.text_link_fg);
         // searchColors.ts: search.resultsInfoForeground.
         let info_fg = to_cpui_color(colors.foreground);
@@ -54,11 +53,11 @@ impl SearchViewState {
                 .pt(if modern { 7 } else { 6 })
                 .gap(0)
                 .children(|ui| {
-                    // Top composite block: left `16px` full-height `.toggle-replace-button` chevron + stacked inputs.
-                    ui.container(Style::row().w_fill().gap(2).items_stretch())
+                    // Use the full 18px input inset as the hit area for the 16px toggle.
+                    ui.container(Style::row().w_fill().items_stretch())
                         .children(|ui| {
                             let (_, rep_toggle) = ui
-                                .container(Style::column().w(16).h_fill().rounded(4).center())
+                                .container(Style::column().w(18).pr(2).h_fill().rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
@@ -87,26 +86,26 @@ impl SearchViewState {
                                 let focus_query = self.focus_query_pending;
                                 self.focus_query_pending = false;
                                 let query_opts = [
-                                    crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    VscInputOptionToggle::codicon(
                                         "case-sensitive",
                                         "Aa",
                                         "Match Case",
                                         self.case_sensitive,
                                     ),
-                                    crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    VscInputOptionToggle::codicon(
                                         "whole-word",
                                         "ab",
                                         "Match Whole Word",
                                         self.whole_word,
                                     ),
-                                    crate::vsc_ui::VscInputOptionToggle::codicon(
+                                    VscInputOptionToggle::codicon(
                                         "regex",
                                         ".*",
                                         "Use Regular Expression",
                                         self.is_regex,
                                     ),
                                 ];
-                                let q_out = crate::vsc_ui::VscTextInput::show_with_options(
+                                let q_out = VscTextInput::show_with_options(
                                     ui,
                                     &mut self.query,
                                     "Search",
@@ -136,13 +135,13 @@ impl SearchViewState {
                                     ui.row().w_fill().gap(4).pr(if modern { 2 } else { 0 }).items_center().children(|ui| {
                                         let focus_rep = self.focus_replace_pending;
                                         self.focus_replace_pending = false;
-                                        let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
+                                        let rep_opts = [VscInputOptionToggle::codicon(
                                             "preserve-case",
                                             "AB",
                                             "Preserve Case",
                                             self.preserve_case,
                                         )];
-                                        let r_out = crate::vsc_ui::VscTextInput::show_with_options(
+                                        let r_out = VscTextInput::show_with_options(
                                             ui,
                                             &mut self.replace_text,
                                             "Replace",
@@ -191,32 +190,33 @@ impl SearchViewState {
                             });
                         });
 
+                    let mut focus_include = false;
                     // `searchview.css:118-132`: right-aligned `25x16` `codicon-ellipsis` toggle.
                     ui.row()
                         .w_fill()
                         // 1em min-height, 6px container padding and -5px message margin.
-                        .h(if modern { 13 + 6 - 5 } else { 16 })
+                        .h(if self.filters_expanded { 18 + 4 } else if modern { 13 + 6 - 5 } else { 16 })
                         .pl(18)
                         .items_center()
                         .justify_end()
                         .children(|ui| {
+                            if self.filters_expanded {
+                                ui.row().w_fill().pt(4).items_center().children(|ui| {
+                                    ui.text("files to include").text_size(11).text_color(fg);
+                                });
+                            }
                             let (_, filt_r) = ui
                                 .container(
                                     Style::row()
                                         .absolute().top(0).right(-2.0).size(25, 16)
                                         .rounded(3)
                                         .center()
-                                        .bg(if self.filters_expanded {
-                                            active_toggle_bg
-                                        } else {
-                                            transparent()
-                                        }),
                                 )
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
                                         ui, icons, font_kinds, "ellipsis", "…",
-                                        if modern { 14.0 } else { 16.0 }, fg,
+                                        16.0, if modern { crate::vsc_ui::codicon_ink(fg) } else { fg },
                                     );
                                 });
                             if filt_r.hovered() {
@@ -224,132 +224,39 @@ impl SearchViewState {
                             }
                             if filt_r.clicked() {
                                 self.filters_expanded = !self.filters_expanded;
+                                focus_include = self.filters_expanded;
+                                self.focus_query_pending = !self.filters_expanded;
                             }
                         });
 
-                    // Collapsible Search Details drawer (`files to include` & `files to exclude`).
+                    // Absolute .more shares the first h4 line. searchview.css adds 4px
+                    // below the last field and 6px before the -5px messages margin.
                     if self.filters_expanded {
-                        ui.column().w_fill().pl(18).gap(4).children(|ui| {
-                            ui.text("files to include").text_size(11).text_color(muted);
-                            let open_only = self.only_open_editors;
-                            let mut toggle_open_only = false;
-                            let inc_r = crate::vsc_ui::VscTextInput::show_with_trailing(
-                                ui,
-                                &mut self.include_globs,
-                                "e.g. *.rs, src/**",
-                                0.0,
-                                false,
-                                |ui, _| {
-                                    let (_, book_r) = ui
-                                        .container(
-                                            Style::row()
-                                                .size(20, 20)
-                                                .rounded(3)
-                                                .center()
-                                                .bg(if open_only {
-                                                    active_toggle_bg
-                                                } else {
-                                                    transparent()
-                                                })
-                                                .border(
-                                                    1,
-                                                    if open_only {
-                                                        active_toggle_border
-                                                    } else {
-                                                        transparent()
-                                                    },
-                                                ),
-                                        )
-                                        .hover(|s| s.bg(hover_bg))
-                                        .children_with_response(|ui| {
-                                            render_codicon(
-                                                ui,
-                                                icons,
-                                                font_kinds,
-                                                "book",
-                                                "▤",
-                                                11.0,
-                                                if open_only { fg } else { muted },
-                                            );
-                                        });
-                                    if book_r.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if book_r.clicked() {
-                                        toggle_open_only = true;
-                                    }
-                                },
-                            )
-                            .response;
-                            if inc_r.focused() {
-                                any_focused = true;
-                            }
-                            if inc_r.changed() || toggle_open_only {
-                                if toggle_open_only {
-                                    self.only_open_editors = !self.only_open_editors;
+                        ui.column().w_fill().pl(18).pb(4 + 6 - 5).children(|ui| {
+                            for (value, placeholder, icon, fallback, tip, active, include) in [
+                                (&mut self.include_globs, "e.g. *.ts, src/**/include",
+                                 "book", "▤", "Search only in Open Editors", &mut self.only_open_editors, true),
+                                (&mut self.exclude_globs, "e.g. *.ts, src/**/exclude",
+                                 "exclude", "⊘", "Use Exclude Settings and Ignore Files", &mut self.use_exclude_settings, false),
+                            ] {
+                                // style.css inherits the workbench's 1.4em (18px) line height.
+                                if !include {
+                                    ui.row().h(18 + 4).pt(4).items_center().children(|ui| {
+                                        ui.text("files to exclude").text_size(11).text_color(fg);
+                                    });
                                 }
-                                action = SearchViewAction::QueryChanged;
-                            }
-
-                            ui.text("files to exclude").text_size(11).text_color(muted);
-                            let use_exc = self.use_exclude_settings;
-                            let mut toggle_exc = false;
-                            let exc_r = crate::vsc_ui::VscTextInput::show_with_trailing(
-                                ui,
-                                &mut self.exclude_globs,
-                                "e.g. target/**",
-                                0.0,
-                                false,
-                                |ui, _| {
-                                    let (_, ign_r) = ui
-                                        .container(
-                                            Style::row()
-                                                .size(20, 20)
-                                                .rounded(3)
-                                                .center()
-                                                .bg(if use_exc {
-                                                    active_toggle_bg
-                                                } else {
-                                                    transparent()
-                                                })
-                                                .border(
-                                                    1,
-                                                    if use_exc {
-                                                        active_toggle_border
-                                                    } else {
-                                                        transparent()
-                                                    },
-                                                ),
-                                        )
-                                        .hover(|s| s.bg(hover_bg))
-                                        .children_with_response(|ui| {
-                                            render_codicon(
-                                                ui,
-                                                icons,
-                                                font_kinds,
-                                                "exclude",
-                                                "⊘",
-                                                11.0,
-                                                if use_exc { fg } else { muted },
-                                            );
-                                        });
-                                    if ign_r.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if ign_r.clicked() {
-                                        toggle_exc = true;
-                                    }
-                                },
-                            )
-                            .response;
-                            if exc_r.focused() {
-                                any_focused = true;
-                            }
-                            if exc_r.changed() || toggle_exc {
-                                if toggle_exc {
-                                    self.use_exclude_settings = !self.use_exclude_settings;
+                                let input = VscTextInput::show_with_options(
+                                    ui, value, placeholder, 0.0, include && focus_include,
+                                    &[VscInputOptionToggle::codicon(icon, fallback, tip, *active)],
+                                );
+                                any_focused |= input.response.focused();
+                                if input.toggled_option.is_some() {
+                                    *active = !*active;
+                                    ui.focus(&input.response);
                                 }
-                                action = SearchViewAction::QueryChanged;
+                                if input.response.changed() || input.toggled_option.is_some() {
+                                    action = SearchViewAction::QueryChanged;
+                                }
                             }
                         });
                     }

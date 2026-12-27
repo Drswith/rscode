@@ -37,16 +37,7 @@ pub fn render_explorer_header_toolbar(
     when_ctx: WhenContext,
 ) -> ExplorerHeaderToolbarAction {
     let pal = VscPalette::current();
-    // Live Electron 1.151.1 DOM probe (`05_01`): modern dark `#8C8C8C`, modern light `#606060`, classic `#CCCCCC`.
-    let fg = if pal.modern_ui {
-        if pal.is_dark {
-            cpui::Color::hex(0x8C8C8C)
-        } else {
-            cpui::Color::hex(0x606060)
-        }
-    } else {
-        to_cpui_color(colors.side_bar_fg)
-    };
+    let fg = to_cpui_color(colors.icon_fg);
     let hover_bg = pal.toolbar_hover_bg;
     let active_bg = pal.toolbar_active_bg;
     let mut act = ExplorerHeaderToolbarAction::None;

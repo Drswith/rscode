@@ -43,6 +43,7 @@ pub(crate) enum WorkerRequest {
 }
 
 pub(crate) struct PreloadedRecord {
+    pub(super) icon: super::icon_cache::DecodedIconResult,
     pub(crate) pkg: InstalledVsixPackage,
     pub(crate) disabled: bool,
     pub(crate) description: Option<String>,
@@ -230,6 +231,8 @@ fn snapshot_event(registry: &ExtensionRegistry, svg_cache: &mut SvgIconCache) ->
                     let assets = (!disabled)
                         .then(|| Box::new(HotReloadState::load_package_assets(&pkg, svg_cache)));
                     PreloadedRecord {
+                        // Publish each installed row with its local icon, independent of gallery I/O.
+                        icon: super::icon_cache::decode_local(pkg.id.dir_key(), &pkg.install_dir),
                         pkg,
                         disabled,
                         description,
