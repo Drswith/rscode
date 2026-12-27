@@ -355,7 +355,7 @@ fn render_connected_tab(
                     );
                     render_convex_top_corner(ui, true, pal);
                 }
-                ui.container(Style::row().h_fill().pl(7).pr(6).gap(9).items_center())
+                ui.container(Style::row().h_fill().pl(7).pr(6).gap(4).items_center())
                     .children(|ui| {
                         render_tab_inner(
                             ui, group_id, idx, tab, true, is_hovered, show_close_glyph,
@@ -494,7 +494,7 @@ fn render_classic_tab(
             } else {
                 transparent()
             }));
-            ui.container(Style::row().h(33).w_fill().pl(10).pr(0).pt(0).gap(6).items_center().justify_between())
+            ui.container(Style::row().h(33).w_fill().pl(8).pr(0).pt(0).gap(0).items_center().justify_between())
                 .children(|ui| {
                     render_tab_inner(
                         ui, group_id, idx, tab, is_active, is_hovered, show_close_glyph,
@@ -579,16 +579,21 @@ fn render_tab_inner(
     };
     ui.row().gap(icon_gap).items_center().children(|ui| {
         render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 14.0);
-        let title_el = ui.text(&tab.title).text_sm().text_color(text_color);
+        let title_el = ui.text(&tab.title).text_size(13).text_color(text_color);
         if tab.is_preview {
             let _ = title_el.italic();
         } else {
             let _ = title_el.not_italic();
         }
     });
+    let close_slot_actual = if !is_active && !show_close_glyph && git_dec.is_some() && ctx.shell_metrics.is_modern() {
+        close_slot_size + 12.0
+    } else {
+        close_slot_size
+    };
     // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
     let (_, close_r) = ui
-        .container(Style::row().size(close_slot_size, CLOSE_SLOT_SIZE).rounded(4).center())
+        .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE).rounded(4).center())
         .hover(|s| {
             if show_close_glyph {
                 s.bg(pal.toolbar_hover_bg)
@@ -609,11 +614,18 @@ fn render_tab_inner(
                     } else {
                         Color::hex(0xFFFFFF)
                     }
+                } else if !pal.is_dark && ctx.shell_metrics.is_modern() {
+                    Color::hex(0x202020)
                 } else {
                     base_fg
                 };
+                let close_sz = if !is_active && !pal.is_dark && ctx.shell_metrics.is_modern() {
+                    15.0
+                } else {
+                    14.0
+                };
                 render_codicon(
-                    ui, ctx.icons, ctx.font_kinds, "close", "×", 14.0, close_fg,
+                    ui, ctx.icons, ctx.font_kinds, "close", "×", close_sz, close_fg,
                 );
             } else if let Some((badge, badge_color)) = git_dec {
                 ui.text(badge).text_size(11).font_medium().text_color(badge_color);

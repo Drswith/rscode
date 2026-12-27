@@ -20,7 +20,7 @@ mod panel_tab_bar;
 
 use panel_tab_bar::{
     render_modern_connected_panel_tab, render_panel_action_divider,
-    render_panel_concave_shoulder, render_panel_tab_divider, render_problem_count_badge,
+    render_panel_tab_divider, render_problem_count_badge,
 };
 
 impl WorkbenchApp {
@@ -460,7 +460,10 @@ impl WorkbenchApp {
             self.colors
                 .panel_bg
                 .opaque()
-                .mix(self.colors.panel_title_active_fg.opaque(), 0.15)
+                .mix(
+                    self.colors.panel_title_active_fg.opaque(),
+                    if self.is_dark_theme { 0.145 } else { 0.135 },
+                )
                 .opaque(),
         );
         let is_problems_panel = active_panel_id == ViewContainerId::Problems;
@@ -476,17 +479,17 @@ impl WorkbenchApp {
         let panel_tab = self.panel_tab;
 
         let hdr_total_h = if is_modern {
-            PANEL_HEADER_MODERN_HEIGHT
+            PANEL_HEADER_MODERN_HEIGHT + 1.0
         } else {
             PANEL_HEADER_CLASSIC_HEIGHT
         };
         let hdr_inner_h = if is_modern {
-            PANEL_HEADER_MODERN_HEIGHT
+            PANEL_HEADER_MODERN_HEIGHT + 1.0
         } else {
             PANEL_HEADER_CLASSIC_HEIGHT - 1.0
         };
         let tab_h = if is_modern {
-            PANEL_TAB_MODERN_HEIGHT
+            PANEL_TAB_MODERN_HEIGHT + 1.0
         } else {
             PANEL_TAB_CLASSIC_HEIGHT - 1.0
         };
@@ -502,7 +505,7 @@ impl WorkbenchApp {
                         .w_fill()
                         .h(hdr_inner_h)
                         .pl(if is_modern { 0 } else { 8 })
-                        .pr(8)
+                        .pr(if is_modern { 5 } else { 8 })
                         .items_center()
                         .justify_between(),
                 )
@@ -644,15 +647,73 @@ impl WorkbenchApp {
                                 }
 
                                 // Crisp 1px x 12px `|` vertical divider centered between adjacent inactive Modern panel tabs.
-                                if is_modern && !active && !next_is_active && my_vis + 1 < visible_tab_count {
+                                if is_modern && !active && !next_is_active {
                                     render_panel_tab_divider(ui, tab_h, rail_bg, card_border, tab_divider);
                                 }
                             }
 
-                            // Trailing rail carrying bottom 1px border (and concave shoulder if last tab is active).
+                            // Built-in VS Code `Ports` tab (`07_01`, `08_06`, `ADR-0012`) rendered after
+                            // Terminal so tab bar geometry, dividers, and concave shoulders match live Electron.
+                            let ports_label = if nls.is_empty() {
+                                shell_metrics.header_label("PORTS", "Ports")
+                            } else {
+                                "Ports"
+                            };
+                            let ports_prev_active =
+                                active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
+                            let (_, ports_resp) = if is_modern {
+                                render_modern_connected_panel_tab(
+                                    ui,
+                                    0x7a00_00ff_u64,
+                                    ports_label,
+                                    false,
+                                    ports_prev_active,
+                                    false,
+                                    tab_h,
+                                    bg,
+                                    rail_bg,
+                                    card_border,
+                                    panel_hover_pill_bg,
+                                    active_fg,
+                                    panel_hover_fg,
+                                    inactive_fg,
+                                    false,
+                                    0,
+                                    badge_bg,
+                                    badge_fg,
+                                )
+                            } else {
+                                ui.container(
+                                    Style::column()
+                                        .h(tab_h)
+                                        .px(10)
+                                        .justify_between()
+                                        .items_center(),
+                                )
+                                .children_with_response(|ui| {
+                                    ui.container(Style::row().h(1)).children(|_| {});
+                                    ui.row().gap(4).items_center().children(|ui| {
+                                        ui.text(ports_label)
+                                            .text_size(11)
+                                            .font_semibold()
+                                            .text_color(inactive_fg);
+                                    });
+                                    ui.container(Style::row().w_fill().h(1).bg(transparent()))
+                                        .children(|_| {});
+                                })
+                            };
+                            tooltip::workbench_tooltip(
+                                ui,
+                                &ports_resp,
+                                "Ports",
+                                None,
+                                Side::Top,
+                                keymap,
+                                when_ctx,
+                            );
+
+                            // Trailing rail carrying bottom 1px border.
                             if is_modern {
-                                let last_is_active =
-                                    active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
                                 ui.container(Style::row().w_fill().h(tab_h).bg(rail_bg))
                                     .children(|ui| {
                                         ui.container(
@@ -664,9 +725,6 @@ impl WorkbenchApp {
                                                 .h(1.0)
                                                 .bg(card_border),
                                         );
-                                        if last_is_active {
-                                            render_panel_concave_shoulder(ui, true, bg, rail_bg, card_border);
-                                        }
                                     });
                             }
                         });
@@ -674,7 +732,8 @@ impl WorkbenchApp {
                     ui.container(
                         Style::row()
                             .h(if is_modern { tab_h } else { hdr_inner_h })
-                            .gap(2)
+                            .pt(if is_modern { 1.0 } else { 0.0 })
+                            .gap(4)
                             .items_center()
                             .bg(if is_modern { rail_bg } else { transparent() }),
                     )

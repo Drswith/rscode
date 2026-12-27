@@ -196,7 +196,7 @@ impl WorkbenchApp {
                                                     ui.container(
                                                         Style::row()
                                                             .absolute()
-                                                            .right(1.0)
+                                                            .right(3.0)
                                                             .top(18.0)
                                                             .min_w(16.0)
                                                             .h(16.0)
@@ -206,7 +206,7 @@ impl WorkbenchApp {
                                                             .center(),
                                                     )
                                                     .children(|ui| {
-                                                        ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
+                                                        ui.text(badge).text_size(10).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
                                                     });
                                                 });
                                             } else {
