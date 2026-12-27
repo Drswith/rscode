@@ -17,6 +17,7 @@ pub mod pane_stack;
 pub mod scroll_area;
 pub mod select;
 pub mod split_button;
+pub(crate) mod system_font;
 pub mod tabs;
 pub mod text_input;
 pub mod tooltip;

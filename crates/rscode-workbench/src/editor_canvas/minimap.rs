@@ -162,7 +162,11 @@ pub(super) fn paint_editor_minimap_with_tabs(
         let soften = if theme.is_dark { 12.0 / 15.0 } else { 50.0 / 60.0 };
 
         let highlight = word.map(|word| {
-            (word, to_cpui_color(theme.colors.minimap_selection_occurrence_highlight()))
+            // wordHighlighter.ts:846–851 registers model IDs and a separate editor
+            // collection (codeEditorWidget.ts:2506). minimap.ts:2156,2228 deduplicates
+            // the row highlight only. Composite both inline decorations in one fill.
+            let ink = theme.colors.minimap_selection_occurrence_highlight();
+            (word, to_cpui_color(ink), to_cpui_color(ink.composite_over(ink)))
         });
         // minimapColors.ts marks repeated selections. Defer the first hit until a second
         // is visible so a lone symbol needs neither a marker nor a separate search.
@@ -206,7 +210,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
                 }
                 col += width;
             }
-            let Some((word, ink)) = highlight else { continue };
+            let Some((word, ink, inline)) = highlight else { continue };
             for span in row_spans {
                 let start = span.byte_range.start;
                 if start >= visible_end { break; }
@@ -226,7 +230,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
                             ink.alpha(ink.a * 0.5));
                         highlighted_y = Some(rect.y);
                     }
-                    frame.rect(rect, ink);
+                    frame.rect(rect, inline);
                 }
             }
         }

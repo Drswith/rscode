@@ -66,7 +66,14 @@ impl WorkbenchApp {
             .sync_from_legacy_fields(self.activity_view, self.panel_tab);
         let config = self.layout_config();
         let metrics = self.shell_metrics;
-        let layout = compute_workbench_rects(Rect::new(0.0, 0.0, win_w, win_h), config, metrics);
+        let bounds = Rect::new(0.0, 0.0, win_w, win_h);
+        let empty_aux = config.auxiliary_bar_visible && !self.secondary_has_view();
+        let mut maximized = empty_aux && ui.local("empty-aux-maximized", || false);
+        let layout = if maximized && !config.zen_mode {
+            maximized_secondary(bounds, config, metrics)
+        } else {
+            compute_workbench_rects(bounds, config, metrics)
+        };
         self.last_layout = layout;
         // gridview.ts:935 skips unchanged leaves. paneCompositePart.ts:686
         // recomputes floating insets only when its grid slot is laid out.
@@ -139,6 +146,8 @@ impl WorkbenchApp {
                         card_border,
                     );
                     let surface_bg = to_cpui_color(self.colors.widget_surface.surface_background);
+                    // paneCompositePart.ts getFloatingInset reserves the bottom card stroke.
+                    let sidebar_body = Style::column().fill().overflow_hidden().pb(crate::vsc_ui::STROKE_THICKNESS);
                     let ab_on_left = ab.x <= pr.x;
                     ui.container(outer_style).children(|ui| {
                         if ab_on_left {
@@ -148,7 +157,7 @@ impl WorkbenchApp {
                                 .children(|_| {});
                             ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| {
-                                    ui.container(Style::column().fill().overflow_hidden())
+                                    ui.container(sidebar_body)
                                         .children(|ui| self.render_side_bar(ui));
                                     ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
                                         .children(|_| {});
@@ -158,7 +167,7 @@ impl WorkbenchApp {
                         } else {
                             ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| {
-                                    ui.container(Style::column().fill().overflow_hidden())
+                                    ui.container(sidebar_body)
                                         .children(|ui| self.render_side_bar(ui));
                                     ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
                                         .children(|_| {});
@@ -213,7 +222,13 @@ impl WorkbenchApp {
                         card_border,
                     );
                     ui.container(style)
-                        .children(|ui| self.render_secondary_slot(ui));
+                        .children(|ui| {
+                            if empty_aux {
+                                self.render_empty_secondary(ui, &mut maximized);
+                            } else {
+                                self.render_auxiliary_bar(ui);
+                            }
+                        });
                 }
 
                 let er = layout.editor_rect;
@@ -261,12 +276,17 @@ impl WorkbenchApp {
                 }
 
                 if let Some(slot) = layout.primary_sash {
+                    // sidebarPart.ts:177-182 already paints the Classic edge inside the sidebar.
+                    let mut primary = sash_style;
+                    if !metrics.is_modern() {
+                        primary.border_color = crate::transparent();
+                    }
                     sash::render_sash_slot(
                         ui,
                         slot,
                         &mut self.side_bar_width,
                         &mut self.sash_drag,
-                        sash_style,
+                        primary,
                     );
                 }
                 if let Some(slot) = layout.auxiliary_sash {
@@ -308,11 +328,14 @@ impl WorkbenchApp {
                     );
                 }
             });
+        ui.local_mut("empty-aux-maximized", || false, |state| {
+            *state = maximized && self.auxiliary_bar_visible;
+        });
     }
 
-    fn render_secondary_slot(&mut self, ui: &mut Ui<'_>) {
+    fn secondary_has_view(&self) -> bool {
         // paneCompositePart.ts:280. The built-in preview contributes content only for Markdown.
-        let has_view = match self.view_containers.secondary.as_slice() {
+        match self.view_containers.secondary.as_slice() {
             [] => false,
             [ViewContainerId::Preview] => self
                 .editor_groups
@@ -321,12 +344,10 @@ impl WorkbenchApp {
                 .and_then(|tab| self.preview.markdown_doc(&tab.rel_path))
                 .is_some(),
             _ => true,
-        };
-        if has_view {
-            self.render_auxiliary_bar(ui);
-            return;
         }
+    }
 
+    fn render_empty_secondary(&mut self, ui: &mut Ui<'_>, maximized: &mut bool) {
         let modern = self.shell_metrics.is_modern();
         let icons = if self.is_dark_theme {
             &self.icon_theme_dark
@@ -349,33 +370,37 @@ impl WorkbenchApp {
                 .w_fill()
                 .h(height)
                 .pr(if modern { 5 } else { 12 })
+                .gap(4)
                 .bg(to_cpui_color(rail))
                 .items_center(),
         )
         .children(|ui| {
             ui.container(Style::row().w_fill());
-            let close = VscIconButton::show(ui, to_cpui_color(self.colors.list_hover_bg), |ui, _| {
-                crate::render_codicon(
-                    ui,
-                    icons,
-                    self.font_kinds,
-                    "close",
-                    "×",
-                    16.0,
-                    to_cpui_color(self.colors.icon_fg),
+            // auxiliaryBarActions.ts:270-294 orders maximize before close.
+            let tip = if *maximized {
+                "Restore Secondary Side Bar"
+            } else {
+                "Maximize Secondary Side Bar"
+            };
+            for (icon, label, command) in [
+                ("screen-full", tip, None),
+                ("close", "Hide Secondary Side Bar", Some(CommandId::TOGGLE_AUXILIARY_BAR)),
+            ] {
+                let button = VscIconButton::show(ui, to_cpui_color(self.colors.list_hover_bg), |ui, _| {
+                    let fg = to_cpui_color(self.colors.icon_fg);
+                    crate::render_codicon(ui, icons, self.font_kinds, icon, "", 16.0, fg);
+                });
+                crate::tooltip::workbench_tooltip(
+                    ui, &button, label, command, Side::Bottom, &self.keymap, self.when_context(),
                 );
-            });
-            crate::tooltip::workbench_tooltip(
-                ui,
-                &close,
-                "Hide Secondary Side Bar",
-                Some(CommandId::TOGGLE_AUXILIARY_BAR),
-                Side::Bottom,
-                &self.keymap,
-                self.when_context(),
-            );
-            if close.clicked() {
-                hide = true;
+                if button.clicked() {
+                    if command.is_some() {
+                        hide = true;
+                    } else {
+                        *maximized = !*maximized;
+                    }
+                    ui.request_repaint();
+                }
             }
         });
         if hide {
@@ -387,4 +412,45 @@ impl WorkbenchApp {
                 .text_color(to_cpui_color(self.colors.side_bar_fg));
         });
     }
+}
+
+// layout.ts setAuxiliaryBarMaximized hides sibling grid leaves without losing their sizes.
+fn maximized_secondary(
+    bounds: Rect,
+    mut config: LayoutConfig,
+    metrics: crate::ShellMetrics,
+) -> WorkbenchRects {
+    config.panel_visible = false;
+    config.side_bar_visible = false;
+    config.auxiliary_bar_visible = false;
+    config.centered_layout = false;
+    let mut layout = compute_workbench_rects(bounds, config, metrics);
+    layout.secondary_side_bar_rect = Some(layout.editor_rect);
+    layout.editor_rect = Rect::default();
+    layout.editor_content_rect = Rect::default();
+    layout
+}
+
+#[test]
+fn empty_secondary_maximizes_and_restores_from_its_title_bar() {
+    use cpui_test::{Harness, Role, Setup};
+
+    let mut app = WorkbenchApp::new(Vec::new());
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    app.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let center = |h: &Harness<WorkbenchApp>| {
+        h.all(Role::Label).iter().find(|e| e.name() == Some("Drag a view here to display."))
+            .expect("empty secondary sidebar").center().0
+    };
+    let normal = center(&h);
+    assert!(normal > 980.0);
+    h.click_at((1234.0, 52.0));
+    h.settle();
+    assert!(center(&h) < 700.0);
+    h.click_at((1234.0, 52.0));
+    h.settle();
+    assert_eq!(center(&h), normal);
 }

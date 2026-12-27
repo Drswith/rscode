@@ -219,6 +219,11 @@ impl WorkbenchApp {
         if session_idx >= self.terminals.len() {
             return;
         }
+        let palette = TerminalPalette::from_workbench_colors(&self.colors);
+        let resolved = super::paint::resolve_bright_ansi(palette);
+        if resolved != palette {
+            self.terminals[session_idx].set_palette(resolved);
+        }
         if session_idx == 0 && !self.live_pty_enabled && !self.terminal_split.prompt_initialized {
             self.terminal_split.prompt_initialized = true;
             let shell = &self.terminals[session_idx];

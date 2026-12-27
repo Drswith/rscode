@@ -1,7 +1,8 @@
 //! Zero-allocation stack-bitmask fuzzy/tokenized match highlighter for Quick Input rows
 //! (`ADR-0008` Decision C / `DRS-343`).
 
-use cpui::{Color, Font, Ui};
+use crate::vsc_ui::system_font::system_font;
+use cpui::{Color, Ui};
 
 /// Stack-allocated 128-character match bitmask (zero heap allocations per rendered row).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,13 +79,12 @@ pub fn compute_match_mask(label: &str, query: &str) -> MatchMask {
         {
             if let Some(pe) = prev_end
                 && start_char > pe
-                && label
-                    .chars()
-                    .skip(pe)
-                    .take(start_char - pe)
-                    .all(char::is_whitespace)
             {
-                for k in pe..start_char {
+                // The separator belongs to the preceding match even when the next word is skipped.
+                for (k, ch) in label.chars().enumerate().take(start_char).skip(pe) {
+                    if !ch.is_whitespace() {
+                        break;
+                    }
                     mask.set(k);
                 }
             }
@@ -197,12 +197,19 @@ pub fn render_highlighted_label(
     text_size: f32,
 ) {
     if mask.is_empty() {
-        let (_, spacing) = run_metrics(ui, text, text_size, false);
-        ui.text(text)
-            .text_size(text_size)
-            .letter_spacing(spacing)
-            .truncate()
-            .text_color(base_fg);
+        let font = system_font();
+        // Snap the inline advance once. The text node itself rounds its width up.
+        let width = crate::vsc_ui::floating_menu::text_width(ui, text);
+        let intrinsic = ui.font_system().measure(font, text).ceil();
+        ui.row().w(width.floor()).children(|ui| {
+            ui.text(text)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .w(intrinsic)
+                .text_size(text_size)
+                .truncate()
+                .text_color(base_fg);
+        });
         return;
     }
 
@@ -218,15 +225,27 @@ pub fn render_highlighted_label(
                 run_start = byte_idx;
                 run_matched = is_hit;
             } else if is_hit != run_matched {
-                let slice = &text[run_start..byte_idx];
-                emit_run(ui, slice, run_matched, base_fg, highlight_fg, text_size);
+                emit_run(
+                    ui,
+                    &text[run_start..byte_idx],
+                    run_matched,
+                    base_fg,
+                    highlight_fg,
+                    text_size,
+                );
                 run_start = byte_idx;
                 run_matched = is_hit;
             }
         }
         if started && run_start < text.len() {
-            let slice = &text[run_start..];
-            emit_run(ui, slice, run_matched, base_fg, highlight_fg, text_size);
+            emit_run(
+                ui,
+                &text[run_start..],
+                run_matched,
+                base_fg,
+                highlight_fg,
+                text_size,
+            );
         }
     });
 }
@@ -240,19 +259,34 @@ fn emit_run(
     highlight_fg: Color,
     text_size: f32,
 ) {
-    let (width, spacing) = run_metrics(ui, slice, text_size, matched);
-    // Inline spans share fractional advances. Rounding each one drifts at every highlight.
-    ui.container(cpui::Style::row().w(width)).children(|ui| {
-        let run = ui
-            .text(slice)
-            .w(width.ceil())
-            .text_size(text_size)
-            .letter_spacing(spacing);
-        if matched {
-            run.font_bold().text_color(highlight_fg);
+    let mut font = system_font();
+    font.size = text_size;
+    // quickInput.css `.highlight { font-weight: bold }`
+    let font = if matched { font.bold() } else { font };
+    // Snap complete words to the device grid. Keep fractional gaps and inline spans.
+    let scale = ui.scale_factor();
+    let fonts = ui.font_system();
+    let mut advance = 0.0;
+    let mut words = slice.split_inclusive(char::is_whitespace).peekable();
+    while let Some(token) = words.next() {
+        let word = token.trim_end();
+        if words.peek().is_none() {
+            advance += fonts.measure(font, token) + font.letter_spacing;
         } else {
-            run.text_color(base_fg);
+            advance += (fonts.measure(font, word) * scale).round() / scale;
+            advance += fonts.measure(font, &token[word.len()..]) + font.letter_spacing;
         }
+    }
+    let intrinsic = fonts.measure(font, slice).ceil();
+    ui.container(cpui::Style::row().w(advance)).children(|ui| {
+        // Inline CSS does not clip glyph AA to the advance box.
+        ui.text(slice)
+            .w(intrinsic)
+            .text_size(text_size)
+            .font(font.kind)
+            .font_weight(font.weight)
+            .letter_spacing(font.letter_spacing)
+            .text_color(if matched { highlight_fg } else { base_fg });
     });
 }
 
@@ -276,10 +310,11 @@ pub(super) fn filter_input(
     if query.is_empty() && ui.input().preedit.is_empty() {
         ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
             .children(|ui| {
-                let (_, spacing) = run_metrics(ui, placeholder, 13.0, false);
+                let font = system_font();
                 ui.text(placeholder)
+                    .font(font.kind)
+                    .letter_spacing(font.letter_spacing)
                     .text_size(13)
-                    .letter_spacing(spacing)
                     .truncate()
                     .text_color(pal.input_placeholder_fg);
             });
@@ -287,66 +322,10 @@ pub(super) fn filter_input(
     input
 }
 
-// iconlabel.css: add 0.5em after the name. Snap its end once rather than rounding up.
-pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
-    let margin = 12.0 * 0.5;
-    if matched {
-        return margin;
-    }
-    let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-    margin + width.floor() - width.ceil()
-}
-
-// style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
-fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
-    let font = Font::ui(size);
-    let natural = ui
-        .font_system()
-        .measure(if bold { font.bold() } else { font }, text);
-    if !cfg!(target_os = "macos")
-        || size != 13.0
-        || text.len() < 2
-        || !text.bytes().all(|b| (b' '..=b'~').contains(&b))
-    {
-        return (natural, 0.0);
-    }
-    let mut width = crate::vsc_ui::floating_menu::text_width(ui, text);
-    if bold {
-        // quickInput.css .highlight: bold. U+0020..007e weight deltas in 1/8192 em,
-        // NSString.size(NSFont.systemFont(ofSize: 13, weight: .bold)) minus regular.
-        const DELTAS: [i32; 95] = [
-            -192, 370, 748, 340, 340, 904, 270, 416, 384, 384, 104, 340, 416, 104, 416, 244, 448,
-            392, 324, 344, 356, 370, 384, 288, 452, 384, 416, 416, 340, 340, 340, 364, 74, 480,
-            296, 208, 170, 214, 206, 112, 336, 416, 516, 414, 220, 266, 212, 122, 314, 122, 336,
-            310, 216, 188, 388, 340, 416, 432, 114, 219, 244, 219, 340, 358, 0, 310, 304, 228, 304,
-            242, 378, 294, 358, 328, 330, 478, 344, 508, 358, 236, 300, 312, 444, 352, 404, 358,
-            334, 596, 460, 444, 224, 384, 332, 384, 340,
-        ];
-        let delta: i32 = text.bytes().map(|b| DELTAS[(b - b' ') as usize]).sum();
-        // Rounded lowercase kerning classes in 1/2048 em, relative to floating_menu.
-        let kern: i32 = text
-            .as_bytes()
-            .windows(2)
-            .map(|pair| match pair {
-                [b'e', b'v' | b'y'] => -10,
-                [b'e', b'w'] => -20,
-                [b'e', b'x'] => -45,
-                [b'b' | b'o' | b'p', b'v' | b'w' | b'y'] => -5,
-                [b'b' | b'o' | b'p', b'x'] => -60,
-                [b'b' | b'o' | b'p', b'z'] => -25,
-                _ => 0,
-            })
-            .sum();
-        width += (delta + 4 * kern) as f32 * size / 8192.0;
-    }
-    // Spread the weight adjustment across all glyphs, including the final side bearing.
-    let gaps = if bold { text.len() } else { text.len() - 1 };
-    (width, (width - natural) / gaps as f32)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cpui::Font;
 
     #[test]
     fn separator_uses_the_rendered_font_width() {
@@ -365,7 +344,10 @@ mod tests {
             assert_eq!(actual, metrics.measure(Font::ui(11.0), label).ceil());
         }
         let modes = h.find(Role::Label, "Modes").unwrap();
-        assert_eq!(modes.rect().w, metrics.measure(Font::ui(11.0), "Modes").round());
+        assert_eq!(
+            modes.rect().w,
+            metrics.measure(Font::ui(11.0), "Modes").round()
+        );
     }
 
     #[test]
@@ -403,6 +385,7 @@ mod tests {
         for i in 0.."View: Close".len() {
             assert!(m2.is_set(i), "expected prefix char {i} highlighted");
         }
+        assert!(m2.is_set("View: Close".len()));
         let all_pos = label.find("All").unwrap();
         for i in all_pos..all_pos + 3 {
             assert!(m2.is_set(i), "expected token char {i} highlighted");

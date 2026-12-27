@@ -485,17 +485,16 @@ fn render_tab_inner(
     };
     ui.row().gap(icon_gap).items_center().children(|ui| {
         render_resolved_icon(ui, icon, ctx.font_kinds, ctx.icon_bitmaps, 20.0 - icon_gap);
-        let tracking = if ctx.shell_metrics.is_modern() {
-            crate::vsc_ui::select::ui_tracking(ui, &tab.title)
+        // Reserve the system title width independently of the fallback face.
+        let slot = if ctx.shell_metrics.is_modern() {
+            Style::row().w(crate::vsc_ui::floating_menu::text_width(ui, &tab.title).ceil())
         } else {
-            0.0
+            Style::row()
         };
-        let title_el = ui.text(&tab.title).text_size(13).letter_spacing(tracking).text_color(text_color);
-        if tab.is_preview {
-            let _ = title_el.italic();
-        } else {
-            let _ = title_el.not_italic();
-        }
+        ui.container(slot).children(|ui| {
+            let title = ui.text(&tab.title).text_size(13).text_color(text_color);
+            if tab.is_preview { title.italic(); } else { title.not_italic(); }
+        });
         // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right
         // of the filename (Modern) or left of the reserved close slot (Classic).
         if !is_active && ctx.shell_metrics.is_modern()

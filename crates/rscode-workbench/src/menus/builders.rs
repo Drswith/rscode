@@ -394,6 +394,7 @@ pub fn render_scm_row_menu(
     nls: &NlsCatalog,
 ) -> ScmRowContextAction {
     let t = |k| nls.lookup_plain(k);
+    crate::vsc_ui::floating_menu::glass::scm::record_row(staged, resp.rect());
     let env = MenuWhenEnv::from_when_context(ctx).for_scm_row(staged);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {

@@ -20,13 +20,16 @@ impl WorkbenchApp {
     ///
     /// Returns `true` when the menu bar consumed keyboard input this frame.
     pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
+        crate::vsc_ui::floating_menu::dropdown::snapshot(self);
         if ui.input().secondary {
             self.snapshot_chrome_menu();
             self.snapshot_explorer_menu(ui.pointer());
             crate::vsc_ui::floating_menu::glass::capture(self, ui);
         } else {
             self.sync_explorer_menu_focus();
+            crate::vsc_ui::floating_menu::glass::capture_pending_dropdown(self, ui);
         }
+        crate::vsc_ui::floating_menu::glass::scm::begin_frame();
         if self.native_menubar_active || self.menu_bar_visibility == MenuBarVisibility::Hidden {
             return false;
         }

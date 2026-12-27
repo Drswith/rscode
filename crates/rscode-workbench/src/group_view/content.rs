@@ -28,6 +28,28 @@ use crate::{
     render_codicon, to_cpui_color,
 };
 
+fn enclosing_symbol(
+    symbols: &[rscode_syntax::SymbolBreadcrumb],
+    line: u32,
+) -> Option<&rscode_syntax::SymbolBreadcrumb> {
+    let upper = symbols.partition_point(|s| *s.line_range.start() <= line);
+    symbols[upper.saturating_sub(256)..upper]
+        .iter()
+        .filter(|s| s.line_range.contains(&line))
+        .min_by_key(|s| s.line_range.end().saturating_sub(*s.line_range.start()))
+}
+
+#[test]
+fn outline_gap_has_no_active_symbol() {
+    let symbols = [rscode_syntax::SymbolBreadcrumb {
+        name: "first".into(),
+        kind_codicon: "symbol-function",
+        line_range: 1..=3,
+    }];
+    assert_eq!(enclosing_symbol(&symbols, 3), Some(&symbols[0]));
+    assert_eq!(enclosing_symbol(&symbols, 4), None);
+}
+
 pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &GroupRenderCtx<'_>) {
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
@@ -54,30 +76,11 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     _ => (None, None),
                 };
                 let symbol_glyph = codicon_glyph("symbol-method");
-                let active_sym = if tab.kind == TabKind::Text {
-                    ctx.path_to_buffer
-                        .get(&tab.rel_path)
-                        .and_then(|id| ctx.buffers.get(id))
-                        .and_then(|entry| {
-                            let syms = &entry.syntax.symbols;
-                            if syms.is_empty() {
-                                return None;
-                            }
-                            let cursor_line_0 = tab.cursor_line.saturating_sub(1);
-                            let upper = syms
-                                .partition_point(|s| *s.line_range.start() <= cursor_line_0);
-                            let lower = upper.saturating_sub(256);
-                            syms[lower..upper]
-                                .iter()
-                                .filter(|s| s.line_range.contains(&cursor_line_0))
-                                .min_by_key(|s| {
-                                    s.line_range.end().saturating_sub(*s.line_range.start())
-                                })
-                                .or_else(|| syms.first())
-                        })
-                } else {
-                    None
-                };
+                let symbols = ctx.path_to_buffer.get(&tab.rel_path)
+                    .and_then(|id| ctx.buffers.get(id))
+                    .filter(|_| tab.kind == TabKind::Text)
+                    .map_or(&[][..], |entry| entry.syntax.symbols.as_slice());
+                let active_sym = enclosing_symbol(symbols, tab.cursor_line.saturating_sub(1));
                 let active_sym_glyph = active_sym
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
@@ -108,13 +111,16 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     && len == path_seg_count
                     && path_seg_count > 0
                     && total_len < segs.len()
-                    && let Some(sym) = active_sym
+                    && !symbols.is_empty()
                 {
-                    segs[total_len] = VscBreadcrumbSegment::symbol(
-                        sym.name.as_str(),
-                        active_sym_glyph,
-                        active_sym_color,
-                    );
+                    // breadcrumbsModel.ts:125 and breadcrumbsControl.ts:93 keep the outline
+                    // picker reachable between symbols without claiming the first is active.
+                    segs[total_len] = match active_sym {
+                        Some(sym) => VscBreadcrumbSegment::symbol(
+                            sym.name.as_str(), active_sym_glyph, active_sym_color,
+                        ),
+                        None => VscBreadcrumbSegment::path("…"),
+                    };
                     total_len += 1;
                 }
                 let selected = breadcrumb_picker::selected_segment(group.id, tab.id);

@@ -1,7 +1,7 @@
 //! Pure-CPU overlay for the vertical action bar in base/browser/ui/menu/menu.ts.
 use super::metrics::{
-    FONT_SIZE, INDICATOR_PADDING, INDICATOR_SIZE, SHADOW_BLUR, menu_position, menu_width,
-    submenu_position, text_width,
+    FONT_SIZE, INDICATOR_PADDING, INDICATOR_SIZE, menu_position, menu_width, submenu_position,
+    text_width,
 };
 use cpui::{Color, CursorIcon, FontKind, Key, Place, Rect, Style, Ui};
 
@@ -101,7 +101,8 @@ impl VscFloatingMenu {
         let mut pointer_in_submenu = false;
 
         let bounds = Rect::new(x, y, est_w, est_h);
-        let menu_resp = menu_overlay(ui, bounds, context_menu, &pal, |ui| {
+        let glass = state.open_key.is_some() && !use_list_focus_bg;
+        let menu_resp = menu_overlay(ui, bounds, glass, false, &pal, |ui| {
             let mut cur_y = y + MENU_PADDING_Y;
             for (idx, entry) in entries.iter().enumerate() {
                 let est_row = Rect::new(row_x, cur_y, row_w, FLOATING_MENU_ROW_HEIGHT);
@@ -179,7 +180,7 @@ impl VscFloatingMenu {
             let sub_row_x = sx + ROW_OUTER_INSET_X;
             let sub_row_w = (sub_w - 2.0 * ROW_OUTER_INSET_X).max(0.0);
             let sub_bounds = Rect::new(sx, sy, sub_w, sub_h);
-            let sub_resp = menu_overlay(ui, sub_bounds, context_menu, &pal, |ui| {
+            let sub_resp = menu_overlay(ui, sub_bounds, glass, true, &pal, |ui| {
                 let mut cur_y = sy + MENU_PADDING_Y;
                 for (c_idx, child) in children.iter().enumerate() {
                     let est_row = Rect::new(sub_row_x, cur_y, sub_row_w, FLOATING_MENU_ROW_HEIGHT);
@@ -245,54 +246,29 @@ impl VscFloatingMenu {
     }
 }
 
-// menu.ts:1515,1740 and style.css:70. cpui uses distance falloff, so approximate
-// the blurred corner by adding the two Gaussian axis variances to its squared radius.
+// menu.ts:1515,1740 and style.css:70 specify a single large shadow.
 fn menu_overlay<'a>(
     ui: &mut Ui<'a>,
     rect: Rect,
-    context_menu: bool,
+    glass: bool,
+    submenu: bool,
     pal: &VscPalette,
     rows: impl FnOnce(&mut Ui<'a>),
 ) -> cpui::Response {
-    let sigma = SHADOW_BLUR / 2.0;
-    // The derivative of cpui's smoothstep has moments r²/5 and 3r⁴/35.
-    // Two equal layers with these radii match the CSS Gaussian's second and fourth moments.
-    let inner = sigma * (5.0 - 10.0_f32.sqrt()).sqrt();
-    let outer = sigma * (5.0 + 10.0_f32.sqrt()).sqrt();
-    let shadow_radius = (FLOATING_MENU_OUTER_RADIUS.powi(2) + 2.0 * sigma.powi(2)).sqrt();
-    let shadow = pal.widget_shadow.alpha(0.14);
-    // shortcut: approximate frostedGlass.css's 92% tint over the half-shadow at the
-    // edge, like Quick Input, until cpui exposes a filtered backdrop.
-    let bg = if pal.modern_ui {
-        pal.menu_bg.mix(shadow.alpha(1.0), (1.0 - 0.92) * shadow.a * 0.5)
-    } else {
-        pal.menu_bg
-    };
-    let layer = shadow.alpha(shadow.a / 2.0);
-    let (blur, color) = if pal.modern_ui {
-        (outer, layer)
-    } else {
-        (SHADOW_BLUR, shadow)
-    };
     ui.overlay(Place::At(rect.x, rect.y))
         .w(rect.w)
-        .rounded(shadow_radius)
-        .shadow(blur, 0, color)
         .children_with_response(|ui| {
-            let surface = Style::column().w_fill().py(MENU_PADDING_Y);
-            let surface = if pal.modern_ui {
-                surface.shadow(inner, 0, layer)
-            } else {
-                surface
-            };
+            super::shadow::paint(ui, rect, pal.widget_shadow.alpha(0.14), submenu);
             ui.container(
-                surface
-                    .bg(bg)
+                Style::column()
+                    .w_fill()
+                    .py(MENU_PADDING_Y)
+                    .bg(pal.menu_bg)
                     .border(STROKE_THICKNESS, pal.menu_border)
                     .rounded(FLOATING_MENU_OUTER_RADIUS),
             )
             .children(|ui| {
-                if context_menu && pal.modern_ui {
+                if glass && pal.modern_ui {
                     super::glass::paint(ui, rect);
                 }
                 rows(ui);
@@ -310,14 +286,9 @@ struct RowRenderOutcome {
     highlighted: bool,
 }
 
-// Match the CSS advance without changing the glyph size on a fallback face.
 fn menu_text(ui: &mut Ui<'_>, text: &str, color: Color) {
-    let natural = ui.font_system().measure(cpui::Font::ui(FONT_SIZE), text);
-    let gaps = text.chars().count().saturating_sub(1).max(1);
-    let spacing = (text_width(ui, text) - natural) / gaps as f32;
     ui.text(text)
         .text_size(FONT_SIZE)
-        .letter_spacing(spacing)
         .truncate()
         .text_color(color);
 }
@@ -451,7 +422,11 @@ fn render_menu_entry(
                                     .children_with_response(|ui| {
                                         if *checked {
                                             render_codicon_or_fallback(
-                                                ui, "check", "✓", FONT_SIZE, fg,
+                                                ui,
+                                                "check",
+                                                "✓",
+                                                FONT_SIZE,
+                                                pal.menu_fg,
                                             );
                                         }
                                     });
@@ -465,14 +440,23 @@ fn render_menu_entry(
                                     menu_text(ui, label, fg);
                                 });
                             if let Some(sc) = shortcut.as_deref() {
+                                let width = text_width(ui, sc);
                                 ui.container(
                                     Style::row()
                                         // menu.ts:1907 — padding: 0 2em at 13px.
+                                        .w(width + 2.0 * FLOATING_MENU_CHECK_GUTTER_WIDTH)
                                         .px(FLOATING_MENU_CHECK_GUTTER_WIDTH)
                                         .items_center(),
                                 )
                                 .children(|ui| {
-                                    menu_text(ui, sc, sc_fg);
+                                    // menu.ts:1534 keeps chords on one line even on a wider fallback face.
+                                    let ink =
+                                        ui.font_system().measure(cpui::Font::ui(FONT_SIZE), sc);
+                                    ui.text(sc)
+                                        .w(ink.ceil())
+                                        .text_size(FONT_SIZE)
+                                        .truncate()
+                                        .text_color(sc_fg);
                                 });
                             }
                         });
