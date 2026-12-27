@@ -308,6 +308,31 @@ fn embedded_2026_dark_and_light_match_exact_vscode_1_151_1_tokens() {
 }
 
 #[test]
+fn list_and_modern_tab_colors_follow_includes_and_explicit_overrides() {
+    let dark = ThemePackage::dark_2026().colors;
+    assert_eq!(dark.list_active_selection_fg, Rgba8::rgb(0xEDEDED));
+    assert_eq!(dark.list_focus_and_selection_outline, dark.list_focus_outline);
+    assert_eq!(dark.modern_editor_tab_active_fg, dark.list_inactive_selection_fg);
+    assert_eq!(dark.modern_editor_tab_hover_bg, dark.list_hover_bg);
+    assert_eq!(dark.connected_tab_hover_bg, Rgba8::rgb(0x2A2A2B));
+    let light = ThemePackage::light_2026().colors;
+    assert_eq!(light.list_focus_and_selection_outline, Rgba8::rgb(0x005FB8));
+    assert_eq!(light.list_focus_outline, Rgba8::rgb(0x0069CC));
+    let custom = ThemeLoader::load_from_jsonc("custom", r##"{
+        "colors": {
+            "list.focusOutline": "#123456",
+            "modernTab.hoverBackground": "#234567",
+            "modernEditorTab.hoverBackground": "#345678",
+            "modernTab.activeBackground": "#456789"
+        }
+    }"##).unwrap().colors;
+    assert_eq!(custom.list_focus_and_selection_outline, Rgba8::rgb(0x123456));
+    assert_eq!(custom.modern_activity_bar_hover_bg, Rgba8::rgb(0x234567));
+    assert_eq!(custom.modern_editor_tab_hover_bg, Rgba8::rgb(0x345678));
+    assert_eq!(custom.connected_tab_active_bg, Rgba8::rgb(0x456789));
+}
+
+#[test]
 fn derives_modern_ui_contrast_fallbacks_for_legacy_vsix_themes() {
     let cases = [
         (

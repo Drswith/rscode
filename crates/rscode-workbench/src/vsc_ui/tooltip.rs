@@ -309,7 +309,7 @@ impl VscHoverTooltip {
                             let cf = c as f32;
                             let outer_h = cf * 2.0 + 2.0;
                             let outer_y = (span - outer_h) * 0.5;
-                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border.mix(bg, 0.3));
+                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
                             if c >= 1 {
                                 let inner_h = cf * 2.0;
                                 let inner_y = (span - inner_h) * 0.5;

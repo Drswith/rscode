@@ -13,7 +13,7 @@ use cpui::{Color, CursorIcon, FontKind, Key, Place, Rect, Style, Ui};
 use super::VscMenuEntry;
 use crate::vsc_ui::{
     FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_INNER_RADIUS, FLOATING_MENU_MAX_WIDTH,
-    FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP, FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_OUTER_RADIUS,
+    FLOATING_MENU_MIN_WIDTH, FLOATING_MENU_OUTER_RADIUS,
     FLOATING_MENU_ROW_HEIGHT, FLOATING_MENU_ROW_PAD_X,
     FLOATING_MENU_SEPARATOR_HEIGHT, FLOATING_MENU_SUBMENU_GUTTER_WIDTH, STROKE_THICKNESS,
     VscPalette, active_codicon_font, codicon_glyph,
@@ -53,22 +53,6 @@ const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X;
 #[inline]
 fn menu_surface_bg(pal: &VscPalette) -> Color {
     pal.menu_bg
-}
-
-/// Resolves the hovered row fill matching `specs/vscode-1.151.1-live-dom.json`:
-/// `rgba(255,255,255,0.08)` (Modern Dark), `rgba(0,0,0,0.08)` (Modern Light),
-/// `list.hoverBackground` `#2A2D2E` (Classic).
-#[inline]
-fn menu_row_hover_bg(pal: &VscPalette) -> Color {
-    if pal.modern_ui {
-        if pal.is_dark {
-            Color::hex(0xFFFFFF).alpha(0.08)
-        } else {
-            Color::hex(0x000000).alpha(0.08)
-        }
-    } else {
-        pal.hover_bg
-    }
 }
 
 pub(crate) struct MenuRenderTelemetry {
@@ -432,7 +416,7 @@ fn render_menu_entry(
             let (row_hl_bg, row_hl_fg) = if use_list_focus_bg {
                 (pal.list_focus_bg, pal.list_focus_fg)
             } else if pal.modern_ui || row_pointer_hovered {
-                (menu_row_hover_bg(pal), pal.menu_fg)
+                (pal.hover_bg, pal.menu_fg)
             } else {
                 (pal.menu_sel_bg, pal.menu_sel_fg)
             };
@@ -498,9 +482,8 @@ fn render_menu_entry(
                             if let Some(sc) = shortcut.as_deref() {
                                 ui.container(
                                     Style::row()
-                                        .pl(FLOATING_MENU_MIN_LABEL_SHORTCUT_GAP)
-                                        .pr(FLOATING_MENU_CHECK_GUTTER_WIDTH - STROKE_THICKNESS)
-                                        .pt(2.0)
+                                        // menu.ts:1907 — padding: 0 2em at 13px.
+                                        .px(FLOATING_MENU_CHECK_GUTTER_WIDTH)
                                         .items_center(),
                                 )
                                 .children(|ui| {
@@ -556,7 +539,7 @@ fn render_menu_entry(
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
             let row_hl_bg = if pal.modern_ui || row_pointer_hovered {
-                menu_row_hover_bg(pal)
+                pal.hover_bg
             } else {
                 pal.menu_sel_bg
             };

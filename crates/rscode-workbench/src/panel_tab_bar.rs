@@ -20,7 +20,6 @@ pub(super) fn render_modern_connected_panel_tab(
     id: u64,
     label: &str,
     active: bool,
-    is_first: bool,
     prev_is_active: bool,
     next_is_active: bool,
     slot_h: f32,
@@ -51,8 +50,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
                 // connectedPaneTabs.css uses 16px inline padding inside the card edge.
-                let pad_left = if is_first { 19 } else { 16 };
-                ui.container(Style::row().h_fill().pl(pad_left).pr(14).pt(1.0).gap(4).items_center())
+                ui.container(Style::row().h_fill().px(16).gap(4).items_center())
                     .children(|ui| {
                         ui.text(label)
                             .text_size(13)
@@ -93,10 +91,10 @@ pub(super) fn render_modern_connected_panel_tab(
                 if next_is_active {
                     render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
                 }
-                // Center a 24px pill in the 33px connected strip.
+                // ADR-0012 §2.5 excludes the 1px seam from the 32px rail.
                 let pill_style = VscInsetTabPillStyle {
-                    slot_height: slot_h,
-                    inset_y: 4.5,
+                    slot_height: slot_h - 1.0,
+                    inset_y: 5.0,
                     pad_x: 14.0,
                     radius: 4.0,
                     bg: Color::hex(0x000000).alpha(0.0),

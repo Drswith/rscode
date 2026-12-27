@@ -107,7 +107,7 @@ pub fn render_settings_editor(
                                         }
                                     }
                                     let (_, flt_r) = ui
-                                        .container(Style::row().size(22, 22).pr(2).rounded(3).center())
+                                        .container(Style::row().size(22, 22).rounded(3).center())
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
                                             render_codicon(

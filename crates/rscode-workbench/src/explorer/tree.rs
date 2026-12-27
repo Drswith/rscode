@@ -119,7 +119,7 @@ pub enum ExplorerAction {
     CancelInline,
 }
 
-pub(super) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> Option<(&'static str, Color)> {
+pub(crate) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> Option<(&'static str, Color)> {
     let is_dark = theme.is_dark;
     match status {
         GitFileStatus::Clean | GitFileStatus::Ignored => None,
@@ -236,12 +236,7 @@ pub fn render_explorer_tree_compact(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ExplorerAction {
     let colors = &theme.colors;
-    // Compensate for the lower coverage of small light-on-dark label strokes.
-    let fg = if theme.is_dark && theme.label.contains("2026") {
-        to_cpui_color(colors.side_bar_fg).mix(Color::hex(0xFFFFFF), 0.075)
-    } else {
-        to_cpui_color(colors.side_bar_fg)
-    };
+    let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
     let hover_bg = to_cpui_color(colors.list_hover_bg);
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
@@ -257,9 +252,8 @@ pub fn render_explorer_tree_compact(
     let mut action = ExplorerAction::None;
     let mut next_hovered_seg: Option<(u64, usize)> = None;
 
-    let modern_tree = crate::vsc_ui::VscPalette::current().modern_ui;
     // listColors.ts: tree.indentGuidesStroke remains visible for the active branch.
-    let guide_color = Color::hex(if theme.is_dark { 0x585858 } else { 0xA9A9A9 });
+    let guide_color = to_cpui_color(colors.tree_indent_guides_stroke);
     let show_indent_guides = ui.pointer().is_some_and(|(px, _)| (48.0..=348.0).contains(&px));
     let (_, blank_resp) = ui
         .container(Style::column().fill())
@@ -268,7 +262,7 @@ pub fn render_explorer_tree_compact(
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
                 ui.column()
                     .w_fill()
-                    .px(if modern { 5 } else { 0 })
+                    .px(if modern { 4 } else { 0 })
                     .pt(if modern { 1 } else { 0 })
                     .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
@@ -317,11 +311,8 @@ pub fn render_explorer_tree_compact(
                         let (row_bg, row_border) = match row_paint {
                             crate::focus_zone::RowPaintStyle::ActiveSelected => (
                                 list_colors.active_selection_bg,
-                                if is_row_focused && !theme.is_dark && theme.label.contains("2026") {
-                                    // 2026-light.json inherits list.focusAndSelectionOutline from light_modern.json.
-                                    Color::hex(0x005FB8)
-                                } else if is_row_focused {
-                                    list_colors.focus_border
+                                if is_row_focused {
+                                    to_cpui_color(colors.list_focus_and_selection_outline)
                                 } else {
                                     transparent()
                                 },
@@ -335,19 +326,15 @@ pub fn render_explorer_tree_compact(
                             crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
                         };
                         let badge = git_status_badge(row.git_status, theme);
-                        let label_fg = if is_selected && modern_tree && theme.is_dark && badge.is_none() && !file_diagnostics.contains_key(&row.rel_path) {
-                            Color::hex(0xEDEDED)
-                        } else if row_paint == crate::focus_zone::RowPaintStyle::ActiveSelected
-                            && !modern_tree
-                            && theme.is_dark
-                        {
-                            Color::hex(0xFFFFFF)
-                        } else {
-                            match file_diagnostics.get(&row.rel_path).copied() {
-                                Some(DiagnosticSeverity::ERROR) => error_fg,
-                                Some(DiagnosticSeverity::WARNING) => warning_fg,
-                                _ => badge.map_or(fg, |(_, c)| c),
-                            }
+                        let row_fg = match row_paint {
+                            crate::focus_zone::RowPaintStyle::ActiveSelected => to_cpui_color(colors.list_active_selection_fg),
+                            crate::focus_zone::RowPaintStyle::InactiveSelected => to_cpui_color(colors.list_inactive_selection_fg),
+                            _ => fg,
+                        };
+                        let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
+                            Some(DiagnosticSeverity::ERROR) => error_fg,
+                            Some(DiagnosticSeverity::WARNING) => warning_fg,
+                            _ => badge.map_or(row_fg, |(_, c)| c),
                         };
                         let match_badge = if row.is_dir && !row.is_expanded && !filter_q.is_empty() {
                             ux.cached_match_badges.get(&row.rel_path).copied()
@@ -401,7 +388,7 @@ pub fn render_explorer_tree_compact(
                                                 },
                                                 if row.is_expanded { "▾" } else { "▸" },
                                                 16.0,
-                                                if modern_tree { muted } else { fg },
+                                                row_fg,
                                             );
                                         }
                                         ui.container(Style::row().w(3));
@@ -450,7 +437,7 @@ pub fn render_explorer_tree_compact(
                                         );
                                     } else {
                                         ui.text(row.name.as_str())
-                                            .text_size(13.25)
+                                            .text_size(13.0)
                                             .truncate()
                                             .text_color(label_fg);
                                     }

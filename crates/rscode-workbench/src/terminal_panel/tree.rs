@@ -42,7 +42,7 @@ pub fn render_terminal_panel_actions(
         // Grouped `+` New Terminal & profile dropdown chevron (`07_01` golden: `22x22` + `16x22`, `0px` gap).
         ui.row().gap(0).items_center().children(|ui| {
             let (_, new_r) = ui
-                .container(Style::row().size(22, 22).pl(6).rounded(4).center())
+                .container(Style::row().size(22, 22).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "add", "+", 16.0, muted);
