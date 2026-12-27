@@ -162,9 +162,14 @@ impl WorkbenchApp {
                                 let show_badge = *id == ViewContainerId::Problems && !bar.problems_badge_hidden && problems_total > 0;
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
+                                    if active && my_vis == 0 && shell_metrics.spacing > 2.0 {
+                                        // Align the first cap with the card after the 2px header inset.
+                                        ui.container(Style::row().w(shell_metrics.spacing - 2.0).h(tab_h).bg(bg));
+                                    }
                                     render_modern_connected_panel_tab(
                                         ui,
                                         tab_key,
+                                        my_vis == 0,
                                         label,
                                         icon,
                                         active,
@@ -280,6 +285,7 @@ impl WorkbenchApp {
                                     render_modern_connected_panel_tab(
                                         ui,
                                         0x7a00_00ff_u64,
+                                        visible_tab_count == 0,
                                         ports_label,
                                         bar.icons.then_some("plug"),
                                         false,
@@ -480,8 +486,14 @@ impl WorkbenchApp {
         } else if idle_output {
             ui.container(body);
         } else {
-            ui.container(body)
-                .children(|ui| self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel));
+            ui.container(body).children(|ui| {
+                if is_modern && is_problems_panel {
+                    // The floating frame sits outside the Problems focus border.
+                    ui.container(Style::row().absolute().left(shell_metrics.spacing).top(0).bottom(0)
+                        .w(crate::vsc_ui::STROKE_THICKNESS).bg(card_border));
+                }
+                self.render_view_container_body(ui, &active_panel_id, ViewSlot::Panel);
+            });
         }
 
         if toggle_badge {

@@ -161,16 +161,8 @@ pub(super) fn paint_editor_minimap_with_tabs(
         // minimapCharRenderer.ts softens the same sheet differently on light surfaces.
         let soften = if theme.is_dark { 12.0 / 15.0 } else { 50.0 / 60.0 };
 
-        // minimapColors.ts -> editorColors.ts -> colorUtils.ts lessProminent.
-        // shortcut: derive the default until the theme exposes editor.selectionHighlightBackground.
         let highlight = word.map(|word| {
-            let selection = theme.colors.editor_selection_bg;
-            let (h, s, l) = selection.to_hsl();
-            let from = selection.relative_luminance();
-            let to = theme.colors.editor_bg.relative_luminance();
-            let factor = 0.3 * (to - from) / from.max(to).max(f32::EPSILON);
-            let color = rscode_theme::Rgba8::from_hsl(h, s, l * (1.0 + factor), selection.a);
-            (word, to_cpui_color(color).alpha(selection.alpha_f32() * 0.6))
+            (word, to_cpui_color(theme.colors.minimap_selection_occurrence_highlight()))
         });
         // minimapColors.ts marks repeated selections. Defer the first hit until a second
         // is visible so a lone symbol needs neither a marker nor a separate search.

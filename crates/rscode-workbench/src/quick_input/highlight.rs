@@ -349,6 +349,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn separator_uses_the_rendered_font_width() {
+        use crate::WorkbenchApp;
+        use cpui_test::{Harness, Role, Setup};
+
+        let mut app = WorkbenchApp::new(Vec::new());
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let metrics = cpui_render::FontSystem::new(&fonts).unwrap();
+        app.execute_command(rscode_workspace::CommandId::CUSTOMIZE_LAYOUT);
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        for label in ["Visibility", "Panel Alignment", "Quick Input Position"] {
+            let actual = h.find(Role::Label, label).unwrap().rect().w;
+            assert_eq!(actual, metrics.measure(Font::ui(11.0), label).ceil());
+        }
+        let modes = h.find(Role::Label, "Modes").unwrap();
+        assert_eq!(modes.rect().w, metrics.measure(Font::ui(11.0), "Modes").round());
+    }
+
+    #[test]
     fn quick_open_hint_yields_to_typing() {
         use crate::WorkbenchApp;
         use cpui_test::{Harness, Role, Setup};

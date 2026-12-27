@@ -1,7 +1,5 @@
 //! Filter parsing and row builder for the table-driven `Settings Editor` (`DRS-315`).
 
-use std::collections::BTreeSet;
-
 use rscode_workspace::{
     MergedSettingDescriptor, ResolvedSettings, SETTING_DESCRIPTORS, SettingDescriptor,
     SettingScope, SettingSupportTier, SettingValueType,
@@ -12,18 +10,65 @@ use super::{
     ParsedSearchFilter, RowWidgetState, SettingsEditorRow, SettingsEditorState, SettingsScopeTab,
 };
 
-pub(super) fn collect_categories(ext_descriptors: &[MergedSettingDescriptor]) -> Vec<String> {
-    let mut set = BTreeSet::new();
-    let mut out = Vec::new();
-    for desc in SETTING_DESCRIPTORS {
-        if desc.tier == SettingSupportTier::WiredAndTested && set.insert(desc.category) {
-            out.push(desc.category.to_owned());
-        }
+/// Top-level TOC labels from `settingsLayout.ts` `tocData` (1.151.1).
+const SETTINGS_TOC: &[&str] = &[
+    "Text Editor",
+    "Workbench",
+    "Window",
+    "Chat",
+    "Features",
+    "Application",
+    "Security",
+    "Extensions",
+];
+
+pub(super) fn collect_categories() -> Vec<String> {
+    SETTINGS_TOC.iter().map(|label| (*label).to_owned()).collect()
+}
+
+/// Maps a descriptor category onto the VS Code Settings TOC group (`settingsLayout.ts`).
+pub(super) fn toc_group(category: &str, key: &str) -> &'static str {
+    if key.starts_with("editor.")
+        || key.starts_with("files.")
+        || key.starts_with("diffEditor.")
+        || key.starts_with("multiDiffEditor.")
+    {
+        return "Text Editor";
     }
-    if !ext_descriptors.is_empty() {
-        out.push("Extensions".to_owned());
+    if key.starts_with("workbench.") || key.starts_with("breadcrumbs.") || key.starts_with("zenmode.")
+    {
+        return "Workbench";
     }
-    out
+    if key.starts_with("window.") {
+        return "Window";
+    }
+    if key.starts_with("chat.") || key.starts_with("inlineChat.") {
+        return "Chat";
+    }
+    if key.starts_with("security.") {
+        return "Security";
+    }
+    if key.starts_with("extensions.") {
+        return "Extensions";
+    }
+    if key.starts_with("telemetry.")
+        || key.starts_with("update.")
+        || key.starts_with("settingsSync.")
+        || key.starts_with("http.")
+        || key.starts_with("application.")
+    {
+        return "Application";
+    }
+    match category {
+        "Text Editor" | "Files" | "Diff Editor" => "Text Editor",
+        "Workbench" | "Breadcrumbs" => "Workbench",
+        "Window" => "Window",
+        "Chat" => "Chat",
+        "Security" => "Security",
+        "Extensions" => "Extensions",
+        "Telemetry" | "Update" | "Settings Sync" | "Webview" => "Application",
+        _ => "Features",
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -45,7 +90,7 @@ pub(super) fn build_rows(
     if filter.ext_filter.is_none() {
         for desc in SETTING_DESCRIPTORS {
             if let Some(cat) = selected_category
-                && cat != desc.category
+                && cat != toc_group(desc.category, desc.key)
             {
                 continue;
             }
@@ -162,6 +207,24 @@ pub(super) fn common_rank(key: &str) -> usize {
         "files.exclude", "workbench.colorTheme", "editor.tabSize", "editor.mouseWheelZoom", "editor.formatOnPaste",
     ];
     COMMON.iter().position(|&id| id == key).unwrap_or(usize::MAX)
+}
+
+pub(super) fn override_scope_label(
+    scope: SettingsScopeTab,
+    lang: Option<&str>,
+    user_raw: &serde_json::Map<String, Value>,
+    workspace_raw: &serde_json::Map<String, Value>,
+    key: &str,
+) -> Option<&'static str> {
+    if lang.is_some() {
+        return None;
+    }
+    // settingsTreeModels.ts: user target lists workspace overrides; workspace lists user.
+    match scope {
+        SettingsScopeTab::User if workspace_raw.contains_key(key) => Some("Workspace"),
+        SettingsScopeTab::Workspace if user_raw.contains_key(key) => Some("User"),
+        _ => None,
+    }
 }
 
 fn build_builtin_row(

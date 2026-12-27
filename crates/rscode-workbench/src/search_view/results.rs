@@ -315,7 +315,7 @@ pub(super) fn render_search_results(
                                                         Style::row()
                                                             .w_fill()
                                                             .h(1.0)
-                                                            .bg(fg.alpha(0.75)),
+                                                            .bg(fg),
                                                     )
                                                     .children(|_| {});
                                                 });
@@ -394,6 +394,13 @@ pub(super) fn render_search_results(
         ui.request_repaint();
     }
     action
+}
+
+#[test]
+fn preview_prefix_keeps_whitespace_and_utf8_match_boundaries() {
+    let line = "    let 名 = value();";
+    let (before, hit, after) = split_match_snippet(line, line.find("value").unwrap(), 5);
+    assert_eq!((before, hit, after), ("let 名 = ", "value", "();"));
 }
 
 /// Safely slices a match line into `(before, matched, after)` trimming leading whitespace

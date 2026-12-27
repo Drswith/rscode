@@ -2,6 +2,7 @@
 //! and cached virtualized row model (`DRS-321`, `ADR-0004` Decision F).
 
 mod io;
+mod labels;
 pub mod record;
 pub mod render;
 mod wiring;
@@ -12,7 +13,7 @@ use std::collections::HashSet;
 
 use rscode_workspace::{CommandId, CommandRegistry, KeyChord, KeybindingSource, KeychordMachine};
 
-use crate::tooltip::DisplayChord;
+use labels::vscode_ui_chord_display;
 use record::RecordKeysState;
 
 /// Canonical virtual identifier stored on `TabKind::KeybindingsEditor` tabs.
@@ -306,7 +307,7 @@ fn build_filtered_rows(
             command: rule.command,
             title,
             chord: Some(rule.chord),
-            key_display: DisplayChord::new(rule.chord, platform).to_string(),
+            key_display: vscode_ui_chord_display(rule.chord, platform),
             key_spec: rule.chord.to_jsonc_spec(),
             key_vscode_lower: rule.chord.display_for_platform(platform).to_ascii_lowercase(),
             raw_when: rule.raw_when.clone(),
@@ -349,7 +350,7 @@ fn build_filtered_rows(
             .and_then(|spec| KeyChord::parse_for_platform(spec, platform).ok());
         let (key_display, key_spec, key_vscode_lower) = match chord {
             Some(c) => (
-                DisplayChord::new(c, platform).to_string(),
+                vscode_ui_chord_display(c, platform),
                 c.to_jsonc_spec(),
                 c.display_for_platform(platform).to_ascii_lowercase(),
             ),
@@ -365,6 +366,16 @@ fn build_filtered_rows(
             raw_when: entry.when.clone().unwrap_or_default(),
             source: KeybindingSource::System,
         };
+        // inlineCompletions/browser/controller/commands.ts registers a second
+        // Tab or Shift+Tab binding specifically for the inline edit preview.
+        if matches!(id_str, "editor.action.inlineSuggest.commit" | "editor.action.inlineSuggest.commitAlternativeAction")
+            && chord.is_some() && row.raw_when != "inInlineEditsPreviewEditor"
+        {
+            let preview = KeybindingRow { raw_when: "inInlineEditsPreviewEditor".into(), ..row.clone() };
+            if row_matches_filter(&preview, filter) {
+                rows.push(preview);
+            }
+        }
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }
@@ -383,7 +394,9 @@ fn build_filtered_rows(
         // keybindingsEditorModel.ts compareKeybindingData puts assigned commands first.
         rows.sort_by(|a, b| {
             a.chord.is_none().cmp(&b.chord.is_none())
-                .then_with(|| a.title.cmp(&b.title))
+                .then_with(|| a.title.is_empty().cmp(&b.title.is_empty()))
+                .then_with(|| a.title.bytes().map(|b| b.to_ascii_lowercase())
+                    .cmp(b.title.bytes().map(|b| b.to_ascii_lowercase())))
                 .then_with(|| a.command.0.cmp(b.command.0))
         });
     }
@@ -419,4 +432,16 @@ fn row_matches_filter(row: &KeybindingRow, filter: &ParsedKeybindingFilter) -> b
         }
     }
     true
+}
+
+#[test]
+fn preview_shortcuts_keep_the_normal_bindings() {
+    let app = crate::WorkbenchApp::new(Vec::new());
+    let rows = build_filtered_rows(&app.keymap, &app.commands, &ParsedKeybindingFilter::default(), false);
+    for id in ["editor.action.inlineSuggest.commit", "editor.action.inlineSuggest.commitAlternativeAction"] {
+        let bindings: Vec<_> = rows.iter().filter(|r| r.command.0 == id).collect();
+        assert_eq!(bindings.len(), 2);
+        assert_ne!(bindings[0].raw_when, bindings[1].raw_when);
+        assert_eq!(bindings[0].chord, bindings[1].chord);
+    }
 }

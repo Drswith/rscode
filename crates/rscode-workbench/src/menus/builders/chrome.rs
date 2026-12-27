@@ -31,6 +31,7 @@ struct ChromeMenuState {
     bar: crate::view_containers::PanelBar,
     panel_shortcut: Option<DisplayChord>,
     checkout: bool,
+    sync: Option<bool>,
     blame: bool,
     screen_reader: bool,
 }
@@ -125,6 +126,7 @@ impl WorkbenchApp {
             bar: self.view_containers.panel_bar,
             panel_shortcut: shortcut(CommandId::TOGGLE_PANEL),
             checkout: self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some(),
+            sync: self.status_bar_upstream(),
             blame: self.scm_view.has_git_repo() && settings.effective_value("git.blame.statusBarItem.enabled", None)
                 .and_then(|v| v.as_bool()).unwrap_or(true),
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
@@ -218,6 +220,10 @@ pub fn render_status_bar_context_menu(
                 // scm/browser/activity.ts:151 and extensions/git/src/blame.ts:684.
                 if item_id == StatusBarItemId::RemoteHost && state.checkout {
                     toggle("Source Control Checkout", StatusBarItemId::Checkout);
+                    if let Some(upstream) = state.sync {
+                        let label = if upstream { "Source Control Sync" } else { "Source Control Publish" };
+                        toggle(label, StatusBarItemId::Sync);
+                    }
                 }
                 if item_id == StatusBarItemId::Problems && state.blame {
                     toggle("Git Blame Information", StatusBarItemId::Blame);

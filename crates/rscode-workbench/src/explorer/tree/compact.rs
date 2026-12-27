@@ -102,7 +102,7 @@ pub fn render_explorer_tree_compact(
     // listWidget.ts: selection stays inactive while a blank-area menu owns focus.
     let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
     // listWidget.ts: inactive focus alone does not paint a selection.
-    let paint_focus = !ux.selection_cleared || menu_open
+    let paint_focus = !ux.selection_cleared
         || crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer;
     // abstractTree.ts activates an expanded directory's own guide or the parent of a leaf.
     let active_guide = ux.focused_row_idx.and_then(|i| rows.get(i))

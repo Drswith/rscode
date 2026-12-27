@@ -261,7 +261,7 @@ impl WorkbenchApp {
                     });
                     let input_resp = input_out.response;
                     if self.quick_input_query.is_empty() {
-                        let first = (!items.is_empty() && self.quick_input_selected == 0).then_some(focus_bg);
+                        let first = items.first().filter(|item| self.quick_input_selected == 0 && item.group.is_none()).map(|_| focus_bg);
                         crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input_resp, input_out.outer_rect, placeholder, first);
                     }
                     if input_resp.changed() {

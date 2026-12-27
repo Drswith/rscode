@@ -8,9 +8,9 @@ use rscode_terminal::{TermKeyMods, TerminalPalette, TerminalSession};
 use crate::{PanelTab, TerminalSize, WorkbenchApp};
 
 use super::{
-    TERMINAL_LINE_HEIGHT, TerminalSelection, TerminalSplitGroup,
+    TerminalSelection, TerminalSplitGroup,
     compute_terminal_grid_size_with_line_height, encode_cpui_terminal_key, encode_ctrl_shortcut,
-    hit_test_terminal_cell, seed_headless_terminal,
+    seed_headless_terminal,
 };
 
 impl WorkbenchApp {
@@ -84,7 +84,9 @@ impl WorkbenchApp {
     /// Returns the latest captured paint snapshot for terminal canvas slot `slot`.
     #[must_use]
     pub fn terminal_pane_snapshot(&self, slot: usize) -> Option<super::TerminalPaintSnapshot> {
-        self.terminal_split.pane_snapshots.get(slot).and_then(|s| *s)
+        let mut snap = self.terminal_split.pane_snapshots.get(slot).copied().flatten()?;
+        snap.last_rect = super::paint::grid_rect(snap.last_rect, self, snap.line_height);
+        Some(snap)
     }
 
     fn spawn_terminal_internal(&mut self, parent_id: Option<u64>) {
@@ -115,20 +117,20 @@ impl WorkbenchApp {
                 Ok(s) => s,
                 Err(err) => {
                     self.last_settings_error = Some(format!("failed to spawn PTY: {err}"));
-                    seed_headless_terminal(id, palette)
+                    let mut shell = seed_headless_terminal(id, palette);
+                    shell.feed_output(b"$ ");
+                    shell
                 }
             }
         } else {
-            // The startup banner belongs to the initial session. New shells start at a prompt.
-            let mut shell = TerminalSession::headless(
+            // Use the same workspace prompt as the initial in-memory shell.
+            TerminalSession::headless(
                 id,
                 "shell",
                 self.terminal_size.cols,
                 self.terminal_size.rows,
                 palette,
-            );
-            shell.feed_output(b"$ ");
-            shell
+            )
         };
         if let Some(pid) = parent_id {
             self.terminal_split_pairs.push((pid, id));
@@ -138,6 +140,9 @@ impl WorkbenchApp {
         }
         self.terminals.push(sess);
         self.active_terminal_idx = self.terminals.len() - 1;
+        if !self.live_pty_enabled {
+            self.write_shell_prompt(self.active_terminal_idx);
+        }
         self.terminal_selection = None;
         self.panel_visible = true;
         self.panel_tab = PanelTab::Terminal;
@@ -180,6 +185,22 @@ impl WorkbenchApp {
         self.terminal_selection = None;
     }
 
+    fn write_shell_prompt(&mut self, index: usize) {
+        let shell = &mut self.terminals[index];
+        let Some(name) = self.workspace_index.as_ref()
+            .and_then(|index| index.root().file_name()?.to_str()) else {
+            shell.feed_output(b"$ ");
+            return;
+        };
+        let program = self.terminal_settings.shell_override.clone().or_else(|| std::env::var("SHELL").ok());
+        if let Some(title) = program.as_deref().and_then(|p| std::path::Path::new(p).file_name()?.to_str()) {
+            title.clone_into(&mut shell.title);
+        }
+        let snapshot = self.scm_view.snapshot();
+        let dirty = snapshot.is_some_and(|s| !s.staged.is_empty() || !s.working_tree.is_empty());
+        write_prompt(shell, name, self.git_branch.as_deref(), dirty);
+    }
+
     pub(crate) fn ensure_terminal_for_panel(&mut self) {
         if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
             self.new_terminal();
@@ -193,9 +214,21 @@ impl WorkbenchApp {
         session_idx: usize,
         pane_slot: usize,
     ) {
-        let rect = resp.rect();
+        let line_height = self.terminal_settings.line_height;
+        let rect = super::paint::grid_rect(resp.rect(), self, line_height);
         if session_idx >= self.terminals.len() {
             return;
+        }
+        if session_idx == 0 && !self.live_pty_enabled && !self.terminal_split.prompt_initialized {
+            self.terminal_split.prompt_initialized = true;
+            let shell = &self.terminals[session_idx];
+            if shell.cursor_state().col == 0 && shell.cursor_state().row == 0
+                && shell.scrollback_len() == 0 && !shell.is_alt_screen()
+                && shell.visible_row(0).iter().all(|c| c.ch == ' ')
+            {
+                self.write_shell_prompt(session_idx);
+                ui.request_repaint();
+            }
         }
         let cell_w = self
             .terminal_split
@@ -207,7 +240,7 @@ impl WorkbenchApp {
             let (cols, rows) = compute_terminal_grid_size_with_line_height(
                 rect,
                 cell_w,
-                self.terminal_settings.line_height,
+                line_height,
             );
             if cols != self.terminals[session_idx].cols || rows != self.terminals[session_idx].rows
             {
@@ -219,12 +252,12 @@ impl WorkbenchApp {
         }
 
         if self.terminal_split.initial_hint == Some(self.terminals[session_idx].id) {
-            self.show_initial_hint(ui, session_idx, rect, cell_w);
+            self.show_initial_hint(ui, session_idx, resp.rect(), cell_w);
         }
 
         // Mouse wheel scrolls display history of whichever pane is hovered.
         if resp.hovered() && ui.input().scroll != 0.0 {
-            let lines = (ui.input().scroll / TERMINAL_LINE_HEIGHT).round() as i32;
+            let lines = (ui.input().scroll / line_height).round() as i32;
             let delta = if lines == 0 {
                 if ui.input().scroll > 0.0 { -1 } else { 1 }
             } else {
@@ -241,11 +274,12 @@ impl WorkbenchApp {
             if resp.hovered() {
                 ui.set_cursor(CursorIcon::Text);
             }
-            let cell = hit_test_terminal_cell(
+            let cell = super::hit_test_terminal_cell_with_line_height(
                 &self.terminals[session_idx],
                 px - rect.x,
                 py - rect.y,
                 cell_w,
+                line_height,
             );
             if ui.input().pressed && resp.hovered() {
                 clicked_this_pane = true;
@@ -455,4 +489,30 @@ impl WorkbenchApp {
             }
         }
     }
+}
+
+// Feed the in-memory shell through the normal VT parser. Paths and ref names
+// are data, never terminal escapes.
+fn write_prompt(shell: &mut TerminalSession, name: &str, branch: Option<&str>, dirty: bool) {
+    let clean = |ch: char| ch.is_control();
+    let mut prompt = format!("\x1b[1;92m➜  \x1b[96m{}", name.replace(clean, ""));
+    if let Some(branch) = branch {
+        prompt.push_str(" \x1b[94mgit:(\x1b[91m");
+        prompt.push_str(&branch.replace(clean, ""));
+        prompt.push_str("\x1b[94m)");
+        if dirty {
+            prompt.push_str(" \x1b[93m✗");
+        }
+    }
+    prompt.push_str("\x1b[0m ");
+    shell.feed_output(prompt.as_bytes());
+}
+
+#[test]
+fn workspace_prompt_preserves_the_shell_title_and_escapes_control_bytes() {
+    let mut shell = TerminalSession::headless(1, "shell", 80, 24, TerminalPalette::default());
+    write_prompt(&mut shell, "dir\x1b]2;unsafe\x07", Some("feature"), true);
+    assert_eq!(shell.title, "shell");
+    assert_eq!(shell.cursor_state().row, 0);
+    assert!(shell.selection_text((0, 0), (0, 79)).contains("git:(feature) ✗"));
 }

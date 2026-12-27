@@ -19,6 +19,17 @@ use crate::vsc_ui::STATUS_BAR_ITEM_RADIUS;
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
 impl WorkbenchApp {
+    // extensions/git/src/statusbar.ts selects Publish or Sync from HEAD.upstream.
+    pub(crate) fn status_bar_upstream(&self) -> Option<bool> {
+        if !self.git_enabled || self.resolved_settings().effective_value("git.enableStatusBarSync", None)
+            .and_then(|v| v.as_bool()) == Some(false)
+        {
+            return None;
+        }
+        self.scm_view.status_branch_label().or(self.git_branch.as_deref())?;
+        self.git_scm_worker.as_ref()?.branch_has_upstream()
+    }
+
     /// Renders the `22px` Status Bar with interactive QuickPick items and reserved bell slot.
     pub(crate) fn render_status_bar(&mut self, ui: &mut Ui<'_>) {
         let metrics = self.shell_metrics;
@@ -66,6 +77,7 @@ impl WorkbenchApp {
              support.as_ref().and_then(|v| v.as_str()) == Some("on"))
         });
         let sb_vis = status_bar_item_visibility();
+        let sync_upstream = self.status_bar_upstream();
         let attribution = if show_blame && sb_vis.is_visible(StatusBarItemId::Blame) {
             super::blame::current(self, ui, cursor_line)
         } else {
@@ -160,6 +172,20 @@ impl WorkbenchApp {
                             if br_resp.clicked() {
                                 open_picker = Some((QuickInputMode::BranchPicker, ""));
                             }
+                        }
+
+                        if sb_vis.is_visible(StatusBarItemId::Sync)
+                            && let Some(upstream) = sync_upstream
+                        {
+                            let (icon, title) = if upstream {
+                                ("sync", "Sync Changes (unavailable)")
+                            } else {
+                                ("cloud-upload", "Publish Branch (unavailable)")
+                            };
+                            let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                                render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, fg);
+                            });
+                            workbench_tooltip(ui, &resp, title, None, Side::Top, &self.keymap, when_ctx);
                         }
 
                         // 3. Problems counter

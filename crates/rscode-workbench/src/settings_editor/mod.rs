@@ -404,7 +404,7 @@ impl SettingsEditorState {
             self.synced_query.clone_from(&self.query);
             self.parsed_filter = ParsedSearchFilter::parse(&self.query);
         }
-        self.categories = filter::collect_categories(&self.ext_descriptors);
+        self.categories = filter::collect_categories();
         self.security_banner_lines = resolved
             .security_warnings()
             .iter()

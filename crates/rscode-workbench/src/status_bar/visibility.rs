@@ -34,13 +34,16 @@ pub enum StatusBarItemId {
     Checkout = 10,
     /// Git blame attribution.
     Blame = 11,
+    /// Second SCM provider command (publish or sync).
+    Sync = 12,
 }
 
 impl StatusBarItemId {
     /// All canonical Status Bar items in VS Code menu order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::RemoteHost,
         Self::Checkout,
+        Self::Sync,
         Self::Problems,
         Self::Blame,
         Self::ScreenReaderMode,
@@ -67,6 +70,7 @@ impl StatusBarItemId {
             "statusBarContext.editor.language.status" => Some(Self::EditorLanguageStatus),
             "statusBarContext.editor.language" => Some(Self::EditorLanguage),
             "statusBarContext.notifications" => Some(Self::Notifications),
+            "status.scm.1" => Some(Self::Sync),
             "status.scm.0" => Some(Self::Checkout),
             "git.blame" => Some(Self::Blame),
             _ => None,
@@ -86,6 +90,7 @@ impl StatusBarItemId {
             Self::EditorEndOfLine => "statusBarContext.editor.end.of.line",
             Self::EditorLanguageStatus => "statusBarContext.editor.language.status",
             Self::EditorLanguage => "statusBarContext.editor.language",
+            Self::Sync => "status.scm.1",
             Self::Checkout => "status.scm.0",
             Self::Blame => "git.blame",
             Self::Notifications => "statusBarContext.notifications",
