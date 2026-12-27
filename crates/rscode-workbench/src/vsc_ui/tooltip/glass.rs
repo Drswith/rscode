@@ -1,5 +1,6 @@
 //! frostedGlass.css: Gaussian-filter the backing scene before compositing the hover tint.
 use cpui::{Bitmap, Color, Rect, Ui};
+use rscode_theme::Rgba8;
 
 const SIGMA: f32 = 12.0;
 const RADIUS: i32 = (3.0 * SIGMA) as i32;
@@ -189,6 +190,182 @@ pub(super) fn explorer(
     };
     ui.local_mut(key, || None, |cache| *cache = bitmap.clone());
     bitmap
+}
+
+// frostedGlass.css filters the scene, then clips the result to the padding box.
+// Mirror live surfaces at the filter edges, as for the input hover.
+pub(super) fn title_action(
+    app: &crate::WorkbenchApp,
+    ui: &mut Ui<'_>,
+    bounds: Rect,
+    tint: Color,
+) -> Option<Bitmap> {
+    let layout = &app.last_layout;
+    let title = layout.title_bar_rect?;
+    let opacity = chrome_opacity(app, ui)?;
+    let c = &app.colors;
+    // layout::render_six_zones paints the editor card before group_view::tabs.
+    let (shell, inset) = if app.shell_metrics.is_floating_cards() {
+        (c.shell_bg, super::STROKE_THICKNESS)
+    } else {
+        (c.editor_bg, 0.)
+    };
+    let editor = layout.editor_rect.inset(inset, inset);
+    let content = editor.intersect(layout.editor_content_rect);
+    let tab_height = if app.shell_metrics.mode == crate::ShellMode::ModernCompact {
+        24.
+    } else {
+        app.shell_metrics.editor_tab_bar_height() + super::STROKE_THICKNESS
+    };
+    let tabs = Rect::new(content.x, content.y, content.w, tab_height.min(content.h));
+    let frame = c.card_border.composite_over(c.editor_bg);
+    let layers = [
+        (Some(title), c.title_bar_bg, shell),
+        (Some(layout.editor_rect), frame, shell),
+        (Some(editor), c.editor_bg, frame),
+        (Some(tabs), c.connected_tabs_bg, c.editor_bg),
+        (layout.side_bar_rect, c.side_bar_bg, shell),
+        (layout.secondary_side_bar_rect, c.side_bar_bg, shell),
+        (layout.activity_bar_rect, c.activity_bar_bg, shell),
+        (layout.panel_rect, c.panel_bg, shell),
+    ];
+    chrome(ui, bounds, tint, opacity, shell, layers)
+}
+
+#[derive(Clone, Copy)]
+struct Toast {
+    time: std::time::Duration,
+    rect: Rect,
+    surface: Rgba8,
+    shell: Rgba8,
+    status: Option<Rect>,
+    status_bg: Rgba8,
+    opacity: f32,
+}
+
+thread_local! {
+    static TOAST: std::cell::Cell<Option<Toast>> = const { std::cell::Cell::new(None) };
+}
+
+// The overlay clears its layout rects before painting. Keep the hovered card from
+// the last layout pass alongside the chrome geometry for this frame only.
+pub(crate) fn capture_toast(app: &crate::WorkbenchApp, ui: &mut Ui<'_>) {
+    TOAST.set(None);
+    if !app.shell_metrics.is_modern() || app.notifications.rects.toast_rects.is_empty() {
+        return;
+    }
+    let Some((x, y)) = ui.pointer() else { return };
+    let Some((_, rect)) = app
+        .notifications
+        .rects
+        .toast_rects
+        .iter()
+        .find(|(_, r)| r.contains(x, y))
+    else {
+        return;
+    };
+    let Some(opacity) = chrome_opacity(app, ui) else {
+        return;
+    };
+    let c = &app.colors;
+    TOAST.set(Some(Toast {
+        time: ui.elapsed(),
+        rect: *rect,
+        surface: c.list_hover_bg.composite_over(c.notification_bg().opaque()),
+        shell: c.shell_bg,
+        status: app.last_layout.status_bar_rect,
+        status_bg: c.status_bar_bg,
+        opacity,
+    }));
+}
+
+pub(super) fn toast(ui: &mut Ui<'_>, anchor: Rect, bounds: Rect, tint: Color) -> Option<Bitmap> {
+    let t = TOAST.get()?;
+    if ui.elapsed() != t.time || !t.rect.contains(anchor.x, anchor.y) {
+        return None;
+    }
+    let layers = [
+        (Some(t.rect), t.surface, t.shell),
+        (t.status, t.status_bg, t.shell),
+    ];
+    chrome(ui, bounds, tint, t.opacity, t.shell, layers)
+}
+
+fn chrome_opacity(app: &crate::WorkbenchApp, ui: &mut Ui<'_>) -> Option<f32> {
+    ui.local(("chrome-glass-opacity", app.settings_revision()), || {
+        crate::quick_input::glass::opacity(app)
+    })
+}
+
+fn chrome<const N: usize>(
+    ui: &mut Ui<'_>,
+    bounds: Rect,
+    tint: Color,
+    opacity: f32,
+    shell: Rgba8,
+    layers: [(Option<Rect>, Rgba8, Rgba8); N],
+) -> Option<Bitmap> {
+    let rect_key = |r: Rect| [r.x, r.y, r.w, r.h].map(f32::to_bits);
+    let key = (
+        "chrome-hover",
+        shell,
+        rect_key(bounds),
+        layers.map(|(r, fg, bg)| (r.map(rect_key), fg, bg)),
+        [tint.r, tint.g, tint.b, tint.a].map(f32::to_bits),
+        opacity.to_bits(),
+    );
+    ui.local(key, || {
+        let w = bounds.w as usize;
+        let h = bounds.h as usize;
+        let kernel = kernel();
+        let base = crate::to_cpui_color(shell);
+        let mut pixels = vec![[base.r, base.g, base.b]; w * h];
+        for (rect, fg, bg) in layers {
+            let Some(r) = rect else { continue };
+            let r = r.intersect(bounds);
+            if r.w <= 0. || r.h <= 0. {
+                continue;
+            }
+            let fg = crate::to_cpui_color(fg);
+            let bg = crate::to_cpui_color(bg);
+            let xs = blur_span(w, r.x - bounds.x, r.w, &kernel);
+            let ys = blur_span(h, r.y - bounds.y, r.h, &kernel);
+            // Linearity lets us filter each surface's change from its parent independently.
+            let delta = [fg.r - bg.r, fg.g - bg.g, fg.b - bg.b];
+            for (line, dy) in pixels.chunks_exact_mut(w).zip(ys) {
+                for (pixel, dx) in line.iter_mut().zip(&xs) {
+                    for (channel, d) in pixel.iter_mut().zip(delta) {
+                        *channel += d * fg.a * dx * dy;
+                    }
+                }
+            }
+        }
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for (i, [r, g, b]) in pixels.into_iter().enumerate() {
+            let c = Color { r, g, b, a: 1. }.mix(tint.alpha(1.), tint.a * opacity);
+            let coverage = padding_coverage(i % w, i / w, w, h);
+            rgba.extend([c.r, c.g, c.b, coverage].map(|v| (v * 255.).round() as u8));
+        }
+        Bitmap::from_rgba(w as u32, h as u32, rgba)
+    })
+}
+
+// frostedGlass.css ::before inherits the radius and clips to the padding box.
+// Integrate a one-pixel tent filter across the rounded edge after the blur.
+fn padding_coverage(x: usize, y: usize, w: usize, h: usize) -> f32 {
+    let radius = super::VscHoverTooltip::corner_radius(true) - super::STROKE_THICKNESS;
+    let dx = radius - (x.min(w - 1 - x) as f32 + 0.5);
+    let dy = radius - (y.min(h - 1 - y) as f32 + 0.5);
+    let inside = radius - dx.max(0.).hypot(dy.max(0.));
+    let tail = (1. - inside.abs()).max(0.).powi(2) * 0.5;
+    if inside >= 0. { 1. - tail } else { tail }
+}
+
+#[test]
+fn glass_clip_is_symmetric_and_preserves_the_interior() {
+    assert_eq!(padding_coverage(0, 0, 9, 7), padding_coverage(8, 6, 9, 7));
+    assert!(padding_coverage(0, 0, 9, 7) < padding_coverage(0, 3, 9, 7));
+    assert_eq!(padding_coverage(4, 3, 9, 7), 1.);
 }
 
 fn kernel() -> [f32; (2 * RADIUS + 1) as usize] {

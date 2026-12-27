@@ -79,7 +79,7 @@ pub fn is_tooltip_alt_locked() -> bool {
 pub struct VscHoverTooltip;
 
 mod glass;
-pub(crate) use glass::InputBackdrop;
+pub(crate) use glass::{InputBackdrop, capture_toast};
 
 impl VscHoverTooltip {
     /// Outer corner radius (`3px` with caret pointer per `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css` & `ref-dom-boxes.json`).
@@ -345,14 +345,14 @@ impl VscHoverTooltip {
     /// Renders a positioned compact hover tooltip card inside `ui.overlay`.
     pub fn show_at(ui: &mut Ui<'_>, pos: (f32, f32), content: impl FnOnce(&mut Ui<'_>)) -> Rect {
         let pal = VscPalette::current();
-        Self::card(ui, pos, Self::corner_radius(pal.modern_ui), true, None, content)
+        Self::card(ui, pos, Self::corner_radius(pal.modern_ui), false, None, content)
     }
 
     fn card(
         ui: &mut Ui<'_>,
         pos: (f32, f32),
         radius: f32,
-        chrome: bool,
+        clipped: bool,
         backdrop: Option<(cpui::Bitmap, Rect)>,
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
@@ -368,21 +368,20 @@ impl VscHoverTooltip {
             .rounded(12)
             .shadow(12, 0, shadow_color)
             .children_with_response(|ui| {
+                let border = Self::border(pal, bg);
                 let style = cpui::Style::row()
                     .min_h(25.0)
-                    .bg(if chrome && pal.modern_ui {
-                        super::tabs::hover_glass(bg, Self::border(pal, bg), shadow_color, 25.0, Some(bg))
-                    } else {
-                        bg.alpha(1.0)
-                    })
-                    .border(STROKE_THICKNESS, Self::border(pal, bg))
+                    .bg(bg.alpha(1.0))
+                    .border(STROKE_THICKNESS, border)
                     .rounded(radius)
                     .px(8.0)
                     .py(2.0)
                     .center();
                 ui.container(style).children(|ui| {
                     if let Some((scene, bounds)) = backdrop {
-                        ui.container(cpui::Style::row().absolute().left(1).top(1)).children(|ui| {
+                        // The antialiased padding-box clip reveals the inner edge of the frame.
+                        let layer = cpui::Style::row().absolute().left(1).top(1);
+                        ui.container(if clipped { layer.bg(border) } else { layer }).children(|ui| {
                             ui.image(&scene).size(bounds.w, bounds.h);
                         });
                     }
@@ -431,7 +430,7 @@ impl VscHoverTooltip {
             (TOOLTIP_DELAY, HoverGroup::Workbench)
         };
         if Self::should_show(ui, anchor, delay, Some(group), None) {
-            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom, None);
+            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom, Some(app));
         }
     }
 
@@ -464,19 +463,27 @@ impl VscHoverTooltip {
 
     // titlebarpart.css: the quick-pick action sits inside the capsule's border.
     pub(crate) fn show_inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display) {
-        Self::inner_action(ui, anchor, label, TOOLTIP_DELAY, HoverGroup::Workbench);
+        Self::inner_action(ui, anchor, label, None);
     }
 
-    pub(crate) fn show_command_center(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
-        Self::inner_action(ui, anchor, label, delay, HoverGroup::TitleBar);
+    pub(crate) fn show_command_center(
+        ui: &mut Ui<'_>, anchor: &Response, label: impl Display, app: &crate::WorkbenchApp,
+    ) {
+        Self::inner_action(ui, anchor, label, Some(app));
     }
 
-    fn inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration, group: HoverGroup) {
+    fn inner_action(
+        ui: &mut Ui<'_>, anchor: &Response, label: impl Display, app: Option<&crate::WorkbenchApp>,
+    ) {
+        let (delay, group) = match app {
+            Some(app) => (Self::managed_delay(app), HoverGroup::TitleBar),
+            None => (TOOLTIP_DELAY, HoverGroup::Workbench),
+        };
         if Self::should_show(ui, anchor, delay, Some(group), None) {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
-            Self::render_label(ui, rect, label, None::<&str>, Side::Bottom, None);
+            Self::render_label(ui, rect, label, None::<&str>, Side::Bottom, app);
         }
     }
 
@@ -544,12 +551,15 @@ impl VscHoverTooltip {
         }
         let (pos, resolved_side) = Self::anchor_pos(ui, anchor, side, width, 25.0);
         let pal = VscPalette::current();
-        let chrome = matches!(resolved_side, Side::Top | Side::Bottom);
         // Clip the backdrop to the padding box, leaving both border strokes intact.
         let bounds = Rect::new(pos.0 + 1., pos.1 + 1., (width - 2. * STROKE_THICKNESS).floor(), 23.);
-        let backdrop = app.filter(|_| pal.modern_ui && !chrome)
-            .and_then(|app| glass::explorer(app, ui, bounds, pal.hover_widget_bg))
-            .map(|b| (b, bounds));
+        let chrome = matches!(resolved_side, Side::Top | Side::Bottom);
+        let backdrop = match (pal.modern_ui, chrome, app) {
+            (true, true, Some(app)) => glass::title_action(app, ui, bounds, pal.hover_widget_bg),
+            (true, true, None) => glass::toast(ui, anchor, bounds, pal.hover_widget_bg),
+            (true, false, Some(app)) => glass::explorer(app, ui, bounds, pal.hover_widget_bg),
+            _ => None,
+        }.map(|b| (b, bounds));
         let rect = Self::card(ui, pos, Self::corner_radius(pal.modern_ui), chrome, backdrop, |ui| {
             ui.row().gap(0.0).items_center().children(|ui| {
                 ui.text(label)

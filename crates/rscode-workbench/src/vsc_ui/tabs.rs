@@ -306,11 +306,7 @@ pub(crate) fn resource_hover(
     let border = bg.mix(edge.alpha(1.0), edge.a);
     let card = Style::column().max_w(max_width + 18.0).px(9).py(3).rounded(radius).border(1, border);
     let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
-    let card = if pal.modern_ui {
-        card.bg(hover_glass(bg, border, shadow, height, None))
-    } else {
-        card.bg(bg)
-    };
+    let card = card.bg(if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
         .rounded(radius)
@@ -320,74 +316,4 @@ pub(crate) fn resource_hover(
                 ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
             });
         });
-}
-
-// frostedGlass.css: blur(12px) behind the padding box, then the glass surface.
-// shortcut: average the vertical blur over the padding box until cpui exposes backdrop pixels.
-pub(super) fn hover_glass(bg: Color, border: Color, shadow: Color, height: f32, under: Option<Color>) -> Color {
-    const SIGMA: i32 = 12;
-    let mut total = 0.0;
-    let mut edge = 0.0;
-    let mut shade = 0.0;
-    // Compact single-line hovers use the center sample. Resource paths can wrap.
-    let inset = if under.is_some() { (height * 0.5).floor() } else { STROKE_THICKNESS };
-    for row in inset as i32..(height - inset) as i32 {
-        for dy in -3 * SIGMA..=3 * SIGMA {
-            let weight = (-0.5 * (dy as f32 / SIGMA as f32).powi(2)).exp();
-            total += weight;
-            let y = row as f32 + 0.5 + dy as f32;
-            let distance = (-y).max(y - height);
-            if (-STROKE_THICKNESS..0.0).contains(&distance) {
-                edge += weight * border.a;
-            } else if under.is_some() || distance >= 0.0 {
-                // cpui-render canvas::Falloff spans both sides of the rounded contour.
-                let u = (0.5 - distance / (2.0 * 12.0)).clamp(0.0, 1.0);
-                // Use cpui-render Color::argb alpha and cpui-render Falloff::at integer coverage.
-                let strength = (shadow.a * 255.0).round();
-                shade += weight * (strength * u * u * (3.0 - 2.0 * u)).floor() / 255.0;
-            }
-        }
-    }
-    // Isolated chrome has a solid backing. The editor path below retains its live content.
-    if let Some(base) = under {
-        let channel = |g: f32, e: f32, s: f32, tint: f32| {
-            let blurred = g + ((e - g) * edge + (s - g) * shade) / total;
-            blurred + (tint - blurred) * (bg.a * 0.80)
-        };
-        return Color {
-            r: channel(base.r, border.r, shadow.r, bg.r),
-            g: channel(base.g, border.g, shadow.g, bg.g),
-            b: channel(base.b, border.b, shadow.b, bg.b),
-            a: 1.0,
-        };
-    }
-    // Flatten the filtered layers to one source-over fill, retaining the scene underneath.
-    let glass = bg.a * 0.80; // layoutService.ts ModernUIFrostedGlassOpacity.Default
-    let edge = edge / total * (1.0 - glass);
-    let shade = shade / total * (1.0 - glass);
-    // Premultiplied RGBA8 filter output to cpui's straight-alpha format.
-    let alpha = ((glass + edge + shade) * 255.0) as u8;
-    if alpha == 0 {
-        return bg.alpha(0.0);
-    }
-    let channel = |g: f32, e: f32, s: f32| {
-        let premul = ((glass * g + edge * e + shade * s) * 255.0) as u8;
-        f32::from(premul) / f32::from(alpha)
-    };
-    Color {
-        r: channel(bg.r, border.r, shadow.r),
-        g: channel(bg.g, border.g, shadow.g),
-        b: channel(bg.b, border.b, shadow.b),
-        a: f32::from(alpha) / 255.0,
-    }
-}
-
-#[test]
-fn hover_glass_preserves_uniform_tint_and_blurs_nearby_edges() {
-    let tint = Color { r: 0.2, g: 0.4, b: 0.6, a: 1.0 };
-    let compact = hover_glass(tint, tint, tint, 25.0, None);
-    assert!((compact.r - tint.r).abs() <= 1.0 / 255.0);
-    assert!(compact.a > 0.80);
-    let clear = tint.alpha(0.0);
-    assert_eq!(hover_glass(clear, clear, clear, 25.0, None).a, 0.0);
 }

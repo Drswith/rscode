@@ -91,6 +91,7 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_title_bar(&mut self, ui: &mut Ui<'_>) {
+        crate::vsc_ui::tooltip::capture_toast(self, ui);
         let metrics = self.shell_metrics;
         let is_modern = metrics.is_modern();
         let hard_borders = metrics.has_hard_chrome_borders();
@@ -318,7 +319,7 @@ impl WorkbenchApp {
                             let mut show_search = |label: std::fmt::Arguments<'_>| {
                                 if rearm_hover || capsule_resp.clicked() {
                                     VscHoverTooltip::show_command_center(
-                                        ui, &capsule_resp, label, VscHoverTooltip::managed_delay(self),
+                                        ui, &capsule_resp, label, self,
                                     );
                                 }
                             };
