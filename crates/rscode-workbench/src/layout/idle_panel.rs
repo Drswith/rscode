@@ -59,16 +59,21 @@ pub(super) fn render_actions(
         .container(Style::row().w(200).items_center())
         .text_size(12)
         .children(|ui| {
-            let text = match tasks.as_deref_mut() {
-                Some(state) => &mut state.filter_text,
-                None => &mut debug.console_ui.filter_text,
-            };
-            // shortcut: keep only the literal example until Output and REPL support exclusions.
             // outputView.ts:96, repl.ts:153 and views.css:318-321.
+            let (text, placeholder) = match tasks.as_deref_mut() {
+                Some(state) => (
+                    &mut state.filter_text,
+                    "Filter (e.g. text, !excludeText, text1,text2)",
+                ),
+                None => (
+                    &mut debug.console_ui.filter_text,
+                    "Filter (e.g. text, !exclude, \\escape)",
+                ),
+            };
             VscTextInput::show_panel_filter(
                 ui,
                 text,
-                "Filter (e.g. text)",
+                placeholder,
                 height,
                 to_cpui_color(colors.panel_input_border),
             )
