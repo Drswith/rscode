@@ -395,9 +395,9 @@ impl VscHoverTooltip {
                 }
                 ui.container(style).children(|ui| {
                     if let Some((_, edge, width)) = backdrop.filter(|_| pal.modern_ui) {
-                        // frostedGlass.css: spread a visible row edge over three blur radii.
-                        let spread = 3.0 * 12.0;
-                        let outside = bg.mix(shadow_color.alpha(1.0), shadow_color.a * (1.0 - 0.80));
+                        // frostedGlass.css: approximate the row edge over ±2σ of blur(12px).
+                        let spread = 4.0 * 12.0;
+                        let outside = pal.hover_widget_bg.mix(shadow_color.alpha(1.0), shadow_color.a * (1.0 - 0.80));
                         ui.container(cpui::Style::row().absolute().left((edge - spread * 0.5).clamp(1.0, width - 1.0))
                             .top(1).bottom(1).right((width - edge - spread * 0.5).clamp(1.0, width - 1.0))
                             .bg_gradient(cpui::Gradient::linear(90.0, outside.alpha(0.0), outside)));
@@ -517,7 +517,7 @@ impl VscHoverTooltip {
         input: &Response,
         rect: Rect,
         label: &str,
-        first_row: Option<Color>,
+        first_row: Option<(Color, &str)>,
     ) {
         if Self::should_show(ui, input, TOOLTIP_DELAY, Some(HoverGroup::Workbench), Some(rect))
             && let Some((x, _)) = ui.pointer()
@@ -531,15 +531,15 @@ impl VscHoverTooltip {
                 // hoverWidget.ts computes target.bottom - 2 for the input inside its outline.
                 (rect.y + rect.h - STROKE_THICKNESS).min((h - 25.0).max(0.0))
             };
-            let radius = if VscPalette::current().modern_ui {
-                super::CORNER_RADIUS_LARGE
-            } else {
-                5.0
-            };
+            let modern = VscPalette::current().modern_ui;
+            let radius = if modern { super::CORNER_RADIUS_LARGE } else { 5.0 };
             let edge = rect.right() - left;
             let backdrop = first_row.filter(|_| top > rect.y)
-                .map(|row| (row, edge, width));
+                .map(|(row, _)| (row, edge, width));
             Self::card(ui, (left, top), radius, backdrop, |ui| {
+                if modern && backdrop.is_some() && let Some((_, keys)) = first_row {
+                    crate::quick_input::glass::hint_keys(ui, keys, edge, width, rect.bottom() + 6.0 + 11.0 - top);
+                }
                 ui.text(label)
                     .text_size(12)
                     .text_color(VscPalette::current().hover_widget_fg);

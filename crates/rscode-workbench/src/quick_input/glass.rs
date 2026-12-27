@@ -312,3 +312,63 @@ pub(super) fn scroll_shadow(ui: &mut Ui<'_>, top: f32, shadow: cpui::Color) {
         tail -= weight;
     }
 }
+
+// frostedGlass.css also blurs the focused row's transparent keycaps behind the input hint.
+pub(crate) fn hint_keys(ui: &mut Ui<'_>, keys: &str, edge: f32, width: f32, center: f32) {
+    use crate::vsc_ui::{KEYBINDING_LABEL_HEIGHT, VscPalette, kbd::for_each_mac_or_plain_key};
+
+    if keys.is_empty() || edge <= 0.0 {
+        return;
+    }
+    let pal = VscPalette::current();
+    let fonts = ui.font_system().clone();
+    let font = Font::ui(11.0);
+    let ink = pal.hover_widget_bg.mix(pal.list_focus_fg, 1.0 - 0.80);
+    let key = (
+        "hint-keys",
+        keys,
+        fonts.revision(),
+        [edge, width, center, ink.r, ink.g, ink.b, ink.a].map(f32::to_bits),
+    );
+    let w = (width / STEP).ceil() as usize;
+    let h = (25.0 / STEP).ceil() as usize;
+    let layer = ui.local(key, || {
+        let mut density = vec![0.0; w * h];
+        // keybindingLabel.css: 12px min content width, 5px padding, 1px stroke.
+        let mut x = edge - 4.0; // modernUI padding.css
+        let mut caps = Vec::new();
+        for step in keys.split_whitespace().rev() {
+            for part in step.split('+').rev().filter(|part| !part.is_empty()) {
+                for_each_mac_or_plain_key(part, |cap| caps.push(cap));
+                for cap in caps.drain(..).rev() {
+                    let advance = fonts.measure(font, cap);
+                    let cap_w = advance.max(12.0) + 12.0;
+                    // quickInput.css: focused border uses 30% currentColor.
+                    let border = 2.0 * (cap_w + KEYBINDING_LABEL_HEIGHT - 2.0) * 0.3;
+                    let glyph = advance * fonts.metrics(font).x_height * 0.5;
+                    scatter(
+                        &mut density,
+                        w,
+                        h,
+                        (x - cap_w * 0.5) / STEP,
+                        center / STEP,
+                        border + glyph,
+                    );
+                    x -= cap_w + 4.0;
+                }
+            }
+            x -= 6.0;
+        }
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for coverage in density {
+            let alpha = coverage * ink.a;
+            rgba.extend([ink.r, ink.g, ink.b, alpha].map(|c| (c * 255.0).round() as u8));
+        }
+        Bitmap::from_rgba(w as u32, h as u32, rgba)
+    });
+    let Some(layer) = layer else { return };
+    ui.container(Style::row().absolute().inset(1).overflow_hidden())
+        .children(|ui| {
+            ui.image(&layer).size(w as f32 * STEP, h as f32 * STEP);
+        });
+}
