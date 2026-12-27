@@ -484,7 +484,9 @@ pub(super) fn render_group_header(
         )
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
-            ui.row().gap(4).items_center().children(|ui| {
+            // abstractTree.ts:353,499 and tree.css:45-54. Translate the
+            // twistie 3px within its 6px trailing padding, keeping the label at 30px.
+            ui.row().gap(if pal.modern_ui { 4 } else { 3 }).items_center().children(|ui| {
                 render_codicon(
                     ui,
                     icons,
@@ -519,9 +521,9 @@ pub(super) fn render_group_header(
                 }
                 ui.container(
                     Style::row()
-                        .min_w(if pal.modern_ui { 19 } else { 18 })
+                        .min_w(if pal.modern_ui { 19 } else { 16 }) // scm.css:316, one tabular digit
                         .h(if pal.modern_ui { 19 } else { 18 })
-                        .px(6)
+                        .px(if pal.modern_ui { 6 } else { 5 })
                         .rounded(if pal.modern_ui { 9.5 } else { 9.0 })
                         .bg(pal.badge_bg)
                         .center(),
