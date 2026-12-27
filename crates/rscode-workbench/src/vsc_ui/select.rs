@@ -67,6 +67,8 @@ impl VscSelect {
         meta: VscSelectMeta<'_>,
     ) -> bool {
         let pal = VscPalette::current();
+        // settingsEditor2.css:698–703 inherits the workbench system font.
+        let font = super::system_font::system_font();
         let box_w = width.max(100.0);
         let current_label = options.get(*selected).map_or("", |&(_, label)| label);
         let box_bg = pal.settings_dropdown_bg;
@@ -96,7 +98,8 @@ impl VscSelect {
             })
             .children_with_response(|ui| {
                 ui.text(current_label)
-                    .text_size(13)
+                    .font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
+                    .line_height(font.size * 1.4)
                     .truncate()
                     .text_color(pal.settings_dropdown_fg);
                 let codicon_font = active_codicon_font();
@@ -211,10 +214,10 @@ impl VscSelect {
                             })
                             .children_with_response(|ui| {
                                 // selectBoxCustom.ts changes focus colors without changing weight.
-                                ui.text(label).text_size(13)
+                                ui.text(label).font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
                                     .text_color(if is_focused { sel_fg } else { pal.settings_dropdown_fg });
                                 if is_default {
-                                    ui.text("default").text_size(13).text_color(if is_focused {
+                                    ui.text("default").font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size).text_color(if is_focused {
                                         sel_fg
                                     } else {
                                         pal.picker_group_fg
@@ -235,7 +238,7 @@ impl VscSelect {
                         ui.container(Style::column().w_fill().px(6.0).py(5.0))
                             .children(|ui| {
                                 // selectBoxCustom.ts:476 sets only the background. Inherit workbench foreground.
-                                ui.text(desc).text_size(13)
+                                ui.text(desc).font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
                                     .line_height(13.0 * 1.4).text_color(pal.description_fg);
                             });
                     }

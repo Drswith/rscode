@@ -373,6 +373,14 @@ impl SettingsEditorState {
         self.dirty = true;
     }
 
+    // settingsEditor2.ts:303–309,900,1993–2004,2079. Only text also waits for the search provider.
+    fn schedule_search(&mut self, now: std::time::Duration) {
+        let debounce = std::time::Duration::from_millis(200);
+        let filter = ParsedSearchFilter::parse(&self.query);
+        let provider = !filter.terms.is_empty() && filter.terms != ["@"];
+        self.search_due = Some(now + debounce * if provider { 2 } else { 1 });
+    }
+
     /// Rebuilds cached rows and category rail only when an input changed (zero steady-frame alloc).
     pub fn ensure_synced(
         &mut self,
@@ -514,8 +522,13 @@ fn settings_search_keeps_common_rows_until_debounce_expires() {
     let resolved = ResolvedSettings::from_maps(Default::default(), Default::default());
     state.ensure_synced(&resolved, 1, &[], 0, 0);
     assert_eq!(state.rows[0].key, "editor.fontSize");
-    state.query.push_str("minimap");
-    state.search_due = Some(std::time::Duration::from_millis(200));
+    let delay = std::time::Duration::from_millis(200);
+    state.query.push_str("@modified");
+    state.schedule_search(std::time::Duration::ZERO);
+    assert_eq!(state.search_due, Some(delay));
+    state.query = "minimap".into();
+    state.schedule_search(delay);
+    assert_eq!(state.search_due, Some(delay * 3));
     state.ensure_synced(&resolved, 2, &[], 0, 0);
     assert_eq!(state.rows[0].key, "editor.fontSize");
     state.search_due = None;
