@@ -533,6 +533,7 @@ fn row_metadata_separates_navigation_groups_from_key_prefixes() {
     assert_eq!(row("editor.fontSize").display_category, "Editor");
     assert_eq!(row("editor.fontSize").description, "Controls the font size in pixels.");
     assert!(row("editor.formatOnSave").description.contains("Files: Auto Save"));
+    assert!(row("files.autoSaveDelay").description.contains("Files: Auto Save"));
     assert_eq!(row("editor.minimap.enabled").display_category, "Editor › Minimap");
     assert_eq!(row("editor.minimap.enabled").title, "Enabled");
 }

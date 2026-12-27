@@ -292,23 +292,3 @@ fn blur_preserves_ink_and_is_symmetric() {
     assert_eq!(grid[7 * 16 + 7], grid[8 * 16 + 8]);
     assert!(grid[7 * 16 + 7] > grid[6 * 16 + 7]);
 }
-
-// scrollbars.css:42–46 clips the 6px inset shadow to 3px, inset 3px on the left.
-// shortcut: use the Classic dark widget shadow RGB until scrollbar.shadow is exposed.
-pub(super) fn scroll_shadow(ui: &mut Ui<'_>, top: f32, shadow: cpui::Color) {
-    let weights = std::array::from_fn::<_, 9, _>(|i| (-0.5 * ((i + 1) as f32 / 3.0).powi(2)).exp());
-    let mut tail = weights.iter().sum::<f32>();
-    let norm = 1.0 + tail * 2.0;
-    for (i, weight) in weights.into_iter().take(3).enumerate() {
-        ui.container(
-            Style::row()
-                .absolute()
-                .left(4)
-                .right(1)
-                .top(top + i as f32)
-                .h(1)
-                .bg(shadow.alpha(tail / norm)),
-        );
-        tail -= weight;
-    }
-}

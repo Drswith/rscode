@@ -33,7 +33,7 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
         };
         width = width.max(chrome + text_width(ui, label) + suffix);
     }
-    width.round().min(FLOATING_MENU_MAX_WIDTH)
+    width.min(FLOATING_MENU_MAX_WIDTH)
 }
 
 pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
@@ -207,6 +207,11 @@ mod tests {
         assert_eq!(
             submenu_position((600.0, 420.0), 380.0, size, screen),
             (160.0, 332.0)
+        );
+        let edge = 300.75;
+        assert_eq!(
+            submenu_position((edge, 20.0), 80.0, size, screen),
+            (edge, 20.0)
         );
     }
 

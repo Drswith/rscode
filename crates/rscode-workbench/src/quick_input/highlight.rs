@@ -287,6 +287,16 @@ pub(super) fn filter_input(
     input
 }
 
+// iconlabel.css positions descriptions after the unrounded name, with a 0.5em margin.
+pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
+    let margin = 13.0 * 0.9 * 0.5;
+    if matched {
+        return margin;
+    }
+    let width = crate::vsc_ui::floating_menu::text_width(ui, label);
+    margin + width - width.ceil()
+}
+
 // style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
 fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
     let font = Font::ui(size);

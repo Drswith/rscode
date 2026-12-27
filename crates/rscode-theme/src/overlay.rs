@@ -360,11 +360,7 @@ fn apply_textmate_rule_overlay(table: &mut [HighlightStyle], rule: &RawTokenColo
         return;
     };
 
-    for capture in SyntaxCapture::ALL {
-        if capture == SyntaxCapture::Default {
-            continue;
-        }
-        let targets = capture.textmate_scopes();
+    for (id, _, targets) in SyntaxCapture::style_slots() {
         let mut matched = false;
         scope.for_each_selector(|sel| {
             if matched {
@@ -379,7 +375,7 @@ fn apply_textmate_rule_overlay(table: &mut [HighlightStyle], rule: &RawTokenColo
                 }
             }
         });
-        if matched && let Some(slot) = table.get_mut(capture as usize) {
+        if matched && let Some(slot) = table.get_mut(usize::from(id.0)) {
             apply_textmate_settings(slot, &rule.settings);
         }
     }

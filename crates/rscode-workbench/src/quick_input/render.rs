@@ -50,6 +50,8 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
+        let closing = self.last_quick_input_rect.filter(|_| !self.quick_input_open);
+        let fade = super::scrollbar::fade(ui, closing);
         if !self.quick_input_open {
             self.last_quick_input_rect = None;
             return;
@@ -287,6 +289,7 @@ impl WorkbenchApp {
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
+                    .resume_fade(fade.filter(|_| !hover_enabled))
                     .sticky_header(modern_ui || is_dark)
                     .max_h(viewport)
                     .h(viewport)
@@ -441,27 +444,19 @@ impl WorkbenchApp {
                                                     13.0,
                                                 );
                                                 if item.checked {
-                                                    render_codicon(
-                                                        ui,
-                                                        icons,
-                                                        font_kinds,
-                                                        "check",
-                                                        "✓",
-                                                        16.0,
-                                                        row_icon,
-                                                    );
+                                                    render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, row_icon);
                                                 }
                                                 if !item.detail.is_empty() {
                                                     // iconlabel.css: 90% description on the name baseline.
-                                                    ui.row().pl(12.0 * 0.5).pt(2).children(|ui| {
-                                                        ui.text(&item.detail).text_size(12).truncate().text_color(
-                                                            if !is_dark && !is_selected { fg.alpha(0.95) } else { row_sep_fg }
-                                                        );
+                                                    let gap = highlight::description_gap(ui, &item.label, !match_mask.is_empty());
+                                                    ui.row().pl(gap).pt(2).children(|ui| {
+                                                        let surface = if is_hovered_row { hover_bg } else { bg };
+                                                        let color = if !is_dark && !is_selected { surface.mix(fg, 0.95) } else { row_sep_fg };
+                                                        ui.text(&item.detail).text_size(12).truncate().text_color(color);
                                                     });
                                                 }
                                             });
-                                            let show_keycaps =
-                                                !item.hint.is_empty() && !item.hint_is_plain_text;
+                                            let show_keycaps = !item.hint.is_empty() && !item.hint_is_plain_text;
                                             let gap = if modern_ui || !show_keycaps { 4.0 } else { 8.0 };
                                             // quickInput.css: only the action bar has margin-top. A separator adds its own border.
                                             let inset = !is_customize_layout || show_sep_border || is_selected || is_hovered_row;
@@ -545,7 +540,7 @@ impl WorkbenchApp {
                         });
                     });
                 if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
-                    super::glass::scroll_shadow(ui, header_h, pal.widget_shadow);
+                    crate::vsc_ui::scroll_area::scroll_shadow(ui, header_h, 1.0, pal.scrollbar_shadow);
                 }
                 });
             });

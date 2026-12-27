@@ -179,6 +179,8 @@ pub struct VscPalette {
     pub badge_bg: Color,
     /// `--vscode-badge-foreground`
     pub badge_fg: Color,
+    /// `--vscode-scrollbar-shadow`
+    pub scrollbar_shadow: Color,
     /// `--vscode-scrollbarSlider-background`
     pub scrollbar_bg: Color,
     /// `--vscode-scrollbarSlider-hoverBackground`
@@ -402,6 +404,7 @@ impl VscPalette {
             hover_widget_border: rgba_to_color(ws.editor_hover_widget_border),
             badge_bg: rgba_to_color(ws.badge_background),
             badge_fg: rgba_to_color(ws.badge_foreground),
+            scrollbar_shadow: rgba_to_color(ws.scrollbar_shadow),
             scrollbar_bg: rgba_to_color(ws.scrollbar_slider_background),
             scrollbar_hover_bg: rgba_to_color(ws.scrollbar_slider_hover_background),
             scrollbar_active_bg: rgba_to_color(ws.scrollbar_slider_active_background),

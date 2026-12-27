@@ -80,7 +80,8 @@ impl VscFloatingMenu {
         let open_submenu_idx = state.open_submenu_idx;
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
-        let est_w = menu_width(ui, entries);
+        let intrinsic_w = menu_width(ui, entries);
+        let est_w = intrinsic_w.round();
         let est_h = menu_height(entries);
         let (x, y) = menu_position(state.anchor, (est_w, est_h), (win_w, win_h), context_menu);
         let pointer = ui.pointer();
@@ -151,7 +152,8 @@ impl VscFloatingMenu {
                     submenu_anchor = Some((
                         idx,
                         (
-                            r.x + r.w + FLOATING_MENU_ROW_PAD_X,
+                            // menu.ts:1359 uses the action's fractional DOMRect right edge.
+                            x + intrinsic_w - STROKE_THICKNESS,
                             r.y - (MENU_PADDING_Y - STROKE_THICKNESS),
                         ),
                     ));
@@ -166,7 +168,7 @@ impl VscFloatingMenu {
                 ..
             }) = entries.get(sub_idx)
         {
-            let sub_w = menu_width(ui, children);
+            let sub_w = menu_width(ui, children).round();
             let sub_h = menu_height(children);
             let (sx, sy) = submenu_position(
                 sub_pos,

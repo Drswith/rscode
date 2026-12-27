@@ -10,6 +10,7 @@ mod parse;
 pub mod providers;
 pub mod ref_commands;
 mod render;
+mod scrollbar;
 
 pub use customize_layout::CustomizeLayoutAction;
 pub use highlight::{MatchMask, compute_match_mask};

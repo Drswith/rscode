@@ -1,6 +1,7 @@
 //! Zero-full-string `Rope` Tree-sitter parser, highlight bucketer, fold & symbol extractor.
 
 mod outline;
+mod typescript;
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -293,6 +294,7 @@ fn build_snapshot(
     // 1. Collect per-line raw highlight intervals from query matches.
     let mut raw_per_line: Vec<Vec<RawLineSpan>> = vec![Vec::new(); line_count];
     let mut order = 0_usize;
+    let mut bindings = typescript::Bindings::default();
     let mut matches = cursor.matches(&compiled.highlight_query, root, RopeTextProvider { rope });
     while let Some(m) = matches.next() {
         for capture in m.captures() {
@@ -307,6 +309,13 @@ fn build_snapshot(
             if start_byte >= end_byte {
                 continue;
             }
+            let style_id = if matches!(language, LanguageId::TypeScript | LanguageId::Tsx)
+                && matches!(style_id.0, 21 | 26)
+            {
+                bindings.resolve(node, rope, style_id)
+            } else {
+                style_id
+            };
             let node_len = end_byte - start_byte;
             let start_line = rope.byte_to_line(start_byte).min(line_count - 1);
             let end_line = rope.byte_to_line(end_byte - 1).min(line_count - 1);

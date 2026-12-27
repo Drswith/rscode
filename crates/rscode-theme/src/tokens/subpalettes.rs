@@ -150,6 +150,8 @@ pub struct WidgetAndSurfaceTokens {
     pub badge_background: Rgba8,
     /// `badge.foreground`
     pub badge_foreground: Rgba8,
+    /// `scrollbar.shadow` (miscColors.ts:52).
+    pub scrollbar_shadow: Rgba8,
     /// `scrollbarSlider.background`
     pub scrollbar_slider_background: Rgba8,
     /// `scrollbarSlider.hoverBackground`
@@ -350,6 +352,7 @@ impl WidgetAndSurfaceTokens {
             editor_widget_border: Self::default_editor_border(fg), widget_shadow: Rgba8::rgba(0x0000005C),
             editor_hover_widget_background: Rgba8::rgb(0x202020), editor_hover_widget_foreground: fg,
             editor_hover_widget_border: Self::default_editor_border(fg), badge_background: Rgba8::rgb(0x616161),
+            scrollbar_shadow: Rgba8::rgb(0x000000),
             badge_foreground: Rgba8::rgb(0xF8F8F8), scrollbar_slider_background: Rgba8::rgba(0x79797966),
             scrollbar_slider_hover_background: Rgba8::rgba(0x646464B3),
             scrollbar_slider_active_background: Rgba8::rgba(0xBFBFBF66),
@@ -364,6 +367,7 @@ impl WidgetAndSurfaceTokens {
             editor_widget_border: Self::default_editor_border(fg), widget_shadow: Rgba8::rgba(0x00000029),
             editor_hover_widget_background: Rgba8::rgb(0xF8F8F8), editor_hover_widget_foreground: fg,
             editor_hover_widget_border: Self::default_editor_border(fg), badge_background: Rgba8::rgb(0xCCCCCC),
+            scrollbar_shadow: Rgba8::rgb(0xDDDDDD),
             badge_foreground: Rgba8::rgb(0x3B3B3B), scrollbar_slider_background: Rgba8::rgba(0x64646466),
             scrollbar_slider_hover_background: Rgba8::rgba(0x646464B3),
             scrollbar_slider_active_background: Rgba8::rgba(0x00000099),
@@ -444,6 +448,7 @@ pub(crate) fn apply_subpalette_key(
         "editorHoverWidget.border" => { ws.editor_hover_widget_border = v; flags.editor_hover_widget_border = true; }
         "badge.background" => { colors.badge_bg = v; ws.badge_background = v; flags.badge_bg = true; }
         "badge.foreground" => { colors.badge_fg = v; ws.badge_foreground = v; flags.badge_fg = true; }
+        "scrollbar.shadow" => ws.scrollbar_shadow = v,
         "scrollbarSlider.background" => { ws.scrollbar_slider_background = v; flags.scrollbar_bg = true; }
         "scrollbarSlider.hoverBackground" => { ws.scrollbar_slider_hover_background = v; flags.scrollbar_hover_bg = true; }
         "scrollbarSlider.activeBackground" => { ws.scrollbar_slider_active_background = v; flags.scrollbar_active_bg = true; }

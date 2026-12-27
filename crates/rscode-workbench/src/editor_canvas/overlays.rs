@@ -157,10 +157,9 @@ pub(super) fn paint_scrollbar(
         0.0
     };
     // scrollDecoration.ts and scrollDecoration.css: inset 0 6px 6px -6px when scrolled.
-    // shortcut: use the Classic dark shadow RGB until scrollbar.shadow is exposed by rscode-theme.
     let modern = vsc_ui::VscPalette::current().modern_ui;
     if snap.scroll_y + zone > 0.0 && !modern && theme.is_dark {
-        let shadow = to_cpui_color(theme.colors.widget_surface.widget_shadow);
+        let shadow = to_cpui_color(theme.colors.widget_surface.scrollbar_shadow);
         // Discrete Gaussian half-kernel, sigma = CSS blur radius / 2.
         let weights =
             std::array::from_fn::<_, 9, _>(|i| (-0.5 * ((i + 1) as f32 / 3.0).powi(2)).exp());
@@ -175,7 +174,7 @@ pub(super) fn paint_scrollbar(
                     1.0,
                 ),
                 0.0,
-                shadow.alpha(tail / norm),
+                shadow.alpha(shadow.a * tail / norm),
                 rect,
             );
             tail -= weight;
@@ -194,7 +193,6 @@ pub(super) fn paint_scrollbar(
         let radius = if modern { vsc_ui::CORNER_RADIUS_SMALL } else { 0.0 };
         frame.rounded(thumb, radius, color.alpha(color.a * opacity));
     };
-    // shortcut: use the widest visible line until the editor caches measured line widths.
     if let Some(thumb) = horizontal_thumb(code, columns, cell, snap.scroll_x) {
         paint(frame, thumb);
     }

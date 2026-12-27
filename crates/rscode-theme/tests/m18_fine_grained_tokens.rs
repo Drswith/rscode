@@ -148,6 +148,7 @@ fn dark_2026_subpalettes_parse_verbatim_with_zero_454545_menu_border() {
     assert_eq!(c.widget_surface.editor_hover_widget_border, Rgba8::rgb(0x2A2B2C));
     assert_eq!(c.widget_surface.badge_background, Rgba8::rgb(0x307E9F));
     assert_eq!(c.widget_surface.badge_foreground, Rgba8::rgb(0xFFFFFF));
+    assert_eq!(c.widget_surface.scrollbar_shadow, Rgba8::rgba(0x191B1D4D));
     assert_eq!(c.widget_surface.scrollbar_slider_background, Rgba8::rgba(0xA8A9AA85));
     assert_eq!(c.widget_surface.scrollbar_slider_hover_background, Rgba8::rgba(0xA8A9AA90));
     assert_eq!(c.widget_surface.scrollbar_slider_active_background, Rgba8::rgba(0xA8A9AA9C));
@@ -168,6 +169,7 @@ fn light_2026_dark_modern_and_light_modern_parse_and_derive_tokens() {
     assert_eq!(l26.button.secondary_background, Rgba8::rgb(0xEAEAEA));
     assert_eq!(l26.button.toolbar_hover_background, Rgba8::rgba(0x0000001F));
     assert_eq!(l26.button.toolbar_active_background, Rgba8::rgb(0xD6D6D8));
+    assert_eq!(l26.widget_surface.scrollbar_shadow, Rgba8::rgba(0x00000000));
     assert_eq!(l26.widget_surface.widget_shadow, Rgba8::rgba(0x00000000));
     assert_eq!(l26.widget_surface.surface_border, Rgba8::rgb(0xE4E5E6));
     assert_eq!(l26.widget_surface.editor_hover_widget_border, Rgba8::rgb(0xE4E5E6));

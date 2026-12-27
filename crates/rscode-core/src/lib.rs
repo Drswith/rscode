@@ -3,12 +3,14 @@
 #![forbid(unsafe_code)]
 
 mod buffer;
+mod cursor;
 mod diff;
 mod find;
 pub mod snippets;
 mod undo;
 
-pub use buffer::{CursorMotion, ExternalChangeAction, TextBuffer};
+pub use buffer::{ExternalChangeAction, TextBuffer};
+pub use cursor::CursorMotion;
 pub use diff::{
     AlignedDiff, AlignedDiffRow, DiffHunk, DiffRowKind, LineDiffMark, build_hunk_patch,
     compute_aligned_diff,
