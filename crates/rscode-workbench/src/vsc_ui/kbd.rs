@@ -65,6 +65,45 @@ fn for_each_mac_or_plain_key<'a>(part: &'a str, mut f: impl FnMut(&'a str)) {
     }
 }
 
+// frostedGlass.css blur(12px) over the focused Quick Input row.
+// shortcut: project each cap's border and glyph area until cpui exposes the backdrop.
+pub(super) fn blur_keycaps(ui: &mut Ui<'_>, chord: &str, edge: f32, center_y: f32) {
+    if chord.is_empty() || chord.contains([' ', '+']) {
+        return;
+    }
+    let font = cpui::Font::ui(11.0);
+    let fonts = ui.font_system().clone();
+    let pal = VscPalette::current();
+    let fg = pal.list_focus_fg;
+    let cap_width = |key: &str| 12.0 + fonts.measure(font, key).max(12.0);
+    let mut left = edge;
+    for_each_mac_or_plain_key(chord, |key| left -= cap_width(key) + 4.0);
+    ui.container(Style::row().absolute().inset(1).overflow_hidden())
+        .children(|ui| {
+            for_each_mac_or_plain_key(chord, |key| {
+                let width = cap_width(key);
+                let border = 2.0 * (width + KEYBINDING_LABEL_HEIGHT - 2.0) * 0.30;
+                let glyph = fonts.measure(font, key) * fonts.metrics(font).x_height * 0.5;
+                let sigma = 12.0;
+                let peak = (border + glyph) / (std::f32::consts::TAU * sigma * sigma);
+                let tint = pal.hover_widget_bg.mix(fg, 1.0 - 0.80).alpha(peak * fg.a);
+                let r = 3.0 * sigma / std::f32::consts::SQRT_2;
+                let blur = cpui::Gradient::radial(tint, tint.alpha(0.0))
+                    .via(tint.alpha(tint.a * (-0.5_f32).exp()))
+                    .via_at(1.0 / 3.0);
+                ui.container(
+                    Style::row()
+                        .absolute()
+                        .size(2.0 * r, 2.0 * r)
+                        .left(left + width * 0.5 - r - 1.0)
+                        .top(center_y - r - 1.0)
+                        .bg_gradient(blur),
+                );
+                left += width + 4.0;
+            });
+        });
+}
+
 /// Locked skinless VS Code keyboard shortcut keycap label (`18px` height, `3px` radius, bevel).
 pub struct VscKeybindingLabel;
 
@@ -200,6 +239,33 @@ impl VscKeybindingLabel {
                     let font = cpui::Font::ui(11.0);
                     if cfg!(target_os = "macos") && ui.scale_factor() == 1.0 && fg.a == 1.0 {
                         let luma = 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b;
+                        // Modern's fractional inline boxes need the regular advance before
+                        // stem darkening. Keep the Classic raster path unchanged.
+                        if pal.modern_ui {
+                            let width = ui.font_system().measure(font, key);
+                            let label = ui.text(key).text_size(11).line_height(10);
+                            if key.chars().count() != 1 {
+                                label.text_color(fg);
+                            } else if luma >= 0.5 {
+                                label.w(width).font_semibold().text_color(fg);
+                            } else {
+                                // Use cpui-render's dark-ink contrast factor in one pass.
+                                let gamma = super::glyph_gamma(fg);
+                                let ink = cpui::Color {
+                                    r: fg.r / gamma,
+                                    g: fg.g / gamma,
+                                    b: fg.b / gamma,
+                                    ..fg
+                                };
+                                let w = if key.chars().all(char::is_alphanumeric) {
+                                    width
+                                } else {
+                                    width.ceil()
+                                };
+                                label.w(w).text_color(ink);
+                            }
+                            return;
+                        }
                         let ink = fg.alpha(luma * luma * (3.0 - 2.0 * luma));
                         let metrics = ui.font_system().metrics(font);
                         let h = metrics.ascent + metrics.descent;

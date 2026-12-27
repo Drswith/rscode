@@ -287,6 +287,17 @@ pub(super) fn filter_input(
     input
 }
 
+// quickInput.css:380. NSFont.systemFont tracking for printable ASCII grows
+// by 96/8192 em per character between the 13px menu and 11px separator.
+pub(super) fn separator_width(ui: &Ui<'_>, text: &str) -> f32 {
+    if cfg!(target_os = "macos") && text.bytes().all(|b| (b' '..=b'~').contains(&b)) {
+        let em = crate::vsc_ui::floating_menu::text_width(ui, text) / 13.0;
+        (em + text.len() as f32 * 96.0 / 8192.0) * 11.0
+    } else {
+        ui.font_system().measure(Font::ui(11.0), text)
+    }
+}
+
 // iconlabel.css: add 0.5em after the name. Snap its end once rather than rounding up.
 pub(super) fn description_gap(ui: &Ui<'_>, label: &str, matched: bool) -> f32 {
     let margin = 12.0 * 0.5;
@@ -347,6 +358,24 @@ fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn separator_preserves_system_font_advances() {
+        struct Probe;
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                // NSFont.systemFont(ofSize: 11), before layout snaps to device pixels.
+                assert_eq!(separator_width(ui, "Modes"), 35.234375);
+                assert_eq!(separator_width(ui, "ABC"), 22.708984);
+                assert_eq!(
+                    separator_width(ui, "帮助"),
+                    ui.font_system().measure(Font::ui(11.0), "帮助")
+                );
+            }
+        }
+        cpui_test::Harness::with(cpui_test::Setup::new().fonts(cpui_test::fonts()), Probe).settle();
+    }
 
     #[test]
     fn quick_open_hint_yields_to_typing() {

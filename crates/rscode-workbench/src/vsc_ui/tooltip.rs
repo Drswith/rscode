@@ -517,32 +517,30 @@ impl VscHoverTooltip {
         input: &Response,
         rect: Rect,
         label: &str,
-        first_row: Option<Color>,
+        first_row: Option<(Color, &str)>,
     ) {
         if Self::should_show(ui, input, TOOLTIP_DELAY, Some(HoverGroup::Workbench), Some(rect))
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();
             let width = ui.font_system().measure(cpui::Font::ui(12.0), label) + 18.0;
-            let left = (x.floor() + 10.0).min((w - width - 2.0).max(0.0));
+            let left = (x + 10.0).min((w - width - 2.0).max(0.0));
             let top = if rect.y >= 25.0 {
                 rect.y - 25.0
             } else {
                 // hoverWidget.ts computes target.bottom - 2 for the input inside its outline.
                 (rect.y + rect.h - STROKE_THICKNESS).min((h - 25.0).max(0.0))
             };
-            let radius = if VscPalette::current().modern_ui {
-                super::CORNER_RADIUS_LARGE
-            } else {
-                5.0
-            };
+            let pal = VscPalette::current();
+            let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
             let edge = rect.right() - left;
-            let backdrop = first_row.filter(|_| top > rect.y)
-                .map(|row| (row, edge, width));
+            let below = first_row.filter(|_| top > rect.y);
+            let backdrop = below.map(|(row, _)| (row, edge, width));
             Self::card(ui, (left, top), radius, backdrop, |ui| {
-                ui.text(label)
-                    .text_size(12)
-                    .text_color(VscPalette::current().hover_widget_fg);
+                if pal.modern_ui && let Some((_, chord)) = below {
+                    super::kbd::blur_keycaps(ui, chord, edge, rect.bottom() + 6.0 + 11.0 - top);
+                }
+                ui.text(label).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
             });
         }
     }
