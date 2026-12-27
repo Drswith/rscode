@@ -119,6 +119,7 @@ impl VscBreadcrumbs {
                     .overflow_hidden(),
             )
             .children_with_response(|ui| {
+                let mut advance = 0.0_f32;
                 for (idx, seg) in segments.iter().enumerate() {
                     // editortitlecontrol.css and breadcrumbsWidget.ts put the separator inside the item.
                     let active = selected == Some(idx);
@@ -133,17 +134,23 @@ impl VscBreadcrumbs {
                         .container(Style::row().h(BREADCRUMBS_HEIGHT).items_center())
                         .children_with_response(|ui| {
                             if let Some(glyph) = seg.icon_glyph {
-                                let (font, gap) = if seg.is_seti_icon {
-                                    (seti_font, 6)
+                                // Seti's 150% font occupies the fixed 16px iconLabel.css slot.
+                                let (font, size, gap) = if seg.is_seti_icon {
+                                    (seti_font, 20, 6)
                                 } else {
-                                    (codicon_font, 3)
+                                    (codicon_font, 16, 3)
                                 };
                                 ui.container(Style::row().w(16 + gap).items_center()).children(|ui| {
-                                    ui.text(glyph).font(font).text_size(16).text_color(seg.icon_color.unwrap_or(fg));
+                                    ui.text(glyph).font(font).text_size(size).text_color(seg.icon_color.unwrap_or(fg));
                                 });
                             }
-                            let (_, label) = ui.container(Style::column().items_center()).children_with_response(|ui| {
-                                ui.text(seg.label).text_size(13).text_color(fg);
+                            // Snap cumulative CSS advances so each separator lands on a device pixel.
+                            let start = advance.round();
+                            advance += super::floating_menu::text_width(ui, seg.label);
+                            let width = advance.round() - start;
+                            let (_, label) = ui.container(Style::column().w(width).items_start()).children_with_response(|ui| {
+                                let natural = ui.font_system().measure(cpui::Font::ui(13.0), seg.label).ceil();
+                                ui.text(seg.label).w(natural).text_size(13).truncate().text_color(fg);
                                 if active {
                                     ui.container(Style::row().absolute().bottom(0).left(0).right(0).h(1).bg(fg));
                                 }

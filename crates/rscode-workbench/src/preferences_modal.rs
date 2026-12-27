@@ -102,7 +102,7 @@ impl WorkbenchApp {
         let header_border = to_cpui_color(self.colors.title_bar_border);
         let header_bg = to_cpui_color(self.colors.title_bar_bg);
         let body_bg = to_cpui_color(self.colors.editor_bg);
-        let fg = to_cpui_color(self.colors.editor_fg);
+        let fg = to_cpui_color(self.colors.title_bar_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
         let hover_bg = to_cpui_color(self.colors.list_hover_bg);
         let when_ctx = self.when_context();

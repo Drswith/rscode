@@ -130,15 +130,7 @@ pub(super) fn render_setting_row(
 
                         ui.container(Style::column().w_fill().min_h(20).justify_center())
                             .children(|ui| {
-                                // settingsEditor2.css:519,587. Match -apple-system tracking on the
-                                // fallback UI face using the mean a-z advance (floating_menu/metrics.rs).
-                                let tracking = if cfg!(target_os = "macos") && row.description.is_ascii() {
-                                    let alphabet = "abcdefghijklmnopqrstuvwxyz";
-                                    let width = ui.font_system().measure(cpui::Font::ui(13.0), alphabet);
-                                    (crate::vsc_ui::floating_menu::text_width(ui, alphabet) - width) / alphabet.len() as f32
-                                } else {
-                                    0.0
-                                };
+                                let tracking = crate::vsc_ui::select::ui_tracking(ui, &row.description);
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
                                         ui.text(text).text_size(13).line_height(13.0 * 1.4)

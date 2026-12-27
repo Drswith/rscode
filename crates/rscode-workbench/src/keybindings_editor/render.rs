@@ -108,7 +108,7 @@ pub fn render_keybindings_editor(
 
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
-            // Top search bar with inline `Record Keys`, `Clear`, and `Sort by Precedence` icons.
+            // Top search bar with inline `Record Keys`, `Sort by Precedence`, and `Clear` icons.
             // (`keybindingsEditor.css`: padding 11px 10px 11px 27px).
             ui.container(
                 Style::column()
@@ -146,10 +146,12 @@ pub fn render_keybindings_editor(
                     focus_search,
                     |ui, p| {
                         // Record Keys icon.
+                        // keybindingsEditor.css: 10px inset and 4px margins, including the input’s 2px gap.
                         let (_, rec_r) = ui
                             .container(
                                 Style::row()
-                                    .size(20, 20)
+                                    .size(22, 22)
+                                    .mr(4 - 2)
                                     .rounded(3)
                                     .bg(if record_active {
                                         p.input_opt_active_bg
@@ -180,11 +182,11 @@ pub fn render_keybindings_editor(
                                     font_kinds,
                                     "record-keys",
                                     "⌨",
-                                    13.0,
+                                    16.0,
                                     if record_active {
                                         p.input_opt_active_fg
                                     } else {
-                                        muted
+                                        p.icon_fg
                                     },
                                 );
                             });
@@ -204,48 +206,12 @@ pub fn render_keybindings_editor(
                             toggle_record_filter = true;
                         }
 
-                        // Clear Keybindings Search Input icon.
-                        let (_, clr_r) = ui
-                            .container(Style::row().size(20, 20).rounded(3).center())
-                            .hover(|s| {
-                                if has_query {
-                                    s.bg(p.input_opt_hover_bg)
-                                } else {
-                                    s
-                                }
-                            })
-                            .children_with_response(|ui| {
-                                render_codicon(
-                                    ui,
-                                    icons,
-                                    font_kinds,
-                                    "clear-all",
-                                    "×",
-                                    13.0,
-                                    if has_query { fg } else { muted.alpha(0.45) },
-                                );
-                            });
-                        if has_query && clr_r.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        workbench_tooltip(
-                            ui,
-                            &clr_r,
-                            "Clear Keybindings Search Input",
-                            None,
-                            Side::Bottom,
-                            keymap,
-                            when_ctx,
-                        );
-                        if has_query && clr_r.clicked() {
-                            clear_clicked = true;
-                        }
-
                         // Sort by Precedence icon.
                         let (_, sort_r) = ui
                             .container(
                                 Style::row()
-                                    .size(20, 20)
+                                    .size(22, 22)
+                                    .mr(4 - 2)
                                     .rounded(3)
                                     .bg(if sort_active {
                                         p.input_opt_active_bg
@@ -276,11 +242,11 @@ pub fn render_keybindings_editor(
                                     font_kinds,
                                     "sort-precedence",
                                     "⇅",
-                                    13.0,
+                                    16.0,
                                     if sort_active {
                                         p.input_opt_active_fg
                                     } else {
-                                        muted
+                                        p.icon_fg
                                     },
                                 );
                             });
@@ -298,6 +264,43 @@ pub fn render_keybindings_editor(
                         );
                         if sort_r.clicked() {
                             toggle_sort_precedence = true;
+                        }
+
+                        // Clear Keybindings Search Input icon.
+                        let (_, clr_r) = ui
+                            .container(Style::row().size(22, 22).mr(10 + 4).rounded(3).center())
+                            .hover(|s| {
+                                if has_query {
+                                    s.bg(p.input_opt_hover_bg)
+                                } else {
+                                    s
+                                }
+                            })
+                            .children_with_response(|ui| {
+                                render_codicon(
+                                    ui,
+                                    icons,
+                                    font_kinds,
+                                    "clear-all",
+                                    "×",
+                                    16.0,
+                                    if has_query { fg } else { muted.alpha(0.45) },
+                                );
+                            });
+                        if has_query && clr_r.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        workbench_tooltip(
+                            ui,
+                            &clr_r,
+                            "Clear Keybindings Search Input",
+                            None,
+                            Side::Bottom,
+                            keymap,
+                            when_ctx,
+                        );
+                        if has_query && clr_r.clicked() {
+                            clear_clicked = true;
                         }
                     },
                 )
@@ -493,7 +496,7 @@ pub fn render_keybindings_editor(
     // Centered translucent-backdrop `Define Keybinding` modal recorder (`.defineKeybindingWidget`).
     if let Some(rec) = state.recording.as_ref() {
         let (dismiss, filter_query, modal_rect) =
-            render_define_keybinding_modal(ui, rec, &pal, fg, muted, warn_fg);
+            render_define_keybinding_modal(ui, rec, &pal, pal.editor_widget_fg, muted, warn_fg);
         state.last_record_modal_rect = Some(modal_rect);
         if let Some(q) = filter_query {
             state.recording = None;
