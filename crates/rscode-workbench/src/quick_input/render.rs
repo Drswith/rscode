@@ -12,6 +12,7 @@ use std::cell::Cell;
 
 use cpui::{CursorIcon, Place, Side, Style, Ui};
 
+use super::scrollbar::{self, List};
 use crate::focus_zone::list_focus_colors_for_theme;
 use crate::quick_input::{
     QuickInputAction, QuickInputMode, customize_layout, highlight, mode_for_query,
@@ -51,7 +52,7 @@ impl WorkbenchApp {
 
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
         if !self.quick_input_open {
-            super::scrollbar::fade(ui, None, false);
+            scrollbar::fade(ui, List::Closed);
             self.last_quick_input_rect = None;
             return;
         }
@@ -146,7 +147,14 @@ impl WorkbenchApp {
         };
 
         let list_rect = cpui::Rect::new(modal_x + 1.0, modal_y + header_h, inner_w, list_h);
-        let fade = super::scrollbar::fade(ui, (raw_h > list_h).then_some(list_rect), hover_enabled);
+        let list = if raw_h <= list_h {
+            List::Fits
+        } else if hover_enabled && pointer.is_some_and(|(x, y)| list_rect.contains(x, y)) {
+            List::Hovered
+        } else {
+            List::Idle
+        };
+        let fade = scrollbar::fade(ui, list);
         let is_dark = self.is_dark_theme;
         let font_kinds = self.font_kinds;
 
