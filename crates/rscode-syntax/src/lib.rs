@@ -8,12 +8,12 @@ mod languages;
 pub mod syntect_track;
 mod worker;
 
-use std::ops::{Range, RangeInclusive};
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 use rscode_core::BufferId;
 
-pub use captures::capture_style_id_for_name;
+pub use captures::{HighlightSpan, capture_style_id_for_name};
 pub use engine::{SyntaxEngine, input_edit_from_points};
 pub use syntect_track::{
     SyntaxEngineTrack, TextMateError, TextMateGrammarRegistry, scope_stack_to_capture_style_id,
@@ -158,15 +158,6 @@ impl LanguageId {
 /// Dense `O(1)` index into a theme's pre-resolved `syntax_table`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CaptureStyleId(pub u16);
-
-/// Byte span within a line associated with a resolved syntax capture style.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HighlightSpan {
-    /// UTF-8 byte range relative to the line start.
-    pub byte_range: Range<usize>,
-    /// Pre-mapped capture style index.
-    pub style_id: CaptureStyleId,
-}
 
 /// Collapsible code region extracted from syntax tree nodes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,6 +339,7 @@ mod tests {
             ("text.literal", 31),
             ("invalid", 32),
             ("error", 32),
+            ("punctuation.definition.template-expression.end.ts", 33),
             ("@comment", 1),
             ("unknown.custom", 0),
         ];

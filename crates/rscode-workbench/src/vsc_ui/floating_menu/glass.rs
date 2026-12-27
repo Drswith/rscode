@@ -225,7 +225,7 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
                 let fg = spans
                     .peek()
                     .filter(|s| s.byte_range.contains(&byte))
-                    .and_then(|s| app.active_theme.style_for(s.style_id).fg)
+                    .and_then(|s| app.active_theme.style_for_span(s, opts.bracket_pair_colorization).fg)
                     .unwrap_or(colors.editor_fg);
                 add(
                     rect.x + x,

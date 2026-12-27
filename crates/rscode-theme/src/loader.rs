@@ -426,6 +426,16 @@ impl ThemePackage {
         ThemeLoader::load_from_path(path)
     }
 
+    /// Apply bracket decorations after syntax styling, preserving font attributes.
+    #[must_use]
+    pub fn style_for_span(&self, span: &rscode_syntax::HighlightSpan, colorize: bool) -> crate::HighlightStyle {
+        let mut style = self.style_for(span.style_id);
+        if colorize && let Some(class) = span.bracket_class {
+            style.fg = self.colors.bracket_foreground(usize::from(class)).or(style.fg);
+        }
+        style
+    }
+
     /// Returns the pre-resolved [`crate::HighlightStyle`] for `id` in `O(1)` time.
     #[must_use]
     pub fn style_for(&self, id: rscode_syntax::CaptureStyleId) -> crate::HighlightStyle {

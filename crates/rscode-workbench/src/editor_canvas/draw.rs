@@ -123,6 +123,40 @@ pub(crate) fn draw_styled_segment(
     }
 }
 
+fn identifier(span: &HighlightSpan) -> bool {
+    use rscode_theme::SyntaxCapture::{Attribute, Constant};
+    (Constant.style_id().0..=Attribute.style_id().0).contains(&span.style_id.0)
+}
+
+// shortcut: match complete syntax identifiers until documentHighlights supplies semantic ranges.
+pub(super) fn focused_word<'a>(
+    buf: &'a TextBuffer, syntax: &rscode_syntax::SyntaxSnapshot, focused: bool,
+) -> Option<ropey::RopeSlice<'a>> {
+    let caret = buf.selections().primary();
+    if !focused || !caret.is_caret() || buf.selections().as_slice().len() != 1 || syntax.version != buf.version() {
+        return None;
+    }
+    let point = buf.char_to_point(caret.head);
+    let spans = syntax.line_highlights.get(point.line as usize)?;
+    let byte = point.col_utf8 as usize;
+    let span = spans.iter().find(|s| identifier(s) && (s.byte_range.start..=s.byte_range.end).contains(&byte))?;
+    buf.rope().line(point.line as usize).get_byte_slice(span.byte_range.clone())
+}
+
+#[test]
+fn word_highlight_needs_a_focused_identifier() {
+    use rscode_core::{BufferId, SelectionSet};
+    let id = BufferId(1);
+    let mut buf = TextBuffer::from_str(id, "export function greet() { greet(); }");
+    let syntax = rscode_syntax::SyntaxEngine::new().parse_full(
+        id, buf.version(), rscode_syntax::LanguageId::TypeScript, buf.rope(),
+    );
+    assert!(focused_word(&buf, &syntax, true).is_none());
+    buf.set_selections(SelectionSet::single(Selection::caret(17)));
+    assert!(focused_word(&buf, &syntax, false).is_none());
+    assert_eq!(focused_word(&buf, &syntax, true).unwrap(), "greet");
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_highlighted_slice(
     frame: &mut Frame<'_>,
@@ -139,12 +173,15 @@ pub(crate) fn draw_highlighted_slice(
     max_col: u32,
     clip: Rect,
     tab_width: u32,
-    ligatures: bool,
+    opts: &super::EditorRenderOptions,
+    word: Option<ropey::RopeSlice<'_>>,
+    row_y: f32,
 ) {
     let seg_str = &line_str[slice_byte_start..slice_byte_end];
     if seg_str.is_empty() {
         return;
     }
+    let ligatures = opts.font_ligatures;
     let mut cursor = slice_byte_start;
     let mut col = 0_u32;
 
@@ -174,7 +211,16 @@ pub(crate) fn draw_highlighted_slice(
                 min_col, max_col, default_fg, clip, tab_width, ligatures,
             );
         }
-        let style = theme.style_for(span.style_id);
+        if identifier(span)
+            && let Some(word) = word
+            && line_str.get(span.byte_range.clone()).is_some_and(|text| word == text)
+        {
+            let x = code_x0 + col as f32 * cell_w;
+            let width = super::string_cell_width(&line_str[s..e], col, tab_width) as f32 * cell_w;
+            let bg = to_cpui_color(theme.colors.editor_word_highlight_bg);
+            frame.rect_clipped(Rect::new(x, row_y, width, opts.line_height), 0.0, bg, clip);
+        }
+        let style = theme.style_for_span(span, opts.bracket_pair_colorization);
         let color = style.fg.map_or(default_fg, to_cpui_color);
         let mut font = base_font;
         if style.bold {

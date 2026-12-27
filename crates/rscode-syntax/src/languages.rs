@@ -248,7 +248,16 @@ fn compile(lang: LanguageId) -> Result<CompiledLanguage, tree_sitter::QueryError
     let capture_styles = highlight_query
         .capture_names()
         .iter()
-        .map(|name| capture_style_id_for_name(name))
+        .map(|name| {
+            // JS/TS use punctuation.special for the two template_substitution delimiters.
+            if *name == "punctuation.special"
+                && matches!(lang, LanguageId::JavaScript | LanguageId::TypeScript | LanguageId::Tsx)
+            {
+                capture_style_id_for_name("punctuation.definition.template-expression")
+            } else {
+                capture_style_id_for_name(name)
+            }
+        })
         .collect();
     Ok(CompiledLanguage {
         language,
