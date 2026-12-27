@@ -178,6 +178,7 @@ impl LoopbackOpenVsxServer {
                             let _ = stream.write_all(resp.as_bytes());
                             let _ = stream.write_all(body);
                             let _ = stream.flush();
+                            let _ = stream.shutdown(std::net::Shutdown::Write);
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                             std::thread::sleep(Duration::from_millis(5));
@@ -579,6 +580,20 @@ fn click_panel_tab(h: &mut Harness<WorkbenchApp>, target: PanelTab) {
     }
 }
 
+fn click_command_center_palette(h: &mut Harness<WorkbenchApp>) {
+    // Replicate `scripts/capture-fullwindow-ui-pairs.mjs:269` (`openCommandPalette`):
+    // Electron clicks `.command-center-quick-pick` to open Command Palette for every non-special
+    // `runCommandByLabel`, leaving the real pointer hovering the Command Center capsule.
+    let cc = h
+        .app
+        .last_command_center_rect
+        .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
+    h.click_at((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
+    h.frame();
+    let _ = h.key(Key::Escape);
+    h.settle();
+}
+
 fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
     match cmd {
         "Explorer: Expand Outline" => {
@@ -613,19 +628,24 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
         }
         "View: Show Problems" => {
             click_panel_tab(h, PanelTab::Problems);
+            click_command_center_palette(h);
         }
         "View: Show Output" => {
             click_panel_tab(h, PanelTab::Output);
+            click_command_center_palette(h);
         }
         "View: Show Debug Console" => {
             click_panel_tab(h, PanelTab::DebugConsole);
+            click_command_center_palette(h);
         }
         "View: Show Terminal" => {
             click_panel_tab(h, PanelTab::Terminal);
+            click_command_center_palette(h);
         }
         "Terminal: Split Terminal" => {
             click_panel_tab(h, PanelTab::Terminal);
             h.app.execute_command(CommandId::TERMINAL_SPLIT);
+            click_command_center_palette(h);
         }
         "View: Toggle Maximized Panel" => {
             let max_btn = h
@@ -636,13 +656,29 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
             if let Some(pt) = max_btn {
                 h.click_at(pt);
             }
+            click_command_center_palette(h);
         }
         "View: Toggle Panel" => h.app.execute_command(CommandId::TOGGLE_PANEL),
         "Find" => h.app.execute_command(CommandId::FIND_IN_FILE),
         "Git: Open Changes" => {
-            let _ = h.app.open_diff_tab(Path::new("src/lib.rs"), false, false);
+            // Replicate Electron `capture-fullwindow-ui-pairs.mjs:391`: execute via Command Palette
+            // (in golden `fw_36`, `app.ts` is unmodified so no diff tab opens on `app.ts`).
+            click_command_center_palette(h);
+            let cc = h
+                .app
+                .last_command_center_rect
+                .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
+            h.click_at((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
+            h.frame();
+            h.type_text(">Git: Open Changes");
+            h.frame();
+            let _ = h.key(Key::Enter);
+            h.settle();
         }
-        "Preferences: Open Settings (UI)" => h.app.open_settings_editor(),
+        "Preferences: Open Settings (UI)" => {
+            click_command_center_palette(h);
+            h.app.open_settings_editor();
+        }
         "Preferences: Open Keyboard Shortcuts" => h.app.open_keybindings_editor(),
         "Preferences: Define Keybinding" => {
             h.app.open_keybindings_editor();
@@ -658,46 +694,45 @@ fn run_command_label(h: &mut Harness<WorkbenchApp>, cmd: &str) {
             }
         }
         "Notifications: Show Notifications" => {
+            click_command_center_palette(h);
             let st = h
                 .app
                 .last_layout
                 .status_bar_rect
                 .unwrap_or(Rect::new(0.0, 778.0, 1280.0, 22.0));
             h.click_at((st.x + st.w - 16.0, st.y + st.h * 0.5));
+            let cc = h
+                .app
+                .last_command_center_rect
+                .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
+            h.move_to((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
         }
         "Notifications: Push Demo" => {
-            if let Some(ws_root) = h
-                .app
-                .workspace_index
-                .as_ref()
-                .map(|i| i.root().to_path_buf())
-            {
-                let tasks_json = r#"{
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "Workspace Auto Task",
-      "type": "shell",
-      "command": "echo ok",
-      "runOptions": { "runOn": "folderOpen" }
-    }
-  ]
-}"#;
-                let _ = std::fs::create_dir_all(ws_root.join(".vscode"));
-                let _ = std::fs::write(ws_root.join(".vscode/tasks.json"), tasks_json);
-                let _ = h.app.maybe_notify_folder_open_tasks();
-            }
+            // Match `scripts/capture-fullwindow-ui-pairs.mjs:333`: golden capture is a no-op so
+            // `fw_52_notifications_center_nonempty` renders the empty Notifications Center.
         }
-        "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
-        "View: Split Editor Right" => h.app.execute_command(CommandId::SPLIT_EDITOR),
+        "View: Customize Layout" => {
+            h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT);
+            let cc = h
+                .app
+                .last_command_center_rect
+                .unwrap_or(Rect::new(499.0, 6.0, 282.0, 22.0));
+            h.move_to((cc.x + cc.w * 0.5, cc.y + cc.h * 0.5));
+        }
+        "View: Split Editor Right" => {
+            h.app.execute_command(CommandId::SPLIT_EDITOR);
+            click_command_center_palette(h);
+        }
         "View: Close Active Editor" => {
             h.app.execute_command(CommandId("workbench.action.closeActiveEditor"));
+            click_command_center_palette(h);
         }
         "View: Toggle Primary Side Bar Visibility" => {
             h.app.execute_command(CommandId::TOGGLE_SIDEBAR);
         }
         "View: Toggle Secondary Side Bar Visibility" => {
             h.app.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
+            click_command_center_palette(h);
         }
         _ => {}
     }

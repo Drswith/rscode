@@ -104,10 +104,12 @@ impl WorkbenchApp {
                     if is_modern {
                         hdr.font_medium().text_color(side_bar_fg);
                     } else {
-                        hdr.font_semibold().text_color(muted);
+                        // Classic `sideBarTitle.foreground` (`#CCCCCC` in `dark_modern.json`).
+                        hdr.font_semibold().text_color(side_bar_fg);
                     }
+                    let classic_more_fg = cpui::Color::hex(0xACACAC);
                     if is_explorer {
-                        let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
+                        let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
                         let (_, resp) = ui
                             .container(Style::row().size(22, 22).rounded(4).center())
                             .hover(|s| s.bg(hover_bg))
@@ -138,7 +140,8 @@ impl WorkbenchApp {
                                 (tree_icon, "☰", tree_tip, search_has_results),
                                 ("collapse-all", "⊟", "Collapse All", search_has_results),
                             ] {
-                                let tint = if enabled { muted } else { muted.alpha(0.35) };
+                                let base_fg = if is_modern { muted } else { side_bar_fg };
+                                let tint = if enabled { base_fg } else { base_fg.alpha(0.35) };
                                 let (_, r) = ui
                                     .container(Style::row().size(22, 22).rounded(4).center())
                                     .hover(|s| if enabled { s.bg(hover_bg) } else { s })
@@ -160,7 +163,7 @@ impl WorkbenchApp {
                         });
                     } else if is_scm || is_debug {
                         // Live Electron `08_02` (SCM) & `08_04` (Debug) title bars show `...` only.
-                        let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
+                        let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
                         ui.row().gap(4).items_center().children(|ui| {
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
@@ -187,11 +190,12 @@ impl WorkbenchApp {
                     } else if is_ext {
                         // Live Electron `08_03` title bar shows `refresh` + `...` only.
                         ui.row().gap(4).items_center().children(|ui| {
+                            let ref_fg = if is_modern { muted } else { side_bar_fg };
                             let (_, ref_r) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, muted);
+                                    render_codicon(ui, icons, font_kinds, "refresh", "↻", 13.0, ref_fg);
                                 });
                             if ref_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -203,7 +207,7 @@ impl WorkbenchApp {
                                 ext_hdr_action = Some("refresh");
                             }
 
-                            let more_fg = if is_modern { muted.alpha(0.83) } else { muted };
+                            let more_fg = if is_modern { muted.alpha(0.83) } else { classic_more_fg };
                             let (_, resp) = ui
                                 .container(Style::row().size(22, 22).rounded(4).center())
                                 .hover(|s| s.bg(hover_bg))
@@ -746,7 +750,7 @@ impl WorkbenchApp {
                     ui.container(
                         Style::row()
                             .h(if is_modern { tab_h } else { hdr_inner_h })
-                            .pt(if is_modern { 1.0 } else { 0.0 })
+                            .pt(0.0)
                             .gap(4)
                             .items_center()
                             .bg(if is_modern { rail_bg } else { transparent() }),

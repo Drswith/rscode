@@ -340,8 +340,8 @@ fn keybindings_editor_centered_modal_zero_id_leak_and_search_icons() {
     let center_x = modal.x + modal.w * 0.5;
     let center_y = modal.y + modal.h * 0.5;
     assert!(
-        (center_x - 640.0).abs() <= 4.0 && (center_y - 400.0).abs() <= 4.0,
-        "expected centered modal inside 1280x800 window, got {modal:?} (center=({center_x}, {center_y}))"
+        (center_x - 640.0).abs() <= 4.0 && (center_y - 439.0).abs() <= 4.0,
+        "expected centered modal inside Preferences body (y=373..505), got {modal:?} (center=({center_x}, {center_y}))"
     );
     let prompt_el = h
         .all(Role::Label)

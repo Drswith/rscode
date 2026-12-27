@@ -108,6 +108,13 @@ pub fn render_debug_sidebar(
                     .children(|ui| {
                         // `views.css:92-115`: full-width primary welcome button (`max-width: 300px`, no border).
                         let pal = crate::vsc_ui::VscPalette::current();
+                        let btn_border = if !pal.modern_ui && pal.is_dark {
+                            // `rgba(255,255,255,0.10)` composited over `#0078D4` (`dark_modern.json` `button.border`).
+                            cpui::Color::hex(0x1A86D8)
+                        } else {
+                            cpui::Color::hex(0x000000).alpha(0.0)
+                        };
+                        let btn_border_w = if !pal.modern_ui && pal.is_dark { 1.0 } else { 0.0 };
                         let (_, run_r) = ui
                             .container(
                                 Style::row()
@@ -115,6 +122,7 @@ pub fn render_debug_sidebar(
                                     .h(26)
                                     .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
                                     .bg(pal.btn_bg)
+                                    .border(btn_border_w, btn_border)
                                     .center(),
                             )
                             .hover(|s| s.bg(pal.btn_hover_bg))
@@ -154,7 +162,7 @@ pub fn render_debug_sidebar(
                                     .container(Style::row().items_center())
                                     .children_with_response(|ui| {
                                         ui.text("launch.json file")
-                                            .text_size(13)
+                                            .text_size(12.6)
                                             .text_color(accent);
                                     });
                                 if link_r.hovered() {
@@ -166,8 +174,8 @@ pub fn render_debug_sidebar(
                                 ui.container(
                                     Style::row()
                                         .absolute()
-                                        .left(if pal_dbg.modern_ui { 91.5 } else { 91.0 })
-                                        .top(0.0)
+                                        .left(90.77)
+                                        .top(0.2)
                                         .items_center(),
                                 )
                                 .children(|ui| {
@@ -186,6 +194,7 @@ pub fn render_debug_sidebar(
                                     .h(26)
                                     .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
                                     .bg(pal.btn_bg)
+                                    .border(btn_border_w, btn_border)
                                     .center(),
                             )
                             .hover(|s| s.bg(pal.btn_hover_bg))
@@ -222,6 +231,7 @@ pub fn render_debug_sidebar(
                                     .h(26)
                                     .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
                                     .bg(pal.btn_bg)
+                                    .border(btn_border_w, btn_border)
                                     .center(),
                             )
                             .hover(|s| s.bg(pal.btn_hover_bg))

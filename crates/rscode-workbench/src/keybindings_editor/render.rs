@@ -513,15 +513,18 @@ fn render_define_keybinding_modal(
     warn_fg: Color,
 ) -> (bool, Option<String>, cpui::Rect) {
     let (win_w, win_h) = ui.window_size();
-    let card_w = 400.0_f32.min((win_w - 32.0).max(260.0));
+    // Exact upstream `DefineKeybindingWidget` (`keybindingWidgets.ts:138`, `keybindings.css:7`):
+    // `WIDTH=400 + 20px pad + 2px border = 422`, `HEIGHT=110 + 20px pad + 2px border = 132`,
+    // centered vertically inside the `Preferences` modal body (`y=373..504` at `1280×800`).
+    let card_w = 422.0_f32.min((win_w - 32.0).max(260.0));
     let conflict_lines = rec.conflicts.len().min(3) as f32;
     let card_h = if rec.conflicts.is_empty() {
-        84.0
+        132.0
     } else {
         152.0 + conflict_lines * 18.0
     };
     let card_x = ((win_w - card_w) * 0.5).max(8.0);
-    let card_y = ((win_h - card_h) * 0.5).max(8.0);
+    let card_y = ((win_h - card_h) * 0.5 + 39.0).max(8.0);
     let backdrop = crate::transparent();
 
     let mut filter_query: Option<String> = None;
@@ -545,7 +548,8 @@ fn render_define_keybinding_modal(
                 crate::vsc_ui::vsc_widget_shadow(),
             )
             .px(10)
-            .py(10)
+            .pt(14)
+            .pb(10)
             .gap(10)
             .children_with_response(|ui| {
                 // Prompt matching VS Code `.defineKeybindingWidget .message`.
@@ -559,7 +563,7 @@ fn render_define_keybinding_modal(
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .h(28)
+                        .h(30)
                         .px(8)
                         .rounded(4)
                         .bg(pal.input_bg)
