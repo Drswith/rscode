@@ -79,53 +79,23 @@ pub fn drive_indeterminate_progress(store: &mut NotificationsStore, ui: &mut Ui<
     }
 }
 
-/// Wraps a notification message cleanly on word boundaries with zero clipping in pure-CPU layout.
-fn wrap_toast_message(message: &str, max_chars: usize) -> Vec<String> {
-    let limit = max_chars.max(16);
-    let mut lines = Vec::new();
-    for raw_line in message.split('\n') {
-        let mut cur = String::new();
-        for word in raw_line.split_whitespace() {
-            if cur.is_empty() {
-                if word.chars().count() <= limit {
-                    cur.push_str(word);
-                } else {
-                    let mut chunk = String::new();
-                    for ch in word.chars() {
-                        chunk.push(ch);
-                        if chunk.chars().count() >= limit {
-                            lines.push(std::mem::take(&mut chunk));
-                        }
-                    }
-                    cur = chunk;
-                }
-            } else if cur.chars().count() + 1 + word.chars().count() <= limit {
-                cur.push(' ');
-                cur.push_str(word);
+// Only the line count is needed for layout. cpui wraps the original message when painting.
+fn wrapped_lines(message: &str, limit: usize) -> usize {
+    let mut lines = 0;
+    for paragraph in message.split('\n') {
+        lines += 1;
+        let mut used = 0;
+        for word in paragraph.split_whitespace() {
+            let len = word.chars().count();
+            if used > 0 && used + 1 + len <= limit {
+                used += 1 + len;
             } else {
-                lines.push(std::mem::take(&mut cur));
-                cur.push_str(word);
+                lines += usize::from(used > 0) + (len - 1) / limit;
+                used = (len - 1) % limit + 1;
             }
         }
-        if !cur.is_empty() {
-            lines.push(cur);
-        }
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
     }
     lines
-}
-
-/// Computes the text column width for a toast/center card matching `notificationsList.css`.
-/// Computes the text column width for a toast/center card matching `notificationsList.css`.
-#[inline]
-fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
-    let modern_ui = VscPalette::current().modern_ui;
-    let pad_x = if modern_ui { 4.0 } else { 10.0 };
-    // `notificationsList.css`: icon `16px` + `4px` left/right margins (`24px`), plus micro toolbar.
-    let right_btns_w = if is_toast { 60.0 } else { 22.0 };
-    (card_w - 2.0 - pad_x - 24.0 - right_btns_w).max(120.0)
 }
 
 /// Estimates card height deterministically from content so the bottom-right stack anchors cleanly
@@ -133,16 +103,20 @@ fn toast_msg_width(card_w: f32, is_toast: bool) -> f32 {
 #[must_use]
 pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
     let modern_ui = VscPalette::current().modern_ui;
-    let pad_y = if modern_ui { 16.0 } else { 20.0 };
-    let text_w = toast_msg_width(card_w, true);
+    // notificationsViewer.ts uses 34px compact and 42px classic rows for message and details.
+    let row_height = if modern_ui { 34.0 } else { 42.0 };
+    // computePreferredHeight: 10px padding, 30px severity and 30px per action with 4px overlap.
+    let actions = if item.toast_visible { 2.0 } else { 1.0 }; // Close and collapse.
+    let text_w = card_w - 2.0 * STROKE_THICKNESS - 10.0 - 30.0 - actions * 30.0
+        + (actions - 1.0) * 4.0;
     let chars_per_line = (text_w / 7.2).max(16.0) as usize;
-    let lines = wrap_toast_message(&item.message, chars_per_line).len().max(1);
+    let lines = wrapped_lines(&item.message, chars_per_line);
     let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
-    let footer_h = 26.0;
-    let body_h = (lines.min(10) as f32) * 22.0;
-    (pad_y + body_h + detail_h + links_h + progress_h + footer_h + 28.0).max(70.0)
+    // The first line is already included in the message row.
+    let body_h = (lines.min(10) - 1) as f32 * 22.0;
+    (2.0 * (row_height + STROKE_THICKNESS) + body_h + detail_h + links_h + progress_h).max(70.0)
 }
 
 /// Renders up to 3 stacked floating Toast cards above the bottom-right corner of the Status Bar.
@@ -157,16 +131,14 @@ pub fn render_toast_stack(
     font_kinds: WorkbenchFontKinds,
     actions: &mut NotificationUiActions,
 ) {
-    let visible_indices: Vec<usize> = store
+    let mut visible = store
         .items
         .iter()
-        .enumerate()
         .rev()
-        .filter(|(_, n)| n.toast_visible)
+        .filter(|item| item.toast_visible)
         .take(MAX_VISIBLE_TOASTS)
-        .map(|(i, _)| i)
-        .collect();
-    if visible_indices.is_empty() {
+        .peekable();
+    if visible.peek().is_none() {
         return;
     }
 
@@ -178,7 +150,6 @@ pub fn render_toast_stack(
         STATUS_BAR_HEIGHT
     };
     let mut bottom_y = (win_h - status_h - TOAST_INSET_PX).max(TOAST_INSET_PX);
-    let _is_dark = theme.is_dark;
     let modern_ui = VscPalette::current().modern_ui;
     let toast_radius = if modern_ui {
         CORNER_RADIUS_LARGE
@@ -188,13 +159,12 @@ pub fn render_toast_stack(
     let bg = notification_bg(theme);
     let border = notification_border(theme);
     // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`notificationsToasts.css:50`, `style.css:70`).
-    let shadow = Color::hex(0x000000).alpha(0.14);
+    let shadow = VscPalette::current().widget_shadow.alpha(0.14);
     let tick = store.indeterminate_tick;
 
     // Render newest at bottom, older stacked upward (max 3).
     let pointer = ui.pointer();
-    for idx in visible_indices {
-        let item = &store.items[idx];
+    for item in visible {
         let est_h = estimate_card_height(item, card_w);
         let y = (bottom_y - est_h).max(8.0);
         let id = item.id;
@@ -202,7 +172,7 @@ pub fn render_toast_stack(
         let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
         // Pure-CPU has no `backdrop-filter: blur(12px)`, so use opaque `bg` to prevent sharp bleed-through.
         let card_bg = if card_hovered {
-            composite_rgba_over(theme.colors.quick_input_bg, theme.colors.list_hover_bg)
+            to_cpui_color(theme.colors.list_hover_bg.composite_over(theme.colors.quick_input_bg.opaque()))
         } else {
             bg
         };
@@ -239,23 +209,6 @@ pub fn render_toast_stack(
         store.rects.toast_rects.push((id, card_resp.rect()));
         bottom_y = y - TOAST_STACK_GAP_PX;
     }
-}
-
-/// Alpha-composites `.monaco-list-row:hover` (`list.hoverBackground`) directly over the opaque
-/// toast surface (`notificationsDialogs.css` / `notificationsList.css`) so hovered cards match
-/// live Electron `#303031` (`Dark 2026`) immediately on the hover frame.
-fn composite_rgba_over(base: Rgba8, overlay: Rgba8) -> Color {
-    let a = f32::from(overlay.a) / 255.0;
-    let inv = 1.0 - a;
-    let blend = |b: u8, o: u8| -> u8 {
-        (f32::from(o) * a + f32::from(b) * inv).round().clamp(0.0, 255.0) as u8
-    };
-    to_cpui_color(Rgba8 {
-        r: blend(base.r, overlay.r),
-        g: blend(base.g, overlay.g),
-        b: blend(base.b, overlay.b),
-        a: 255,
-    })
 }
 
 /// Shared card body rendered in both floating Toasts and `NOTIFICATIONS` Center rows.
@@ -321,7 +274,7 @@ fn render_notification_card_body_inner(
     } else {
         (6.0, 10.0, 10.0)
     };
-    let icon_sz = if pal.modern_ui { 14.0 } else { 16.0 };
+    let icon_sz = 16.0;
     let body_style = {
         let base = Style::column().w_fill().px(pad_x).py(pad_y).gap(6.0);
         if is_toast {
@@ -333,7 +286,6 @@ fn render_notification_card_body_inner(
     ui.container(body_style)
         .children(|ui| {
             // Top row: severity icon + wrapping message + micro icon buttons.
-            let _msg_w = toast_msg_width(card_w, is_toast);
             ui.container(Style::row().w_fill().gap(4.0).items_start())
                 .children(|ui| {
                     ui.container(Style::row().pt(4.0).pl(4.0).pr(4.0).w(24.0))
@@ -353,6 +305,7 @@ fn render_notification_card_body_inner(
                         .children(|ui| {
                             ui.text(item.message.as_str())
                                 .text_size(13)
+                                .line_height(22)
                                 .text_color(fg);
                             if let Some(detail) = &item.progress_message {
                                 ui.text(detail.as_str())
@@ -505,21 +458,12 @@ fn render_notification_card_body_inner(
                             } else {
                                 border
                             };
-                            let pri_fg = pri_btn_fg;
-                            let pri_hover = if pal.modern_ui {
-                                if pal.is_dark {
-                                    Color::hex(0x2B7DA3) // `2026-dark.json:23` `button.hoverBackground`
-                                } else {
-                                    Color::hex(0x0063C1) // `2026-light.json:21` `button.hoverBackground`
-                                }
-                            } else {
-                                pal.btn_hover_bg
-                            };
+                            let pri_hover = pal.btn_hover_bg;
                             for (a_idx, act) in item.actions.iter().enumerate() {
                                 let (btn_bg, btn_fg, btn_border) = if act.is_primary {
-                                    (accent, pri_fg, accent)
+                                    (accent, pri_btn_fg, pal.btn_border)
                                 } else {
-                                    (Color::hex(0x000000).alpha(0.0), sec_fg, sec_border)
+                                    (crate::transparent(), sec_fg, sec_border)
                                 };
                                 let (_, br) = ui
                                     .container(
@@ -541,6 +485,7 @@ fn render_notification_card_body_inner(
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
                                             .text_size(12)
+                                            .font_medium()
                                             .text_color(btn_fg);
                                     });
                                 rects.action_rects.push((id, a_idx, br.rect()));
@@ -615,5 +560,16 @@ pub fn severity_color(severity: NotificationSeverity, is_dark: bool) -> Color {
         } else {
             Rgba8::rgb(0xE51400)
         }),
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn count_wraps_words_unicode_and_explicit_empty_lines() {
+        assert_eq!(super::wrapped_lines("abc def", 7), 1);
+        assert_eq!(super::wrapped_lines("abc def", 6), 2);
+        assert_eq!(super::wrapped_lines("一二三四\n\n五", 2), 4);
     }
 }

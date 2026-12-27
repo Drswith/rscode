@@ -27,6 +27,7 @@ impl SearchViewState {
         font_kinds: WorkbenchFontKinds,
     ) -> SearchViewAction {
         let colors = &theme.colors;
+        let modern = crate::vsc_ui::VscPalette::current().modern_ui;
         let fg = to_cpui_color(colors.side_bar_fg);
         let muted = to_cpui_color(colors.tab_inactive_fg);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
@@ -39,15 +40,14 @@ impl SearchViewState {
         let mut action = SearchViewAction::None;
         let mut any_focused = false;
 
-        ui.column().fill().gap(2).children(|ui| {
+        ui.column().fill().children(|ui| {
             // `searchview.css:19-23`: `margin: 0px 12px 0 2px; padding-top: 6px; padding-bottom: 6px;`
             ui.column()
                 .w_fill()
-                .pl(2)
-                .pr(12)
-                .pt(7)
-                .pb(1)
-                .gap(2)
+                .pl(if modern { 3 } else { 2 })
+                .pr(if modern { 9 } else { 12 })
+                .pt(if modern { 7 } else { 6 })
+                .gap(0)
                 .children(|ui| {
                     // Top composite block: left `16px` full-height `.toggle-replace-button` chevron + stacked inputs.
                     ui.container(Style::row().w_fill().gap(2).items_stretch())
@@ -66,8 +66,8 @@ impl SearchViewState {
                                             "chevron-right"
                                         },
                                         if self.replace_expanded { "▾" } else { "▸" },
-                                        12.0,
-                                        muted,
+                                        16.0,
+                                        fg,
                                     );
                                 });
                             if rep_toggle.hovered() {
@@ -126,7 +126,8 @@ impl SearchViewState {
                                 }
 
                                 if self.replace_expanded {
-                                    ui.row().w_fill().gap(4).items_center().children(|ui| {
+                                    // searchWidget.ts setWidth reserves 28px for the action bar.
+                                    ui.row().w_fill().gap(4).pr(if modern { 2 } else { 0 }).items_center().children(|ui| {
                                         let focus_rep = self.focus_replace_pending;
                                         self.focus_replace_pending = false;
                                         let rep_opts = [crate::vsc_ui::VscInputOptionToggle::codicon(
@@ -159,7 +160,7 @@ impl SearchViewState {
                                             fg
                                         };
                                         let (_, rep_all_r) = ui
-                                            .container(Style::row().size(22, 22).rounded(4).center())
+                                            .container(Style::row().size(if modern { 22 } else { 20 }, 22).rounded(4).center())
                                             .hover(|s| s.bg(hover_bg))
                                             .children_with_response(|ui| {
                                                 render_codicon(
@@ -168,7 +169,7 @@ impl SearchViewState {
                                                     font_kinds,
                                                     "replace-all",
                                                     "⇄",
-                                                    14.0,
+                                                    16.0,
                                                     rep_all_fg,
                                                 );
                                             });
@@ -206,7 +207,7 @@ impl SearchViewState {
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(
-                                        ui, icons, font_kinds, "ellipsis", "…", 13.0, muted,
+                                        ui, icons, font_kinds, "ellipsis", "…", 16.0, fg,
                                     );
                                 });
                             if filt_r.hovered() {
@@ -344,16 +345,16 @@ impl SearchViewState {
                         });
                     }
 
-                    // Summary line (`searchview.css:160`: `padding: 0 22px 8px`).
-                    ui.row().w_fill().pl(18).pb(4).items_center().children(|ui| {
+                    // Summary line (`searchview.css:168`: `padding: 0 22px 8px`).
+                    ui.row().w_fill().pl(20).pb(8).items_center().children(|ui| {
                         if let Some(err) = &self.error {
                             ui.text(err.as_str())
-                                .text_size(12)
+                                .text_size(13)
                                 .truncate()
                                 .text_color(err_color);
                         } else if let Some(status) = &self.status_message {
                             ui.text(status.as_str())
-                                .text_size(12)
+                                .text_size(13)
                                 .truncate()
                                 .text_color(muted);
                         } else if !self.query.is_empty() {
@@ -363,15 +364,15 @@ impl SearchViewState {
                                 ui.text(format_args!(
                                     "Searching... {matches} results in {files} files"
                                 ))
-                                .text_size(12)
+                                .text_size(13)
                                 .text_color(muted);
                             } else {
                                 ui.text(format_args!("{matches} results in {files} files"))
-                                    .text_size(12)
+                                    .text_size(13)
                                     .text_color(muted);
                                 if matches > 0 {
-                                    ui.text(" - ").text_size(12).text_color(muted);
-                                    ui.text("Open in editor").text_size(12).text_color(link_fg);
+                                    ui.text(" - ").text_size(13).text_color(muted);
+                                    ui.text("Open in editor").text_size(13).text_color(link_fg);
                                 }
                             }
                         }

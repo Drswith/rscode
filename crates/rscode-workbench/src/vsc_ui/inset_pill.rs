@@ -16,10 +16,10 @@ use super::CORNER_RADIUS_SMALL;
 /// Visual configuration for [`VscInsetTabPill`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VscInsetTabPillStyle {
-    /// Fixed outer slot height (e.g. `32.0` editor tab bar or `30.0` panel tab bar).
+    /// Fixed outer slot height (e.g. `32.0` editor tab bar or `32.0` panel tab bar).
     pub slot_height: f32,
     /// Vertical inset above and below the pill inside `slot_height` (e.g. `3.5` for `25px`
-    /// editor pill or `4.0` for `22px` panel pill).
+    /// editor pill or `5.0` for `22px` panel pill).
     pub inset_y: f32,
     /// Horizontal inner padding inside the pill.
     pub pad_x: f32,
@@ -66,6 +66,17 @@ impl VscInsetTabPill {
         style: VscInsetTabPillStyle,
         content: impl FnOnce(&mut Ui<'_>, Color),
     ) -> Response {
+        Self::render(ui, id, style, false, content)
+    }
+
+    /// The panel action item spans the rail. Only its inset surface is painted on hover.
+    pub(crate) fn render(
+        ui: &mut Ui<'_>,
+        id: u64,
+        style: VscInsetTabPillStyle,
+        full_slot: bool,
+        content: impl FnOnce(&mut Ui<'_>, Color),
+    ) -> Response {
         let pill_h = (style.slot_height - style.inset_y * 2.0).max(1.0);
         let state_key = id ^ 0x51a7_7ab5_1d00_0001_u64;
         let last_rect = ui.local_mut(state_key, || Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
@@ -96,31 +107,24 @@ impl VscInsetTabPill {
             .py(style.inset_y)
             .items_center();
 
-        let mut inner_rect = last_rect;
-        let mut inner_resp = None;
-        ui.container(slot_style).children(|ui| {
-            let (_, pill_resp) = ui
-                .container(pill_style)
-                .hover(|s| {
-                    if style.active {
-                        s
-                    } else {
-                        s.bg(style.hover_bg)
-                    }
-                })
-                .children_with_response(|ui| {
-                    content(ui, fg);
-                });
-            inner_rect = pill_resp.rect();
-            if pill_resp.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            inner_resp = Some(pill_resp);
-        });
-
-        if inner_rect.w > 0.0 && inner_rect != last_rect {
-            ui.local_mut(state_key, || inner_rect, |r| *r = inner_rect);
+        let response = if full_slot {
+            ui.container(slot_style).children_with_response(|ui| {
+                ui.container(pill_style).children(|ui| content(ui, fg));
+            }).1
+        } else {
+            ui.container(slot_style).children(|ui| {
+                ui.container(pill_style)
+                    .hover(|s| if style.active { s } else { s.bg(style.hover_bg) })
+                    .children_with_response(|ui| content(ui, fg)).1
+            })
+        };
+        let rect = response.rect();
+        if rect.w > 0.0 && rect != last_rect {
+            ui.local_mut(state_key, || rect, |r| *r = rect);
         }
-        inner_resp.expect("VscInsetTabPill inner response")
+        if response.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        response
     }
 }

@@ -26,6 +26,7 @@ pub struct ExplorerUxState {
     pub hovered_segment: Option<(u64, usize)>,
     /// Last tracked vertical scroll offset (saved & restored by the filter overlay).
     pub scroll_y: f32,
+    pub(super) viewport: cpui::Rect,
     /// Prefix-jump buffer (`800ms` reset).
     pub type_nav: TypeNavState,
     /// Inline filter overlay state (`Highlight` | `Filter`).
@@ -61,6 +62,7 @@ impl ExplorerUxState {
             focused_segment_idx: 0,
             hovered_segment: None,
             scroll_y: 0.0,
+            viewport: cpui::Rect::default(),
             type_nav: TypeNavState::new(),
             filter: TreeFilterState::default(),
             cached_flat_uncollapsed: Vec::new(),
@@ -184,16 +186,6 @@ impl ExplorerUxState {
     }
 }
 
-/// Computes `list.filterMatchBackground` color derived cleanly from the theme accent/dark mode.
-#[must_use]
-pub fn filter_match_bg(is_dark: bool) -> Color {
-    if is_dark {
-        Color::hex(0xEA5C00).alpha(0.38)
-    } else {
-        Color::hex(0xA8AC94).alpha(0.45)
-    }
-}
-
 /// Renders text with an inline `list.filterMatchBackground` span highlight when `query` matches,
 /// plus a crisp `1px` bottom underline bar on hovered compact folder segments.
 pub fn render_highlighted_label(
@@ -211,18 +203,18 @@ pub fn render_highlighted_label(
             let after = &text[end..];
             ui.row().items_center().children(|ui| {
                 if !before.is_empty() {
-                    ui.text(before).text_sm().text_color(fg);
+                    ui.text(before).text_size(13).text_color(fg);
                 }
                 ui.container(Style::row().rounded(2).bg(match_bg).items_center())
                     .children(|ui| {
-                        ui.text(hit).text_sm().text_color(fg);
+                        ui.text(hit).text_size(13).text_color(fg);
                     });
                 if !after.is_empty() {
-                    ui.text(after).text_sm().text_color(fg);
+                    ui.text(after).text_size(13).text_color(fg);
                 }
             });
         } else {
-            ui.text(text).text_sm().truncate().text_color(fg);
+            ui.text(text).text_size(13).truncate().text_color(fg);
         }
     };
     if underline {
@@ -267,7 +259,7 @@ pub fn render_compact_dir_segments(
         for (idx, seg) in row.segments.iter().enumerate() {
             if idx > 0 {
                 ui.text("/")
-                    .text_sm()
+                    .text_size(13)
                     .text_color(muted.alpha(0.55));
             }
             let is_seg_focused = focused_segment_idx == Some(idx);

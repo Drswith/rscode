@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use cpui::{Color, CursorIcon, Key, KeyCode, Style, Ui};
+use cpui::{CursorIcon, Key, KeyCode, Style, Ui};
 use rscode_theme::{VsCodeIconTheme, WorkbenchColors};
 
 use crate::vsc_ui::VscTextInput;
@@ -150,12 +150,12 @@ pub fn find_type_nav_match<'a>(
 /// Finds the byte range `(start, end)` of the first case-insensitive match of `query` in `text`.
 #[must_use]
 pub fn match_highlight_span(text: &str, query: &str) -> Option<(usize, usize)> {
-    let needle = query.trim().to_ascii_lowercase();
+    let needle = query.trim();
     if needle.is_empty() {
         return None;
     }
-    let lower = text.to_ascii_lowercase();
-    let start = lower.find(&needle)?;
+    let start = text.as_bytes().windows(needle.len())
+        .position(|part| part.eq_ignore_ascii_case(needle.as_bytes()))?;
     let end = start + needle.len();
     if text.is_char_boundary(start) && text.is_char_boundary(end) {
         Some((start, end))
@@ -239,27 +239,11 @@ pub fn render_tree_filter_overlay(
         return FilterOverlayAction::None;
     }
     let pal = crate::vsc_ui::VscPalette::current();
-    let bg = if pal.modern_ui && !pal.is_dark {
-        Color::hex(0xFAFAFD)
-    } else if pal.modern_ui && pal.is_dark {
-        Color::hex(0x202122)
-    } else if pal.is_dark {
-        Color::hex(0x202020)
-    } else {
-        to_cpui_color(colors.widget_surface.editor_widget_background)
-    };
-    let border = if pal.modern_ui && !pal.is_dark {
-        Color::hex(0xE2E2E5)
-    } else if pal.modern_ui && pal.is_dark {
-        Color::hex(0x2A2B2C)
-    } else if pal.is_dark {
-        Color::hex(0x313131)
-    } else {
-        to_cpui_color(colors.widget_surface.editor_widget_border)
-    };
+    let bg = pal.editor_widget_bg;
+    let border = pal.editor_widget_border;
     let fg = to_cpui_color(colors.side_bar_fg);
     let muted = to_cpui_color(colors.tab_inactive_fg);
-    let accent = to_cpui_color(colors.focus_border);
+    let accent = pal.input_opt_active_border;
     let hover_bg = to_cpui_color(colors.list_hover_bg);
 
     let mut action = FilterOverlayAction::None;
@@ -268,9 +252,9 @@ pub fn render_tree_filter_overlay(
         Style::row()
             .w_fill()
             .pl(6.0)
-            .pr(10.0)
-            .pt(0.0)
-            .pb(2.0)
+            .pr(if pal.modern_ui { 12 } else { 10 })
+            .pt(if pal.modern_ui { 1 } else { 0 })
+            .h(30.0)
             .justify_end(),
     )
     .children(|ui| {
@@ -278,7 +262,7 @@ pub fn render_tree_filter_overlay(
         Style::row()
             .w(188.0)
             .h(31.0)
-            .p(3.0)
+            .p(4.0)
             .gap(4.0)
             .rounded_b(4.0)
             .items_center()
@@ -304,16 +288,16 @@ pub fn render_tree_filter_overlay(
                             .rounded(3)
                             .center()
                             .bg(if is_filter {
-                                accent.alpha(0.24)
+                                pal.input_opt_active_bg
                             } else {
-                                Color::hex(0x000000).alpha(0.0)
+                                crate::transparent()
                             })
                             .border(
                                 1,
                                 if is_filter {
                                     accent
                                 } else {
-                                    Color::hex(0x000000).alpha(0.0)
+                                    crate::transparent()
                                 },
                             ),
                     )
@@ -325,8 +309,8 @@ pub fn render_tree_filter_overlay(
                             font_kinds,
                             "list-filter",
                             "≡",
-                            13.0,
-                            if is_filter { fg } else { muted },
+                            16.0,
+                            fg,
                         );
                     });
                 if mode_resp.hovered() {
@@ -339,14 +323,17 @@ pub fn render_tree_filter_overlay(
                     Style::row()
                         .size(20, 20)
                         .rounded(3)
-                        .bg(accent.alpha(0.22))
+                        .bg(pal.input_opt_active_bg)
                         .center(),
                 )
                 .children(|ui| {
-                    render_codicon(ui, icons, font_kinds, "search-fuzzy", "⌕", 13.0, fg);
+                    render_codicon(ui, icons, font_kinds, "search-fuzzy", "⌕", 16.0, fg);
                 });
             },
         );
+        if autofocus {
+            ui.focus(&out.response);
+        }
         if !out.response.focused() {
             if !ui.input().command {
                 for ch in ui.input().text.chars() {
@@ -363,7 +350,7 @@ pub fn render_tree_filter_overlay(
             .container(Style::row().size(20, 20).rounded(3).center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "close", "×", 14.0, muted);
+                render_codicon(ui, icons, font_kinds, "close", "×", 16.0, muted);
             });
         if close_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);

@@ -45,6 +45,16 @@ impl VscSplitButton {
         codicon_name: Option<&str>,
         enabled: bool,
     ) -> VscSplitButtonOutput {
+        Self::show_with_dropdown(ui, label, codicon_name, enabled, Self::CHEVRON_WIDTH)
+    }
+
+    pub(crate) fn show_with_dropdown(
+        ui: &mut Ui<'_>,
+        label: &str,
+        codicon_name: Option<&str>,
+        enabled: bool,
+        dropdown_width: f32,
+    ) -> VscSplitButtonOutput {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
         let icon_ch = codicon_name.and_then(codicon_glyph);
@@ -84,10 +94,10 @@ impl VscSplitButton {
                     {
                         ui.text(ch)
                             .font(codicon_font)
-                            .text_size(14.0)
+                            .text_size(16.0)
                             .text_color(pal.btn_fg);
                     }
-                    ui.text(label).text_size(12.0).truncate().text_color(pal.btn_fg);
+                    ui.text(label).text_size(12.0).font_medium().truncate().text_color(pal.btn_fg);
                 });
             if enabled && p_resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
@@ -113,7 +123,7 @@ impl VscSplitButton {
 
             // Right 22px chevron dropdown trigger (`rounded_r` 4px, 0px left edge).
             let chevron_style = Style::row()
-                .w(Self::CHEVRON_WIDTH)
+                .w(dropdown_width)
                 .h(Self::HEIGHT)
                 .rounded_r(CORNER_RADIUS_SMALL)
                 .bg(pal.btn_bg)
@@ -129,7 +139,7 @@ impl VscSplitButton {
                     {
                         ui.text(ch)
                             .font(codicon_font)
-                            .text_size(14.0)
+                            .text_size(16.0)
                             .text_color(pal.btn_fg);
                     } else {
                         ui.text("▾").text_size(11.0).text_color(pal.btn_fg);

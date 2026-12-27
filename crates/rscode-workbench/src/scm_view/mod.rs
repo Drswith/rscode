@@ -461,7 +461,6 @@ impl ScmViewState {
         let muted = to_cpui_color(colors.tab_inactive_fg);
         let hover_bg = to_cpui_color(colors.list_hover_bg);
         let active_bg = to_cpui_color(colors.list_active_selection_bg);
-        let accent_bg = to_cpui_color(colors.activity_bar_active_border);
 
         let mut action = ScmAction::None;
         let mut commit_focused = false;
@@ -499,10 +498,9 @@ impl ScmViewState {
                             fg,
                             muted,
                             hover_bg,
-                            accent_bg,
                             list_colors,
                             &mut focused_row_key,
-                            theme.is_dark,
+                            theme,
                             icons,
                             icon_bitmaps,
                             font_kinds,
