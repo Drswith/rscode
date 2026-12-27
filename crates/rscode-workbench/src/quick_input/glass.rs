@@ -43,6 +43,8 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         .title_bar_rect
         .map_or(0.0, |bar| bar.bottom());
     let editor_visible = app.last_layout.editor_rect.h > 0.0;
+    let panel = app.last_layout.panel_rect;
+    let bar = app.view_containers.panel_bar;
     let key = (
         "quick-glass",
         tab.id,
@@ -64,7 +66,23 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         ]
         .map(f32::to_bits),
         (c.editor_bg, editor_visible, app.is_dark_theme),
-        c.editor_fg,
+        (
+            c.editor_fg,
+            c.panel_bg,
+            c.panel_title_inactive_fg,
+            c.panel_title_active_fg,
+        ),
+        (
+            panel.map(|r| [r.x, r.y, r.w, r.h].map(f32::to_bits)),
+            bar.icons,
+            bar.unpinned,
+            bar.ports_hidden,
+            app.problems_visibility,
+            &app.view_containers.panel,
+            &app.view_containers.active_panel,
+            app.nls().locale(),
+            app.shell_metrics.mode as u8,
+        ),
         c.quick_input_bg,
         (
             c.title_bar_bg,
@@ -110,6 +128,44 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             let y = (y - rect.y) * h as f32 / rect.h;
             scatter(&mut density, w, h, x, y, area);
         };
+        // connectedPaneTabs.css:147–167 and floatingPanels.css:90.
+        if let Some(panel) = panel.filter(|p| !bar.icons && p.y < rect.bottom() + 3.0 * SIGMA) {
+            let y = panel.y + 1.0 + app.shell_metrics.panel_header_height() * 0.5;
+            let mut left = panel.x + 1.0;
+            let height = fonts.metrics(font).x_height;
+            let mut tab_label = |label: &str, active: bool| {
+                let width = fonts.measure(font, label);
+                let mut x = left + 16.0;
+                let end = (x + width)
+                    .min(panel.right())
+                    .min(rect.right() + 3.0 * SIGMA);
+                // shortcut: approximate glyph fill at half x-height until cpui exposes the underlying pixels.
+                let coverage = if active {
+                    0.5
+                } else {
+                    0.5 * c.panel_title_inactive_fg.a as f32 / 255.0
+                };
+                while x < end {
+                    let span = STEP.min(end - x);
+                    add_ink(x + span * 0.5, y, span * height * coverage);
+                    x += STEP;
+                }
+                left += width + 2.0 * 16.0;
+            };
+            for id in &app.view_containers.panel {
+                let active = *id == app.view_containers.active_panel;
+                if id.to_panel_tab().is_some_and(|t| {
+                    (t == crate::PanelTab::Problems && !app.problems_visibility)
+                        || (bar.unpinned[t as usize] && !active)
+                }) {
+                    continue;
+                }
+                tab_label(id.localized_title(&app.nls_catalog), active);
+            }
+            if !bar.ports_hidden {
+                tab_label("Ports", false);
+            }
+        }
         // A maximized panel covers the last editor view, including its breadcrumbs.
         if editor_visible {
             let path_segments = tab.rel_path.components().count();
@@ -185,6 +241,10 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
             let y = rect.y + (i / w) as f32 * rect.h / h as f32;
             let (under, tint) = if y < title_bottom {
                 (title, opacity)
+            } else if panel.is_some_and(|p| {
+                p.contains(x, y) && y < p.y + app.shell_metrics.panel_header_height()
+            }) {
+                (c.panel_bg.mix(c.panel_title_active_fg, ink), opacity)
             } else if editor_visible && canvas.contains(x, y) {
                 (c.editor_bg.mix(c.editor_fg, ink), opacity)
             } else {
@@ -231,4 +291,24 @@ fn blur_preserves_ink_and_is_symmetric() {
     assert!((grid.iter().sum::<f32>() - 1.0).abs() < 0.01);
     assert_eq!(grid[7 * 16 + 7], grid[8 * 16 + 8]);
     assert!(grid[7 * 16 + 7] > grid[6 * 16 + 7]);
+}
+
+// scrollbars.css:42–46 clips the 6px inset shadow to 3px, inset 3px on the left.
+// shortcut: use the Classic dark widget shadow RGB until scrollbar.shadow is exposed.
+pub(super) fn scroll_shadow(ui: &mut Ui<'_>, top: f32, shadow: cpui::Color) {
+    let weights = std::array::from_fn::<_, 9, _>(|i| (-0.5 * ((i + 1) as f32 / 3.0).powi(2)).exp());
+    let mut tail = weights.iter().sum::<f32>();
+    let norm = 1.0 + tail * 2.0;
+    for (i, weight) in weights.into_iter().take(3).enumerate() {
+        ui.container(
+            Style::row()
+                .absolute()
+                .left(4)
+                .right(1)
+                .top(top + i as f32)
+                .h(1)
+                .bg(shadow.alpha(tail / norm)),
+        );
+        tail -= weight;
+    }
 }

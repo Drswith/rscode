@@ -25,6 +25,7 @@ use crate::nls::keys as nk;
 use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu};
 
 mod chrome;
+mod explorer;
 pub(crate) use chrome::panel_header_menu;
 pub use chrome::{
     StatusBarContextAction, TitleBarContextAction, render_chrome_visibility_menu, render_manage_gear_menu,
@@ -310,15 +311,15 @@ pub fn render_explorer_row_menu(
 ) -> ExplorerMenuCommand {
     let has_clip = has_explorer_file_clipboard(ui, resp);
     let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx).for_explorer(is_folder, is_root, selected_for_compare);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
+        let env = explorer::row_env(ctx, is_folder, is_root, selected_for_compare);
         for_each_grouped(menu, MenuId::ExplorerContext, &env, |m, cmd_id, title, _| {
             if cmd_id.is_empty() {
                 return;
             }
             let mut h = m.item(title);
-            if let Some(sc) = explorer_context_shortcut(cmd_id, platform) {
+            if let Some(sc) = explorer::shortcut(cmd_id, platform) {
                 h = h.shortcut(sc);
             } else if let Some(cid) = cmd_id_opt(cmd_id)
                 && let Some(chord) = crate::tooltip::resolve_command_chord(keymap, cid, ctx)
@@ -331,7 +332,7 @@ pub fn render_explorer_row_menu(
             if matches!(cmd_id, "moveFileToTrash" | "deleteFile") {
                 h = h.danger();
             }
-            routes.push((h.id(), ExplorerMenuCommand::Command(cmd_id.to_owned())));
+            routes.push((h.id(), explorer::route(cmd_id)));
         });
         for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, ctx) {
             routes.push((id, ExplorerMenuCommand::ExtensionCommand(cmd)));
@@ -369,7 +370,7 @@ pub fn render_explorer_blank_menu(
                 _ => (title, ExplorerBlankAction::None),
             };
             let mut h = m.item(label);
-            if let Some(sc) = explorer_context_shortcut(cmd_id, platform) {
+            if let Some(sc) = explorer::shortcut(cmd_id, platform) {
                 h = h.shortcut(sc);
             }
             if cmd_id == "filesExplorer.paste" && !has_clip {
@@ -543,24 +544,6 @@ fn split_move_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str>
     match cmd_id {
         "workbench.action.splitEditorUp" => Some("⌘K ⌘\\"),
         "workbench.action.splitEditorInGroup" => Some("⌘K ⇧⌘\\"),
-        _ => None,
-    }
-}
-
-fn explorer_context_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str> {
-    if platform != Platform::MacOs {
-        return None;
-    }
-    match cmd_id {
-        "revealFileInOS" => Some("⌥⌘R"),
-        "filesExplorer.findInFolder" => Some("⇧⌥F"),
-        "filesExplorer.cut" => Some("⌘X"),
-        "filesExplorer.copy" => Some("⌘C"),
-        "filesExplorer.paste" => Some("⌘V"),
-        "copyFilePath" => Some("⌥⌘C"),
-        "copyRelativeFilePath" => Some("⇧⌥⌘C"),
-        "renameFile" => Some("Enter"),
-        "moveFileToTrash" | "deleteFile" => Some("⌘Backspace"),
         _ => None,
     }
 }

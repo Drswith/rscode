@@ -120,7 +120,7 @@ pub fn paint_editor_minimap(
     viewport_h: f32,
 ) {
     paint_editor_minimap_with_tabs(
-        frame, minimap_rect, buf, syntax, theme, scroll_y, line_h, viewport_h, super::EDITOR_TAB_WIDTH,
+        frame, minimap_rect, buf, syntax, theme, scroll_y, line_h, viewport_h, super::EDITOR_TAB_WIDTH, None,
     );
 }
 
@@ -135,6 +135,7 @@ pub(super) fn paint_editor_minimap_with_tabs(
     line_h: f32,
     viewport_h: f32,
     tab_width: u32,
+    word: Option<ropey::RopeSlice<'_>>,
 ) {
     if minimap_rect.w < 16.0 || minimap_rect.h < 8.0 {
         return;
@@ -160,6 +161,21 @@ pub(super) fn paint_editor_minimap_with_tabs(
         // minimapCharRenderer.ts softens the same sheet differently on light surfaces.
         let soften = if theme.is_dark { 12.0 / 15.0 } else { 50.0 / 60.0 };
 
+        // minimapColors.ts -> editorColors.ts -> colorUtils.ts lessProminent.
+        // shortcut: derive the default until the theme exposes editor.selectionHighlightBackground.
+        let highlight = word.map(|word| {
+            let selection = theme.colors.editor_selection_bg;
+            let (h, s, l) = selection.to_hsl();
+            let from = selection.relative_luminance();
+            let to = theme.colors.editor_bg.relative_luminance();
+            let factor = 0.3 * (to - from) / from.max(to).max(f32::EPSILON);
+            let color = rscode_theme::Rgba8::from_hsl(h, s, l * (1.0 + factor), selection.a);
+            (word, to_cpui_color(color).alpha(selection.alpha_f32() * 0.6))
+        });
+        // minimapColors.ts marks repeated selections. Defer the first hit until a second
+        // is visible so a lone symbol needs neither a marker nor a separate search.
+        let mut first_hit = None;
+        let mut highlighted_y = None;
         for line in 0..max_draw_lines {
             let line_cow = buf.line_cow_without_newline(line);
             let s = line_cow.as_ref();
@@ -171,10 +187,13 @@ pub(super) fn paint_editor_minimap_with_tabs(
                 break;
             }
 
-            let mut spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
+            let row_spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
+            let mut spans = row_spans;
+            let mut visible_end = s.len();
             let mut col = 0;
             for (byte, ch) in s.char_indices() {
                 if col >= columns {
+                    visible_end = byte;
                     break;
                 }
                 let width = super::char_cell_width(ch, col, tab_width);
@@ -194,6 +213,29 @@ pub(super) fn paint_editor_minimap_with_tabs(
                     }
                 }
                 col += width;
+            }
+            let Some((word, ink)) = highlight else { continue };
+            for span in row_spans {
+                let start = span.byte_range.start;
+                if start >= visible_end { break; }
+                if !super::draw::word_token(span) { continue; }
+                let Some(token) = s.get(span.byte_range.clone()).filter(|&text| word == text) else { continue };
+                let col = super::string_cell_width(&s[..start], 0, tab_width);
+                let width = super::string_cell_width(token, col, tab_width).min(columns - col);
+                let hit = Rect::new(strip_rect.x + pad_x + col as f32, y, width as f32, run_h);
+                if highlighted_y.is_none() && first_hit.is_none() {
+                    first_hit = Some(hit);
+                    continue;
+                }
+                for rect in first_hit.take().into_iter().chain([hit]) {
+                    // minimap.ts draws a half-opacity line behind each inline occurrence.
+                    if highlighted_y != Some(rect.y) {
+                        frame.rect(Rect::new(strip_rect.x + pad_x, rect.y, columns as f32, run_h),
+                            ink.alpha(ink.a * 0.5));
+                        highlighted_y = Some(rect.y);
+                    }
+                    frame.rect(rect, ink);
+                }
             }
         }
 

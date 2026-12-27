@@ -23,6 +23,12 @@ pub struct MenuWhenEnv {
     pub explorer_has_resource: bool,
     /// A file has previously been marked via `Select for Compare`.
     pub explorer_selected_for_compare: bool,
+    /// Language and media type of the clicked Explorer resource.
+    pub explorer_language: Option<rscode_syntax::LanguageId>,
+    /// File extension accepted by the Images Preview contribution.
+    pub explorer_media: bool,
+    /// Images Preview context menu setting.
+    pub explorer_carousel_enabled: bool,
     /// Explorer target supports moving to OS trash.
     pub explorer_moveable_to_trash: bool,
     /// Explorer target has alternate editor IDs (`Open With...`).
@@ -89,6 +95,9 @@ impl MenuWhenEnv {
             explorer_is_root: false,
             explorer_has_resource: true,
             explorer_selected_for_compare: false,
+            explorer_language: None,
+            explorer_media: false,
+            explorer_carousel_enabled: true,
             explorer_moveable_to_trash: true,
             explorer_has_open_with: true,
             is_filesystem_resource: true,
@@ -163,6 +172,7 @@ impl MenuWhenEnv {
     /// Resolves a string-valued key for `==` / `!=` comparisons.
     fn lookup_str(&self, key: &str) -> Option<&'static str> {
         match key {
+            "resourceLangId" => self.explorer_language.map(|lang| lang.vscode_id()),
             "resourceScheme" => Some("file"),
             "workbenchState" => Some(if self.is_multi_root_workspace {
                 "workspace"
@@ -193,6 +203,8 @@ impl MenuWhenEnv {
             "isMac" => self.is_macos,
             "isWeb" => false,
             "explorerResourceIsFolder" => self.explorer_is_folder,
+            "explorerResourceIsMedia" => self.explorer_media,
+            "config.imageCarousel.explorerContextMenu.enabled" => self.explorer_carousel_enabled,
             "explorerResourceIsRoot" => self.explorer_is_root,
             "resourceSet" => self.explorer_has_resource,
             "resourceSelectedForCompare" => self.explorer_selected_for_compare,

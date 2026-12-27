@@ -129,13 +129,21 @@ pub fn load_registry_with_fallbacks(
 
     let mut seen_cmds: HashSet<(MenuId, String)> = HashSet::new();
     for (menu_name, arr_val) in menus {
-        let Some(menu_id) = MenuId::parse(menu_name) else {
+        let markdown = menu_name == "explorer/context";
+        let menu_id = if markdown {
+            MenuId::ExplorerContext
+        } else if let Some(id) = MenuId::parse(menu_name) {
+            id
+        } else {
             continue;
         };
         let Some(arr) = arr_val.as_array() else {
             continue;
         };
         for item in arr {
+            if markdown && item["extension"] != "markdown-language-features" {
+                continue;
+            }
             let submenu_id = item
                 .get("submenu_id")
                 .and_then(Value::as_str)
@@ -191,6 +199,21 @@ pub fn load_registry_with_fallbacks(
                 .get("when")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+
+            // extensions/markdown-language-features/package.json:777–788. Only Markdown
+            // is supported by our language registry among the contributed language IDs.
+            if markdown {
+                when_expr = when_expr.map(|expr| expr.replace(
+                    "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|skill)$/",
+                    "resourceLangId == markdown",
+                ));
+            }
+            // imageCarousel.contribution.ts:162–171 is a computed clause missing in the AST dump.
+            if command_id == "workbench.action.openImagesInCarousel" && when_expr.is_none() {
+                when_expr = Some(
+                    "config.imageCarousel.explorerContextMenu.enabled && (explorerResourceIsFolder || explorerResourceIsMedia)".to_owned(),
+                );
+            }
 
             // In live Electron, Explorer `Cut` is hidden on blank/root area.
             if menu_id == MenuId::ExplorerContext

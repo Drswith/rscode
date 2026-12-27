@@ -2,6 +2,7 @@
 use std::cell::{Cell, RefCell};
 
 use cpui::{Bitmap, Font, Rect, Style, Ui};
+use rscode_theme::Rgba8;
 
 use crate::vsc_ui::{FLOATING_MENU_OUTER_RADIUS, STROKE_THICKNESS};
 use crate::{EditorLayout, WordWrapMode, WorkbenchApp, editor_canvas::char_cell_width};
@@ -141,15 +142,11 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     };
     let colors = &app.colors;
     // Preserve the contrast of colored tokens when projecting onto a single density plane.
-    let brightness = |c: rscode_theme::Rgba8| f32::from(c.r) + f32::from(c.g) + f32::from(c.b);
+    let brightness = |c: Rgba8| f32::from(c.r) + f32::from(c.g) + f32::from(c.b);
     let contrast = |fg| (brightness(fg) - brightness(colors.editor_bg)).abs();
     let full = contrast(colors.editor_fg).max(1.0);
-    // minimapCharRenderer.ts:17–18 softens the downsampled glyphs.
-    let soften = if app.is_dark_theme {
-        12.0 / 15.0
-    } else {
-        50.0 / 60.0
-    };
+    // minimapCharRenderer.ts:17–18 softens dark glyphs on light surfaces, as in Quick Input.
+    let soften = if app.is_dark_theme { 1.0 } else { 50.0 / 60.0 };
     let caret = buf.selections().primary();
     // Capture runs before editor_input updates the caret (contextmenu.ts:119–132).
     let mut head = caret.is_caret().then_some(caret.head);
@@ -225,7 +222,11 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
                 let fg = spans
                     .peek()
                     .filter(|s| s.byte_range.contains(&byte))
-                    .and_then(|s| app.active_theme.style_for_span(s, opts.bracket_pair_colorization).fg)
+                    .and_then(|s| {
+                        app.active_theme
+                            .style_for_span(s, opts.bracket_pair_colorization)
+                            .fg
+                    })
                     .unwrap_or(colors.editor_fg);
                 add(
                     rect.x + x,
@@ -236,7 +237,11 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
             byte += ch.len_utf8();
         }
     }
-    let (tabs, active) = chrome_ink(app, ui, rect, group, tab, add);
+    let (tabs, active) = chrome_ink(app, ui, rect, group, tab, &mut add);
+    list_ink(app, ui, |x, y, area, fg, bg| {
+        let delta = (brightness(fg.composite_over(bg)) - brightness(bg)).abs();
+        add(x, y, area * delta / full);
+    });
     let panel = app.last_layout.panel_rect;
     let header = app.shell_metrics.panel_header_height() + STROKE_THICKNESS;
     let mut rgba = Vec::with_capacity(w * h * 4);
@@ -275,6 +280,14 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     Some((bounds, Bitmap::from_rgba(w as u32, h as u32, rgba)?))
 }
 
+fn sample_span(mut x: f32, end: f32, mut emit: impl FnMut(f32, f32)) {
+    while x < end {
+        let span = STEP.min(end - x);
+        emit(x + span * 0.5, span);
+        x += STEP;
+    }
+}
+
 fn chrome_ink(
     app: &WorkbenchApp,
     ui: &Ui<'_>,
@@ -288,13 +301,10 @@ fn chrome_ink(
         .font_system()
         .metrics(Font::ui(super::metrics::FONT_SIZE))
         .x_height;
-    let mut label = |mut x: f32, y: f32, width: f32| {
-        let end = (x + width).min(bounds.right());
-        while x < end {
-            let span = STEP.min(end - x);
-            add(x + span * 0.5, y, span * body * 0.5);
-            x += STEP;
-        }
+    let mut label = |x: f32, y: f32, width: f32| {
+        sample_span(x, (x + width).min(bounds.right()), |x, span| {
+            add(x, y, span * body * 0.5);
+        });
     };
     // breadcrumbscontrol.css, tabs.css:229–242 and connectedEditorTabs.css:130.
     let crumbs = crate::vsc_ui::BREADCRUMBS_HEIGHT;
@@ -357,6 +367,59 @@ fn chrome_ink(
     panel_labels(app, ui, |item, pad| {
         label(item.x + pad, item.y + item.h * 0.5, item.w - 2.0 * pad);
     });
+    (tabs, active)
+}
+
+fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, Rgba8, Rgba8)) {
+    let c = &app.colors;
+    let body = ui
+        .font_system()
+        .metrics(Font::ui(super::metrics::FONT_SIZE))
+        .x_height;
+    // activitybarPart.ts:53–82,119–142 and floatingPanels.css:337–374.
+    if let Some(rail) = app.last_layout.activity_bar_rect {
+        let compact = app.shell_metrics.mode == crate::ShellMode::ModernCompact;
+        let (height, gap, icon) = if app.shell_metrics.activity_bar_compact {
+            (28., 0., 16.)
+        } else {
+            (36., if compact { 4. } else { 8. }, 24.)
+        };
+        let x = rail.x + rail.w / 2.;
+        let mut y = rail.y + if compact { 2. } else { 4. } + height / 2.;
+        for id in app
+            .view_containers
+            .primary
+            .iter()
+            .filter(|id| id.show_in_activity_bar())
+        {
+            add(
+                x,
+                y,
+                icon * body * 0.5,
+                c.activity_bar_inactive_fg,
+                c.activity_bar_bg,
+            );
+            // activityBar.css:249–267, including the compact badge.
+            if *id == crate::view_containers::ViewContainerId::SourceControl
+                && app.scm_view.uncommitted_badge_str().is_some()
+            {
+                let (top, diameter) = if app.shell_metrics.activity_bar_compact {
+                    (13., 13.)
+                } else {
+                    (18., 16.)
+                };
+                let radius = diameter * 0.5;
+                add(
+                    x + height * 0.5 - 3. - radius,
+                    y - height * 0.5 + top + radius,
+                    std::f32::consts::PI * radius * radius,
+                    c.button.background,
+                    c.activity_bar_bg,
+                );
+            }
+            y += height + gap;
+        }
+    }
     if let Some(panel) = app.last_layout.panel_rect
         && app.panel_tab == crate::PanelTab::Terminal
         && app.terminals.len() > 1
@@ -371,11 +434,24 @@ fn chrome_ink(
         };
         let mut y =
             panel.y + app.shell_metrics.panel_header_height() + STROKE_THICKNESS + 22.0 * 0.5;
-        for session in &app.terminals {
+        for (idx, session) in app.terminals.iter().enumerate() {
             if y >= panel.bottom() {
                 break;
             }
-            label(left + 10.0, y, 16.0 + super::text_width(ui, &session.title));
+            // listWidget.ts:980–985 leaves the inactive selection under the menu.
+            if idx == app.active_terminal_idx {
+                sample_span(left, left + app.terminal_tabs_width, |x, span| {
+                    add(x, y, span * 22.0, c.list_inactive_selection_bg, c.panel_bg);
+                });
+            }
+            let width = 16.0 + super::text_width(ui, &session.title);
+            add(
+                left + 10.0 + width * 0.5,
+                y,
+                width * body * 0.5,
+                c.editor_fg,
+                c.panel_bg,
+            );
             y += 22.0;
         }
     }
@@ -402,14 +478,36 @@ fn chrome_ink(
                 4.0
             };
             let x = viewport.x + inset + (1.0 + f32::from(row.depth)) * 8.0;
-            label(
-                x,
-                y,
-                (16.0 + 6.0 + super::text_width(ui, &row.name)).min(viewport.right() - x),
-            );
+            // listWidget.ts:980–985 and iconlabel.css:17–20.
+            // explorerView.ts:713–717 moves the selection before opening the menu.
+            let selected = ui
+                .pointer()
+                .filter(|&(x, y)| viewport.contains(x, y))
+                .map_or(panes.ux.focused_node_id == Some(row.node_id), |(_, py)| {
+                    (py - y).abs() < row_h * 0.5
+                });
+            if selected {
+                sample_span(viewport.x + inset, viewport.right() - inset, |x, span| {
+                    add(
+                        x,
+                        y,
+                        span * row_h,
+                        c.list_inactive_selection_bg,
+                        c.side_bar_bg,
+                    );
+                });
+            }
+            if !row.is_dir {
+                add(x + 8.0, y, 16.0 * body * 0.5, c.icon_fg, c.side_bar_bg);
+            }
+            // tree.css:45–55 reserves a twistie and 6px of whitespace before the label.
+            let left = x + 16.0 + 6.0;
+            let right = (left + super::text_width(ui, &row.name)).min(viewport.right());
+            sample_span(left, right, |x, span| {
+                add(x, y, span * body * 0.5, c.side_bar_fg, c.side_bar_bg);
+            });
         }
     }
-    (tabs, active)
 }
 
 fn blur(grid: &[f32], w: usize, h: usize) -> Vec<f32> {

@@ -256,6 +256,37 @@ fn emit_run(
     });
 }
 
+// inputBox.css: inherit the workbench face, with 6px inline padding and ellipsis.
+// Keep the native placeholder for accessibility. The editing core cannot track
+// the system font's advances, so draw the visible text with the list's metrics.
+pub(super) fn filter_input(
+    ui: &mut Ui<'_>,
+    query: &mut String,
+    placeholder: &str,
+) -> crate::vsc_ui::VscTextInputOutput {
+    use crate::vsc_ui::{VscPalette, VscTextInput, set_active_vsc_palette};
+
+    let pal = VscPalette::current();
+    set_active_vsc_palette(VscPalette {
+        input_placeholder_fg: crate::transparent(),
+        ..pal
+    });
+    let input = VscTextInput::show(ui, query, placeholder, 0.0, true);
+    set_active_vsc_palette(pal);
+    if query.is_empty() && ui.input().preedit.is_empty() {
+        ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
+            .children(|ui| {
+                let (_, spacing) = run_metrics(ui, placeholder, 13.0, false);
+                ui.text(placeholder)
+                    .text_size(13)
+                    .letter_spacing(spacing)
+                    .truncate()
+                    .text_color(pal.input_placeholder_fg);
+            });
+    }
+    input
+}
+
 // style.css uses -apple-system. Keep the inline runs on its advances even on a fallback face.
 fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
     let font = Font::ui(size);
@@ -306,6 +337,28 @@ fn run_metrics(ui: &Ui<'_>, text: &str, size: f32, bold: bool) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_open_hint_yields_to_typing() {
+        use crate::WorkbenchApp;
+        use cpui_test::{Harness, Role, Setup};
+
+        let mut app = WorkbenchApp::new(Vec::new());
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        h.click_at((640.0, crate::vsc_ui::TITLE_BAR_HEIGHT * 0.5));
+        h.settle();
+        let hint =
+            "Search files by name (append : to go to line or @ to go to symbol), or paste a link";
+        assert!(h.find(Role::Label, hint).is_some());
+        h.click_at((500.0, 25.0));
+        h.type_text(">View:");
+        h.settle();
+        assert!(h.find(Role::Label, hint).is_none());
+        assert!(h.find(Role::Label, "Go to File").is_none());
+    }
 
     #[test]
     fn exact_and_tokenized_command_highlights() {

@@ -282,6 +282,7 @@ pub(super) fn render_group_body(
         let preview = breadcrumb_picker::symbol_preview(group.id, tab.id);
         let modal = settings_editor.modal_open || keybindings_editor.modal_open;
         let covered = modal
+            || ctx.when_ctx.contains(rscode_workspace::WhenContext::QUICK_INPUT_OPEN)
             || crate::vsc_ui::floating_menu::active_menu_rect().is_some()
             || breadcrumb_picker::is_breadcrumb_picker_open();
         let pointer = ui.pointer().filter(|_| !covered);
@@ -291,11 +292,12 @@ pub(super) fn render_group_body(
         let overlay = crate::editor_canvas::overlays::update(
             ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
             is_group_active && !modal && (editor_focus || preview.is_some()),
-            is_group_active && ctx.find_matches.is_some(), modal,
+            is_group_active && ctx.find_matches.is_some(), modal, covered, ctx.leaf_count > 1,
         );
-        if minimap || overlay.opacity > 0.0 || overlay.bulb {
+        if minimap || overlay.opacity > 0.0 || overlay.bulb || overlay.covered {
             let mut hash = DefaultHasher::new();
             rev.hash(&mut hash);
+            overlay.covered.hash(&mut hash);
             overlay.bulb.hash(&mut hash);
             overlay.opacity.to_bits().hash(&mut hash);
             if minimap || overlay.opacity > 0.0 {

@@ -47,7 +47,7 @@ pub(super) fn render_search_results(
     let view_as_tree = state.view_as_tree;
     let show_replace_preview = state.replace_expanded && !state.replace_text.is_empty();
     // searchview.css: a replacement preview adds the removed span's 1px border.
-    let match_indent = 37.0 + f32::from(!modern || show_replace_preview);
+    let match_indent = 37.0 + f32::from(show_replace_preview);
     let replace_text = state.replace_text.as_str();
     let mut action = SearchViewAction::None;
 

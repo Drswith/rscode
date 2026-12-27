@@ -254,13 +254,9 @@ impl WorkbenchApp {
                                 });
                         });
                 } else {
-                    let input_out = crate::vsc_ui::VscTextInput::show(
-                        ui,
-                        &mut self.quick_input_query,
-                        placeholder,
-                        0.0,
-                        true,
-                    );
+                    let input_out = ui.stack().w_fill().children(|ui| {
+                        highlight::filter_input(ui, &mut self.quick_input_query, placeholder)
+                    });
                     let input_resp = input_out.response;
                     if self.quick_input_query.is_empty() {
                         let first = (!items.is_empty() && self.quick_input_selected == 0).then_some(focus_bg);
@@ -287,17 +283,16 @@ impl WorkbenchApp {
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
-                let viewport = list_h + 7.0;
-                crate::vsc_ui::VscScrollArea::new()
+                let viewport = (header_h + list_h + 7.0).round() - header_h;
+                let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
-                    // shortcut: match editor_canvas/overlays.rs until scrollbar.shadow is exposed.
-                    .sticky_header(modern_ui)
+                    .sticky_header(modern_ui || is_dark)
                     .max_h(viewport)
                     .h(viewport)
                     .px(6.0)
                     .overflow_hidden()
-                    .children(ui, |ui| {
+                    .children_with_response(ui, |ui| {
                         ui.column().w_fill().pb(7).gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             let mut last_inline_group: Option<&'static str> = None;
@@ -468,7 +463,9 @@ impl WorkbenchApp {
                                             let show_keycaps =
                                                 !item.hint.is_empty() && !item.hint_is_plain_text;
                                             let gap = if modern_ui || !show_keycaps { 4.0 } else { 8.0 };
-                                            ui.container(Style::row().gap(gap).pt(1).items_center().justify_end()).children(|ui| {
+                                            // quickInput.css: only the action bar has margin-top. A separator adds its own border.
+                                            let inset = !is_customize_layout || show_sep_border || is_selected || is_hovered_row;
+                                            ui.container(Style::row().gap(gap).pt(if inset { 1 } else { 0 }).items_center().justify_end()).children(|ui| {
                                                 if show_keycaps {
                                                     crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
                                                         ui,
@@ -482,7 +479,8 @@ impl WorkbenchApp {
                                                         .text_color(row_sep_fg);
                                                 }
                                                 if let Some(sep_label) = inline_sep_label {
-                                                    ui.text(sep_label)
+                                                    let width = ui.font_system().measure(cpui::Font::ui(11.0), sep_label);
+                                                    ui.text(sep_label).w(if show_keycaps { width.round() } else { width.ceil() })
                                                         .text_size(11.0)
                                                         .text_color(row_sep_fg);
                                                 }
@@ -546,6 +544,9 @@ impl WorkbenchApp {
                             }
                         });
                     });
+                if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
+                    super::glass::scroll_shadow(ui, header_h, pal.widget_shadow);
+                }
                 });
             });
 

@@ -420,24 +420,24 @@ fn render_menu_entry(
                 .px(0.0)
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
-            let mut styled = if is_highlighted {
+            let styled = if is_highlighted {
                 base.bg(row_hl_bg)
             } else {
                 base
             };
-            if is_highlighted
+            let outlined = is_highlighted
                 && !use_list_focus_bg
                 && pal.modern_ui
-                && (focus_visible || keyboard_focused)
-            {
-                styled = styled.border(STROKE_THICKNESS, pal.menu_sel_border);
-            }
+                && (focus_visible || keyboard_focused);
             ui.container(Style::row().w_fill().px(ROW_OUTER_INSET_X))
                 .children(|ui| {
                     let (_, resp) = ui
                         .container(styled)
                         .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                         .children_with_response(|ui| {
+                            if outlined {
+                                super::outline::paint(ui, pal.menu_sel_border);
+                            }
                             if !use_list_focus_bg {
                                 let (_, g_resp) = ui
                                     .container(
@@ -515,17 +515,14 @@ fn render_menu_entry(
                 .rounded(FLOATING_MENU_INNER_RADIUS)
                 .items_center();
             let row_hl_bg = pal.hover_bg;
-            let mut styled = if is_highlighted || (parent_sub_locked && !*disabled) {
+            let styled = if is_highlighted || (parent_sub_locked && !*disabled) {
                 base.bg(row_hl_bg)
             } else {
                 base
             };
-            if !*disabled
+            let outlined = !*disabled
                 && pal.modern_ui
-                && (parent_sub_locked || (is_highlighted && (focus_visible || keyboard_focused)))
-            {
-                styled = styled.border(STROKE_THICKNESS, pal.menu_sel_border);
-            }
+                && (parent_sub_locked || (is_highlighted && (focus_visible || keyboard_focused)));
             // menu.ts:1673–1682,1953 — 1.8em indicator padding and -20px ::before margin.
             let chevron_pr = INDICATOR_PADDING - FLOATING_MENU_SUBMENU_GUTTER_WIDTH;
             let mut inner_resp = None;
@@ -535,6 +532,9 @@ fn render_menu_entry(
                         .container(styled)
                         .hover(|s| if *disabled { s } else { s.bg(row_hl_bg) })
                         .children_with_response(|ui| {
+                            if outlined {
+                                super::outline::paint(ui, pal.menu_sel_border);
+                            }
                             ui.container(
                                 Style::row()
                                     .w(FLOATING_MENU_CHECK_GUTTER_WIDTH)

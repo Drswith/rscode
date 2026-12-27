@@ -123,12 +123,14 @@ pub(crate) fn draw_styled_segment(
     }
 }
 
-fn identifier(span: &HighlightSpan) -> bool {
-    use rscode_theme::SyntaxCapture::{Attribute, Constant};
-    (Constant.style_id().0..=Attribute.style_id().0).contains(&span.style_id.0)
+pub(super) fn word_token(span: &HighlightSpan) -> bool {
+    use rscode_theme::SyntaxCapture::{Attribute, Constant, Keyword, KeywordControl};
+    span.style_id == Keyword.style_id() || span.style_id == KeywordControl.style_id()
+        || (Constant.style_id().0..=Attribute.style_id().0).contains(&span.style_id.0)
 }
 
-// shortcut: match complete syntax identifiers until documentHighlights supplies semantic ranges.
+// textualHighlightProvider.ts uses whole words, including language keywords.
+// shortcut: match complete syntax tokens until documentHighlights supplies semantic ranges.
 pub(super) fn focused_word<'a>(
     buf: &'a TextBuffer, syntax: &rscode_syntax::SyntaxSnapshot, focused: bool,
 ) -> Option<ropey::RopeSlice<'a>> {
@@ -139,18 +141,20 @@ pub(super) fn focused_word<'a>(
     let point = buf.char_to_point(caret.head);
     let spans = syntax.line_highlights.get(point.line as usize)?;
     let byte = point.col_utf8 as usize;
-    let span = spans.iter().find(|s| identifier(s) && (s.byte_range.start..=s.byte_range.end).contains(&byte))?;
+    let span = spans.iter().find(|s| word_token(s) && (s.byte_range.start..=s.byte_range.end).contains(&byte))?;
     buf.rope().line(point.line as usize).get_byte_slice(span.byte_range.clone())
 }
 
 #[test]
-fn word_highlight_needs_a_focused_identifier() {
+fn word_highlight_includes_focused_keywords_and_identifiers() {
     use rscode_core::{BufferId, SelectionSet};
     let id = BufferId(1);
     let mut buf = TextBuffer::from_str(id, "export function greet() { greet(); }");
     let syntax = rscode_syntax::SyntaxEngine::new().parse_full(
         id, buf.version(), rscode_syntax::LanguageId::TypeScript, buf.rope(),
     );
+    assert_eq!(focused_word(&buf, &syntax, true).unwrap(), "export");
+    buf.set_selections(SelectionSet::single(Selection::caret(23)));
     assert!(focused_word(&buf, &syntax, true).is_none());
     buf.set_selections(SelectionSet::single(Selection::caret(17)));
     assert!(focused_word(&buf, &syntax, false).is_none());
@@ -211,7 +215,7 @@ pub(crate) fn draw_highlighted_slice(
                 min_col, max_col, default_fg, clip, tab_width, ligatures,
             );
         }
-        if identifier(span)
+        if word_token(span)
             && let Some(word) = word
             && line_str.get(span.byte_range.clone()).is_some_and(|text| word == text)
         {
