@@ -7,6 +7,7 @@
 
 mod commit_form;
 mod providers;
+mod reveal;
 mod repo_section;
 
 use std::collections::HashMap;
@@ -154,6 +155,10 @@ pub struct ScmViewState {
     pub providers_expanded: bool,
     /// Row key currently selected/focused in Source Control for 3-state focus rendering.
     pub focused_row_key: Option<u64>,
+    last_editor: Option<u64>,
+    pub(crate) sidebar_active: bool,
+    mouse_focus: bool,
+    focus_only: bool,
 }
 
 impl Default for ScmViewState {
@@ -185,6 +190,10 @@ impl Default for ScmViewState {
             selected_repo: None,
             providers_expanded: true,
             focused_row_key: None,
+            last_editor: None,
+            sidebar_active: false,
+            mouse_focus: false,
+            focus_only: false,
         }
     }
 }
@@ -245,6 +254,7 @@ impl ScmViewState {
         }
 
         self.has_git_repo = true;
+        self.remap_focus(&snap);
         self.snapshot = Some(snap);
     }
 
@@ -295,6 +305,8 @@ impl ScmViewState {
     /// Clears the stored SCM snapshot (e.g. when switching to a non-Git workspace).
     pub fn clear_snapshot(&mut self) {
         self.snapshot = None;
+        self.last_editor = None;
+        self.focused_row_key = None;
         self.uncommitted_count = 0;
         self.uncommitted_count_str.clear();
         self.status_branch_label.clear();

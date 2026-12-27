@@ -45,12 +45,7 @@ impl WorkbenchApp {
         let active_border = to_cpui_color(self.colors.activity_bar_active_border);
         let badge_bg = to_cpui_color(self.colors.button.background);
         let badge_fg = to_cpui_color(self.colors.button.foreground);
-        let active_chip_bg = if is_modern && self.is_dark_theme {
-            // Live Electron `1.151.1` `dark_2026_modern` `01_04` active chip (`#2A2B2C`).
-            cpui::Color::hex(0x2A2B2C)
-        } else {
-            to_cpui_color(self.colors.modern_activity_bar_active_bg)
-        };
+        let active_chip_bg = to_cpui_color(self.colors.modern_activity_bar_active_bg);
         let border = to_cpui_color(self.colors.side_bar_border);
         let when_ctx = self.when_context();
         let mut gear_action = crate::menus::ManageGearAction::None;
@@ -113,13 +108,14 @@ impl WorkbenchApp {
                             });
                             slot_ordinal += 1;
                             let icon_color = if is_active {
-                                if is_modern && self.is_dark_theme {
-                                    to_cpui_color(rscode_theme::Rgba8::rgb(0xEDEDED))
-                                } else if is_modern && !self.is_dark_theme {
-                                    // Live Electron `1.151.1` `light_2026_modern` `01_04` active icon stroke (`#3B3B3B`).
-                                    to_cpui_color(rscode_theme::Rgba8::rgb(0x3B3B3B))
-                                } else {
+                                // theme.ts: modernActivityBarItem.activeForeground inherits modernTab.
+                                if !is_modern {
                                     active_fg
+                                } else if self.is_dark_theme {
+                                    to_cpui_color(self.colors.modern_tab_active_fg)
+                                } else {
+                                    // shortcut: retain the light default until the dedicated active token is exposed.
+                                    to_cpui_color(rscode_theme::WorkbenchColors::vs_light_defaults().modern_tab_active_fg)
                                 }
                             } else if slot_hovered && is_modern {
                                 to_cpui_color(self.colors.modern_activity_bar_hover_fg)
@@ -173,7 +169,7 @@ impl WorkbenchApp {
                                                                     .center(),
                                                             )
                                                             .children(|ui| {
-                                                                ui.text(badge).text_size(9).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
+                                                                ui.text(badge).text_size(9).font_semibold().text_color(badge_fg);
                                                             });
                                                         });
                                                     } else {
@@ -185,7 +181,7 @@ impl WorkbenchApp {
                                     });
                                 ((), hit_resp.expect("activity bar item response"))
                             } else {
-                                ui.container(Style::row().w(47).h(48).items_center())
+                                ui.container(Style::row().w(bar_w).h(item_h).items_center())
                                     .children_with_response(|ui| {
                                         ui.container(Style::row().w(2).h(48).bg(if is_active {
                                             active_border
@@ -215,7 +211,7 @@ impl WorkbenchApp {
                                                             .center(),
                                                     )
                                                     .children(|ui| {
-                                                        ui.text(badge).text_size(10).font_semibold().text_color(if self.is_dark_theme { cpui::Color::hex(0xFFFFFF) } else { badge_fg });
+                                                        ui.text(badge).text_size(10).font_semibold().text_color(badge_fg);
                                                     });
                                                 });
                                             } else {

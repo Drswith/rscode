@@ -6,10 +6,10 @@
 //!   `.compact` `12px` font / `19px` line-height / `2px 8px` padding -> `25px` outer height)
 //! - `$VSCODE_SRC/src/vs/base/browser/ui/hover/hoverWidget.css`
 //! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:12` (`92%`
-//!   alpha `editorHoverWidget.background` in Modern UI)
+//!   fallback, Electron uses `ModernUIFrostedGlassOpacity.Default` in layoutService.ts).
 //!
-//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `4px` (Modern) /
-//! `3px` (Classic) corner radius + `5px` directional caret triangle pointing toward the anchor +
+//! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `3px`
+//! corner radius with a rotated `6px` directional pointer toward the anchor +
 //! inline parenthesized plain text `Label (⌘B)` (zero 3D keycap badges, zero `8px` pill), backed
 //! by a deterministic zero-steady-alloc hover controller using `ui.elapsed()`:
 //! - `100ms` initial hover delay (`request_repaint_after` only while pending)
@@ -78,11 +78,19 @@ impl VscHoverTooltip {
 
     /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
     /// Returns `true` when the tooltip should render this frame.
-    fn should_show(ui: &mut Ui<'_>, anchor: &Response, resource_delay: Option<Duration>) -> bool {
+    fn should_show(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        resource_delay: Option<Duration>,
+        bounds: Option<Rect>,
+    ) -> bool {
         let delay = resource_delay.unwrap_or(TOOLTIP_DELAY);
         let now = ui.elapsed();
         let id = anchor.id();
-        let hovered = anchor.hovered();
+        let hovered = bounds.map_or_else(
+            || anchor.hovered(),
+            |r| ui.pointer().is_some_and(|(x, y)| r.contains(x, y)),
+        );
         let clicked = anchor.clicked();
         let pressed = ui.input().pressed;
         let escaped = ui.input().keys.contains(&Key::Escape);
@@ -242,7 +250,7 @@ impl VscHoverTooltip {
         ((x, y), resolved_side)
     }
 
-    /// Renders a `5px` directional caret triangle bridging the tooltip card border toward `anchor`.
+    // hover.css rotates a 6px bordered square. Its half diagonal projects beyond the card.
     fn render_caret(
         ui: &mut Ui<'_>,
         card: Rect,
@@ -254,139 +262,150 @@ impl VscHoverTooltip {
         if card.w <= 0.0 || card.h <= 0.0 {
             return;
         }
-        let anchor_cx = anchor.x + anchor.w * 0.5;
-        let center = card.x + card.w * 0.5;
-        let tip = if (anchor.x..=anchor.x + anchor.w).contains(&center) {
-            center
+        let radius = TOOLTIP_CARET_SIZE * std::f32::consts::SQRT_2;
+        let extent = radius.floor();
+        let vertical = matches!(side, Side::Top | Side::Bottom);
+        // hoverWidget.ts uses clientWidth / clientHeight, excluding both border strokes.
+        let center = if vertical {
+            // Keep the pointer anchored to the target when the viewport shifts the card.
+            anchor.x + anchor.w * 0.5
+        } else if card.h - 2.0 * STROKE_THICKNESS > anchor.h {
+            anchor.y + anchor.h * 0.5
         } else {
-            anchor_cx
+            card.y + card.h * 0.5 - STROKE_THICKNESS
         };
-        let anchor_cy = anchor.y + anchor.h * 0.5;
-        let span = TOOLTIP_CARET_SIZE * 2.0 + 1.0; // 7px wide base for symmetric 3px peak
-        let depth = TOOLTIP_CARET_SIZE + 1.0; // 4px (3px peak + 1px seam cover)
+        let (lo, hi) = if vertical {
+            (card.x + extent, card.x + card.w - extent)
+        } else {
+            (card.y + extent, card.y + card.h - extent)
+        };
+        let start = center.clamp(lo, hi.max(lo)).round() - extent;
+        let depth = extent + STROKE_THICKNESS;
+        let span = extent * 2.0;
+        let (x, y) = match side {
+            Side::Bottom => (start, card.y - extent),
+            Side::Top => (start, card.y + card.h - STROKE_THICKNESS),
+            Side::Right => (card.x - extent, start),
+            Side::Left => (card.x + card.w - STROKE_THICKNESS, start),
+        };
+        let (w, h) = if vertical {
+            (span, depth)
+        } else {
+            (depth, span)
+        };
+        ui.overlay(Place::Edge(Side::Left))
+            .offset(x, y)
+            .children(|ui| {
+                ui.canvas(w, h).paint(|p| {
+                    for row in 0..depth as usize {
+                        let d = (extent - row as f32 - 0.5).abs();
+                        for col in 0..span as usize {
+                            let distance = (col as f32 + 0.5 - extent).abs() + d;
+                            let coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
+                            if coverage == 0.0 {
+                                continue;
+                            }
+                            let inner = radius - STROKE_THICKNESS * std::f32::consts::SQRT_2;
+                            let inside = if d > TOOLTIP_CARET_SIZE - STROKE_THICKNESS {
+                                0.0
+                            } else {
+                                (inner - distance + 0.5).clamp(0.0, 1.0)
+                            };
+                            let color = border.mix(bg, inside).alpha(coverage);
+                            let a = col as f32;
+                            let b = row as f32;
+                            let (x, y) = match side {
+                                Side::Bottom => (a, b),
+                                Side::Top => (a, extent - b),
+                                Side::Right => (b, a),
+                                Side::Left => (extent - b, a),
+                            };
+                            p.rect(Rect::new(x, y, 1.0, 1.0), color);
+                        }
+                    }
+                });
+            });
+    }
 
-        match side {
-            Side::Bottom => {
-                let cx = (tip - span * 0.5).clamp(
-                    card.x + 5.0,
-                    (card.x + card.w - span - 5.0).max(card.x + 5.0),
-                );
-                let cy = card.y - TOOLTIP_CARET_SIZE;
-                ui.overlay(Place::At(cx, cy)).children(|ui| {
-                    ui.canvas(span, depth).paint(|p| {
-                        for r in 0..3_usize {
-                            let rf = r as f32;
-                            let outer_w = rf * 2.0 + 1.0;
-                            let outer_x = (span - outer_w) * 0.5;
-                            p.rect(Rect::new(outer_x, rf, outer_w, 1.0), border);
-                            if r >= 1 {
-                                let inner_w = (r - 1) as f32 * 2.0 + 1.0;
-                                let inner_x = (span - inner_w) * 0.5;
-                                p.rect(Rect::new(inner_x, rf, inner_w, 1.0), bg);
-                            }
-                        }
-                    });
-                });
-            }
-            Side::Top => {
-                let cx = (tip - span * 0.5).clamp(
-                    card.x + 5.0,
-                    (card.x + card.w - span - 5.0).max(card.x + 5.0),
-                );
-                let cy = card.y + card.h - 1.0;
-                ui.overlay(Place::At(cx, cy)).children(|ui| {
-                    ui.canvas(span, depth).paint(|p| {
-                        p.rect(Rect::new(1.0, 0.0, span - 2.0, 1.0), bg);
-                        for r in 0..3_usize {
-                            let inv = 2 - r;
-                            let rf = (r + 1) as f32;
-                            let outer_w = inv as f32 * 2.0 + 1.0;
-                            let outer_x = (span - outer_w) * 0.5;
-                            p.rect(Rect::new(outer_x, rf, outer_w, 1.0), border);
-                            if inv >= 1 {
-                                let inner_w = (inv - 1) as f32 * 2.0 + 1.0;
-                                let inner_x = (span - inner_w) * 0.5;
-                                p.rect(Rect::new(inner_x, rf, inner_w, 1.0), bg);
-                            }
-                        }
-                    });
-                });
-            }
-            Side::Right => {
-                // hover.css rotates a 6px square 135 degrees, projecting 4px beyond the card.
-                let cx = card.x - depth;
-                let span = depth * 2.0;
-                let cy = (anchor_cy - span * 0.5).floor().clamp(
-                    card.y + 4.0,
-                    (card.y + card.h - span - 4.0).max(card.y + 4.0),
-                );
-                ui.overlay(Place::At(cx, cy)).children(|ui| {
-                    ui.canvas(depth + 1.0, span).paint(|p| {
-                        for c in 0..4_usize {
-                            let cf = c as f32;
-                            let outer_h = cf * 2.0 + 2.0;
-                            let outer_y = (span - outer_h) * 0.5;
-                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
-                            if c >= 1 {
-                                let inner_h = cf * 2.0;
-                                let inner_y = (span - inner_h) * 0.5;
-                                p.rect(Rect::new(cf, inner_y, 1.0, inner_h), bg);
-                            }
-                        }
-                        p.rect(Rect::new(depth, 1.0, 1.0, span - 2.0), bg);
-                    });
-                });
-            }
-            Side::Left => {
-                let cx = card.x + card.w - 1.0;
-                let cy = (anchor_cy - span * 0.5).clamp(
-                    card.y + 4.0,
-                    (card.y + card.h - span - 4.0).max(card.y + 4.0),
-                );
-                ui.overlay(Place::At(cx, cy)).children(|ui| {
-                    ui.canvas(depth, span).paint(|p| {
-                        p.rect(Rect::new(0.0, 1.0, 1.0, span - 2.0), bg);
-                        for c in 0..3_usize {
-                            let inv = 2 - c;
-                            let cf = (c + 1) as f32;
-                            let outer_h = inv as f32 * 2.0 + 1.0;
-                            let outer_y = (span - outer_h) * 0.5;
-                            p.rect(Rect::new(cf, outer_y, 1.0, outer_h), border);
-                            if inv >= 1 {
-                                let inner_h = (inv - 1) as f32 * 2.0 + 1.0;
-                                let inner_y = (span - inner_h) * 0.5;
-                                p.rect(Rect::new(cf, inner_y, 1.0, inner_h), bg);
-                            }
-                        }
-                    });
-                });
-            }
+    fn surface(pal: VscPalette) -> Color {
+        let bg = pal.hover_widget_bg;
+        if pal.modern_ui {
+            // shortcut: approximate frostedGlass.css over the shadow until cpui supports backdrop blur.
+            bg.mix(pal.widget_shadow.alpha(1.0), (1.0 - 0.92) * 0.14)
+        } else {
+            bg
         }
+    }
+
+    fn border(pal: VscPalette, bg: Color) -> Color {
+        // hover.css paints background under the translucent border (CSS border-box).
+        let stroke = pal.hover_widget_border;
+        bg.mix(stroke.alpha(1.0), stroke.a)
     }
 
     /// Renders a positioned compact hover tooltip card inside `ui.overlay`.
     pub fn show_at(ui: &mut Ui<'_>, pos: (f32, f32), content: impl FnOnce(&mut Ui<'_>)) -> Rect {
         let pal = VscPalette::current();
-        let radius = Self::corner_radius(pal.modern_ui);
-        // Use opaque `editorHoverWidget.background` (pure-CPU has no backdrop blur; translucent
-        // alpha leaks crisp explorer/editor glyphs behind the card vs Electron's blurred glass).
-        let bg = pal.hover_widget_bg;
+        Self::card(ui, pos, Self::corner_radius(pal.modern_ui), None, content)
+    }
+
+    fn card(
+        ui: &mut Ui<'_>,
+        pos: (f32, f32),
+        radius: f32,
+        backdrop: Option<Color>,
+        content: impl FnOnce(&mut Ui<'_>),
+    ) -> Rect {
+        let pal = VscPalette::current();
+        let bg = Self::surface(pal);
         // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`hover.css:20`, `style.css:70`).
         let shadow_color = pal.widget_shadow.alpha(0.14);
         let (_, resp) = ui
             // Place::At would clamp a second time to cpui's 4px float gap.
             .overlay(Place::Edge(Side::Left))
             .offset(pos.0, pos.1)
-            .min_h(25.0)
-            .bg(bg)
-            .border(STROKE_THICKNESS, pal.hover_widget_border)
-            .rounded(radius)
+            // The CPU distance falloff needs a separate rounded contour for the blurred corners.
+            .rounded(12)
             .shadow(12, 0, shadow_color)
-            .px(8.0)
-            .py(2.0)
-            .justify_center()
-            .items_center()
-            .children_with_response(content);
+            .children_with_response(|ui| {
+                let mut style = cpui::Style::row()
+                    .min_h(25.0)
+                    .bg(bg)
+                    .border(STROKE_THICKNESS, Self::border(pal, bg))
+                    .rounded(radius)
+                    .px(8.0)
+                    .py(2.0)
+                    .center();
+                if pal.modern_ui
+                    && let Some(row) = backdrop
+                {
+                    // layoutService.ts: 80% opacity. Approximate the blur across the row boundary.
+                    let glass = pal.hover_widget_bg;
+                    let row_glass = glass.mix(row, 1.0 - 0.80);
+                    style = style.bg_gradient(cpui::Gradient::linear(
+                        180.0,
+                        glass.mix(row_glass, 0.5),
+                        row_glass,
+                    ));
+                }
+                ui.container(style).children(|ui| {
+                    if pal.modern_ui && backdrop.is_none() {
+                        // shortcut: approximate the padding-box edge over the blurred border and shadow.
+                        let stroke = Self::border(pal, bg);
+                        let underlay = stroke.mix(shadow_color.alpha(1.0), shadow_color.a);
+                        ui.container(
+                            cpui::Style::row()
+                                .absolute()
+                                .top(STROKE_THICKNESS)
+                                .left(12)
+                                .right(12)
+                                .h(STROKE_THICKNESS)
+                                .bg(underlay.alpha(1.0 - 0.92)),
+                        );
+                    }
+                    content(ui);
+                });
+            });
         resp.rect()
     }
 
@@ -399,9 +418,9 @@ impl VscHoverTooltip {
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let pal = VscPalette::current();
-        let bg = pal.hover_widget_bg;
+        let bg = Self::surface(pal);
         let card_rect = Self::show_at(ui, pos, content);
-        Self::render_caret(ui, card_rect, anchor, side, bg, pal.hover_widget_border);
+        Self::render_caret(ui, card_rect, anchor, side, bg, Self::border(pal, bg));
         card_rect
     }
 
@@ -415,22 +434,27 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show(ui, anchor, None) {
+        if !Self::should_show(ui, anchor, None, None) {
             return None;
         }
         Self::render_label(ui, anchor.rect(), label, shortcut, side)
     }
 
     // editorTabsControl.ts getHoverTitle: resource labels use the managed hover delay.
-    pub(crate) fn show_tab_title(ui: &mut Ui<'_>, anchor: &Response, label: impl Display, delay: Duration) {
-        if Self::should_show(ui, anchor, Some(delay)) {
+    pub(crate) fn show_tab_title(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        label: impl Display,
+        delay: Duration,
+    ) {
+        if Self::should_show(ui, anchor, Some(delay), None) {
             Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom);
         }
     }
 
     // titlebarpart.css: the quick-pick action sits inside the capsule's border.
     pub(crate) fn show_inner_action(ui: &mut Ui<'_>, anchor: &Response, label: impl Display) {
-        if Self::should_show(ui, anchor, None) {
+        if Self::should_show(ui, anchor, None, None) {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
@@ -439,19 +463,32 @@ impl VscHoverTooltip {
     }
 
     // inputBox.ts setTooltip and hoverService.ts resolveMouseStyleHoverTarget.
-    pub(crate) fn show_input_hint(ui: &mut Ui<'_>, input: &Response, rect: Rect, label: &str) {
-        if Self::should_show(ui, input, None)
+    pub(crate) fn show_input_hint(
+        ui: &mut Ui<'_>,
+        input: &Response,
+        rect: Rect,
+        label: &str,
+        first_row: Option<Color>,
+    ) {
+        if Self::should_show(ui, input, None, Some(rect))
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();
             let width = ui.font_system().measure(cpui::Font::ui(12.0), label) + 18.0;
-            let left = (x + 10.0).min((w - width - 2.0).max(0.0));
+            let left = (x.floor() + 10.0).min((w - width - 2.0).max(0.0));
             let top = if rect.y >= 25.0 {
                 rect.y - 25.0
             } else {
-                (rect.y + rect.h).min((h - 25.0).max(0.0))
+                // hoverWidget.ts computes target.bottom - 2 for the input inside its outline.
+                (rect.y + rect.h - STROKE_THICKNESS).min((h - 25.0).max(0.0))
             };
-            Self::show_at(ui, (left, top), |ui| {
+            let radius = if VscPalette::current().modern_ui {
+                super::CORNER_RADIUS_LARGE
+            } else {
+                5.0
+            };
+            let backdrop = first_row.filter(|_| top > rect.y);
+            Self::card(ui, (left, top), radius, backdrop, |ui| {
                 ui.text(label)
                     .text_size(12)
                     .text_color(VscPalette::current().hover_widget_fg);

@@ -8,7 +8,7 @@ use lsp_types::Diagnostic;
 use rscode_core::{LineDiffMark, Selection, TextBuffer};
 use rscode_lsp::PositionEncoding;
 use rscode_syntax::SyntaxSnapshot;
-use rscode_theme::{Rgba8, ThemePackage};
+use rscode_theme::ThemePackage;
 
 use super::draw::{
     char_range_x_on_line, draw_caret, draw_highlighted_slice, draw_line_diagnostic_squiggles,
@@ -95,12 +95,14 @@ pub fn paint_editor_viewport_with_options(
     let cursor_fg = to_cpui_color(c.editor_cursor_fg);
     let gutter_fg = to_cpui_color(c.editor_line_number_fg);
     let gutter_active_fg = to_cpui_color(c.editor_line_number_active_fg);
-    let indent_guide_color = to_cpui_color(if theme.is_dark { Rgba8::rgba(0xFFFFFF1C) } else { Rgba8::rgba(0x00000018) });
-    let ws_color = to_cpui_color(if theme.is_dark { Rgba8::rgba(0xFFFFFF30) } else { Rgba8::rgba(0x00000028) });
-    let bracket_color = to_cpui_color(if theme.is_dark { Rgba8::rgba(0x88888888) } else { Rgba8::rgba(0x0066B866) });
-    let find_bg = to_cpui_color(if theme.is_dark { Rgba8::rgba(0x515C6ACC) } else { Rgba8::rgba(0xA8AC9488) });
-    let find_active_bg = to_cpui_color(if theme.is_dark { Rgba8::rgba(0xEA5C00AA) } else { Rgba8::rgba(0xF89820AA) });
-    let diff_added = to_cpui_color(if theme.is_dark { Rgba8::rgb(0x487E02) } else { Rgba8::rgb(0x587C0C) });
+    // editorColorRegistry.ts: indent guides inherit editorWhitespace.foreground.
+    // shortcut: use the editor palette until whitespace, bracket and gutter tokens are exposed.
+    let ws_color = editor_fg.alpha(if theme.is_dark { 41.0 / 255.0 } else { 0.2 });
+    let indent_guide_color = ws_color;
+    let bracket_color = to_cpui_color(c.focus_border);
+    let find_bg = to_cpui_color(c.editor_find_match_highlight_bg);
+    let find_active_bg = sel_bg;
+    let diff_added = to_cpui_color(c.diff_inserted_char_bg.opaque());
     let diff_modified = to_cpui_color(c.activity_bar_active_border);
     let diff_removed = to_cpui_color(c.editor_error_fg);
 
@@ -109,12 +111,18 @@ pub fn paint_editor_viewport_with_options(
     let cell_w = metrics.cell.max(4.0);
     let line_count = buf.line_count().max(1);
     let layout = EditorLayout::compute_with_metrics(line_count, cell_w, opts.line_height, opts.line_numbers);
-    let baseline_offset = ((layout.line_h + metrics.ascent - metrics.descent) * 0.5).round();
+    // viewLineOptions.ts: center the font box, leaving odd leading below the baseline.
+    let baseline_offset = ((layout.line_h + metrics.ascent - metrics.descent) * 0.5).floor();
     let tab_width = opts.tab_width.max(1);
 
     hidden_ranges_into(&syntax.folds, folded_starts, hidden_ranges);
-    let minimap_w = super::minimap::minimap_gutter_width(opts.minimap_enabled)
-        .min((rect.w - layout.gutter_w - 40.0).max(0.0));
+    let remaining = rect.w - layout.gutter_w;
+    let minimap_w = if opts.minimap_enabled {
+        (super::minimap::strip_width(remaining, cell_w, opts.font_size) + super::minimap::OVERVIEW_RULER_WIDTH)
+            .min((remaining - 40.0).max(0.0))
+    } else {
+        0.0
+    };
     let code_x = rect.x + layout.gutter_w;
     let code_w = (rect.w - layout.gutter_w - minimap_w).max(0.0);
     let wrap_cols = effective_wrap_columns(opts.word_wrap, code_w - CODE_PAD_LEFT, cell_w);
@@ -129,6 +137,7 @@ pub fn paint_editor_viewport_with_options(
     let primary_sel = buf.selections().primary();
     let primary_line = buf.char_to_point(primary_sel.head).line;
     let selections: &[Selection] = buf.selections().as_slice();
+    let selection_empty = selection_is_empty(buf, snap);
     let matching_brackets = if primary_sel.is_caret() && snap.is_group_active && opts.bracket_pair_colorization {
         buf.matching_bracket_char(primary_sel.head)
     } else {
@@ -186,7 +195,7 @@ pub fn paint_editor_viewport_with_options(
             let is_active_line = line == primary_line && snap.is_group_active;
             paint_line_background(
                 frame, Rect::new(code_clip.x, row_y, code_clip.w, layout.line_h), theme,
-                is_active_line && opts.render_line_highlight,
+                is_active_line && opts.render_line_highlight && selection_empty,
                 preview.is_some_and(|(start, end)| start <= line + 1 && line < end),
             );
 
@@ -332,7 +341,23 @@ pub fn paint_editor_viewport_with_options(
         }
     });
 
+    // decorationsOverviewRuler.ts strokes at x=0 and y=0, half inside the canvas.
+    // shortcut: use the panel divider until editorOverviewRuler.border is exposed.
+    let ruler_w = super::minimap::OVERVIEW_RULER_WIDTH.min(rect.w);
+    if ruler_w > 1.0 && rect.h >= 1.0 {
+        let left = rect.x + rect.w - ruler_w;
+        let border = to_cpui_color(c.panel_border);
+        let stroke = border.alpha(border.a * 0.5);
+        frame.rect(Rect::new(left, rect.y, 1.0, rect.h), stroke);
+        frame.rect(Rect::new(left + 1.0, rect.y, ruler_w - 1.0, 1.0), stroke);
+    }
     cell_w
+}
+
+// currentLineHighlight.ts suppresses the fill during a selection, including findModel.ts matches.
+fn selection_is_empty(buf: &TextBuffer, snap: &EditorPaintSnapshot) -> bool {
+    buf.selections().primary().is_caret()
+        && snap.find_matches.as_ref().and_then(|m| m.get(snap.active_find_match)).is_none_or(|m| m.is_empty())
 }
 
 // editorOptions.ts defaults to "line". currentLineHighlight.ts uses a 2px border
@@ -463,6 +488,7 @@ fn paint_wrapped_rows(
     let mut vis_row = 0_u32;
     let end_vis_row = first_display_row.saturating_add(visible_row_cap as u32);
     let selections = buf.selections().as_slice();
+    let selection_empty = selection_is_empty(buf, snap);
 
     for line in 0..line_count {
         if is_line_hidden(line, hidden_ranges) {
@@ -488,7 +514,7 @@ fn paint_wrapped_rows(
             let baseline = row_y + baseline_offset;
             paint_line_background(
                 frame, Rect::new(code_clip.x, row_y, code_clip.w, layout.line_h), theme,
-                is_active_line && opts.render_line_highlight,
+                is_active_line && opts.render_line_highlight && selection_empty,
                 preview.is_some_and(|(start, end)| start <= line + 1 && line < end),
             );
             if seg_idx == 0 {

@@ -32,6 +32,7 @@ pub(super) fn render_search_results(
     match_hl_bg: Color,
 ) -> SearchViewAction {
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
+    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
     let badge_bg = to_cpui_color(theme.colors.widget_surface.badge_background);
     let badge_fg = to_cpui_color(theme.colors.widget_surface.badge_foreground);
     // searchview.css:351-395 uses diffEditor text fills for the inline replacement preview.
@@ -60,7 +61,7 @@ pub(super) fn render_search_results(
         order_buf[..order_len].sort_by(|&a, &b| groups[a].rel_path.cmp(&groups[b].rel_path));
     }
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().px(if crate::vsc_ui::VscPalette::current().modern_ui { 4 } else { 0 }).children(|ui| {
+        ui.column().w_fill().px(if modern { 5 } else { 0 }).children(|ui| {
             for idx_pos in 0..groups.len() {
                 let g_idx = order_buf.get(idx_pos).copied().unwrap_or(idx_pos);
                 let group = &groups[g_idx];
@@ -105,7 +106,7 @@ pub(super) fn render_search_results(
                         Style::row()
                             .w_fill()
                             .h(22)
-                            .pl(10.0 + tree_indent)
+                            .pl(11.0 + tree_indent)
                             .pr(12)
                             .gap(4)
                             .rounded(list_colors.row_radius)
@@ -135,7 +136,7 @@ pub(super) fn render_search_results(
                                     },
                                     if group.collapsed { "▸" } else { "▾" },
                                     16.0,
-                                    muted,
+                                    to_cpui_color(theme.colors.icon_fg),
                                 );
                                 render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 16.0);
                                 if let Some(badge) = state.multi_root_labels.get(&group.rel_path) {
@@ -149,15 +150,16 @@ pub(super) fn render_search_results(
                                     if !view_as_tree
                                         && let Some(dir) = parent_dir
                                     {
+                                        // iconlabel.css: .label-description inherits the file color.
                                         ui.text(dir)
-                                            .text_size(11)
+                                            .text_size(12)
                                             .truncate()
                                             .w_fill()
-                                            .text_color(muted);
+                                            .text_color(fg.alpha(if theme.is_dark { 0.7 } else { 0.95 }));
                                     }
                                 }
                             });
-                        ui.row().gap(3).items_center().children(|ui| {
+                        ui.row().gap(3).pt(2).items_center().children(|ui| {
                             if show_file_actions {
                                 if state.replace_expanded {
                                     let (_, rep_file_r) = ui
@@ -204,17 +206,17 @@ pub(super) fn render_search_results(
                             }
                             ui.container(
                                 Style::row()
-                                    .min_w(18)
-                                    .h(18)
-                                    .px(6)
-                                    .rounded(9)
+                                    .min_w(if modern { 19 } else { 18 })
+                                    .h(if modern { 19 } else { 18 })
+                                    .px(if modern { 6 } else { 5 })
+                                    .rounded(if modern { 9.5 } else { 9.0 })
                                     .bg(badge_bg)
                                     .center(),
                             )
                             .children(|ui| {
                                 ui.text(group.matches.len())
-                                    .text_size(11)
-                                    .font_semibold()
+                                    .text_size(if modern { 10 } else { 11 })
+                                    .line_height(11)
                                     .text_color(badge_fg);
                             });
                         });
@@ -262,7 +264,7 @@ pub(super) fn render_search_results(
                             Style::row()
                                 .w_fill()
                                 .h(22)
-                                .pl(37.0 + tree_indent)
+                                .pl(38.0 + tree_indent)
                                 .pr(4)
                                 .gap(4)
                                 .rounded(list_colors.row_radius)
@@ -282,12 +284,13 @@ pub(super) fn render_search_results(
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
                                     if !before.is_empty() {
-                                        ui.text(before).text_size(13).text_color(fg);
+                                        ui.text(before).text_size(13).line_height(22).text_color(fg);
                                     }
                                     if !hit.is_empty() {
                                         if show_replace_preview {
                                             ui.container(
                                                 Style::stack()
+                                                    .h(18)
                                                     .bg(removed_bg)
                                                     .border(1, removed_bg)
                                                     .items_center(),
@@ -312,6 +315,7 @@ pub(super) fn render_search_results(
                                             });
                                             ui.container(
                                                 Style::row()
+                                                    .h(18)
                                                     .bg(inserted_bg)
                                                     .border(1, inserted_border)
                                                     .items_center(),

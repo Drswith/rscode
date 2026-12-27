@@ -100,7 +100,7 @@ impl WorkbenchApp {
         let backdrop = shadow.alpha(0.50);
         let modal_border = to_cpui_color(surfaces.editor_widget_border);
         let header_border = to_cpui_color(self.colors.title_bar_border);
-        let header_bg = to_cpui_color(self.colors.side_bar_bg);
+        let header_bg = to_cpui_color(self.colors.title_bar_bg);
         let body_bg = to_cpui_color(self.colors.editor_bg);
         let fg = to_cpui_color(self.colors.editor_fg);
         let muted = to_cpui_color(self.colors.tab_inactive_fg);
@@ -122,6 +122,11 @@ impl WorkbenchApp {
                             .bg(backdrop),
                     )
                     .children(|_| {});
+                    // modalEditorPart.css casts the shadow outside the clipped card.
+                    ui.container(
+                        Style::row().absolute().left(rect.x - 4.0).top(rect.y - 4.0)
+                            .size(rect.w, rect.h).rounded(8).shadow(20, 0, shadow.alpha(0.15)),
+                    );
                 })
         });
 
@@ -152,7 +157,6 @@ impl WorkbenchApp {
                 .bg(body_bg)
                 .border(1, modal_border)
                 .rounded(8)
-                .shadow(20, 0, shadow.alpha(0.15))
                 .overflow_hidden()
                 .children_with_response(|ui| {
                     // 32px modal header bar (`modalEditorPart.css:89-93`).

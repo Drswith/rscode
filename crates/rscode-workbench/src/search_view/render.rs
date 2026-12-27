@@ -33,7 +33,10 @@ impl SearchViewState {
         let hover_bg = to_cpui_color(colors.list_hover_bg);
         let active_toggle_bg = to_cpui_color(colors.activity_bar_active_border).alpha(0.28);
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
-        let link_fg = to_cpui_color(colors.tab_active_border_top);
+        // shortcut: use the list accent until WorkbenchColors exposes textLink.foreground.
+        let link_fg = to_cpui_color(colors.list_highlight_fg);
+        // searchColors.ts: search.resultsInfoForeground.
+        let info_fg = if theme.is_dark { fg.alpha(0.65) } else { fg };
         let err_color = to_cpui_color(colors.editor_error_fg);
         let match_hl_bg = to_cpui_color(colors.editor_find_match_highlight_bg);
 
@@ -159,9 +162,9 @@ impl SearchViewState {
                                         let rep_all_fg = if self.query.is_empty()
                                             || self.results.total_matches() == 0
                                         {
-                                            muted
+                                            to_cpui_color(colors.disabled_fg)
                                         } else {
-                                            fg
+                                            to_cpui_color(colors.icon_fg)
                                         };
                                         let (_, rep_all_r) = ui
                                             .container(Style::row().size(if modern { 22 } else { 20 }, 22).rounded(4).center())
@@ -199,7 +202,7 @@ impl SearchViewState {
                             let (_, filt_r) = ui
                                 .container(
                                     Style::row()
-                                        .size(25, 16)
+                                        .absolute().right(-2.0).size(25, 16)
                                         .rounded(3)
                                         .center()
                                         .bg(if self.filters_expanded {
@@ -360,7 +363,7 @@ impl SearchViewState {
                             ui.text(status.as_str())
                                 .text_size(13)
                                 .truncate()
-                                .text_color(muted);
+                                .text_color(info_fg);
                         } else if !self.query.is_empty() {
                             let matches = self.results.total_matches();
                             let files = self.results.total_files();
@@ -369,13 +372,13 @@ impl SearchViewState {
                                     "Searching... {matches} results in {files} files"
                                 ))
                                 .text_size(13)
-                                .text_color(muted);
+                                .text_color(info_fg);
                             } else {
-                                ui.text(format_args!("{matches} results in {files} files"))
+                                let separator = if matches > 0 { " - " } else { "" };
+                                ui.text(format_args!("{matches} results in {files} files{separator}"))
                                     .text_size(13)
-                                    .text_color(muted);
+                                    .text_color(info_fg);
                                 if matches > 0 {
-                                    ui.text(" - ").text_size(13).text_color(muted);
                                     ui.text("Open in editor").text_size(13).text_color(link_fg);
                                 }
                             }

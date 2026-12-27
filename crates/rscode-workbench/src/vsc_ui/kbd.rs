@@ -9,9 +9,7 @@ use std::fmt::{self, Display, Write as _};
 
 use cpui::{Response, Style, Ui};
 
-use super::{
-    KEYBINDING_LABEL_HEIGHT, KEYBINDING_LABEL_RADIUS, STROKE_THICKNESS, VscPalette,
-};
+use super::{KEYBINDING_LABEL_HEIGHT, KEYBINDING_LABEL_RADIUS, STROKE_THICKNESS, VscPalette};
 
 pub(super) struct StackBuf<const N: usize> {
     buf: [u8; N],
@@ -145,11 +143,19 @@ impl VscKeybindingLabel {
         let pal = VscPalette::current();
         let transparent = crate::transparent();
         let (bg, fg, border, bottom_border) = if focused || hovered {
-            let fg = if focused { pal.list_focus_fg } else { pal.kbd_fg };
-            let bevel = if pal.is_dark { pal.widget_shadow } else { transparent };
-            (transparent, fg, fg.alpha(0.30), bevel)
+            let fg = if focused {
+                pal.list_focus_fg
+            } else {
+                pal.kbd_fg
+            };
+            (transparent, fg, fg.alpha(0.30), fg.alpha(0.30))
         } else {
-            (pal.kbd_bg, pal.kbd_fg, pal.kbd_border, pal.kbd_bottom_border)
+            (
+                pal.kbd_bg,
+                pal.kbd_fg,
+                pal.kbd_border,
+                pal.kbd_bottom_border,
+            )
         };
         let (_, resp) = ui
             .container(
@@ -166,19 +172,15 @@ impl VscKeybindingLabel {
                     .children(|ui| {
                         ui.text(key).text_size(11.0).text_color(fg);
                     });
-                if bottom_border != transparent {
-                    // Place the `1px` inset bottom bevel strictly *inside* the `1px` outer border
-                    // (`bottom(1.0)`) so `borderColor` stays intact on the bottom edge (`quickInput.css`
-                    // `box-shadow: rgba(0,0,0,0.36) 0 -1px 0 0 inset`).
-                    ui.container(
-                        Style::row()
-                            .absolute()
-                            .left(STROKE_THICKNESS)
-                            .right(STROKE_THICKNESS)
-                            .bottom(STROKE_THICKNESS)
-                            .h(STROKE_THICKNESS)
-                            .bg(bottom_border),
-                    );
+                // keybindingLabel.ts paints the inset shadow one row above border-bottom.
+                let edge = Style::row()
+                    .absolute()
+                    .left(STROKE_THICKNESS)
+                    .right(STROKE_THICKNESS)
+                    .h(STROKE_THICKNESS);
+                ui.container(edge.bottom(STROKE_THICKNESS).bg(pal.widget_shadow));
+                if bottom_border != border {
+                    ui.container(edge.bottom(0).bg(bottom_border));
                 }
             });
         resp

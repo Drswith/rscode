@@ -32,7 +32,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
     let is_modern = ctx.shell_metrics.is_modern();
     let border = to_cpui_color(ctx.theme.colors.tab_border);
 
-    ui.container(Style::column().w_fill().h(22).overflow_hidden())
+    ui.container(Style::column().w_fill().h(22).px(if is_modern { 1 } else { 0 }).overflow_hidden())
         .children(|ui| {
             if let Some(tab) = group.active_tab_ref() {
                 let path_seg_count = tab.rel_path.components().count();
@@ -287,13 +287,20 @@ pub(super) fn render_group_body(
         }
         let rev = breadcrumb_picker::symbol_preview(group.id, tab.id)
             .map_or(rev, |(start, end)| rev ^ (u64::from(start) << 32) ^ u64::from(end));
-        let resp = ui
-            .custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
-            .opaque()
-            .revision(rev)
-            .ime()
-            .track_pointer()
-            .response();
+        // editorBorder.css uses border-box, with a shared left seam in compact mode.
+        let frame = match ctx.shell_metrics.mode {
+            crate::shell_metrics::ShellMode::ModernDefault => Style::column().fill().px(1),
+            crate::shell_metrics::ShellMode::ModernCompact => Style::column().fill().pr(1),
+            crate::shell_metrics::ShellMode::Classic => Style::column().fill(),
+        };
+        let resp = ui.container(frame).children(|ui| {
+            ui.custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
+                .opaque()
+                .revision(rev)
+                .ime()
+                .track_pointer()
+                .response()
+        });
         canvas_responses.push((group.id, tab.id, resp));
     } else {
         ui.container(Style::column().fill().center().gap(8).overflow_hidden())

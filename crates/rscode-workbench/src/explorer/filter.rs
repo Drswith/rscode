@@ -252,7 +252,7 @@ pub fn render_tree_filter_overlay(
         Style::row()
             .w_fill()
             .pl(6.0)
-            .pr(if pal.modern_ui { 12 } else { 10 })
+            .pr(if pal.modern_ui { 11 } else { 9 })
             .pt(if pal.modern_ui { 1 } else { 0 })
             .h(30.0)
             .justify_end(),
@@ -267,19 +267,24 @@ pub fn render_tree_filter_overlay(
             .rounded_b(4.0)
             .items_center()
             .bg(bg)
-            .border(1, border),
+            .border(1, border)
+            // abstractTree.ts: 0 0 8px 2px listFilterWidget.shadow.
+            .box_shadow(cpui::BoxShadow::new(8, pal.widget_shadow).spread(2)),
     )
     .children(|ui| {
         let autofocus = filter.autofocus_pending;
         filter.autofocus_pending = false;
         let is_filter = filter.mode == TreeFilterMode::Filter;
-        let out = VscTextInput::show_with_trailing_sized(
+        // The tree routes typing to its overlay even when native input focus is lost.
+        let out = VscTextInput::show_inner(
             ui,
             &mut filter.query,
             "Filter",
             0.0,
             23.0,
             autofocus,
+            Some(crate::vsc_ui::text_input::focused_input_border(&pal)),
+            &[],
             |ui, _| {
                 let (_, mode_resp) = ui
                     .container(
