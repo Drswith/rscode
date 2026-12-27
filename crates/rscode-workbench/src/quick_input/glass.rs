@@ -7,6 +7,26 @@ use crate::{EditorLayout, WordWrapMode, WorkbenchApp, editor_canvas::char_cell_w
 const SIGMA: f32 = 12.0;
 const STEP: f32 = SIGMA / 2.0;
 
+pub(crate) fn opacity(app: &WorkbenchApp) -> Option<f32> {
+    let settings = app.resolved_settings();
+    if settings
+        .effective_value("workbench.modernUIFrostedGlass", None)
+        .is_some_and(|v| v.as_bool() == Some(false))
+        || settings
+            .effective_value("workbench.reduceTransparency", None)
+            .is_some_and(|v| v == "on")
+    {
+        return None;
+    }
+    // layoutService.ts ModernUIFrostedGlassOpacity overrides the CSS fallback.
+    let configured = settings
+        .effective_value("workbench.modernUIFrostedGlassOpacity", None)
+        .and_then(|v| v.as_f64())
+        .map(|v| v.clamp(50.0, 100.0) as f32 / 100.0);
+    let opacity = configured.unwrap_or(0.80);
+    (opacity < 1.0).then_some(opacity)
+}
+
 pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
     let Some(tab) = app
         .editor_groups
@@ -113,25 +133,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         ),
     );
     let layer = ui.local(key, || {
-        let settings = app.resolved_settings();
-        if settings
-            .effective_value("workbench.modernUIFrostedGlass", None)
-            .is_some_and(|v| v.as_bool() == Some(false))
-            || settings
-                .effective_value("workbench.reduceTransparency", None)
-                .is_some_and(|v| v == "on")
-        {
-            return None;
-        }
-        // layoutService.ts ModernUIFrostedGlassOpacity overrides the CSS fallback.
-        let configured = settings
-            .effective_value("workbench.modernUIFrostedGlassOpacity", None)
-            .and_then(|v| v.as_f64())
-            .map(|v| v.clamp(50.0, 100.0) as f32 / 100.0);
-        let opacity = configured.unwrap_or(0.80);
-        if opacity >= 1.0 {
-            return None;
-        }
+        let opacity = opacity(app)?;
         let w = (rect.w / STEP).ceil() as usize;
         let h = (rect.h / STEP).ceil() as usize;
         let mut density = vec![0.0; w * h];

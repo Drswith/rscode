@@ -1,97 +1,220 @@
-//! CPU backdrop filter for compact hover cards (frostedGlass.css).
-use super::{VscHoverTooltip, VscPalette};
-use cpui::{Color, Rect, Ui};
+//! frostedGlass.css: Gaussian-filter the backing scene before compositing the hover tint.
+use cpui::{Bitmap, Color, Rect, Ui};
 
-impl VscHoverTooltip {
-    // Horizontal pass over the finite span of the vertically filtered card.
-    pub(super) fn blur_chrome(ui: &mut Ui<'_>, bg: Color, center: Color, width: f32) {
-        const SIGMA: i32 = 12;
-        let outside = VscPalette::current().surface_bg.mix(bg, 0.80);
-        let mut cdf = [0.0; (6 * SIGMA + 2) as usize];
-        for i in 0..=6 * SIGMA {
-            cdf[i as usize + 1] =
-                cdf[i as usize] + (-0.5 * ((i - 3 * SIGMA) as f32 / SIGMA as f32).powi(2)).exp();
+const SIGMA: f32 = 12.0;
+const RADIUS: i32 = (3.0 * SIGMA) as i32;
+
+#[derive(Clone, Copy)]
+pub(crate) struct InputBackdrop<'a> {
+    pub caps: &'a [Rect],
+    pub surface: Color,
+    pub selection: Color,
+    pub row: Rect,
+    pub opacity: f32,
+}
+
+impl InputBackdrop<'_> {
+    pub(super) fn bitmap(self, ui: &mut Ui<'_>, bounds: Rect, tint: Color) -> Option<Bitmap> {
+        let row = self.row;
+        let border = super::VscPalette::current().list_focus_fg.alpha(0.30);
+        let mut rects = [[0; 4]; 10];
+        for (r, bits) in self.caps.iter().zip(&mut rects) {
+            *bits = [r.x - bounds.x, r.y - bounds.y, r.w, r.h].map(f32::to_bits);
         }
-        let integral = |x: f32| {
-            cdf[((x.round() as i32 + 3 * SIGMA).clamp(0, 6 * SIGMA + 1)) as usize]
-                / cdf[cdf.len() - 1]
-        };
-        ui.container(cpui::Style::row().absolute().inset(1).overflow_hidden())
-            .children(|ui| {
-                ui.canvas(width, 23.0).paint(|p| {
-                    let stride = 3.0 * SIGMA as f32;
-                    let mut x = 0.0;
-                    while x < width {
-                        let step = stride.min(width - x);
-                        // Keep the complete sample footprint inside the padding box at the trailing edge.
-                        let mid = x.min((width - stride).max(0.0)) + stride.min(width) * 0.5;
-                        // Integrate the straight span between the overlay’s rounded corners.
-                        let inset = 12.0_f32.min(width * 0.5);
-                        let coverage = integral(width - inset - mid) - integral(inset - mid);
-                        p.rect(Rect::new(x, 0.0, step, 23.0), outside.mix(center, coverage));
-                        x += step;
+        let key = (
+            "input-hover-backdrop",
+            [
+                bounds.w,
+                bounds.h,
+                row.x - bounds.x,
+                row.y - bounds.y,
+                row.w,
+                row.h,
+                self.opacity,
+            ]
+            .map(f32::to_bits),
+            rects,
+            [self.surface, self.selection, tint, border]
+                .map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits)),
+        );
+        ui.local(key, || {
+            let w = bounds.w.ceil() as usize;
+            let h = bounds.h.ceil() as usize;
+            let kernel = kernel();
+            // A rectangular selection is separable. Mirror at the filter edges.
+            let horizontal = blur_span(w, row.x - bounds.x, row.w, &kernel);
+            let vertical = blur_span(h, row.y - bounds.y, row.h, &kernel);
+            let mut edges = vec![0.0_f32; w * h];
+            for cap in self.caps {
+                for (inset, sign) in [(0., 1.), (super::STROKE_THICKNESS, -1.)] {
+                    let xs = blur_span(w, cap.x - bounds.x + inset, cap.w - 2. * inset, &kernel);
+                    let ys = blur_span(h, cap.y - bounds.y + inset, cap.h - 2. * inset, &kernel);
+                    for (line, y) in edges.chunks_exact_mut(w).zip(ys) {
+                        for (pixel, x) in line.iter_mut().zip(&xs) {
+                            *pixel += sign * x * y;
+                        }
                     }
-                });
-            });
-    }
-
-    // frostedGlass.css: blur the list behind the padding box before applying the tint.
-    pub(super) fn blur_row(
-        ui: &mut Ui<'_>,
-        bg: Color,
-        row: Color,
-        bounds: Rect,
-        caps: Option<Rect>,
-    ) {
-        let ink = VscPalette::current().list_focus_fg;
-        let metrics = ui.font_system().metrics(cpui::Font::ui(11.0));
-        const SIGMA: i32 = 12;
-        let extent = 3 * SIGMA;
-        let width = bounds.w;
-        let height = bounds.h;
-        let coverage = |pos: f32, end: f32, lo: f32, hi: f32| {
-            let mut sum = 0.0;
-            let mut inside = 0.0;
-            for i in -extent..=extent {
-                let weight = (-0.5 * (i as f32 / SIGMA as f32).powi(2)).exp();
-                let p = (pos + i as f32).rem_euclid(2.0 * end);
-                let sample = p.min(2.0 * end - p);
-                sum += weight;
-                if (lo..hi).contains(&sample) {
-                    inside += weight;
                 }
             }
-            inside / sum
-        };
-        ui.container(cpui::Style::row().absolute().left(1).top(1))
-            .children(|ui| {
-                ui.canvas(width, height).paint(|p| {
-                    let vertical: [f32; 23] = std::array::from_fn(|y| {
-                        coverage(y as f32 + 0.5, height, bounds.y, bounds.y + 22.0)
-                    });
-                    let mut x = 0.0;
-                    while x < width {
-                        let step = (SIGMA as f32 / 2.0).min(width - x);
-                        let mid = x + step * 0.5;
-                        let h = coverage(mid, width, 0.0, bounds.x);
-                        // keybindingLabel.css: min-width 12px + 5px padding + 1px border; 2px margins.
-                        let keys = caps.map_or(0.0, |r| {
-                            let border =
-                                2.0 * (r.w + r.h - 2.0) * VscPalette::current().kbd_border.a;
-                            let area = border + metrics.cell * metrics.x_height * 0.5;
-                            coverage(mid, width, r.x, r.right()) * area
-                                / (r.w.max(1.0) * r.h.max(1.0))
-                        });
-                        for (y, v) in vertical.into_iter().enumerate() {
-                            let under = row.mix(ink, keys);
-                            p.rect(
-                                Rect::new(x, y as f32, step, 1.0),
-                                bg.mix(under, (1.0 - 0.80) * h * v),
-                            );
-                        }
-                        x += step;
-                    }
-                });
-            });
+            let mut rgba = Vec::with_capacity(w * h * 4);
+            for (line, y) in edges.chunks_exact(w).zip(vertical) {
+                for (edge, x) in line.iter().zip(&horizontal) {
+                    let base = self
+                        .surface
+                        .mix(self.selection.alpha(1.0), self.selection.a * x * y);
+                    let base = base.mix(border.alpha(1.), border.a * edge);
+                    let c = base.mix(tint.alpha(1.0), tint.a * self.opacity);
+                    rgba.extend([c.r, c.g, c.b, 1.0].map(|v| (v * 255.).round() as u8));
+                }
+            }
+            Bitmap::from_rgba(w as u32, h as u32, rgba)
+        })
     }
+}
+
+// Use the menu's glyph-area samples within three sigma of the hover, including
+// the Explorer header. Cache by geometry and colors so scrolling invalidates it.
+pub(super) fn explorer(
+    app: &crate::WorkbenchApp,
+    ui: &mut Ui<'_>,
+    bounds: Rect,
+    tint: Color,
+) -> Option<Bitmap> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    if !app.side_bar_visible || app.activity_view != crate::ActivityView::Explorer {
+        return None;
+    }
+    let opacity = crate::quick_input::glass::opacity(app)?;
+    let w = bounds.w as usize;
+    let h = bounds.h.ceil() as usize;
+    let surface = crate::to_cpui_color(app.colors.side_bar_bg);
+    let samples = |ui: &Ui<'_>, emit: &mut dyn FnMut(f32, f32, f32, Color)| {
+        let margin = RADIUS as f32;
+        let region = Rect::new(
+            bounds.x - margin,
+            bounds.y - margin,
+            bounds.w + 2. * margin,
+            bounds.h + 2. * margin,
+        );
+        let mut sample = |x, y, area, fg| {
+            if region.contains(x, y) {
+                emit(x - bounds.x, y - bounds.y, area, crate::to_cpui_color(fg));
+            }
+        };
+        // VscPaneStack: 8px inset, 16px chevron, 4px gap before the workspace title.
+        if let Some(idx) =
+            app.explorer_panes
+                .visible_ordinal(crate::ExplorerPaneId::Folders, true, true)
+        {
+            let header = app.explorer_panes.stack.header_rects[idx];
+            let mut buf = [0; 64];
+            let title = app.write_explorer_workspace_header(&mut buf);
+            let font = cpui::Font::ui(11.);
+            let left = header.x + 8. + 16. + 4.;
+            let right = left + ui.font_system().measure(font, title);
+            let body = ui.font_system().metrics(font).x_height;
+            crate::vsc_ui::floating_menu::glass::sample_span(left, right, |x, span| {
+                sample(
+                    x,
+                    header.y + header.h * 0.5,
+                    span * body * 0.5,
+                    app.colors.side_bar_fg,
+                );
+            });
+        }
+        crate::vsc_ui::floating_menu::glass::explorer_ink(app, ui, |x, y, area, fg, _| {
+            sample(x, y, area, fg)
+        });
+    };
+    let mut hash = DefaultHasher::new();
+    let mut empty = true;
+    samples(ui, &mut |x, y, area, c| {
+        empty = false;
+        [x, y, area, c.r, c.g, c.b, c.a]
+            .map(f32::to_bits)
+            .hash(&mut hash);
+    });
+    if empty {
+        return None;
+    }
+    let key = (
+        "explorer-hover",
+        w,
+        h,
+        hash.finish(),
+        opacity.to_bits(),
+        [surface, tint].map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits)),
+    );
+    if let Some(bitmap) = ui.local(key, || None::<Bitmap>) {
+        return Some(bitmap);
+    }
+    let bitmap = {
+        let kernel = kernel();
+        let norm = kernel.iter().sum::<f32>();
+        let weight = |i: usize, p: f32| {
+            kernel
+                .get((i as i32 - p.floor() as i32 + RADIUS) as usize)
+                .copied()
+                .unwrap_or_default()
+                / norm
+        };
+        let mut pixels = vec![[surface.r, surface.g, surface.b]; w * h];
+        samples(ui, &mut |x, y, area, c| {
+            let start = (x.floor() as i32 - RADIUS).max(0) as usize;
+            let end = w.min((x.floor() as i32 + RADIUS + 1).max(0) as usize);
+            for (j, line) in pixels.chunks_exact_mut(w).enumerate() {
+                let dy = weight(j, y);
+                if dy == 0.0 {
+                    continue;
+                }
+                for (i, pixel) in line.iter_mut().enumerate().take(end).skip(start) {
+                    let dx = weight(i, x);
+                    for (d, delta) in
+                        pixel
+                            .iter_mut()
+                            .zip([c.r - surface.r, c.g - surface.g, c.b - surface.b])
+                    {
+                        *d += delta * area * c.a * dx * dy;
+                    }
+                }
+            }
+        });
+        // Match Quick Input’s 8-bit source-over conversion.
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for [r, g, b] in pixels {
+            let c = Color { r, g, b, a: 1. }.mix(tint.alpha(1.), tint.a * opacity);
+            rgba.extend([c.r, c.g, c.b, 1.].map(|v| (v * 255.) as u8));
+        }
+        Bitmap::from_rgba(w as u32, h as u32, rgba)
+    };
+    ui.local_mut(key, || None, |cache| *cache = bitmap.clone());
+    bitmap
+}
+
+fn kernel() -> [f32; (2 * RADIUS + 1) as usize] {
+    std::array::from_fn(|i| (-0.5 * ((i as i32 - RADIUS) as f32 / SIGMA).powi(2)).exp())
+}
+
+fn blur_span(size: usize, start: f32, len: f32, kernel: &[f32]) -> Vec<f32> {
+    let sum: f32 = kernel.iter().sum();
+    let extent = size as i32;
+    (0..extent)
+        .map(|i| {
+            let mut value = 0.0;
+            for (k, weight) in kernel.iter().enumerate() {
+                let p = (i + k as i32 - (kernel.len() / 2) as i32).rem_euclid(2 * extent);
+                let sample = p.min(2 * extent - 1 - p) as f32 + 0.5;
+                if (start..start + len).contains(&sample) {
+                    value += weight;
+                }
+            }
+            value / sum
+        })
+        .collect()
+}
+
+#[test]
+fn reflected_filter_preserves_uniform_surfaces() {
+    assert_eq!(blur_span(3, 0., 3., &[1., 2., 1.]), [1.; 3]);
+    assert_eq!(blur_span(3, 1., 1., &[1., 2., 1.]), [0.25, 0.5, 0.25]);
 }

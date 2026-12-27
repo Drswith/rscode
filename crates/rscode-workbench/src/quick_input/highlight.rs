@@ -2,7 +2,10 @@
 //! (`ADR-0008` Decision C / `DRS-343`).
 
 use crate::vsc_ui::system_font::system_font;
-use cpui::{Color, Ui};
+use cpui::{Color, Font, Ui};
+
+// quickInput.css: --vscode-bodyFontSize-xSmall.
+pub(super) const SEPARATOR_FONT: Font = Font::ui(11.0);
 
 /// Stack-allocated 128-character match bitmask (zero heap allocations per rendered row).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -290,42 +293,82 @@ fn emit_run(
     });
 }
 
-// inputBox.css: inherit the workbench face, with 6px inline padding and ellipsis.
-// Keep the native placeholder for accessibility. The editing core cannot track
-// the system font's advances, so draw the visible text with the list's metrics.
+pub(super) fn placeholder(
+    mode: super::QuickInputMode,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> &str {
+    use super::QuickInputMode;
+    match mode {
+        QuickInputMode::Files => {
+            "Search files by name (append : to go to line or @ to go to symbol), or paste a link"
+        }
+        QuickInputMode::Commands => "Type a command...",
+        QuickInputMode::Symbols => "Search symbols in active file...",
+        QuickInputMode::CategorizedSymbols => {
+            "Categorized symbols (Up/Down peek scroll, Escape revert)..."
+        }
+        QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
+        QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
+        QuickInputMode::Help => "Select a Quick Open prefix...",
+        QuickInputMode::Views => "Open a workbench view (view )...",
+        QuickInputMode::Terminals => "Switch to or create a terminal (term )...",
+        QuickInputMode::Tasks | QuickInputMode::TaskPicker => "Select a workspace task to run...",
+        QuickInputMode::Extensions => "Filter installed extensions (ext )...",
+        QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
+        QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
+        QuickInputMode::ConfigureLocale => nls.lookup_plain(crate::nls::keys::LOCALE_PICKER_TITLE),
+        QuickInputMode::LocalHistoryPicker => "Select Local History entry to restore",
+        QuickInputMode::SettingsImport => {
+            "Select editor & assets to import (Space toggle, Enter confirm)"
+        }
+        QuickInputMode::CustomizeLayout => "",
+        QuickInputMode::RemotePicker => "Select a remote window action...",
+        QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",
+        QuickInputMode::IndentationPicker => "Select Action",
+        QuickInputMode::EncodingPicker => "Select encoding for active file...",
+        QuickInputMode::EolPicker => "Select End of Line sequence...",
+        QuickInputMode::LanguagePicker => "Select Language Mode...",
+    }
+}
+
 pub(super) fn filter_input(
     ui: &mut Ui<'_>,
     query: &mut String,
-    placeholder: &str,
+    hint: &str,
 ) -> crate::vsc_ui::VscTextInputOutput {
-    use crate::vsc_ui::{VscPalette, VscTextInput, set_active_vsc_palette};
-
-    let pal = VscPalette::current();
-    set_active_vsc_palette(VscPalette {
-        input_placeholder_fg: crate::transparent(),
-        ..pal
-    });
-    let input = VscTextInput::show(ui, query, placeholder, 0.0, true);
-    set_active_vsc_palette(pal);
-    if query.is_empty() && ui.input().preedit.is_empty() {
-        ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
-            .children(|ui| {
-                let font = system_font();
-                ui.text(placeholder)
-                    .font(font.kind)
-                    .letter_spacing(font.letter_spacing)
-                    .text_size(13)
-                    .truncate()
-                    .text_color(pal.input_placeholder_fg);
-            });
+    use crate::vsc_ui::{INPUT_BOX_HEIGHT, VscTextInput, text_input::InputHint};
+    // cpui's native placeholder cannot use the system face. Label the input for
+    // assistive technology and lay out the hint only once, inside inputBox.css padding.
+    let input = VscTextInput::show_inner(
+        ui,
+        query,
+        InputHint::Label(hint),
+        0.0,
+        INPUT_BOX_HEIGHT,
+        true,
+        None,
+        &[],
+        |_, _| {},
+    );
+    if hint.is_empty() || !query.is_empty() || !ui.input().preedit.is_empty() {
+        return input;
     }
+    let font = system_font();
+    ui.container(cpui::Style::row().absolute().inset(0).px(7).items_center())
+        .children(|ui| {
+            ui.text(hint)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .text_size(font.size)
+                .truncate()
+                .text_color(crate::vsc_ui::VscPalette::current().input_placeholder_fg);
+        });
     input
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cpui::Font;
 
     #[test]
     fn separator_uses_the_rendered_font_width() {
@@ -341,12 +384,12 @@ mod tests {
         h.settle();
         for label in ["Visibility", "Panel Alignment", "Quick Input Position"] {
             let actual = h.find(Role::Label, label).unwrap().rect().w;
-            assert_eq!(actual, metrics.measure(Font::ui(11.0), label).ceil());
+            assert_eq!(actual, metrics.measure(SEPARATOR_FONT, label).ceil());
         }
         let modes = h.find(Role::Label, "Modes").unwrap();
         assert_eq!(
             modes.rect().w,
-            metrics.measure(Font::ui(11.0), "Modes").round()
+            metrics.measure(SEPARATOR_FONT, "Modes").round()
         );
     }
 
@@ -364,7 +407,17 @@ mod tests {
         h.settle();
         let hint =
             "Search files by name (append : to go to line or @ to go to symbol), or paste a link";
-        assert!(h.find(Role::Label, hint).is_some());
+        assert_eq!(
+            h.all(Role::Label)
+                .iter()
+                .filter(|el| el.name() == Some(hint))
+                .count(),
+            1
+        );
+        let input = h
+            .find(Role::TextInput, hint)
+            .expect("accessible quick input");
+        assert_ne!(input.node.placeholder(), Some(hint));
         h.click_at((500.0, 25.0));
         h.type_text(">View:");
         h.settle();

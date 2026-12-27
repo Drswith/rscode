@@ -3,7 +3,7 @@
 mod commands;
 pub mod customize_layout;
 mod files;
-mod glass;
+pub(crate) mod glass;
 pub mod highlight;
 mod keys;
 mod parse;

@@ -287,8 +287,11 @@ struct RowRenderOutcome {
 }
 
 fn menu_text(ui: &mut Ui<'_>, text: &str, color: Color) {
+    let font = crate::vsc_ui::system_font::system_font();
     ui.text(text)
-        .text_size(FONT_SIZE)
+        .font(font.kind)
+        .letter_spacing(font.letter_spacing)
+        .text_size(font.size)
         .truncate()
         .text_color(color);
 }
@@ -450,11 +453,12 @@ fn render_menu_entry(
                                 )
                                 .children(|ui| {
                                     // menu.ts:1534 keeps chords on one line even on a wider fallback face.
-                                    let ink =
-                                        ui.font_system().measure(cpui::Font::ui(FONT_SIZE), sc);
+                                    let font = crate::vsc_ui::system_font::system_font();
                                     ui.text(sc)
-                                        .w(ink.ceil())
-                                        .text_size(FONT_SIZE)
+                                        .font(font.kind)
+                                        .letter_spacing(font.letter_spacing)
+                                        .w(width.ceil())
+                                        .text_size(font.size)
                                         .truncate()
                                         .text_color(sc_fg);
                                 });

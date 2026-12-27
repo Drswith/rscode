@@ -220,7 +220,7 @@ impl WorkbenchApp {
                                         });
                                     })
                             };
-                            workbench_tooltip(ui, &resp, id.tooltip_label(), id.focus_command(), Side::Right, &self.keymap, when_ctx);
+                            crate::vsc_ui::VscHoverTooltip::show_activity(ui, &resp, id.tooltip_label(), id.focus_command(), self, when_ctx);
                             if resp.hovered() || slot_hovered {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }

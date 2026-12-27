@@ -324,7 +324,7 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     Some((bounds, Bitmap::from_rgba(w as u32, h as u32, rgba)?))
 }
 
-fn sample_span(mut x: f32, end: f32, mut emit: impl FnMut(f32, f32)) {
+pub(crate) fn sample_span(mut x: f32, end: f32, mut emit: impl FnMut(f32, f32)) {
     while x < end {
         let span = STEP.min(end - x);
         emit(x + span * 0.5, span);
@@ -470,6 +470,12 @@ fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, 
     }
     scm::sample(app, ui, body, &mut add);
     terminal::sample(app, ui, &mut add);
+    explorer_ink(app, ui, add);
+}
+
+pub(crate) fn explorer_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, Rgba8, Rgba8)) {
+    let c = &app.colors;
+    let body = ui.font_system().metrics(Font::ui(super::metrics::FONT_SIZE)).x_height;
     let panes = &app.explorer_panes;
     if app.side_bar_visible
         && app.activity_view == crate::ActivityView::Explorer

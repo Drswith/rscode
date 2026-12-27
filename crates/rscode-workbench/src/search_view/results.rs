@@ -46,8 +46,8 @@ pub(super) fn render_search_results(
     let mut focused_row_key = state.focused_row_key;
     let view_as_tree = state.view_as_tree;
     let show_replace_preview = state.replace_expanded && !state.replace_text.is_empty();
-    // searchview.css:351 puts the replacement border on the hit, outside the prefix.
-    let match_indent = 37.0;
+    // searchResultsView.ts: .linematch starts after the 38px tree twistie (16px indent).
+    let match_indent = 38.0;
     let replace_text = state.replace_text.as_str();
     let mut action = SearchViewAction::None;
 
@@ -289,25 +289,41 @@ pub(super) fn render_search_results(
                         .children_with_response(|ui| {
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
+                                    let font = crate::vsc_ui::system_font::system_font();
                                     if !before.is_empty() {
                                         // Snap the inline background edge to the device grid.
                                         let scale = ui.scale_factor();
-                                        let width = ui.font_system().measure(cpui::Font::ui(13.0), before);
+                                        let width = crate::vsc_ui::floating_menu::text_width(ui, before);
                                         let advance = (width * scale).round() / scale;
-                                        ui.text(before).w(advance).text_size(13).line_height(22).text_color(fg);
+                                        // Keep the prefix at its shaped width, anchored to the highlight.
+                                        ui.container(Style::row().w(advance).h(22)).children(|ui| {
+                                            ui.container(Style::row().absolute().right(0).top(0).w(width)).children(|ui| {
+                                                ui.text(before)
+                                                    .font(font.kind)
+                                                    .letter_spacing(font.letter_spacing)
+                                                    .w(width)
+                                                    .text_size(font.size)
+                                                    .line_height(22)
+                                                    .text_color(fg);
+                                            });
+                                        });
                                     }
                                     if !hit.is_empty() {
                                         if show_replace_preview {
                                             ui.container(
                                                 Style::stack()
                                                     .h(18)
-                                                    .pl(crate::vsc_ui::STROKE_THICKNESS)
+                                                    .px(crate::vsc_ui::STROKE_THICKNESS)
                                                     .bg(removed_bg)
                                                     .border(1, removed_bg)
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(hit).text_size(13).text_color(fg);
+                                                ui.text(hit)
+                                                    .font(font.kind)
+                                                    .letter_spacing(font.letter_spacing)
+                                                    .text_size(font.size)
+                                                    .text_color(fg);
                                                 ui.container(
                                                     Style::row()
                                                         .w_fill()
@@ -327,25 +343,36 @@ pub(super) fn render_search_results(
                                             ui.container(
                                                 Style::row()
                                                     .h(18)
+                                                    .px(crate::vsc_ui::STROKE_THICKNESS)
                                                     .bg(inserted_bg)
                                                     .border(1, inserted_border)
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(replace_text).text_size(13).text_color(fg);
+                                                ui.text(replace_text)
+                                                    .font(font.kind)
+                                                    .letter_spacing(font.letter_spacing)
+                                                    .text_size(font.size)
+                                                    .text_color(fg);
                                             });
                                         } else {
                                             ui.container(
                                                 Style::row().bg(match_hl_bg).items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(hit).text_size(13).text_color(fg);
+                                                ui.text(hit)
+                                                    .font(font.kind)
+                                                    .letter_spacing(font.letter_spacing)
+                                                    .text_size(font.size)
+                                                    .text_color(fg);
                                             });
                                         }
                                     }
                                     if !after.is_empty() {
                                         ui.text(after)
-                                            .text_size(13)
+                                            .font(font.kind)
+                                            .letter_spacing(font.letter_spacing)
+                                            .text_size(font.size)
                                             .truncate()
                                             .w_fill()
                                             .text_color(fg);

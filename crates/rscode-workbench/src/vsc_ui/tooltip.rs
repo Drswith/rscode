@@ -5,8 +5,8 @@
 //! - `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css` (`.with-pointer` `3px` radius,
 //!   `.compact` `12px` font / `19px` line-height / `2px 8px` padding -> `25px` outer height)
 //! - `$VSCODE_SRC/src/vs/base/browser/ui/hover/hoverWidget.css`
-//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:12` (`92%`
-//!   fallback, Electron uses `ModernUIFrostedGlassOpacity.Default` in layoutService.ts).
+//! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css`
+//!   (`backdrop-filter: blur(12px)`). Without a backdrop, use the opaque hover surface.
 //!
 //! Renders `editorHoverWidget.background` + `1px` `editorHoverWidget.border` + `3px`
 //! corner radius with a rotated `6px` directional pointer toward the anchor +
@@ -79,6 +79,7 @@ pub fn is_tooltip_alt_locked() -> bool {
 pub struct VscHoverTooltip;
 
 mod glass;
+pub(crate) use glass::InputBackdrop;
 
 impl VscHoverTooltip {
     /// Outer corner radius (`3px` with caret pointer per `$VSCODE_SRC/src/vs/platform/hover/browser/hover.css` & `ref-dom-boxes.json`).
@@ -344,15 +345,15 @@ impl VscHoverTooltip {
     /// Renders a positioned compact hover tooltip card inside `ui.overlay`.
     pub fn show_at(ui: &mut Ui<'_>, pos: (f32, f32), content: impl FnOnce(&mut Ui<'_>)) -> Rect {
         let pal = VscPalette::current();
-        Self::card(ui, pos, Self::corner_radius(pal.modern_ui), None, 0.0, content)
+        Self::card(ui, pos, Self::corner_radius(pal.modern_ui), true, None, content)
     }
 
     fn card(
         ui: &mut Ui<'_>,
         pos: (f32, f32),
         radius: f32,
-        backdrop: Option<(Color, Rect, Option<Rect>)>,
-        width: f32,
+        chrome: bool,
+        backdrop: Option<(cpui::Bitmap, Rect)>,
         content: impl FnOnce(&mut Ui<'_>),
     ) -> Rect {
         let pal = VscPalette::current();
@@ -369,18 +370,21 @@ impl VscHoverTooltip {
             .children_with_response(|ui| {
                 let style = cpui::Style::row()
                     .min_h(25.0)
-                    .bg(if pal.modern_ui && backdrop.is_none() && width == 0.0 { super::tabs::hover_glass(bg, Self::border(pal, bg), shadow_color, 25.0, Some(bg)) } else { bg })
+                    .bg(if chrome && pal.modern_ui {
+                        super::tabs::hover_glass(bg, Self::border(pal, bg), shadow_color, 25.0, Some(bg))
+                    } else {
+                        bg.alpha(1.0)
+                    })
                     .border(STROKE_THICKNESS, Self::border(pal, bg))
                     .rounded(radius)
                     .px(8.0)
                     .py(2.0)
                     .center();
                 ui.container(style).children(|ui| {
-                    if let Some((row, bounds, caps)) = backdrop.filter(|_| pal.modern_ui) {
-                        Self::blur_row(ui, bg, row, bounds, caps);
-                    } else if pal.modern_ui && width > 2.0 {
-                        let center = super::tabs::hover_glass(bg, Self::border(pal, bg), shadow_color, 25.0, Some(bg));
-                        Self::blur_chrome(ui, bg, center, width - 2.0);
+                    if let Some((scene, bounds)) = backdrop {
+                        ui.container(cpui::Style::row().absolute().left(1).top(1)).children(|ui| {
+                            ui.image(&scene).size(bounds.w, bounds.h);
+                        });
                     }
                     content(ui);
                 });
@@ -416,7 +420,7 @@ impl VscHoverTooltip {
         if !Self::should_show(ui, anchor, TOOLTIP_DELAY, Some(HoverGroup::Workbench), None) {
             return None;
         }
-        Self::render_label(ui, anchor.rect(), label, shortcut, side)
+        Self::render_label(ui, anchor.rect(), label, shortcut, side, None)
     }
 
     pub(crate) fn show_title_action(ui: &mut Ui<'_>, anchor: &Response, label: &str, shortcut: Option<impl Display>, app: &crate::WorkbenchApp) {
@@ -427,7 +431,7 @@ impl VscHoverTooltip {
             (TOOLTIP_DELAY, HoverGroup::Workbench)
         };
         if Self::should_show(ui, anchor, delay, Some(group), None) {
-            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom);
+            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom, None);
         }
     }
 
@@ -439,7 +443,7 @@ impl VscHoverTooltip {
         delay: Duration,
     ) {
         if Self::should_show(ui, anchor, delay, None, None) {
-            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom);
+            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom, None);
         }
     }
 
@@ -454,7 +458,7 @@ impl VscHoverTooltip {
     // statusbarPart.ts enables instantHover while respecting the configured cold delay.
     pub(crate) fn show_status_item(ui: &mut Ui<'_>, anchor: &Response, label: &str, delay: Duration) {
         if Self::should_show(ui, anchor, delay, Some(HoverGroup::StatusBar), None) {
-            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Top);
+            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Top, None);
         }
     }
 
@@ -472,7 +476,7 @@ impl VscHoverTooltip {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
-            Self::render_label(ui, rect, label, None::<&str>, Side::Bottom);
+            Self::render_label(ui, rect, label, None::<&str>, Side::Bottom, None);
         }
     }
 
@@ -482,7 +486,7 @@ impl VscHoverTooltip {
         input: &Response,
         rect: Rect,
         label: &str,
-        first_row: Option<(Color, Option<Rect>)>,
+        scene: Option<InputBackdrop<'_>>,
     ) {
         if Self::should_show(ui, input, TOOLTIP_DELAY, Some(HoverGroup::Workbench), Some(rect))
             && let Some((x, _)) = ui.pointer()
@@ -498,13 +502,23 @@ impl VscHoverTooltip {
             };
             let pal = VscPalette::current();
             let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
-            let backdrop = first_row.filter(|_| top > rect.y).map(|(row, caps)| {
-                let caps = caps.map(|r| Rect::new(r.x - left - 1.0, r.y - top - 1.0, r.w, r.h));
-                (row, Rect::new(rect.right() - left - 1.0, rect.bottom() + 6.0 - top - 1.0, width - 2.0, 23.0), caps)
-            });
-            Self::card(ui, (left, top), radius, backdrop, width, |ui| {
+            let bounds = Rect::new(left + 1.0, top + 1.0, width - 2.0, 23.0);
+            let backdrop = scene.filter(|s| s.row.y < bounds.bottom() && s.row.bottom() > bounds.y);
+            let image = backdrop.and_then(|s| s.bitmap(ui, bounds, pal.hover_widget_bg));
+            Self::card(ui, (left, top), radius, false, image.map(|b| (b, bounds)), |ui| {
                 ui.text(label).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
             });
+        }
+    }
+
+    pub(crate) fn show_activity(
+        ui: &mut Ui<'_>, anchor: &Response, label: &str, cmd: Option<rscode_workspace::CommandId>,
+        app: &crate::WorkbenchApp, ctx: rscode_workspace::WhenContext,
+    ) {
+        if Self::should_show(ui, anchor, TOOLTIP_DELAY, Some(HoverGroup::Workbench), None) {
+            let shortcut = cmd.and_then(|c| crate::tooltip::resolve_command_chord(&app.keymap, c, ctx))
+                .map(|ch| crate::tooltip::DisplayChord::new(ch, app.keymap.platform()));
+            Self::render_label(ui, anchor.rect(), label, shortcut, Side::Right, Some(app));
         }
     }
 
@@ -514,6 +528,7 @@ impl VscHoverTooltip {
         label: impl Display,
         shortcut: Option<impl Display>,
         side: Side,
+        app: Option<&crate::WorkbenchApp>,
     ) -> Option<Rect> {
         let measure = |value: &dyn Display| {
             let mut buffer = StackBuf::<512>::new();
@@ -529,8 +544,13 @@ impl VscHoverTooltip {
         }
         let (pos, resolved_side) = Self::anchor_pos(ui, anchor, side, width, 25.0);
         let pal = VscPalette::current();
-        let span = if matches!(resolved_side, Side::Left | Side::Right) { width + 2.0 } else { 0.0 };
-        let rect = Self::card(ui, pos, Self::corner_radius(pal.modern_ui), None, span, |ui| {
+        let chrome = matches!(resolved_side, Side::Top | Side::Bottom);
+        // Clip the backdrop to the padding box, leaving both border strokes intact.
+        let bounds = Rect::new(pos.0 + 1., pos.1 + 1., (width - 2. * STROKE_THICKNESS).floor(), 23.);
+        let backdrop = app.filter(|_| pal.modern_ui && !chrome)
+            .and_then(|app| glass::explorer(app, ui, bounds, pal.hover_widget_bg))
+            .map(|b| (b, bounds));
+        let rect = Self::card(ui, pos, Self::corner_radius(pal.modern_ui), chrome, backdrop, |ui| {
             ui.row().gap(0.0).items_center().children(|ui| {
                 ui.text(label)
                     .text_size(12.0)
@@ -559,6 +579,6 @@ impl VscHoverTooltip {
         if !visible {
             return None;
         }
-        Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom)
+        Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom, None)
     }
 }

@@ -186,6 +186,17 @@ pub struct VscTextInputOutput {
 /// Locked skinless VS Code single-line text input (`26px` height, single `1px` `focusBorder`).
 pub struct VscTextInput;
 
+pub(crate) enum InputHint<'a> {
+    Placeholder(&'a str),
+    Label(&'a str),
+}
+
+impl<'a> From<&'a str> for InputHint<'a> {
+    fn from(text: &'a str) -> Self {
+        Self::Placeholder(text)
+    }
+}
+
 impl VscTextInput {
     /// Effective corner radius (`4px` in Modern UI, `2px` in Classic).
     #[must_use]
@@ -477,10 +488,10 @@ impl VscTextInput {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn show_inner(
+    pub(crate) fn show_inner<'a>(
         ui: &mut Ui<'_>,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         width: f32,
         height: f32,
         autofocus: bool,
@@ -538,10 +549,10 @@ impl VscTextInput {
     }
 
     /// Single-point encapsulation of `cpui`'s unframed text editing core (`ADR-0006` Hard Lock 3B).
-    fn render_core(
+    fn render_core<'a>(
         ui: &mut Ui<'_>,
         value: &mut String,
-        placeholder: &str,
+        placeholder: impl Into<InputHint<'a>>,
         height: f32,
         multiline_rows: Option<u32>,
         autofocus: bool,
@@ -550,11 +561,11 @@ impl VscTextInput {
         let mut theme = ui.theme();
         theme.muted_foreground = placeholder_fg;
         ui.with_theme(theme, |ui| {
-            let mut input = ui
-                .text_input(value)
-                .unframed()
-                .placeholder(placeholder)
-                .w_fill();
+            let input = ui.text_input(value).unframed().w_fill();
+            let mut input = match placeholder.into() {
+                InputHint::Placeholder(text) => input.placeholder(text),
+                InputHint::Label(text) => input.aria_label(text),
+            };
             if let Some(rows) = multiline_rows {
                 input = input.multiline(rows);
             } else if height > 0.0 {
@@ -570,20 +581,9 @@ impl VscTextInput {
 
 /// Counts explicit and soft-wrapped lines without heap allocation.
 fn count_wrapped_lines(text: &str, max_cols: usize) -> usize {
-    if text.is_empty() {
-        return 1;
-    }
-    let cols = max_cols.max(1);
-    let mut total = 0usize;
-    for line in text.split('\n') {
-        let len = line.chars().count();
-        if len == 0 {
-            total += 1;
-        } else {
-            total += len.div_ceil(cols);
-        }
-    }
-    total.max(1)
+    text.split('\n')
+        .map(|line| line.chars().count().div_ceil(max_cols.max(1)).max(1))
+        .sum()
 }
 
 /// Stable FNV-1a 64-bit hash for `show_autogrow` per-instance local state.

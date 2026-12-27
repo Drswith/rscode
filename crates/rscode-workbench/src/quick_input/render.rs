@@ -106,37 +106,7 @@ impl WorkbenchApp {
         }
 
         let nls = std::sync::Arc::clone(&self.nls_catalog);
-        let placeholder = match self.quick_input_mode {
-            QuickInputMode::Files => {
-                "Search files by name (append : to go to line or @ to go to symbol), or paste a link"
-            }
-            QuickInputMode::Commands => "Type a command...",
-            QuickInputMode::Symbols => "Search symbols in active file...",
-            QuickInputMode::CategorizedSymbols => {
-                "Categorized symbols (Up/Down peek scroll, Escape revert)..."
-            }
-            QuickInputMode::GotoLine => "Type line number (e.g. :15 or :15:8)",
-            QuickInputMode::WorkspaceSymbols => "Search symbols in workspace (#)...",
-            QuickInputMode::Help => "Select a Quick Open prefix...",
-            QuickInputMode::Views => "Open a workbench view (view )...",
-            QuickInputMode::Terminals => "Switch to or create a terminal (term )...",
-            QuickInputMode::Tasks | QuickInputMode::TaskPicker => "Select a workspace task to run...",
-            QuickInputMode::Extensions => "Filter installed extensions (ext )...",
-            QuickInputMode::InstallVsixPath => "Enter path to local .vsix file...",
-            QuickInputMode::ThemePicker => "Select Color Theme (Up/Down preview, Enter save)",
-            QuickInputMode::ConfigureLocale => nls.lookup_plain(crate::nls::keys::LOCALE_PICKER_TITLE),
-            QuickInputMode::LocalHistoryPicker => "Select Local History entry to restore",
-            QuickInputMode::SettingsImport => {
-                "Select editor & assets to import (Space toggle, Enter confirm)"
-            }
-            QuickInputMode::CustomizeLayout => "",
-            QuickInputMode::RemotePicker => "Select a remote window action...",
-            QuickInputMode::BranchPicker => "Select a branch to checkout or type a new name...",
-            QuickInputMode::IndentationPicker => "Select Action",
-            QuickInputMode::EncodingPicker => "Select encoding for active file...",
-            QuickInputMode::EolPicker => "Select End of Line sequence...",
-            QuickInputMode::LanguagePicker => "Select Language Mode...",
-        };
+        let placeholder = highlight::placeholder(self.quick_input_mode, &nls);
 
         let group_header_count = items.iter().enumerate().filter(|(idx, item)| {
             item.group.is_some() && (*idx == 0 || items[*idx - 1].group != item.group)
@@ -150,7 +120,10 @@ impl WorkbenchApp {
         let mut ws_symbol_query: Option<String> = None;
         let mut query_changed_to: Option<QuickInputMode> = None;
 
-        let (mut forget_command, mut hint, mut caps) = (None, None, None);
+        let (mut forget_command, mut hint, mut selection) = (None, None, None);
+        // Two strokes with up to four modifiers and one key each.
+        let mut caps = [cpui::Rect::default(); 10];
+        let mut cap_count = 0;
         // quickInputController.ts updateLayout, quickInputList.ts layout: partial next row.
         let row_h = 22.0_f32;
         let group_h = 30.0; // QuickInputItemDelegate.getHeight for a full-row separator.
@@ -467,19 +440,24 @@ impl WorkbenchApp {
                                             let inset = !is_customize_layout || show_sep_border || is_selected || is_hovered_row;
                                             ui.container(Style::row().gap(gap).pt(if inset { 1 } else { 0 }).items_center().justify_end()).children(|ui| {
                                                 if show_keycaps {
-                                                    let keys = crate::vsc_ui::VscKeybindingLabel::show_with_row_state(
-                                                        ui, &item.hint, is_selected, is_hovered_row && !is_selected,
+                                                    crate::vsc_ui::VscKeybindingLabel::show_with_bounds(
+                                                        ui, &item.hint, is_selected, is_hovered_row && !is_selected, |rect| {
+                                                            if is_selected && cap_count < caps.len() {
+                                                                caps[cap_count] = rect;
+                                                                cap_count += 1;
+                                                            }
+                                                        },
                                                     );
-                                                    if idx == 0 { caps = Some(keys.rect()); }
                                                 } else if !item.hint.is_empty() {
                                                     ui.text(&item.hint)
                                                         .text_size(11.0)
                                                         .text_color(row_sep_fg);
                                                 }
                                                 if let Some(sep_label) = inline_sep_label {
-                                                    let width = ui.font_system().measure(cpui::Font::ui(11.0), sep_label);
+                                                    let font = highlight::SEPARATOR_FONT;
+                                                    let width = ui.font_system().measure(font, sep_label);
                                                     ui.text(sep_label).w(if show_keycaps { width.round() } else { width.ceil() })
-                                                        .text_size(11.0)
+                                                        .font(font.kind).text_size(font.size)
                                                         .text_color(row_sep_fg);
                                                 }
                                                 let mut action_button = |icon: &str, tip: &str| {
@@ -511,6 +489,9 @@ impl WorkbenchApp {
                                         });
                                     r
                                 });
+                                if is_selected {
+                                    selection = Some(resp.rect());
+                                }
                                 if let QuickInputAction::RunCommand(cmd_id) = item.action {
                                     let mut cfg_id = 0usize;
                                     let mut copy_id = 0usize;
@@ -543,8 +524,12 @@ impl WorkbenchApp {
                         });
                     });
                 if let Some((input, rect)) = hint {
-                    let first = items.first().filter(|item| self.quick_input_selected == 0 && item.group.is_none()).map(|_| (focus_bg, caps));
-                    crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input, rect, placeholder, first);
+                    let scene = selection.filter(|_| modern_ui).and_then(|row| {
+                        Some(crate::vsc_ui::tooltip::InputBackdrop {
+                            row, surface: bg, selection: focus_bg, caps: &caps[..cap_count], opacity: super::glass::opacity(self)?,
+                        })
+                    });
+                    crate::vsc_ui::VscHoverTooltip::show_input_hint(ui, &input, rect, placeholder, scene);
                 }
                 if !modern_ui && is_dark && ui.scroll_metrics(&list).is_some_and(|m| m.offset > 0.0) {
                     crate::vsc_ui::scroll_area::scroll_shadow(ui, header_h, 1.0, pal.scrollbar_shadow);

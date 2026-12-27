@@ -112,7 +112,11 @@ fn parse_catalog() -> KeybindingCatalog {
             if skip_command_id(id) || !seen.insert(id.to_owned()) {
                 continue;
             }
-            if when_is_re_enabled(item.get("when").and_then(Value::as_str)) {
+            // unboundCommands.ts ignores preconditions, including the bundled `re.enabled`.
+            // ref-dump also creates IDs for live menu items with no command or keybinding.
+            if !rules_by_cmd.contains_key(id)
+                && (id.starts_with("vscode.") || item["source"] == "live_dom")
+            {
                 continue;
             }
             push_command(&mut commands, id, &labels, rules_by_cmd.remove(id));
@@ -181,13 +185,27 @@ fn skip_command_id(id: &str) -> bool {
     id.is_empty()
         || id.chars().any(char::is_whitespace)
         || id.starts_with('_')
+        // The bundle AST also picks up non-command IDs. In 1.151.1 these are:
+        || matches!(
+            id,
+            // Language, layout part, setting, onboarding tryout and workbench contribution.
+            "markdown"
+                | "workbench.parts.auxiliarybar"
+                | "editor.inlineSuggest.edits.resetNewUserExperience"
+                | "editor.smart-diff"
+                | "workbench.contrib.agentHostNewWorktreeToggle"
+                // testing.contribution.ts explicitly sets doNotRegisterOpenCommand.
+                | "workbench.panel.testResults"
+                // Local actions instantiated in the view, outside CommandsRegistry.
+                | "additionalComposites.action"
+                | "chatEditor.navigation.bearings"
+                | "scm.input.cancelAction"
+                | "workbench.files.action.closeGroup"
+                | "editor.action.unicodeHighlight.disableHighlightingInStrings"
+                // agentSessions.ts only probes for this optional external command.
+                | "github.copilot.chat.cloudSessions.markTaskOpen"
+        )
         || crate::menus::when_eval::is_filtered_internal_command(id)
-}
-
-fn when_is_re_enabled(when: Option<&str>) -> bool {
-    when.is_some_and(|w| {
-        w == "re.enabled" || w.contains("&& re.enabled") || w.starts_with("re.enabled &&")
-    })
 }
 
 fn json_str(val: Option<&Value>) -> Option<String> {
@@ -195,4 +213,99 @@ fn json_str(val: Option<&Value>) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_follow_source_titles_and_keyboard_shortcuts_categories() {
+        for (id, expected) in [
+            ("agentFeedbackEditor.action.clearAll", "Clear All Feedback"),
+            ("agentFeedbackEditor.action.submit", "Submit Feedback"),
+            (
+                "editor.action.changeTabDisplaySize",
+                "Change Tab Display Size",
+            ),
+            ("editor.action.triggerSuggest", "Trigger Suggest"),
+            (
+                "workbench.action.openWorkspace",
+                "File: Open Workspace from File...",
+            ),
+            (
+                "workbench.action.openGlobalKeybindingsFile",
+                "Preferences: Open Keyboard Shortcuts (JSON)",
+            ),
+            (
+                "workbench.action.debug.run",
+                "Debug: Start Without Debugging",
+            ),
+        ] {
+            assert_eq!(command_label(id), Some(expected), "{id}");
+        }
+    }
+
+    #[test]
+    fn preconditions_do_not_hide_commands_or_discard_keybinding_context() {
+        let catalog = keybinding_catalog();
+        assert_eq!(
+            catalog.label("agentFeedbackEditor.action.clearAll"),
+            Some("Clear All Feedback")
+        );
+        assert_eq!(
+            catalog.label("sessionsViewPane.filterArchived"),
+            Some("Show Done")
+        );
+        let voice = catalog
+            .commands()
+            .iter()
+            .find(|c| c.id == "agentsVoice.cancelActiveRequest")
+            .unwrap();
+        assert!(
+            voice
+                .rules
+                .iter()
+                .any(|rule| rule.when.starts_with("re.enabled && "))
+        );
+    }
+
+    #[test]
+    fn catalog_has_only_dump_commands_and_each_label_resolves_once() {
+        let catalog = keybinding_catalog();
+        let root: Value = serde_json::from_str(REF_COMMANDS_JSON).unwrap();
+        let ids: HashSet<_> = root["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .chain(
+                root["keybinding_rules"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|rule| rule["command"].as_str()),
+            )
+            .collect();
+        for command in catalog.commands() {
+            assert!(ids.contains(command.id.as_str()), "{}", command.id);
+        }
+        let mut seen = HashSet::new();
+        for line in LABELS_TXT.lines().filter(|line| !line.starts_with('#')) {
+            let (id, label) = line.split_once('\t').unwrap();
+            assert!(seen.insert(id) && !label.is_empty(), "{id}");
+            assert_eq!(catalog.label(id), Some(label), "{id}");
+        }
+        for id in [
+            "activityBarContext.accounts",
+            "panelTitleContext.ports",
+            "statusBarContext.problems",
+            "editor.smart-diff",
+            "workbench.panel.testResults",
+            "scm.input.cancelAction",
+            "editor.inlineSuggest.edits.resetNewUserExperience",
+        ] {
+            assert_eq!(catalog.label(id), None, "{id}");
+        }
+    }
 }
