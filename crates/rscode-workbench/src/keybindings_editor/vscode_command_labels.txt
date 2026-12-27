@@ -57,6 +57,9 @@ developer.onboarding.copyTryoutLink	Developer: Copy Feature Example Link
 developer.showCurrentFileAsReleaseNotes	Developer: Open Current File as Release Notes
 diffEditor.collapseAllUnchangedRegions	Diff Editor: Collapse All Unchanged Regions
 diffEditor.revert	Diff Editor: Revert
+diffEditor.setViewMode.automatic	Automatic (Currently Side by Side)
+diffEditor.setViewMode.inline	Inline
+diffEditor.setViewMode.sideBySide	Side by Side
 diffEditor.showAllUnchangedRegions	Diff Editor: Show All Unchanged Regions
 diffEditor.switchSide	Diff Editor: Switch Side
 editor.action.accessibilityHelp	Open Accessibility Help
@@ -223,6 +226,9 @@ editor.action.transposeLetters	Transpose Letters
 editor.action.triggerParameterHints	Trigger Parameter Hints
 editor.action.triggerSuggest	Trigger Suggest
 editor.action.trimTrailingWhitespace	Trim Trailing Whitespace
+editor.action.unicodeHighlight.disableHighlightingOfAmbiguousCharacters	Disable highlighting of ambiguous characters
+editor.action.unicodeHighlight.disableHighlightingOfInvisibleCharacters	Disable highlighting of invisible characters
+editor.action.unicodeHighlight.disableHighlightingOfNonBasicAsciiCharacters	Disable highlighting of non basic ASCII characters
 editor.action.wordHighlight.next	Go to Next Symbol Highlight
 editor.action.wordHighlight.prev	Go to Previous Symbol Highlight
 editor.action.wordHighlight.trigger	Trigger Symbol Highlight
@@ -1721,6 +1727,7 @@ workbench.profiles.actions.newWindowWithProfile	Profiles: New Window with Profil
 workbench.profiles.actions.resetWorkspaces	Developer: Reset Workspace Profiles Associations
 workbench.profiles.actions.switchProfile	Profiles: Switch Profile...
 workbench.remote.action.closeUnusedPorts	Remote: Close Unused Forwarded Ports
+workbench.scm.action.setListViewMode	View as List
 workbench.trust.configure	Workspaces: Configure Workspace Trust Settings
 workbench.trust.manage	Workspaces: Manage Workspace Trust
 workbench.userData.actions.openSyncBackupsFolder	Settings Sync: Open Local Backups Folder

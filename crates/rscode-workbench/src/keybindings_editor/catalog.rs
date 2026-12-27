@@ -229,6 +229,12 @@ mod tests {
                 "Change Tab Display Size",
             ),
             ("editor.action.triggerSuggest", "Trigger Suggest"),
+            ("diffEditor.setViewMode.automatic", "Automatic (Currently Side by Side)"),
+            ("workbench.scm.action.setListViewMode", "View as List"),
+            (
+                "editor.action.unicodeHighlight.disableHighlightingOfAmbiguousCharacters",
+                "Disable highlighting of ambiguous characters",
+            ),
             (
                 "workbench.action.openWorkspace",
                 "File: Open Workspace from File...",

@@ -366,7 +366,8 @@ impl WorkbenchRects {
         if let Some(gr) = g {
             self.push_gap(gr);
         }
-        self.panel_sash = Some(make_panel_sash(&panel, gr_size(g), loc));
+        // splitview.ts:1444, sash.css:45-48: no resize target when the editor is hidden.
+        self.panel_sash = (rest.h > 0.0).then(|| make_panel_sash(&panel, gr_size(g), loc));
         rest
     }
 }
@@ -582,6 +583,7 @@ mod tests {
         assert_eq!(adjacent.primary_outer_rect, maximized.primary_outer_rect);
         assert_eq!(adjacent.primary_card_rect(), normal.primary_card_rect());
         assert_eq!(normal.primary_sash, maximized.primary_sash);
+        assert!(normal.panel_sash.is_some() && maximized.panel_sash.is_none());
         assert_eq!(normal.primary_card_rect().unwrap().w - metrics.spacing,
                    maximized.primary_card_rect().unwrap().w);
     }

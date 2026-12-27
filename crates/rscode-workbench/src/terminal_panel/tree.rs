@@ -205,11 +205,15 @@ pub fn render_terminal_tabs_list(
     });
     let muted = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let active_bg = to_cpui_color(if inactive {
+    let selection = if inactive {
         theme.colors.list_inactive_selection_bg
     } else {
         theme.colors.list_active_selection_bg
-    });
+    };
+    let active_bg = to_cpui_color(selection);
+    // listWidget.ts:1004–1009 draws the context-menu outline inside the selected row.
+    let outline = theme.colors.list_focus_outline;
+    let selected_outline = to_cpui_color(outline.composite_over(selection));
     let border = to_cpui_color(theme.colors.panel_border);
     let accent = to_cpui_color(theme.colors.focus_border);
 
@@ -242,6 +246,7 @@ pub fn render_terminal_tabs_list(
                             let row_act = render_terminal_tab_row(
                                 ui, sess, idx, is_active, connector_cue,
                                 if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
+                                if is_active { selected_outline } else { to_cpui_color(outline) },
                                 icons, font_kinds, keymap, when_ctx,
                             );
                             if row_act != TerminalPanelAction::None {
@@ -265,6 +270,7 @@ pub fn render_terminal_tabs_list(
                         let row_act = render_terminal_tab_row(
                             ui, sess, idx, is_active, connector_cue,
                             if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
+                            if is_active { selected_outline } else { to_cpui_color(outline) },
                             icons, font_kinds, keymap, when_ctx,
                         );
                         if row_act != TerminalPanelAction::None {
@@ -294,6 +300,7 @@ fn render_terminal_tab_row(
     hover_bg: cpui::Color,
     active_bg: cpui::Color,
     accent: cpui::Color,
+    outline: cpui::Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
@@ -328,7 +335,7 @@ fn render_terminal_tab_row(
                             .px(if modern { 8 } else { 10 })
                             .gap(4)
                             .rounded(if modern { 4 } else { 0 })
-                            .border(1, if targeted { accent } else { transparent() })
+                            .border(1, if targeted { outline } else { transparent() })
                             .items_center()
                             .justify_between()
                             .bg(if is_active { active_bg } else { transparent() }),
@@ -336,7 +343,7 @@ fn render_terminal_tab_row(
                     .hover(|s| if is_active { s } else { s.bg(hover_bg) })
                     .children_with_response(|ui| {
                         // terminal.css .terminal-tabs-entry.is-active::before
-                        if is_active {
+                        if is_active && !targeted {
                             ui.container(Style::row().absolute().left(0).top(0).bottom(0).w(1).bg(accent));
                         }
                         ui.container(Style::row().fill().gap(0).items_center().overflow_hidden())
