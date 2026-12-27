@@ -13,20 +13,20 @@ use super::{
     KEYBINDING_LABEL_HEIGHT, KEYBINDING_LABEL_RADIUS, STROKE_THICKNESS, VscPalette,
 };
 
-struct StackBuf<const N: usize> {
+pub(super) struct StackBuf<const N: usize> {
     buf: [u8; N],
     len: usize,
 }
 
 impl<const N: usize> StackBuf<N> {
-    const fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self {
             buf: [0; N],
             len: 0,
         }
     }
 
-    fn as_str(&self) -> &str {
+    pub(super) fn as_str(&self) -> &str {
         std::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
     }
 }
@@ -87,13 +87,13 @@ impl VscKeybindingLabel {
         Self::show_with_focused(ui, chord, false)
     }
 
-    /// Renders a shortcut chord with optional focused-row high-contrast foreground (`#FFFFFF`).
+    /// Renders a shortcut chord with optional focused-row foreground.
     pub fn show_with_focused(ui: &mut Ui<'_>, chord: &str, focused: bool) -> Response {
         Self::show_with_row_state(ui, chord, focused, false)
     }
 
     /// Renders a shortcut chord honoring `quickInput.css` row states:
-    /// - `focused`: transparent bg, `#FFFFFF` fg, `30%` white border, `36%` black bottom bevel (dark)
+    /// - `focused`: transparent bg, inherited fg, 30% fg border, `36%` black bottom bevel (dark)
     /// - `hovered`: transparent bg, normal fg, `30%` fg border
     pub fn show_with_row_state(
         ui: &mut Ui<'_>,
@@ -101,14 +101,11 @@ impl VscKeybindingLabel {
         focused: bool,
         hovered: bool,
     ) -> Response {
-        let mut first_outer = true;
         let (_, resp) = ui
             .container(Style::row().gap(10.0).items_center())
             .children_with_response(|ui| {
                 let pal = VscPalette::current();
                 for step in chord.split(' ').filter(|s| !s.is_empty()) {
-                    let _ = first_outer;
-                    first_outer = false;
                     ui.row().gap(4.0).items_center().children(|ui| {
                         let mut first = true;
                         for part in step.split('+').filter(|s| !s.is_empty()) {
@@ -131,7 +128,7 @@ impl VscKeybindingLabel {
         Self::show_keycap_row_state(ui, key, false, false)
     }
 
-    /// Renders a single `18px`-tall beveled keycap with optional focused-row white foreground.
+    /// Renders a single `18px`-tall beveled keycap with optional focused-row foreground.
     pub fn show_keycap_styled(ui: &mut Ui<'_>, key: &str, focused: bool) -> Response {
         Self::show_keycap_row_state(ui, key, focused, false)
     }
@@ -146,22 +143,11 @@ impl VscKeybindingLabel {
         hovered: bool,
     ) -> Response {
         let pal = VscPalette::current();
-        let transparent = cpui::Color::hex(0x000000).alpha(0.0);
-        let (bg, fg, border, bottom_border) = if focused {
-            let white = cpui::Color::hex(0xFFFFFF);
-            let bot = if pal.is_dark {
-                cpui::Color::hex(0x000000).alpha(0.36)
-            } else {
-                transparent
-            };
-            (transparent, white, white.alpha(0.30), bot)
-        } else if hovered {
-            let bot = if pal.is_dark {
-                cpui::Color::hex(0x000000).alpha(0.36)
-            } else {
-                transparent
-            };
-            (transparent, pal.kbd_fg, pal.kbd_fg.alpha(0.30), bot)
+        let transparent = crate::transparent();
+        let (bg, fg, border, bottom_border) = if focused || hovered {
+            let fg = if focused { pal.list_focus_fg } else { pal.kbd_fg };
+            let bevel = if pal.is_dark { pal.widget_shadow } else { transparent };
+            (transparent, fg, fg.alpha(0.30), bevel)
         } else {
             (pal.kbd_bg, pal.kbd_fg, pal.kbd_border, pal.kbd_bottom_border)
         };

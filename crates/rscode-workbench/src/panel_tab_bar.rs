@@ -72,8 +72,7 @@ pub(super) fn render_modern_connected_panel_tab(
                 render_panel_convex_top_corner(ui, false, active_bg, inactive_bg, card_border);
             })
     } else {
-        let mut inner_resp = None;
-        let (_, outer_resp) = ui
+        let (slot_resp, _) = ui
             .container(Style::row().h(slot_h).px(1.0).bg(inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
@@ -93,17 +92,17 @@ pub(super) fn render_modern_connected_panel_tab(
                 }
                 // ADR-0012 §2.5 excludes the 1px seam from the 32px rail.
                 let pill_style = VscInsetTabPillStyle {
-                    slot_height: slot_h - 1.0,
+                    slot_height: crate::vsc_ui::PANEL_TAB_MODERN_HEIGHT,
                     inset_y: 5.0,
                     pad_x: 14.0,
                     radius: 4.0,
-                    bg: Color::hex(0x000000).alpha(0.0),
+                    bg: crate::transparent(),
                     hover_bg: hover_pill_bg,
                     fg: inactive_fg,
                     hover_fg,
                     active: false,
                 };
-                inner_resp = Some(VscInsetTabPill::show(ui, id, pill_style, |ui, fg| {
+                VscInsetTabPill::render(ui, id, pill_style, true, |ui, fg| {
                     ui.text(label)
                         .text_size(13)
                         .font_normal()
@@ -111,9 +110,9 @@ pub(super) fn render_modern_connected_panel_tab(
                     if show_badge {
                         render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
                     }
-                }));
+                })
             });
-        ((), inner_resp.unwrap_or(outer_resp))
+        ((), slot_resp)
     }
 }
 

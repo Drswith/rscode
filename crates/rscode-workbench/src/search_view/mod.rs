@@ -116,7 +116,8 @@ impl Default for SearchViewState {
         Self {
             query: String::new(),
             replace_text: String::new(),
-            replace_expanded: false,
+            // searchView.ts restores the saved state and defaults to showing Replace.
+            replace_expanded: true,
             case_sensitive: false,
             whole_word: false,
             is_regex: false,

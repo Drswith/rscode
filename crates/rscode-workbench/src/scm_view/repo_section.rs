@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use cpui::{Color, CursorIcon, Key, Style, Ui};
 use rscode_syntax::LanguageId;
-use rscode_theme::{Rgba8, VsCodeIconTheme};
-use rscode_workspace::{GitFileStatus, KeychordMachine, RootId, ScmFileEntry, WhenContext};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
+use rscode_workspace::{KeychordMachine, RootId, ScmFileEntry, WhenContext};
 
 use super::ScmAction;
 use super::providers::ScmRepoEntry;
@@ -16,7 +16,7 @@ use crate::extensions::ExtensionsState;
 use crate::menus::ScmRowContextAction;
 use crate::menus::builders::render_scm_row_menu;
 use crate::{
-    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
+    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon,
     transparent,
 };
 
@@ -27,10 +27,9 @@ pub(super) fn render_repo_section(
     fg: Color,
     muted: Color,
     hover_bg: Color,
-    accent_bg: Color,
     list_colors: crate::focus_zone::ListFocusColors,
     focused_row_key: &mut Option<u64>,
-    is_dark: bool,
+    theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
@@ -119,12 +118,14 @@ pub(super) fn render_repo_section(
                     }
                 }
 
+                let pal = crate::vsc_ui::VscPalette::current();
                 let (_, commit_btn) = ui
-                    .container(Style::row().w_fill().h(22).rounded(3).bg(accent_bg).center().gap(4))
-                    .hover(|s| s.bg(accent_bg.alpha(0.85)))
+                    .container(Style::row().w_fill().h(crate::vsc_ui::VscButton::HEIGHT)
+                        .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL).bg(pal.btn_bg).center().gap(4))
+                    .hover(|s| s.bg(pal.btn_hover_bg))
                     .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, "check", "✓", 12.0, Color::hex(0xFFFFFF));
-                        ui.text("Commit").text_size(11).font_semibold().text_color(Color::hex(0xFFFFFF));
+                        render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, pal.btn_fg);
+                        ui.text("Commit").text_size(13).font_medium().text_color(pal.btn_fg);
                     });
                 if commit_btn.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -165,7 +166,7 @@ pub(super) fn render_repo_section(
                             hover_bg,
                             list_colors,
                             focused_row_key,
-                            is_dark,
+                            theme,
                             icons,
                             icon_bitmaps,
                             font_kinds,
@@ -209,7 +210,7 @@ pub(super) fn render_repo_section(
                         hover_bg,
                         list_colors,
                         focused_row_key,
-                        is_dark,
+                        theme,
                         icons,
                         icon_bitmaps,
                         font_kinds,
@@ -255,7 +256,7 @@ pub(super) fn render_scm_file_row(
     hover_bg: Color,
     list_colors: crate::focus_zone::ListFocusColors,
     focused_row_key: &mut Option<u64>,
-    is_dark: bool,
+    theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
@@ -280,8 +281,9 @@ pub(super) fn render_scm_file_row(
     } else {
         0
     };
-    let indent_left = 8.0 + (depth as f32) * 10.0;
-    let (badge, badge_color) = scm_status_badge(entry.status, is_dark);
+    let indent_left = 17.0 + (depth as f32) * 8.0;
+    let (badge, badge_color) = crate::explorer::tree::git_status_badge(entry.status, theme)
+        .unwrap_or(("", muted));
     let lang = LanguageId::from_path(&entry.rel_path);
     let file_icon = file_icon_for_path(icons, &entry.rel_path, lang);
     let is_focused = *focused_row_key == Some(key_id);
@@ -323,16 +325,17 @@ pub(super) fn render_scm_file_row(
             }
         })
         .children_with_response(|ui| {
-            ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
+            ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
-                    render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 14.0);
+                    render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 18.0);
                     ui.text(file_name)
-                        .text_sm()
+                        .text_size(13)
                         .truncate()
                         .text_color(fg);
                     if !view_as_tree
                         && let Some(dir) = parent_dir
                     {
+                        ui.container(Style::row().w(6));
                         ui.text(dir)
                             .text_size(11)
                             .truncate()
@@ -343,7 +346,7 @@ pub(super) fn render_scm_file_row(
 
             ui.row().gap(2).items_center().children(|ui| {
                 let (_, open_r) = ui
-                    .container(Style::row().size(18, 18).rounded(3).center())
+                    .container(Style::row().size(20, 20).rounded(3).center())
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
                         render_codicon(ui, icons, font_kinds, "go-to-file", "↗", 13.0, fg);
@@ -357,7 +360,7 @@ pub(super) fn render_scm_file_row(
 
                 if staged {
                     let (_, unstage_r) = ui
-                        .container(Style::row().size(18, 18).rounded(3).center())
+                        .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "remove", "-", 12.0, fg);
@@ -370,7 +373,7 @@ pub(super) fn render_scm_file_row(
                     }
                 } else {
                     let (_, discard_r) = ui
-                        .container(Style::row().size(18, 18).rounded(3).center())
+                        .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "discard", "↺", 12.0, muted);
@@ -383,7 +386,7 @@ pub(super) fn render_scm_file_row(
                     }
 
                     let (_, stage_r) = ui
-                        .container(Style::row().size(18, 18).rounded(3).center())
+                        .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "add", "+", 12.0, fg);
@@ -442,60 +445,6 @@ pub(super) fn render_scm_file_row(
     act
 }
 
-pub(super) fn scm_status_badge(status: GitFileStatus, is_dark: bool) -> (&'static str, Color) {
-    match status {
-        GitFileStatus::Modified => (
-            "M",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xE2C08D)
-            } else {
-                Rgba8::rgb(0x895503)
-            }),
-        ),
-        GitFileStatus::Added => (
-            "A",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x81B88B)
-            } else {
-                Rgba8::rgb(0x587C0C)
-            }),
-        ),
-        GitFileStatus::Deleted => (
-            "D",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xC74E39)
-            } else {
-                Rgba8::rgb(0xAD0707)
-            }),
-        ),
-        GitFileStatus::Untracked => (
-            "U",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x73C991)
-            } else {
-                Rgba8::rgb(0x007100)
-            }),
-        ),
-        GitFileStatus::Renamed => (
-            "R",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0x73C991)
-            } else {
-                Rgba8::rgb(0x007100)
-            }),
-        ),
-        GitFileStatus::Conflicted => (
-            "!",
-            to_cpui_color(if is_dark {
-                Rgba8::rgb(0xE4676B)
-            } else {
-                Rgba8::rgb(0xAD0707)
-            }),
-        ),
-        GitFileStatus::Clean | GitFileStatus::Ignored => ("", to_cpui_color(Rgba8::rgb(0x888888))),
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_group_header(
     ui: &mut Ui<'_>,
@@ -520,9 +469,8 @@ pub(super) fn render_group_header(
             Style::row()
                 .w_fill()
                 .h(22)
-                .pl(4)
-                .pr(12)
-                .pt(2)
+                .pl(10)
+                .pr(6)
                 .gap(4)
                 .items_center()
                 .justify_between(),
@@ -536,7 +484,7 @@ pub(super) fn render_group_header(
                     font_kinds,
                     if expanded { "chevron-down" } else { "chevron-right" },
                     if expanded { "▾" } else { "▸" },
-                    12.0,
+                    16.0,
                     muted,
                 );
                 ui.text(label).text_size(13).text_color(fg);

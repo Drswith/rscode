@@ -1,4 +1,4 @@
-//! Single-repo Source Control commit form (`26px` autogrow input + `28px` split Commit button)
+//! Single-repo Source Control commit form (`26px` autogrow input + `26px` split Commit button)
 //! and `Changes` repository pane header (`ADR-0012`).
 //!
 //! Aligned with upstream `Code - OSS 1.151.1`:
@@ -19,7 +19,7 @@ use crate::vsc_ui::{VscButton, VscButtonKind, VscSplitButton, VscTextInput, vsc_
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Renders the single-repository SCM panel (`Changes` pane header, `26px` autogrow commit box,
-/// `8px` gap, `28px` `VscSplitButton`, inline errors/discard confirmation, and change groups).
+/// `9px` gap, `26px` `VscSplitButton`, inline errors/discard confirmation, and change groups).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_single_repo(
     state: &mut ScmViewState,
@@ -92,15 +92,15 @@ pub(super) fn render_single_repo(
             action = pane_act;
         }
 
-        ui.column().fill().gap(4).children(|ui| {
+        ui.column().fill().gap(5).children(|ui| {
             // `scm.css:409,544`: Modern `x=61 w=273` (`pl=12, pr=12`); Classic `x=67 w=268` (`pl=19, pr=12`).
             let modern_scm = crate::vsc_ui::VscPalette::current().modern_ui;
             ui.column()
                 .w_fill()
-                .pl(if modern_scm { 12 } else { 19 })
-                .pr(12)
-                .pt(5)
-                .gap(8)
+                .pl(if modern_scm { 13 } else { 19 })
+                .pr(if modern_scm { 13 } else { 12 })
+                .pt(if modern_scm { 5 } else { 4 })
+                .gap(9)
                 .children(|ui| {
                 state.focus_commit_pending = false;
                 let placeholder = state.commit_placeholder.as_str();
@@ -120,7 +120,7 @@ pub(super) fn render_single_repo(
                     }
                 }
 
-                // Locked `28px` `VscSplitButton` (`[✓ Commit | ▾]`).
+                // Locked `26px` `VscSplitButton` (`[✓ Commit | ▾]`).
                 let split_act = render_split_commit_button(ui, keymap, when_ctx);
                 if split_act != ScmAction::None {
                     action = split_act;
@@ -191,7 +191,7 @@ pub(super) fn render_single_repo(
             let mut focused_row_key = state.focused_row_key;
             let view_as_tree = state.view_as_tree;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-                ui.column().w_fill().px(4).gap(0).children(|ui| {
+                ui.column().w_fill().px(if modern_scm { 4 } else { 0 }).gap(0).children(|ui| {
                     if !snap.staged.is_empty() {
                         let (toggled, hdr_act) = render_group_header(
                             ui,
@@ -227,7 +227,7 @@ pub(super) fn render_single_repo(
                                     hover_bg,
                                     list_colors,
                                     &mut focused_row_key,
-                                    theme.is_dark,
+                                    theme,
                                     icons,
                                     icon_bitmaps,
                                     font_kinds,
@@ -277,7 +277,7 @@ pub(super) fn render_single_repo(
                                 hover_bg,
                                 list_colors,
                                 &mut focused_row_key,
-                                theme.is_dark,
+                                theme,
                                 icons,
                                 icon_bitmaps,
                                 font_kinds,
@@ -313,20 +313,22 @@ fn render_changes_pane_header(
     when_ctx: WhenContext,
 ) -> ScmAction {
     let mut act = ScmAction::None;
+    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
     let mut more_resp: Option<cpui::Response> = None;
     ui.container(
         Style::row()
             .w_fill()
-            .h(28)
-            .px(8)
+            .h(if modern { 28 } else { 22 })
+            .pl(if modern { 10 } else { 2 })
+            .pr(if modern { 8 } else { 12 })
             .items_center()
             .justify_between(),
     )
     .children(|ui| {
         ui.row().gap(4).items_center().children(|ui| {
-            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 14.0, muted);
-            ui.text("Changes")
-                .text_size(11)
+            render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 16.0, if modern { muted } else { fg });
+            ui.text(if modern { "Changes" } else { "CHANGES" })
+                .text_size(if modern { 12 } else { 11 })
                 .font_semibold()
                 .text_color(fg);
         });
@@ -339,7 +341,7 @@ fn render_changes_pane_header(
                     .container(Style::row().size(20, 20).rounded(4).center())
                     .hover(|s| s.bg(hover_bg))
                     .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, icon, fallback, 14.0, muted);
+                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, if modern { muted } else { fg });
                     });
                 if btn.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -353,7 +355,7 @@ fn render_changes_pane_header(
                 .container(Style::row().size(20, 20).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 14.0, muted);
+                    render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, if modern { muted } else { fg });
                 });
             if resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
@@ -394,7 +396,8 @@ fn render_split_commit_button(
     when_ctx: WhenContext,
 ) -> ScmAction {
     let mut action = ScmAction::None;
-    let out = VscSplitButton::show(ui, "Commit", Some("check"), true);
+    // scm.css:573 and button.css:113 — 16px icon, 4px per side and one outer border.
+    let out = VscSplitButton::show_with_dropdown(ui, "Commit", Some("check"), true, 25.0);
 
     workbench_tooltip(
         ui,

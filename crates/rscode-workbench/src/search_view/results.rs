@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use cpui::{Color, CursorIcon, Style, Ui};
 use rscode_syntax::LanguageId;
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
@@ -34,26 +34,10 @@ pub(super) fn render_search_results(
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
     let badge_bg = to_cpui_color(theme.colors.widget_surface.badge_background);
     let badge_fg = to_cpui_color(theme.colors.widget_surface.badge_foreground);
-    let removed_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x9A3B3B66)
-    } else {
-        Rgba8::rgba(0xFF000033)
-    });
-    let removed_border = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0xC74E3980)
-    } else {
-        Rgba8::rgba(0xD32F2F66)
-    });
-    let inserted_bg = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x2E6B3E66)
-    } else {
-        Rgba8::rgba(0x2E7D3233)
-    });
-    let inserted_border = to_cpui_color(if theme.is_dark {
-        Rgba8::rgba(0x4EC98066)
-    } else {
-        Rgba8::rgba(0x2E7D3255)
-    });
+    // searchview.css:351-395 uses diffEditor text fills for the inline replacement preview.
+    let removed_bg = to_cpui_color(theme.colors.diff_removed_char_bg);
+    let inserted_bg = to_cpui_color(theme.colors.diff_inserted_char_bg);
+    let inserted_border = to_cpui_color(theme.colors.diff_inserted_line_bg);
 
     let groups = state.results.groups();
     let prev_hovered = state.hovered_match_id;
@@ -76,7 +60,7 @@ pub(super) fn render_search_results(
         order_buf[..order_len].sort_by(|&a, &b| groups[a].rel_path.cmp(&groups[b].rel_path));
     }
     crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().px(4).children(|ui| {
+        ui.column().w_fill().px(if crate::vsc_ui::VscPalette::current().modern_ui { 4 } else { 0 }).children(|ui| {
             for idx_pos in 0..groups.len() {
                 let g_idx = order_buf.get(idx_pos).copied().unwrap_or(idx_pos);
                 let group = &groups[g_idx];
@@ -116,12 +100,12 @@ pub(super) fn render_search_results(
                 };
 
                 let show_file_actions = prev_hovered == Some(file_row_key);
-                let (_, file_resp) = ui.key(g_idx, |ui| {
+                let (_, file_resp) = ui.key(file_row_key, |ui| {
                     ui.container(
                         Style::row()
                             .w_fill()
                             .h(22)
-                            .pl(4.0 + tree_indent)
+                            .pl(10.0 + tree_indent)
                             .pr(12)
                             .gap(4)
                             .rounded(list_colors.row_radius)
@@ -150,18 +134,18 @@ pub(super) fn render_search_results(
                                         "chevron-down"
                                     },
                                     if group.collapsed { "▸" } else { "▾" },
-                                    12.0,
+                                    16.0,
                                     muted,
                                 );
-                                render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 14.0);
+                                render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 16.0);
                                 if let Some(badge) = state.multi_root_labels.get(&group.rel_path) {
                                     ui.text(badge.as_str())
-                                        .text_sm()
+                                        .text_size(13)
                                         .truncate()
                                         .w_fill()
                                         .text_color(fg);
                                 } else {
-                                    ui.text(file_name).text_sm().truncate().text_color(fg);
+                                    ui.text(file_name).text_size(13).truncate().text_color(fg);
                                     if !view_as_tree
                                         && let Some(dir) = parent_dir
                                     {
@@ -273,12 +257,12 @@ pub(super) fn render_search_results(
                     let (before, hit, after) =
                         split_match_snippet(m.line_text.as_str(), m.byte_col, m.match_len);
                     let show_dismiss = prev_hovered == Some(m.match_id);
-                    let (_, m_resp) = ui.key(m.match_id, |ui| {
+                    let (_, m_resp) = ui.key(match_row_key, |ui| {
                         ui.container(
                             Style::row()
                                 .w_fill()
                                 .h(22)
-                                .pl(28.0 + tree_indent)
+                                .pl(37.0 + tree_indent)
                                 .pr(4)
                                 .gap(4)
                                 .rounded(list_colors.row_radius)
@@ -298,18 +282,18 @@ pub(super) fn render_search_results(
                             ui.container(Style::row().w_fill().items_center().overflow_hidden())
                                 .children(|ui| {
                                     if !before.is_empty() {
-                                        ui.text(before).text_size(12).text_color(fg.alpha(0.85));
+                                        ui.text(before).text_size(13).text_color(fg);
                                     }
                                     if !hit.is_empty() {
                                         if show_replace_preview {
                                             ui.container(
                                                 Style::stack()
                                                     .bg(removed_bg)
-                                                    .border(1, removed_border)
+                                                    .border(1, removed_bg)
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(hit).text_size(12).text_color(fg);
+                                                ui.text(hit).text_size(13).text_color(fg);
                                                 ui.container(
                                                     Style::row()
                                                         .w_fill()
@@ -333,23 +317,23 @@ pub(super) fn render_search_results(
                                                     .items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(replace_text).text_size(12).text_color(fg);
+                                                ui.text(replace_text).text_size(13).text_color(fg);
                                             });
                                         } else {
                                             ui.container(
                                                 Style::row().bg(match_hl_bg).items_center(),
                                             )
                                             .children(|ui| {
-                                                ui.text(hit).text_size(12).text_color(fg);
+                                                ui.text(hit).text_size(13).text_color(fg);
                                             });
                                         }
                                     }
                                     if !after.is_empty() {
                                         ui.text(after)
-                                            .text_size(12)
+                                            .text_size(13)
                                             .truncate()
                                             .w_fill()
-                                            .text_color(fg.alpha(0.85));
+                                            .text_color(fg);
                                     }
                                 });
                             if show_dismiss {

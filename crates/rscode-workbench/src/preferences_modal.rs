@@ -8,8 +8,7 @@
 //! - Clicking outside the modal, clicking `×`, or pressing `Escape` closes the modal
 //!   (when `Define Keybinding` recorder is active, the first `Escape` cancels recording).
 
-use cpui::{Color, CursorIcon, Key, Place, Rect, Side, Style, Ui};
-use rscode_theme::Rgba8;
+use cpui::{CursorIcon, Key, Place, Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
 use crate::keybindings_editor::KeybindingsEditorAction;
@@ -62,6 +61,7 @@ impl WorkbenchApp {
 
     /// Closes any open floating Preferences modal.
     pub fn close_preferences_modal(&mut self) {
+        crate::vsc_ui::reset_select_dropdown_state();
         self.settings_editor.modal_open = false;
         self.keybindings_editor.modal_open = false;
         self.keybindings_editor.recording = None;
@@ -81,8 +81,12 @@ impl WorkbenchApp {
         if !(is_keybindings && self.keybindings_editor.recording.is_some())
             && ui.take_key(Key::Escape)
         {
-            self.close_preferences_modal();
-            return;
+            if is_settings && crate::vsc_ui::select::dismiss_dropdown() {
+                ui.request_repaint();
+            } else {
+                self.close_preferences_modal();
+                return;
+            }
         }
 
         let maximized = if is_settings {
@@ -91,17 +95,10 @@ impl WorkbenchApp {
             self.keybindings_editor.modal_maximized
         };
         let rect = preferences_modal_rect(win_w, win_h, maximized);
-        let backdrop = Color::hex(0x000000).alpha(0.50);
-
-        let modal_border = to_cpui_color(if self.is_dark_theme {
-            if self.shell_metrics.is_modern() {
-                Rgba8::rgb(0x242526)
-            } else {
-                Rgba8::rgb(0x424242)
-            }
-        } else {
-            Rgba8::rgb(0xE4E5E6)
-        });
+        let surfaces = &self.colors.widget_surface;
+        let shadow = to_cpui_color(surfaces.widget_shadow);
+        let backdrop = shadow.alpha(0.50);
+        let modal_border = to_cpui_color(surfaces.editor_widget_border);
         let header_border = to_cpui_color(self.colors.title_bar_border);
         let header_bg = to_cpui_color(self.colors.side_bar_bg);
         let body_bg = to_cpui_color(self.colors.editor_bg);
@@ -155,6 +152,7 @@ impl WorkbenchApp {
                 .bg(body_bg)
                 .border(1, modal_border)
                 .rounded(8)
+                .shadow(20, 0, shadow.alpha(0.15))
                 .overflow_hidden()
                 .children_with_response(|ui| {
                     // 32px modal header bar (`modalEditorPart.css:89-93`).
@@ -337,7 +335,7 @@ impl WorkbenchApp {
                     };
                     let theme_pkg = &self.active_theme;
                     let nls = self.nls_catalog.as_ref();
-                    ui.container(Style::column().fill().overflow_hidden())
+                    ui.container(Style::column().fill().px(1).overflow_hidden())
                         .children(|ui| {
                             if is_settings {
                                 settings_act = crate::settings_editor::render::render_settings_editor(

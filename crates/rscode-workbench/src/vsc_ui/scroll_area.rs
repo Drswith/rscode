@@ -75,6 +75,7 @@ pub struct VscScrollArea {
     w_fill: bool,
     h: Option<f32>,
     max_h: Option<f32>,
+    settings_tree: Option<bool>,
     pad_x: f32,
     pad_y: f32,
     bg: Option<Color>,
@@ -96,6 +97,7 @@ impl VscScrollArea {
             w_fill: false,
             h: None,
             max_h: None,
+            settings_tree: None,
             pad_x: 0.0,
             pad_y: 0.0,
             bg: None,
@@ -127,6 +129,12 @@ impl VscScrollArea {
     #[must_use]
     pub const fn max_h(mut self, max_height: f32) -> Self {
         self.max_h = Some(max_height);
+        self
+    }
+
+    /// Settings uses the workbench scrollbar width and keeps a subdued thumb after filtering.
+    pub(crate) const fn settings_tree(mut self, filtered: bool) -> Self {
+        self.settings_tree = Some(filtered);
         self
     }
 
@@ -220,7 +228,12 @@ impl VscScrollArea {
             } else {
                 metrics.viewport
             };
-            let (bar_w, bar_radius) = scrollbar_geometry(pal.modern_ui);
+            // modernUI.contribution.ts and roundedCorners.css
+            let (bar_w, bar_radius) = if self.settings_tree.is_some() && pal.modern_ui {
+                (8.0, super::CORNER_RADIUS_SMALL)
+            } else {
+                scrollbar_geometry(pal.modern_ui)
+            };
             let track_x = (rect.x + rect.w - bar_w).max(rect.x);
             let track_rect = Rect::new(track_x, rect.y, bar_w, viewport_h);
             let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent, metrics.offset);
@@ -340,10 +353,16 @@ impl VscScrollArea {
                 .children(|_| {});
             }
 
-            // 0px edge-flush VS Code overlay scrollbar (Classic: 10px square; Modern: 6px rounded).
-            if show_thumb
-                && let Some((thumb_y, thumb_h)) = thumb_geom
-            {
+            // scrollbarState.ts returns the entire track when the filtered content fits.
+            let filtered = self.settings_tree == Some(true) && viewport_h > 0.0;
+            let thumb_color = if filtered && !show_thumb {
+                // shortcut: retain the fade tail until filtered trees have a timed opacity.
+                pal.scrollbar_bg.alpha(pal.scrollbar_bg.a * 0.1)
+            } else {
+                thumb_color
+            };
+            if show_thumb || filtered {
+                let (thumb_y, thumb_h) = thumb_geom.unwrap_or((0.0, viewport_h));
                 ui.container(
                     Style::column()
                         .absolute()

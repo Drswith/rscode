@@ -8,6 +8,7 @@
 //!   backdrop tint in Modern UI; opaque `menu.background` in Classic)
 
 mod builder;
+mod metrics;
 mod render;
 mod state;
 
@@ -162,27 +163,7 @@ fn drive_open_menu_impl(
 
     let pointer = ui.pointer();
     let now = ui.elapsed();
-    let active_focus = if state.keyboard_nav {
-        state.focused_idx
-    } else {
-        usize::MAX
-    };
-    let active_sub_focus = if state.keyboard_nav {
-        state.submenu_focused_idx
-    } else {
-        usize::MAX
-    };
-    let (out, tel) = VscFloatingMenu::show_overlay_stateful(
-        ui,
-        state.anchor,
-        &entries,
-        active_focus,
-        state.open_submenu_idx,
-        active_sub_focus,
-        state.in_submenu,
-        use_list_focus_bg,
-        state.focus_visible,
-    );
+    let (out, tel) = VscFloatingMenu::render(ui, &entries, &state, use_list_focus_bg);
     state.last_menu_rect = Some(out.menu_rect);
     state.last_submenu_rect = out.submenu_rect;
 

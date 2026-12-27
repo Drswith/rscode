@@ -82,7 +82,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     .and_then(|s| resolve_symbol_codicon(s.kind_codicon))
                     .or(symbol_glyph);
                 let active_sym_color = active_sym
-                    .map(|s| symbol_icon_color(s.kind_codicon, ctx.theme.is_dark));
+                    .map(|s| symbol_icon_color(s.kind_codicon, ctx.theme));
                 for (i, seg_label) in tab.breadcrumbs.iter().take(count).enumerate() {
                     let is_symbol = tab.kind == TabKind::Text
                         && i + 1 == len
@@ -117,7 +117,10 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     );
                     total_len += 1;
                 }
-                let out = VscBreadcrumbs::show(ui, &segs[..total_len]);
+                let selected = breadcrumb_picker::selected_segment(group.id, tab.id);
+                let out = VscBreadcrumbs::show_selected(
+                    ui, &segs[..total_len], selected, Some(super::TabPath(ctx.workspace_root, &tab.rel_path)),
+                );
                 if let Some(clicked_idx) = out.clicked_index {
                     let is_sym = breadcrumb_picker::is_symbol_segment_idx(
                         tab.kind,
@@ -129,11 +132,12 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                         group.id,
                         tab.id,
                         clicked_idx,
-                        out.bar_response.rect(),
+                        (out.clicked_rect, ui.pointer()),
                         &tab.rel_path,
-                        is_sym,
+                        is_sym.then_some(tab.cursor_line),
                         ctx,
                     );
+                    ui.request_repaint();
                 }
             } else {
                 // Keep empty editor area clean (`editor.background`, zero fake "No open editor" strip).
@@ -274,6 +278,15 @@ pub(super) fn render_group_body(
             last_rect.w,
             last_rect.h,
         );
+        let mut rev = rev;
+        if crate::editor_canvas::minimap::update_pointer(last_rect, ui.pointer()) {
+            let mut hash = DefaultHasher::new();
+            rev.hash(&mut hash);
+            ui.pointer().map(|(_, y)| y.to_bits()).hash(&mut hash);
+            rev = hash.finish();
+        }
+        let rev = breadcrumb_picker::symbol_preview(group.id, tab.id)
+            .map_or(rev, |(start, end)| rev ^ (u64::from(start) << 32) ^ u64::from(end));
         let resp = ui
             .custom_area(group.id as u32, Sizing::FILL, Sizing::FILL)
             .opaque()
@@ -302,7 +315,9 @@ pub(super) fn render_group_body(
             });
     }
 
-    if let Some(act) = breadcrumb_picker::render_if_open(ui, group.id, group.active_tab, ctx) {
+    if let Some(tab) = group.active_tab_ref()
+        && let Some(act) = breadcrumb_picker::render_if_open(ui, group.id, tab.id, ctx)
+    {
         events.tab_context_action = Some((group.id, group.active_tab, act));
     }
 }
@@ -324,20 +339,15 @@ fn resolve_symbol_codicon(kind_codicon: &str) -> Option<char> {
     })
 }
 
-/// Exact upstream `Code - OSS 1.151.1` `symbolIcons.ts` foreground tokens.
-fn symbol_icon_color(kind_codicon: &str, is_dark: bool) -> cpui::Color {
-    match kind_codicon {
-        "symbol-interface" | "symbol-enum-member" | "symbol-field" | "symbol-variable" => {
-            cpui::Color::hex(if is_dark { 0x75BEFF } else { 0x007ACC })
-        }
-        "symbol-class" | "symbol-struct" | "symbol-enum" | "symbol-event" => {
-            cpui::Color::hex(if is_dark { 0xEE9D28 } else { 0xD67E00 })
-        }
-        "symbol-function" | "symbol-method" | "symbol-constructor" => {
-            cpui::Color::hex(if is_dark { 0xB180D7 } else { 0x652D90 })
-        }
-        _ => cpui::Color::hex(if is_dark { 0x8C8C8C } else { 0x606060 }),
-    }
+// Use the matching syntax token until symbolIcon.* is exposed by WorkbenchColors.
+fn symbol_icon_color(kind: &str, theme: &rscode_theme::ThemePackage) -> cpui::Color {
+    let capture = match kind {
+        "symbol-function" | "symbol-method" | "symbol-constructor" => "function",
+        "symbol-class" | "symbol-struct" | "symbol-interface" | "symbol-enum" => "type",
+        _ => "variable",
+    };
+    let style = theme.style_for(rscode_syntax::capture_style_id_for_name(capture));
+    to_cpui_color(style.fg.unwrap_or(theme.colors.breadcrumb.foreground))
 }
 
 fn render_external_conflict_banner(
