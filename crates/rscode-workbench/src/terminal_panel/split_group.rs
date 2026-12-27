@@ -273,6 +273,7 @@ pub struct TerminalSplitState {
     pub last_group_height: f32,
     /// Number of side-by-side canvases rendered in the most recent frame.
     pub last_pane_count: usize,
+    pub(super) prompt_initialized: bool,
     pub(super) initial_hint: Option<u64>,
     pub(super) hints_disabled: bool,
 }
@@ -297,6 +298,7 @@ impl TerminalSplitState {
             last_group_width: 0.0,
             last_group_height: 0.0,
             last_pane_count: 0,
+            prompt_initialized: false,
             initial_hint: None,
             hints_disabled: false,
         }
@@ -488,12 +490,16 @@ pub fn paint_terminal_tag(
         } else {
             None
         });
-    if let Some(snap) = snap
+    if let Some(mut snap) = snap
         && let Some(sess) = app.terminals.get(snap.session_index)
     {
+        (snap.font_size, snap.line_height) = app.terminal_metrics();
+        let grid = super::paint::grid_rect(rect, app, snap.line_height);
+        // xtermTerminal.ts falls back to terminal foreground for the cursor.
+        snap.palette.cursor = app.colors.foreground;
         let cell_w = paint_terminal_viewport_with_metrics(
             frame,
-            rect,
+            grid,
             sess,
             snap.palette,
             snap.focused,
@@ -505,6 +511,7 @@ pub fn paint_terminal_tag(
             snap.cursor_style,
             &mut app.terminal_ascii_buf,
         );
+        super::paint::paint_chrome(frame, rect, grid, app, sess, snap.line_height);
         if slot < MAX_SPLIT_TERMINAL_PANES {
             app.terminal_split.pane_cell_widths[slot] = cell_w;
         }

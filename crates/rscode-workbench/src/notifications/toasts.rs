@@ -461,11 +461,14 @@ fn render_notification_card_body_inner(
                                 } else {
                                     (pal.btn_secondary_bg, sec_fg, sec_border)
                                 };
+                                // button.css: border-box with 8px padding inside the 1px stroke.
+                                let width = action_width(ui, &act.label)
+                                    + 2.0 * (8.0 + STROKE_THICKNESS);
                                 let (_, br) = ui
                                     .container(
                                         Style::row()
                                             .h(26.0)
-                                            .px(8.0)
+                                            .w(width)
                                             .rounded(CORNER_RADIUS_SMALL)
                                             .border(STROKE_THICKNESS, btn_border)
                                             .bg(btn_bg)
@@ -481,11 +484,17 @@ fn render_notification_card_body_inner(
                                     .children_with_response(|ui| {
                                         ui.text(act.label.as_str())
                                             .text_size(12)
-                                            .font_medium()
+                                            .font_normal()
                                             .text_color(btn_fg);
                                     });
                                 // notificationsViewer.ts sets title: true for overflowing buttons.
-                                crate::vsc_ui::VscHoverTooltip::show_inner_action(ui, &br, act.label.as_str());
+                                if is_toast {
+                                    crate::vsc_ui::VscHoverTooltip::show_attached(
+                                        ui, &br, act.label.as_str(), None::<&str>, cpui::Side::Bottom,
+                                    );
+                                } else {
+                                    crate::vsc_ui::VscHoverTooltip::show_inner_action(ui, &br, act.label.as_str());
+                                }
                                 rects.action_rects.push((id, a_idx, br.rect()));
                                 if br.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
@@ -498,6 +507,21 @@ fn render_notification_card_body_inner(
                 }
             });
         });
+}
+
+// NSFont.systemFont 12 vs 13: the optical-size advance delta for printable
+// ASCII is 12/2048 em (1/2048 for square brackets). Keep system kerning.
+fn action_width(ui: &Ui<'_>, label: &str) -> f32 {
+    if cfg!(target_os = "macos") && label.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
+        let tracking: f32 = label.bytes().map(|b| match b {
+            b'[' | b']' => 1.0,
+            _ => 12.0,
+        }).sum();
+        let em = crate::vsc_ui::floating_menu::text_width(ui, label) / 13.0;
+        (em + tracking / 2048.0) * 12.0
+    } else {
+        ui.font_system().measure(cpui::Font::ui(12.0), label)
+    }
 }
 
 fn micro_icon_btn(

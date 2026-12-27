@@ -24,19 +24,22 @@ impl WorkbenchApp {
         {
             return;
         }
-        let start = TERMINAL_PAD_X + (f32::from(cursor.col) + 1.0) * cell;
-        let width = rect.w - start - TERMINAL_PAD_X;
+        // terminal.initialHint.contribution.ts: cursorX + 1, then 4px inner padding.
+        let (size, line_height) = self.terminal_metrics();
+        let grid = super::paint::grid_rect(rect, self, line_height);
+        let start = 4.0 + TERMINAL_PAD_X + (f32::from(cursor.col) + 1.0) * cell;
+        let width = grid.w - start - TERMINAL_PAD_X;
         if width <= 240.0 {
             return;
         }
-        let left = if self.terminals.len() > 1
+        let left = grid.x - rect.x + if self.terminals.len() > 1
             && self.terminal_settings.tabs_location == crate::settings::runtime::TerminalTabsLocation::Left
         {
-            start + self.terminal_tabs_width
+            let edge = if self.shell_metrics.is_modern() { crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
+            start + self.terminal_tabs_width + crate::vsc_ui::STROKE_THICKNESS + edge
         } else {
             start
         };
-        let size = self.terminal_settings.font_size;
         let line = size.max(crate::vsc_ui::KEYBINDING_LABEL_HEIGHT);
         let fg = to_cpui_color(self.colors.terminal_initial_hint_fg);
         let link = to_cpui_color(self.colors.text_link_fg);
@@ -52,13 +55,13 @@ impl WorkbenchApp {
         let dismiss = "don't show";
         let detail = " this again.";
         let font = cpui::Font::mono(size);
-        let text_width: f32 = [lead, purpose, prose, dismiss]
+        let text_width: f32 = [lead, purpose, prose, dismiss, detail]
             .iter().map(|s| ui.font_system().measure(font, s).ceil()).sum();
         ui.container(
             Style::row()
                 .absolute()
                 .left(left)
-                .top(TERMINAL_PAD_Y + (size - line) / 2.0)
+                .top(grid.y - rect.y + TERMINAL_PAD_Y + (line_height - line) / 2.0)
                 .w(width)
                 .h(line)
                 .items_center()
@@ -72,7 +75,7 @@ impl WorkbenchApp {
                 let key = ("terminal-hint-chord", chord);
                 let keys = ui.local_mut(key, || 0.0_f32, |w| *w);
                 let expanded = text_width + keys <= width;
-                ui.text(if expanded { lead } else { "Split Terminal" }).mono().text_size(size).text_color(fg);
+                ui.text(if expanded { lead } else { "Split this terminal" }).mono().text_size(size).text_color(fg);
                 if let Some(chord) = chord {
                     let (_, binding) = ui.row().pl(cell).children_with_response(|ui| {
                         crate::vsc_ui::VscKeybindingLabel::show_formatted(

@@ -8,7 +8,31 @@ use rscode_theme::{Rgba8, ThemePackage};
 
 #[path = "layout/problems.rs"]
 mod render;
-pub use render::{render_problems_header_actions, render_problems_panel};
+pub use render::render_problems_header_actions;
+
+/// Keep the floating card edge outside the focus ring, in the stroke reserved
+/// by the Problems body inset in layout/panel.rs.
+#[allow(clippy::too_many_arguments)]
+pub fn render_problems_panel(
+    ui: &mut cpui::Ui<'_>,
+    store: &mut DiagnosticsStore,
+    theme: &ThemePackage,
+    icons: &rscode_theme::VsCodeIconTheme,
+    font_kinds: crate::WorkbenchFontKinds,
+    keymap: &rscode_workspace::KeychordMachine,
+    when_ctx: rscode_workspace::WhenContext,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> (Option<ProblemJumpTarget>, Option<(usize, crate::menus::ProblemContextAction)>) {
+    use crate::vsc_ui::{STROKE_THICKNESS, VscPalette};
+    use cpui::Style;
+    ui.container(Style::column().fill()).children(|ui| {
+        if VscPalette::current().modern_ui {
+            ui.container(Style::row().absolute().left(-STROKE_THICKNESS).top(0).bottom(0)
+                .w(STROKE_THICKNESS).bg(crate::to_cpui_color(theme.colors.card_border)));
+        }
+        render::render_problems_panel(ui, store, theme, icons, font_kinds, keymap, when_ctx, nls)
+    })
+}
 
 /// Cached workspace-wide counts by diagnostic severity (zero per-frame allocations).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

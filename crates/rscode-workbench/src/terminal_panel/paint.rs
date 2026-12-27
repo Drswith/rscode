@@ -8,6 +8,65 @@ use crate::to_cpui_color;
 
 use super::{TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_PAD_X, TERMINAL_PAD_Y};
 
+// terminal.css:78 reserves a 20px gutter. xtermTerminal.ts:60 reserves
+// the opposite edge for the overview ruler. The grid already has two pads.
+pub(super) fn grid_rect(rect: Rect, app: &crate::WorkbenchApp, line_height: f32) -> Rect {
+    use crate::settings::runtime::TerminalTabsLocation;
+    use crate::vsc_ui::STROKE_THICKNESS;
+
+    let modern = app.shell_metrics.is_modern();
+    let tabs = (app.terminals.len() > 1).then_some(app.terminal_settings.tabs_location);
+    // The outermost element on each side owns the floating card stroke.
+    let edge = |side| if modern && tabs != Some(side) { STROKE_THICKNESS } else { 0.0 };
+    let left = 20.0 - TERMINAL_PAD_X + edge(TerminalTabsLocation::Left);
+    let ruler = if modern { 10.0 } else { 14.0 };
+    let right = ruler - TERMINAL_PAD_X + edge(TerminalTabsLocation::Right);
+    // terminal.css:92 bottom-aligns xterm. Keep the Modern padding.css inset.
+    let top = if modern || rect.h < TERMINAL_PAD_Y {
+        0.0
+    } else {
+        (rect.h - TERMINAL_PAD_Y).rem_euclid(line_height)
+    };
+    Rect::new(rect.x + left, rect.y + top, (rect.w - left - right).max(0.0), rect.h - top)
+}
+
+pub(super) fn paint_chrome(
+    frame: &mut Frame<'_>, rect: Rect, grid: Rect, app: &crate::WorkbenchApp,
+    session: &TerminalSession, line_height: f32,
+) {
+    use rscode_theme::IconThemeProvider;
+    let bg = to_cpui_color(app.colors.panel_bg);
+    frame.rect_clipped(Rect::new(rect.x, rect.y, grid.x - rect.x, rect.h), 0.0, bg, rect);
+    if grid.y > rect.y {
+        frame.rect_clipped(Rect::new(grid.x, rect.y, grid.w, grid.y - rect.y), 0.0, bg, rect);
+    }
+    let ruler = grid.right() - TERMINAL_PAD_X;
+    if rect.right() > grid.right() {
+        frame.rect_clipped(Rect::new(grid.right(), rect.y, rect.right() - grid.right(), rect.h), 0.0, bg, rect);
+    }
+    let border = to_cpui_color(app.colors.editor_overview_ruler_border);
+    frame.rect_clipped(Rect::new(ruler, rect.y, 1.0, rect.h), 0.0, border, rect);
+    frame.rect_clipped(Rect::new(ruler, rect.y, rect.right() - ruler, 1.0), 0.0, border, rect);
+
+    // decorationStyles.ts:16, terminalIcons.ts:19. Only mark a known initial prompt.
+    let cursor = session.cursor_state();
+    if session.is_alt_screen() || session.scrollback_len() != 0 || cursor.row != 0
+        || cursor.col == 0 || (app.live_pty_enabled && app.terminal_split.initial_hint != Some(session.id))
+    {
+        return;
+    }
+    let icons = if app.is_dark_theme { &app.icon_theme_dark } else { &app.icon_theme_light };
+    if let Some(circle) = icons.codicon_char("circle") {
+        // terminalColorRegistry.ts:40-44, terminalCommandDecoration.defaultBackground.
+        let channel = if app.is_dark_theme { 1.0 } else { 0.0 };
+        let ink = Color { r: channel, g: channel, b: channel, a: 64.0 / 255.0 };
+        let font = Font::new(app.font_kinds.codicon, 16.0);
+        let m = frame.metrics(font);
+        let baseline = grid.y + TERMINAL_PAD_Y + ((line_height + m.ascent - m.descent) * 0.5).round();
+        frame.cell_char(font, (grid.x + TERMINAL_PAD_X - 17.0, baseline), 16.0, 1, circle, ink, rect);
+    }
+}
+
 fn cell_is_selected(signed_row: i32, col: u16, selection: Option<((i32, u16), (i32, u16))>) -> bool {
     let Some(((r0, c0), (r1, c1))) = selection else {
         return false;
@@ -82,7 +141,9 @@ pub fn paint_terminal_viewport_with_metrics(
     let base_font = Font::mono(font_size.clamp(6.0, 100.0));
     let line_h = line_height.max(8.0);
     let metrics = frame.metrics(base_font);
-    let cell_w = metrics.cell.max(4.0);
+    // terminalConfigurationService.ts snaps xterm cell widths to whole device pixels.
+    let scale = frame.scale();
+    let cell_w = ((metrics.cell * scale).floor() / scale).max(4.0);
     let baseline_offset = ((line_h + metrics.ascent - metrics.descent) * 0.5).round();
     let x0 = rect.x + TERMINAL_PAD_X;
     let y0 = rect.y + TERMINAL_PAD_Y;
@@ -285,7 +346,7 @@ pub fn paint_terminal_viewport_with_metrics(
                         frame.rect_clipped(
                             Rect::new(cx, cy, cell_w, line_h),
                             0.0,
-                            cursor_color.alpha(0.75),
+                            cursor_color,
                             rect,
                         );
                     } else {
@@ -360,7 +421,6 @@ pub fn hash_terminal_revision(
 
 /// Seeds a deterministic headless terminal instance for non-PTY tests and initial views.
 pub fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
-    let mut sess = TerminalSession::headless(id, "shell", 80, 24, palette);
-    sess.feed_output(b"rscode pure-CPU shell ready \xe2\x80\x94 zero GPU context.\r\n$ ");
-    sess
+    // Defer the prompt until the workspace and its SCM snapshot are available.
+    TerminalSession::headless(id, "shell", 80, 24, palette)
 }

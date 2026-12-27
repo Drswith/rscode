@@ -146,9 +146,19 @@ pub fn hit_test_terminal_cell(
     local_y: f32,
     cell_w: f32,
 ) -> (i32, u16) {
+    hit_test_terminal_cell_with_line_height(session, local_x, local_y, cell_w, TERMINAL_LINE_HEIGHT)
+}
+
+fn hit_test_terminal_cell_with_line_height(
+    session: &TerminalSession,
+    local_x: f32,
+    local_y: f32,
+    cell_w: f32,
+    line_height: f32,
+) -> (i32, u16) {
     let cw = cell_w.max(4.0);
     let col_raw = ((local_x - TERMINAL_PAD_X).max(0.0) / cw).floor() as u16;
-    let row_raw = ((local_y - TERMINAL_PAD_Y).max(0.0) / TERMINAL_LINE_HEIGHT).floor() as i32;
+    let row_raw = ((local_y - TERMINAL_PAD_Y).max(0.0) / line_height).floor() as i32;
     let col = col_raw.min(session.cols.saturating_sub(1));
     let vis_row = row_raw.clamp(0, i32::from(session.rows.saturating_sub(1)));
     let signed_row = vis_row - session.display_offset() as i32;
