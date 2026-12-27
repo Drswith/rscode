@@ -38,52 +38,54 @@ pub fn render_terminal_panel_actions(
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let mut action = TerminalPanelAction::None;
 
-    ui.row().gap(2).items_center().children(|ui| {
-        // `+` New Terminal
-        let (_, new_r) = ui
-            .container(Style::row().size(20, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "add", "+", 13.0, muted);
-            });
-        workbench_tooltip(
-            ui,
-            &new_r,
-            "New Terminal",
-            Some(CommandId::TERMINAL_NEW),
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if new_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if new_r.clicked() {
-            action = TerminalPanelAction::NewTerminal;
-        }
+    ui.row().gap(4).items_center().children(|ui| {
+        // Grouped `+` New Terminal & profile dropdown chevron (`07_01` golden: `22x22` + `16x22`, `0px` gap).
+        ui.row().gap(0).items_center().children(|ui| {
+            let (_, new_r) = ui
+                .container(Style::row().size(22, 22).rounded(4).center())
+                .hover(|s| s.bg(hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "add", "+", 13.0, muted);
+                });
+            workbench_tooltip(
+                ui,
+                &new_r,
+                "New Terminal",
+                Some(CommandId::TERMINAL_NEW),
+                Side::Top,
+                keymap,
+                when_ctx,
+            );
+            if new_r.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if new_r.clicked() {
+                action = TerminalPanelAction::NewTerminal;
+            }
 
-        // Profile dropdown chevron
-        let (_, prof_r) = ui
-            .container(Style::row().size(14, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 10.0, muted);
-            });
-        workbench_tooltip(
-            ui,
-            &prof_r,
-            "Launch Profile...",
-            None,
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if prof_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if prof_r.clicked() {
-            action = TerminalPanelAction::SelectProfile;
-        }
+            // Profile dropdown chevron
+            let (_, prof_r) = ui
+                .container(Style::row().size(16, 22).rounded(4).center())
+                .hover(|s| s.bg(hover_bg))
+                .children_with_response(|ui| {
+                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 10.0, muted);
+                });
+            workbench_tooltip(
+                ui,
+                &prof_r,
+                "Launch Profile...",
+                None,
+                Side::Top,
+                keymap,
+                when_ctx,
+            );
+            if prof_r.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if prof_r.clicked() {
+                action = TerminalPanelAction::SelectProfile;
+            }
+        });
 
         // Split Terminal
         let (_, split_r) = ui

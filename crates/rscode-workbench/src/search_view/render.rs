@@ -151,6 +151,13 @@ impl SearchViewState {
                                         }
 
                                         // Outer `22x22` `codicon-replace-all` icon button (`searchview.css:113`).
+                                        let rep_all_fg = if self.query.is_empty()
+                                            || self.results.total_matches() == 0
+                                        {
+                                            muted
+                                        } else {
+                                            fg
+                                        };
                                         let (_, rep_all_r) = ui
                                             .container(Style::row().size(22, 22).rounded(4).center())
                                             .hover(|s| s.bg(hover_bg))
@@ -162,7 +169,7 @@ impl SearchViewState {
                                                     "replace-all",
                                                     "⇄",
                                                     14.0,
-                                                    fg,
+                                                    rep_all_fg,
                                                 );
                                             });
                                         if rep_all_r.hovered() {

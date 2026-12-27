@@ -60,13 +60,16 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_04_activity_bar_card_idle"),
     ("dark_2026_modern", "02_01_connected_tabs_idle"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
     ("light_2026_modern", "01_04_activity_bar_card_idle"),
     ("light_2026_modern", "02_01_connected_tabs_idle"),
     ("light_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_modern_classic", "02_01_connected_tabs_idle"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
+    ("dark_modern_classic", "08_04_debug_viewlet_header_and_launch_bar"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -75,11 +78,14 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
 const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
     ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
+    ("dark_2026_modern", "05_03_explorer_row_blurred_inactive"),
     ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
+    ("light_2026_modern", "05_03_explorer_row_blurred_inactive"),
     ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
     ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
     ("dark_modern_classic", "05_02_explorer_row_focused_active"),
+    ("dark_modern_classic", "08_04_debug_viewlet_header_and_launch_bar"),
 ];
 
 fn repo_root() -> PathBuf {

@@ -198,8 +198,9 @@ impl WorkbenchApp {
                     return;
                 }
 
-                let header_pt = if is_customize_layout { 3.0 } else { 6.0 };
-                ui.container(Style::column().w_fill().px(6).pt(header_pt))
+                let header_pt = if is_customize_layout { 3.0 } else { 7.0 };
+                let header_px = if is_customize_layout { 6.0 } else { 7.0 };
+                ui.container(Style::column().w_fill().px(header_px).pt(header_pt))
                     .children(|ui| {
                 if is_customize_layout {
                     // `hide_input = true` title bar (`quickInput.css:113`: centered title, right buttons).

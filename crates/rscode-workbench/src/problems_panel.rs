@@ -456,20 +456,21 @@ pub fn render_problems_header_actions(
     let mut expand_all_clicked = false;
 
     ui.row().gap(4).items_center().children(|ui| {
-        ui.container(Style::row().w(200).h(22).items_center()).children(|ui| {
-            let _ = VscTextInput::show(
+        ui.container(Style::row().w(200).h(24).items_center()).children(|ui| {
+            let _ = VscTextInput::show_sized(
                 ui,
                 &mut store.filter_text,
                 "Filter (e.g. text, **/*.ts, !**/n...",
                 200.0,
+                24.0,
                 false,
             );
             // Trailing `codicon-filter` inside input box (`08_06` live Electron `x=1138, y=484`).
             ui.container(
                 Style::row()
                     .absolute()
-                    .right(0.0)
-                    .top(1.0)
+                    .right(1.0)
+                    .top(2.0)
                     .size(20.0, 20.0)
                     .center(),
             )

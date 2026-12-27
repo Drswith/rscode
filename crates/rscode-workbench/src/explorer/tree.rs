@@ -269,6 +269,7 @@ pub fn render_explorer_tree_compact(
                 ui.column()
                     .w_fill()
                     .px(if modern { 4 } else { 0 })
+                    .pt(if modern { 1 } else { 0 })
                     .children(|ui| {
                     if let Some(edit) = inline_edit.as_mut()
                         && edit.kind != InlineEditKind::Rename
@@ -626,7 +627,11 @@ pub fn render_explorer_tree(
         .children_with_response(|ui| {
             let modern = crate::vsc_ui::VscPalette::current().modern_ui;
             crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
-        ui.column().w_fill().px(if modern { 4 } else { 0 }).children(|ui| {
+        ui.column()
+            .w_fill()
+            .px(if modern { 4 } else { 0 })
+            .pt(if modern { 1 } else { 0 })
+            .children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
                 && edit.kind != InlineEditKind::Rename
