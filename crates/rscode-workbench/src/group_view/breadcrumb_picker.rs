@@ -246,13 +246,13 @@ pub(super) fn render_if_open(
         let pal = VscPalette::current();
         let (win_w, win_h) = ui.window_size();
         // Live Electron `1.151.1` (`breadcrumbsControl.css` / `02_06` DOM probe): `305px` wide,
-        // `22px` rows, `82px` height for 3 symbols (`1px` border + `2px` top pad + `3*22` + `13px`),
+        // `22px` rows, `70px` outer height for 3 symbols (`1px` border * 2 + `1px` top/bot pad + `3*22`),
         // `0px` corner radius, `#3D3E3F` focused row with `1px` `focusBorder` outline.
         let popup_w = 305.0_f32;
         let row_h = 22.0_f32;
         let max_vis = 14_usize;
         let visible_count = state.rows.len().clamp(1, max_vis);
-        let popup_h = (visible_count as f32 * row_h) + 16.0;
+        let popup_h = (visible_count as f32 * row_h) + 4.0;
         let x = state.anchor.0.clamp(4.0, (win_w - popup_w - 4.0).max(4.0));
         let y = (state.anchor.1 + 10.0).clamp(4.0, (win_h - popup_h - 4.0).max(4.0));
         let sel_bg = if pal.modern_ui {
@@ -269,7 +269,7 @@ pub(super) fn render_if_open(
             .overlay(Place::At(x, y))
             .w(popup_w)
             .h(popup_h)
-            .pt(2.0)
+            .py(1.0)
             .bg(pal.menu_bg)
             .border(STROKE_THICKNESS, pal.menu_border)
             .rounded(0.0)
@@ -391,10 +391,11 @@ fn render_picker_row_content(
     fg: Color,
     muted: Color,
     icons: &VsCodeIconTheme,
-    _font_kinds: WorkbenchFontKinds,
+    font_kinds: WorkbenchFontKinds,
 ) {
     let codicon_font = active_codicon_font();
     let seti_font = active_seti_font();
+    let is_dark = VscPalette::current().is_dark;
     match row {
         BreadcrumbPickerRow::Directory { name, .. } => {
             if let Some(ch) = codicon_glyph("folder")
@@ -419,11 +420,7 @@ fn render_picker_row_content(
                         .text_color(to_cpui_color(color));
                 }
                 _ => {
-                    if let Some(ch) = codicon_glyph("file")
-                        && codicon_font != FontKind::Ui
-                    {
-                        ui.text(ch).font(codicon_font).text_size(13.0).text_color(muted);
-                    }
+                    crate::render_codicon(ui, icons, font_kinds, "file", "", 13.0, muted);
                 }
             }
             ui.text(name.as_str()).text_size(12.0).truncate().text_color(fg);
@@ -438,20 +435,29 @@ fn render_picker_row_content(
                 ui.container(Style::row().w(f32::from(*depth) * 10.0).h(1.0))
                     .children(|_| {});
             }
-            if let Some(ch) = codicon_glyph("chevron-right")
-                && codicon_font != FontKind::Ui
-            {
-                ui.text(ch).font(codicon_font).text_size(12.0).text_color(muted);
-            }
-            if let Some(ch) = codicon_glyph(kind_codicon)
-                && codicon_font != FontKind::Ui
-            {
-                ui.text(ch).font(codicon_font).text_size(13.0).text_color(muted);
-            }
+            crate::render_codicon(ui, icons, font_kinds, "chevron-right", "›", 12.0, muted);
+            let sym_color = symbol_icon_color(kind_codicon, is_dark, muted);
+            crate::render_codicon(ui, icons, font_kinds, kind_codicon, "", 13.0, sym_color);
             ui.container(Style::row().w_fill().items_center()).children(|ui| {
                 ui.text(name.as_str()).text_size(12.0).truncate().text_color(fg);
             });
         }
+    }
+}
+
+/// Colors from `$VSCODE_SRC/src/vs/editor/contrib/symbolIcons/browser/symbolIcons.ts`.
+fn symbol_icon_color(kind_codicon: &str, is_dark: bool, fallback: Color) -> Color {
+    match kind_codicon {
+        "symbol-interface" | "symbol-field" | "symbol-variable" | "symbol-enum-member" => {
+            Color::hex(if is_dark { 0x75BEFF } else { 0x007ACC })
+        }
+        "symbol-method" | "symbol-function" | "symbol-constructor" => {
+            Color::hex(if is_dark { 0xB180D7 } else { 0x652D90 })
+        }
+        "symbol-class" | "symbol-enum" | "symbol-event" => {
+            Color::hex(if is_dark { 0xEE9D28 } else { 0xD67E00 })
+        }
+        _ => fallback,
     }
 }
 

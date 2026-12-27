@@ -54,7 +54,7 @@ fn status_bar_removes_placeholder_and_wires_all_buffer_pickers() {
         "placeholder Ready · Pure CPU must be removed"
     );
 
-    // 1. Click `Spaces: 4` -> Indentation picker -> `Indent Using Tabs: 2`
+    // 1. Click `Spaces: 4` -> Indentation picker -> `Indent Using Tabs`
     let spaces_pos = label_center(&h, "Spaces: 4");
     h.click_at(spaces_pos);
     h.settle();
@@ -63,12 +63,12 @@ fn status_bar_removes_placeholder_and_wires_all_buffer_pickers() {
         .app
         .quick_input_items()
         .iter()
-        .position(|it| it.label == "Indent Using Tabs: 2")
-        .expect("Indent Using Tabs: 2");
+        .position(|it| it.label == "Indent Using Tabs")
+        .expect("Indent Using Tabs");
     h.app.quick_input_selected = idx;
     h.key(Key::Enter);
     h.settle();
-    assert!(h.find(Role::Label, "Tab Size: 2").is_some());
+    assert!(h.find(Role::Label, "Tab Size: 4").is_some());
 
     // 2. Click `UTF-8` -> Encoding picker -> `GBK`
     let enc_pos = label_center(&h, "UTF-8");

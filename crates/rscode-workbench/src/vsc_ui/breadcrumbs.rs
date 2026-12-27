@@ -84,14 +84,25 @@ impl VscBreadcrumbs {
         let pointer = ui.pointer();
         let mut clicked_index = None;
 
+        let (_, state_anchor) = ui
+            .container(Style::row().absolute().left(0.0).top(0.0).size(0.0, 0.0))
+            .children_with_response(|_| {});
+        let cache_id = state_anchor.id();
+        let mut seg_rects = [cpui::Rect::new(0.0, 0.0, 0.0, 0.0); 16];
+        let prev_rects = ui.local_mut(cache_id, || seg_rects, |r| *r);
+        let prev_hovered = pointer.and_then(|(px, py)| {
+            (0..segments.len().min(prev_rects.len()))
+                .find(|&i| prev_rects[i].w > 0.0 && prev_rects[i].contains(px, py))
+        });
+
         let (_, bar_response) = ui
             .container(
                 Style::row()
                     .w_fill()
                     .h(BREADCRUMBS_HEIGHT)
-                    .pl(16.0)
+                    .pl(13.0)
                     .pr(10.0)
-                    .gap(4.0)
+                    .gap(1.0)
                     .bg(pal.breadcrumb_bg)
                     .items_center()
                     .overflow_hidden(),
@@ -99,28 +110,37 @@ impl VscBreadcrumbs {
             .children_with_response(|ui| {
                 for (idx, seg) in segments.iter().enumerate() {
                     if idx > 0 {
+                        let chev_fg = if prev_hovered.is_some_and(|h| idx == h + 1) {
+                            pal.breadcrumb_focus_fg
+                        } else {
+                            pal.breadcrumb_fg
+                        };
                         if let Some(ch) = chevron
                             && codicon_font != FontKind::Ui
                         {
                             ui.text(ch)
                                 .font(codicon_font)
                                 .text_size(12.0)
-                                .text_color(pal.breadcrumb_fg);
+                                .text_color(chev_fg);
                         } else {
                             ui.text("›")
                                 .text_size(13.0)
-                                .text_color(pal.breadcrumb_fg);
+                                .text_color(chev_fg);
                         }
                     }
 
-                    let base_fg = pal.breadcrumb_fg;
+                    let base_fg = if prev_hovered == Some(idx) {
+                        pal.breadcrumb_focus_fg
+                    } else {
+                        pal.breadcrumb_fg
+                    };
 
                     let (_, seg_resp) = ui
                         .container(
                             Style::row()
                                 .h(BREADCRUMBS_HEIGHT - 2.0)
-                                .px(4.0)
-                                .gap(4.0)
+                                .px(3.0)
+                                .gap(3.0)
                                 .rounded(CORNER_RADIUS_SMALL)
                                 .items_center(),
                         )
@@ -144,6 +164,9 @@ impl VscBreadcrumbs {
                                 .text_size(12.0)
                                 .text_color(base_fg);
                         });
+                    if idx < seg_rects.len() {
+                        seg_rects[idx] = seg_resp.rect();
+                    }
                     let hovered = seg_resp.hovered()
                         || pointer.is_some_and(|(px, py)| seg_resp.rect().contains(px, py));
                     if hovered {
@@ -154,6 +177,9 @@ impl VscBreadcrumbs {
                     }
                 }
             });
+        if seg_rects != prev_rects {
+            ui.local_mut(cache_id, || seg_rects, |r| *r = seg_rects);
+        }
 
         VscBreadcrumbsOutput {
             bar_response,

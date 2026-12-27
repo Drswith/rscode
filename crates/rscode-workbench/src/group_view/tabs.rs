@@ -422,7 +422,7 @@ fn render_connected_tab(
                 let pill_style = VscInsetTabPillStyle {
                     slot_height: slot_h,
                     inset_y: if is_compact { 2.0 } else { 4.0 },
-                    pad_x: 6.0,
+                    pad_x: 5.0,
                     radius: 5.0,
                     bg: transparent(),
                     hover_bg: transparent(),
@@ -585,12 +585,26 @@ fn render_tab_inner(
         } else {
             let _ = title_el.not_italic();
         }
+        // Live Electron `08_05`: git status badge (`M`/`U`/`A`) sits immediately to the right
+        // of the filename (Modern) or left of the reserved close slot (Classic).
+        if !is_active && !show_close_glyph && ctx.shell_metrics.is_modern()
+            && let Some((badge, badge_color)) = git_dec
+        {
+            ui.text(badge).text_size(11).font_medium().text_color(badge_color);
+        }
     });
     let close_slot_actual = if !is_active && !show_close_glyph && git_dec.is_some() && ctx.shell_metrics.is_modern() {
-        close_slot_size + 12.0
+        close_slot_size - 2.0
     } else {
         close_slot_size
     };
+    if !is_active && !show_close_glyph && !ctx.shell_metrics.is_modern()
+        && let Some((badge, badge_color)) = git_dec
+    {
+        ui.container(Style::row().pl(17.0).pr(0.0).items_center()).children(|ui| {
+            ui.text(badge).text_size(11).font_medium().text_color(badge_color);
+        });
+    }
     // Always reserve the fixed close/status slot width so hovering causes `0.0px` neighbor shift.
     let (_, close_r) = ui
         .container(Style::row().size(close_slot_actual, CLOSE_SLOT_SIZE).rounded(4).center())
@@ -627,8 +641,6 @@ fn render_tab_inner(
                 render_codicon(
                     ui, ctx.icons, ctx.font_kinds, "close", "×", close_sz, close_fg,
                 );
-            } else if let Some((badge, badge_color)) = git_dec {
-                ui.text(badge).text_size(11).font_medium().text_color(badge_color);
             }
         });
     if close_r.hovered() {
