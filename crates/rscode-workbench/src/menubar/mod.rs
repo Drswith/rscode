@@ -153,7 +153,7 @@ impl MenubarAction {
 }
 
 /// Interactive state machine for the custom Title Bar horizontal & compact menu bars.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct MenubarState {
     /// Currently open top-level menu index (`0..8`) in `classic` or revealed `toggle` mode.
     pub open_menu_idx: Option<usize>,
@@ -197,6 +197,37 @@ pub struct MenubarState {
     pub rendered_width: f32,
     /// Optional extension contributions registered through the menubar injection hook.
     pub ext_contributions: Vec<MenubarExtContribution>,
+}
+
+impl Default for MenubarState {
+    fn default() -> Self {
+        // Load platform fonts during workbench setup, before the first UI pass.
+        #[cfg(target_os = "macos")]
+        crate::vsc_ui::floating_menu::preload_system_font();
+        Self {
+            open_menu_idx: None,
+            focused_top_idx: None,
+            dropdown_focused_idx: 0,
+            open_submenu_idx: None,
+            submenu_focused_idx: 0,
+            in_submenu: false,
+            compact_menu_open: false,
+            compact_focused_idx: 0,
+            compact_open_submenu_idx: None,
+            compact_submenu_focused_idx: 0,
+            compact_in_submenu: false,
+            toggle_revealed: false,
+            last_top_rects: [Rect::default(); 8],
+            last_compact_rect: None,
+            last_dropdown_rect: None,
+            last_submenu_rect: None,
+            last_pointer: None,
+            rendered_visible: false,
+            rendered_mode: None,
+            rendered_width: 0.0,
+            ext_contributions: Vec::new(),
+        }
+    }
 }
 
 impl MenubarState {

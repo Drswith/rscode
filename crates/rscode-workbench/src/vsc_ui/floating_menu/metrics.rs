@@ -38,65 +38,10 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
 
 pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
     #[cfg(target_os = "macos")]
-    if let Some(width) = system_width(text) {
+    if let Some(width) = super::system_font::width(text) {
         return width;
     }
     ui.font_system().measure(Font::ui(FONT_SIZE), text)
-}
-
-// workbench/browser/media/style.css:12 uses -apple-system. Measure independently of
-// the renderer fallback face. Advances in 1/2048 em from NSString.size with
-// NSFont.systemFont(ofSize: 13) for U+0020..007e and the four modifier symbols.
-#[cfg(target_os = "macos")]
-fn system_width(text: &str) -> Option<f32> {
-    const ADVANCES: [i32; 95] = [
-        564, 625, 966, 1278, 1278, 1883, 1445, 596, 770, 770, 954, 1278, 596, 954, 596, 612, 1278,
-        938, 1224, 1272, 1306, 1254, 1292, 1154, 1296, 1292, 596, 596, 1278, 1278, 1278, 1038,
-        1868, 1368, 1334, 1454, 1476, 1208, 1160, 1517, 1508, 536, 1090, 1337, 1151, 1778, 1508,
-        1568, 1289, 1568, 1326, 1293, 1286, 1498, 1368, 1970, 1378, 1330, 1343, 681, 612, 681,
-        1278, 1183, 1012, 1118, 1246, 1134, 1246, 1158, 729, 1236, 1193, 494, 493, 1100, 506, 1770,
-        1183, 1198, 1238, 1236, 768, 1060, 732, 1183, 1098, 1574, 1062, 1100, 1092, 770, 518, 770,
-        1278,
-    ];
-    let mut units = 0;
-    let mut prev = ' ';
-    for ch in text.chars() {
-        units += match ch {
-            ' '..='~' => ADVANCES[ch as usize - 32],
-            '⌃' => 1783,
-            '⇧' => 1998,
-            '⌥' => 1985,
-            '⌘' => 1870,
-            _ => return None,
-        };
-        // Common Latin kerning classes, measured as width(ab) - width(a) - width(b).
-        units += match (prev, ch) {
-            ('T', 'a') => -210,
-            ('T', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -200,
-            ('Y', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -170,
-            ('T', 'm' | 'n' | 'p' | 'r' | 's' | 'u') => -150,
-            ('A', 'v' | 'w' | 'y') => -140,
-            ('K' | 'T', 'v' | 'w' | 'y') => -130,
-            ('V' | 'W', 'a' | 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -100,
-            ('K', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -80,
-            ('F', 'a' | 'z') | ('W', 's') => -70,
-            ('A', 'c' | 'd' | 'e' | 'g' | 'o' | 'q' | 't') => -60,
-            ('k' | 'x' | 'L', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -50,
-            ('f', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -45,
-            ('v' | 'w' | 'y', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -40,
-            ('a' | 'b' | 'h' | 'm' | 'n' | 'o' | 'p', 'v' | 'w' | 'y') => -40,
-            ('r' | 'R' | 'P' | 'z' | 'Z', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -30,
-            ('e', 'v' | 'y') | ('s' | 'r' | 't', 's') | ('F', '2' | '3') => -20,
-            ('t', 'c' | 'd' | 'e' | 'g' | 'o' | 'q') => -15,
-            ('s', 't') => -10,
-            ('r', 'v' | 'y') => 10,
-            ('r', 'm' | 'n' | 'p' | 'r' | 't') | ('c', 't') => 20,
-            ('r', 'f') => 60,
-            _ => 0,
-        };
-        prev = ch;
-    }
-    Some(units as f32 * FONT_SIZE / 2048.0)
 }
 
 // compositeBarActions.ts:681–688 uses the action container's bottom center.
@@ -222,13 +167,5 @@ mod tests {
             submenu_position((edge, 20.0), 80.0, size, screen),
             (edge, 20.0)
         );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn system_text_includes_kerning_and_modifier_advances() {
-        assert!((system_width("Toggle").unwrap() - 41.0).abs() < 1.0);
-        assert!((system_width("⌘K O").unwrap() - 33.89).abs() < 0.01);
-        assert_eq!(system_width("菜单"), None);
     }
 }

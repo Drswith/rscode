@@ -1,4 +1,7 @@
-//! menu.ts:1753–1826 and frostedGlass.css:11. Sample once on the secondary click.
+//! menu.ts:1753–1826 and frostedGlass.css:11. Capture once per menu opening.
+pub(crate) mod scm;
+mod terminal;
+
 use std::cell::{Cell, RefCell};
 
 use cpui::{Bitmap, Font, Rect, Style, Ui};
@@ -11,8 +14,24 @@ const SIGMA: f32 = 12.0;
 const STEP: f32 = SIGMA / 2.0;
 
 thread_local! {
+    static PENDING_DROPDOWN: Cell<bool> = const { Cell::new(false) };
     static CLASSIC_ITEM: Cell<Option<Rect>> = const { Cell::new(None) };
     static BACKDROP: RefCell<Option<(Rect, Bitmap)>> = const { RefCell::new(None) };
+}
+
+// Defer capture until after a dropdown opens to avoid blurring unrelated clicks.
+pub(super) fn request_dropdown_capture(ui: &mut Ui<'_>) {
+    BACKDROP.replace(None);
+    PENDING_DROPDOWN.set(true);
+    ui.request_repaint();
+}
+
+pub(crate) fn capture_pending_dropdown(app: &WorkbenchApp, ui: &Ui<'_>) {
+    if PENDING_DROPDOWN.replace(false)
+        && super::MENU_STATE.with_borrow(|s| s.open_key.is_some_and(|key| key.is_dropdown))
+    {
+        BACKDROP.replace(backdrop(app, ui));
+    }
 }
 
 pub(crate) fn capture(app: &WorkbenchApp, ui: &Ui<'_>) {
@@ -248,6 +267,18 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     });
     let panel = app.last_layout.panel_rect;
     let header = app.shell_metrics.panel_header_height() + STROKE_THICKNESS;
+    // menu.ts:1825 blurs the connected tab rail along with its foreground.
+    let rail = panel.map(|r| {
+        let mut surface = vec![0.; w * h];
+        for (i, point) in surface.iter_mut().enumerate() {
+            let x = bounds.x + (i % w) as f32 * STEP;
+            let y = bounds.y + (i / w) as f32 * STEP;
+            if r.contains(x, y) && y < r.y + header && !checked_panel.contains(x, y) {
+                *point = 1.;
+            }
+        }
+        blur(&surface, w, h)
+    });
     let mut rgba = Vec::with_capacity(w * h * 4);
     for (i, ink) in blur(&density, w, h).into_iter().enumerate() {
         let x = bounds.x + (i % w) as f32 * STEP;
@@ -256,7 +287,8 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         let strip = panel.is_some_and(|r| r.contains(x, y) && y < r.y + header);
         let crumbs = x >= rect.x && x < rect.right() && y < rect.y && y >= tabs.bottom();
         let on_tab = tabs.contains(x, y);
-        if !rect.contains(x, y) && !strip && !on_tab && !crumbs && ink == 0.0 {
+        let in_panel = panel.is_some_and(|p| p.contains(x, y));
+        if !rect.contains(x, y) && !in_panel && !on_tab && !crumbs && ink == 0.0 {
             rgba.extend_from_slice(&[0; 4]);
             continue;
         }
@@ -265,10 +297,11 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
             colors.editor_bg
         } else if crumbs {
             colors.breadcrumb.background
-        } else if checked_panel.contains(x, y) {
-            // connectedPaneTabs.css:135,188–200 uses the panel surface for the checked tab.
-            colors.panel_bg
-        } else if strip || on_tab {
+        } else if in_panel {
+            colors
+                .panel_bg
+                .mix(colors.connected_tabs_bg, rail.as_ref().map_or(0., |v| v[i]))
+        } else if on_tab {
             colors.connected_tabs_bg
         } else {
             colors.menu.background
@@ -435,41 +468,8 @@ fn list_ink(app: &WorkbenchApp, ui: &Ui<'_>, mut add: impl FnMut(f32, f32, f32, 
             y += height + gap;
         }
     }
-    if let Some(panel) = app.last_layout.panel_rect
-        && app.panel_tab == crate::PanelTab::Terminal
-        && app.terminals.len() > 1
-    {
-        // terminal.css:425–429, 484–490.
-        let left = if app.terminal_settings.tabs_location
-            == crate::settings::runtime::TerminalTabsLocation::Left
-        {
-            panel.x
-        } else {
-            panel.right() - app.terminal_tabs_width
-        };
-        let mut y =
-            panel.y + app.shell_metrics.panel_header_height() + STROKE_THICKNESS + 22.0 * 0.5;
-        for (idx, session) in app.terminals.iter().enumerate() {
-            if y >= panel.bottom() {
-                break;
-            }
-            // listWidget.ts:980–985 leaves the inactive selection under the menu.
-            if idx == app.active_terminal_idx {
-                sample_span(left, left + app.terminal_tabs_width, |x, span| {
-                    add(x, y, span * 22.0, c.list_inactive_selection_bg, c.panel_bg);
-                });
-            }
-            let width = 16.0 + super::text_width(ui, &session.title);
-            add(
-                left + 10.0 + width * 0.5,
-                y,
-                width * body * 0.5,
-                c.editor_fg,
-                c.panel_bg,
-            );
-            y += 22.0;
-        }
-    }
+    scm::sample(app, ui, body, &mut add);
+    terminal::sample(app, ui, &mut add);
     let panes = &app.explorer_panes;
     if app.side_bar_visible
         && app.activity_view == crate::ActivityView::Explorer

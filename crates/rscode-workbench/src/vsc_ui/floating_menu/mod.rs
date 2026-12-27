@@ -8,25 +8,31 @@
 //!   backdrop tint in Modern UI; opaque `menu.background` in Classic)
 
 mod builder;
+pub(crate) mod dropdown;
 pub(crate) mod glass;
 mod metrics;
 mod outline;
 mod render;
+mod shadow;
 mod state;
+#[cfg(target_os = "macos")]
+mod system_font;
 
 use cpui::{Rect, Response, Ui};
 
 use crate::focus_zone::{FocusZone, current_focus_zone};
 
 pub use builder::{MenuItemHandle, VscMenuBuilder, VscMenuEntry, floating_menu_check_gutter_rect};
+pub(crate) use metrics::text_width;
 pub use render::{VscFloatingMenu, VscFloatingMenuOutput};
+pub(crate) use state::record_close_hover_pointer;
 pub use state::{
     SUBMENU_HOVER_DELAY, active_menu_rect, active_submenu_rect,
     clear_post_menu_close_hover_pointer, is_context_menu_open, point_in_safe_triangle,
     post_menu_close_hover_pointer, reset_floating_menu_state,
 };
-pub(crate) use metrics::text_width;
-pub(crate) use state::record_close_hover_pointer;
+#[cfg(target_os = "macos")]
+pub(crate) use system_font::preload_system_font;
 
 use state::{
     FloatingMenuState, MENU_STATE, MenuKey, close_menu_with_hover_refresh, handle_menu_keys,
@@ -148,7 +154,16 @@ fn vsc_dropdown_menu_impl(
             return None;
         }
         let r = trigger.rect();
-        open_menu_state(key, (r.x, r.y + r.h + 2.0), false);
+        // contextview.ts:292–302 uses the element box, with no mouse clearance.
+        let anchor = if use_list_focus_bg {
+            (r.x, r.bottom())
+        } else {
+            dropdown::anchor(r)
+        };
+        open_menu_state(key, anchor, false);
+        if !use_list_focus_bg && super::VscPalette::current().modern_ui {
+            glass::request_dropdown_capture(ui);
+        }
         opened_now = true;
     }
     drive_open_menu_impl(ui, key, opened_now, use_list_focus_bg, build)
