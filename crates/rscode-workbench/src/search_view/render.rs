@@ -35,7 +35,8 @@ impl SearchViewState {
         let active_toggle_border = to_cpui_color(colors.activity_bar_active_border);
         let link_fg = to_cpui_color(colors.text_link_fg);
         // searchColors.ts: search.resultsInfoForeground.
-        let info_fg = if theme.is_dark { fg.alpha(0.65) } else { fg };
+        let info_fg = to_cpui_color(colors.foreground);
+        let info_fg = if theme.is_dark { info_fg.alpha(0.65) } else { info_fg };
         let err_color = to_cpui_color(colors.editor_error_fg);
         let match_hl_bg = to_cpui_color(colors.editor_find_match_highlight_bg);
 
@@ -193,7 +194,8 @@ impl SearchViewState {
                     // `searchview.css:118-132`: right-aligned `25x16` `codicon-ellipsis` toggle.
                     ui.row()
                         .w_fill()
-                        .h(16)
+                        // 1em min-height, 6px container padding and -5px message margin.
+                        .h(if modern { 13 + 6 - 5 } else { 16 })
                         .pl(18)
                         .items_center()
                         .justify_end()
@@ -201,7 +203,7 @@ impl SearchViewState {
                             let (_, filt_r) = ui
                                 .container(
                                     Style::row()
-                                        .absolute().right(-2.0).size(25, 16)
+                                        .absolute().top(0).right(-2.0).size(25, 16)
                                         .rounded(3)
                                         .center()
                                         .bg(if self.filters_expanded {
@@ -352,7 +354,7 @@ impl SearchViewState {
                     }
 
                     // Summary line (`searchview.css:168`: `padding: 0 22px 8px`).
-                    ui.row().w_fill().pl(20).pb(8).items_center().children(|ui| {
+                    ui.row().w_fill().pl(20).pb(8).min_h(if modern { 18 + 8 } else { 0 }).items_center().children(|ui| {
                         if let Some(err) = &self.error {
                             ui.text(err.as_str())
                                 .text_size(13)

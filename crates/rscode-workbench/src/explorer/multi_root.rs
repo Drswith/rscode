@@ -121,7 +121,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                                     .w_fill()
                                     .h(22)
                                     .pl(2.0)
-                                    .pr(4.0)
+                                    .pr(if row.is_dir && badge.is_some() { super::tree::bubble_metrics().1 } else { 4.0 })
                                     .gap(4)
                                     .rounded(list_colors.row_radius)
                                     .border(1, row_border)

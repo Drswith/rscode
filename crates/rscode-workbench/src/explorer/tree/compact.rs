@@ -105,344 +105,378 @@ pub fn render_explorer_tree_compact(
         .container(Style::column().fill())
         .children_with_response(|ui| {
             let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+            let stroke = if modern { 1.0 } else { 0.0 };
             let inset = if modern { 5.0 } else { 0.0 };
-            let (_, scroll) = crate::vsc_ui::VscScrollArea::new().fill().children_with_response(ui, |ui| {
-                ui.column()
-                    .w_fill()
-                    .px(inset)
-                    .pt(if modern { 1 } else { 0 })
-                    .children(|ui| {
-                    if let Some(edit) = inline_edit.as_mut()
-                        && edit.kind != InlineEditKind::Rename
-                        && edit.base_dir.as_os_str().is_empty()
-                    {
-                        let sub = render_inline_input(ui, edit, 0);
-                        if sub != ExplorerAction::None {
-                            action = sub;
-                        }
+            let bar = if modern { 8.0 } else { crate::vsc_ui::scrollbar_geometry(false).0 };
+            let mut render_row = |ui: &mut Ui<'_>, row_idx: usize, sticky: Option<usize>,
+                                  inline_edit: &mut Option<ExplorerInlineEdit>, action: &mut ExplorerAction| {
+                let row = &rows[row_idx];
+                let is_renaming = inline_edit.as_ref().is_some_and(|e| {
+                    e.kind == InlineEditKind::Rename
+                        && (e.target_rel == row.rel_path
+                            || row.segments.iter().any(|s| s.rel_path == e.target_rel))
+                });
+                if is_renaming && let Some(edit) = inline_edit.as_mut() {
+                    let sub = render_inline_input(ui, edit, row.depth);
+                    if sub != ExplorerAction::None {
+                        *action = sub;
                     }
-
-                    // Move the same keyed rows above the scrolling content, preserving their hit targets.
-                    let flowing = (0..rows.len()).map(|index| (index, None));
-                    let headers = pinned.iter().flatten().enumerate().map(|(level, &i)| (i, Some(level)));
-                    for (row_idx, sticky) in flowing.chain(headers) {
-                        if sticky.is_none() && pinned.contains(&Some(row_idx)) {
-                            ui.container(Style::row().h(ROW_HEIGHT));
-                            continue;
+                    return;
+                }
+                let is_row_focused = ux.focused_row_idx == Some(row_idx)
+                    || ux.focused_node_id == Some(row.node_id);
+                let has_other_focus =
+                    ux.focused_node_id.is_some_and(|fid| fid != row.node_id);
+                let is_selected = !row.is_dir
+                    && !has_other_focus
+                    && active_path == Some(row.rel_path.as_path());
+                // tree.css gives sticky copies an opaque surface and their own hover state.
+                let row_paint = if sticky.is_some() {
+                    crate::focus_zone::RowPaintStyle::None
+                } else if ux.filter.open
+                    && (is_row_focused || is_selected)
+                    && crate::focus_zone::context_menu_target().is_none()
+                {
+                    crate::focus_zone::RowPaintStyle::InactiveSelected
+                } else {
+                    crate::focus_zone::row_paint_style(
+                        crate::focus_zone::FocusZone::Explorer,
+                        is_selected,
+                        is_row_focused,
+                        crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                    )
+                };
+                let (row_bg, row_border) = match row_paint {
+                    crate::focus_zone::RowPaintStyle::ActiveSelected => (
+                        list_colors.active_selection_bg,
+                        if is_row_focused {
+                            to_cpui_color(colors.list_focus_and_selection_outline)
+                        } else {
+                            transparent()
+                        },
+                    ),
+                    crate::focus_zone::RowPaintStyle::InactiveSelected => {
+                        (list_colors.inactive_selection_bg, transparent())
+                    }
+                    crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
+                        (transparent(), list_colors.focus_border)
+                    }
+                    crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
+                };
+                let badge = git_status_badge(row.git_status, theme);
+                let row_fg = match row_paint {
+                    crate::focus_zone::RowPaintStyle::ActiveSelected => to_cpui_color(colors.list_active_selection_fg),
+                    crate::focus_zone::RowPaintStyle::InactiveSelected => to_cpui_color(colors.list_inactive_selection_fg),
+                    _ => fg,
+                };
+                let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
+                    Some(DiagnosticSeverity::ERROR) => error_fg,
+                    Some(DiagnosticSeverity::WARNING) => warning_fg,
+                    _ => badge.map_or(row_fg, |(_, c)| c),
+                };
+                let filter_q = if ux.filter.open {
+                    ux.filter.query.trim()
+                } else {
+                    ""
+                };
+                let match_badge = if row.is_dir && !row.is_expanded && !filter_q.is_empty() {
+                    ux.cached_match_badges.get(&row.rel_path).copied()
+                } else {
+                    None
+                };
+                let mut seg_outcome = crate::explorer::compact::CompactLabelOutcome {
+                    clicked_segment: None,
+                    hovered_segment: None,
+                };
+                let trailing = if row.is_dir && badge.is_some() {
+                    super::bubble_metrics().1
+                } else {
+                    12.0
+                };
+                let (_, row_resp) = ui.key(row.node_id, |ui| {
+                    let style = if let Some(level) = sticky {
+                        Style::row().absolute().left(inset).right(0)
+                            .top(stroke + level as f32 * ROW_HEIGHT)
+                    } else {
+                        Style::row().w_fill()
+                    };
+                    ui.container(
+                        style.h(ROW_HEIGHT)
+                            .pl(10.0)
+                            .pr(if sticky.is_some() { trailing + inset - bar - stroke } else { trailing })
+                            .gap(5)
+                            .rounded(list_colors.row_radius)
+                            .border(if row_border.a == 0.0 { 0 } else { 1 }, row_border)
+                            .items_center()
+                            .justify_between()
+                            .overflow_hidden()
+                            .bg(if sticky.is_some() {
+                                to_cpui_color(colors.side_bar_bg)
+                            } else { row_bg }),
+                    )
+                    .hover(|s| {
+                        if row_paint == crate::focus_zone::RowPaintStyle::None {
+                            s.bg(if sticky.is_some() {
+                                to_cpui_color(colors.list_hover_bg.composite_over(colors.side_bar_bg))
+                            } else { hover_bg })
+                        } else {
+                            s
                         }
-                        let row = &rows[row_idx];
-                        let is_renaming = inline_edit.as_ref().is_some_and(|e| {
-                            e.kind == InlineEditKind::Rename
-                                && (e.target_rel == row.rel_path
-                                    || row.segments.iter().any(|s| s.rel_path == e.target_rel))
-                        });
-                        if is_renaming && let Some(edit) = inline_edit.as_mut() {
-                            let sub = render_inline_input(ui, edit, row.depth);
-                            if sub != ExplorerAction::None {
-                                action = sub;
-                            }
-                            continue;
-                        }
-                        let is_row_focused = ux.focused_row_idx == Some(row_idx)
-                            || ux.focused_node_id == Some(row.node_id);
-                        let has_other_focus =
-                            ux.focused_node_id.is_some_and(|fid| fid != row.node_id);
-                        let is_selected = !row.is_dir
-                            && !has_other_focus
-                            && active_path == Some(row.rel_path.as_path());
-                        // tree.css gives sticky copies an opaque surface and their own hover state.
-                        let row_paint = if sticky.is_some() {
-                            crate::focus_zone::RowPaintStyle::None
-                        } else if ux.filter.open
-                            && (is_row_focused || is_selected)
-                            && crate::focus_zone::context_menu_target().is_none()
-                        {
-                            crate::focus_zone::RowPaintStyle::InactiveSelected
-                        } else {
-                            crate::focus_zone::row_paint_style(
-                                crate::focus_zone::FocusZone::Explorer,
-                                is_selected,
-                                is_row_focused,
-                                crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
-                            )
-                        };
-                        let (row_bg, row_border) = match row_paint {
-                            crate::focus_zone::RowPaintStyle::ActiveSelected => (
-                                list_colors.active_selection_bg,
-                                if is_row_focused {
-                                    to_cpui_color(colors.list_focus_and_selection_outline)
-                                } else {
-                                    transparent()
-                                },
-                            ),
-                            crate::focus_zone::RowPaintStyle::InactiveSelected => {
-                                (list_colors.inactive_selection_bg, transparent())
-                            }
-                            crate::focus_zone::RowPaintStyle::ContextMenuOutlineOnly => {
-                                (transparent(), list_colors.focus_border)
-                            }
-                            crate::focus_zone::RowPaintStyle::None => (transparent(), transparent()),
-                        };
-                        let badge = git_status_badge(row.git_status, theme);
-                        let row_fg = match row_paint {
-                            crate::focus_zone::RowPaintStyle::ActiveSelected => to_cpui_color(colors.list_active_selection_fg),
-                            crate::focus_zone::RowPaintStyle::InactiveSelected => to_cpui_color(colors.list_inactive_selection_fg),
-                            _ => fg,
-                        };
-                        let label_fg = match file_diagnostics.get(&row.rel_path).copied() {
-                            Some(DiagnosticSeverity::ERROR) => error_fg,
-                            Some(DiagnosticSeverity::WARNING) => warning_fg,
-                            _ => badge.map_or(row_fg, |(_, c)| c),
-                        };
-                        let filter_q = if ux.filter.open {
-                            ux.filter.query.trim()
-                        } else {
-                            ""
-                        };
-                        let match_badge = if row.is_dir && !row.is_expanded && !filter_q.is_empty() {
-                            ux.cached_match_badges.get(&row.rel_path).copied()
-                        } else {
-                            None
-                        };
-                        let mut seg_outcome = crate::explorer::compact::CompactLabelOutcome {
-                            clicked_segment: None,
-                            hovered_segment: None,
-                        };
-                        let (_, row_resp) = ui.key(row.node_id, |ui| {
-                            let style = if let Some(level) = sticky {
-                                Style::row().absolute().left(inset).right(inset)
-                                    .top(ux.scroll_y + level as f32 * ROW_HEIGHT)
-                            } else {
-                                Style::row().w_fill()
-                            };
-                            ui.container(
-                                style.h(ROW_HEIGHT)
-                                    .pl(10.0)
-                                    .pr(12.0)
-                                    .gap(5)
-                                    .rounded(list_colors.row_radius)
-                                    .border(if row_border.a == 0.0 { 0 } else { 1 }, row_border)
-                                    .items_center()
-                                    .justify_between()
-                                    .overflow_hidden()
-                                    .bg(if sticky.is_some() {
-                                        to_cpui_color(colors.side_bar_bg)
-                                    } else { row_bg }),
-                            )
-                            .hover(|s| {
-                                if row_paint == crate::focus_zone::RowPaintStyle::None {
-                                    s.bg(if sticky.is_some() {
-                                        to_cpui_color(colors.list_hover_bg.composite_over(colors.side_bar_bg))
-                                    } else { hover_bg })
-                                } else {
-                                    s
-                                }
-                            })
-                            .children_with_response(|ui| {
-                                ui.container(
-                                    Style::row().w_fill().gap(0).items_center().overflow_hidden(),
-                                )
-                                .children(|ui| {
-                                    let active_depth = active_guide.and_then(|(path, depth)| {
-                                        (row.depth > depth && row.rel_path.starts_with(path)).then_some(depth)
-                                    });
-                                    render_tree_indent_guides(ui, row.depth, guide_color, show_indent_guides, active_depth);
-                                    if row.is_dir {
-                                        if !icons.hides_explorer_arrows() {
-                                            if !modern { ui.container(Style::row().w(1)); }
-                                            render_codicon(
-                                                ui,
-                                                icons,
-                                                font_kinds,
-                                                if row.is_expanded {
-                                                    "chevron-down"
-                                                } else {
-                                                    "chevron-right"
-                                                },
-                                                if row.is_expanded { "▾" } else { "▸" },
-                                                16.0,
-                                                to_cpui_color(colors.icon_fg),
-                                            );
-                                        }
-                                        ui.container(Style::row().w(if modern { 4 } else { 3 }));
-                                        let folder_name = row
-                                            .segments
-                                            .last()
-                                            .map_or(row.name.as_str(), |s| s.name.as_str());
-                                        if let Some(fi) =
-                                            icons.resolve_folder_icon(folder_name, row.is_expanded)
-                                        {
-                                            render_resolved_icon(
-                                                ui,
-                                                fi,
-                                                font_kinds,
-                                                icon_bitmaps,
-                                                14.0,
-                                            );
-                                        }
-                                    } else {
-                                        let lang = LanguageId::from_path(&row.rel_path);
-                                        let fi = file_icon_for_path(icons, &row.rel_path, lang);
-                                        render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 18.0);
-                                    }
-
-                                    if row.is_dir && row.segments.len() > 1 {
-                                        let focused_seg = is_row_focused
-                                            .then_some(ux.focused_segment_idx.min(row.segments.len() - 1));
-                                        let hovered_seg = ux
-                                            .hovered_segment
-                                            .and_then(|(nid, idx)| (nid == row.node_id).then_some(idx));
-                                        seg_outcome =
-                                            crate::explorer::compact::render_compact_dir_segments(
-                                                ui,
-                                                row,
-                                                focused_seg,
-                                                hovered_seg,
-                                                filter_q,
-                                                label_fg,
-                                                muted,
-                                                focus_border,
-                                                match_bg,
-                                            );
-                                    } else if !filter_q.is_empty() {
-                                        crate::explorer::compact::render_highlighted_label(
-                                            ui, &row.name, filter_q, label_fg, match_bg, false,
-                                        );
-                                    } else {
-                                        ui.text(row.name.as_str())
-                                            .text_size(13.0)
-                                            .truncate()
-                                            .text_color(label_fg);
-                                    }
-                                    if let Some(cnt) = match_badge {
-                                        ui.container(Style::row().w(4));
-                                        ui.container(
-                                            Style::row()
-                                                .min_w(if modern { 19 } else { 18 })
-                                                .h(if modern { 19 } else { 18 })
-                                                .px(if modern { 6 } else { 5 })
-                                                .rounded(11)
-                                                .bg(to_cpui_color(
-                                                    colors.widget_surface.badge_background,
-                                                ))
-                                                .center(),
-                                        )
-                                        .children(|ui| {
-                                            ui.text(cnt)
-                                                .text_size(if modern { 10 } else { 11 })
-                                                .font_normal()
-                                                .text_color(to_cpui_color(
-                                                    colors.widget_surface.badge_foreground,
-                                                ));
-                                        });
-                                    }
-                                });
-                                if match_badge.is_none() {
-                                    render_git_status_decorator(
+                    })
+                    .children_with_response(|ui| {
+                        ui.container(
+                            Style::row().w_fill().gap(0).items_center().overflow_hidden(),
+                        )
+                        .children(|ui| {
+                            let active_depth = active_guide.and_then(|(path, depth)| {
+                                (row.depth > depth && row.rel_path.starts_with(path)).then_some(depth)
+                            });
+                            render_tree_indent_guides(ui, row.depth, guide_color, show_indent_guides, active_depth);
+                            if row.is_dir {
+                                if !icons.hides_explorer_arrows() {
+                                    if !modern { ui.container(Style::row().w(1)); }
+                                    render_codicon(
                                         ui,
-                                        row.is_dir,
-                                        badge,
                                         icons,
                                         font_kinds,
+                                        if row.is_expanded {
+                                            "chevron-down"
+                                        } else {
+                                            "chevron-right"
+                                        },
+                                        if row.is_expanded { "▾" } else { "▸" },
+                                        16.0,
+                                        to_cpui_color(colors.icon_fg),
                                     );
                                 }
-                            })
+                                ui.container(Style::row().w(if modern { 4 } else { 3 }));
+                                let folder_name = row
+                                    .segments
+                                    .last()
+                                    .map_or(row.name.as_str(), |s| s.name.as_str());
+                                if let Some(fi) =
+                                    icons.resolve_folder_icon(folder_name, row.is_expanded)
+                                {
+                                    render_resolved_icon(
+                                        ui,
+                                        fi,
+                                        font_kinds,
+                                        icon_bitmaps,
+                                        14.0,
+                                    );
+                                }
+                            } else {
+                                let lang = LanguageId::from_path(&row.rel_path);
+                                let fi = file_icon_for_path(icons, &row.rel_path, lang);
+                                render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 18.0);
+                            }
+
+                            if row.is_dir && row.segments.len() > 1 {
+                                let focused_seg = is_row_focused
+                                    .then_some(ux.focused_segment_idx.min(row.segments.len() - 1));
+                                let hovered_seg = ux
+                                    .hovered_segment
+                                    .and_then(|(nid, idx)| (nid == row.node_id).then_some(idx));
+                                seg_outcome =
+                                    crate::explorer::compact::render_compact_dir_segments(
+                                        ui,
+                                        row,
+                                        focused_seg,
+                                        hovered_seg,
+                                        filter_q,
+                                        label_fg,
+                                        muted,
+                                        focus_border,
+                                        match_bg,
+                                    );
+                            } else if !filter_q.is_empty() {
+                                crate::explorer::compact::render_highlighted_label(
+                                    ui, &row.name, filter_q, label_fg, match_bg, false,
+                                );
+                            } else {
+                                ui.text(row.name.as_str())
+                                    .text_size(13.0)
+                                    .truncate()
+                                    .text_color(label_fg);
+                            }
+                            if let Some(cnt) = match_badge {
+                                // explorerViewer.ts uses list.filterMatchBackground (listColors.ts).
+                                ui.container(Style::row().w(4));
+                                ui.container(
+                                    Style::row()
+                                        .min_w(if modern { 19 } else { 18 })
+                                        .h(if modern { 19 } else { 18 })
+                                        .px(if modern { 6 } else { 5 })
+                                        .rounded(11)
+                                        .bg(to_cpui_color(
+                                            colors.editor_find_match_highlight_bg,
+                                        ))
+                                        .center(),
+                                )
+                                .children(|ui| {
+                                    ui.text(cnt)
+                                        .text_size(if modern { 10 } else { 11 })
+                                        .font_normal()
+                                        .text_color(to_cpui_color(
+                                            colors.widget_surface.badge_foreground,
+                                        ));
+                                });
+                            }
                         });
-
-                        if let Some(seg_idx) = seg_outcome.hovered_segment {
-                            next_hovered_seg = Some((row.node_id, seg_idx));
-                        }
-                        if row_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        let target_seg = if row.is_dir && row.segments.len() > 1 {
-                            seg_outcome
-                                .clicked_segment
-                                .or(seg_outcome.hovered_segment)
-                                .and_then(|i| row.segments.get(i))
-                                .or_else(|| ux.target_segment(row))
-                        } else {
-                            None
-                        };
-                        let menu_rel = target_seg.map_or(row.rel_path.as_path(), |s| s.rel_path.as_path());
-                        let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
-                        workbench_tooltip_owned(
-                            ui,
-                            &row_resp,
-                            menu_rel.display(),
-                            None,
-                            Side::Right,
-                            keymap,
-                            when_ctx,
-                        );
-
-                        if row_resp.secondary_clicked() {
-                            crate::focus_zone::lock_context_menu_target(
-                                crate::focus_zone::FocusZone::Explorer,
-                                crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                        if match_badge.is_none() {
+                            render_git_status_decorator(
+                                ui,
+                                row.is_dir,
+                                badge,
+                                icons,
+                                font_kinds,
                             );
                         }
-                        if row_resp.double_clicked() && !row.is_dir {
-                            ux.focused_row_idx = Some(row_idx);
-                            ux.focused_node_id = Some(row.node_id);
-                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
-                            action = ExplorerAction::OpenFile {
-                                rel_path: row.rel_path.clone(),
-                                preview: false,
-                            };
-                        } else if let Some(seg_idx) = seg_outcome.clicked_segment {
-                            ux.focused_row_idx = Some(row_idx);
-                            ux.focused_node_id = Some(row.node_id);
-                            ux.focused_segment_idx = seg_idx;
-                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
-                            action = ExplorerAction::ToggleDir {
-                                node_id: row.segments[seg_idx].node_id,
-                            };
-                        } else if row_resp.clicked() {
-                            ux.focused_row_idx = Some(row_idx);
-                            ux.focused_node_id = Some(row.node_id);
-                            ux.focused_segment_idx = row.segments.len().saturating_sub(1);
-                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
-                            if row.is_dir {
-                                action = ExplorerAction::ToggleDir {
-                                    node_id: row.node_id,
-                                };
-                            } else {
-                                action = ExplorerAction::OpenFile {
-                                    rel_path: row.rel_path.clone(),
-                                    preview: true,
-                                };
-                            }
-                        }
-
-                        let cmd = render_explorer_row_menu(
-                            ui,
-                            &row_resp,
-                            row.is_dir,
-                            false,
-                            false,
-                            keymap,
-                            when_ctx,
-                            extensions,
-                        );
-                        if let Some(mapped) = map_explorer_menu_command(cmd, menu_rel, menu_name, row.is_dir) {
-                            action = mapped;
-                        }
-
-                        if row.is_dir
-                            && let Some(edit) = inline_edit.as_mut()
-                            && edit.kind != InlineEditKind::Rename
-                            && (edit.base_dir == row.rel_path
-                                || row.segments.iter().any(|s| s.rel_path == edit.base_dir))
-                        {
-                            let sub = render_inline_input(ui, edit, row.depth + 1);
-                            if sub != ExplorerAction::None {
-                                action = sub;
-                            }
-                        }
-                    }
+                    })
                 });
+
+                if let Some(seg_idx) = seg_outcome.hovered_segment {
+                    next_hovered_seg = Some((row.node_id, seg_idx));
+                }
+                if row_resp.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                let target_seg = if row.is_dir && row.segments.len() > 1 {
+                    seg_outcome
+                        .clicked_segment
+                        .or(seg_outcome.hovered_segment)
+                        .and_then(|i| row.segments.get(i))
+                        .or_else(|| ux.target_segment(row))
+                } else {
+                    None
+                };
+                let menu_rel = target_seg.map_or(row.rel_path.as_path(), |s| s.rel_path.as_path());
+                let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
+                workbench_tooltip_owned(
+                    ui,
+                    &row_resp,
+                    menu_rel.display(),
+                    None,
+                    Side::Right,
+                    keymap,
+                    when_ctx,
+                );
+
+                if row_resp.secondary_clicked() {
+                    crate::focus_zone::lock_context_menu_target(
+                        crate::focus_zone::FocusZone::Explorer,
+                        crate::focus_zone::ContextMenuTarget::ExplorerRow(row.node_id),
+                    );
+                }
+                if row_resp.double_clicked() && !row.is_dir {
+                    ux.focused_row_idx = Some(row_idx);
+                    ux.focused_node_id = Some(row.node_id);
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+                    *action = ExplorerAction::OpenFile {
+                        rel_path: row.rel_path.clone(),
+                        preview: false,
+                    };
+                } else if let Some(seg_idx) = seg_outcome.clicked_segment {
+                    ux.focused_row_idx = Some(row_idx);
+                    ux.focused_node_id = Some(row.node_id);
+                    ux.focused_segment_idx = seg_idx;
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+                    *action = ExplorerAction::ToggleDir {
+                        node_id: row.segments[seg_idx].node_id,
+                    };
+                } else if row_resp.clicked() {
+                    ux.focused_row_idx = Some(row_idx);
+                    ux.focused_node_id = Some(row.node_id);
+                    ux.focused_segment_idx = row.segments.len().saturating_sub(1);
+                    crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+                    if row.is_dir {
+                        *action = ExplorerAction::ToggleDir {
+                            node_id: row.node_id,
+                        };
+                    } else {
+                        *action = ExplorerAction::OpenFile {
+                            rel_path: row.rel_path.clone(),
+                            preview: true,
+                        };
+                    }
+                }
+
+                let cmd = render_explorer_row_menu(
+                    ui,
+                    &row_resp,
+                    row.is_dir,
+                    false,
+                    false,
+                    keymap,
+                    when_ctx,
+                    extensions,
+                );
+                if let Some(mapped) = map_explorer_menu_command(cmd, menu_rel, menu_name, row.is_dir) {
+                    *action = mapped;
+                }
+
+                if row.is_dir
+                    && let Some(edit) = inline_edit.as_mut()
+                    && edit.kind != InlineEditKind::Rename
+                    && (edit.base_dir == row.rel_path
+                        || row.segments.iter().any(|s| s.rel_path == edit.base_dir))
+                {
+                    let sub = render_inline_input(ui, edit, row.depth + 1);
+                    if sub != ExplorerAction::None {
+                        *action = sub;
+                    }
+                }
+            };
+            // modernUI.contribution.ts applies the workbench scrollbar inside the card stroke.
+            let (_, scroll) = ui.column().fill().pr(stroke).children(|ui| {
+                crate::vsc_ui::VscScrollArea::new().settings_tree(false).fill().children_with_response(ui, |ui| {
+                    ui.column()
+                        .w_fill()
+                        .pl(inset).pr(inset - stroke)
+                        .pt(stroke)
+                        .children(|ui| {
+                            if let Some(edit) = inline_edit.as_mut()
+                                && edit.kind != InlineEditKind::Rename
+                                && edit.base_dir.as_os_str().is_empty()
+                            {
+                                let sub = render_inline_input(ui, edit, 0);
+                                if sub != ExplorerAction::None {
+                                    action = sub;
+                                }
+                            }
+
+                            for row_idx in 0..rows.len() {
+                                if pinned.contains(&Some(row_idx)) {
+                                    ui.container(Style::row().h(ROW_HEIGHT));
+                                } else {
+                                    render_row(ui, row_idx, None, inline_edit, &mut action);
+                                }
+                            }
+                        });
+                })
             });
+            // tree.css: the sticky container sits above the scroll decoration, below the thumb.
+            if pinned[0].is_some() {
+                let height = pinned.iter().flatten().count() as f32 * ROW_HEIGHT;
+                let surface = Style::column().absolute().left(0).right(bar + stroke)
+                    .top(0).h(height + stroke).bg(to_cpui_color(colors.side_bar_bg));
+                if !modern {
+                    // abstractTree.ts:3148 clips the 6px inset shadow to the first 3px.
+                    // shortcut: approximate with a linear fade until cpui supports inset shadows.
+                    let shadow = to_cpui_color(colors.widget_surface.widget_shadow);
+                    let clip = crate::vsc_ui::SCROLLBAR_SHADOW_HEIGHT;
+                    ui.container(Style::row().absolute().left(0).right(bar).top(height).h(clip)
+                        .bg_gradient(cpui::Gradient::linear(
+                            180.0, shadow, shadow.alpha(shadow.a * (1.0 - clip / 6.0)),
+                        )));
+                }
+                ui.container(surface)
+                    .children(|ui| {
+                        for (level, &i) in pinned.iter().flatten().enumerate() {
+                            render_row(ui, i, Some(level), inline_edit, &mut action);
+                        }
+                    });
+            }
             ux.viewport = scroll.rect();
             let offset = ui.scroll_offset(&scroll);
             if offset != ux.scroll_y {
