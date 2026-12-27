@@ -234,6 +234,18 @@ impl SyntaxCapture {
         }
     }
 
+    // Contextual slots follow the stable public capture IDs without extending the enum.
+    pub(crate) fn style_slots() -> impl Iterator<Item = (CaptureStyleId, Self, &'static [&'static str])> {
+        const BLOCK: &[&str] = &["punctuation", "meta.block"];
+        const EMBEDDED: &[&str] = &["punctuation", "meta.embedded"];
+        Self::ALL.into_iter().skip(1)
+            .map(|c| (c.style_id(), c, c.textmate_scopes()))
+            .chain([
+                (CaptureStyleId::BLOCK_PUNCTUATION, Self::Punctuation, BLOCK),
+                (CaptureStyleId::EMBEDDED_PUNCTUATION, Self::Punctuation, EMBEDDED),
+            ])
+    }
+
     /// Semantic token selectors overlaid after `tokenColors` compilation.
     #[must_use]
     pub const fn semantic_token_keys(self) -> &'static [&'static str] {
@@ -423,31 +435,22 @@ pub(crate) fn compile_syntax_table(
     token_colors: &[RawTokenColorRule],
     semantic_token_colors: &HashMap<String, RawSemanticTokenStyle>,
 ) -> Vec<HighlightStyle> {
-    let mut table = vec![
-        HighlightStyle {
-            fg: Some(editor_fg),
-            bold: false,
-            italic: false,
-            underline: false,
-        };
-        SyntaxCapture::COUNT
-    ];
-
-    // Apply global (unscoped) defaults first.
+    let mut default_style = HighlightStyle {
+        fg: Some(editor_fg),
+        bold: false,
+        italic: false,
+        underline: false,
+    };
     for rule in token_colors {
         if rule.scope.is_none() {
-            apply_textmate_settings(&mut table[SyntaxCapture::Default as usize], &rule.settings);
+            apply_textmate_settings(&mut default_style, &rule.settings);
         }
     }
-    let default_style = table[SyntaxCapture::Default as usize];
-    table.fill(default_style);
-
-    for capture in SyntaxCapture::ALL {
-        if capture == SyntaxCapture::Default {
-            continue;
-        }
+    let slots = SyntaxCapture::style_slots();
+    let mut table = Vec::with_capacity(1 + slots.size_hint().0);
+    table.push(default_style);
+    for (id, capture, scopes) in slots {
         let mut style = default_style;
-        let scopes = capture.textmate_scopes();
 
         // Collect all matching (scope_specificity, rule_index, &RawTokenSettings).
         let mut best_fg: Option<(usize, usize, Rgba8)> = None;
@@ -511,7 +514,8 @@ pub(crate) fn compile_syntax_table(
             }
         }
 
-        table[capture as usize] = style;
+        debug_assert_eq!(table.len(), usize::from(id.0));
+        table.push(style);
     }
 
     table
