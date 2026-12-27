@@ -177,7 +177,7 @@ pub fn render_toast_stack(
         STATUS_BAR_HEIGHT
     };
     let mut bottom_y = (win_h - status_h - TOAST_INSET_PX).max(TOAST_INSET_PX);
-    let is_dark = theme.is_dark;
+    let _is_dark = theme.is_dark;
     let modern_ui = VscPalette::current().modern_ui;
     let toast_radius = if modern_ui {
         CORNER_RADIUS_LARGE
@@ -186,7 +186,8 @@ pub fn render_toast_stack(
     };
     let bg = notification_bg(theme);
     let border = notification_border(theme);
-    let shadow = Color::hex(0x000000).alpha(if is_dark { 0.42 } else { 0.16 });
+    // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`notificationsToasts.css:50`, `style.css:70`).
+    let shadow = Color::hex(0x000000).alpha(0.14);
     let tick = store.indeterminate_tick;
 
     // Render newest at bottom, older stacked upward (max 3).
@@ -198,10 +199,9 @@ pub fn render_toast_stack(
         let id = item.id;
         let est_rect = cpui::Rect::new(x, y, card_w, est_h);
         let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
+        // Pure-CPU has no `backdrop-filter: blur(12px)`, so use opaque `bg` to prevent sharp bleed-through.
         let card_bg = if card_hovered {
             composite_rgba_over(theme.colors.quick_input_bg, theme.colors.list_hover_bg)
-        } else if modern_ui {
-            bg.alpha(0.92)
         } else {
             bg
         };
@@ -213,7 +213,7 @@ pub fn render_toast_stack(
             .bg(card_bg)
             .border(STROKE_THICKNESS, border)
             .rounded(toast_radius)
-            .shadow(12, 4, shadow)
+            .shadow(12, 0, shadow)
             .children_with_response(|ui| {
                 // `notificationsToasts.css` / `notificationsList.css`: only reveal gear & collapse
                 // icons while hovering the toast's main header band (keep layout slots & hit rects
@@ -316,7 +316,7 @@ fn render_notification_card_body_inner(
     let border = notification_border(theme);
     let pal = VscPalette::current();
     let (pad_x, pad_y, btn_gap) = if pal.modern_ui {
-        (5.0, 7.0, 7.0)
+        (5.0, 7.0, 4.0)
     } else {
         (6.0, 10.0, 10.0)
     };
@@ -384,7 +384,7 @@ fn render_notification_card_body_inner(
                             }
                         });
 
-                    ui.container(Style::row().pr(12.0).gap(0.0).items_center())
+                    ui.container(Style::row().pr(14.0).gap(0.0).items_center())
                         .children(|ui| {
                             if is_toast {
                                 let (_, dnd_r) = micro_icon_btn(ui, hover_bg, |ui| {

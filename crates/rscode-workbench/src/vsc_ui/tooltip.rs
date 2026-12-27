@@ -210,8 +210,8 @@ impl VscHoverTooltip {
         let (raw_x, raw_y) = match side {
             Side::Top => (ar.x, ar.y - est_h - gap),
             Side::Bottom => (ar.x, ar.y + ar.h + gap),
-            Side::Left => (ar.x - est_w - gap, (ar.y + (ar.h - est_h) * 0.5).floor() - 1.0),
-            Side::Right => (ar.x + ar.w + gap, (ar.y + (ar.h - est_h) * 0.5).floor() - 1.0),
+            Side::Left => (ar.x - est_w - gap, (ar.y + (ar.h - est_h) * 0.5).floor()),
+            Side::Right => (ar.x + ar.w + gap, (ar.y + (ar.h - est_h) * 0.5).floor()),
         };
         let x = raw_x.clamp(4.0, (win_w - est_w - 4.0).max(4.0));
         let (y, resolved_side) = match side {
@@ -350,18 +350,15 @@ impl VscHoverTooltip {
         // Use opaque `editorHoverWidget.background` (pure-CPU has no backdrop blur; translucent
         // alpha leaks crisp explorer/editor glyphs behind the card vs Electron's blurred glass).
         let bg = pal.hover_widget_bg;
-        let shadow_color = if pal.is_dark {
-            Color::hex(0x000000).alpha(0.36)
-        } else {
-            Color::hex(0x000000).alpha(0.16)
-        };
+        // Exact `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)` (`hover.css:20`, `style.css:70`).
+        let shadow_color = Color::hex(0x000000).alpha(0.14);
         let (_, resp) = ui
             .overlay(Place::At(pos.0, pos.1))
             .min_h(25.0)
             .bg(bg)
             .border(STROKE_THICKNESS, pal.hover_widget_border)
             .rounded(radius)
-            .shadow(8, 2, shadow_color)
+            .shadow(12, 0, shadow_color)
             .px(8.0)
             .py(2.0)
             .items_center()
