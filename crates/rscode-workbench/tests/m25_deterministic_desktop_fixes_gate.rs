@@ -440,21 +440,28 @@ fn m25_panel_tab_bar_uses_unified_measure_and_draw_font() {
     let rest = &panel_src[start..];
     let body = &rest[..rest.find("\npub(super) fn ").unwrap_or(rest.len())];
     assert!(!body.contains("Font::ui("), "panel_label must not mix Font::ui with system_font()");
-    assert!(body.contains("let font = crate::vsc_ui::system_font::system_font();"));
-    assert!(body.contains(".measure(font, label)"));
-    assert!(
-        body.contains(".font(font.kind)")
-            && body.contains(".letter_spacing(font.letter_spacing)")
-            && body.contains(".text_size(font.size)")
-            && body.contains(".font_normal()")
-    );
+    // Split `panel_label()` into Modern and Classic branches and verify font unity on EACH branch.
+    let mod_start = body.find("} else if modern_active.is_some() {").expect("Modern branch in panel_label");
+    let mod_rest = &body[mod_start..];
+    let cls_rel = mod_rest.find("} else {").expect("Classic branch in panel_label");
+    let modern_branch = &mod_rest[..cls_rel];
+    let classic_branch = &mod_rest[cls_rel..];
+
+    assert!(modern_branch.contains("let font = crate::vsc_ui::system_font::system_font();"));
+    assert!(modern_branch.contains(".measure(font, label)"));
+    for req in [".font(font.kind)", ".letter_spacing(font.letter_spacing)", ".text_size(font.size)", ".font_normal()"] {
+        assert!(modern_branch.contains(req), "Modern panel_label branch missing {req}");
+    }
 
     assert!(
-        body.contains("let font = crate::vsc_ui::system_font::classic_panel_label_font();"),
+        classic_branch.contains("let font = crate::vsc_ui::system_font::classic_panel_label_font();"),
         "Classic branch in panel_label must draw with shared classic_panel_label_font()"
     );
+    for req in [".font(font.kind)", ".letter_spacing(font.letter_spacing)", ".text_size(font.size)", ".font_normal()"] {
+        assert!(classic_branch.contains(req), "Classic panel_label branch missing {req}");
+    }
     assert!(
-        !body.contains(".font_semibold()"),
+        !classic_branch.contains(".font_semibold()"),
         "Classic panel_label weight must match shared classic_panel_label_font() (no Semibold/Normal split)"
     );
 
@@ -470,14 +477,23 @@ fn m25_panel_tab_bar_uses_unified_measure_and_draw_font() {
         "Classic panel tab width must not linearly scale 13px Normal text width"
     );
 
-    // Ensure `notifications/toasts.rs` uses the identical `font_kinds.system` 13px handle for
-    // both `estimate_card_height` measurement and message drawing.
+    // Ensure `notifications/toasts.rs` uses the identical `font_kinds.system` 13px handle in
+    // BOTH `estimate_card_height` measurement AND the message text draw call itself (scoped).
     let toasts_src = fs::read_to_string(root.join("crates/rscode-workbench/src/notifications/toasts.rs"))
         .expect("read notifications/toasts.rs");
+    let est_start = toasts_src.find("pub fn estimate_card_height(").expect("estimate_card_height");
+    let est_end = toasts_src[est_start..].find("\n/// Renders up to 3").expect("end of estimate_card_height");
+    let est_body = &toasts_src[est_start..est_start + est_end];
     assert!(
-        toasts_src.contains("cpui::Font::new(font_kinds.system, 13.0)")
-            && toasts_src.contains(".font(font_kinds.system)"),
-        "notifications/toasts.rs must measure and draw with identical font_kinds.system 13px"
+        est_body.contains("cpui::Font::new(font_kinds.system, 13.0)"),
+        "estimate_card_height must measure with Font::new(font_kinds.system, 13.0)"
+    );
+    let msg_start = toasts_src.find("ui.text(item.message.as_str())").expect("toast message draw");
+    let msg_end = toasts_src[msg_start..].find(';').expect("end of toast message draw");
+    let msg_stmt = &toasts_src[msg_start..msg_start + msg_end];
+    assert!(
+        msg_stmt.contains(".font(font_kinds.system)") && msg_stmt.contains(".text_size(13)"),
+        "toast message draw must use matching .font(font_kinds.system).text_size(13)"
     );
 
     // Ensure no residual production `Font::ui(13.0)` at audited sites.
