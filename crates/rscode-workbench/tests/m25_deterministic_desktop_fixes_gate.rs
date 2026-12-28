@@ -321,18 +321,47 @@ fn m25_all_codicon_names_exist_in_ttf_mapping() {
         }
     }
 
-    // 3. Guard all panel tab icons routed through `and_then(crate::vsc_ui::codicon_glyph)`.
-    for name in ["error", "output", "debug-console", "terminal", "plug"] {
+    // 3. Guard EVERY ViewContainer codicon (including movable Explorer/SCM/Debug/Extensions/
+    // Timeline/Preview + panel containers) parsed straight from `view_containers.rs::codicon()`.
+    let vc_src = fs::read_to_string(root.join("crates/rscode-workbench/src/view_containers.rs"))
+        .expect("read view_containers.rs");
+    let vc_start = vc_src.find("pub const fn codicon(").expect("ViewContainerId::codicon");
+    let vc_body = &vc_src[vc_start..vc_start + vc_src[vc_start..].find("\n    /// ").expect("end of codicon()")];
+    let mut vc_icons = BTreeSet::new();
+    let mut pos = 0;
+    while let Some(rel) = vc_body[pos..].find("=> \"") {
+        let s = pos + rel + 4;
+        if let Some(end) = vc_body[s..].find('"') {
+            vc_icons.insert(vc_body[s..s + end].to_owned());
+            pos = s + end + 1;
+        } else {
+            break;
+        }
+    }
+    assert!(vc_icons.len() >= 12, "expected >= 12 ViewContainer codicons, got {vc_icons:?}");
+    for name in &vc_icons {
+        audited.insert(name.clone());
         assert_in_codicon_glyph_and_ttf(name, &icons, &ttf_cmap);
     }
 
-    // 4. Guard full `codicon_glyph` table entries (including `folder`).
+    // Guard `layout/panel.rs` `then_some(...)` icons routed across files into `panel_tab_bar::panel_label`.
+    let panel_src = fs::read_to_string(root.join("crates/rscode-workbench/src/layout/panel.rs"))
+        .expect("read layout/panel.rs");
+    for name in extract_literal_call_args(&panel_src, "then_some", 0) {
+        if !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+            audited.insert(name.clone());
+            assert_in_codicon_glyph_and_ttf(&name, &icons, &ttf_cmap);
+        }
+    }
+
+    // 4. Guard full `codicon_glyph` table entries (including `folder` and movable containers).
     assert_eq!(codicon_glyph("folder"), Some('\u{ea83}'));
     for name in [
         "light-bulb", "new-file", "search", "close", "symbol-method", "arrow-left", "arrow-right",
         "check", "case-sensitive", "chevron-down", "chevron-right", "folder", "clear-all",
         "collapse-all", "preserve-case", "refresh", "regex", "replace-all", "replace",
-        "whole-word", "selection", "list-tree", "error", "output", "debug-console", "terminal",
+        "whole-word", "selection", "list-tree", "files", "source-control", "debug-alt",
+        "extensions", "history", "open-preview", "error", "output", "debug-console", "terminal",
         "plug", "layout-panel", "layout-sidebar-left", "layout-sidebar-right",
         "layout-sidebar-right-off", "layout-panel-off", "layout-sidebar-left-off",
     ] {
@@ -420,19 +449,38 @@ fn m25_panel_tab_bar_uses_unified_measure_and_draw_font() {
             && body.contains(".font_normal()")
     );
 
+    assert!(
+        body.contains("let font = crate::vsc_ui::system_font::classic_panel_label_font();"),
+        "Classic branch in panel_label must draw with shared classic_panel_label_font()"
+    );
+    assert!(
+        !body.contains(".font_semibold()"),
+        "Classic panel_label weight must match shared classic_panel_label_font() (no Semibold/Normal split)"
+    );
+
     let glass_src = fs::read_to_string(root.join("crates/rscode-workbench/src/vsc_ui/floating_menu/glass.rs"))
         .expect("read floating_menu/glass.rs");
     assert!(
-        glass_src.contains("system_font_at(11.0)")
+        glass_src.contains("crate::vsc_ui::system_font::classic_panel_label_font()")
             && glass_src.contains("ui.font_system().measure(font, label)"),
-        "Classic panel tab width must measure 11px directly instead of scaling 13px Normal"
+        "Classic panel tab width must measure with the exact same shared classic_panel_label_font()"
     );
     assert!(
         !glass_src.contains("text_width(ui, label) * size / super::metrics::FONT_SIZE"),
         "Classic panel tab width must not linearly scale 13px Normal text width"
     );
 
-    // Ensure no residual production `cpui::Font::ui(13.0)` / `Font::ui(13.0)` at audited sites.
+    // Ensure `notifications/toasts.rs` uses the identical `font_kinds.system` 13px handle for
+    // both `estimate_card_height` measurement and message drawing.
+    let toasts_src = fs::read_to_string(root.join("crates/rscode-workbench/src/notifications/toasts.rs"))
+        .expect("read notifications/toasts.rs");
+    assert!(
+        toasts_src.contains("cpui::Font::new(font_kinds.system, 13.0)")
+            && toasts_src.contains(".font(font_kinds.system)"),
+        "notifications/toasts.rs must measure and draw with identical font_kinds.system 13px"
+    );
+
+    // Ensure no residual production `Font::ui(13.0)` at audited sites.
     for rel in [
         "crates/rscode-workbench/src/scm_view/repo_section.rs",
         "crates/rscode-workbench/src/quick_input/glass.rs",

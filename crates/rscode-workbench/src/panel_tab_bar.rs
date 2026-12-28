@@ -135,7 +135,13 @@ pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: 
                 .text_color(fg);
         });
     } else {
-        ui.text(label).text_size(11).font_semibold().text_color(fg);
+        let font = crate::vsc_ui::system_font::classic_panel_label_font();
+        ui.text(label)
+            .font(font.kind)
+            .letter_spacing(font.letter_spacing)
+            .text_size(font.size)
+            .font_normal()
+            .text_color(fg);
     }
 }
 

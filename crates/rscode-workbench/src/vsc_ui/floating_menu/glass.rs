@@ -89,7 +89,7 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
         let width = if modern {
             super::text_width(ui, label)
         } else {
-            let font = crate::vsc_ui::system_font::system_font_at(11.0);
+            let font = crate::vsc_ui::system_font::classic_panel_label_font();
             if label.is_empty() {
                 0.0
             } else {

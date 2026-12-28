@@ -540,7 +540,7 @@ pub const fn language_id_to_setting_key(lang: LanguageId) -> &'static str {
 }
 
 /// Computes effective pixel line height from `editor.fontSize` and `editor.lineHeight`.
-/// `0` auto-derives from font size (matching frozen `20.0` at default `13.0`).
+/// `0` auto-derives from font size (returns `EDITOR_LINE_HEIGHT` at `EDITOR_FONT_SIZE`).
 #[must_use]
 pub fn resolve_line_height(font_size: f32, configured: f32) -> f32 {
     if configured <= 0.0 {

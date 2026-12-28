@@ -105,6 +105,11 @@ pub(crate) fn system_font() -> Font {
     system_font_at(FONT_SIZE)
 }
 
+/// Shared font used for both measuring and drawing Classic panel tab labels (`11px` regular).
+pub(crate) fn classic_panel_label_font() -> Font {
+    system_font_at(11.0)
+}
+
 pub(crate) fn system_font_at(size: f32) -> Font {
     let font = Font::new(ACTIVE.get(), size);
     #[cfg(target_os = "macos")]
