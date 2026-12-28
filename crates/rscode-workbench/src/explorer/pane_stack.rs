@@ -397,6 +397,9 @@ fn render_single_root_folders_pane(
         } else {
             index.compact_tree_rows()
         };
+        if using_filtered_buf && rows.is_empty() {
+            crate::vsc_ui::VscHoverTooltip::dismiss_empty_tree(ui);
+        }
         // listWidget.ts TypeNavigationController listens only on the list, outside editables.
         let tree_focused = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer
             && !app.text_input_owns_focus()

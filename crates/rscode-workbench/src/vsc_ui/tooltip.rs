@@ -55,12 +55,28 @@ pub enum HoverGroup {
     PanelActions,
     /// Bottom Status Bar left and right items.
     StatusBar,
+    /// Content hosted below the panel header, including relocated views.
+    PanelBody,
+    /// Command palette and quick picks.
+    QuickInput,
+    /// Settings and keyboard shortcuts.
+    Preferences,
+    /// Notification center and toasts.
+    Notifications,
+    /// Extension quick pick.
+    ExtensionPick,
+    /// Extension markdown cards.
+    ExtensionMarkdown,
+    /// Untitled workspace confirmation.
+    WorkspaceClose,
+    /// Dirty editor group confirmation.
+    GroupClose,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InternalHoverGroup {
     Group(HoverGroup),
-    Standalone,
+    Local(Id),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -73,6 +89,7 @@ struct HoverScope {
 struct HoverTooltipState {
     last_group: Option<InternalHoverGroup>,
     pending_id: Option<Id>,
+    pending_group: Option<InternalHoverGroup>,
     pending_since: Option<Duration>,
     active_id: Option<Id>,
     last_active_at: Option<Duration>,
@@ -115,14 +132,18 @@ pub(crate) fn with_hover_delay<R>(delay: Duration, f: impl FnOnce() -> R) -> R {
 }
 
 /// Runs `f` with the active per-bar [`HoverGroup`] so warm handoffs stay isolated to that bar.
-pub(crate) fn with_hover_group<R>(group: HoverGroup, f: impl FnOnce() -> R) -> R {
+pub fn with_hover_group<R>(group: HoverGroup, f: impl FnOnce() -> R) -> R {
+    let _guard = enter_hover_group(group);
+    f()
+}
+
+pub(crate) fn enter_hover_group(group: HoverGroup) -> impl Drop {
     let prev = HOVER_SCOPE.with(|s| {
         let old = s.get();
         s.set(HoverScope { group: Some(group), ..old });
         old
     });
-    let _guard = HoverScopeGuard { prev };
-    f()
+    HoverScopeGuard { prev }
 }
 
 pub(crate) fn current_hover_delay() -> Duration {
@@ -133,8 +154,12 @@ pub(crate) fn current_hover_group() -> Option<HoverGroup> {
     HOVER_SCOPE.with(|s| s.get().group)
 }
 
-fn current_internal_group() -> InternalHoverGroup {
-    current_hover_group().map_or(InternalHoverGroup::Standalone, InternalHoverGroup::Group)
+fn current_internal_group(ui: &mut Ui<'_>, anchor: &Response) -> InternalHoverGroup {
+    if let Some(group) = current_hover_group() {
+        return InternalHoverGroup::Group(group);
+    }
+    // cpui locals belong to the parent container. Only siblings share a standalone warm window.
+    InternalHoverGroup::Local(ui.local_mut("hover-group", || anchor.id(), |id| *id))
 }
 
 /// Resets the global warm hover tooltip controller (for deterministic tests).
@@ -179,6 +204,24 @@ impl VscHoverTooltip {
     #[must_use]
     pub const fn corner_radius(_modern_ui: bool) -> f32 {
         TOOLTIP_RADIUS_CLASSIC
+    }
+
+    pub(crate) fn dismiss_empty_tree(ui: &Ui<'_>) {
+        TOOLTIP_STATE.with(|cell| {
+            let mut st = cell.get();
+            let tree = Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree));
+            if st.last_group == tree {
+                st.active_id = None;
+                st.last_active_at = None;
+                st.alt_locked = false;
+            }
+            if st.pending_group == tree {
+                st.pending_id = None;
+                st.pending_since = None;
+            }
+            st.dismissed_tree_pointer = ui.pointer();
+            cell.set(st);
+        });
     }
 
     /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
@@ -259,6 +302,9 @@ impl VscHoverTooltip {
             }
 
             if hovered && !ui.input().down {
+                if st.last_group != group {
+                    st.active_id = None;
+                }
                 if st.active_id == Some(id) {
                     st.last_active_at = Some(now);
                     if alt_held {
@@ -282,7 +328,8 @@ impl VscHoverTooltip {
                     return true;
                 }
 
-                if st.pending_id != Some(id) {
+                if st.pending_id != Some(id) || st.pending_group != group {
+                    st.pending_group = group;
                     st.pending_id = Some(id);
                     st.pending_since = Some(now);
                     repaint_after = Some(delay);
@@ -340,11 +387,14 @@ impl VscHoverTooltip {
         // hoverWidget.ts computeXCordinate centers the client box and clamps the outer edge.
         let edge = 2.0;
         let centered = ar.x + (ar.w - est_w) * 0.5 + STROKE_THICKNESS;
+        // hoverWidget.ts:523 anchors the bottom at center + clientHeight/2, excluding borders.
+        let client_h = est_h - 2.0 * STROKE_THICKNESS;
+        let side_y = ar.y + (ar.h + client_h) * 0.5 - est_h;
         let (raw_x, raw_y) = match side {
             Side::Top => (centered, ar.y - est_h - gap),
             Side::Bottom => (centered, ar.y + ar.h + gap),
-            Side::Left => (ar.x - est_w - gap, ar.y + (ar.h - est_h) * 0.5),
-            Side::Right => (ar.x + ar.w + gap, ar.y + (ar.h - est_h) * 0.5),
+            Side::Left => (ar.x - est_w - gap, side_y),
+            Side::Right => (ar.x + ar.w + gap, side_y),
         };
         // clientWidth is an integer. The border takes one pixel of the edge inset.
         let x = if raw_x < 0.0 && matches!(side, Side::Top | Side::Bottom) {
@@ -357,7 +407,7 @@ impl VscHoverTooltip {
         .round();
         let (y, resolved_side) = match side {
             Side::Left | Side::Right => {
-                let yy = raw_y.clamp(4.0, (win_h - est_h - 4.0).max(4.0)).floor();
+                let yy = raw_y.clamp(4.0, (win_h - est_h - 4.0).max(4.0)).round();
                 (yy, side)
             }
             Side::Top | Side::Bottom => {
@@ -387,7 +437,7 @@ impl VscHoverTooltip {
         }
         let card = Rect::new(card.x.round(), card.y.round(), card.w.round(), card.h.round());
         let radius = TOOLTIP_CARET_SIZE * std::f32::consts::SQRT_2;
-        let extent = radius.floor();
+        let extent = radius.round();
         let vertical = matches!(side, Side::Top | Side::Bottom);
         // Center on the current anchor independently of card rounding and viewport shifts.
         let center = if vertical {
@@ -509,24 +559,8 @@ impl VscHoverTooltip {
     }
 
     /// Renders a compact hover tooltip card with a `5px` directional caret pointing toward `anchor`.
+    /// Supply the measured outer size since cpui resolves overlay layout after this frame.
     pub fn show_at_with_caret(
-        ui: &mut Ui<'_>,
-        pos: (f32, f32),
-        anchor: Rect,
-        side: Side,
-        content: impl FnOnce(&mut Ui<'_>),
-    ) -> Rect {
-        let pal = VscPalette::current();
-        let bg = pal.hover_widget_bg;
-        let pos = (pos.0.round(), pos.1.round());
-        let card_rect = Self::show_at(ui, pos, content);
-        let target_card = Rect::new(pos.0, pos.1, card_rect.w.round(), card_rect.h.round());
-        Self::render_caret(ui, target_card, anchor, side, bg, Self::border(pal, bg));
-        card_rect
-    }
-
-    /// Same-frame deterministic caret variant for callers that know the card dimensions up front.
-    pub(crate) fn show_at_with_caret_sized(
         ui: &mut Ui<'_>,
         pos: (f32, f32),
         card_size: (f32, f32),
@@ -548,13 +582,8 @@ impl VscHoverTooltip {
     }
 
     pub(crate) fn should_show_attached(ui: &mut Ui<'_>, anchor: &Response) -> bool {
-        Self::should_show(
-            ui,
-            anchor,
-            current_hover_delay(),
-            Some(current_internal_group()),
-            None,
-        )
+        let group = current_internal_group(ui, anchor);
+        Self::should_show(ui, anchor, current_hover_delay(), Some(group), None)
     }
 
     /// Attaches a stateful warm-delay compact tooltip displaying inline plain text `Label (⌘B)`
@@ -693,7 +722,7 @@ impl VscHoverTooltip {
     ) {
         let (delay, group) = match app {
             Some(app) => (Self::managed_delay(app), InternalHoverGroup::Group(HoverGroup::TitleBar)),
-            None => (current_hover_delay(), current_internal_group()),
+            None => (current_hover_delay(), current_internal_group(ui, anchor)),
         };
         if Self::should_show(ui, anchor, delay, Some(group), None) {
             let mut rect = anchor.rect();
@@ -711,7 +740,8 @@ impl VscHoverTooltip {
         label: &str,
         scene: Option<InputBackdrop<'_>>,
     ) {
-        if Self::should_show(ui, input, current_hover_delay(), Some(current_internal_group()), Some(rect))
+        let group = current_internal_group(ui, input);
+        if Self::should_show(ui, input, current_hover_delay(), Some(group), Some(rect))
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();

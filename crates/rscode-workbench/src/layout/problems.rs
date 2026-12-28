@@ -35,6 +35,7 @@ pub fn render_problems_header_actions(
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) {
+    let _scope = crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelActions);
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
     let has_groups = !store.file_groups.is_empty();

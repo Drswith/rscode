@@ -37,6 +37,7 @@ pub(super) fn render_actions(
     keymap: &KeychordMachine,
     ctx: WhenContext,
 ) {
+    let _scope = crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelActions);
     let colors = &theme.colors;
     let icon = |ui: &mut Ui<'_>, name, tip| {
         let resp = VscIconButton::show(ui, to_cpui_color(colors.list_hover_bg), |ui, _| {

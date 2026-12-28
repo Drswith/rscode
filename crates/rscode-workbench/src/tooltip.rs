@@ -162,6 +162,14 @@ pub fn workbench_tooltip(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) {
+    // Panel header actions without commands use the fixed titles from panel.rs and tree.rs.
+    use crate::vsc_ui::{HoverGroup, tooltip};
+    let _actions = (tooltip::current_hover_group() == Some(HoverGroup::PanelTabs)
+        && matches!((cmd, label),
+            (Some(CommandId::TOGGLE_PANEL | CommandId::TERMINAL_NEW
+                | CommandId::TERMINAL_SPLIT | CommandId::TERMINAL_KILL), _)
+            | (None, "Maximize Panel Size" | "Restore Panel Size" | "Launch Profile..." | "More Actions...")
+        )).then(|| tooltip::enter_hover_group(HoverGroup::PanelActions));
     workbench_tooltip_owned(ui, resp, label, cmd, side, keymap, when_ctx);
 }
 
@@ -181,21 +189,7 @@ pub fn workbench_tooltip_owned(
     let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
     let platform = keymap.platform();
     let shortcut = chord.map(|ch| DisplayChord::new(ch, platform));
-    let r = resp.rect();
-    // Isolate compact panel toolbar buttons (e.g. terminal `+`, split, kill, max, close) from
-    // panel tabs without modifying sibling-owned `layout/panel.rs` or `terminal_panel/tree.rs`.
-    let is_panel_action = crate::vsc_ui::tooltip::current_hover_group()
-        == Some(crate::vsc_ui::HoverGroup::PanelTabs)
-        && (cmd == Some(CommandId::TOGGLE_PANEL)
-            || (r.w > 0.0 && r.w <= 30.0 && r.h <= 26.0));
-    if is_panel_action {
-        let _ = crate::vsc_ui::tooltip::with_hover_group(
-            crate::vsc_ui::HoverGroup::PanelActions,
-            || crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side),
-        );
-    } else {
-        let _ = crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side);
-    }
+    let _ = crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side);
 }
 
 /// Formats a command's active binding into a `String` using the platform convention.

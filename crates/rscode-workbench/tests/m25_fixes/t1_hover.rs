@@ -10,7 +10,7 @@ use cpui::{App, Color, Rect, Side, Style, Ui};
 use cpui_test::{Harness, Role, Setup};
 use rscode_theme::{IconThemeProvider, VsCodeIconTheme, WorkbenchColors};
 use rscode_workbench::vsc_ui::{
-    VscHoverTooltip, VscPalette, active_tooltip_id, hover_caret_render_count,
+    HoverGroup, tooltip::with_hover_group, VscHoverTooltip, VscPalette, active_tooltip_id, hover_caret_render_count,
     last_hover_caret_rect, reset_hover_tooltip_state, set_active_vsc_palette,
 };
 use rscode_workbench::{PanelTab, WorkbenchApp};
@@ -181,6 +181,14 @@ fn m25_t1_cross_bar_hover_does_not_inherit_warm_window() {
         "Terminal + (PanelActions) must NOT inherit warm tooltip from Output tab (PanelTabs)"
     );
 
+    h.advance(Duration::from_millis(1550));
+    let plus_id = active_tooltip_id().expect("terminal action should be active");
+    let maximize = icons.codicon_char("screen-full").unwrap().to_string();
+    h.move_to(find_label_center_in(&h, &maximize, panel_header).unwrap());
+    assert_ne!(active_tooltip_id().expect("maximize must inherit terminal warmth"), plus_id);
+    h.move_to(panel_tab);
+    assert!(active_tooltip_id().is_none(), "actions must not warm tabs");
+
     let _ = fs::remove_dir_all(&ws);
 }
 
@@ -228,17 +236,57 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
     let _ = fs::remove_dir_all(&ws);
 }
 
+#[test]
+fn m25_t1_filter_to_empty_dismisses_path_until_pointer_moves() {
+    let ws = make_temp_workspace("filter-empty");
+    let mut h = make_macos_workbench(ws.clone());
+    let sidebar = h.app.last_layout.primary_outer_rect.unwrap();
+    h.click_at(find_label_center_in(&h, "src", sidebar).unwrap());
+    h.key(cpui::Key::F3);
+    h.settle();
+    assert!(h.app.explorer_panes.ux.filter.open);
+    let glyph = VsCodeIconTheme::builtin().codicon_char("list-filter").unwrap().to_string();
+    let toggle = find_label_center_in(&h, &glyph, sidebar).unwrap();
+    h.click_at(toggle);
+    h.click_at((toggle.0 - 40.0, toggle.1));
+    assert_eq!(h.app.explorer_panes.ux.filter.mode, rscode_workbench::explorer::filter::TreeFilterMode::Filter);
+    let row = find_label_center_in(&h, "README.md", sidebar).unwrap();
+    let delay = Duration::from_millis(1550);
+    h.move_to(row);
+    h.advance(delay);
+    assert!(active_tooltip_id().is_some());
+    h.type_text("z");
+    assert_eq!(h.app.explorer_panes.ux.filter.query, "z");
+    assert!(h.app.explorer_panes.ux.cached_filtered_rows.is_empty());
+    assert!(active_tooltip_id().is_none());
+    h.advance(delay);
+    assert!(active_tooltip_id().is_none());
+    h.key(cpui::Key::Backspace);
+    h.advance(delay);
+    assert!(h.app.explorer_panes.ux.filter.query.is_empty());
+    assert!(active_tooltip_id().is_none());
+    let restored = find_label_center_in(&h, "README.md", sidebar).unwrap();
+    assert_eq!(row, restored);
+    h.move_to((restored.0 + 2.0, restored.1));
+    assert!(active_tooltip_id().is_none());
+    h.advance(delay);
+    assert!(active_tooltip_id().is_some());
+    let _ = fs::remove_dir_all(ws);
+}
+
 struct AdjacentCaretButtonsApp {
     colors: WorkbenchColors,
     side: Side,
     anchors: [Rect; 3],
+    groups: [HoverGroup; 3],
+    card: Option<Rect>,
 }
 
 impl App for AdjacentCaretButtonsApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         set_active_vsc_palette(VscPalette::from_workbench_colors(&self.colors, true));
         let layout = if matches!(self.side, Side::Left | Side::Right) {
-            Style::column().fill().p(16.0).gap(4.0)
+            Style::column().fill().p(19.0).gap(4.0)
         } else {
             Style::row().fill().p(16.0).gap(4.0)
         };
@@ -246,7 +294,7 @@ impl App for AdjacentCaretButtonsApp {
             .children(|ui| {
                 let specs = [
                     ("A", 28.0, 22.0, "First Action"),
-                    ("B", 44.0, 22.0, "Second Action Label"),
+                    ("B", 45.0, 22.0, "Second Action Label"),
                     ("C", 32.0, 22.0, "Third"),
                 ];
                 for (i, (glyph, w, h, tip)) in specs.into_iter().enumerate() {
@@ -256,36 +304,52 @@ impl App for AdjacentCaretButtonsApp {
                             ui.text(glyph).text_size(12.0).text_color(Color::hex(0xFFFFFF));
                         });
                     self.anchors[i] = resp.rect();
-                    let _ = VscHoverTooltip::show_attached(
-                        ui,
-                        &resp,
-                        tip,
-                        Some("⌘K"),
-                        self.side,
-                    );
+                    if let Some(card) = with_hover_group(self.groups[i], || {
+                        VscHoverTooltip::show_attached(ui, &resp, tip, Some("⌘K"), self.side)
+                    }) {
+                        self.card = Some(card);
+                    }
                 }
             });
+    }
+}
+
+fn caret_buttons(side: Side, groups: [HoverGroup; 3]) -> Harness<AdjacentCaretButtonsApp> {
+    reset_hover_tooltip_state();
+    let mut h = Harness::with(
+        Setup::new().size(480, 240).scale(1.0).fonts(cpui_test::fonts()).motion(false),
+        AdjacentCaretButtonsApp {
+            colors: WorkbenchColors::dark_modern(),
+            side,
+            anchors: [Rect::default(); 3],
+            groups,
+            card: None,
+        },
+    );
+    h.frame();
+    h.frame();
+    h
+}
+
+#[test]
+fn m25_t1_overlay_groups_restart_cold_delay() {
+    let mut h = caret_buttons(Side::Bottom, [
+        HoverGroup::QuickInput, HoverGroup::Preferences, HoverGroup::Notifications,
+    ]);
+    for i in [0, 1, 2, 0] {
+        let r = h.app.anchors[i];
+        h.move_to((r.x + r.w * 0.5, r.y + r.h * 0.5));
+        h.advance(Duration::from_millis(50));
+        assert!(active_tooltip_id().is_none(), "warm leak into {:?}", h.app.groups[i]);
+        h.advance(Duration::from_millis(70));
+        assert!(active_tooltip_id().is_some());
     }
 }
 
 #[test]
 fn m25_t1_warm_switch_caret_aligns_on_frame_1() {
     for side in [Side::Bottom, Side::Right] {
-        reset_hover_tooltip_state();
-        let mut h = Harness::with(
-            Setup::new()
-                .size(480.0, 240.0)
-                .scale(1.0)
-                .fonts(cpui_test::fonts())
-                .motion(false),
-            AdjacentCaretButtonsApp {
-                colors: WorkbenchColors::dark_modern(),
-                side,
-                anchors: [Rect::default(); 3],
-            },
-        );
-        h.frame();
-
+        let mut h = caret_buttons(side, [HoverGroup::QuickInput; 3]);
         let centers: Vec<(f32, f32)> = h
             .app
             .anchors
@@ -300,8 +364,17 @@ fn m25_t1_warm_switch_caret_aligns_on_frame_1() {
 
         // Warm-switch directly to B and C and check frame 1 alignment (zero extra frames).
         for idx in [1, 2, 0] {
+            let before = hover_caret_render_count();
             h.move_to(centers[idx]);
-            h.frame();
+            assert!(hover_caret_render_count() > before);
+            if side == Side::Right {
+                let raw_y = centers[idx].1 + 23.0 * 0.5 - 25.0;
+                if idx == 1 {
+                    assert_eq!(raw_y, 42.5);
+                }
+                assert_eq!(raw_y.fract(), 0.5);
+                assert_eq!(h.app.card.unwrap().y, raw_y.round());
+            }
             let (caret_rect, anchor_rect, rendered_side) = last_hover_caret_rect()
                 .unwrap_or_else(|| panic!("missing caret telemetry on frame 1 ({side:?} -> {idx})"));
             assert_eq!(rendered_side, side);
@@ -311,6 +384,10 @@ fn m25_t1_warm_switch_caret_aligns_on_frame_1() {
                     && (anchor_rect.y - expected_anchor.y).abs() <= 0.1,
                 "caret used stale anchor {anchor_rect:?} instead of {expected_anchor:?} ({side:?})"
             );
+            if side == Side::Bottom && idx == 1 {
+                assert_eq!(centers[idx].0.fract(), 0.5);
+                assert_eq!(caret_rect.x + caret_rect.w * 0.5, centers[idx].0.round());
+            }
             let delta = match side {
                 Side::Top | Side::Bottom => {
                     ((caret_rect.x + caret_rect.w * 0.5) - (expected_anchor.x + expected_anchor.w * 0.5)).abs()

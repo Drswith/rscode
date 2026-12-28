@@ -16,7 +16,7 @@ pub(super) fn show(ui: &mut Ui<'_>, button: &Response, label: &str, font: Font) 
     let available = (w - 2. * (8. + STROKE_THICKNESS + 2.)).clamp(1., 700.);
     let text_w = natural.min(available);
     let client = text_w + 16.;
-    let x = (anchor.x + (anchor.w - client.round()) / 2.).floor();
+    let x = anchor.x + (anchor.w - client.round()) / 2.;
     let x = if x < 0. { anchor.x + 2. } else { x };
     let x = x.min((w - client - 2. * STROKE_THICKNESS - 2.).max(0.));
     let below = anchor.y + anchor.h + TOOLTIP_CARET_SIZE;
@@ -26,7 +26,7 @@ pub(super) fn show(ui: &mut Ui<'_>, button: &Response, label: &str, font: Font) 
     } else {
         ((anchor.y - height - TOOLTIP_CARET_SIZE).max(0.), Side::Top)
     };
-    VscHoverTooltip::show_at_with_caret_sized(
+    VscHoverTooltip::show_at_with_caret(
         ui,
         (x, y),
         (client + 2.0 * STROKE_THICKNESS, height),
