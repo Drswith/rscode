@@ -86,12 +86,16 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
         } else {
             id.localized_title(&app.nls_catalog)
         };
-        let size = if modern {
-            super::metrics::FONT_SIZE
+        let width = if modern {
+            super::text_width(ui, label)
         } else {
-            11.0
-        };
-        let width = super::text_width(ui, label) * size / super::metrics::FONT_SIZE + 2.0 * pad;
+            let font = crate::vsc_ui::system_font::classic_panel_label_font();
+            if label.is_empty() {
+                0.0
+            } else {
+                ui.font_system().measure(font, label) + font.letter_spacing
+            }
+        } + 2.0 * pad;
         emit(
             Rect::new(left, top, width, height),
             pad,

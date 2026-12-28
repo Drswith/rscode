@@ -332,10 +332,13 @@ pub(super) fn render_scm_file_row(
             ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
                     render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 18.0);
-                    let name_w = ui.font_system().measure(cpui::Font::ui(13.0), file_name);
+                    let name_font = crate::vsc_ui::system_font::system_font();
+                    let name_w = ui.font_system().measure(name_font, file_name);
                     ui.text(file_name)
                         .w(name_w)
-                        .text_size(13)
+                        .font(name_font.kind)
+                        .letter_spacing(name_font.letter_spacing)
+                        .text_size(name_font.size)
                         .truncate()
                         .text_color(fg);
                     if !view_as_tree

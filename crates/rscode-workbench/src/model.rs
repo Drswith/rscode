@@ -218,7 +218,9 @@ pub(crate) fn render_codicon(
     size: f32,
     color: Color,
 ) {
-    if let Some(ch) = icons.codicon_char(name) {
+    let glyph = icons.codicon_char(name);
+    debug_assert!(glyph.is_some(), "missing codicon `{name}` in codicon.ttf mapping");
+    if let Some(ch) = glyph {
         ui.text(ch)
             .font(font_kinds.codicon)
             .text_size(size)

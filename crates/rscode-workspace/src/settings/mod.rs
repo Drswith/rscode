@@ -14,8 +14,9 @@ pub mod schema;
 pub mod watcher;
 
 pub use cascade::{
-    MultiRootSettings, ResolvedSettings, SecurityWarning, SettingsLayer, TypedSettingValue,
-    default_user_settings_path, read_vscode_user_settings, vscode_user_settings_path,
+    DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_MONO_FONT_SIZE, MultiRootSettings, ResolvedSettings,
+    SecurityWarning, SettingsLayer, TypedSettingValue, default_user_settings_path,
+    read_vscode_user_settings, vscode_user_settings_path,
 };
 pub use cst::{mutate_jsonc_setting, parse_jsonc_object, read_jsonc_setting};
 pub use schema::{

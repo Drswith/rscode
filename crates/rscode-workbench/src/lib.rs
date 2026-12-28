@@ -70,7 +70,7 @@ pub use completion_popup::{CompletionItemEntry, CompletionPopupAction, Completio
 pub use cursor_blink::{CURSOR_BLINK_INTERVAL, CURSOR_SOLID_HOLD, CursorBlinkState};
 pub use diff_editor::{DIFF_CENTER_STRIP_W, DIFF_LINE_HEIGHT, DiffHeaderAction, DiffRenderOptions, DiffSource, DiffTabState, InlineDiffRow, InlineRowKind};
 pub use editor_canvas::{CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EDITOR_TAB_WIDTH, EditorHitTarget, EditorLayout, EditorPaintSnapshot, EditorRenderOptions, LineNumbersMode, RenderWhitespaceMode, WordWrapMode};
-pub use settings::runtime::{AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings, EffectiveTerminalSettings, EolMode, apply_save_transforms, language_id_to_setting_key, resolve_line_height};
+pub use settings::runtime::{AutoClosingMode, AutoSaveMode, AutoSaveTracker, EffectiveEditorSettings, EffectiveTerminalSettings, EolMode, PLATFORM_DEFAULT_MONO_FONT_SIZE, apply_save_transforms, language_id_to_setting_key, resolve_line_height};
 pub use editor_groups::{EditorGroup, EditorGroupNode, EditorGroups, EditorTab, ExplorerNode, OutlineSymbol, PreviewSpan, PreviewTokenKind, SplitAxis, TabKind, WorkspaceFileEntry};
 pub use ext_ui::{ExtensionCommandEntry, ExtensionMarkdownCard, ExtensionQuickPick, ExtensionStatusBarItem, ExtensionTreeView, ExtensionUiState};
 pub use remote::{RemoteConnectionState, RemoteEvent, RemoteFileEntry, RemoteGrepHit, RemoteQuickOpenHit, RemoteRequest, RemoteSessionState, RemoteSshClient, RemoteSshTarget, RemoteTransport, build_ssh_command_args, parse_remote_ssh_uri, shell_single_quote};

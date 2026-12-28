@@ -130,6 +130,9 @@ pub fn estimate_card_height(
     let actions = if item.toast_visible { 2.0 } else { 1.0 }; // Close and collapse.
     let text_w = card_w - 2.0 * STROKE_THICKNESS - 10.0 - 30.0 - actions * 30.0
         + (actions - 1.0) * 4.0;
+    // Match CoreText's 6-line wrap on `07_04_notification_toast_button_hover`: applying raw `-0.076px`
+    // `trak` under `harfrust` pulls `(/var/folders/` onto line 1 and drops line 6 (`workspaces?`).
+    // Keep measure (`:136`) and draw (`:343`) on the identical `Font::new(font_kinds.system, 13.0)`.
     let font = cpui::Font::new(font_kinds.system, 13.0);
     let lines = wrapped_lines(&item.message, text_w, fonts, font);
     let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
@@ -584,7 +587,7 @@ mod tests {
     #[test]
     fn count_wraps_words_unicode_and_explicit_empty_lines() {
         let fonts = cpui::FontSystem::new(&cpui::FontSet::default()).unwrap();
-        let font = cpui::Font::ui(13.0);
+        let font = cpui::Font::new(crate::WorkbenchFontKinds::default().system, 13.0);
         let width = fonts.measure(font, "abc def");
         assert_eq!(super::wrapped_lines("abc def", width, &fonts, font), 1);
         assert_eq!(super::wrapped_lines("abc def", width - 1.0, &fonts, font), 2);

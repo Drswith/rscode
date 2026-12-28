@@ -161,9 +161,15 @@ impl VscBreadcrumbs {
                             let width = advance.round() - start;
                             let slot = Style::column().w(width).h(BREADCRUMBS_HEIGHT).justify_center().items_start();
                             let (_, label) = ui.container(slot).children_with_response(|ui| {
-                                let font = cpui::Font::ui(13.0);
+                                let font = super::system_font::system_font();
                                 let natural = ui.font_system().measure(font, seg.label).ceil();
-                                ui.text(seg.label).w(natural).text_size(13).truncate().text_color(fg);
+                                ui.text(seg.label)
+                                    .w(natural)
+                                    .font(font.kind)
+                                    .letter_spacing(font.letter_spacing)
+                                    .text_size(font.size)
+                                    .truncate()
+                                    .text_color(fg);
                                 if active {
                                     // breadcrumbscontrol.css:52–59 uses a text underline. Follow
                                     // cpui's baseline_in and rich.rs underline metrics in the 22px line.

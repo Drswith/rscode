@@ -145,7 +145,7 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         );
         // editortitlecontrol.css: the breadcrumb strip sits directly above the text canvas.
         let crumbs = crate::vsc_ui::BREADCRUMBS_HEIGHT;
-        let font = Font::ui(13.0);
+        let font = crate::vsc_ui::system_font::system_font();
         let mut add_ink = |x: f32, y: f32, area: f32| {
             let x = (x - rect.x) * w as f32 / rect.w;
             let y = (y - rect.y) * h as f32 / rect.h;

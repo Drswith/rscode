@@ -10,7 +10,7 @@ thread_local! {
 }
 
 #[cfg(target_os = "macos")]
-static TRACKING: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+static TRACKING: std::sync::OnceLock<[f32; 3]> = std::sync::OnceLock::new();
 
 impl WorkbenchApp {
     /// Registers embedded `codicon.ttf` and `seti.ttf` stacks into `fonts` and returns their kinds.
@@ -20,7 +20,7 @@ impl WorkbenchApp {
             std::fs::read("/System/Library/Fonts/SFNS.ttf")
                 .ok()
                 .map(|data| {
-                    [12.0, FONT_SIZE].map(|size| normal_tracking(&data, size).unwrap_or_default())
+                    [11.0, 12.0, FONT_SIZE].map(|size| normal_tracking(&data, size).unwrap_or_default())
                 })
                 .unwrap_or_default()
         });
@@ -43,21 +43,71 @@ impl WorkbenchApp {
         }
     }
 
-    /// Returns a `FontSet` pre-populated with embedded Codicon and Seti fonts for desktop launch.
+    /// Returns a desktop `FontSet` unified on platform UI/monospace fonts together with the
+    /// registered [`WorkbenchFontKinds`] handles so callers never discard them.
+    #[must_use]
+    pub fn desktop_fonts_with_kinds() -> (FontSet, WorkbenchFontKinds) {
+        let mut fonts = FontSet::default();
+        // Match upstream `Code - OSS 1.151.1`:
+        // - `workbench/browser/media/style.css:12` (unified macOS `SF Pro` UI font)
+        // - `src/vs/editor/common/config/fontInfo.ts:226-230` (platform monospace defaults)
+        #[cfg(target_os = "macos")]
+        {
+            fonts.ui = vec![FontSpec::Name("SF Pro".into())];
+            fonts.mono = vec![
+                FontSpec::Name("Menlo".into()),
+                FontSpec::Name("Monaco".into()),
+                FontSpec::Name("Courier New".into()),
+            ];
+        }
+        #[cfg(target_os = "windows")]
+        {
+            fonts.mono = vec![
+                FontSpec::Name("Consolas".into()),
+                FontSpec::Name("Courier New".into()),
+            ];
+        }
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            fonts.mono = vec![FontSpec::Name("Droid Sans Mono".into())];
+        }
+        let kinds = Self::configure_fonts(&mut fonts);
+        activate(kinds.system);
+        super::set_active_icon_fonts(kinds.codicon, kinds.seti);
+        (fonts, kinds)
+    }
+
+    /// Returns a `FontSet` pre-populated with embedded Codicon, Seti, and platform UI/mono fonts
+    /// for desktop launch.
     #[must_use]
     pub fn desktop_fonts() -> FontSet {
-        let mut fonts = FontSet::default();
-        let _ = Self::configure_fonts(&mut fonts);
-        fonts
+        Self::desktop_fonts_with_kinds().0
     }
 }
 
-pub(super) fn activate(kind: FontKind) {
+pub(crate) fn activate(kind: FontKind) {
     ACTIVE.set(kind);
+}
+
+/// Returns the currently active system UI [`Font`] at the default `13px` body size.
+#[must_use]
+pub fn active_system_font() -> Font {
+    system_font()
+}
+
+/// Returns the currently active system UI [`Font`] at `size`, including AAT tracking on macOS.
+#[must_use]
+pub fn active_system_font_at(size: f32) -> Font {
+    system_font_at(size)
 }
 
 pub(crate) fn system_font() -> Font {
     system_font_at(FONT_SIZE)
+}
+
+/// Shared font used for both measuring and drawing Classic panel tab labels (`11px` regular).
+pub(crate) fn classic_panel_label_font() -> Font {
+    system_font_at(11.0)
 }
 
 pub(crate) fn system_font_at(size: f32) -> Font {
@@ -66,11 +116,14 @@ pub(crate) fn system_font_at(size: f32) -> Font {
     if font.kind != FontKind::Ui
         && let Some(tracking) = TRACKING.get()
     {
-        if size == 12.0 {
+        if size == 11.0 {
             return font.letter_spacing(tracking[0]);
         }
-        if size == FONT_SIZE {
+        if size == 12.0 {
             return font.letter_spacing(tracking[1]);
+        }
+        if size == FONT_SIZE {
+            return font.letter_spacing(tracking[2]);
         }
     }
     font

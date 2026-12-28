@@ -73,37 +73,37 @@ fn m12_six_cell_visual_regression_matrix() {
     let cells = [
         (
             "m12_modern_default_dark_2026",
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default" }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13 }"#,
             ShellMode::ModernDefault,
             true,
         ),
         (
             "m12_modern_default_light_2026",
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default" }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "default", "editor.fontSize": 13 }"#,
             ShellMode::ModernDefault,
             false,
         ),
         (
             "m12_modern_compact_dark_2026",
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "compact" }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true, "window.density.layout": "compact", "editor.fontSize": 13 }"#,
             ShellMode::ModernCompact,
             true,
         ),
         (
             "m12_modern_compact_light_2026",
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "compact" }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": true, "window.density.layout": "compact", "editor.fontSize": 13 }"#,
             ShellMode::ModernCompact,
             false,
         ),
         (
             "m12_classic_dark_2026",
-            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": false }"#,
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#,
             ShellMode::Classic,
             true,
         ),
         (
             "m12_classic_light_2026",
-            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": false }"#,
+            r#"{ "workbench.colorTheme": "Light 2026", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#,
             ShellMode::Classic,
             false,
         ),

@@ -60,6 +60,8 @@ pub struct FindWidgetState {
     pub input_focused: bool,
     /// Whether the editor right-side minimap is enabled (shifts find widget left of minimap).
     pub minimap_enabled: bool,
+    /// Active editor monospace font size in logical pixels (`0.0` falls back to `EDITOR_FONT_SIZE`).
+    pub editor_font_size: f32,
     last_buffer_id: Option<BufferId>,
     last_buffer_version: u64,
     dirty: bool,
@@ -244,10 +246,14 @@ impl FindWidgetState {
         use crate::editor_canvas::{EDITOR_FONT_SIZE, EditorLayout, minimap};
         let mut right_inset = 2.0 * minimap::OVERVIEW_RULER_WIDTH;
         if self.minimap_enabled {
-            // shortcut: FindWidgetState has no custom font or line-number settings yet.
-            let cell = ui.font_system().metrics(cpui::Font::mono(EDITOR_FONT_SIZE)).cell;
+            let font_size = if self.editor_font_size > 0.0 {
+                self.editor_font_size
+            } else {
+                EDITOR_FONT_SIZE
+            };
+            let cell = ui.font_system().metrics(cpui::Font::mono(font_size)).cell;
             let remaining = anchor_rect.w - EditorLayout::compute(1, cell).gutter_w;
-            right_inset += minimap::strip_width(remaining, cell, EDITOR_FONT_SIZE);
+            right_inset += minimap::strip_width(remaining, cell, font_size);
         }
         let raw_x = (anchor_rect.x + anchor_rect.w - widget_w - right_inset).max(anchor_rect.x + 8.0);
         let raw_y = anchor_rect.y + 4.0;
