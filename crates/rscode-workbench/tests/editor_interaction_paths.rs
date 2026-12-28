@@ -11,7 +11,7 @@ use std::time::Duration;
 fn app() -> Harness<WorkbenchApp> {
     let mut fonts = cpui_test::fonts();
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
-    let mut app = WorkbenchApp::new(Vec::new());
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
     app.set_font_kinds(kinds);
     let mut h = Harness::with(
         Setup::new()

@@ -19,7 +19,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cpui::{FontKind, FontSpec};
+use cpui::FontKind;
 use rscode_theme::{CODICON_TTF_BYTES, IconThemeProvider, VsCodeIconTheme};
 use rscode_workbench::diff_editor::DiffRenderOptions;
 use rscode_workbench::vsc_ui::{active_system_font, codicon_glyph};
@@ -401,6 +401,8 @@ fn m25_desktop_fonts_unified_and_kinds_retained() {
 
     #[cfg(target_os = "macos")]
     {
+        use cpui::FontSpec;
+
         let sys_idx = stack_idx(kinds.system).expect("macOS system font must be custom stack");
         assert!(sys_idx < fonts.stacks.len());
         assert_eq!(fonts.ui, vec![FontSpec::Name("SF Pro".into())]);

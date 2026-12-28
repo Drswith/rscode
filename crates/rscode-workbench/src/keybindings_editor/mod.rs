@@ -497,7 +497,7 @@ fn preview_shortcuts_keep_the_normal_bindings() {
 
 #[test]
 fn default_table_starts_with_vscode_assigned_labels() {
-    let app = crate::WorkbenchApp::new(Vec::new());
+    let app = crate::WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
     let rows = build_filtered_rows(&app.keymap, &app.commands, &ParsedKeybindingFilter::default(), false);
     let assigned: Vec<&str> = rows
         .iter()

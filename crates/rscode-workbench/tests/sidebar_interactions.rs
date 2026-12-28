@@ -183,7 +183,7 @@ fn search_rows_delegate_labels_and_keep_inline_actions_separate() {
     let mut app = WorkbenchApp::with_options(vec![], Platform::MacOs, None, None, false);
     app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
     let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
-    h.shortcut(Shortcut::command('f').shift());
+    h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());
     h.settle();
     assert!(h.app.search_view.replace_rect.is_none());
     let query = h.app.search_view.query_rect.unwrap();
@@ -194,7 +194,7 @@ fn search_rows_delegate_labels_and_keep_inline_actions_separate() {
     h.app.execute_command(rscode_workspace::CommandId::VIEW_SEARCH);
     h.settle();
     assert!(h.app.search_view.replace_rect.is_some());
-    h.shortcut(Shortcut::command('f').shift());
+    h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());
     h.settle();
     assert!(h.app.search_view.replace_rect.is_none());
     h.app
