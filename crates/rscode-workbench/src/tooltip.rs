@@ -1,7 +1,7 @@
 //! Dynamic-keymap warm Hover Tooltips backed by `cpui 0.4.3` native tooltips (`M10`).
 //!
-//! Preserves `cpui`'s built-in `100 ms` initial hover delay and `500 ms` warm neighbor instant
-//! handoff — never sets a custom `.delay(...)`. All shortcut badges are resolved dynamically from
+//! Uses the workbench hover delay and a 500 ms warm window within each bar.
+//! Shortcut badges are resolved dynamically from
 //! [`KeychordMachine`] with zero hardcoded shortcut strings and zero steady-frame heap allocations.
 
 use std::fmt::{self, Display, Write as _};
@@ -152,7 +152,7 @@ fn fmt_stroke(f: &mut fmt::Formatter<'_>, stroke: KeyStroke, platform: Platform)
 /// Attaches a warm native hover tooltip with an optional dynamically resolved keybinding badge.
 ///
 /// Zero heap allocations occur while unhovered: `cpui`'s `.children(...)` closure only runs when
-/// the tooltip is visible. Never overrides `cpui`'s default `100 ms` delay / `500 ms` warm window.
+/// the tooltip is visible.
 pub fn workbench_tooltip(
     ui: &mut Ui<'_>,
     resp: &Response,
@@ -168,8 +168,7 @@ pub fn workbench_tooltip(
 /// Attaches a warm native hover tooltip for dynamic/borrowed text (such as a tab's full relative
 /// path, a truncated Explorer filename, or an extension status bar tooltip).
 ///
-/// Zero heap allocations occur while unhovered. Never overrides `cpui`'s default `100 ms` delay
-/// / `500 ms` warm window.
+/// Zero heap allocations occur while unhovered.
 pub fn workbench_tooltip_owned(
     ui: &mut Ui<'_>,
     resp: &Response,
@@ -181,13 +180,22 @@ pub fn workbench_tooltip_owned(
 ) {
     let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
     let platform = keymap.platform();
-    let _ = crate::vsc_ui::VscHoverTooltip::show_attached(
-        ui,
-        resp,
-        label,
-        chord.map(|ch| DisplayChord::new(ch, platform)),
-        side,
-    );
+    let shortcut = chord.map(|ch| DisplayChord::new(ch, platform));
+    let r = resp.rect();
+    // Isolate compact panel toolbar buttons (e.g. terminal `+`, split, kill, max, close) from
+    // panel tabs without modifying sibling-owned `layout/panel.rs` or `terminal_panel/tree.rs`.
+    let is_panel_action = crate::vsc_ui::tooltip::current_hover_group()
+        == Some(crate::vsc_ui::HoverGroup::PanelTabs)
+        && (cmd == Some(CommandId::TOGGLE_PANEL)
+            || (r.w > 0.0 && r.w <= 30.0 && r.h <= 26.0));
+    if is_panel_action {
+        let _ = crate::vsc_ui::tooltip::with_hover_group(
+            crate::vsc_ui::HoverGroup::PanelActions,
+            || crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side),
+        );
+    } else {
+        let _ = crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side);
+    }
 }
 
 /// Formats a command's active binding into a `String` using the platform convention.

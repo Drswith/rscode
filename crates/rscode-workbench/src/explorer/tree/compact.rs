@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use cpui::{CursorIcon, Side, Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 use lsp_types::DiagnosticSeverity;
 use rscode_syntax::LanguageId;
 use rscode_theme::{IconThemeProvider, ThemePackage, VsCodeIconTheme};
@@ -12,7 +12,7 @@ use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
 use crate::menus::ExplorerBlankAction;
-use crate::tooltip::workbench_tooltip_owned;
+use crate::vsc_ui::VscHoverTooltip;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
     transparent,
@@ -371,15 +371,7 @@ pub fn render_explorer_tree_compact(
                 };
                 let menu_rel = target_seg.map_or(row.rel_path.as_path(), |s| s.rel_path.as_path());
                 let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
-                workbench_tooltip_owned(
-                    ui,
-                    &row_resp,
-                    menu_rel.display(),
-                    None,
-                    Side::Right,
-                    keymap,
-                    when_ctx,
-                );
+                VscHoverTooltip::show_explorer_row(ui, &row_resp, menu_rel.display());
 
                 if row_resp.secondary_clicked() {
                     // explorerView.ts:716 selects the menu target without opening it.

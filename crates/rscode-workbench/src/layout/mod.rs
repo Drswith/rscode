@@ -139,7 +139,12 @@ impl WorkbenchApp {
             .children(|ui| {
                 if let Some(r) = layout.title_bar_rect {
                     ui.container(Style::column().absolute().left(r.x).top(r.y).w(r.w).h(r.h))
-                        .children(|ui| self.render_title_bar(ui));
+                        .children(|ui| {
+                            crate::vsc_ui::tooltip::with_hover_group(
+                                crate::vsc_ui::HoverGroup::TitleBar,
+                                || self.render_title_bar(ui),
+                            );
+                        });
                 }
 
                 let compound_ab_sb = metrics.is_floating_cards()
@@ -168,13 +173,23 @@ impl WorkbenchApp {
                     ui.container(outer_style).children(|ui| {
                         if ab_on_left {
                             ui.container(Style::row().w(ab.w - 1.0).h_fill().bg(to_cpui_color(self.colors.activity_bar_bg)))
-                                .children(|ui| self.render_activity_bar(ui));
+                                .children(|ui| {
+                                    crate::vsc_ui::tooltip::with_hover_group(
+                                        crate::vsc_ui::HoverGroup::ActivityBar,
+                                        || self.render_activity_bar(ui),
+                                    );
+                                });
                             ui.container(Style::row().w(1.0).h_fill().bg(card_border))
                                 .children(|_| {});
                             ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| {
                                     ui.container(sidebar_body)
-                                        .children(|ui| self.render_side_bar(ui));
+                                        .children(|ui| {
+                                            crate::vsc_ui::tooltip::with_hover_group(
+                                                crate::vsc_ui::HoverGroup::SidebarHeader,
+                                                || self.render_side_bar(ui),
+                                            );
+                                        });
                                     ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
                                         .children(|_| {});
                                     ui.container(Style::row().absolute().right(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
@@ -184,7 +199,12 @@ impl WorkbenchApp {
                             ui.container(Style::stack().w(pr.w - 1.0).h_fill().overflow_hidden())
                                 .children(|ui| {
                                     ui.container(sidebar_body)
-                                        .children(|ui| self.render_side_bar(ui));
+                                        .children(|ui| {
+                                            crate::vsc_ui::tooltip::with_hover_group(
+                                                crate::vsc_ui::HoverGroup::SidebarHeader,
+                                                || self.render_side_bar(ui),
+                                            );
+                                        });
                                     ui.container(Style::row().absolute().left(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
                                         .children(|_| {});
                                     ui.container(Style::row().absolute().right(0.0).top(0.0).w(1.0).h_fill().bg(surface_bg))
@@ -193,7 +213,12 @@ impl WorkbenchApp {
                             ui.container(Style::row().w(1.0).h_fill().bg(card_border))
                                 .children(|_| {});
                             ui.container(Style::row().w(ab.w - 1.0).h_fill().bg(to_cpui_color(self.colors.activity_bar_bg)))
-                                .children(|ui| self.render_activity_bar(ui));
+                                .children(|ui| {
+                                    crate::vsc_ui::tooltip::with_hover_group(
+                                        crate::vsc_ui::HoverGroup::ActivityBar,
+                                        || self.render_activity_bar(ui),
+                                    );
+                                });
                         }
                     });
                 } else {
@@ -206,7 +231,12 @@ impl WorkbenchApp {
                             card_border,
                         );
                         ui.container(ab_style)
-                            .children(|ui| self.render_activity_bar(ui));
+                            .children(|ui| {
+                                crate::vsc_ui::tooltip::with_hover_group(
+                                    crate::vsc_ui::HoverGroup::ActivityBar,
+                                    || self.render_activity_bar(ui),
+                                );
+                            });
                     }
 
                     if let Some(pr) = primary_card {
@@ -217,16 +247,35 @@ impl WorkbenchApp {
                         );
                         ui.container(style).children(|ui| match config.activity_bar_location {
                             ActivityBarLocation::Top if !config.zen_mode => {
-                                self.render_activity_bar_horizontal(ui, false);
+                                crate::vsc_ui::tooltip::with_hover_group(
+                                    crate::vsc_ui::HoverGroup::ActivityBar,
+                                    || self.render_activity_bar_horizontal(ui, false),
+                                );
                                 ui.container(Style::column().fill().overflow_hidden())
-                                    .children(|ui| self.render_side_bar(ui));
+                                    .children(|ui| {
+                                        crate::vsc_ui::tooltip::with_hover_group(
+                                            crate::vsc_ui::HoverGroup::SidebarHeader,
+                                            || self.render_side_bar(ui),
+                                        );
+                                    });
                             }
                             ActivityBarLocation::Bottom if !config.zen_mode => {
                                 ui.container(Style::column().fill().overflow_hidden())
-                                    .children(|ui| self.render_side_bar(ui));
-                                self.render_activity_bar_horizontal(ui, true);
+                                    .children(|ui| {
+                                        crate::vsc_ui::tooltip::with_hover_group(
+                                            crate::vsc_ui::HoverGroup::SidebarHeader,
+                                            || self.render_side_bar(ui),
+                                        );
+                                    });
+                                crate::vsc_ui::tooltip::with_hover_group(
+                                    crate::vsc_ui::HoverGroup::ActivityBar,
+                                    || self.render_activity_bar_horizontal(ui, true),
+                                );
                             }
-                            _ => self.render_side_bar(ui),
+                            _ => crate::vsc_ui::tooltip::with_hover_group(
+                                crate::vsc_ui::HoverGroup::SidebarHeader,
+                                || self.render_side_bar(ui),
+                            ),
                         });
                     }
                 }
@@ -239,11 +288,16 @@ impl WorkbenchApp {
                     );
                     ui.container(style)
                         .children(|ui| {
-                            if empty_aux {
-                                self.render_empty_secondary(ui, &mut maximized);
-                            } else {
-                                self.render_auxiliary_bar(ui);
-                            }
+                            crate::vsc_ui::tooltip::with_hover_group(
+                                crate::vsc_ui::HoverGroup::SidebarHeader,
+                                || {
+                                    if empty_aux {
+                                        self.render_empty_secondary(ui, &mut maximized);
+                                    } else {
+                                        self.render_auxiliary_bar(ui);
+                                    }
+                                },
+                            );
                         });
                 }
 
@@ -267,18 +321,23 @@ impl WorkbenchApp {
                             .overflow_hidden()
                     };
                     ui.container(editor_card_style).children(|ui| {
-                        if layout.centered_gutter_left.is_some() {
-                            let pad_x = (ec.x - er.x).max(0.0);
-                            ui.container(Style::row().fill().px(pad_x).bg(editor_bg))
-                                .children(|ui| {
-                                    ui.container(Style::column().w(ec.w).h_fill().overflow_hidden())
+                        crate::vsc_ui::tooltip::with_hover_group(
+                            crate::vsc_ui::HoverGroup::EditorTabs,
+                            || {
+                                if layout.centered_gutter_left.is_some() {
+                                    let pad_x = (ec.x - er.x).max(0.0);
+                                    ui.container(Style::row().fill().px(pad_x).bg(editor_bg))
                                         .children(|ui| {
-                                            self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
+                                            ui.container(Style::column().w(ec.w).h_fill().overflow_hidden())
+                                                .children(|ui| {
+                                                    self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
+                                                });
                                         });
-                                });
-                        } else {
-                            self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
-                        }
+                                } else {
+                                    self.render_editor_groups_only(ui, ec.w, ec.h, &layout);
+                                }
+                            },
+                        );
                     });
                 }
 
@@ -288,7 +347,12 @@ impl WorkbenchApp {
                         panel_bg,
                         card_border,
                     );
-                    ui.container(style).children(|ui| self.render_panel(ui));
+                    ui.container(style).children(|ui| {
+                        crate::vsc_ui::tooltip::with_hover_group(
+                            crate::vsc_ui::HoverGroup::PanelTabs,
+                            || self.render_panel(ui),
+                        );
+                    });
                 }
 
                 if let Some(slot) = layout.primary_sash {
@@ -331,7 +395,12 @@ impl WorkbenchApp {
 
                 if let Some(r) = layout.status_bar_rect {
                     ui.container(Style::column().absolute().left(r.x).top(r.y).w(r.w).h(r.h))
-                        .children(|ui| self.render_status_bar(ui));
+                        .children(|ui| {
+                            crate::vsc_ui::tooltip::with_hover_group(
+                                crate::vsc_ui::HoverGroup::StatusBar,
+                                || self.render_status_bar(ui),
+                            );
+                        });
                 }
 
                 if self.view_drag.active {

@@ -26,24 +26,31 @@ pub(super) fn show(ui: &mut Ui<'_>, button: &Response, label: &str, font: Font) 
     } else {
         ((anchor.y - height - TOOLTIP_CARET_SIZE).max(0.), Side::Top)
     };
-    VscHoverTooltip::show_at_with_caret(ui, (x, y), anchor, side, |ui| {
-        // Keep the CSS content width fractional while the glyph run rounds out.
-        ui.row()
-            .w(text_w + 2. * STROKE_THICKNESS)
-            .px(STROKE_THICKNESS)
-            .children(|ui| {
-                let title = ui
-                    .text(label)
-                    .font(font.kind)
-                    .text_size(font.size)
-                    .text_color(VscPalette::current().hover_widget_fg);
-                if natural > available {
-                    title.w(available).truncate();
-                } else {
-                    title.w(natural.ceil());
-                }
-            });
-    });
+    VscHoverTooltip::show_at_with_caret_sized(
+        ui,
+        (x, y),
+        (client + 2.0 * STROKE_THICKNESS, height),
+        anchor,
+        side,
+        |ui| {
+            // Keep the CSS content width fractional while the glyph run rounds out.
+            ui.row()
+                .w(text_w + 2. * STROKE_THICKNESS)
+                .px(STROKE_THICKNESS)
+                .children(|ui| {
+                    let title = ui
+                        .text(label)
+                        .font(font.kind)
+                        .text_size(font.size)
+                        .text_color(VscPalette::current().hover_widget_fg);
+                    if natural > available {
+                        title.w(available).truncate();
+                    } else {
+                        title.w(natural.ceil());
+                    }
+                });
+        },
+    );
 }
 
 #[test]

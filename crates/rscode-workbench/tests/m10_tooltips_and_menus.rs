@@ -126,6 +126,8 @@ fn seed_demo_ext_menus(app: &mut WorkbenchApp) {
 #[test]
 fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
     let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r#"{ "workbench.hover.delay": 100 }"#), None)
+        .expect("configure 100ms hover delay for M10 tooltip test");
     app.side_bar_visible = true;
     app.panel_visible = true;
     // Rebind TOGGLE_SIDEBAR to confirm zero hardcoded shortcut badges.
@@ -225,10 +227,10 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
         e.name() == Some(tab_title.as_str()) && e.rect().y > 32.0 && e.rect().y < 70.0
     }) {
         h.move_to(tab_el.center());
-        h.advance(Duration::from_millis(120));
+        h.advance(Duration::from_millis(50));
         assert!(rscode_workbench::vsc_ui::active_tooltip_id().is_none(),
             "tab resource titles do not inherit the status bar warm hover");
-        h.advance(Duration::from_millis(1500));
+        h.advance(Duration::from_millis(120));
         let tab_labels = all_text_labels(&h);
         assert!(
             tab_labels.iter().any(|l| l.contains(&active_rel)),
@@ -240,6 +242,8 @@ fn warm_tooltips_resolve_dynamic_keybindings_and_handoff_immediately() {
 #[test]
 fn all_eight_context_menu_zones_and_ext_menus_work() {
     let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r#"{ "workbench.hover.delay": 100 }"#), None)
+        .expect("configure 100ms hover delay for M10 tooltip test");
     app.side_bar_visible = true;
     app.panel_visible = true;
     app.execute_command(CommandId::TOGGLE_TERMINAL);
