@@ -154,7 +154,6 @@ pub struct NotificationLink {
     pub col_1: u32,
 }
 
-use crate::status_bar::status_item_box;
 use crate::tooltip::workbench_tooltip_owned;
 use crate::{WorkbenchApp, WorkbenchFontKinds, render_codicon};
 
@@ -201,17 +200,14 @@ pub(crate) fn render_bell_item(
     store.ensure_tooltip_fresh();
     let icon_name = store.bell_icon_name();
     let fallback = if store.do_not_disturb { "🔕" } else { "🔔" };
-    // statusBar.css:92 and statusbarpart.css:97,134. Account for the
-    // parent's 12px/8px rail inset without moving neighboring entries.
-    let inset = if is_modern { 6 } else { 2 };
-    // statusbarpart.css:31–42 overlays the Classic rule. The full-height item
-    // starts below the in-flow rule here, so restore the bar's content origin.
-    let dy = if is_modern { 0.0 } else { -crate::vsc_ui::STROKE_THICKNESS };
-    let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-        ui.row().offset(5 - inset, dy).children(|ui| {
+    // statusbarpart.css:134 and Modern statusBar.css:92 override both end margins.
+    let inset = if is_modern { 6 } else { 8 };
+    let mut style = cpui::Style::row().h(item_h).px(inset).items_center();
+    if is_modern { style = style.rounded(crate::vsc_ui::STATUS_BAR_ITEM_RADIUS); }
+    let (_, bell_resp) = ui.container(style).hover(|s| s.bg(hover_bg))
+        .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, fg);
         });
-    });
     store.rects.bell_rect = Some(bell_resp.rect());
     if bell_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);

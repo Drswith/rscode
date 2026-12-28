@@ -96,6 +96,7 @@ const DEFAULT_COMMAND_NLS: &[(CommandId, Option<NlsKey>, Option<NlsKey>)] = &[
     (CommandId::VIEW_SCM, Some(CAT_VIEW), k("vs/workbench/contrib/scm/browser/scm.contribution", "miViewSCM", "Show Source Control")),
     (CommandId::VIEW_DEBUG, Some(CAT_VIEW), k("vs/workbench/contrib/debug/browser/debug.contribution", "run and debug", "Show Run and Debug")),
     (CommandId::VIEW_EXTENSIONS, Some(CAT_VIEW), k("vs/workbench/contrib/extensions/browser/extensions.contribution", "extensions", "Show Extensions")),
+    (CommandId::TOGGLE_OUTPUT, Some(CAT_VIEW), k("vs/workbench/contrib/output/browser/output.contribution", "miToggleOutput", "Toggle Output")),
     (CommandId::VIEW_PROBLEMS, Some(CAT_VIEW), k("vs/workbench/contrib/markers/browser/markers.contribution", "miMarker", "Show Problems")),
     (CommandId::SPLIT_EDITOR, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "splitEditorRight", "Split Editor Right")),
     (CommandId::SPLIT_EDITOR_DOWN, Some(CAT_VIEW), k("vs/workbench/browser/parts/editor/editor.contribution", "miSplitEditorDownWithoutMnemonic", "Split Editor Down")),

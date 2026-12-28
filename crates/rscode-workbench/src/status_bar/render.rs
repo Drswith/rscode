@@ -107,26 +107,14 @@ impl WorkbenchApp {
         let (_, status_resp) = ui
             .container(Style::column().w_fill().h(bar_h).bg(bg))
             .children_with_response(|ui| {
+                // statusbarpart.css:31–42 paints the top border without consuming layout height.
                 if hard_borders {
-                    ui.container(Style::row().w_fill().h(1).bg(border))
-                        .children(|_| {});
+                    ui.container(Style::row().absolute().top(0).w_fill().h(1).bg(border));
                 }
-                ui.container(if is_modern {
-                    Style::row()
-                        .w_fill()
-                        .h(if hard_borders { bar_h - 1.0 } else { bar_h })
-                        .px(12)
-                        .pb(4)
-                        .items_center()
-                        .justify_between()
-                } else {
-                    Style::row()
-                        .w_fill()
-                        .h(if hard_borders { bar_h - 1.0 } else { bar_h })
-                        .px(8)
-                        .items_center()
-                        .justify_between()
-                })
+                ui.container(Style::row().w_fill().h(bar_h)
+                    .pl(if is_modern { 12 } else { 8 })
+                    .pr(if is_modern { 12 } else { 2 })
+                    .pb(if is_modern { 4 } else { 0 }).items_center().justify_between())
                 .children(|ui| {
                     // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
                     ui.row().gap(if is_modern { 4 } else { 6 }).items_center().children(|ui| {
@@ -238,31 +226,35 @@ impl WorkbenchApp {
                     });
 
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
-                    // statusbarpart.css:97–103 gives each label 3px of margin on both sides.
-                    ui.row().gap(6).items_center().children(|ui| {
-                        // Anchor these entries to the footer. statusbarpart.css:31,92 uses a
-                        // non-layout 1px top rule and a 2px inset on the last right item.
-                        let mut entry = Style::row().h(item_h).px(5).items_center();
-                        if hard_borders {
-                            entry = entry.offset(2, -1);
-                        } else if is_modern {
+                    ui.row().items_center().children(|ui| {
+                        // statusbarpart.css:97–134. Compact neighbors share a 3px inner inset.
+                        let mut entry = Style::row().h(item_h).mx(3).px(5).items_center();
+                        if is_modern {
                             entry = entry.rounded(STATUS_BAR_ITEM_RADIUS);
                         }
+                        // Preserve the Classic one-stroke baseline lift on centered text only.
+                        let baseline_inset = if hard_borders { 2.0 * crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
+                        let font = crate::vsc_ui::system_font::system_font_at(12.0).tabular_nums();
+                        let label_text = |ui: &mut Ui<'_>, text: &str, fg: Color| {
+                            let width = ui.font_system().measure(font, text) + font.letter_spacing;
+                            ui.text(text).font(font.kind).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
+                                .letter_spacing(font.letter_spacing).w(width).text_color(fg);
+                        };
                         // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
                         if let Some(label) = attribution.as_deref() {
                             // blame.ts preserves a space. Keep its fractional advance in the text box.
-                            let font = cpui::Font::ui(12.0);
-                            let space = ui.font_system().measure(font, " ");
+                            let space = ui.font_system().measure(font, " ") + font.letter_spacing;
                             // statusbarpart.css caps the item at 40vw including icon, padding and margins.
                             let available = ui.window_size().0 * 0.4 - 16.0 - 2.0 * (3.0 + 5.0) - space.floor();
-                            let width = (ui.font_system().measure(font, label) + space.fract())
+                            let width = (ui.font_system().measure(font, label) + font.letter_spacing + space.fract())
                                 .min(available.max(0.0));
                             let (_, resp) = ui.container(entry.gap(space.floor()))
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     // statusbarpart.css inherits the label ink, codicon.css uses grayscale smoothing.
                                     render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(fg));
-                                    ui.text(label).w(width).text_size(12).truncate().text_color(fg);
+                                    ui.text(label).font(font.kind).w(width).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
+                                        .letter_spacing(font.letter_spacing).truncate().text_color(fg);
                                 });
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
@@ -271,18 +263,15 @@ impl WorkbenchApp {
                             let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
                             // statusbarpart.css: .has-background-color absorbs both 3px margins.
                             // Align the 12px label baseline with the adjacent Codicon line box.
-                            ui.container(entry.mx(-3).px(8).pb(2).bg(prominent))
+                            ui.container(entry.mx(0).px(8).bg(prominent))
                                 .hover(|s| s.bg(hover_bg))
                                 .children(|ui| {
-                                    let label = "Screen Reader Optimized";
-                                    let width = ui.font_system().measure(cpui::Font::ui(12.0), label);
-                                    ui.text(label).w(width).text_size(12).text_color(text);
+                                    label_text(ui, "Screen Reader Optimized", text);
                                 });
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
-                            let (_, cur_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                ui.text(cursor_label).text_size(12).text_color(fg);
-                            });
+                            let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| label_text(ui, cursor_label, fg));
                             if cur_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -307,11 +296,13 @@ impl WorkbenchApp {
                             (StatusBarItemId::EditorLanguage, lang.display_name(), nls.lookup_plain(crate::nls::keys::SB_LANGUAGE), QuickInputMode::LanguagePicker),
                         ] {
                             // languageStatus.ts:199–226,369. Report the active syntax provider.
+                            let mut style = entry;
                             if item_id == StatusBarItemId::EditorLanguage
                                 && sb_vis.is_visible(StatusBarItemId::EditorLanguageStatus)
                                 && let Some(language) = syntax_language
                             {
-                                let (_, status) = ui.row().h(item_h).items_center().children_with_response(|ui| {
+                                style = entry.ml(0).mr(5).px(3);
+                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).children_with_response(|ui| {
                                     render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, fg);
                                 });
                                 workbench_tooltip(ui, &status, language.display_name(), None, Side::Top, &self.keymap, when_ctx);
@@ -319,9 +310,8 @@ impl WorkbenchApp {
                             if !sb_vis.is_visible(item_id) {
                                 continue;
                             }
-                            let (_, r) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                ui.text(label).text_size(12).text_color(fg);
-                            });
+                            let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| label_text(ui, label, fg));
                             if r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -378,7 +368,7 @@ impl WorkbenchApp {
     }
 }
 
-pub(crate) fn status_item_box(
+fn status_item_box(
     ui: &mut Ui<'_>,
     item_h: f32,
     is_modern: bool,

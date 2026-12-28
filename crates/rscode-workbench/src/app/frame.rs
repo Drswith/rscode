@@ -106,6 +106,7 @@ impl App for WorkbenchApp {
             }
         }
 
+        crate::vsc_ui::floating_menu::track_focus_modality(ui);
         focus_zone::sync_post_frame(self, ui);
         self.in_ui_frame = false;
     }

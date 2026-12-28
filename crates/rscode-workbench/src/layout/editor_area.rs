@@ -84,6 +84,10 @@ impl WorkbenchApp {
         let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
         let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
+            show_tips: group_area_h > 478.0 && ui.local(("watermark-tips", self.settings_revision), || {
+                self.resolved_settings().effective_value("workbench.tips.enabled", None)
+                    .and_then(|v| v.as_bool()).unwrap_or(true)
+            }),
             tab_hover_delay: std::time::Duration::from_millis(delay),
             active_group_id,
             leaf_count,

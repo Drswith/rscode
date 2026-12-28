@@ -396,3 +396,9 @@ pub const SB_SELECTION: NlsKey = NlsKey::new("vs/workbench/browser/parts/editor/
 pub const CUSTOMIZE_LAYOUT_TITLE: NlsKey = NlsKey::new("vs/workbench/browser/actions/layoutActions", "customizeLayoutQuickPickTitle", "Customize Layout");
 /// `Select Display Language`
 pub const LOCALE_PICKER_TITLE: NlsKey = NlsKey::new("vs/workbench/contrib/localization/common/localizationsActions", "chooseLocale", "Select Display Language");
+/// `Peek` (editor context menu)
+pub const CTX_PEEK: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "peek.submenu", "Peek");
+/// `Peek Definition` (editor context menu)
+pub const CTX_PEEK_DEFINITION: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "actions.previewDecl.label", "Peek Definition");
+/// `Peek References` (editor context menu)
+pub const CTX_PEEK_REFERENCES: NlsKey = NlsKey::new("vs/editor/contrib/gotoSymbol/browser/goToCommands", "references.action.label", "Peek References");

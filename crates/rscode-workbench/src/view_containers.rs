@@ -183,10 +183,10 @@ impl ViewContainerId {
             Self::RunAndDebug => Some(CommandId::VIEW_DEBUG),
             Self::Extensions => Some(CommandId::VIEW_EXTENSIONS),
             Self::Problems => Some(CommandId::VIEW_PROBLEMS),
+            Self::Output => Some(CommandId::TOGGLE_OUTPUT),
             Self::Terminal => Some(CommandId::TOGGLE_TERMINAL),
             Self::Outline
             | Self::Timeline
-            | Self::Output
             | Self::DebugConsole
             | Self::Preview
             | Self::ExtensionTree(_) => None,

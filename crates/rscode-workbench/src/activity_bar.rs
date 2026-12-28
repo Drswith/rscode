@@ -143,7 +143,7 @@ impl WorkbenchApp {
                                                 ui.container(
                                                     Style::row()
                                                         .size(chip_size, chip_size)
-                                                        .rounded(if is_compact { 5 } else { 6 })
+                                                        .rounded(crate::vsc_ui::CORNER_RADIUS_SMALL)
                                                         .bg(chip_bg)
                                                         .center(),
                                                 )

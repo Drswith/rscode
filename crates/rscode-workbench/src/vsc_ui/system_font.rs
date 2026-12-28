@@ -10,7 +10,7 @@ thread_local! {
 }
 
 #[cfg(target_os = "macos")]
-static TRACKING: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+static TRACKING: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
 
 impl WorkbenchApp {
     /// Registers embedded `codicon.ttf` and `seti.ttf` stacks into `fonts` and returns their kinds.
@@ -19,7 +19,9 @@ impl WorkbenchApp {
         TRACKING.get_or_init(|| {
             std::fs::read("/System/Library/Fonts/SFNS.ttf")
                 .ok()
-                .and_then(|data| normal_tracking(&data))
+                .map(|data| {
+                    [12.0, FONT_SIZE].map(|size| normal_tracking(&data, size).unwrap_or_default())
+                })
                 .unwrap_or_default()
         });
         let codicon = fonts.add(FontStack::proportional(vec![FontSpec::Bytes(
@@ -55,10 +57,21 @@ pub(super) fn activate(kind: FontKind) {
 }
 
 pub(crate) fn system_font() -> Font {
-    let font = Font::new(ACTIVE.get(), FONT_SIZE);
+    system_font_at(FONT_SIZE)
+}
+
+pub(crate) fn system_font_at(size: f32) -> Font {
+    let font = Font::new(ACTIVE.get(), size);
     #[cfg(target_os = "macos")]
-    if font.kind != FontKind::Ui {
-        return font.letter_spacing(TRACKING.get().copied().unwrap_or_default());
+    if font.kind != FontKind::Ui
+        && let Some(tracking) = TRACKING.get()
+    {
+        if size == 12.0 {
+            return font.letter_spacing(tracking[0]);
+        }
+        if size == FONT_SIZE {
+            return font.letter_spacing(tracking[1]);
+        }
     }
     font
 }
@@ -66,7 +79,7 @@ pub(crate) fn system_font() -> Font {
 #[cfg(target_os = "macos")]
 // cpui-render's shaper removes AAT tracking. Use the face's normal horizontal
 // track at the CSS size. Never infer spacing from a label or its fallback font.
-fn normal_tracking(data: &[u8]) -> Option<f32> {
+fn normal_tracking(data: &[u8], px: f32) -> Option<f32> {
     fn short(bytes: &[u8], offset: usize) -> Option<u16> {
         Some(u16::from_be_bytes(
             bytes.get(offset..offset + 2)?.try_into().ok()?,
@@ -97,7 +110,7 @@ fn normal_tracking(data: &[u8]) -> Option<f32> {
     let tracks = trak.get(horizontal..)?;
     let sizes = word(tracks, 4)? as usize;
     let size = (0..short(tracks, 2)? as usize)
-        .find(|i| word(trak, sizes + i * 4) == Some((FONT_SIZE as u32) << 16))?;
+        .find(|i| word(trak, sizes + i * 4) == Some((px as u32) << 16))?;
     let normal = tracks
         .get(8..)?
         .as_chunks::<8>()
@@ -106,14 +119,15 @@ fn normal_tracking(data: &[u8]) -> Option<f32> {
         .take(short(tracks, 0)? as usize)
         .find(|row| word(*row, 0) == Some(0))?;
     let value = short(trak, short(normal, 6)? as usize + size * 2)? as i16;
-    Some(f32::from(value) * FONT_SIZE / f32::from(units))
+    Some(f32::from(value) * px / f32::from(units))
 }
 
 #[cfg(target_os = "macos")]
 #[test]
 fn system_tracking_is_read_from_the_face() {
     let data = std::fs::read("/System/Library/Fonts/SFNS.ttf").unwrap();
-    assert!(normal_tracking(&data).is_some_and(f32::is_finite));
-    assert_eq!(normal_tracking(&data[..12]), None);
-    assert_eq!(normal_tracking(&[]), None);
+    assert!(normal_tracking(&data, 12.0).is_some_and(f32::is_finite));
+    assert!(normal_tracking(&data, FONT_SIZE).is_some_and(f32::is_finite));
+    assert_eq!(normal_tracking(&data[..12], FONT_SIZE), None);
+    assert_eq!(normal_tracking(&[], FONT_SIZE), None);
 }

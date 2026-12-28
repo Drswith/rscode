@@ -511,6 +511,8 @@ pub fn render_header(title: &str) {
     // Prime layout rect then render settled frame.
     let _ = harness.frame();
     assert!(!harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = harness.frame();
 
     // Ensure Key::Enter constant isn't unused if we expand input assertions later.
     let _ = Key::Enter;

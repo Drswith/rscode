@@ -26,7 +26,7 @@ pub(super) fn sample(
     let c = &app.colors;
     let body = ui
         .font_system()
-        .metrics(Font::ui(super::super::metrics::FONT_SIZE))
+        .metrics(crate::vsc_ui::system_font::system_font())
         .x_height;
     // part.css, padding.css and dropdown.css. Walk the action bar from the trailing inset.
     let mid = panel.y + STROKE_THICKNESS + app.shell_metrics.panel_header_height() / 2.;
@@ -50,7 +50,9 @@ pub(super) fn sample(
         right -= width + gap;
     }
     if let [session] = app.terminals.as_slice() {
-        let title = ui.font_system().measure(Font::ui(12.), &session.title);
+        let title = ui
+            .font_system()
+            .measure(Font::new(app.font_kinds.system, 11.), &session.title);
         let width = (16. + 4. + title + 3.).min(160.);
         sample_span((right - width).max(panel.x), right, |x, span| {
             add(
@@ -99,7 +101,16 @@ pub(super) fn sample(
             }
             let session = &app.terminals[idx];
             // listWidget.ts:980–985 leaves the inactive selection under the menu.
-            if idx == app.active_terminal_idx {
+            let selected = idx == app.active_terminal_idx;
+            let (fg, bg) = if selected {
+                (
+                    c.list_inactive_selection_fg,
+                    c.list_inactive_selection_bg.composite_over(c.panel_bg),
+                )
+            } else {
+                (c.foreground, c.panel_bg)
+            };
+            if selected {
                 sample_span(start, end, |x, span| {
                     add(x, y, span * ROW, c.list_inactive_selection_bg, c.panel_bg);
                 });
@@ -116,11 +127,17 @@ pub(super) fn sample(
                 );
                 x += cue_width + space;
             }
-            add(x + ICON / 2., y, ICON * body * 0.5, c.icon_fg, c.panel_bg);
+            add(
+                x + ICON / 2.,
+                y,
+                ICON * body * 0.5,
+                if selected { fg } else { c.icon_fg },
+                bg,
+            );
             x += ICON + space;
             let right = (x + text_width(ui, &session.title)).min(end - PADDING);
             sample_span(x, right, |x, span| {
-                add(x, y, span * body * 0.5, c.editor_fg, c.panel_bg);
+                add(x, y, span * body * 0.5, fg, bg);
             });
             y += ROW;
         }

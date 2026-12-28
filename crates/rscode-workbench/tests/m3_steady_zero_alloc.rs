@@ -82,7 +82,7 @@ fn settled_full_workbench_steady_frames_allocate_zero() {
         last_out = ctx.frame(&mut renderer, &mut app);
     }
     // Give background syntax worker a tiny window to settle initial ParseFull, then render twice.
-    std::thread::sleep(std::time::Duration::from_millis(80));
+    std::thread::sleep(std::time::Duration::from_millis(250));
     for _ in 0..3 {
         last_out = ctx.frame(&mut renderer, &mut app);
     }
@@ -200,9 +200,12 @@ fn settled_multi_root_explorer_allocates_zero() {
     let r_beta = app.add_root_folder(beta, None);
     let _ = app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false);
 
-    std::thread::sleep(std::time::Duration::from_millis(80));
+    std::thread::sleep(std::time::Duration::from_millis(250));
     app.poll_background_updates();
     let mut last_out = ctx.frame(&mut renderer, &mut app);
+    // Wait for frame-spawned background glyph caches (e.g. editor decorations) to finish
+    // before entering the 16-frame zero-allocation measurement window.
+    std::thread::sleep(std::time::Duration::from_millis(250));
     for _ in 0..8 {
         app.poll_background_updates();
         last_out = ctx.frame(&mut renderer, &mut app);
@@ -279,7 +282,7 @@ fn settled_zh_cn_workbench_steady_frames_allocate_zero() {
     for _ in 0..5 {
         last_out = ctx.frame(&mut renderer, &mut app);
     }
-    std::thread::sleep(std::time::Duration::from_millis(80));
+    std::thread::sleep(std::time::Duration::from_millis(250));
     for _ in 0..3 {
         last_out = ctx.frame(&mut renderer, &mut app);
     }

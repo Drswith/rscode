@@ -400,24 +400,28 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
     app.set_font_kinds(kinds);
     app.commit_theme("2026-dark");
 
-    // Settings tab: `go-to-file` icon must sit in the top-right tab bar (y < 72, x > 1100).
-    app.execute_command(CommandId::OPEN_SETTINGS);
     let mut h = Harness::with(setup, app);
     h.settle();
     let go_to_file_char = char::from_u32(60052)
         .expect("go-to-file codicon")
         .to_string();
-    let settings_json_icons: Vec<_> = h
-        .all(Role::Label)
-        .into_iter()
-        .filter(|el| el.name() == Some(go_to_file_char.as_str()))
-        .collect();
-    assert_eq!(
-        settings_json_icons.len(),
-        1,
-        "expected exactly 1 Open Settings (JSON) icon (top-right editor-actions, zero duplicate in body), found {}",
-        settings_json_icons.len()
-    );
+    // The empty editor's Go to File watermark remains under the modal in the accessibility tree.
+    let watermark = h.get(Role::Label, &go_to_file_char).id;
+    let modal = rscode_workbench::preferences_modal::preferences_modal_rect(1280.0, 800.0, false);
+    let modal_json_icons = |h: &Harness<WorkbenchApp>| {
+        h.all(Role::Label)
+            .into_iter()
+            .filter(|el| {
+                let (x, y) = el.center();
+                el.id != watermark && el.name() == Some(go_to_file_char.as_str()) && modal.contains(x, y)
+            })
+            .collect::<Vec<_>>()
+    };
+
+    h.app.execute_command(CommandId::OPEN_SETTINGS);
+    h.settle();
+    let settings_json_icons = modal_json_icons(&h);
+    assert_eq!(settings_json_icons.len(), 1, "expected one Open Settings (JSON) icon in the entire modal");
     let icon_rect = settings_json_icons[0].rect();
     assert!(
         icon_rect.y >= 94.0 && icon_rect.y < 129.0 && icon_rect.x > 1000.0,
@@ -449,17 +453,8 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
             .all(|el| el.name() != Some("Open JSON")),
         "duplicate inline `Open JSON` body button must be removed"
     );
-    let kb_json_icons: Vec<_> = h
-        .all(Role::Label)
-        .into_iter()
-        .filter(|el| el.name() == Some(go_to_file_char.as_str()))
-        .collect();
-    assert_eq!(
-        kb_json_icons.len(),
-        1,
-        "expected exactly 1 Open Keyboard Shortcuts (JSON) icon in modal header, found {}",
-        kb_json_icons.len()
-    );
+    let kb_json_icons = modal_json_icons(&h);
+    assert_eq!(kb_json_icons.len(), 1, "expected one Open Keyboard Shortcuts (JSON) icon in the entire modal");
     let kb_icon_rect = kb_json_icons[0].rect();
     assert!(
         kb_icon_rect.y >= 94.0 && kb_icon_rect.y < 129.0 && kb_icon_rect.x > 1000.0,

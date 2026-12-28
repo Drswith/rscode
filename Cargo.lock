@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "rscode"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "cpui",
  "cpui-desktop",
@@ -2457,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-core"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -2467,7 +2467,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-dap"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "rscode-theme",
  "serde",
@@ -2477,7 +2477,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-ext-host"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "rscode-core",
  "rscode-dap",
@@ -2490,7 +2490,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-lsp"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "lsp-types",
  "pulldown-cmark",
@@ -2503,7 +2503,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-server"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "ignore",
  "regex",
@@ -2514,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-syntax"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "ropey",
  "rscode-core",
@@ -2536,7 +2536,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-terminal"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-theme"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "rscode-syntax",
  "serde",
@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-vsix"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "ropey",
  "rscode-core",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-workbench"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "cpui",
  "cpui-desktop",
@@ -2601,7 +2601,7 @@ dependencies = [
 
 [[package]]
 name = "rscode-workspace"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -4162,7 +4162,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.3.5"
 dependencies = [
  "anyhow",
  "base64",

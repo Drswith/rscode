@@ -373,8 +373,8 @@ impl WorkbenchApp {
                             if let [session] = self.terminals.as_slice() {
                                 ui.container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
                                     .children(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, inactive_fg);
-                                        ui.text(&session.title).text_size(12).truncate()
+                                        render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
+                                        ui.text(&session.title).font(font_kinds.system).text_size(11).truncate()
                                             .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
                                     });
                             }

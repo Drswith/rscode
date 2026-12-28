@@ -1022,6 +1022,8 @@ pub fn calculate(input: usize) -> usize {
         .set_blocks(hover_req, hover_blocks);
 
     assert!(!harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = harness.frame();
     if should_assert_snapshot("m4_lsp_completion_hover_and_problems") {
         harness.assert_snapshot("m4_lsp_completion_hover_and_problems");
     }

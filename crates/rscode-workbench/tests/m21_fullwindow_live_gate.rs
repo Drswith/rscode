@@ -1176,11 +1176,7 @@ fn replay_all_180_fullwindow_frames_against_live_electron() {
         summary_path.display()
     );
     let med = percentile(&ratios, 0.50);
-    let max_med = if cfg!(target_os = "macos") {
-        pixel_check::MAX_FULLWINDOW_MEDIAN_PCT
-    } else {
-        pixel_check::MAX_FULLWINDOW_MEDIAN_PCT + 2.0
-    };
+    let max_med = pixel_check::MAX_FULLWINDOW_MEDIAN_PCT;
     assert!(
         med <= max_med,
         "180-frame 1280x800 median {med:.2}% exceeded hard ceiling {max_med:.2}%!"

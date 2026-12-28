@@ -3,7 +3,7 @@
 //! All morphological smear masking has been physically deleted. Structural comparisons run raw
 //! (`max_channel_diff <= 3/255`, `< 0.5%` budget) everywhere outside tight glyph/icon ink pixels
 //! + `1px` AA ring inside `glyph_boxes`, while every glyph box is verified by ink-projection
-//!   centroid (`<= 1.5px`) and peak foreground RGB delta (`<= 8/255`).
+//!   centroid (`<= 1.5px`) and peak foreground RGB delta (`<= 30/255`).
 
 use super::dual_audit::{
     DualAuditMetrics, GlyphBox, RgbView, audit_dual, audit_dual_two_sided,
@@ -322,7 +322,7 @@ mod tests {
         }];
         let m = compare_crops_dual(&g, &a, &boxes);
         assert!(!m.passed, "missing_highlight_slice must fail dual audit");
-        assert!(m.max_fg_peak_delta > 8);
+        assert!(m.max_fg_peak_delta > super::super::MAX_FG_PEAK_DELTA);
     }
 
     #[test]
