@@ -9,6 +9,7 @@ use cpui::{Key, Style, Ui};
 use rscode_workspace::SettingSupportTier;
 use serde_json::{Map, Value};
 
+use super::render::setting_text;
 use crate::settings_editor::{
     RowWidgetState, SettingsEditorAction, SettingsEditorRow, SettingsScopeTab,
 };
@@ -42,6 +43,13 @@ pub(super) fn render_setting_row(
         || row.blocked_application_scope
         || row.blocked_folder_scope;
     let pal = crate::vsc_ui::VscPalette::current();
+    let font = crate::vsc_ui::system_font::system_font();
+    // settingsEditor2.css:364,404–410,519–524. Inline-block titles leave the
+    // parent line's descent below their padding, then the description pulls up 1px.
+    let line = font.size * 1.4;
+    let metrics = ui.font_system().metrics(font);
+    let baseline = ((line + metrics.ascent.round() - metrics.descent.round()) * 0.5).floor();
+    let title_gap = 2.0 + line - baseline - 1.0;
     let bar_color = if row.modified_in_active_scope {
         pal.settings_modified
     } else {
@@ -58,12 +66,13 @@ pub(super) fn render_setting_row(
     // A select's list takes focus in an overlay outside the setting row.
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
         && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
-    ui.container(Style::column().w_fill().pt(12).pb(if matches!(row.widget, RowWidgetState::Bool(_)) { 26 } else { 18 }).bg(card_bg)
+    let bottom = if matches!(row.widget, RowWidgetState::Bool(_)) { 26.0 } else { 18.0 };
+    ui.container(Style::column().w_fill().pt(12).bg(card_bg)
         .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
         .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
         .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
         .children(|ui| {
-            ui.container(Style::row().w_fill()).children(|ui| {
+            let (_, content) = ui.container(Style::row().w_fill()).children_with_response(|ui| {
                 // VS Code vertical `2px` left modified indicator bar.
                 ui.container(Style::column().absolute().left(5).top(3).bottom(0).w(2).bg(bar_color))
                     .children(|_| {});
@@ -74,8 +83,8 @@ pub(super) fn render_setting_row(
                         ui.container(
                             Style::row()
                                 .w_fill()
-                                .h(20)
-                                .mb(2)
+                                .h(line)
+                                .mb(title_gap)
                                 .gap(8)
                                 .items_center()
                                 .justify_between(),
@@ -85,13 +94,10 @@ pub(super) fn render_setting_row(
                                 .children(|ui| {
                                     ui.container(Style::row().items_center()).children(|ui| {
                                         if let Some(lang_id) = lang {
-                                            ui.text("[").text_size(13).text_color(muted);
-                                            ui.text(lang_id).text_size(13).text_color(muted);
-                                            ui.text("] ").text_size(13).text_color(muted);
+                                            setting_text(ui, format_args!("[{lang_id}] ")).text_color(muted);
                                         }
-                                        ui.text(format_args!("{cat_label}: ")).text_size(13).font_semibold().text_color(fg.alpha(0.9));
-                                        ui.text(row.title.as_str())
-                                            .text_size(13)
+                                        setting_text(ui, format_args!("{cat_label}: ")).font_semibold().text_color(fg.alpha(0.9));
+                                        setting_text(ui, row.title.as_str())
                                             .font_semibold()
                                             .truncate()
                                             .text_color(if is_muted { muted } else { pal.settings_header_fg });
@@ -107,15 +113,14 @@ pub(super) fn render_setting_row(
                                             // settingsEditorSettingIndicators.ts: isConfigured →
                                             // "Also modified in", else "Modified in".
                                             let preface = if row.modified_in_active_scope {
-                                                " (Also modified in "
+                                                "(Also modified in "
                                             } else {
-                                                " (Modified in "
+                                                "(Modified in "
                                             };
-                                            ui.text(preface).italic().text_size(13).text_color(fg.alpha(0.9));
-                                            ui.text(scope_label).italic()
-                                                .text_size(13)
+                                            setting_text(ui, preface).ml(7).italic().text_color(fg.alpha(0.9));
+                                            setting_text(ui, scope_label).italic()
                                                 .text_color(pal.text_link_fg);
-                                            ui.text(")").italic().text_size(13).text_color(fg.alpha(0.9));
+                                            setting_text(ui, ")").italic().text_color(fg.alpha(0.9));
                                         }
                                     });
                                     if let Some(badge) = row.unsupported_badge() {
@@ -138,7 +143,7 @@ pub(super) fn render_setting_row(
                                 let (toggled, label) = ui.container(Style::row().w_fill().gap(9).items_start())
                                     .children_with_response(|ui| {
                                         let toggled = crate::vsc_ui::VscCheckbox::show(ui, val, "");
-                                        ui.text(&row.description).text_size(13).line_height(13.0 * 1.4)
+                                        setting_text(ui, &row.description).line_height(line)
                                             .text_color(fg.alpha(0.9));
                                         toggled
                                     });
@@ -156,19 +161,21 @@ pub(super) fn render_setting_row(
                             return;
                         }
 
-                        ui.container(Style::column().w_fill().min_h(20).justify_center())
+                        ui.container(Style::column().w_fill().min_h(line).justify_center())
                             .children(|ui| {
                                 let draw = |ui: &mut Ui<'_>, text: &str, color: cpui::Color| {
                                     if !text.is_empty() {
                                         // settingsEditor2.css:519-524 `color: var(--vscode-foreground); opacity: 0.9`.
-                                        ui.text(text).text_size(13).line_height(13.0 * 1.4)
+                                        setting_text(ui, text).line_height(line)
                                             .text_color(color.alpha(0.9));
                                     }
                                 };
                                 if let Some((before, label, after)) = inline_link(&row.description) {
                                     ui.row().children(|ui| {
-                                        draw(ui, before, fg);
-                                        draw(ui, label, pal.text_link_fg);
+                                        for (run, color) in [(before, fg), (label, pal.text_link_fg)] {
+                                            let width = crate::vsc_ui::floating_menu::text_width(ui, run);
+                                            ui.container(Style::row().w(width)).children(|ui| draw(ui, run, color));
+                                        }
                                         draw(ui, after, fg);
                                     });
                                 } else {
@@ -265,8 +272,10 @@ pub(super) fn render_setting_row(
                             });
                     });
             });
+            // listView.ts:1814,1839 measures each dynamic row with integer offsetHeight.
+            let height = content.rect().h;
+            ui.container(Style::row().h(bottom + height.round() - height)).children(|_| {});
         });
-
     action
 }
 

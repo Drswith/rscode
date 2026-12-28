@@ -78,7 +78,7 @@ pub fn is_tooltip_alt_locked() -> bool {
 /// Locked skinless VS Code hover tooltip card.
 pub struct VscHoverTooltip;
 
-mod glass;
+pub(crate) mod glass;
 pub(crate) use glass::{InputBackdrop, capture_toast};
 
 impl VscHoverTooltip {

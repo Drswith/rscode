@@ -158,6 +158,17 @@ const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "07_04_notification_toast_button_hover"),
     // Wave 3s
     ("light_2026_modern", "04_01_quick_input_initial_help"),
+    // Wave 3t
+    ("dark_2026_modern", "05_02_explorer_row_focused_active"),
+    ("dark_2026_modern", "05_03_explorer_row_blurred_inactive"),
+    ("dark_2026_modern", "05_04_explorer_tree_filter_highlight"),
+    ("dark_2026_modern", "06_02_search_sidebar_input_focus"),
+    ("dark_2026_modern", "06_04_settings_select_dropdown_open"),
+    ("dark_2026_modern", "08_01_search_widget_replace_expanded"),
+    ("dark_modern_classic", "06_02_search_sidebar_input_focus"),
+    ("dark_modern_classic", "06_04_settings_select_dropdown_open"),
+    ("dark_modern_classic", "08_01_search_widget_replace_expanded"),
+    ("light_2026_modern", "02_05_breadcrumb_segment_hover"),
 ];
 
 /// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
@@ -309,6 +320,8 @@ const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
     ("light_2026_modern", "07_04_notification_toast_button_hover"),
     // Wave 3s
     ("light_2026_modern", "04_01_quick_input_initial_help"),
+    // Wave 3t
+    ("light_2026_modern", "02_05_breadcrumb_segment_hover"),
 ];
 
 fn repo_root() -> PathBuf {

@@ -124,9 +124,19 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     total_len += 1;
                 }
                 let selected = breadcrumb_picker::selected_segment(group.id, tab.id);
-                let out = VscBreadcrumbs::show_selected(
-                    ui, &segs[..total_len], selected, Some((super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay)),
-                );
+                let out = VscBreadcrumbs::show_selected(ui, &segs[..total_len], selected, |ui, item| {
+                    let renderer = if ctx.glass_opacity.is_some() && tab.kind == TabKind::Text {
+                        breadcrumb_renderer(ui, item.hovered())
+                    } else {
+                        None
+                    };
+                    crate::vsc_ui::tabs::resource_hover(
+                        ui, item, super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay,
+                        None, |ui, bounds| breadcrumb_glass(
+                            ui, bounds, ctx, group.id, tab.id, &mut renderer?.borrow_mut(),
+                        ),
+                    );
+                });
                 if let Some(clicked_idx) = out.clicked_index {
                     let is_sym = breadcrumb_picker::is_symbol_segment_idx(
                         tab.kind,
@@ -411,4 +421,175 @@ fn render_external_conflict_banner(
             }
         });
     });
+}
+
+// cpui needs a font preload to create an offscreen target. Start it during
+// the hover delay, then share the live editor's font system for painting.
+fn breadcrumb_renderer(
+    ui: &mut Ui<'_>,
+    hovered: bool,
+) -> Option<std::rc::Rc<std::cell::RefCell<cpui_render::Renderer>>> {
+    use cpui_render::{FontPreload, Renderer};
+    let wake = ui.waker();
+    ui.local_mut("breadcrumb-renderer", || (None, None), |(pending, ready)| {
+        if hovered && pending.is_none() && ready.is_none() {
+            let (tx, rx) = std::sync::mpsc::sync_channel(1);
+            std::thread::spawn(move || {
+                if let Ok(fonts) = FontPreload::new(&cpui::FontSet::default())
+                    && tx.send(fonts).is_ok()
+                {
+                    wake.wake();
+                }
+            });
+            *pending = Some(rx);
+        }
+        if let Some(fonts) = pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            let renderer = Renderer::offscreen_with_preload(1., 1., 1., cpui::Color::hex(0), fonts);
+            *ready = Some(std::rc::Rc::new(std::cell::RefCell::new(renderer)));
+            *pending = None;
+        }
+        ready.clone()
+    })
+}
+
+// frostedGlass.css:12,59–63,156–174. Filter the editor before tinting the padding box.
+fn breadcrumb_glass(
+    ui: &mut Ui<'_>,
+    bounds: Rect,
+    ctx: &GroupRenderCtx<'_>,
+    group_id: u64,
+    tab_id: u64,
+    renderer: &mut cpui_render::Renderer,
+) -> Option<cpui::Bitmap> {
+    use crate::vsc_ui::{CORNER_RADIUS_LARGE, STROKE_THICKNESS, tooltip::glass};
+
+    let opacity = ctx.glass_opacity?;
+    let snap = ctx.paint_snapshots.get(&(group_id as u32)).filter(|s| s.tab_id == tab_id)?;
+    let view = ctx.tab_views.get(&tab_id)?;
+    let entry = ctx.buffers.get(&snap.buffer_id)?;
+    let canvas = snap.last_rect;
+    let radius = CORNER_RADIUS_LARGE - STROKE_THICKNESS;
+    if bounds.intersect(canvas) != bounds || bounds.w < 2. * radius || bounds.h < 2. * radius {
+        return None;
+    }
+    // Cache both caret phases under one revision so blinking never evicts the other image.
+    let revision = hash_editor_revision(
+        entry, snap.is_group_active, snap.is_editor_focused, false,
+        snap.scroll_x, snap.scroll_y, &snap.preedit, snap.preedit_cursor.clone().map(|r| (r.start, r.end)),
+        snap.find_matches.as_ref().map(|m| m.len()), snap.active_find_match, &view.folded_lines,
+        ctx.diagnostics_revision, ctx.inlay_hints_revision, ctx.debug_gutter_revision,
+        ctx.settings_revision, &ctx.theme.id, canvas.w, canvas.h,
+    );
+    let (w, h) = (bounds.w as usize, bounds.h as usize);
+    let (dx, dy) = (canvas.x - bounds.x, canvas.y - bounds.y);
+    let c = &ctx.theme.colors;
+    let tint = c.widget_surface.editor_hover_widget_background;
+    let fonts = ui.font_system().clone();
+    let key = (
+        "breadcrumb-glass", tab_id, revision, fonts.revision(), w, h,
+        [dx, dy, opacity].map(f32::to_bits), tint, c.editor_bg,
+    );
+    let paint = || {
+        let mut kernel = glass::kernel();
+        let sum = kernel.iter().sum::<f32>();
+        for weight in &mut kernel {
+            *weight /= sum;
+        }
+        let pad = (kernel.len() / 2) as f32;
+        let rect = Rect::new(dx + pad, dy + pad, canvas.w, canvas.h);
+        let opts = &ctx.lang_settings.get(&entry.language).unwrap_or(ctx.default_settings).render;
+        renderer.set_font_system(fonts);
+        let image = renderer.draw_transparent(bounds.w + 2. * pad, bounds.h + 2. * pad, |frame| {
+            frame.rect(frame.bounds(), to_cpui_color(c.editor_bg));
+            crate::editor_canvas::paint_editor_viewport_with_options(
+                frame, rect, &entry.buffer, &entry.syntax, &entry.gutter_diff, &[],
+                rscode_lsp::PositionEncoding::Utf16, &view.folded_lines, ctx.theme, snap, opts,
+                &mut Vec::new(), &mut Vec::new(), &mut cpui_render::Path::new(),
+            );
+        });
+        let blurred = blur_editor(&image, &kernel);
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for (i, base) in blurred.into_iter().enumerate() {
+            let color = base.mix(tint.opaque(), tint.alpha_f32() * opacity);
+            let alpha = glass::rounded_coverage(i % w, i / w, w, h, radius);
+            rgba.extend([color.r, color.g, color.b, (alpha * 255.).round() as u8]);
+        }
+        cpui::Bitmap::from_rgba(w as u32, h as u32, rgba)
+    };
+    ui.local_mut(key, || [None, None], |phases| {
+        let layer = &mut phases[usize::from(snap.blink_visible)];
+        if layer.is_none() {
+            *layer = paint();
+        }
+        layer.clone()
+    })
+}
+
+fn blur_editor(image: &cpui_render::Snapshot, kernel: &[f32]) -> Vec<rscode_theme::Rgba8> {
+    use rscode_theme::Rgba8;
+    let stride = image.width as usize;
+    let w = stride + 1 - kernel.len();
+    let h = image.height as usize + 1 - kernel.len();
+    let mut rows = Vec::with_capacity(w * image.height as usize);
+    for row in image.pixels.chunks_exact(stride) {
+        for window in row.windows(kernel.len()) {
+            let mut rgb = [0.; 3];
+            for (&pixel, &weight) in window.iter().zip(kernel) {
+                let [_, r, g, b] = pixel.to_be_bytes();
+                rgb[0] += f32::from(r) * weight;
+                rgb[1] += f32::from(g) * weight;
+                rgb[2] += f32::from(b) * weight;
+            }
+            rows.push(rgb);
+        }
+    }
+    let mut out = Vec::with_capacity(w * h);
+    for i in 0..w * h {
+        let mut rgb = [0.; 3];
+        for (pixel, weight) in rows[i..].iter().step_by(w).zip(kernel) {
+            rgb[0] += pixel[0] * weight;
+            rgb[1] += pixel[1] * weight;
+            rgb[2] += pixel[2] * weight;
+        }
+        let [r, g, b] = rgb.map(|v| v.round() as u8);
+        out.push(Rgba8 { r, g, b, a: 255 });
+    }
+    out
+}
+
+#[test]
+fn editor_blur_preserves_color_and_filters_both_axes() {
+    let mut image = cpui_render::Snapshot { width: 5, height: 5, pixels: vec![0xff0000ff; 25] };
+    image.pixels[12] = 0xffff0000;
+    let pixels = blur_editor(&image, &[0.25, 0.5, 0.25]);
+    assert_eq!(pixels.len(), 9);
+    assert_eq!(pixels[4], rscode_theme::Rgba8::rgb(0x4000bf));
+    assert_eq!(pixels[0], rscode_theme::Rgba8::rgb(0x1000ef));
+    assert_eq!(pixels[1], pixels[3]);
+}
+
+#[test]
+fn clicking_outline_ellipsis_between_symbols_opens_picker() {
+    use crate::WorkbenchApp;
+    use cpui_test::{Harness, Role, Setup};
+
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    app.open_memory_buffer(
+        "src/example.ts".into(),
+        "export function start() {}\n\nexport function finish() {}\n",
+        false,
+    );
+    app.goto_line_in_active_tab(2, Some(1));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let item = h.find(Role::Label, "…").expect("outline between symbols");
+    h.click_at(item.center());
+    h.settle();
+    assert!(h.find(Role::Label, "start").is_some());
+    assert!(h.find(Role::Label, "finish").is_some());
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(h.find(Role::Label, "finish").is_none());
 }

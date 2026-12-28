@@ -255,6 +255,8 @@ pub fn render_explorer_tree_compact(
                             if row.is_dir {
                                 if !icons.hides_explorer_arrows() {
                                     if !modern { ui.container(Style::row().w(1)); }
+                                    // codicons.ts:26 and tree.css:66-68: expanded uses chevron-down.
+                                    let ink = to_cpui_color(colors.icon_fg);
                                     render_codicon(
                                         ui,
                                         icons,
@@ -266,7 +268,7 @@ pub fn render_explorer_tree_compact(
                                         },
                                         if row.is_expanded { "▾" } else { "▸" },
                                         16.0,
-                                        to_cpui_color(colors.icon_fg),
+                                        if row.is_expanded { crate::vsc_ui::diagonal_ink(ink) } else { ink },
                                     );
                                 }
                                 ui.container(Style::row().w(if modern { 4 } else { 3 }));
@@ -314,10 +316,7 @@ pub fn render_explorer_tree_compact(
                                     ui, &row.name, &ux.filter, label_fg, match_bg, false,
                                 );
                             } else {
-                                ui.text(row.name.as_str())
-                                    .text_size(13.0)
-                                    .truncate()
-                                    .text_color(label_fg);
+                                super::render_name(ui, &row.name, label_fg);
                             }
                             if let Some(cnt) = match_badge {
                                 // explorerViewer.ts uses list.filterMatchBackground (listColors.ts).

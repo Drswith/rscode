@@ -167,7 +167,7 @@ pub(super) fn render_group_tab_bar(
                         if tab.kind == TabKind::Text {
                             crate::vsc_ui::tabs::resource_hover(
                                 ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path),
-                                ctx.tab_hover_delay, Some(if is_modern { 1.0 } else { 0.0 }),
+                                ctx.tab_hover_delay, Some(if is_modern { 1.0 } else { 0.0 }), |_, _| None,
                             );
                         } else {
                             crate::vsc_ui::VscHoverTooltip::show_tab_title(

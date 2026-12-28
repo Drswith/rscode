@@ -56,7 +56,7 @@ pub fn render_notifications_center(
         let sum: f32 = store
             .items
             .iter()
-            .map(|item| estimate_card_height(item, width) + 1.0)
+            .map(|item| estimate_card_height(item, width, ui.font_system(), font_kinds) + 1.0)
             .sum();
         sum.min(max_list_h)
     };

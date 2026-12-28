@@ -238,7 +238,7 @@ pub fn render_status_bar_context_menu(
 pub fn render_terminal_context_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
-    _has_selection: bool,
+    has_selection: bool,
     keymap: &KeychordMachine,
     ctx: WhenContext,
     nls: &NlsCatalog,
@@ -265,6 +265,12 @@ pub fn render_terminal_context_menu(
             routes.push((id, act));
         });
     });
+    // terminalTabbedView.ts:433–441 and terminalGroup.ts:362–365. Focus
+    // belongs to the invoking split even when Escape dismisses the menu.
+    if resp.secondary_clicked() {
+        ui.focus(resp);
+        return TerminalContextAction::FocusPane { has_selection };
+    }
     pick_route(chosen, routes).unwrap_or(TerminalContextAction::None)
 }
 
@@ -503,6 +509,35 @@ pub(crate) fn panel_header_menu(
 mod tests {
     use super::*;
     use crate::vsc_ui::floating_menu::VscMenuEntry;
+
+    #[test]
+    fn terminal_menu_focus_and_selection_belong_to_the_clicked_split() {
+        use cpui_test::{Harness, Role, Setup};
+
+        let mut app = WorkbenchApp::new(Vec::new());
+        app.split_terminal(None);
+        let mut h = Harness::with(Setup::new().size(1280, 800), app);
+        h.settle();
+        let pane = |slot| {
+            let r = h.app.terminal_pane_snapshot(slot).unwrap().last_rect;
+            (r.x + r.w / 2., r.y + r.h / 2.)
+        };
+        let (left, right) = (pane(0), pane(1));
+        h.secondary_click_at(right);
+        h.click_at(h.find(Role::Label, "Select All").unwrap().center());
+        assert_eq!(h.app.active_terminal_idx, 1);
+        let selected = h.app.terminal_selection.unwrap();
+        h.secondary_click_at(right);
+        assert_eq!(h.app.terminal_selection, Some(selected));
+        h.key(cpui::Key::Escape);
+        h.secondary_click_at(left);
+        assert!(h.find(Role::Label, "Select All").is_some());
+        assert_eq!(h.app.active_terminal_idx, 0);
+        assert!(h.app.terminal_selection.is_none());
+        h.key(cpui::Key::Escape);
+        assert!(h.find(Role::Label, "Select All").is_none());
+        assert_eq!(h.app.active_terminal_idx, 0);
+    }
 
     #[test]
     fn rail_uses_view_commands_and_the_invoking_windows_shortcuts() {
