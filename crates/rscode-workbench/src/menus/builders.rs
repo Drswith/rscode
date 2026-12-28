@@ -167,9 +167,9 @@ pub fn render_editor_context_menu(
             };
             routes.push((id, act));
             if cmd_id == "editor.action.goToReferences" {
-                m.submenu("Peek", |sm| {
-                    routes.push((vsc_menu_item_for_cmd(sm, "Peek Definition", Some(CommandId::REVEAL_DEFINITION), keymap, ctx, true), EditorContextAction::GoToDefinition));
-                    routes.push((vsc_menu_item_for_cmd(sm, "Peek References", Some(CommandId::FIND_REFERENCES), keymap, ctx, true), EditorContextAction::FindReferences));
+                m.submenu(t(nk::CTX_PEEK), |sm| {
+                    routes.push((vsc_menu_item_for_cmd(sm, t(nk::CTX_PEEK_DEFINITION), Some(CommandId::REVEAL_DEFINITION), keymap, ctx, true), EditorContextAction::GoToDefinition));
+                    routes.push((vsc_menu_item_for_cmd(sm, t(nk::CTX_PEEK_REFERENCES), Some(CommandId::FIND_REFERENCES), keymap, ctx, true), EditorContextAction::FindReferences));
                 });
             }
         });

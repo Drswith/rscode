@@ -151,9 +151,9 @@ impl WorkbenchApp {
         let list = if raw_h <= list_h {
             List::Fits
         } else if hover_enabled && pointer.is_some_and(|(x, y)| list_rect.contains(x, y)) {
-            List::Hovered
+            List::Hovered(raw_h)
         } else {
-            List::Idle
+            List::Idle(raw_h)
         };
         let fade = scrollbar::fade(ui, list);
         let is_dark = self.is_dark_theme;

@@ -50,7 +50,7 @@ pub(super) fn sample(
         right -= width + gap;
     }
     if let [session] = app.terminals.as_slice() {
-        let title = ui.font_system().measure(Font::ui(12.), &session.title);
+        let title = ui.font_system().measure(Font::new(app.font_kinds.system, 11.), &session.title);
         let width = (16. + 4. + title + 3.).min(160.);
         sample_span((right - width).max(panel.x), right, |x, span| {
             add(

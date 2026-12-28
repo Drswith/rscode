@@ -369,10 +369,12 @@ fn render_terminal_tab_row(
                                     if is_active { fg } else { muted },
                                 );
                                 // terminalTabsList.ts:387 and style.css:12. Keep the space out of the accessible name.
-                                let space = ui.font_system().measure(cpui::Font::new(font_kinds.system, 13.0), " ");
+                                let font = crate::vsc_ui::system_font::system_font();
+                                let space = ui.font_system().measure(font, " ") + font.letter_spacing;
                                 ui.text(sess.title.as_str()).ml(space)
-                                    .font(font_kinds.system)
-                                    .text_size(13)
+                                    .font(font.kind)
+                                    .text_size(font.size)
+                                    .letter_spacing(font.letter_spacing)
                                     .truncate()
                                     .w_fill()
                                     .text_color(fg);

@@ -376,6 +376,22 @@ impl WorkbenchApp {
             CommandId::FORMAT_DOCUMENT => {
                 self.trigger_format_document();
             }
+            CommandId::TOGGLE_OUTPUT => {
+                let id = ViewContainerId::Output;
+                let slot = self.view_containers.slot_of(&id);
+                let visible = match slot {
+                    ViewSlot::PrimarySideBar => &mut self.side_bar_visible,
+                    ViewSlot::SecondarySideBar => &mut self.auxiliary_bar_visible,
+                    ViewSlot::Panel => &mut self.panel_visible,
+                };
+                if *visible && self.view_containers.active_view(slot) == Some(&id) {
+                    *visible = false;
+                } else {
+                    self.reveal_view_slot(&id);
+                    self.sync_legacy_view_fields_from_registry();
+                    self.terminal_focused = false;
+                }
+            }
             CommandId::VIEW_PROBLEMS => {
                 self.panel_tab = PanelTab::Problems;
                 self.reveal_view_slot(&ViewContainerId::Problems);

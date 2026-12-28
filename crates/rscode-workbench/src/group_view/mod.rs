@@ -6,6 +6,7 @@ pub(crate) use content::breadcrumb_picker::symbol_preview;
 mod tab_actions;
 mod tab_geometry;
 mod tabs;
+mod watermark;
 
 struct TabPath<'a>(Option<&'a Path>, &'a Path);
 
@@ -89,6 +90,7 @@ impl GroupEvents {
 pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) active_group_id: u64,
     pub(crate) leaf_count: usize,
+    pub(crate) show_tips: bool,
     pub(crate) theme: &'a ThemePackage,
     pub(crate) nls: &'a rscode_workspace::nls::NlsCatalog,
     pub(crate) icons: &'a VsCodeIconTheme,
@@ -267,6 +269,10 @@ fn render_leaf_group(
         let (_, group_resp) = ui
             .container(Style::column().fill().bg(editor_bg).overflow_hidden())
             .children_with_response(|ui| {
+                if group.tabs.is_empty() && ctx.leaf_count == 1 && ctx.workspace_root.is_some() {
+                    watermark::render(ui, group.id, ctx, events);
+                    return;
+                }
                 tabs::render_group_tab_bar(
                     ui,
                     group,

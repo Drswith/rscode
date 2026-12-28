@@ -11,8 +11,8 @@ const FADE: Duration = Duration::from_millis(800);
 pub(super) enum List {
     Closed,
     Fits,
-    Idle,
-    Hovered,
+    Idle(f32),
+    Hovered(f32),
 }
 
 #[derive(Default)]
@@ -23,52 +23,65 @@ enum Visibility {
     Layout(Duration),
     Hover,
     Leaving(Duration),
-    Closed(Duration),
 }
 
-impl Visibility {
+#[derive(Default)]
+struct Scrollbar {
+    visibility: Visibility,
+    overflow_height: Option<f32>,
+}
+
+impl Scrollbar {
     // scrollableElement.ts:595–605,660–696 and scrollbars.css:12–28.
     // The scroll area owns wheel, drag and mouseover while mounted.
     fn update(&mut self, now: Duration, list: List) -> Option<f32> {
         match list {
-            // scrollbarVisibilityController.ts:75–95 starts hidden. Only an
-            // overflow change on a mounted list is a layout reveal.
-            List::Fits => *self = Self::Fits,
-            List::Hovered => *self = Self::Hover,
-            List::Idle => match *self {
-                // No frames are due while closed. Expire the old fade on remount.
-                Self::Closed(at) if now.saturating_sub(at) < FADE => *self = Self::Leaving(at),
-                Self::Closed(_) => *self = Self::Hidden,
-                Self::Fits => *self = Self::Layout(now),
-                Self::Hover => *self = Self::Leaving(now),
-                _ => {}
-            },
-            List::Closed => match *self {
-                Self::Hover => *self = Self::Closed(now),
-                Self::Leaving(at) => *self = Self::Closed(at),
-                Self::Layout(_) | Self::Fits => *self = Self::Hidden,
-                _ => {}
-            },
+            List::Fits => {
+                self.overflow_height = None;
+                self.visibility = Visibility::Fits;
+            }
+            List::Hovered(height) => {
+                self.overflow_height = Some(height);
+                self.visibility = Visibility::Hover;
+            }
+            List::Idle(height) => {
+                // listView.ts updates scrollHeight on the reused ScrollableElement.
+                // A dimension change starts a fresh reveal, even across hide/show.
+                let changed = self
+                    .overflow_height
+                    .replace(height)
+                    .is_some_and(|old| old != height);
+                match self.visibility {
+                    Visibility::Hover => self.visibility = Visibility::Leaving(now),
+                    Visibility::Fits => self.visibility = Visibility::Layout(now),
+                    _ if changed => self.visibility = Visibility::Layout(now),
+                    _ => {}
+                }
+            }
+            // quickInputController.ts:895–954. Keep dimensions, never a hover timer.
+            List::Closed => self.visibility = Visibility::Hidden,
         }
-        let elapsed = match *self {
-            Self::Layout(at) => {
+        let elapsed = match self.visibility {
+            Visibility::Layout(at) => {
                 let age = now.saturating_sub(at);
                 if age < REVEAL {
                     return Some(age.div_duration_f32(REVEAL));
                 }
                 age.saturating_sub(SCROLLBAR_HIDE_DELAY)
             }
-            Self::Leaving(at) | Self::Closed(at) => now.saturating_sub(at),
-            Self::Hover | Self::Hidden | Self::Fits => return None,
+            Visibility::Leaving(at) => now.saturating_sub(at),
+            Visibility::Hover | Visibility::Hidden | Visibility::Fits => return None,
         };
         (elapsed < FADE).then(|| 1.0 - elapsed.div_duration_f32(FADE))
     }
 
     // VscScrollArea drives the intermediate frames, but holds at full opacity.
     fn wake(&self, now: Duration) -> Option<Duration> {
-        match *self {
-            Self::Layout(at) | Self::Leaving(at) if at == now => Some(Duration::ZERO),
-            Self::Layout(at) if now >= at + REVEAL => (at + SCROLLBAR_HIDE_DELAY).checked_sub(now),
+        match self.visibility {
+            Visibility::Layout(at) | Visibility::Leaving(at) if at == now => Some(Duration::ZERO),
+            Visibility::Layout(at) if now >= at + REVEAL => {
+                (at + SCROLLBAR_HIDE_DELAY).checked_sub(now)
+            }
             _ => None,
         }
     }
@@ -76,7 +89,7 @@ impl Visibility {
 
 pub(super) fn fade(ui: &mut Ui<'_>, list: List) -> Option<f32> {
     let now = ui.elapsed();
-    let (opacity, wake) = ui.local_mut("quick-input-scrollbar", Visibility::default, |state| {
+    let (opacity, wake) = ui.local_mut("quick-input-scrollbar", Scrollbar::default, |state| {
         let alpha = state.update(now, list);
         (alpha, state.wake(now))
     });
@@ -87,32 +100,45 @@ pub(super) fn fade(ui: &mut Ui<'_>, list: List) -> Option<f32> {
 }
 
 #[test]
-fn layout_reveals_then_fades_and_mouseleave_survives_reopening() {
-    let mut state = Visibility::default();
+fn layout_and_mouseleave_fade_only_while_mounted() {
+    let mut state = Scrollbar::default();
     let ms = Duration::from_millis;
     assert_eq!(state.update(ms(0), List::Fits), None);
-    assert_eq!(state.update(ms(0), List::Idle), Some(0.0));
-    assert_eq!(state.update(ms(100), List::Idle), Some(1.0));
+    assert_eq!(state.update(ms(0), List::Idle(800.0)), Some(0.0));
+    assert_eq!(state.update(ms(100), List::Idle(800.0)), Some(1.0));
     assert_eq!(state.wake(ms(100)), Some(ms(400)));
-    assert_eq!(state.update(ms(500), List::Idle), Some(1.0));
+    assert_eq!(state.update(ms(500), List::Idle(800.0)), Some(1.0));
     assert_eq!(state.wake(ms(500)), Some(Duration::ZERO));
-    assert_eq!(state.update(ms(900), List::Idle), Some(0.5));
-    assert_eq!(state.update(ms(1300), List::Idle), None);
-    assert_eq!(state.update(ms(1400), List::Hovered), None);
-    assert_eq!(state.update(ms(1800), List::Closed), Some(1.0));
-    assert_eq!(state.update(ms(2200), List::Idle), Some(0.5));
-    assert_eq!(state.update(ms(2600), List::Idle), None);
+    assert_eq!(state.update(ms(900), List::Idle(800.0)), Some(0.5));
+    assert_eq!(state.update(ms(1300), List::Idle(800.0)), None);
+    assert_eq!(state.update(ms(1400), List::Hovered(800.0)), None);
+    assert_eq!(state.update(ms(1400), List::Idle(800.0)), Some(1.0));
+    assert_eq!(state.update(ms(1800), List::Idle(800.0)), Some(0.5));
+    assert_eq!(state.update(ms(1800), List::Closed), None);
+    assert_eq!(state.update(ms(2200), List::Idle(800.0)), None);
+    assert_eq!(state.update(ms(2600), List::Idle(800.0)), None);
 }
 
 #[test]
-fn stationary_open_and_expired_mouseleave_do_not_schedule_a_reveal() {
-    let mut state = Visibility::default();
+fn changed_scroll_height_after_hide_starts_a_new_layout_reveal() {
+    let mut state = Scrollbar::default();
+    let ms = Duration::from_millis;
+    state.update(ms(0), List::Hovered(800.0));
+    state.update(ms(20), List::Closed);
+    assert_eq!(state.update(ms(30), List::Idle(600.0)), Some(0.0));
+    assert_eq!(state.update(ms(130), List::Idle(600.0)), Some(1.0));
+    assert_eq!(state.update(ms(1330), List::Idle(600.0)), None);
+}
+
+#[test]
+fn stationary_open_and_closed_hover_do_not_schedule_a_reveal() {
+    let mut state = Scrollbar::default();
     for now in [Duration::ZERO, FADE + REVEAL] {
-        assert_eq!(state.update(now, List::Idle), None);
+        assert_eq!(state.update(now, List::Idle(800.0)), None);
         assert_eq!(state.wake(now), None);
-        assert_eq!(state.update(now + REVEAL, List::Idle), None);
-        assert_eq!(state.update(now + REVEAL, List::Hovered), None);
-        assert_eq!(state.update(now + REVEAL, List::Closed), Some(1.0));
+        assert_eq!(state.update(now + REVEAL, List::Idle(800.0)), None);
+        assert_eq!(state.update(now + REVEAL, List::Hovered(800.0)), None);
+        assert_eq!(state.update(now + REVEAL, List::Closed), None);
     }
 }
 

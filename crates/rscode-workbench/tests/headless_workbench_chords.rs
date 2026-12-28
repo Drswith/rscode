@@ -44,3 +44,48 @@ fn pure_cpu_harness_routes_single_shortcuts_and_two_key_chords() {
     assert!(!harness.app.is_dark_theme);
     assert_eq!(harness.app.colors.editor_bg.to_rgb_u32(), 0xFFFFFF);
 }
+
+#[test]
+fn output_shortcut_switches_from_terminal_and_toggles_the_panel() {
+    use rscode_workbench::ViewContainerId;
+    use rscode_workspace::Platform;
+    let mut h = Harness::new(WorkbenchApp::with_platform(Vec::new(), Platform::MacOs));
+    let output = |h: &Harness<WorkbenchApp>| {
+        h.find(Role::Label, "Output").is_some() || h.find(Role::Label, "OUTPUT").is_some()
+    };
+    assert_eq!(
+        ViewContainerId::Output.focus_command(),
+        Some(CommandId::TOGGLE_OUTPUT)
+    );
+    h.shortcut(Shortcut::new('`').ctrl());
+    assert!(output(&h));
+    let mut shortcut = Shortcut::new('u').shift();
+    shortcut.mods.cmd = true;
+    for visible in [true, false, true] {
+        h.shortcut(shortcut);
+        h.settle();
+        assert_eq!(output(&h), visible);
+    }
+}
+
+#[test]
+fn workspace_watermark_dispatches_commands_and_respects_tips_setting() {
+    let dir = std::env::temp_dir().join(format!("rscode-watermark-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.apply_settings_jsonc(Some(r#"{"workbench.tips.enabled":false}"#), None)
+        .unwrap();
+    let mut hidden = Harness::new(app);
+    hidden.settle();
+    assert!(hidden.find(Role::Label, "Show All Commands").is_none());
+    let mut visible = Harness::new(WorkbenchApp::new(vec![dir.clone()]));
+    visible.settle();
+    let point = visible
+        .find(Role::Label, "Show All Commands")
+        .unwrap()
+        .center();
+    visible.click_at(point);
+    visible.settle();
+    assert!(visible.find(Role::TextInput, "Type a command...").is_some());
+    std::fs::remove_dir(&dir).unwrap();
+}

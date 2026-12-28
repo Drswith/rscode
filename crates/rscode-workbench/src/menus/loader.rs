@@ -49,7 +49,7 @@ fn platform_fallback_title(cmd_id: &str) -> Option<&'static str> {
         }),
         "workbench.action.terminal.killViewOrEditor"
         | "workbench.action.terminal.killActiveTab" => Some("Kill Terminal"),
-        "workbench.action.terminal.splitActiveTab" => Some("Split Terminal"),
+        "workbench.action.terminal.splitActiveTab" => Some(crate::nls::keys::CTX_SPLIT_TERMINAL.default_en),
         "workbench.action.terminal.unsplit" => Some("Unsplit"),
         "workbench.action.terminal.sizeToContentWidth" => Some("Toggle Size to Content Width"),
         "workbench.action.terminal.rename" => Some(crate::nls::keys::EXPLORER_RENAME.default_en),

@@ -8,7 +8,7 @@
 
 #![allow(missing_docs)]
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Maximum allowed fraction of structural pixels differing by `> 3/255` (`< 0.5%`).
 pub const MAX_STRUCTURAL_DIFF_RATIO: f64 = 0.005;
@@ -370,6 +370,8 @@ fn measure_ink_stats(img: RgbView<'_>, x0: u32, y0: u32, x1: u32, y1: u32) -> In
 }
 
 fn audit_single_glyph_box(golden: RgbView<'_>, actual: RgbView<'_>, gb: &GlyphBox) -> Option<GlyphBoxAudit> {
+    // DOM containers span independent runs. Keep their pixels in the structural pass.
+    if gb.text.contains('\n') { return None; }
     let (x0, y0, x1, y1) = box_interior_rect(gb, golden.width.min(actual.width), golden.height.min(actual.height))?;
     let gs = measure_ink_stats(golden, x0, y0, x1, y1);
     let ac = measure_ink_stats(actual, x0, y0, x1, y1);
@@ -404,13 +406,14 @@ fn audit_adjacent_keycap_gaps(golden: RgbView<'_>, actual: RgbView<'_>, glyph_bo
         let (y0, y1) = ((y_top + 2.0).round().max(0.0) as u32, (y_bot - 2.0).round().min(f64::from(golden.height.min(actual.height))) as u32);
         let (x0, x1) = (gx0.max(0) as u32, (gx1 as u32).min(golden.width.min(actual.width)));
         if y1 <= y0 || x1 <= x0 { continue; }
-        let g_gap_bg = mode_rgb_in_rect(golden, x0, y0, x1, y1);
-        let has_seam = (x0..x1).any(|x| (y0..y1).all(|y| channel_diff(actual.pixel(x, y), g_gap_bg) <= MAX_STRUCTURAL_CHANNEL_DELTA));
+        let has_seam = (x0..x1).any(|x| {
+            (y0..y1).all(|y| channel_diff(actual.pixel(x, y), golden.pixel(x, y)) <= MAX_STRUCTURAL_CHANNEL_DELTA)
+        });
         out.push(KeycapGapCheck {
             left_text: l.text.clone(),
             right_text: r.text.clone(),
             passed: has_seam,
-            failure_reason: (!has_seam).then(|| format!("no clean background seam in gap x={x0}..{x1}, y={y0}..{y1} (expected {})", fmt_hex(g_gap_bg))),
+            failure_reason: (!has_seam).then(|| format!("no matching golden seam in gap x={x0}..{x1}, y={y0}..{y1}")),
         });
     }
     out
@@ -432,22 +435,14 @@ fn estimate_box_bg(img: RgbView<'_>, x0: u32, y0: u32, x1: u32, y1: u32) -> [u8;
     most_frequent_rgb(&samples)
 }
 
-fn mode_rgb_in_rect(img: RgbView<'_>, x0: u32, y0: u32, x1: u32, y1: u32) -> [u8; 3] {
-    let mut samples = Vec::new();
-    for y in y0..y1.min(img.height) {
-        for x in x0..x1.min(img.width) { samples.push(img.pixel(x, y)); }
-    }
-    most_frequent_rgb(&samples)
-}
-
 fn most_frequent_rgb(samples: &[[u8; 3]]) -> [u8; 3] {
-    let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
+    let mut counts: BTreeMap<[u8; 3], usize> = BTreeMap::new();
     for &c in samples { *counts.entry(c).or_insert(0) += 1; }
     counts.into_iter().max_by_key(|&(_, n)| n).map_or([0, 0, 0], |(rgb, _)| rgb)
 }
 
 fn dominant_bg_rgb(img: RgbView<'_>) -> [u8; 3] {
-    let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
+    let mut counts: BTreeMap<[u8; 3], usize> = BTreeMap::new();
     let (sx, sy) = ((img.width / 64).max(1), (img.height / 32).max(1));
     let mut y = 0;
     while y < img.height {
@@ -466,4 +461,47 @@ pub(crate) fn channel_diff(a: [u8; 3], b: [u8; 3]) -> u8 {
 #[inline]
 fn fmt_hex(rgb: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GlyphBox, GlyphBoxKind, RgbView, audit_adjacent_keycap_gaps, audit_dual, most_frequent_rgb};
+
+    fn keycap(x: f64) -> GlyphBox {
+        GlyphBox {
+            kind: GlyphBoxKind::Keycap, text: "K".into(), x, y: 0.0,
+            width: 8.0, height: 10.0, fg_rgb: [255; 3], font_weight: 400,
+        }
+    }
+
+    #[test]
+    fn shaded_golden_seam_passes_but_a_bridge_across_it_fails() {
+        let caps = [keycap(0.0), keycap(10.0)];
+        let mut pixels = [100; 18 * 10 * 3];
+        for (y, row) in pixels.as_chunks_mut::<{ 18 * 3 }>().0.iter_mut().enumerate() {
+            row[8 * 3..10 * 3].fill(10 * y as u8);
+        }
+        let golden = RgbView { width: 18, height: 10, data: &pixels };
+        assert!(audit_adjacent_keycap_gaps(golden, golden, &caps)[0].passed);
+        let mut merged = pixels;
+        merged[(4 * 18 + 8) * 3..(4 * 18 + 10) * 3].fill(100);
+        let actual = RgbView { data: &merged, ..golden };
+        assert!(!audit_adjacent_keycap_gaps(golden, actual, &caps)[0].passed);
+    }
+
+    #[test]
+    fn tied_background_is_independent_of_sample_order() {
+        assert_eq!(most_frequent_rgb(&[[2; 3], [1; 3]]), most_frequent_rgb(&[[1; 3], [2; 3]]));
+    }
+
+    #[test]
+    fn multiline_container_keeps_structural_comparison() {
+        let container = GlyphBox { kind: GlyphBoxKind::Text, text: "a\nb".into(), ..keycap(0.0) };
+        let golden = RgbView { width: 8, height: 10, data: &[0; 240] };
+        let actual = RgbView { data: &[100; 240], ..golden };
+        let audit = audit_dual(golden, actual, &[container]);
+        assert!(audit.glyph_checks.is_empty());
+        assert_eq!(audit.structural_diff_pixels, 80);
+        assert!(!audit.passed);
+    }
 }

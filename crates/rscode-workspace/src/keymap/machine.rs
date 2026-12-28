@@ -108,6 +108,14 @@ impl KeychordMachine {
             machine.push_system_rule(chord_str, command, when_str);
         }
 
+        // output.contribution.ts reserves Ctrl+Shift+U for Linux input methods.
+        let output = if platform == Platform::WindowsLinux && cfg!(target_os = "linux") {
+            "ctrl+k ctrl+h"
+        } else {
+            "mod+shift+u"
+        };
+        machine.push_system_rule(output, CommandId::TOGGLE_OUTPUT, "");
+
         // macOS-specific bindings that would collide with Ctrl+G (GOTO_LINE) on Windows/Linux.
         if platform == Platform::MacOs {
             let macos_extras: &[(&str, CommandId, &str)] = &[

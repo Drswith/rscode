@@ -208,7 +208,7 @@ pub(super) fn build_view_menu(ctx: &MenubarSnapshotContext<'_>) -> Vec<MenubarIt
         cmd_item(ctx, t(nk::VIEW_EXTENSIONS), CommandId::VIEW_EXTENSIONS, false, true),
         MenubarItem::Separator,
         cmd_item(ctx, t(nk::PANEL_PROBLEMS), CommandId::VIEW_PROBLEMS, ctx.panel_visible && ctx.panel_tab == PanelTab::Problems, true),
-        custom_item(t(nk::PANEL_OUTPUT), MenubarAction::OpenPanelTab(PanelTab::Output), ctx.panel_visible && ctx.panel_tab == PanelTab::Output, true),
+        cmd_item(ctx, t(nk::PANEL_OUTPUT), CommandId::TOGGLE_OUTPUT, ctx.panel_visible && ctx.panel_tab == PanelTab::Output, true),
         custom_item(t(nk::PANEL_DEBUG_CONSOLE), MenubarAction::OpenPanelTab(PanelTab::DebugConsole), ctx.panel_visible && ctx.panel_tab == PanelTab::DebugConsole, true),
         cmd_item(ctx, t(nk::PANEL_TERMINAL), CommandId::TOGGLE_TERMINAL, ctx.panel_visible && ctx.panel_tab == PanelTab::Terminal, true),
         MenubarItem::Separator,
