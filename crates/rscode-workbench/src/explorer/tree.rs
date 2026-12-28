@@ -18,9 +18,40 @@ use rscode_workspace::GitFileStatus;
 use crate::menus::builders::ExplorerMenuCommand;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
+// style.css:200-215, workbench.contribution.ts:764-774. At macOS 1x SF Regular,
+// fit CoreText contrast to cpui grayscale across complete Explorer label boxes
+// (sum(actual * reference) / sum(actual²), measured relative to the surface).
+fn label_contrast(ink: Color, surface: Color) -> Color {
+    let channel = |fg: f32, bg: f32| (bg - (bg - fg) * 1.035).clamp(0.0, 1.0);
+    Color {
+        r: channel(ink.r, surface.r),
+        g: channel(ink.g, surface.g),
+        b: channel(ink.b, surface.b),
+        ..ink
+    }
+}
+
+#[test]
+fn label_contrast_preserves_opacity_and_surface() {
+    let theme = rscode_theme::WorkbenchColors::light_modern();
+    let bg = to_cpui_color(theme.side_bar_bg);
+    let ink = to_cpui_color(theme.side_bar_fg).alpha(0.5);
+    let adjusted = label_contrast(ink, bg);
+    assert_eq!(adjusted.a, ink.a);
+    assert!(adjusted.r < ink.r && adjusted.r >= 0.0);
+    assert_eq!(label_contrast(bg, bg), bg);
+}
+
 // style.css:12,59 and tree.css:57-60 — inherit the workbench face, clip overflow.
 pub(super) fn render_name(ui: &mut Ui<'_>, name: &str, fg: Color) {
     let font = crate::layout::sidebar_font(ui, fg);
+    let fg = if cfg!(target_os = "macos") && ui.scale_factor() == 1.0
+        && font.kind != cpui::FontKind::Ui && font.weight == cpui::FontWeight::NORMAL
+    {
+        label_contrast(fg, crate::vsc_ui::VscPalette::current().surface_bg)
+    } else {
+        fg
+    };
     ui.text(name)
         .font(font.kind)
         .font_weight(font.weight)
@@ -173,12 +204,14 @@ pub(crate) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> O
     }
 }
 
-// fontRamp.css:202 overrides the bubble rule in decorationsService.ts:121.
-pub(super) fn bubble_metrics() -> (f32, f32) {
+// fontRamp.css:202-206 overrides decorationsService.ts:121 and iconlabel.css:152.
+pub(super) fn decoration_margin(is_dir: bool) -> f32 {
     if crate::vsc_ui::VscPalette::current().modern_ui {
-        (11.0, 8.0)
+        8.0
+    } else if is_dir {
+        14.0
     } else {
-        (14.0, 14.0)
+        16.0
     }
 }
 
@@ -195,12 +228,15 @@ pub(super) fn render_git_status_decorator(
         return;
     };
     if is_dir {
-        render_codicon(ui, icons, font_kinds, "circle-filled", "●", bubble_metrics().0, color.alpha(0.55));
+        let size = if crate::vsc_ui::VscPalette::current().modern_ui { 11.0 } else { 14.0 };
+        render_codicon(ui, icons, font_kinds, "circle-filled", "●", size, color.alpha(0.55));
     } else {
+        // iconlabel.css:147-154 inherits the workbench face at semibold.
         ui.text(letter)
+            .font(font_kinds.system)
             .text_size(11)
             .font_semibold()
-            .text_color(color);
+            .text_color(color.alpha(color.a * 0.75));
     }
 }
 
