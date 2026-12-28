@@ -22,6 +22,7 @@ pub fn render_extension_status_bar_items(
     state: &ExtensionUiState,
     ui: &mut Ui<'_>,
     fg: cpui::Color,
+    hover_fg: cpui::Color,
     hover_bg: cpui::Color,
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
@@ -30,13 +31,24 @@ pub fn render_extension_status_bar_items(
         return None;
     }
     let mut clicked_cmd = None;
-    for item in &state.status_bar_items {
+    for (idx, item) in state.status_bar_items.iter().enumerate() {
+        let key = 0x5b00_1000_u64 + idx as u64;
+        let last_rect = ui.local_mut(key, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+        let hovered = ui
+            .input()
+            .pointer
+            .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+        let item_fg = if hovered { hover_fg } else { fg };
         let (_, resp) = ui
             .container(Style::row().px(4).h(21).items_center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
-                ui.text(item.text.as_str()).text_size(11).text_color(fg);
+                ui.text(item.text.as_str()).text_size(11).text_color(item_fg);
             });
+        let rect = resp.rect();
+        if rect.w > 0.0 && rect != last_rect {
+            ui.local_mut(key, || rect, |r| *r = rect);
+        }
         if let Some(tip) = item.tooltip.as_deref() {
             workbench_tooltip_owned(ui, &resp, tip, None, Side::Top, keymap, when_ctx);
         }

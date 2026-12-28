@@ -21,6 +21,37 @@ pub const MIN_TERMINAL_TABS_WIDTH: f32 = 100.0;
 /// Maximum width of the vertical terminal instance tree list.
 pub const MAX_TERMINAL_TABS_WIDTH: f32 = 340.0;
 
+/// Formats a terminal panel/tab title from a VS Code template (`terminal.integrated.tabs.title`).
+///
+/// Supports `${process}`, `${sequence}`, and `${separator}` (collapsing empty segments cleanly).
+#[must_use]
+pub fn format_terminal_tab_title(
+    template: &str,
+    session: &TerminalSession,
+    separator: &str,
+) -> String {
+    let process = session.process_title();
+    let sequence = session.sequence_title();
+    if template.is_empty() || template == "${process}" {
+        return process.to_owned();
+    }
+    let sep_sentinel = '\x1f';
+    let expanded = template
+        .replace("${process}", process)
+        .replace("${sequence}", sequence)
+        .replace("${separator}", "\x1f");
+    let parts: Vec<&str> = expanded
+        .split(sep_sentinel)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        process.to_owned()
+    } else {
+        parts.join(separator)
+    }
+}
+
 /// Renders the standard Panel top-right action bar icons when the active panel view is Terminal:
 /// `+` (New Terminal + profile dropdown chevron), `Split Terminal`, `Clear`, `Kill Terminal`,
 /// and `Maximize Panel Size`.
@@ -39,10 +70,10 @@ pub fn render_terminal_panel_actions(
     let mut action = TerminalPanelAction::None;
 
     ui.row().gap(4).items_center().children(|ui| {
-        // dropdown.css: subtract the chevron's -3px margin from the primary hit area.
+        // Symmetric 22x22 primary action hit target matching dropdown.css / actionbar.css.
         ui.row().gap(0).items_center().children(|ui| {
             let (_, new_r) = ui
-                .container(Style::row().size(22 - 3, 22).pl(3).rounded(4).center())
+                .container(Style::row().size(22, 22).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "add", "+", 16.0, muted);
@@ -63,9 +94,10 @@ pub fn render_terminal_panel_actions(
                 action = TerminalPanelAction::NewTerminal;
             }
 
-            // Profile dropdown chevron
+            // Profile dropdown chevron (dropdown.css:38-44 applies the -3px shift to the chevron,
+            // leaving the primary `+` button a full symmetric 22x22 rounded(4) hit area).
             let (_, prof_r) = ui
-                .container(Style::row().size(16, 22).rounded(4).center())
+                .container(Style::row().size(13, 22).pr(3).rounded(4).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12.0, crate::vsc_ui::codicon_ink(muted));
@@ -371,7 +403,7 @@ fn render_terminal_tab_row(
                                 // terminalTabsList.ts:387 and style.css:12. Keep the space out of the accessible name.
                                 let font = crate::vsc_ui::system_font::system_font();
                                 let space = ui.font_system().measure(font, " ") + font.letter_spacing;
-                                ui.text(sess.title.as_str()).ml(space)
+                                ui.text(sess.process_title()).ml(space)
                                     .font(font.kind)
                                     .text_size(font.size)
                                     .letter_spacing(font.letter_spacing)
@@ -436,6 +468,17 @@ fn render_terminal_tab_row(
         if next_rect.w > 0.0 && (next_rect != last_rect || row_resp.secondary_clicked()) {
             let state = (next_rect, targeted || row_resp.secondary_clicked());
             ui.local_mut(state_key, || state, |r| *r = state);
+        }
+        if !sess.sequence_title().is_empty() {
+            crate::tooltip::workbench_tooltip_owned(
+                ui,
+                &row_resp,
+                sess.sequence_title(),
+                None,
+                Side::Top,
+                keymap,
+                when_ctx,
+            );
         }
         if row_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);

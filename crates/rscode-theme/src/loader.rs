@@ -254,6 +254,9 @@ impl ThemeLoader {
         if !has("editor.foreground") && let Some(c) = base_fg { colors.editor_fg = c; }
         if !has("panel.border") && let Some(c) = base_border { colors.panel_border = c; }
         if !has("statusBar.border") && let Some(c) = base_border { colors.status_bar_border = c; }
+        if !has("statusBarItem.hoverForeground") {
+            colors.status_bar_item_hover_fg = colors.status_bar_fg;
+        }
         if !has("quickInput.background") && let Some(c) = get_color("editorWidget.background") {
             colors.quick_input_bg = c;
         }

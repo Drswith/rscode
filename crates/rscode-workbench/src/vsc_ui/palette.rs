@@ -207,6 +207,8 @@ pub struct VscPalette {
     pub panel_title_inactive_fg: Color,
     /// `--vscode-panelTitle-activeBorder`
     pub panel_title_active_border: Color,
+    /// `--vscode-statusBarItem-hoverForeground`
+    pub status_bar_item_hover_fg: Color,
 
     // Common workbench semantics
     /// `--vscode-quickInputList-focusBackground` / `--vscode-list-activeSelectionBackground`
@@ -430,6 +432,7 @@ impl VscPalette {
             panel_title_active_fg: rgba_to_color(colors.panel_title_active_fg),
             panel_title_inactive_fg: rgba_to_color(colors.panel_title_inactive_fg),
             panel_title_active_border: rgba_to_color(colors.panel_title_active_border),
+            status_bar_item_hover_fg: rgba_to_color(colors.status_bar_item_hover_fg),
             list_focus_bg: rgba_to_color(colors.quick_input_list_focus_bg),
             list_focus_fg: rgba_to_color(colors.quick_input_list_focus_fg),
             hover_bg: rgba_to_color(colors.list_hover_bg),

@@ -194,7 +194,7 @@ impl WorkbenchApp {
         };
         let program = self.terminal_settings.shell_override.clone().or_else(|| std::env::var("SHELL").ok());
         if let Some(title) = program.as_deref().and_then(|p| std::path::Path::new(p).file_name()?.to_str()) {
-            title.clone_into(&mut shell.title);
+            shell.set_process_title(title);
         }
         let snapshot = self.scm_view.snapshot();
         let dirty = snapshot.is_some_and(|s| !s.staged.is_empty() || !s.working_tree.is_empty());

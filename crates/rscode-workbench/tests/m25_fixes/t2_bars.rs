@@ -1,0 +1,415 @@
+//! Deterministic `M25-T2` (`ADR-0013` §2.1, §2.2, §2.6, §2.9 / `DRS-377`) tests.
+
+use std::path::Path;
+
+use cpui_test::{Harness, Role, Setup};
+use rscode_terminal::{TerminalPalette, TerminalSession};
+use rscode_theme::{IconThemeProvider, Rgba8, ThemeLoader, ThemePackage, VsCodeIconTheme};
+use rscode_workbench::terminal_panel::format_terminal_tab_title;
+use rscode_workbench::vsc_ui::VscPalette;
+use rscode_workbench::{PanelTab, WorkbenchApp};
+
+#[derive(Clone)]
+struct Snap {
+    width: usize,
+    height: usize,
+    pixels: Vec<u32>,
+}
+
+fn capture(h: &Harness<WorkbenchApp>) -> Snap {
+    let s = h.snapshot();
+    Snap {
+        width: s.width as usize,
+        height: s.height as usize,
+        pixels: s.pixels.clone(),
+    }
+}
+
+fn make_app(theme_id: &str, modern: bool) -> Harness<WorkbenchApp> {
+    let mut app = WorkbenchApp::with_platform(Vec::new(), rscode_workspace::Platform::MacOs);
+    let json = format!(
+        r#"{{ "workbench.colorTheme": "{theme_id}", "workbench.experimental.modernUI": {modern} }}"#
+    );
+    app.apply_settings_jsonc(Some(&json), None)
+        .expect("apply settings");
+    let mut fonts = cpui_test::fonts();
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    h
+}
+
+fn px_rgb(snap: &Snap, x: f32, y: f32) -> (u8, u8, u8) {
+    let ix = (x.round() as i32).clamp(0, snap.width as i32 - 1) as usize;
+    let iy = (y.round() as i32).clamp(0, snap.height as i32 - 1) as usize;
+    let p = snap.pixels[iy * snap.width + ix];
+    (((p >> 16) & 0xFF) as u8, ((p >> 8) & 0xFF) as u8, (p & 0xFF) as u8)
+}
+
+fn rgb_dist(a: (u8, u8, u8), b: (u8, u8, u8)) -> i32 {
+    (a.0 as i32 - b.0 as i32)
+        .abs()
+        .max((a.1 as i32 - b.1 as i32).abs())
+        .max((a.2 as i32 - b.2 as i32).abs())
+}
+
+fn find_panel_label(h: &Harness<WorkbenchApp>, text: &str) -> cpui_test::Element {
+    let panel = h.app.last_layout.panel_rect.expect("panel rect");
+    h.all(Role::Label)
+        .into_iter()
+        .find(|el| {
+            el.name() == Some(text)
+                && el.center().0 >= panel.x
+                && el.center().0 <= panel.right()
+                && el.center().1 >= panel.y
+                && el.center().1 <= panel.y + 40.0
+        })
+        .unwrap_or_else(|| panic!("panel header label `{text}` not found"))
+}
+
+fn luma(rgb: (u8, u8, u8)) -> f32 {
+    0.2126 * f32::from(rgb.0) + 0.7152 * f32::from(rgb.1) + 0.0722 * f32::from(rgb.2)
+}
+
+/// ADR-0013 §2.1 (#1): Terminal `+` button is a symmetric 22x22 rounded(4) hit target with
+/// centered codicon and non-overlapping boundary before the profile dropdown `▾`.
+#[test]
+fn t2_terminal_plus_button_is_symmetric_22x22_and_non_clipping() {
+    let mut h = make_app("Dark 2026", true);
+    h.app.panel_visible = true;
+    h.app.panel_tab = PanelTab::Terminal;
+    h.app.new_terminal();
+    h.settle();
+
+    let icons = VsCodeIconTheme::builtin_for_appearance(true);
+    let add_glyph = icons.codicon_char("add").unwrap().to_string();
+    let chev_glyph = icons.codicon_char("chevron-down").unwrap().to_string();
+
+    let add_el = find_panel_label(&h, &add_glyph);
+    let (add_cx, add_cy) = add_el.center();
+    let chev_el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|el| {
+            el.name() == Some(chev_glyph.as_str())
+                && el.center().0 > add_cx
+                && (el.center().1 - add_cy).abs() < 4.0
+        })
+        .expect("chevron-down label next to add");
+
+    let panel = h.app.last_layout.panel_rect.expect("panel rect");
+    let hdr_y_lo = panel.y.round() as i32;
+    let hdr_y_hi = (panel.y + 34.0).round() as i32;
+    let idle = capture(&h);
+
+    // Hover `+` to paint its rounded hover background and measure exact rendered bounds.
+    h.move_to((add_cx, add_cy));
+    h.frame();
+    let hovered = capture(&h);
+    let sample_y = (add_cy - 8.0).round() as i32;
+    assert!(sample_y >= hdr_y_lo && sample_y <= hdr_y_hi);
+
+    let mut xs = Vec::new();
+    for x in (add_cx as i32 - 20)..=(add_cx as i32 + 20) {
+        if rgb_dist(px_rgb(&hovered, x as f32, sample_y as f32), px_rgb(&idle, x as f32, sample_y as f32)) > 4 {
+            xs.push(x);
+        }
+    }
+    let plus_left = *xs.first().expect("left edge of hovered + button") as f32;
+    let plus_right = (*xs.last().expect("right edge of hovered + button") + 1) as f32;
+    let plus_w = plus_right - plus_left;
+    let plus_center_x = (plus_left + plus_right) * 0.5;
+
+    assert!(
+        (plus_w - 22.0).abs() <= 0.5,
+        "terminal + button width must be 22.0px, got {plus_w} ({plus_left}..{plus_right})"
+    );
+    assert!(
+        (add_cx - plus_center_x).abs() <= 0.5,
+        "terminal + icon center_x ({add_cx}) must match button center_x ({plus_center_x})"
+    );
+
+    // Measure chevron hit rect boundary by hovering the chevron glyph.
+    let (chev_cx, chev_cy) = chev_el.center();
+    h.move_to((chev_cx, chev_cy));
+    h.frame();
+    let chev_hov = capture(&h);
+    let mut cxs = Vec::new();
+    for x in (chev_cx as i32 - 16)..=(chev_cx as i32 + 16) {
+        if rgb_dist(px_rgb(&chev_hov, x as f32, sample_y as f32), px_rgb(&idle, x as f32, sample_y as f32)) > 4 {
+            cxs.push(x);
+        }
+    }
+    let chev_left = *cxs.first().expect("left edge of hovered chevron button") as f32;
+    assert!(
+        plus_right <= chev_left + 0.5,
+        "terminal + right edge ({plus_right}) must not overlap chevron left edge ({chev_left})"
+    );
+}
+
+/// ADR-0013 §2.2 (#2): Decouple terminal `${process}` title from OSC `0`/`2` `${sequence}`.
+#[test]
+fn t2_terminal_osc_title_preserves_process_title_in_panel_header() {
+    let osc_title = "drs@Drs-MacBook-Pro:~/workspaces/personal/rscode";
+    let seq = format!("\x1b]2;{osc_title}\x07");
+
+    let mut h = make_app("Dark 2026", true);
+    h.app.panel_visible = true;
+    h.app.panel_tab = PanelTab::Terminal;
+    let shell_path = if Path::new("/bin/zsh").exists() {
+        Some("/bin/zsh".to_owned())
+    } else {
+        None
+    };
+    let mut sess = if let Some(shell) = shell_path {
+        match TerminalSession::spawn(
+            Path::new("."),
+            Some(&shell),
+            80,
+            24,
+            Box::new(|| {}),
+        ) {
+            Ok(s) => s,
+            Err(_) => TerminalSession::headless(9001, "zsh", 80, 24, TerminalPalette::dark_modern()),
+        }
+    } else {
+        TerminalSession::headless(9001, "zsh", 80, 24, TerminalPalette::dark_modern())
+    };
+    sess.feed_output(seq.as_bytes());
+    assert_eq!(sess.process_title(), "zsh");
+    assert_eq!(sess.sequence_title(), osc_title);
+    assert_eq!(
+        format_terminal_tab_title("${process}", &sess, " - "),
+        "zsh"
+    );
+    assert_eq!(
+        format_terminal_tab_title("${process}${separator}${sequence}", &sess, " - "),
+        format!("zsh - {osc_title}")
+    );
+    assert_eq!(
+        format_terminal_tab_title("${sequence}", &sess, " - "),
+        osc_title
+    );
+
+    if h.app.terminals().is_empty() {
+        h.app.new_terminal();
+    }
+    while h.app.terminals().len() > 1 {
+        h.app.kill_active_terminal();
+    }
+    assert_eq!(h.app.terminals().len(), 1);
+    let expected_proc = h
+        .app
+        .active_terminal_mut()
+        .expect("active terminal session")
+        .process_title()
+        .to_owned();
+    h.app
+        .active_terminal_mut()
+        .expect("active terminal session")
+        .feed_output(seq.as_bytes());
+    h.settle();
+
+    // Panel header displays the short process title (NOT the full OSC string).
+    let label = find_panel_label(&h, &expected_proc);
+    assert_eq!(label.name(), Some(expected_proc.as_str()));
+    assert!(
+        h.all(Role::Label)
+            .iter()
+            .all(|el| el.name() != Some(osc_title)),
+        "panel header must not render raw OSC sequence title by default"
+    );
+    assert_eq!(h.app.active_terminal().unwrap().sequence_title(), osc_title);
+    h.app.kill_active_terminal();
+}
+
+/// ADR-0013 §2.6 (#6): Hovering an inactive Modern panel tab hides BOTH adjacent `|` dividers
+/// with symmetric horizontal slot margins around the hover pill.
+#[test]
+fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
+    let mut h = make_app("Dark 2026", true);
+    h.app.panel_visible = true;
+    h.app.panel_tab = PanelTab::Terminal;
+    h.settle();
+
+    let panel = h.app.last_layout.panel_rect.expect("panel rect");
+    let divider_c = h.app.colors.tab_divider;
+    let divider_rgb = (divider_c.r, divider_c.g, divider_c.b);
+    let hover_c = h.app.colors.modern_tab_hover_bg;
+    let hover_rgb = (hover_c.r, hover_c.g, hover_c.b);
+
+    let output_el = find_panel_label(&h, "Output");
+    let debug_el = find_panel_label(&h, "Debug Console");
+    let term_el = find_panel_label(&h, "Terminal");
+    let problems_el = find_panel_label(&h, "Problems");
+
+    let y_lo = (panel.y + 8.0).round() as i32;
+    let y_hi = (panel.y + 24.0).round() as i32;
+    let prob_out_x0 = problems_el.rect().right().round() as i32;
+    let prob_out_x1 = output_el.rect().x.round() as i32;
+    let out_dbg_x0 = output_el.rect().right().round() as i32;
+    let out_dbg_x1 = debug_el.rect().x.round() as i32;
+    let dbg_term_x0 = debug_el.rect().right().round() as i32;
+    let dbg_term_x1 = term_el.rect().x.round() as i32;
+
+    // Locate exact 1px divider column in idle frame (a column differing from rail_bg along >= 14/17 rows).
+    let rail_c = h.app.colors.connected_tabs_bg;
+    let rail_rgb = (rail_c.r, rail_c.g, rail_c.b);
+    let find_divider_col = |snap: &Snap, x0: i32, x1: i32| -> Option<i32> {
+        (x0..=x1).find(|&x| {
+            let line_hits = (y_lo..=y_hi)
+                .filter(|&y| {
+                    let c = px_rgb(snap, x as f32, y as f32);
+                    rgb_dist(c, divider_rgb) <= 2 && rgb_dist(c, rail_rgb) > 4
+                })
+                .count();
+            let above = px_rgb(snap, x as f32, (y_lo - 3) as f32);
+            line_hits >= 14 && rgb_dist(above, rail_rgb) <= 2
+        })
+    };
+
+    // Idle state MUST render the 1x16 vertical dividers between adjacent inactive tabs.
+    let idle = capture(&h);
+    let left_div_x = find_divider_col(&idle, prob_out_x0, prob_out_x1)
+        .expect("idle panel tab bar must draw | divider between Problems and Output");
+    let right_div_x = find_divider_col(&idle, out_dbg_x0, out_dbg_x1)
+        .expect("idle panel tab bar must draw | divider between Output and Debug Console");
+
+    // Hover `Output`: BOTH left (Problems|Output) and right (Output|Debug Console) dividers vanish.
+    h.move_to(output_el.center());
+    h.frame();
+    let hov_out = capture(&h);
+    assert_eq!(
+        find_divider_col(&hov_out, left_div_x - 2, left_div_x + 2),
+        None,
+        "hovering Output must hide left | divider at x={left_div_x}"
+    );
+    assert_eq!(
+        find_divider_col(&hov_out, right_div_x - 2, right_div_x + 2),
+        None,
+        "hovering Output must hide right | divider at x={right_div_x}"
+    );
+
+    // Hover `Debug Console` (adjacent to active `Terminal`): no left `|` divider, no right `|` divider,
+    // and symmetric horizontal pill padding inside its slot.
+    h.move_to(debug_el.center());
+    h.frame();
+    let hov_dbg = capture(&h);
+    assert_eq!(
+        find_divider_col(&hov_dbg, right_div_x - 2, right_div_x + 2),
+        None,
+        "hovering Debug Console must hide left | divider at x={right_div_x}"
+    );
+    assert_eq!(
+        find_divider_col(&hov_dbg, dbg_term_x0, dbg_term_x1),
+        None,
+        "hovering Debug Console must not leave any | divider adjacent to active Terminal"
+    );
+
+    // Measure horizontal pill edges above glyph ink by diffing against idle frame.
+    let py = (panel.y + 7.0).round() as usize;
+    let _ = hover_rgb;
+    let mut pill_xs = Vec::new();
+    for x in out_dbg_x0..dbg_term_x1 {
+        if rgb_dist(px_rgb(&hov_dbg, x as f32, py as f32), px_rgb(&idle, x as f32, py as f32)) > 4 {
+            pill_xs.push(x);
+        }
+    }
+    assert!(!pill_xs.is_empty(), "hovered Debug Console pill must render hover_bg");
+    let pill_left = *pill_xs.first().unwrap() as f32;
+    let pill_right = (*pill_xs.last().unwrap() + 1) as f32;
+    let (dbg_left_edge, dbg_right_edge) = (debug_el.rect().x, debug_el.rect().right());
+    let left_pad = dbg_left_edge - pill_left;
+    let right_pad = pill_right - dbg_right_edge;
+    assert!(
+        (left_pad - right_pad).abs() <= 1.0,
+        "hovered Debug Console pill must have symmetric horizontal padding: left_pad={left_pad}, right_pad={right_pad}"
+    );
+}
+
+/// ADR-0013 §2.9 (#9): Parse `statusBarItem.hoverForeground` and brighten text/icons on hover
+/// across Dark 2026, Light 2026, and Dark Modern.
+#[test]
+fn t2_status_bar_hover_foreground_brightens_item_text() {
+    let d26 = ThemePackage::dark_2026();
+    let l26 = ThemePackage::light_2026();
+    let dm = ThemePackage::dark_modern();
+    let lm = ThemePackage::light_modern();
+
+    assert_eq!(d26.colors.status_bar_item_hover_fg, Rgba8::rgb(0xFFFFFF));
+    assert_eq!(d26.colors.status_bar_fg, Rgba8::rgb(0x8C8C8C));
+    assert_eq!(l26.colors.status_bar_item_hover_fg, Rgba8::rgb(0x000000));
+    assert_eq!(l26.colors.status_bar_fg, Rgba8::rgb(0x606060));
+    assert_eq!(dm.colors.status_bar_item_hover_fg, Rgba8::rgb(0xFFFFFF));
+    assert_eq!(lm.colors.status_bar_item_hover_fg, Rgba8::rgb(0x000000));
+
+    // Verify fallback when a theme omits `statusBarItem.hoverForeground`.
+    let fallback_theme = ThemeLoader::load_from_jsonc(
+        "no-hover-fg",
+        r##"{"type":"dark","colors":{"statusBar.foreground":"#778899"}}"##,
+    )
+    .expect("load minimal theme");
+    assert_eq!(fallback_theme.colors.status_bar_item_hover_fg, Rgba8::rgb(0x778899));
+
+    for (theme_id, modern, expect_brighter, expected_rgb) in [
+        ("Dark 2026", true, true, Rgba8::rgb(0xFFFFFF)),
+        ("Light 2026", true, false, Rgba8::rgb(0x000000)),
+        ("Dark Modern", false, true, Rgba8::rgb(0xFFFFFF)),
+    ] {
+        let mut h = make_app(theme_id, modern);
+        assert_eq!(h.app.colors.status_bar_item_hover_fg, expected_rgb);
+        let pal = VscPalette::current();
+        assert_eq!((pal.status_bar_item_hover_fg.r * 255.0).round() as u8, expected_rgb.r);
+        assert_eq!((pal.status_bar_item_hover_fg.g * 255.0).round() as u8, expected_rgb.g);
+        assert_eq!((pal.status_bar_item_hover_fg.b * 255.0).round() as u8, expected_rgb.b);
+
+        let bar = h.app.last_layout.status_bar_rect.expect("status bar rect");
+        let rust_el = h
+            .all(Role::Label)
+            .into_iter()
+            .find(|el| {
+                el.name() == Some("Rust")
+                    && bar.contains(el.center().0, el.center().1)
+            })
+            .expect("Rust status bar label");
+        let r = rust_el.rect();
+
+        let idle = capture(&h);
+        let extreme_luma = |snap: &Snap, pick_max: bool| -> f32 {
+            let mut best = if pick_max { 0.0_f32 } else { 255.0_f32 };
+            for y in (r.y.floor() as i32)..=(r.bottom().ceil() as i32) {
+                for x in (r.x.floor() as i32)..=(r.right().ceil() as i32) {
+                    let l = luma(px_rgb(snap, x as f32, y as f32));
+                    best = if pick_max { best.max(l) } else { best.min(l) };
+                }
+            }
+            best
+        };
+        let idle_ext = extreme_luma(&idle, expect_brighter);
+
+        h.move_to(rust_el.center());
+        h.frame();
+        let hovered = capture(&h);
+        let hov_ext = extreme_luma(&hovered, expect_brighter);
+
+        if expect_brighter {
+            assert!(
+                hov_ext > idle_ext + 20.0,
+                "{theme_id}: hovering 'Rust' must brighten text ink (idle={idle_ext:.1}, hovered={hov_ext:.1})"
+            );
+            assert!(
+                hov_ext >= 220.0,
+                "{theme_id}: hovered 'Rust' peak luma should approach #FFFFFF, got {hov_ext:.1}"
+            );
+        } else {
+            assert!(
+                hov_ext + 20.0 < idle_ext,
+                "{theme_id}: hovering 'Rust' must darken text ink toward #000000 (idle={idle_ext:.1}, hovered={hov_ext:.1})"
+            );
+            assert!(
+                hov_ext <= 40.0,
+                "{theme_id}: hovered 'Rust' min luma should approach #000000, got {hov_ext:.1}"
+            );
+        }
+    }
+}

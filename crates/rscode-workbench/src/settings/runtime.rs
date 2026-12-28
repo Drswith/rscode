@@ -285,6 +285,10 @@ pub struct EffectiveTerminalSettings {
     pub cursor_style: TermCursorShape,
     /// Multi-terminal vertical instance tree placement (`terminal.integrated.tabs.location`).
     pub tabs_location: TerminalTabsLocation,
+    /// Title template for terminal panel headers & tabs (`terminal.integrated.tabs.title`).
+    pub tabs_title: String,
+    /// Separator used when expanding `${separator}` in terminal title templates (`terminal.integrated.tabs.separator`).
+    pub tabs_separator: String,
     /// Application-scoped platform shell override (`terminal.integrated.shell.*`).
     pub shell_override: Option<String>,
 }
@@ -303,6 +307,8 @@ impl Default for EffectiveTerminalSettings {
             cursor_blinking: false,
             cursor_style: TermCursorShape::Block,
             tabs_location: TerminalTabsLocation::Right,
+            tabs_title: "${process}".to_owned(),
+            tabs_separator: " - ".to_owned(),
             shell_override: None,
         }
     }
@@ -355,6 +361,14 @@ impl EffectiveTerminalSettings {
             Some(TypedSettingValue::String(s)) if !s.trim().is_empty() => Some(s),
             _ => None,
         };
+        let tabs_title = settings
+            .effective_value("terminal.integrated.tabs.title", None)
+            .and_then(|v| v.as_str().map(ToOwned::to_owned))
+            .unwrap_or_else(|| "${process}".to_owned());
+        let tabs_separator = settings
+            .effective_value("terminal.integrated.tabs.separator", None)
+            .and_then(|v| v.as_str().map(ToOwned::to_owned))
+            .unwrap_or_else(|| " - ".to_owned());
         Self {
             font_size,
             line_height,
@@ -362,6 +376,8 @@ impl EffectiveTerminalSettings {
             cursor_blinking: settings.terminal_cursor_blinking(),
             cursor_style,
             tabs_location: TerminalTabsLocation::parse(&settings.terminal_tabs_location()),
+            tabs_title,
+            tabs_separator,
             shell_override,
         }
     }

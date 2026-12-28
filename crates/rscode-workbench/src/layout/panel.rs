@@ -20,7 +20,7 @@ use crate::{PanelTab, WorkbenchApp, render_codicon, to_cpui_color, transparent};
 
 use super::panel_tab_bar::{
     render_modern_connected_panel_tab, render_panel_action_divider,
-    render_panel_tab_divider, render_problem_count_badge, panel_label,
+    render_problem_count_badge, panel_label,
 };
 
 impl WorkbenchApp {
@@ -134,6 +134,29 @@ impl WorkbenchApp {
                         .iter()
                         .filter(|id| visible(id))
                         .count();
+                    let pointer = ui.input().pointer;
+                    let rect_cache_key = 0x7a00_9900_u64;
+                    let mut cached_rects = if is_modern {
+                        ui.local_mut(
+                            rect_cache_key,
+                            || [cpui::Rect::new(0.0, 0.0, 0.0, 0.0); 12],
+                            |arr| *arr,
+                        )
+                    } else {
+                        [cpui::Rect::new(0.0, 0.0, 0.0, 0.0); 12]
+                    };
+                    let hovered_vis_pos = if is_modern {
+                        let total = (visible_tab_count + usize::from(!bar.ports_hidden)).min(cached_rects.len());
+                        pointer.and_then(|(px, py)| {
+                            (0..total).find(|&v| {
+                                let r = cached_rects[v];
+                                r.w > 0.0 && r.contains(px, py)
+                            })
+                        })
+                    } else {
+                        None
+                    };
+                    let mut rects_dirty = false;
 
                     ui.row()
                         .h_fill()
@@ -158,6 +181,13 @@ impl WorkbenchApp {
                                 let active = *id == active_panel_id;
                                 let prev_is_active = active_vis_pos.is_some_and(|a| my_vis > 0 && a + 1 == my_vis);
                                 let next_is_active = active_vis_pos.is_some_and(|a| a == my_vis + 1);
+                                let tab_hovered = hovered_vis_pos == Some(my_vis);
+                                let prev_is_hovered = hovered_vis_pos.is_some_and(|h| my_vis > 0 && h + 1 == my_vis);
+                                let show_left_divider = my_vis > 0
+                                    && !active
+                                    && !prev_is_active
+                                    && !tab_hovered
+                                    && !prev_is_hovered;
                                 let show_badge = *id == ViewContainerId::Problems && !bar.problems_badge_hidden && problems_total > 0;
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
@@ -174,10 +204,12 @@ impl WorkbenchApp {
                                         active,
                                         prev_is_active,
                                         next_is_active,
+                                        show_left_divider,
                                         tab_h,
                                         bg,
                                         rail_bg,
                                         card_border,
+                                        tab_divider,
                                         panel_hover_pill_bg,
                                         active_fg,
                                         panel_hover_fg,
@@ -218,6 +250,13 @@ impl WorkbenchApp {
                                 } else {
                                     id.localized_title(nls.as_ref())
                                 };
+                                if is_modern && my_vis < cached_rects.len() {
+                                    let nr = resp.rect();
+                                    if nr.w > 0.0 && nr != cached_rects[my_vis] {
+                                        cached_rects[my_vis] = nr;
+                                        rects_dirty = true;
+                                    }
+                                }
                                 tooltip::workbench_tooltip(
                                     ui,
                                     &resp,
@@ -263,11 +302,6 @@ impl WorkbenchApp {
                                     PanelTitleMenuAction::Chrome(action) => chrome_action = action,
                                     PanelTitleMenuAction::ToggleBadge => toggle_badge = true,
                                 }
-
-                                // Crisp 1px x 16px `|` vertical divider centered between adjacent inactive Modern panel tabs.
-                                if is_modern && !active && !next_is_active && (vis_idx < visible_tab_count || !bar.ports_hidden) {
-                                    render_panel_tab_divider(ui, tab_h, rail_bg, card_border, tab_divider);
-                                }
                             }
 
                             if !bar.ports_hidden {
@@ -280,6 +314,13 @@ impl WorkbenchApp {
                                 };
                                 let ports_prev_active =
                                     active_vis_pos.is_some_and(|a| a + 1 == visible_tab_count);
+                                let ports_hovered = hovered_vis_pos == Some(visible_tab_count);
+                                let ports_prev_hovered = hovered_vis_pos
+                                    .is_some_and(|h| visible_tab_count > 0 && h + 1 == visible_tab_count);
+                                let ports_left_divider = visible_tab_count > 0
+                                    && !ports_prev_active
+                                    && !ports_hovered
+                                    && !ports_prev_hovered;
                                 let (_, ports_resp) = if is_modern {
                                     render_modern_connected_panel_tab(
                                         ui,
@@ -290,10 +331,12 @@ impl WorkbenchApp {
                                         false,
                                         ports_prev_active,
                                         false,
+                                        ports_left_divider,
                                         tab_h,
                                         bg,
                                         rail_bg,
                                         card_border,
+                                        tab_divider,
                                         panel_hover_pill_bg,
                                         active_fg,
                                         panel_hover_fg,
@@ -329,6 +372,13 @@ impl WorkbenchApp {
                                     keymap,
                                     when_ctx,
                                 );
+                                if is_modern && visible_tab_count < cached_rects.len() {
+                                    let nr = ports_resp.rect();
+                                    if nr.w > 0.0 && nr != cached_rects[visible_tab_count] {
+                                        cached_rects[visible_tab_count] = nr;
+                                        rects_dirty = true;
+                                    }
+                                }
                             }
 
                             // Trailing rail carrying bottom 1px border.
@@ -347,6 +397,10 @@ impl WorkbenchApp {
                                     });
                             }
                         });
+
+                    if is_modern && rects_dirty {
+                        ui.local_mut(rect_cache_key, || cached_rects, |arr| *arr = cached_rects);
+                    }
 
                     ui.container(
                         Style::row()
@@ -371,12 +425,36 @@ impl WorkbenchApp {
                         if active_panel_id == ViewContainerId::Terminal {
                             // terminalView.ts shows the session title inline when the tabs tree is hidden.
                             if let [session] = self.terminals.as_slice() {
-                                ui.container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
-                                    .children(|ui| {
+                                let title_cow: std::borrow::Cow<'_, str> =
+                                    if self.terminal_settings.tabs_title == "${process}" {
+                                        std::borrow::Cow::Borrowed(session.process_title())
+                                    } else {
+                                        std::borrow::Cow::Owned(
+                                            crate::terminal_panel::format_terminal_tab_title(
+                                                &self.terminal_settings.tabs_title,
+                                                session,
+                                                &self.terminal_settings.tabs_separator,
+                                            ),
+                                        )
+                                    };
+                                let (_, title_resp) = ui
+                                    .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
+                                    .children_with_response(|ui| {
                                         render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
-                                        ui.text(&session.title).font(font_kinds.system).text_size(11).truncate()
+                                        ui.text(title_cow.as_ref()).font(font_kinds.system).text_size(11).truncate()
                                             .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
                                     });
+                                if !session.sequence_title().is_empty() {
+                                    tooltip::workbench_tooltip_owned(
+                                        ui,
+                                        &title_resp,
+                                        session.sequence_title(),
+                                        None,
+                                        Side::Top,
+                                        keymap,
+                                        when_ctx,
+                                    );
+                                }
                             }
                             let ta = crate::terminal_panel::render_terminal_panel_actions(
                                 ui,

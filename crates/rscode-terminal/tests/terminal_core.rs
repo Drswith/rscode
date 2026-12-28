@@ -161,11 +161,15 @@ fn cjk_wide_chars_overwrite_cleanup_and_selection_text() {
 fn cursor_motions_modes_osc_title_and_edit_sequences() {
     let mut session = TerminalSession::headless(3, "init", 20, 6, TerminalPalette::dark_modern());
 
-    // OSC 0 and OSC 2 dynamic title updates
+    // OSC 0 and OSC 2 update sequence_title without overwriting process_title.
     session.feed_output(b"\x1b]0;first-title\x07");
-    assert_eq!(session.title, "first-title");
+    assert_eq!(session.process_title(), "init");
+    assert_eq!(session.title, "init");
+    assert_eq!(session.sequence_title(), "first-title");
     session.feed_output(b"\x1b]2;second-title\x1b\\");
-    assert_eq!(session.title, "second-title");
+    assert_eq!(session.process_title(), "init");
+    assert_eq!(session.title, "init");
+    assert_eq!(session.sequence_title(), "second-title");
 
     // DECSCUSR cursor shapes & DEC private modes
     session.feed_output(b"\x1b[5 q");

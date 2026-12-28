@@ -24,7 +24,7 @@ pub use split_group::{
 };
 pub use tree::{
     DEFAULT_TERMINAL_TABS_WIDTH, MAX_TERMINAL_TABS_WIDTH, MIN_TERMINAL_TABS_WIDTH,
-    render_terminal_panel_actions, render_terminal_tabs_list,
+    format_terminal_tab_title, render_terminal_panel_actions, render_terminal_tabs_list,
 };
 
 /// Unique `custom_area` paint tag reserved for the primary integrated terminal canvas (slot 0).

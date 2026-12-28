@@ -39,6 +39,7 @@ impl WorkbenchApp {
         // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
         let bg = to_cpui_color(self.colors.status_bar_bg);
         let fg = to_cpui_color(self.colors.status_bar_fg);
+        let hover_fg = to_cpui_color(self.colors.status_bar_item_hover_fg);
         let border = to_cpui_color(self.colors.status_bar_border);
         // theme.ts: statusBarItem.hoverBackground defaults to 12% white or black.
         let channel = if self.is_dark_theme { 1.0 } else { 0.0 };
@@ -121,10 +122,10 @@ impl WorkbenchApp {
                         // 1. Remote / Window capsule
                         if sb_vis.is_visible(StatusBarItemId::RemoteHost) {
                             let remote_badge = self.remote.status_badge();
-                            let (_, rem_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, fg);
+                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, item_fg);
                                 if let Some(badge) = remote_badge {
-                                    ui.text(badge).text_size(12).font_semibold().text_color(fg);
+                                    ui.text(badge).text_size(12).font_semibold().text_color(item_fg);
                                 }
                             });
                             if rem_resp.hovered() {
@@ -143,15 +144,15 @@ impl WorkbenchApp {
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
                         if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
-                            let (_, br_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
                                 let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
                                     "git-commit"
                                 } else {
                                     "git-branch"
                                 };
-                                render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, fg);
-                                ui.text(branch).text_size(12).text_color(fg);
+                                render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, item_fg);
+                                ui.text(branch).text_size(12).text_color(item_fg);
                             });
                             if br_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -170,23 +171,23 @@ impl WorkbenchApp {
                             } else {
                                 ("cloud-upload", "Publish Branch (unavailable)")
                             };
-                            let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, fg);
+                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, item_fg);
                             });
                             workbench_tooltip(ui, &resp, title, None, Side::Top, &self.keymap, when_ctx);
                         }
 
                         // 3. Problems counter
                         if sb_vis.is_visible(StatusBarItemId::Problems) {
-                            let (_, diag_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, fg);
+                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, item_fg);
                                 ui.text(self.diagnostics.error_count_str())
                                     .text_size(12)
-                                    .text_color(fg);
-                                render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, fg);
+                                    .text_color(item_fg);
+                                render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, item_fg);
                                 ui.text(self.diagnostics.warning_count_str())
                                     .text_size(12)
-                                    .text_color(fg);
+                                    .text_color(item_fg);
                             });
                             if diag_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -217,6 +218,7 @@ impl WorkbenchApp {
                             &self.ext_ui,
                             ui,
                             fg,
+                            hover_fg,
                             hover_bg,
                             &self.keymap,
                             when_ctx,
@@ -248,14 +250,17 @@ impl WorkbenchApp {
                             let available = ui.window_size().0 * 0.4 - 16.0 - 2.0 * (3.0 + 5.0) - space.floor();
                             let width = (ui.font_system().measure(font, label) + font.letter_spacing + space.fract())
                                 .min(available.max(0.0));
+                            let (blame_hov, blame_prev) = status_item_hover_state(ui, 0x5b00_0010_u64);
+                            let blame_fg = if blame_hov { hover_fg } else { fg };
                             let (_, resp) = ui.container(entry.gap(space.floor()))
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     // statusbarpart.css inherits the label ink, codicon.css uses grayscale smoothing.
-                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(fg));
+                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(blame_fg));
                                     ui.text(label).font(font.kind).w(width).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
-                                        .letter_spacing(font.letter_spacing).truncate().text_color(fg);
+                                        .letter_spacing(font.letter_spacing).truncate().text_color(blame_fg);
                                 });
+                            record_status_item_rect(ui, 0x5b00_0010_u64, blame_prev, resp.rect());
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
@@ -270,8 +275,11 @@ impl WorkbenchApp {
                                 });
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
+                            let (cur_hov, cur_prev) = status_item_hover_state(ui, 0x5b00_0011_u64);
+                            let cur_fg = if cur_hov { hover_fg } else { fg };
                             let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| label_text(ui, cursor_label, fg));
+                                .children_with_response(|ui| label_text(ui, cursor_label, cur_fg));
+                            record_status_item_rect(ui, 0x5b00_0011_u64, cur_prev, cur_resp.rect());
                             if cur_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -302,16 +310,23 @@ impl WorkbenchApp {
                                 && let Some(language) = syntax_language
                             {
                                 style = entry.ml(0).mr(5).px(3);
-                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, fg);
+                                let (ls_hov, ls_prev) = status_item_hover_state(ui, 0x5b00_001f_u64);
+                                let ls_fg = if ls_hov { hover_fg } else { fg };
+                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).hover(|s| s.bg(hover_bg)).children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, ls_fg);
                                 });
+                                record_status_item_rect(ui, 0x5b00_001f_u64, ls_prev, status.rect());
                                 workbench_tooltip(ui, &status, language.display_name(), None, Side::Top, &self.keymap, when_ctx);
                             }
                             if !sb_vis.is_visible(item_id) {
                                 continue;
                             }
+                            let key = 0x5b00_0020_u64 + item_id as u64;
+                            let (item_hov, item_prev) = status_item_hover_state(ui, key);
+                            let item_fg = if item_hov { hover_fg } else { fg };
                             let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| label_text(ui, label, fg));
+                                .children_with_response(|ui| label_text(ui, label, item_fg));
+                            record_status_item_rect(ui, key, item_prev, r.rect());
                             if r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -330,6 +345,7 @@ impl WorkbenchApp {
                                 is_modern,
                                 hover_bg,
                                 fg,
+                                hover_fg,
                                 icons,
                                 font_kinds,
                                 &self.keymap,
@@ -368,20 +384,44 @@ impl WorkbenchApp {
     }
 }
 
+fn status_item_hover_state(ui: &mut Ui<'_>, key: u64) -> (bool, cpui::Rect) {
+    let last_rect = ui.local_mut(key, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+    let hovered = ui
+        .input()
+        .pointer
+        .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+    (hovered, last_rect)
+}
+
+fn record_status_item_rect(ui: &mut Ui<'_>, key: u64, prev: cpui::Rect, next: cpui::Rect) {
+    if next.w > 0.0 && next != prev {
+        ui.local_mut(key, || next, |r| *r = next);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn status_item_box(
     ui: &mut Ui<'_>,
+    key: u64,
     item_h: f32,
     is_modern: bool,
+    fg: Color,
+    hover_fg: Color,
     hover_bg: Color,
-    content: impl FnOnce(&mut Ui<'_>),
+    content: impl FnOnce(&mut Ui<'_>, Color),
 ) -> ((), cpui::Response) {
+    let (hovered, prev) = status_item_hover_state(ui, key);
+    let item_fg = if hovered { hover_fg } else { fg };
     let mut style = Style::row().h(item_h).px(5).gap(4).items_center();
     if is_modern {
         style = style.rounded(STATUS_BAR_ITEM_RADIUS);
     }
-    ui.container(style)
+    let out = ui
+        .container(style)
         .hover(|s| s.bg(hover_bg))
-        .children_with_response(content)
+        .children_with_response(|ui| content(ui, item_fg));
+    record_status_item_rect(ui, key, prev, out.1.rect());
+    out
 }
 
 #[test]

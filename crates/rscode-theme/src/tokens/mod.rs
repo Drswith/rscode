@@ -221,6 +221,8 @@ pub struct WorkbenchColors {
     pub status_bar_bg: Rgba8,
     /// `statusBar.foreground`
     pub status_bar_fg: Rgba8,
+    /// `statusBarItem.hoverForeground` (falls back to `statusBar.foreground`).
+    pub status_bar_item_hover_fg: Rgba8,
     /// `statusBar.border`
     pub status_bar_border: Rgba8,
     /// `quickInput.background`
@@ -397,6 +399,7 @@ impl WorkbenchColors {
             panel_title_inactive_fg: Rgba8::rgb(0x9D9D9D),
             status_bar_bg: Rgba8::rgb(0x181818),
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
+            status_bar_item_hover_fg: Rgba8::rgb(0xFFFFFF),
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
             git_modified_fg: Rgba8::rgb(0xE2C08D),
@@ -547,6 +550,7 @@ impl WorkbenchColors {
             panel_title_inactive_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_bg: Rgba8::rgb(0xF8F8F8),
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
+            status_bar_item_hover_fg: Rgba8::rgb(0x000000),
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
             git_modified_fg: Rgba8::rgb(0x895503),

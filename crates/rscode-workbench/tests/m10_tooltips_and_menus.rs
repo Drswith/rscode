@@ -524,6 +524,7 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
                     &self.ext_ui,
                     ui,
                     Color::hex(0xFFFFFF),
+                    Color::hex(0xFFFFFF),
                     Color::hex(0x333333),
                     &self.keymap,
                     ctx,

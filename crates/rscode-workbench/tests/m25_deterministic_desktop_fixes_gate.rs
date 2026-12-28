@@ -9,6 +9,9 @@
 //!   `panel_tab_bar.rs` & Classic panel tab measurement, and platform-aware default monospace
 //!   font family/size matching `$VSCODE_SRC` `fontInfo.ts:222-241` & `terminalConfiguration.ts:44`.
 
+#[path = "m25_fixes/t2_bars.rs"]
+mod t2_bars;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
