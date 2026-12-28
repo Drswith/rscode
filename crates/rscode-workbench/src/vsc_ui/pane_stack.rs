@@ -254,7 +254,7 @@ impl VscPaneStack {
         state: &mut VscPaneStackState,
         panes: &[PaneDescriptor<'_>],
         colors: PaneStackColors,
-        mut render_chevron: impl FnMut(&mut C, &mut Ui<'_>, bool, Color),
+        mut render_chevron: impl FnMut(&mut C, &mut Ui<'_>, usize, bool, Color),
         mut render_header_actions: impl FnMut(&mut C, &mut Ui<'_>, usize, bool),
         mut on_header_response: impl FnMut(&mut C, &mut Ui<'_>, usize, &Response),
         mut render_body: impl FnMut(&mut C, &mut Ui<'_>, usize, f32),
@@ -355,7 +355,7 @@ impl VscPaneStack {
                                             .gap(4)
                                             .items_center()
                                             .children(|ui| {
-                                                render_chevron(ctx, ui, pane.expanded, colors.chevron_fg);
+                                                render_chevron(ctx, ui, idx, pane.expanded, colors.chevron_fg);
                                                 ui.text(pane.title)
                                                     .text_size(11)
                                                     .font_semibold()

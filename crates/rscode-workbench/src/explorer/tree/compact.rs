@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 
 use cpui::{CursorIcon, Style, Ui};
 use lsp_types::DiagnosticSeverity;
-use rscode_syntax::LanguageId;
-use rscode_theme::{IconThemeProvider, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{CompactTreeRow, KeychordMachine, WhenContext};
 
 use crate::extensions::ExtensionsState;
@@ -13,14 +12,12 @@ use crate::menus::builders::{
 };
 use crate::menus::ExplorerBlankAction;
 use crate::vsc_ui::VscHoverTooltip;
-use crate::{
-    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
-    transparent,
-};
+use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
 use super::{
     ExplorerAction, ExplorerInlineEdit, InlineEditKind, git_status_badge, map_explorer_menu_command,
-    render_git_status_decorator, render_inline_input, render_tree_indent_guides,
+    record_explorer_geom, render_explorer_row_prefix, render_git_status_decorator,
+    render_inline_input, render_tree_indent_guides,
 };
 
 const ROW_HEIGHT: f32 = 22.0;
@@ -252,46 +249,30 @@ pub fn render_explorer_tree_compact(
                                 (row.depth > depth && row.rel_path.starts_with(path)).then_some(depth)
                             });
                             render_tree_indent_guides(ui, row.depth, guide_color, show_indent_guides, active_depth);
-                            if row.is_dir {
-                                if !icons.hides_explorer_arrows() {
-                                    if !modern { ui.container(Style::row().w(1)); }
-                                    // codicons.ts:26 and tree.css:66-68: expanded uses chevron-down.
-                                    let ink = to_cpui_color(colors.icon_fg);
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        font_kinds,
-                                        if row.is_expanded {
-                                            "chevron-down"
-                                        } else {
-                                            "chevron-right"
-                                        },
-                                        if row.is_expanded { "▾" } else { "▸" },
-                                        16.0,
-                                        if row.is_expanded { crate::vsc_ui::diagonal_ink(ink) } else { ink },
-                                    );
-                                }
-                                ui.container(Style::row().w(if modern { 4 } else { 3 }));
-                                let folder_name = row
-                                    .segments
-                                    .last()
-                                    .map_or(row.name.as_str(), |s| s.name.as_str());
-                                if let Some(fi) =
-                                    icons.resolve_folder_icon(folder_name, row.is_expanded)
-                                {
-                                    render_resolved_icon(
-                                        ui,
-                                        fi,
-                                        font_kinds,
-                                        icon_bitmaps,
-                                        14.0,
-                                    );
-                                }
-                            } else {
-                                let lang = LanguageId::from_path(&row.rel_path);
-                                let fi = file_icon_for_path(icons, &row.rel_path, lang);
-                                render_resolved_icon(ui, fi, font_kinds, icon_bitmaps, 18.0);
-                            }
+                            let folder_name = row
+                                .segments
+                                .last()
+                                .map_or(row.name.as_str(), |s| s.name.as_str());
+                            let (icon_rect, label_x) = render_explorer_row_prefix(
+                                ui,
+                                row.is_dir,
+                                row.is_expanded,
+                                folder_name,
+                                &row.rel_path,
+                                modern,
+                                to_cpui_color(colors.icon_fg),
+                                icons,
+                                icon_bitmaps,
+                                font_kinds,
+                                18.0,
+                            );
+                            record_explorer_geom(
+                                &row.name,
+                                row.depth,
+                                row.is_dir,
+                                icon_rect,
+                                label_x,
+                            );
 
                             if row.is_dir && row.segments.len() > 1 {
                                 let focused_seg = is_row_focused

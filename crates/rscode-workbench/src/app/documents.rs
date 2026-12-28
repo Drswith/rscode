@@ -148,6 +148,16 @@ impl WorkbenchApp {
         }
     }
 
+    /// Overrides the active `VsCodeIconTheme` for deterministic integration tests.
+    #[doc(hidden)]
+    pub fn set_icon_theme_for_test(&mut self, icons: VsCodeIconTheme) {
+        if self.is_dark_theme {
+            self.icon_theme_dark = icons;
+        } else {
+            self.icon_theme_light = icons;
+        }
+    }
+
     /// Opens an in-memory buffer at `rel_path` (used for virtual buffers and benchmarks).
     pub fn open_memory_buffer(&mut self, rel_path: PathBuf, text: &str, preview: bool) -> BufferId {
         let lang = LanguageId::from_path(&rel_path);

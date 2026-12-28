@@ -79,7 +79,8 @@ pub use extensions::{
     MarketplaceRow, MountedPackageAssets,
 };
 pub use explorer::{
-    ExplorerAction, ExplorerInlineEdit, ExplorerPaneId, ExplorerPaneState, InlineEditKind,
+    ExplorerAction, ExplorerInlineEdit, ExplorerPaneId, ExplorerPaneState, ExplorerRowGeom,
+    InlineEditKind, begin_explorer_geom_capture, take_explorer_geom_capture,
 };
 pub use outline_view::{OutlineSortMode, OutlineViewState};
 pub use timeline_view::{TimelineCommit, TimelineViewState};
@@ -121,7 +122,10 @@ pub use quick_input::CustomizeLayoutAction;
 pub use view_containers::{ViewContainerId, ViewContainerRegistry, ViewDragState, ViewRelocationAction, ViewSlot};
 pub use sash::{DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashDragState, SashId, SashOutcome, SashStyle};
 pub use shell_metrics::{ACTIVITY_BAR_WIDTH, COMPACT_ACTIVITY_BAR_WIDTH, DEFAULT_CARD_RADIUS, DEFAULT_CARD_SPACING, EditorTabStyle, ShellMetrics, ShellMode};
-pub use scm_view::{ScmAction, ScmViewState};
+pub use scm_view::{
+    ScmAction, ScmGraphGeom, ScmViewState, begin_scm_graph_geom_capture,
+    take_scm_graph_geom_capture,
+};
 pub use search_view::{SearchViewAction, SearchViewState};
 pub use session::{CliTarget, SessionGroupNode, SessionSplitAxis, SessionTab, WorkspaceSession, default_session_path, load_session, parse_cli_target, save_session};
 use session::{read_git_branch, relativize_display_path, relativize_path};
@@ -173,7 +177,10 @@ struct DiffPaintSnapshot {
 }
 
 pub use model::{ActivityView, BufferEntry, PanelTab, TabViewState, WorkbenchFontKinds, cpui_theme_from_workbench, to_cpui_color, to_cpui_shortcut, to_render_color};
-pub(crate) use model::{file_icon_for_path, render_codicon, render_resolved_icon, transparent};
+pub(crate) use model::{
+    file_icon_for_path, render_codicon, render_resolved_icon, render_resolved_icon_slot,
+    transparent,
+};
 use model::{empty_syntax_snapshot, ts_edit_to_input_edit};
 
 pub(crate) use editor_canvas::hash_editor_revision;

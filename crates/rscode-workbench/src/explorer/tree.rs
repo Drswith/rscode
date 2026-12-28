@@ -11,12 +11,203 @@ pub use flat::render_explorer_tree;
 
 use std::path::{Path, PathBuf};
 
-use cpui::{Color, Key, Style, Ui};
-use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
+use cpui::{Color, Key, Rect, Style, Ui};
+use rscode_syntax::LanguageId;
+use rscode_theme::{IconThemeProvider, Rgba8, ThemePackage, VsCodeIconTheme};
 use rscode_workspace::GitFileStatus;
 
 use crate::menus::builders::ExplorerMenuCommand;
-use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
+use crate::{
+    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon_slot,
+    to_cpui_color,
+};
+
+/// Fixed horizontal width of an Explorer twistie or file/folder icon column (matches `tree.css`
+/// `16px` icon + `4px` right pad and existing `fw_01` Seti baseline).
+pub(super) const EXPLORER_ICON_SLOT_W: f32 = 20.0;
+
+/// Recorded Explorer row icon/label layout geometry for deterministic alignment tests.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExplorerRowGeom {
+    pub name: String,
+    pub depth: u16,
+    pub is_dir: bool,
+    pub icon_rect: Option<Rect>,
+    pub label_x: f32,
+}
+
+std::thread_local! {
+    static EXPLORER_GEOM_CAPTURE: std::cell::RefCell<Option<Vec<ExplorerRowGeom>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Enables deterministic Explorer row icon/label rect capture for the current thread.
+#[doc(hidden)]
+pub fn begin_explorer_geom_capture() {
+    EXPLORER_GEOM_CAPTURE.with(|c| {
+        *c.borrow_mut() = Some(Vec::new());
+    });
+}
+
+/// Stops Explorer row geometry capture and returns the collected rows.
+#[doc(hidden)]
+pub fn take_explorer_geom_capture() -> Vec<ExplorerRowGeom> {
+    EXPLORER_GEOM_CAPTURE.with(|c| c.borrow_mut().take().unwrap_or_default())
+}
+
+#[inline]
+pub(super) fn record_explorer_geom(
+    name: &str,
+    depth: u16,
+    is_dir: bool,
+    icon_rect: Option<Rect>,
+    label_x: f32,
+) {
+    // Zero-cost / zero-alloc when capture is inactive.
+    EXPLORER_GEOM_CAPTURE.with(|c| {
+        if let Ok(mut guard) = c.try_borrow_mut()
+            && let Some(vec) = guard.as_mut()
+        {
+            vec.push(ExplorerRowGeom {
+                name: name.to_owned(),
+                depth,
+                is_dir,
+                icon_rect,
+                label_x,
+            });
+        }
+    });
+}
+
+/// Renders the fixed-width twistie and/or file/folder icon prefix for one Explorer row so that:
+/// - At any given `depth`, ALL file icon containers share identical `center_x` (`0.0px` diff).
+/// - At any given `depth`, ALL folder + file labels share identical `label_x` (`0.0px` diff).
+///
+/// Supports Seti (no folder icons), themes with folder icons, and `hidesExplorerArrows`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_explorer_row_prefix(
+    ui: &mut Ui<'_>,
+    is_dir: bool,
+    is_expanded: bool,
+    folder_name: &str,
+    rel_path: &Path,
+    modern: bool,
+    icon_fg: Color,
+    icons: &VsCodeIconTheme,
+    icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
+    font_kinds: WorkbenchFontKinds,
+    icon_size: f32,
+) -> (Option<Rect>, f32) {
+    let hides_arrows = icons.hides_explorer_arrows();
+    let has_folder_icons = icons.has_folder_icons();
+    let mut icon_rect: Option<Rect> = None;
+    let end_x: f32;
+
+    if is_dir {
+        if !hides_arrows {
+            let (_, twistie_resp) = ui
+                .container(
+                    Style::row()
+                        .w(EXPLORER_ICON_SLOT_W)
+                        .h(22)
+                        .pl(if modern { 0 } else { 1 })
+                        .pr(if modern { 4 } else { 3 })
+                        .items_center()
+                        .justify_center(),
+                )
+                .children_with_response(|ui| {
+                    render_codicon(
+                        ui,
+                        icons,
+                        font_kinds,
+                        if is_expanded {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
+                        if is_expanded { "▾" } else { "▸" },
+                        16.0,
+                        if is_expanded {
+                            crate::vsc_ui::diagonal_ink(icon_fg)
+                        } else {
+                            icon_fg
+                        },
+                    );
+                });
+            let mut next_x = twistie_resp.rect().right();
+            if has_folder_icons {
+                if let Some(fi) = icons.resolve_folder_icon(folder_name, is_expanded) {
+                    let r = render_resolved_icon_slot(
+                        ui,
+                        fi,
+                        font_kinds,
+                        icon_bitmaps,
+                        icon_size,
+                        EXPLORER_ICON_SLOT_W,
+                        22.0,
+                    );
+                    icon_rect = Some(r);
+                    next_x = r.right();
+                } else {
+                    let (_, sp) = ui
+                        .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
+                        .children_with_response(|_| {});
+                    next_x = sp.rect().right();
+                }
+            }
+            end_x = next_x;
+        } else if has_folder_icons {
+            if let Some(fi) = icons.resolve_folder_icon(folder_name, is_expanded) {
+                let r = render_resolved_icon_slot(
+                    ui,
+                    fi,
+                    font_kinds,
+                    icon_bitmaps,
+                    icon_size,
+                    EXPLORER_ICON_SLOT_W,
+                    22.0,
+                );
+                icon_rect = Some(r);
+                end_x = r.right();
+            } else {
+                let (_, sp) = ui
+                    .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
+                    .children_with_response(|_| {});
+                end_x = sp.rect().right();
+            }
+        } else {
+            // `hidesExplorerArrows` with Seti (no folder icons): keep a blank spacer matching the
+            // file icon column so folder and file labels remain strictly aligned.
+            let (_, sp) = ui
+                .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
+                .children_with_response(|_| {});
+            end_x = sp.rect().right();
+        }
+    } else {
+        if has_folder_icons && !hides_arrows {
+            // Align file icon column with folder icon column (past folder twistie).
+            let (_, _) = ui
+                .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
+                .children_with_response(|_| {});
+        }
+        let lang = LanguageId::from_path(rel_path);
+        let fi = file_icon_for_path(icons, rel_path, lang);
+        let r = render_resolved_icon_slot(
+            ui,
+            fi,
+            font_kinds,
+            icon_bitmaps,
+            icon_size,
+            EXPLORER_ICON_SLOT_W,
+            22.0,
+        );
+        icon_rect = Some(r);
+        end_x = r.right();
+    }
+
+    (icon_rect, end_x)
+}
 
 // style.css:12,59 and tree.css:57-60 — inherit the workbench face, clip overflow.
 pub(super) fn render_name(ui: &mut Ui<'_>, name: &str, fg: Color) {

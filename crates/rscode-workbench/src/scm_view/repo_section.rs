@@ -335,7 +335,7 @@ pub(super) fn render_scm_file_row(
                     let name_font = crate::vsc_ui::system_font::system_font();
                     let name_w = ui.font_system().measure(name_font, file_name);
                     ui.text(file_name)
-                        .w(name_w)
+                        .w(name_w.ceil())
                         .font(name_font.kind)
                         .letter_spacing(name_font.letter_spacing)
                         .text_size(name_font.size)

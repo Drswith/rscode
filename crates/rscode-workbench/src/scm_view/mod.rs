@@ -6,9 +6,12 @@
 //! `src/vs/workbench/contrib/scm/browser/scmViewPane.ts`.
 
 mod commit_form;
+mod graph;
 mod providers;
 mod reveal;
 mod repo_section;
+
+pub use graph::{ScmGraphGeom, begin_scm_graph_geom_capture, take_scm_graph_geom_capture};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -56,6 +59,15 @@ pub enum ScmAction {
     },
     /// Open the underlying working-tree file directly in the editor.
     OpenFile(PathBuf),
+    /// Select/toggle a commit row in the SCM `Graph` view and load its changed files off-thread.
+    SelectCommit(String),
+    /// Open a read-only diff tab comparing `<commit_hash>^:<rel_path>` vs `<commit_hash>:<rel_path>`.
+    OpenCommitDiff {
+        /// Full commit SHA.
+        commit_hash: String,
+        /// Repository-relative file path.
+        rel_path: PathBuf,
+    },
     /// Invoke an extension command mounted via `contributes.menus` (`scm/resourceState/context`).
     ExtensionCommand(String),
     /// Commit staged changes in a specific multi-root repository.
@@ -121,6 +133,12 @@ pub struct ScmViewState {
     pub focus_commit_pending: bool,
     /// Latest SCM snapshot received from `GitScmWorker` (single-repo mode).
     snapshot: Option<GitScmSnapshot>,
+    /// Latest precomputed commit-history swimlane snapshot from `GitScmWorker`.
+    history: Option<rscode_workspace::GitHistorySnapshot>,
+    /// Currently selected commit SHA in the SCM `Graph` pane.
+    selected_commit_hash: Option<String>,
+    /// Loaded changed-file details for `selected_commit_hash`.
+    selected_commit_details: Option<rscode_workspace::GitCommitDetails>,
     /// Cached uncommitted count (`staged.len() + working_tree.len()`).
     uncommitted_count: usize,
     /// Pre-formatted Activity Bar badge count (zero steady-frame alloc).
@@ -179,6 +197,9 @@ impl Default for ScmViewState {
             commit_input_focused: false,
             focus_commit_pending: false,
             snapshot: None,
+            history: None,
+            selected_commit_hash: None,
+            selected_commit_details: None,
             uncommitted_count: 0,
             uncommitted_count_str: String::new(),
             status_branch_label: String::new(),
@@ -315,6 +336,9 @@ impl ScmViewState {
     /// Clears the stored SCM snapshot (e.g. when switching to a non-Git workspace).
     pub fn clear_snapshot(&mut self) {
         self.snapshot = None;
+        self.history = None;
+        self.selected_commit_hash = None;
+        self.selected_commit_details = None;
         self.last_editor = None;
         self.focused_row_key = None;
         self.uncommitted_count = 0;
@@ -357,6 +381,50 @@ impl ScmViewState {
     #[must_use]
     pub fn snapshot(&self) -> Option<&GitScmSnapshot> {
         self.snapshot.as_ref()
+    }
+
+    /// Installs a fresh precomputed commit-history swimlane snapshot from `GitScmWorker`.
+    pub fn set_history(&mut self, history: rscode_workspace::GitHistorySnapshot) {
+        self.history = Some(history);
+    }
+
+    /// Returns the latest [`rscode_workspace::GitHistorySnapshot`], if available.
+    #[must_use]
+    pub fn history(&self) -> Option<&rscode_workspace::GitHistorySnapshot> {
+        self.history.as_ref()
+    }
+
+    /// Toggles selection of commit `hash` in the SCM `Graph` pane.
+    /// Returns `true` if the worker should load details for `hash`.
+    pub fn toggle_selected_commit(&mut self, hash: String) -> bool {
+        if self.selected_commit_hash.as_deref() == Some(hash.as_str()) {
+            self.selected_commit_hash = None;
+            self.selected_commit_details = None;
+            false
+        } else {
+            self.selected_commit_hash = Some(hash);
+            self.selected_commit_details = None;
+            true
+        }
+    }
+
+    /// Returns the currently selected commit SHA in the `Graph` pane.
+    #[must_use]
+    pub fn selected_commit_hash(&self) -> Option<&str> {
+        self.selected_commit_hash.as_deref()
+    }
+
+    /// Installs commit details if they match the currently selected commit SHA.
+    pub fn set_commit_details(&mut self, details: rscode_workspace::GitCommitDetails) {
+        if self.selected_commit_hash.as_deref() == Some(details.hash.as_str()) {
+            self.selected_commit_details = Some(details);
+        }
+    }
+
+    /// Returns loaded details for the selected commit, if any.
+    #[must_use]
+    pub fn selected_commit_details(&self) -> Option<&rscode_workspace::GitCommitDetails> {
+        self.selected_commit_details.as_ref()
     }
 
     /// Returns the total uncommitted file count (`staged + working_tree`).

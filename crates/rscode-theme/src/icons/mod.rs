@@ -454,6 +454,13 @@ impl IconThemeProvider for VsCodeIconTheme {
         })
     }
 
+    fn has_folder_icons(&self) -> bool {
+        self.default_folder.is_some()
+            || self.default_folder_expanded.is_some()
+            || !self.folder_names.is_empty()
+            || !self.folder_names_expanded.is_empty()
+    }
+
     fn hides_explorer_arrows(&self) -> bool {
         self.hides_explorer_arrows
     }

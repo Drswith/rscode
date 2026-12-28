@@ -117,7 +117,7 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
         &mut stack_state,
         &descriptors[..count],
         colors,
-        |app, ui, expanded, color| {
+        |app, ui, _, expanded, color| {
             let icons = if app.is_dark_theme {
                 &app.icon_theme_dark
             } else {

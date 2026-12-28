@@ -21,8 +21,12 @@ use std::path::PathBuf;
 pub use commands::{CommandDescriptor, CommandId, CommandRegistry};
 pub use fuzzy::QuickOpenCandidate;
 pub use git::{
-    GitError, GitScmSnapshot, GitScmWorker, ScmFileEntry, commit, discard_changes,
-    parse_porcelain_v2_z, read_head_blob, read_index_blob, read_scm_snapshot, resolve_git_dir,
+    DEFAULT_HISTORY_LIMIT, GRAPH_COLOR_HEAD_REF, GRAPH_COLOR_REMOTE_REF, GRAPH_COLOR_TAG_REF,
+    GitCommitDetails, GitCommitDiff, GitCommitFile, GitError, GitHistoryCommit, GitHistoryRef,
+    GitHistorySnapshot, GitRefKind, GitScmSnapshot, GitScmWorker, ScmFileEntry, SwimlaneHalf,
+    SwimlaneSegment, SwimlaneSegmentKind, assign_swimlanes, commit, discard_changes,
+    parse_git_log_output, parse_porcelain_v2_z, read_commit_blob, read_commit_details,
+    read_git_history, read_head_blob, read_index_blob, read_scm_snapshot, resolve_git_dir,
     revert_hunk_patch, stage_all, stage_file, stage_hunk_patch, unstage_all, unstage_file,
 };
 pub use index::WorkspaceIndex;
