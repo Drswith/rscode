@@ -1,5 +1,5 @@
 //! lineNumbers.css:6–14 and fontInfo.ts:226. The host mono stack can differ
-//! from the configured editor face. Cache its tabular figures and bracket decorations off the UI thread.
+//! from the configured editor face. Cache tabular figures, brackets and syntax words off the UI thread.
 use cpui::{Font, FontSet, FontSpec, Rect, Ui};
 use cpui_render::{Frame, Renderer};
 use rscode_theme::{Rgba8, ThemePackage};
@@ -7,6 +7,9 @@ use std::sync::{Arc, mpsc};
 
 use crate::{EffectiveEditorSettings, to_cpui_color};
 
+// cpui-render draws glyphs at quarter-pixel origins (Frame::draw_run_glyph).
+const PHASES: usize = 4;
+const MAX_GLYPH_PIXELS: usize = 1024;
 const PAIRS: &str = "()[]{}";
 
 pub(crate) struct Decorations {
@@ -16,6 +19,7 @@ pub(crate) struct Decorations {
     width: u32,
     height: u32,
     images: [[Vec<u8>; 10]; 2],
+    ascii: Vec<u8>,
     brackets: Vec<(Rgba8, [Vec<u8>; 6])>,
 }
 
@@ -30,11 +34,7 @@ pub(crate) fn load(
         .next()?
         .trim()
         .trim_matches(['\'', '"']);
-    if !cfg!(target_os = "macos")
-        || family.is_empty()
-        || (settings.render.line_numbers == super::LineNumbersMode::Off
-            && !settings.render.bracket_pair_colorization)
-    {
+    if !cfg!(target_os = "macos") || family.is_empty() {
         return None;
     }
     let scale = ui.scale_factor();
@@ -83,6 +83,7 @@ fn raster(
     colors: [Rgba8; 2],
     brackets: [Rgba8; 6],
 ) -> Option<Decorations> {
+    let family_is_menlo = family.eq_ignore_ascii_case("Menlo");
     let mut fonts = FontSet::default();
     fonts.mono.clear();
     fonts.mono.push(FontSpec::Name(family));
@@ -131,7 +132,35 @@ fn raster(
             )
         })
         .collect();
+    let mut ascii = Vec::new();
+    let pixels = ((width + 1) * height) as usize;
+    if pixels <= MAX_GLYPH_PIXELS && family_is_menlo {
+        let mut renderer = renderer.with_hinting(true);
+        ascii.reserve((b'!'..=b'~').count() * PHASES * pixels);
+        for ch in b'!'..=b'~' {
+            for phase in 0..PHASES {
+                let x = phase as f32 / (PHASES as f32 * scale);
+                let image = renderer.draw_transparent(
+                    (width + 1) as f32 / scale,
+                    height as f32 / scale,
+                    |frame| {
+                        frame.cell_char(
+                            font,
+                            (x, m.ascent),
+                            advance,
+                            1,
+                            char::from(ch),
+                            cpui::Color::hex(0xffffff),
+                            frame.bounds(),
+                        );
+                    },
+                );
+                ascii.extend(image.pixels.iter().map(|p| (p >> 24) as u8));
+            }
+        }
+    }
     Some(Decorations {
+        ascii,
         brackets,
         scale,
         advance,
@@ -143,6 +172,40 @@ fn raster(
 }
 
 impl Decorations {
+    pub(super) fn word(
+        &self,
+        frame: &mut Frame<'_>,
+        pos: (f32, f32),
+        cell: f32,
+        text: &str,
+        fg: Rgba8,
+        clip: Rect,
+    ) -> bool {
+        if self.ascii.is_empty() || fg.a != 255 || !text.bytes().all(|b| b.is_ascii_graphic()) {
+            return false;
+        }
+        let mut rgba = [0; MAX_GLYPH_PIXELS * 4];
+        let pixels = ((self.width + 1) * self.height) as usize;
+        let y = ((pos.1 + self.top_offset) * self.scale).floor() / self.scale;
+        for (i, ch) in text.bytes().enumerate() {
+            let x = pos.0 + i as f32 * cell;
+            let quarters = (x * self.scale * PHASES as f32).round() as i32;
+            let phase = quarters.rem_euclid(PHASES as i32) as usize;
+            let offset = (usize::from(ch - b'!') * PHASES + phase) * pixels;
+            for (pixel, a) in rgba
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(&self.ascii[offset..offset + pixels])
+            {
+                *pixel = [fg.r, fg.g, fg.b, *a];
+            }
+            let left = quarters.div_euclid(PHASES as i32) as f32 / self.scale;
+            frame.pixels((left, y), self.width + 1, self.height, &rgba, clip);
+        }
+        true
+    }
+
     pub(super) fn bracket(
         &self,
         frame: &mut Frame<'_>,
@@ -208,6 +271,14 @@ fn tabular_digits_and_brackets_keep_theme_ink_at_both_scales() {
             colors.editor_bracket_fg,
         )
         .unwrap();
+        let pixels = ((atlas.width + 1) * atlas.height) as usize;
+        assert_eq!(atlas.ascii.len(), (b'!'..=b'~').count() * PHASES * pixels);
+        assert!(
+            atlas
+                .ascii
+                .chunks_exact(pixels)
+                .all(|glyph| glyph.iter().any(|&a| a != 0))
+        );
         let check = |image: &[u8], fg: Rgba8| {
             assert_eq!(image.len(), (atlas.width * atlas.height * 4) as usize);
             assert!(

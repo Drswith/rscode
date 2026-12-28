@@ -55,11 +55,18 @@ pub(crate) fn strip_width(remaining: f32, cell_w: f32, font_size: f32) -> f32 {
 pub(super) fn editor_cell_width(cell_w: f32, font_size: f32) -> f32 {
     // fontInfo.ts defaults to Menlo on macOS. Its 'n' advances 1233 units per 2048 em
     // (fontMeasurements.ts), whereas cpui's fallback monospace cell uses 0.6 em.
-    if cfg!(target_os = "macos") { font_size * (1233.0 / 2048.0) } else { cell_w }
+    // charWidthReader.ts:115–135 measures the integer offsetWidth of 256 copies.
+    if cfg!(target_os = "macos") {
+        (font_size * (1233.0 / 2048.0) * 256.0).round() / 256.0
+    } else {
+        cell_w
+    }
 }
 
 #[test]
 fn minimap_fits_visible_columns_and_caps_wide_editors() {
+    #[cfg(target_os = "macos")]
+    assert_eq!(editor_cell_width(0.0, 13.0), 2004.0 / 256.0);
     assert_eq!(strip_width(853.0, 7.828125, 13.0), 102.0);
     assert_eq!(strip_width(862.0, 7.828125, 13.0), 103.0);
     assert_eq!(strip_width(2000.0, 7.828125, 13.0), 120.0);

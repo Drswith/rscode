@@ -952,19 +952,6 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
             }
         }
         "run_command" => match step["command"].as_str().unwrap_or_default() {
-            "View: Toggle Terminal" => {
-                h.app.execute_command(CommandId::TOGGLE_TERMINAL);
-            }
-            // capture-vscode-ui-pairs.mjs:851–863 types a fuzzy query. The 04_02
-            // recorded MRU confirms which panelActions.ts command actually ran.
-            "View: Toggle Panel" => pick(h, Shortcut::command('p').shift(), "View: Toggle Maximized Panel"),
-            "View: Customize Layout" => h.app.execute_command(CommandId::CUSTOMIZE_LAYOUT),
-            "Terminal: Create New Terminal" => {
-                if h.app.last_layout.panel_rect.is_none() {
-                    h.app.execute_command(CommandId::TOGGLE_TERMINAL);
-                }
-                h.app.execute_command(CommandId::TERMINAL_NEW);
-            }
             "Search: Ensure Replace Expanded" => {
                 if !h.app.search_view.replace_expanded {
                     let sb = h
@@ -973,28 +960,46 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                         .side_bar_rect
                         .unwrap_or(Rect::new(48.0, 35.0, 300.0, 743.0));
                     h.click_at((sb.x + 10.0, sb.y + 56.0));
-                    h.frame();
+                    h.advance(Duration::from_millis(250));
                 }
             }
             "Problems: Focus on Problems View" => {
-                if !h.app.panel_visible {
-                    h.app.execute_command(CommandId::TOGGLE_PANEL);
-                    h.settle();
-                }
-                let pn = h
-                    .app
-                    .last_layout
-                    .panel_rect
-                    .unwrap_or(Rect::new(48.0, 509.0, 1232.0, 291.0));
-                let tab_bar = Rect::new(pn.x, pn.y, pn.w, 40.0);
-                if let Some(el) =
-                    find_label(h, "PROBLEMS", Some(tab_bar)).or_else(|| find_label(h, "Problems", Some(tab_bar)))
-                {
-                    h.click_at(el.center());
-                    h.settle();
-                }
+                h.key(Key::Escape);
+                h.advance(Duration::from_millis(100));
+                h.shortcut(Shortcut::command('m').shift());
+                h.advance(Duration::from_millis(450));
             }
-            _ => {}
+            command => {
+                match command {
+                    "View: Toggle Terminal" => {
+                        h.key(Key::Escape);
+                        h.advance(Duration::from_millis(120));
+                        let target = serde_json::json!({"semantic": "titlebar.command_center"});
+                        h.click_at(resolve_target_point(h, &target));
+                        h.settle();
+                        h.type_text(&format!(">{command}"));
+                        h.advance(Duration::from_millis(400));
+                        assert_eq!(h.app.quick_input_items()[0].label, command);
+                        let row = serde_json::json!({"semantic": "quickinput.row:0"});
+                        *last_mouse_pos = resolve_target_point(h, &row);
+                        h.click_at(*last_mouse_pos);
+                    }
+                    "Terminal: Create New Terminal" => {
+                        h.shortcut(Shortcut::parse("ctrl-shift-`").unwrap());
+                    }
+                    // The recorded MRU identifies the result of Electron's fuzzy query.
+                    "View: Toggle Panel" => pick(h, Shortcut::command('p').shift(), "View: Toggle Maximized Panel"),
+                    "View: Customize Layout" => {
+                        let target = serde_json::json!({"semantic": "titlebar.customize_layout"});
+                        *last_mouse_pos = resolve_target_point(h, &target);
+                        h.click_at(*last_mouse_pos);
+                    }
+                    _ => panic!("unknown command {command}"),
+                }
+                // capture-vscode-ui-pairs.mjs:864 starts the wait after command dispatch.
+                h.frame();
+                h.advance(Duration::from_millis(650));
+            }
         },
         "move_to" => {
             let pt = resolve_target_point(h, &step["target"]);

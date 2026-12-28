@@ -237,6 +237,18 @@ pub(crate) fn draw_highlighted_slice(
             cursor = e;
             continue;
         }
+        let token = &line_str[s..e];
+        if word_token(span) && !style.bold && !style.italic
+            && col >= min_col && col + token.len() as u32 <= max_col
+            && !(ligatures && is_ligature_candidate(token))
+            && let (Some(atlas), Some(fg)) = (decorations, style.fg)
+            && atlas.word(frame, (code_x0 + col as f32 * cell_w, row_y + opts.line_height * 0.5),
+                cell_w, token, fg, clip)
+        {
+            col += token.len() as u32;
+            cursor = e;
+            continue;
+        }
         let color = style.fg.map_or(default_fg, to_cpui_color);
         let mut font = base_font;
         if style.bold {
