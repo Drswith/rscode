@@ -1,7 +1,7 @@
 //! Shared workbench list hit routing. cpui's children_with_response() captures
 //! clicks even on purely decorative slots. VS Code listView.ts delegates those
 //! to the list row, while actionbar.ts consumes events on its own buttons.
-use crate::menus::{MenuId, global_menu_registry};
+use crate::menus::{MenuId, MenuWhenEnv, builders::append_commands};
 use crate::vsc_ui::floating_menu::{is_context_menu_open, vsc_context_menu};
 use cpui::{Response, Ui};
 
@@ -74,8 +74,8 @@ impl RowInteraction {
             if button.hovered() {
                 ui.set_cursor(cpui::CursorIcon::Pointer);
             }
-            bar.attach(ui, &button, i);
-            if self.action(ui, &button, title) {
+            self.action(ui, &button, title);
+            if bar.attach(ui, &button, i) {
                 clicked = Some(command);
             }
         }
@@ -97,21 +97,37 @@ pub(crate) fn row_menu(
     menu: MenuId,
     applicable: impl Fn(&str) -> bool,
 ) -> Option<&'static str> {
+    let view = match menu {
+        MenuId::DebugWatchContext => "workbench.debug.watchesView",
+        MenuId::DebugBreakpointsContext => "workbench.debug.breakPointsView",
+        MenuId::ScmHistoryItemChangeContext => "workbench.scm.history",
+        _ => return None,
+    };
+    row_menu_with_env(
+        ui,
+        r,
+        menu,
+        MenuWhenEnv::for_context_menu().with_view(view),
+        applicable,
+    )
+}
+
+pub(crate) fn row_menu_with_env(
+    ui: &mut Ui<'_>,
+    r: &Response,
+    menu: MenuId,
+    env: MenuWhenEnv,
+    applicable: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
     let mut routes = Vec::new();
     let selected = vsc_context_menu(ui, r, |builder| {
-        let mut last_group = None;
-        for entry in global_menu_registry().entries_for(menu) {
-            let id = entry.command_id.as_str();
-            if !applicable(id) || routes.iter().any(|&(_, command)| command == id) {
-                continue;
-            }
-            if last_group.is_some_and(|g| g != entry.group.as_str()) {
-                builder.separator();
-            }
-            last_group = Some(entry.group.as_str());
-            let item = builder.item(entry.title_key.as_str()).id();
-            routes.push((item, id));
-        }
+        append_commands(
+            builder,
+            menu,
+            &env,
+            |id| applicable(id).then_some((id, true)),
+            &mut routes,
+        );
     })?;
     routes
         .into_iter()

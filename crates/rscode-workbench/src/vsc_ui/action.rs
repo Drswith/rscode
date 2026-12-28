@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use cpui::{Response, Side, Ui};
 
 use super::{VscHoverTooltip, floating_menu};
-use crate::WorkbenchApp;
+use crate::{CommandId, WorkbenchApp, menus::MenuWhenEnv};
 
 #[derive(Default)]
 struct Actions {
@@ -55,15 +55,18 @@ pub(crate) fn context(ui: &mut Ui<'_>, resp: &Response, command: &str) {
 pub(crate) struct Toolbar<const N: usize> {
     group: &'static str,
     commands: [&'static str; N],
+    enabled: [bool; N],
     labels: Option<[&'static str; N]>,
     overflow: bool,
 }
 
 impl<const N: usize> Toolbar<N> {
     pub(crate) fn new(_ui: &mut Ui<'_>, group: &'static str, commands: [&'static str; N]) -> Self {
+        let env = MenuWhenEnv::for_context_menu();
         Self {
             group,
             commands,
+            enabled: commands.map(|id| env.command_enabled(CommandId(id))),
             labels: None,
             overflow: false,
         }
@@ -83,8 +86,18 @@ impl<const N: usize> Toolbar<N> {
         ACTIONS.with_borrow(|s| !s.hidden.contains(&(self.group, self.commands[index])))
     }
 
-    pub(crate) fn attach(&self, ui: &mut Ui<'_>, resp: &Response, index: usize) {
+    pub(crate) fn with_context(mut self, env: &MenuWhenEnv) -> Self {
+        self.enabled = self.commands.map(|id| env.command_enabled(CommandId(id)));
+        self
+    }
+
+    pub(crate) fn enabled(&self, index: usize) -> bool {
+        self.enabled[index]
+    }
+
+    pub(crate) fn attach(&self, ui: &mut Ui<'_>, resp: &Response, index: usize) -> bool {
         self.attach_target(ui, resp, self.commands[index]);
+        self.enabled(index) && resp.clicked()
     }
 
     pub(crate) fn attach_overflow(&self, ui: &mut Ui<'_>, resp: &Response) {

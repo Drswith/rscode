@@ -157,6 +157,12 @@ impl WasmiPluginRuntime {
         self.limits
     }
 
+    pub(crate) fn has_command_handler(&self) -> bool {
+        self.instance
+            .get_typed_func::<(), ()>(&self.store, "on_command")
+            .is_ok()
+    }
+
     /// Invokes an exported `() -> ()` function under a fresh fuel budget.
     ///
     /// On any Wasm trap (fuel exhaustion, memory limit violation, `unreachable`),

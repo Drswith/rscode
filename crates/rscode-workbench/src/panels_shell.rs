@@ -171,8 +171,7 @@ impl WorkbenchApp {
                                 tooltip::workbench_tooltip(
                                     ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
                                 );
-                                toolbar.attach(ui, &r, index);
-                                if enabled && r.clicked() {
+                                if toolbar.attach(ui, &r, index) && enabled {
                                     search_hdr_action = Some(icon);
                                 }
                             }
@@ -221,8 +220,8 @@ impl WorkbenchApp {
                             tooltip::workbench_tooltip(
                                 ui, &ref_r, "Refresh", None, Side::Bottom, keymap, when_ctx,
                             );
-                            crate::vsc_ui::action::Toolbar::new(ui, "extensions.title", ["workbench.extensions.action.refreshExtension"]).with_titles(["Refresh"]).attach(ui, &ref_r, 0);
-                            if ref_r.clicked() {
+                            let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "extensions.title", ["workbench.extensions.action.refreshExtension"]).with_titles(["Refresh"]);
+                            if toolbar.attach(ui, &ref_r, 0) {
                                 ext_hdr_action = Some("refresh");
                             }
 

@@ -79,6 +79,8 @@ impl App for WorkbenchApp {
             }
         }
 
+        // Keyboard actions can change the active group or panel before this frame is painted.
+        let _menu_context = crate::menus::when_eval::enter_menu_context(self.menu_when_env());
         let hover_delay = crate::vsc_ui::VscHoverTooltip::managed_delay(self);
         crate::vsc_ui::tooltip::with_hover_delay(hover_delay, || {
             self.render_six_zones(ui, win_w, win_h);

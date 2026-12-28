@@ -1,6 +1,12 @@
 //! Floating Unified Quick Access overlay routing, prefix parsing, peek scroll, and actions (`DRS-320`).
 
 mod commands;
+
+pub(crate) fn preload_commands() {
+    let _ = ref_command_catalog();
+    let _ = commands::hidden_commands();
+}
+
 pub mod customize_layout;
 mod files;
 pub(crate) mod glass;
@@ -36,6 +42,8 @@ pub enum QuickInputMode {
     /// File Quick Open (no prefix, `Cmd/Ctrl+P`), with MRU & compound `path:line:col` support.
     #[default]
     Files,
+    /// Choose the editor for one resource without opening it on highlight.
+    EditorPicker,
     /// Command Palette (`>` prefix, `Cmd/Ctrl+Shift+P` / `F1`).
     Commands,
     /// Document Symbol Outline (`@` prefix).
@@ -84,11 +92,23 @@ pub enum QuickInputMode {
     LanguagePicker,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct EditorPicker {
+    pub(crate) root: Option<PathBuf>,
+    pub(crate) path: PathBuf,
+    pub(crate) group: u64,
+}
+
 /// Action yielded when selecting a candidate row inside Quick Input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QuickInputAction {
     /// Open or focus a workspace file by relative path (preview by default).
     OpenFile(PathBuf),
+    /// Choose text editing or the resource's built-in preview.
+    ChooseEditor {
+        /// True for Markdown or SVG preview.
+        preview: bool,
+    },
     /// Open a workspace file into an adjacent split editor group.
     OpenFileSide(PathBuf),
     /// Open a file and jump to a 0-based `(line_0, col_utf16)` location.
@@ -314,6 +334,9 @@ pub struct SymbolPeekState {
 impl WorkbenchApp {
     /// Opens Quick Input in the specified mode with initial query text.
     pub fn open_quick_input(&mut self, mode: QuickInputMode, query: String) {
+        if mode != QuickInputMode::EditorPicker {
+            self.explorer_panes.ux.editor_picker = None;
+        }
         self.quick_input_open = true;
         render::reset_quick_input_hover();
         self.quick_input_mode = mode;
@@ -348,6 +371,7 @@ impl WorkbenchApp {
         } else {
             self.quick_input_peek = None;
         }
+        self.explorer_panes.ux.editor_picker = None;
         self.quick_input_open = false;
         self.quick_input_query.clear();
         self.quick_input_selected = 0;
@@ -438,6 +462,13 @@ impl WorkbenchApp {
             return;
         }
         match action {
+            QuickInputAction::ChooseEditor { preview } => {
+                let target = self.explorer_panes.ux.editor_picker.take();
+                self.close_quick_input(false);
+                if let Some(target) = target {
+                    self.accept_editor_picker(target, preview);
+                }
+            }
             QuickInputAction::OpenFile(path) => {
                 self.close_quick_input(false);
                 self.open_file(&path, true);
@@ -496,19 +527,15 @@ impl WorkbenchApp {
                 }
             }
             QuickInputAction::RunCommand(cmd) => {
-                if self.quick_input_mode == QuickInputMode::Commands {
+                let enabled = self.command_enabled(cmd);
+                if self.quick_input_mode == QuickInputMode::Commands && enabled {
                     commands::record(self, cmd);
                 }
                 self.close_quick_input(false);
-                self.execute_command(cmd);
-                // panelActions.ts: a hidden panel opens maximized, a visible one toggles.
-                if cmd.0 == "workbench.action.toggleMaximizedPanel"
-                    && self.panel_alignment == crate::layout::PanelAlignment::Center
-                {
-                    if self.panel_visible || !self.is_panel_maximized() {
-                        self.toggle_panel_maximized();
-                    }
-                    self.panel_visible = true;
+                if enabled {
+                    self.execute_command(cmd);
+                } else {
+                    self.lsp_status_message = Some("Command unavailable in this context".into());
                 }
             }
             QuickInputAction::GotoLine { line, col } => {

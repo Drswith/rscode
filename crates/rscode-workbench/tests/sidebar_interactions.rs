@@ -210,6 +210,13 @@ fn search_rows_delegate_labels_and_keep_inline_actions_separate() {
         }]);
     h.settle();
     let label = h.find(Role::Label, "example.rs").unwrap().center();
+    h.secondary_click_at(label);
+    h.settle();
+    assert!(h.find(Role::Label, "Copy Path").is_some());
+    assert!(h.find(Role::Label, "Reveal in Explorer View").is_some());
+    assert!(h.find(Role::Label, "Replace All").is_none());
+    h.key(Key::Escape);
+    h.settle();
     h.click_at(label);
     h.settle();
     assert!(h.app.search_view.results.groups()[0].collapsed);

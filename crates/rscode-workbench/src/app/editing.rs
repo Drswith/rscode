@@ -242,22 +242,6 @@ impl WorkbenchApp {
         self.sync_active_metadata();
     }
 
-    pub(crate) fn selected_text_in_active_buffer(&self) -> Option<String> {
-        let entry = self.active_buffer_entry()?;
-        let sels = entry.buffer.selections().as_slice();
-        let mut parts = Vec::new();
-        for s in sels {
-            if !s.is_caret() {
-                parts.push(entry.buffer.rope().slice(s.start()..s.end()).to_string());
-            }
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.join("\n"))
-        }
-    }
-
     pub(crate) fn open_find_widget(&mut self, expand_replace: bool) {
         let seed = self
             .active_buffer_entry()

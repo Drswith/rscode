@@ -106,6 +106,9 @@ impl VscMenuBuilder {
             next_id: self.next_id,
         };
         build(&mut child);
+        if child.entries.is_empty() {
+            return;
+        }
         self.next_id = child.next_id;
         self.entries.push(VscMenuEntry::Submenu {
             label: label.into(),
@@ -176,6 +179,21 @@ impl MenuItemHandle<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_menus_with_no_visible_actions_do_not_consume_a_row_or_id() {
+        let mut menu = VscMenuBuilder::new();
+        menu.item("First");
+        menu.separator();
+        menu.submenu("Outer", |child| {
+            child.submenu("Filtered", |empty| empty.separator());
+        });
+        menu.separator();
+        assert_eq!(menu.item("Last").id(), 1);
+        assert!(matches!(menu.into_entries().as_slice(), [
+            VscMenuEntry::Item { .. }, VscMenuEntry::Separator, VscMenuEntry::Item { .. }
+        ]));
+    }
 
     #[test]
     fn filtered_groups_leave_no_trailing_separators() {

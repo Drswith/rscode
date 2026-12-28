@@ -5,6 +5,7 @@
 //! `src/vs/workbench/contrib/files/browser/explorerViewlet.ts`.
 
 pub mod compact;
+pub(crate) mod resources;
 pub mod filter;
 pub mod multi_root;
 pub mod open_editors;
@@ -105,13 +106,49 @@ impl WorkbenchApp {
                     focused: true,
                 });
             }
+            ExplorerAction::OpenWith(path) => self.open_editor_picker(path),
+            ExplorerAction::Compare(path, complete) => self.compare_resource(path, complete),
+            ExplorerAction::Clipboard(path, cut) => self.copy_explorer_resource(path, cut, ui),
+            ExplorerAction::Paste(dir) => self.paste_explorer_resource(dir),
+            ExplorerAction::PreviewImages(path, folder) => self.preview_explorer_media(path, folder),
+            ExplorerAction::Timeline(path, folder) => self.open_explorer_timeline(path, folder),
+            ExplorerAction::AddFolder => self.choose_explorer_folder(),
+            ExplorerAction::RemoveFolder => self.confirm_explorer_removal(),
+            ExplorerAction::FolderSettings => {
+                self.settings_editor.scope_tab = crate::settings_editor::SettingsScopeTab::Workspace;
+                self.open_settings_editor();
+            }
+            ExplorerAction::CopyPath { rel_path } => {
+                if let Some(index) = &self.workspace_index {
+                    let text = if rel_path.as_os_str().is_empty() { index.root().to_owned() } else { index.root().join(rel_path) }.to_string_lossy().into_owned();
+                    ui.copy_text(&text);
+                    self.clipboard_mirror = Some(text);
+                }
+            }
+            ExplorerAction::FindInFolder { rel_path } => {
+                self.search_view.include_globs = if rel_path.as_os_str().is_empty() {
+                    String::new()
+                } else {
+                    format!("{}/**", rel_path.display())
+                };
+                self.search_view.filters_expanded = true;
+                self.search_view.only_open_editors = false;
+                self.execute_command(rscode_workspace::CommandId::VIEW_SEARCH);
+            }
             ExplorerAction::CopyRelativePath { rel_path } => {
-                let text = rel_path.to_string_lossy().into_owned();
+                let text = if rel_path.as_os_str().is_empty() {
+                    ".".to_owned()
+                } else {
+                    rel_path.to_string_lossy().into_owned()
+                };
                 ui.copy_text(&text);
                 self.clipboard_mirror = Some(text.clone());
                 self.last_copied_rel_path = Some(text);
             }
             ExplorerAction::MoveToTrash { rel_path } => {
+                #[cfg(target_os = "macos")]
+                self.request_explorer_trash(rel_path);
+                #[cfg(not(target_os = "macos"))]
                 if self.explorer_confirm_delete {
                     self.pending_explorer_delete = Some(rel_path);
                 } else {

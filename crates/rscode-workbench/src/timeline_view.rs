@@ -166,6 +166,9 @@ impl TimelineViewState {
         {
             return;
         }
+        if self.active_root.as_deref() != Some(root) || self.active_rel_path.as_deref() != Some(rel_path) {
+            self.commits.clear();
+        }
         self.active_root = Some(root.to_path_buf());
         self.active_rel_path = Some(rel_path.to_path_buf());
         self.loading = true;
@@ -247,7 +250,10 @@ pub fn build_git_log_follow_args(rel_path: &Path) -> Vec<String> {
 }
 
 fn run_git_log_follow(clean_root: &Path, clean_rel: &Path) -> (Vec<TimelineCommit>, Option<String>) {
-    let args = build_git_log_follow_args(clean_rel);
+    let mut args = build_git_log_follow_args(clean_rel);
+    if clean_root.join(clean_rel).is_dir() {
+        args.remove(1); // --follow only applies to single files.
+    }
     match Command::new("git").args(&args).current_dir(clean_root).output() {
         Ok(out) if out.status.success() => {
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -395,9 +401,15 @@ pub fn render_timeline_rows(
 
 /// Renders the `Timeline` pane inside Explorer's accordion stack or as a standalone slot view.
 pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
-    let has_file = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).is_some();
-    if has_file
-        && let Some(file_path) = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path())
+    let tab = app.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+    if app.explorer_panes.ux.timeline_target.as_ref().is_some_and(|(_, _, id)| *id != tab.map(|t| t.id)) {
+        app.explorer_panes.ux.timeline_target = None;
+    }
+    let target = app.explorer_panes.ux.timeline_target.as_ref();
+    let folder = target.is_some_and(|(_, dir, _)| *dir);
+    let path = target.map(|(p, _, _)| p.as_path()).or_else(|| tab.map(|t| t.rel_path.as_path()));
+    let has_file = path.is_some();
+    if let Some(file_path) = path
         && let Some((root, rel)) = resolve_timeline_pair(&app.multi_root.workspace, app.workspace_index.as_ref(), file_path)
     {
         let wake_slot = std::sync::Arc::clone(&app.shared_waker);
@@ -407,16 +419,14 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
             })
         });
     }
-    if has_file
-        && let Some(target_abs) = app.active_local_history_target()
+    if !folder && let Some(file_path) = path && let Some((root, rel)) = resolve_timeline_pair(&app.multi_root.workspace, app.workspace_index.as_ref(), file_path)
+        && !app.timeline_state.local_history().matches_resource(root, rel)
     {
         let wake = app.make_wake_cb();
-        app.timeline_state
-            .local_history_mut()
-            .ensure_entries(&target_abs, false, wake);
+        app.timeline_state.local_history_mut().ensure_entries(&root.join(rel), false, wake);
     }
     let local_entries = app.timeline_state.local_history().entries();
-    let has_local = !local_entries.is_empty();
+    let has_local = has_file && !folder && !local_entries.is_empty();
     let icons = if app.is_dark_theme { &app.icon_theme_dark } else { &app.icon_theme_light };
     let mut local_act = crate::local_history_ui::LocalHistoryRowAction::None;
     let mut git_act = TimelineAction::None;
@@ -464,6 +474,13 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     match git_act {
         TimelineAction::None => {}
         TimelineAction::Refresh => app.refresh_timeline_history(),
+        TimelineAction::OpenCommitDiff(idx) if folder => {
+            if let Some(commit) = app.timeline_state.commits().get(idx) {
+                let hash = commit.hash.clone();
+                app.execute_command(rscode_workspace::CommandId::VIEW_SCM);
+                app.apply_scm_action(crate::scm_view::ScmAction::SelectCommit(hash));
+            }
+        }
         TimelineAction::OpenCommitDiff(idx) => app.timeline_state.spawn_load_blob(idx, app.make_wake_cb()),
     }
 }
@@ -502,9 +519,23 @@ fn resolve_timeline_pair<'a>(
 }
 
 impl WorkbenchApp {
+    pub(crate) fn open_explorer_timeline(&mut self, mut path: PathBuf, folder: bool) {
+        use crate::{explorer::ExplorerPaneId, view_containers::{ViewContainerId, ViewSlot}};
+        if path.as_os_str().is_empty() { path.push("."); }
+        let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.id);
+        self.explorer_panes.ux.timeline_target = Some((path, folder, tab));
+        if self.view_containers.slot_of(&ViewContainerId::Timeline) == ViewSlot::PrimarySideBar {
+            self.explorer_panes.set_visible(ExplorerPaneId::Timeline, true);
+            self.explorer_panes.set_expanded(ExplorerPaneId::Timeline, true);
+        } else {
+            self.reveal_view_slot(&ViewContainerId::Timeline);
+        }
+    }
+
     /// Forces a background `git log --follow` refresh for the active editor file.
     pub fn refresh_timeline_history(&mut self) {
-        let Some(file_path) = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path()) else { return };
+        let Some(file_path) = self.explorer_panes.ux.timeline_target.as_ref().map(|(p, _, _)| p.as_path())
+            .or_else(|| self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref).map(|t| t.rel_path.as_path())) else { return };
         let Some((root, rel)) = resolve_timeline_pair(&self.multi_root.workspace, self.workspace_index.as_ref(), file_path) else { return };
         let wake_slot = std::sync::Arc::clone(&self.shared_waker);
         self.timeline_state.ensure_history(root, rel, true, move || {

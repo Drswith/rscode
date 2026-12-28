@@ -165,3 +165,58 @@ fn hide_and_restore_the_whole_split_button_from_either_half() {
     h.settle();
     assert_eq!(icon(&h, "add"), (x, y));
 }
+
+#[test]
+fn output_context_invokes_the_command_palette() {
+    let mut h = panel();
+    h.click(Role::Label, "Output");
+    h.settle();
+    let rect = h.app.last_layout.panel_rect.unwrap();
+    h.secondary_click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
+    h.settle();
+    h.click(Role::Label, "Command Palette...");
+    h.settle();
+    assert!(active_menu_rect().is_none());
+    assert!(h.app.quick_input_open);
+}
+
+#[test]
+fn terminal_tab_rename_and_canvas_commands_have_distinct_targets() {
+    let mut h = panel();
+    h.click_at(icon(&h, "add"));
+    h.settle();
+    let pane = h.app.terminal_pane_snapshot(0).unwrap().last_rect;
+    let tab = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| {
+            e.name() == Some("shell") && e.center().0 >= pane.right() && e.center().1 > pane.y
+        })
+        .expect("terminal list entry")
+        .center();
+    h.secondary_click_at(tab);
+    h.settle();
+    for name in [
+        "Move Terminal into Editor Area",
+        "Change Icon...",
+        "Rename...",
+        "Toggle Size to Content Width",
+    ] {
+        assert!(h.find(Role::Label, name).is_some(), "{name}");
+    }
+    h.click(Role::Label, "Rename...");
+    h.settle();
+    h.shortcut(Shortcut::parse("cmd-a").unwrap());
+    h.type_text("build");
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.find(Role::Label, "build").is_some());
+    let pos = (pane.x + pane.w * 0.5, pane.y + pane.h * 0.5);
+    h.secondary_click_at(pos);
+    h.settle();
+    assert!(h.find(Role::Label, "Copy as HTML").is_some());
+    assert!(h.find(Role::Label, "Rename...").is_none());
+    h.click(Role::Label, "Copy as HTML");
+    h.settle();
+    assert!(h.app.notifications.has_unread());
+}

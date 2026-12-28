@@ -155,6 +155,9 @@ pub struct ExtensionsState {
     pub installed: Vec<ExtensionRecord>,
     /// Normalized `<publisher>.<name>` keys for installed extensions.
     pub installed_keys: HashSet<String>,
+    /// Live command registrations from the current host, separate from VSIX declarations.
+    pub(crate) menu_command_owners: HashMap<String, String>,
+    pub(crate) menu_command_revision: u64,
     /// Latest Open VSX marketplace results (pre-formatted).
     pub marketplace_rows: Vec<MarketplaceRow>,
     /// Pre-formatted `"INSTALLED (N)"` header string.
@@ -211,6 +214,8 @@ impl ExtensionsState {
             focus_search_pending: false,
             installed: Vec::new(),
             installed_keys: HashSet::new(),
+            menu_command_owners: HashMap::new(),
+            menu_command_revision: 0,
             marketplace_rows: Vec::new(),
             installed_header: "INSTALLED (0)".to_owned(),
             marketplace_header: "MARKETPLACE (OPEN VSX)".to_owned(),

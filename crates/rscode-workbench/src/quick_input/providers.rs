@@ -26,6 +26,10 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::EditorPicker => {
+                let key = ("editor-picker", &self.explorer_panes.ux.editor_picker, &self.quick_input_query);
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::CustomizeLayout => super::customize_layout::cached_items(self, ui),
             QuickInputMode::IndentationPicker => {
                 let key = ("indentation", crate::status_bar::active_buffer_indentation(self));
@@ -64,6 +68,7 @@ impl WorkbenchApp {
         let needle_lower = needle.to_ascii_lowercase();
         match self.quick_input_mode {
             QuickInputMode::Files => self.quick_input_file_items(),
+            QuickInputMode::EditorPicker => self.editor_picker_items(&self.quick_input_query),
             QuickInputMode::Commands => self.command_items(&needle_lower),
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
             QuickInputMode::CategorizedSymbols => {

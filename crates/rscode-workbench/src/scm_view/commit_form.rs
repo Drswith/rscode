@@ -141,7 +141,7 @@ pub(super) fn render_single_repo(
                 if i == 0 {
                     ui.row().h(20).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
                         header_action =
-                            render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx, &mut state.view_as_tree);
+                            render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx, state);
                     });
                 } else {
                     // scm.css:856 and extensions/git/package.json scm/history/title.
@@ -190,10 +190,10 @@ pub(super) fn render_single_repo(
                             } else {
                                 super::graph::record_graph_toolbar_button(name, btn.rect());
                             }
-                            toolbar.attach(ui, &btn, index);
+                            let activated = toolbar.attach(ui, &btn, index);
                             if cmd.is_some() {
                                 workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
-                                if btn.clicked() {
+                                if activated {
                                     header_action = ScmAction::Refresh;
                                 }
                             } else {
@@ -253,7 +253,7 @@ pub(super) fn render_single_repo(
                             }
 
                             // Locked `26px` `VscSplitButton` (`[✓ Commit | ▾]`).
-                            let split_act = render_split_commit_button(ui, keymap, when_ctx);
+                            let split_act = render_split_commit_button(state, ui, keymap, when_ctx);
                             if split_act != ScmAction::None {
                                 action = split_act;
                             }
@@ -352,6 +352,7 @@ pub(super) fn render_single_repo(
                                         state.staged_expanded,
                                         true,
                                         true,
+                                        view_as_tree,
                                         fg,
                                         to_cpui_color(colors.icon_fg),
                                         hover_bg,
@@ -372,7 +373,7 @@ pub(super) fn render_single_repo(
                                                 ui,
                                                 super::reveal::STAGED + idx as u64,
                                                 entry,
-                                                true,
+                                                false,
                                                 view_as_tree,
                                                 state.always_show_actions,
                                                 fg,
@@ -403,6 +404,7 @@ pub(super) fn render_single_repo(
                                     state.changes_expanded,
                                     false,
                                     !snap.working_tree.is_empty(),
+                                    view_as_tree,
                                     fg,
                                     to_cpui_color(colors.icon_fg),
                                     hover_bg,

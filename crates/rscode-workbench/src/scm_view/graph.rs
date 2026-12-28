@@ -319,12 +319,11 @@ fn render_commit_row(
     let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
         crate::menus::builders::append_history_commands(
             menu, &commit.refs,
-            &crate::menus::MenuWhenEnv::from_when_context(Default::default()),
+            &crate::menus::MenuWhenEnv::for_context_menu().with_view("workbench.scm.history"),
             |cmd| match cmd {
                 "workbench.scm.action.graph.viewChanges" => Some(("workbench.scm.action.graph.viewChanges", true)),
                 "git.copyCommitId" => Some(("git.copyCommitId", true)),
                 "git.copyCommitMessage" => Some(("git.copyCommitMessage", true)),
-                id if id.starts_with("git.") => Some(("", false)),
                 _ => None,
             }, &mut routes,
         );

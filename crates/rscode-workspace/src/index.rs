@@ -525,9 +525,8 @@ impl WorkspaceIndex {
         Ok(new_abs)
     }
 
-    /// Moves `rel_path` to the OS Trash via `trash::delete`, falling back to direct removal
-    /// only if the environment does not support Trash or [`Self::set_delete_permanently_for_test`]
-    /// is enabled. Updates the in-memory tree and fuzzy index immediately.
+    /// Moves `rel_path` to the OS Trash. Only the explicit headless test flag
+    /// allows direct removal. A failed Trash operation leaves the index intact.
     pub fn move_to_trash(&mut self, rel_path: &Path) -> anyhow::Result<()> {
         let abs = self.resolve_safe_path(rel_path)?;
         if !abs.exists() {
@@ -536,14 +535,8 @@ impl WorkspaceIndex {
 
         if self.delete_permanently_for_test {
             remove_path_direct(&abs)?;
-        } else if let Err(trash_err) = trash::delete(&abs) {
-            // In headless CI/sandboxes where no OS Trash backend is available, fall back cleanly.
-            remove_path_direct(&abs).with_context(|| {
-                format!(
-                    "failed to move {} to trash ({trash_err}) and direct removal failed",
-                    abs.display()
-                )
-            })?;
+        } else {
+            Self::trash_entry(&self.root, rel_path)?;
         }
 
         self.remove_entry_from_memory(rel_path);
@@ -564,7 +557,32 @@ impl WorkspaceIndex {
         Ok(())
     }
 
+    /// Disk half of a recoverable Trash operation, also used by Explorer's worker.
+    /// Watched indexes receive the change via their normal filesystem notifications.
+    pub fn trash_entry(root: &Path, rel_path: &Path) -> anyhow::Result<()> {
+        let abs = Self::checked_path(root, rel_path)?;
+        if !rel_path.components().all(|c| matches!(c, Component::Normal(_)))
+            || abs.canonicalize()? != root.canonicalize()?.join(rel_path)
+        {
+            bail!("refusing to trash a root or symbolic link: {}", abs.display());
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            let mut context = trash::TrashContext::new();
+            context.set_delete_method(DeleteMethod::NsFileManager);
+            context.delete(&abs)?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        trash::delete(&abs)?;
+        Ok(())
+    }
+
     fn resolve_safe_path(&self, rel_path: &Path) -> anyhow::Result<PathBuf> {
+        Self::checked_path(&self.root, rel_path)
+    }
+
+    fn checked_path(root: &Path, rel_path: &Path) -> anyhow::Result<PathBuf> {
         if rel_path.as_os_str().is_empty() {
             bail!("relative path must not be empty");
         }
@@ -579,7 +597,7 @@ impl WorkspaceIndex {
                 bail!("path escapes workspace root: {}", rel_path.display());
             }
         }
-        Ok(self.root.join(rel_path))
+        Ok(root.join(rel_path))
     }
 }
 

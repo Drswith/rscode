@@ -70,11 +70,10 @@ const output = [
   '|信号（事件数）|之前|现在|消失|新增|当前示例|',
   '|---|---:|---:|---:|---:|---|',
 ];
-for (const [key, label] of Object.entries(flags)) {
-  const hit = (r) => r.issues.includes(key);
+function signalRow(pairs, label, hit) {
   const a = pairs.filter(([r]) => hit(r));
   const b = pairs.filter(([, r]) => hit(r));
-  if (!a.length && !b.length) continue;
+  if (!a.length && !b.length) return;
   const added = b.filter(([r]) => !hit(r));
   output.push(
     cell([
@@ -86,6 +85,9 @@ for (const [key, label] of Object.entries(flags)) {
       link((added.find(([, r]) => r.image) || b.find(([, r]) => r.image))?.[1]),
     ]),
   );
+}
+for (const [key, label] of Object.entries(flags)) {
+  signalRow(pairs, label, (r) => r.issues.includes(key));
 }
 output.push(
   '',
@@ -154,7 +156,7 @@ if (menus.length) {
     ...measured.map((p) => p[side]).filter((r) => Math.max(...r.menuDelta) > 1),
   ]).size;
   output.push('', '在原口径上加入两轮都能测量的主菜单矩形，包含初始、右击和松手帧，报警目标为 ' +
-    union(0) + ' → ' + union(1) + '。这组数字可直接对比，未纳入本轮首次采集的菜单行状态。');
+    union(0) + ' → ' + union(1) + '。这组数字可直接对比，未纳入菜单行状态。');
 }
 const inspected = pairs.map(([, r]) => r).filter((r) => r.menuCheck);
 if (inspected.length) {
@@ -166,16 +168,42 @@ if (inspected.length) {
     Object.keys(menuFlags).some((k) => k !== 'geometry' && r.menuCheck[k].length)));
   const rowOnly = [...rowFlags].filter((key) => !original.has(key)).length;
   const matched = inspected.reduce((n, r) => n + r.menuCheck.matched, 0);
-  output.push('', '### 本轮新增的菜单检查', '',
+  output.push('', '### 当前菜单检查', '',
     '在两端都打开主菜单的 ' + inspected.length + ' 次可比事件中，匹配到 ' + matched +
     ' 对名称唯一的菜单项。逐项核对禁用、勾选和共同项的相对顺序。少项和多项按可见名称计算，含动态文字差异。每次事件可触发多项检查。', '',
-    '新增检查发现 ' + flagged.size + ' 个报警目标，其中 ' + additional +
+    '菜单检查发现 ' + flagged.size + ' 个报警目标，其中 ' + additional +
     ' 个在原口径中没有报警。菜单项检查补充了 ' + rowOnly + ' 个，主菜单矩形超差再补充 ' + (additional - rowOnly) +
-    ' 个。两个口径合并去重后有 ' + (original.size + additional) + ' 个。这里包含初始、右击和松手帧。上一轮没有菜单状态记录，不能据此判断回归。', '',
-    '|新增检查|报警事件|去重目标|当前示例|', '|---|---:|---:|---|');
+    ' 个。两个口径合并去重后有 ' + (original.size + additional) + ' 个。这里包含初始、右击和松手帧。', '',
+    '|菜单检查|报警事件|去重目标|当前示例|', '|---|---:|---:|---|');
   for (const [k, label] of Object.entries(menuFlags)) {
     const hits = inspected.filter((r) => r.menuCheck[k].length);
     output.push(cell([label, hits.length, owners(hits).size, link(hits[0])]));
+  }
+}
+const sharedMenus = pairs.filter(([a, b]) => a.menuCheck && b.menuCheck);
+if (sharedMenus.length) {
+  const newMenus = pairs.filter(([a, b]) => !a.menuCheck && b.menuCheck).length;
+  const lostMenus = pairs.filter(([a, b]) => a.menuCheck && !b.menuCheck).length;
+  output.push('', '### 同一事件的菜单变化', '',
+    '两轮都可检查的菜单有 ' + sharedMenus.length + ' 次。另有 ' + newMenus +
+    ' 次新获得、' + lostMenus + ' 次失去菜单行记录，均不计入下表。', '',
+    '|菜单信号（事件数）|之前|现在|消失|新增|当前示例|', '|---|---:|---:|---:|---:|---|');
+  for (const [key, label] of Object.entries(menuFlags)) {
+    signalRow(sharedMenus, label, (r) => r.menuCheck[key].length > 0);
+  }
+}
+if ([old, current].every(({ counts }) => Number.isInteger(counts.inclusiveIssues))) {
+  const signals = (r) => r.issues.length || Object.keys(menuFlags).some((k) => r.menuCheck?.[k].length);
+  const flagged = (side) => owners(pairs.map((p) => p[side]).filter(signals));
+  const a = flagged(0), b = flagged(1);
+  const added = [...b].filter((key) => !a.has(key));
+  output.push('', '### 含菜单的报警目标', '',
+    '各轮合计 ' + old.counts.inclusiveIssues + ' → ' + current.counts.inclusiveIssues +
+    '。仅看共同可比事件，去重后 ' + a.size + ' → ' + b.size + '，消失 ' +
+    (a.size - b.size + added.length) + '，新增 ' + added.length + '。');
+  for (const key of added) {
+    const r = pairs.find(([, row]) => row.key === key && signals(row))[1];
+    output.push('- ' + r.scene + ' ' + key.replaceAll('|', '｜') + ' ' + link(r));
   }
 }
 // Compare exact RGB on unmasked 1280 × 800 frames independently of issue counts.

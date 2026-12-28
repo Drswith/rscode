@@ -394,6 +394,8 @@ pub struct WorkbenchApp {
     synced_cpui_theme: Option<Theme>,
     /// Buffered clipboard text mirrored inside `WorkbenchApp` for seamless headless copy/cut/paste.
     clipboard_mirror: Option<String>,
+    /// A copied whole line or the individual fragments of a multicursor copy.
+    copied_parts: Vec<String>,
     /// True when the keychord engine consumed this frame's keystroke (suppresses stray IME text).
     chord_consumed_text_this_frame: bool,
     /// Loaded persistent settings (`colorTheme`, `editor.formatOnSave`, `lsp.servers`).

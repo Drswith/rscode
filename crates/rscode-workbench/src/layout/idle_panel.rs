@@ -200,7 +200,12 @@ pub(super) fn render_prompt(
                     .text_color(fg.alpha(fg.a * 0.4));
             }
         });
-    surfaces::readonly_prompt(ui, &prompt);
+    if prompt.hovered() {
+        ui.set_cursor(cpui::CursorIcon::Text);
+    }
+    if surfaces::console(ui, &prompt, &debug.console_output, None, filter) {
+        debug.console_output.clear();
+    }
     if std::mem::take(&mut debug.focus_console_pending) || prompt.clicked() {
         ui.focus(&prompt);
     }

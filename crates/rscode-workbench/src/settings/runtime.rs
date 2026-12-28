@@ -63,6 +63,8 @@ pub struct EffectiveEditorSettings {
     pub trim_auto_whitespace: bool,
     /// Enable quick completion popups (`editor.quickSuggestions`).
     pub quick_suggestions: bool,
+    /// Copy or cut the whole line at a collapsed caret.
+    pub empty_selection_clipboard: bool,
     /// Show inline inlay hints (`editor.inlayHints.enabled`).
     pub inlay_hints_enabled: bool,
     /// Run LSP formatting before completing save (`editor.formatOnSave`).
@@ -86,6 +88,7 @@ impl Default for EffectiveEditorSettings {
             auto_closing_brackets: AutoClosingMode::LanguageDefined,
             trim_auto_whitespace: true,
             quick_suggestions: true,
+            empty_selection_clipboard: true,
             inlay_hints_enabled: true,
             format_on_save: false,
             trim_trailing_whitespace: false,
@@ -214,6 +217,10 @@ impl EffectiveEditorSettings {
             auto_closing_brackets,
             trim_auto_whitespace,
             quick_suggestions,
+            empty_selection_clipboard: settings
+                .effective_value("editor.emptySelectionClipboard", lang_id)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
             inlay_hints_enabled,
             format_on_save: settings.editor_format_on_save(lang_id),
             trim_trailing_whitespace,

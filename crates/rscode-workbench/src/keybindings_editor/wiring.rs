@@ -453,35 +453,41 @@ impl WorkbenchApp {
     pub(crate) fn compute_live_when_context(&self) -> WhenContext {
         let mut ctx = WhenContext::empty();
         use crate::focus_zone::{FocusZone, current_focus_zone};
-        let explorer_editing = self.explorer_inline.as_ref().is_some_and(|e| e.focused);
-        // The default editor zone has no key target in an empty workspace window.
-        let tree_focus = match current_focus_zone() {
-            FocusZone::Explorer => true,
-            FocusZone::Editor => !self.terminal_focused
-                && self.editor_groups.active_group().and_then(|g| g.active_tab_ref()).is_none(),
-            _ => false,
-        };
+        use crate::{PanelTab, ViewContainerId, ViewSlot};
+        let tab = self.editor_groups.active_group().and_then(|g| g.active_tab_ref());
+        let entry = self.active_buffer_entry();
+        let zone = current_focus_zone();
+        let sidebar = self.side_bar_visible && !self.zen_mode;
+        let panel = self.panel_visible && !self.zen_mode;
+        let terminal = self.terminal_focused && !self.zen_mode
+            && match self.view_containers.slot_of(&ViewContainerId::Terminal) {
+                ViewSlot::Panel => panel && self.panel_tab == PanelTab::Terminal,
+                slot => self.view_containers.active_view(slot) == Some(&ViewContainerId::Terminal)
+                    && if slot == ViewSlot::PrimarySideBar { sidebar } else { self.auxiliary_bar_visible },
+            };
+        let explorer = sidebar && self.activity_view == ActivityView::Explorer
+            && (zone == FocusZone::Explorer || (zone == FocusZone::Editor && tab.is_none()));
+        let other_view = (zone == FocusZone::Panel && panel)
+            || (sidebar && matches!((zone, self.activity_view),
+                (FocusZone::Search, ActivityView::Search) | (FocusZone::Scm, ActivityView::SourceControl)));
         if self.quick_input_open {
             ctx |= WhenContext::QUICK_INPUT_OPEN;
-        } else if self.find_widget.open && self.find_widget.input_focused {
-            ctx |= WhenContext::FIND_WIDGET_OPEN;
-        } else if explorer_editing
-            || (self.side_bar_visible && !self.zen_mode && self.activity_view == ActivityView::Explorer && tree_focus)
-        {
-            // listCommands.ts:875: list.find and editor Replace share Cmd+Alt+F on macOS.
-            ctx |= WhenContext::EXPLORER_FOCUS;
-        } else if self.terminal_focused && self.panel_visible {
-            ctx |= WhenContext::TERMINAL_FOCUS;
-        } else if let Some(diff) = self.active_diff_tab()
-            && !self.scm_view.commit_input_focused
-            && !self.search_view.input_focused
-        {
-            ctx |= WhenContext::DIFF_EDITOR_FOCUS;
-            if diff.source == DiffSource::WorkingTree {
-                ctx |= WhenContext::EDITOR_FOCUS;
+        } else if !self.text_input_owns_focus() {
+            if terminal {
+                ctx |= WhenContext::TERMINAL_FOCUS;
+            } else if explorer {
+                // listCommands.ts:875: list.find and editor Replace share Cmd+Alt+F on macOS.
+                ctx |= WhenContext::EXPLORER_FOCUS;
+            } else if !other_view {
+                if let Some(diff) = self.active_diff_tab() {
+                    ctx |= WhenContext::DIFF_EDITOR_FOCUS;
+                    if diff.source == DiffSource::WorkingTree && entry.is_some() {
+                        ctx |= WhenContext::EDITOR_FOCUS;
+                    }
+                } else if tab.is_some_and(|t| t.kind == TabKind::Text) && entry.is_some() {
+                    ctx |= WhenContext::EDITOR_FOCUS;
+                }
             }
-        } else {
-            ctx |= WhenContext::EDITOR_FOCUS;
         }
         if self.find_widget.open {
             ctx |= WhenContext::FIND_WIDGET_OPEN;
@@ -507,20 +513,18 @@ impl WorkbenchApp {
         if self.live_pty_enabled || !self.terminals.is_empty() {
             ctx |= WhenContext::TERMINAL_PROCESS_SUPPORTED;
         }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().is_multi())
-        {
-            ctx |= WhenContext::HAS_MULTI_CURSOR;
-        }
         if self.debug.is_session_active() {
             ctx |= WhenContext::DEBUG_IN_PROGRESS;
         }
-        if self
-            .active_buffer_entry()
-            .is_some_and(|e| e.buffer.selections().as_slice().iter().any(|s| s.anchor != s.head))
+        if !self.preferences_modal_open()
+            && tab.is_some_and(|t| t.kind == TabKind::Text
+                || self.active_diff_tab().is_some_and(|d| d.source == DiffSource::WorkingTree))
+            && let Some(entry) = entry
         {
-            ctx |= WhenContext::EDITOR_HAS_SELECTION;
+            let selections = entry.buffer.selections();
+            ctx.set(WhenContext::HAS_MULTI_CURSOR, selections.is_multi());
+            ctx.set(WhenContext::EDITOR_HAS_SELECTION,
+                selections.as_slice().iter().any(|s| s.anchor != s.head));
         }
         if self.settings_editor.modal_open {
             ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;
@@ -528,11 +532,7 @@ impl WorkbenchApp {
         if self.keybindings_editor.modal_open {
             ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
         }
-        if let Some(tab) = self
-            .editor_groups
-            .active_group()
-            .and_then(|g| g.active_tab_ref())
-        {
+        if let Some(tab) = tab {
             match tab.kind {
                 TabKind::SettingsEditor => {
                     ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;

@@ -16,7 +16,6 @@ pub use when_eval::{MenuWhenEnv, eval_menu_when, is_filtered_internal_command};
 use std::path::{Path, PathBuf};
 
 use cpui::Ui;
-use rscode_core::EditCommand;
 use rscode_workspace::{CommandId, KeychordMachine, WhenContext, WorkspaceIndex};
 
 use crate::tooltip::{DisplayChord, resolve_command_chord};
@@ -46,6 +45,8 @@ pub enum EditorContextAction {
     Paste,
     /// Open Command Palette.
     CommandPalette,
+    /// Resolve a built-in contribution at dispatch, separately from extension ownership.
+    CatalogCommand(CommandId),
     /// Run a mounted extension menu command.
     ExtensionCommand(String),
 }
@@ -114,6 +115,8 @@ pub enum TabContextAction {
     OpenBreadcrumbFile(PathBuf),
     /// Jump cursor to 1-based line chosen via `BreadcrumbPickerOverlay`.
     JumpBreadcrumbLine(u32),
+    /// Resolve a built-in contribution at dispatch, separately from extension ownership.
+    CatalogCommand(CommandId),
     /// Run a mounted extension menu command.
     ExtensionCommand(String),
 }
@@ -121,6 +124,8 @@ pub enum TabContextAction {
 /// Action emitted by Zone 3 (blank area): Explorer directory blank-area context menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExplorerBlankAction {
+    /// Dispatch a registered Explorer action against the workspace root.
+    Command(String),
     /// No action chosen.
     None,
     /// Create a new file at workspace root.
@@ -146,6 +151,14 @@ pub enum ScmRowContextAction {
     Stage,
     /// Unstage resource changes.
     Unstage,
+    /// Review the selected resource at HEAD.
+    OpenHead,
+    /// Prepare the selected resource's literal ignore pattern.
+    Ignore,
+    /// Select the resource in Explorer.
+    RevealInExplorer,
+    /// Select the resource in Finder.
+    RevealInFinder,
     /// Request discard confirmation for unstaged changes.
     Discard,
     /// Run a mounted extension menu command.
@@ -199,6 +212,10 @@ pub enum TerminalContextAction {
     },
     /// Copy active terminal selection.
     Copy,
+    /// Copy the selection as escaped HTML.
+    CopyAsHtml,
+    /// Toggle terminal content sizing.
+    SizeToContentWidth,
     /// Paste clipboard into active terminal.
     Paste,
     /// Select entire visible terminal grid.
@@ -274,7 +291,7 @@ impl WorkbenchApp {
         group_id: u64,
         action: EditorContextAction,
     ) {
-        if action == EditorContextAction::None {
+        if action == EditorContextAction::None || self.editor_groups.root.find_group(group_id).is_none() {
             return;
         }
         self.editor_groups.focus_group(group_id);
@@ -285,29 +302,11 @@ impl WorkbenchApp {
             EditorContextAction::RenameSymbol => self.execute_command(CommandId::RENAME_SYMBOL),
             EditorContextAction::QuickFix => self.execute_command(CommandId::QUICK_FIX),
             EditorContextAction::FormatDocument => self.execute_command(CommandId::FORMAT_DOCUMENT),
-            EditorContextAction::Cut => {
-                if let Some(text) = self.selected_text_in_active_buffer() {
-                    ui.copy_text(&text);
-                    self.clipboard_mirror = Some(text);
-                    let _ = self.apply_editor_command(EditCommand::Backspace);
-                }
-            }
-            EditorContextAction::Copy => {
-                if let Some(text) = self.selected_text_in_active_buffer() {
-                    ui.copy_text(&text);
-                    self.clipboard_mirror = Some(text);
-                }
-            }
-            EditorContextAction::Paste => {
-                if let Some(clip) = ui
-                    .clipboard_text()
-                    .or_else(|| self.clipboard_mirror.clone())
-                    && !clip.is_empty()
-                {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(clip));
-                }
-            }
+            EditorContextAction::Cut => self.copy_editor_text(Some(ui), true),
+            EditorContextAction::Copy => self.copy_editor_text(Some(ui), false),
+            EditorContextAction::Paste => self.paste_editor_text(ui.clipboard_text()),
             EditorContextAction::CommandPalette => self.execute_command(CommandId::SHOW_COMMANDS),
+            EditorContextAction::CatalogCommand(id) => self.run_catalog_command(id),
             EditorContextAction::ExtensionCommand(cmd) => self.invoke_extension_command(&cmd),
         }
     }
@@ -322,12 +321,14 @@ impl WorkbenchApp {
         if action == TabContextAction::None {
             return;
         }
-        self.editor_groups.focus_group(group_id);
-        if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
-            && tab_idx < group.tabs.len()
-        {
-            group.active_tab = tab_idx;
+        let Some(group) = self.editor_groups.root.find_group_mut(group_id) else {
+            return;
+        };
+        if tab_idx >= group.tabs.len() {
+            return;
         }
+        group.active_tab = tab_idx;
+        self.editor_groups.focus_group(group_id);
         let rel_path = self
             .editor_groups
             .root
@@ -420,12 +421,8 @@ impl WorkbenchApp {
                 }
             }
             TabContextAction::RevealInExplorerView => {
-                self.side_bar_visible = true;
-                self.activity_view = crate::ActivityView::Explorer;
-                if let Some(rel) = rel_path
-                    && let Some(idx) = &mut self.workspace_index
-                {
-                    idx.expand_ancestors(&rel);
+                if let Some(rel) = rel_path {
+                    self.reveal_explorer_resource(&rel);
                 }
             }
             TabContextAction::OpenBreadcrumbFile(rel) => {
@@ -434,6 +431,10 @@ impl WorkbenchApp {
             TabContextAction::JumpBreadcrumbLine(line_1) => {
                 self.goto_line_in_active_tab(line_1, Some(1));
             }
+            TabContextAction::CatalogCommand(CommandId("workbench.action.reopenWithEditor")) => {
+                if let Some(path) = rel_path { self.open_editor_picker(path); }
+            }
+            TabContextAction::CatalogCommand(id) => self.run_catalog_command(id),
             TabContextAction::ExtensionCommand(cmd) => self.invoke_extension_command(&cmd),
         }
     }
@@ -487,16 +488,10 @@ impl WorkbenchApp {
                 }
                 ui.request_repaint();
             }
-            TerminalContextAction::Copy => {
-                if let Some(sel) = self.terminal_selection.filter(|s| s.is_non_empty())
-                    && let Some(sess) = self.terminals.get(self.active_terminal_idx)
-                {
-                    let (start, end) = sel.normalized();
-                    let text = sess.selection_text(start, end);
-                    ui.copy_text(&text);
-                    self.clipboard_mirror = Some(text);
-                }
+            TerminalContextAction::Copy | TerminalContextAction::CopyAsHtml => {
+                self.copy_terminal_selection(ui, action == TerminalContextAction::CopyAsHtml);
             }
+            TerminalContextAction::SizeToContentWidth => self.terminal_width_notice(),
             TerminalContextAction::Paste => {
                 if let Some(clip) = ui
                     .clipboard_text()
@@ -549,6 +544,23 @@ impl WorkbenchApp {
         }
     }
 
+    pub(crate) fn reveal_explorer_resource(&mut self, rel: &Path) {
+        use crate::explorer::ExplorerPaneId;
+        self.execute_command(CommandId::VIEW_EXPLORER);
+        self.explorer_panes.set_visible(ExplorerPaneId::Folders, true);
+        self.explorer_panes.set_expanded(ExplorerPaneId::Folders, true);
+        if let Some(index) = &mut self.workspace_index {
+            let ux = &mut self.explorer_panes.ux;
+            if ux.filter.open && let (Some(paths), _) = ux.filter.close_and_restore() {
+                index.set_expanded_paths(paths);
+            }
+            index.expand_ancestors(rel);
+            ux.invalidate_filter_cache();
+            ux.pending_reveal = Some(rel.to_owned());
+        }
+        crate::focus_zone::set_focus_zone(crate::focus_zone::FocusZone::Explorer);
+    }
+
     pub(crate) fn reveal_rel_path_in_status(&mut self, rel_path: &Path) {
         let label = self
             .workspace_index
@@ -556,6 +568,19 @@ impl WorkbenchApp {
             .map_or_else(|| rel_path.to_path_buf(), |idx| idx.root().join(rel_path));
         self.last_copied_rel_path = Some(label.to_string_lossy().into_owned());
         self.lsp_status_message = Some(format!("Reveal: {}", label.display()));
+        #[cfg(target_os = "macos")]
+        if self.native_menubar_active && label.is_absolute() {
+            let result = std::thread::Builder::new().name("finder-reveal".into()).spawn(move || {
+                match std::process::Command::new("/usr/bin/open").arg("-R").arg(label).status() {
+                    Ok(status) if status.success() => {}
+                    Ok(status) => eprintln!("Reveal in Finder failed ({status})"),
+                    Err(err) => eprintln!("Reveal in Finder failed: {err}"),
+                }
+            });
+            if let Err(err) = result {
+                self.lsp_status_message = Some(format!("Reveal in Finder failed: {err}"));
+            }
+        }
     }
 
     pub(crate) fn open_file_to_side(&mut self, rel_path: &Path) {

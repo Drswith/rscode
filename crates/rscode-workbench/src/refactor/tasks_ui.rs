@@ -405,7 +405,7 @@ pub fn render_output_panel(
                 if clear_resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                if clear_resp.clicked() {
+                if clear_resp.clicked() && selected == "Tasks" {
                     clear_clicked = true;
                 }
             });

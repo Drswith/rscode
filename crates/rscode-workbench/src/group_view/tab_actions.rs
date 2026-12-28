@@ -178,7 +178,10 @@ pub(super) fn render_group_actions(
                 Some(CommandId::SPLIT_EDITOR),
             ),
         ];
+        let mut target = crate::menus::MenuWhenEnv::from_when_context(ctx.when_ctx);
+        target.side_by_side_active = diff.is_some();
         let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "editor.title", buttons.map(|b| b.0))
+            .with_context(&target)
             .with_titles(buttons.map(|b| b.1))
             .with_overflow();
         let mut primary = None;
@@ -213,8 +216,7 @@ pub(super) fn render_group_actions(
                 ctx.keymap,
                 ctx.when_ctx,
             );
-            toolbar.attach(ui, &button, i);
-            if button.clicked() {
+            if toolbar.attach(ui, &button, i) {
                 primary = Some(i);
             }
         }
@@ -292,7 +294,10 @@ pub(super) fn render_group_actions(
         let choice = crate::vsc_ui::vsc_dropdown_menu(ui, &more_r, |menu| {
             for (i, (id, label, ..)) in buttons.iter().copied().enumerate() {
                 if !id.is_empty() && !toolbar.visible(i) {
-                    hidden.push((menu.item(label).id(), i));
+                    let item = menu.item(label).disabled(!toolbar.enabled(i)).id();
+                    if toolbar.enabled(i) {
+                        hidden.push((item, i));
+                    }
                 }
             }
             menu.separator();

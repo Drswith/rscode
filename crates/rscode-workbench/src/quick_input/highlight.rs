@@ -302,6 +302,7 @@ pub(super) fn placeholder(
         QuickInputMode::Files => {
             "Search files by name (append : to go to line or @ to go to symbol), or paste a link"
         }
+        QuickInputMode::EditorPicker => "Select editor...",
         QuickInputMode::Commands => "Type a command...",
         QuickInputMode::Symbols => "Search symbols in active file...",
         QuickInputMode::CategorizedSymbols => {

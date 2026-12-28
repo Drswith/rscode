@@ -1,7 +1,7 @@
 //! searchView.ts::onContextMenu, searchActionsCopy.ts and searchActionsRemoveReplace.ts.
 //! Commands are selected against the actual row, independent of the active editor.
 use super::{SearchViewAction, SearchViewState};
-use crate::explorer::row::row_menu;
+use crate::explorer::row::row_menu_with_env;
 use crate::menus::MenuId;
 use cpui::{Response, Ui};
 use rscode_workspace::{FileSearchGroup, SearchMatch};
@@ -41,23 +41,25 @@ pub(super) fn menu(
     file: &FileSearchGroup,
     line: Option<&SearchMatch>,
 ) -> Option<SearchViewAction> {
-    let command = row_menu(ui, r, MenuId::SearchContext, |cmd| match cmd {
+    let env = crate::menus::MenuWhenEnv::for_context_menu()
+        .for_search_row(line.is_some(), state.replace_expanded);
+    let command = row_menu_with_env(ui, r, MenuId::SearchContext, env, |cmd| match cmd {
         "search.action.remove" | "search.action.copyMatch" | "search.action.copyAll" => true,
-        "search.action.copyPath" => line.is_none(),
-        "search.action.replaceAllInFile" => line.is_none() && state.replace_expanded,
-        "search.action.includeFileTypeInSearch" | "search.action.excludeFileTypeFromSearch" => {
-            line.is_none()
-                && file
-                    .rel_path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        !ext.is_empty() && !ext.contains([',', '*', '?', '[', ']', '{', '}', '\\'])
-                    })
-        }
+        "search.action.copyPath" | "search.action.revealInSideBar" => true,
+        "search.action.replaceAllInFile" => true,
+        "search.action.includeFileTypeInSearch" | "search.action.excludeFileTypeFromSearch" => file
+            .rel_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                !ext.is_empty() && !ext.contains([',', '*', '?', '[', ']', '{', '}', '\\'])
+            }),
         _ => false,
     })?;
     match command {
+        "search.action.revealInSideBar" => {
+            Some(SearchViewAction::RevealInExplorer(file.rel_path.clone()))
+        }
         "search.action.remove" => Some(if let Some(m) = line {
             SearchViewAction::DismissMatch {
                 rel_path: m.rel_path.clone(),

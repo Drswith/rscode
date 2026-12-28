@@ -169,8 +169,7 @@ pub(crate) fn render_terminal_toolbar(
                 if !toolbar.visible(index + 1) { continue; }
                 let button = icon(ui, name, fallback);
                 workbench_tooltip(ui, &button, title, Some(cmd), Side::Bottom, keymap, when_ctx);
-                toolbar.attach(ui, &button, index + 1);
-                if button.clicked() {
+                if toolbar.attach(ui, &button, index + 1) {
                     picked = act;
                 }
             }
@@ -561,6 +560,12 @@ impl TerminalPanelAction {
     pub(crate) fn for_tab(command: &str, index: usize) -> Self {
         match command {
             "workbench.action.terminal.splitActiveTab" => Self::SplitTerminal(Some(index)),
+            "workbench.action.terminal.renameActiveTab" => Self::Rename(index),
+            "workbench.action.terminal.sizeToContentWidth" => Self::SizeToContentWidth,
+            "workbench.action.terminal.moveToEditor" => Self::Unavailable("Terminals run in the panel. Use Maximize Panel Size for more space."),
+            "workbench.action.terminal.moveIntoNewWindow" => Self::Unavailable("Moving a running shell into another window is unavailable. Open a new terminal in that window."),
+            "workbench.action.terminal.changeColorActiveTab" => Self::Unavailable("Individual terminal colors are unavailable. Use Rename to distinguish sessions."),
+            "workbench.action.terminal.changeIconActiveTab" => Self::Unavailable("Individual terminal icons are unavailable. Use Rename to distinguish sessions."),
             "workbench.action.terminal.killActiveTab" => Self::KillSession(index),
             "workbench.action.terminal.unsplit" => Self::Unsplit(index),
             _ => Self::None,

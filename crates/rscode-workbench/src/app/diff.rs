@@ -243,6 +243,18 @@ impl WorkbenchApp {
         }
         match action {
             ScmAction::None => {}
+            ScmAction::OpenHead(path) => {
+                let head = self.scm_view.history().and_then(|history| history.head_hash.clone());
+                if let (Some(worker), Some(hash)) = (&mut self.git_scm_worker, head) {
+                    // The history viewer keeps both revisions read-only. HEAD is on the right.
+                    worker.request_commit_diff(hash, path);
+                } else {
+                    self.route_git_error(format!("HEAD is unavailable for {}.", path.display()));
+                }
+            }
+            ScmAction::Ignore(path) => self.show_ignore_rule(&path),
+            ScmAction::RevealInExplorer(path) => self.reveal_explorer_resource(&path),
+            ScmAction::RevealInFinder(path) => self.reveal_rel_path_in_status(&path),
             ScmAction::Commit => self.execute_command(CommandId::GIT_COMMIT),
             ScmAction::Refresh => self.execute_command(CommandId::GIT_REFRESH),
             ScmAction::StageAll => self.execute_command(CommandId::GIT_STAGE_ALL),
@@ -410,7 +422,7 @@ impl WorkbenchApp {
                         }
                     }
                 }
-                DiffSource::ExternalConflict | DiffSource::Timeline => {}
+                DiffSource::ExternalConflict | DiffSource::Timeline | DiffSource::Comparison => {}
             }
         }
     }

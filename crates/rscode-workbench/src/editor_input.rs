@@ -301,7 +301,10 @@ impl WorkbenchApp {
             let pasted = ime.pasted();
 
             if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
-                if !committed.is_empty() {
+                if pasted {
+                    let text = if committed.is_empty() { ui.clipboard_text() } else { Some(committed) };
+                    self.paste_editor_text(text);
+                } else if !committed.is_empty() {
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Editor);
                     let is_dot = committed == ".";
                     let is_colon = committed == ":";
@@ -309,8 +312,7 @@ impl WorkbenchApp {
                         let eff = self.active_editor_settings();
                         (eff.auto_closing_brackets, eff.quick_suggestions)
                     };
-                    let handled = !pasted
-                        && auto_close != AutoClosingMode::Never
+                    let handled = auto_close != AutoClosingMode::Never
                         && committed.chars().count() == 1
                         && self.try_auto_close_or_surround(&committed);
                     if !handled {
@@ -333,11 +335,6 @@ impl WorkbenchApp {
                         }
                     }
                     self.hover_card.close();
-                } else if pasted
-                    && let Some(clip) = ui.clipboard_text().or_else(|| self.clipboard_mirror.clone())
-                    && !clip.is_empty()
-                {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(clip));
                 }
             }
 
@@ -380,17 +377,10 @@ impl WorkbenchApp {
             for s in &shortcuts {
                 let is_mod = if cfg!(target_os = "macos") { s.mods.cmd } else { s.mods.ctrl };
                 if is_mod && !s.mods.alt && !s.mods.shift {
-                    if s.key == KeyCode::Char('c') {
-                        if let Some(text) = self.selected_text_in_active_buffer() {
-                            ui.copy_text(&text);
-                            self.clipboard_mirror = Some(text);
-                        }
-                    } else if s.key == KeyCode::Char('x')
-                        && let Some(text) = self.selected_text_in_active_buffer()
-                    {
-                        ui.copy_text(&text);
-                        self.clipboard_mirror = Some(text);
-                        let _ = self.apply_editor_command(EditCommand::Backspace);
+                    match s.key {
+                        KeyCode::Char('c') => self.copy_editor_text(Some(ui), false),
+                        KeyCode::Char('x') => self.copy_editor_text(Some(ui), true),
+                        _ => {}
                     }
                 }
             }

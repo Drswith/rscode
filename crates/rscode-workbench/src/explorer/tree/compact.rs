@@ -10,7 +10,6 @@ use crate::extensions::ExtensionsState;
 use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
-use crate::menus::ExplorerBlankAction;
 use crate::vsc_ui::VscHoverTooltip;
 use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
@@ -524,21 +523,11 @@ pub fn render_explorer_tree_compact(
         ui.request_repaint();
     }
     ux.hovered_segment = next_hovered_seg;
-    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls) {
-        ExplorerBlankAction::None => {}
-        ExplorerBlankAction::NewFile => {
-            action = ExplorerAction::BeginCreateFile { parent_dir: PathBuf::new() };
-        }
-        ExplorerBlankAction::NewFolder => {
-            action = ExplorerAction::BeginCreateFolder { parent_dir: PathBuf::new() };
-        }
-        ExplorerBlankAction::RevealInFileManager => {
-            action = ExplorerAction::RevealInFileManager { rel_path: PathBuf::new() };
-        }
-        ExplorerBlankAction::OpenInTerminal => {
-            action = ExplorerAction::OpenInTerminal { rel_path: PathBuf::new() };
-        }
+    let blank = render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls);
+    if let Some(mapped) = super::blank_action(blank) {
+        action = mapped;
     }
+
     action
 }
 

@@ -159,12 +159,7 @@ pub fn load_registry_with_fallbacks(
             let submenu_id = item
                 .get("submenu_id")
                 .and_then(Value::as_str)
-                .and_then(|id| match id {
-                    "ActivityBarContext.activity.bar.position" => Some(SubmenuId::ActivityBarPositionMenu),
-                    "PanelTitleContext.panel.position" => Some(SubmenuId::PanelPositionMenu),
-                    "PanelTitleContext.align.panel" => Some(SubmenuId::PanelAlignmentMenu),
-                    _ => SubmenuId::parse(id),
-                });
+                .and_then(SubmenuId::parse);
             let mut command_id = item
                 .get("command_id")
                 .and_then(Value::as_str)
@@ -204,6 +199,9 @@ pub fn load_registry_with_fallbacks(
                 )
             {
                 "9_cutcopypaste".to_owned()
+            } else if menu_id == MenuId::EditorContext && command_id == "workbench.output.action.clearOutput" {
+                // output.contribution.ts:329 leaves this entry ungrouped. Only ViewTitle is navigation.
+                String::new()
             } else {
                 item.get("group")
                     .and_then(Value::as_str)
@@ -223,6 +221,11 @@ pub fn load_registry_with_fallbacks(
                 .get("when")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+
+            // scmViewPane.ts:1550, computed context not present in the AST dump.
+            if menu_id == MenuId::ScmResourceGroupContext && command_id == "workbench.scm.action.collapseAll" {
+                when_expr = Some("scmViewMode == tree".into());
+            }
 
             // extensions/markdown-language-features/package.json:777–788. Only Markdown
             // is supported by our language registry among the contributed language IDs.
@@ -351,8 +354,54 @@ pub fn load_registry_with_fallbacks(
         }
     }
 
-    // Problems actions contributed programmatically outside the AST dump.
+    // scmViewPane.ts:1127–1133, 1248–1315 and 1419–1450 use a locally constructed MenuId.
+    reg.register(MenuItemEntry {
+        menu_id: MenuId::ScmTitle, submenu_id: Some(SubmenuId::ScmViewSort),
+        command_id: String::new(), title_key: "View & Sort".into(),
+        group: "0_view&sort".into(), order: 1,
+        when_expr: Some("view == workbench.scm && scmRepositoryCount != 0".into()),
+    });
+    for (id, title, group) in [
+        ("workbench.scm.action.setListViewMode", "View as List", "1_viewmode"),
+        ("workbench.scm.action.setTreeViewMode", "View as Tree", "1_viewmode"),
+        ("workbench.scm.action.setSortKey.name", "Sort Changes by Name", "2_sort"),
+        ("workbench.scm.action.setSortKey.path", "Sort Changes by Path", "2_sort"),
+        ("workbench.scm.action.setSortKey.status", "Sort Changes by Status", "2_sort"),
+    ] {
+        reg.register(MenuItemEntry {
+            menu_id: SubmenuId::ScmViewSort.target(), submenu_id: None,
+            command_id: id.into(), title_key: title.into(), group: group.into(), order: 0, when_expr: None,
+        });
+    }
+
+    // ManageExtensionAction.getActionGroups (extensionsActions.ts:1417–1476) composes
+    // the management groups before ExtensionContext's copy/configure/recommendations.
+    for (command, title, group, order, when) in [
+        ("extensions.enableGlobally", "Enable", "0_1_enable", 1, "extensionStatus == installed"),
+        ("extensions.enableForWorkspace", "Enable (Workspace)", "0_1_enable", 2, "extensionStatus == installed"),
+        ("extensions.disableGlobally", "Disable", "0_2_disable", 1, "extensionStatus == installed"),
+        ("extensions.disableForWorkspace", "Disable (Workspace)", "0_2_disable", 2, "extensionStatus == installed"),
+        ("workbench.extensions.action.toggleAutoUpdateForExtension", "Auto Update", "0_3_update", 1, "extensionStatus == installed"),
+        ("workbench.extensions.action.toggleAutoUpdatesForPublisher", "Auto Update All (From Publisher)", "0_3_update", 2, "extensionStatus == installed"),
+        ("workbench.extensions.action.install.anotherVersion", "Install Specific Version...", "0_4_version", 1, "extensionStatus == installed"),
+        ("extensions.uninstall", "Uninstall", "0_4_version", 2, "extensionStatus == installed"),
+        ("extensions.install", "Install", "0_4_version", 1, "extensionStatus == uninstalled"),
+        ("workbench.extensions.action.toggleApplyToAllProfiles", "Apply Extension to all Profiles", "2_configure", 3, "extensionStatus == installed && !isDefaultApplicationScopedExtension && !isBuiltinExtension && !isWorkspaceScopedExtension"),
+        ("workbench.extensions.action.addExtensionToWorkspaceRecommendations", "Add to Workspace Recommendations", "3_recommendations", 2, "workbenchState != empty && !isBuiltinExtension && !isExtensionWorkspaceRecommended && !isUserIgnoredRecommendation && extensionSource != resource"),
+    ] {
+        let menu_id = MenuId::ExtensionContext;
+        if seen_cmds.insert((menu_id, command.to_owned())) {
+            reg.register(MenuItemEntry {
+                menu_id, submenu_id: None, command_id: command.into(), title_key: title.into(),
+                group: group.into(), order, when_expr: Some(when.into()),
+            });
+        }
+    }
+
+    // Actions contributed programmatically outside the AST dump.
     for (menu_id, command_id, title_key, group, order) in [
+        (MenuId::DebugConsoleContext, "repl.action.find", "Debug Console: Focus Find", "zz_find", 1),
+        (MenuId::EditorContext, "workbench.action.showCommands", "Command Palette...", "z_commands", 1),
         (MenuId::ProblemsPanelContext, "problems.action.copy", "Copy", "1_cutcopypaste", 10),
         (MenuId::ProblemsPanelContext, "problems.action.copyMessage", "Copy Message", "1_cutcopypaste", 20),
         (MenuId::ProblemsPanelContext, "editor.action.quickFix", "Quick Fix...", "2_fix", 10),

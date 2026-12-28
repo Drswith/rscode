@@ -108,7 +108,7 @@ impl TopLevelMenuId {
 }
 
 /// Declarative entry injected via the `.vsix` `contributes.menus` menubar hook.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MenubarExtContribution {
     /// Target top-level menu.
     pub menu: TopLevelMenuId,

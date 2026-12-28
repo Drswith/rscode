@@ -16,7 +16,7 @@ use crate::explorer::row::RowInteraction;
 use crate::extensions::ExtensionsState;
 use crate::menus::MenuId;
 use crate::menus::ScmRowContextAction;
-use crate::menus::builders::render_scm_row_menu;
+use crate::menus::builders::rows::render_scm_resource_menu;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon,
     transparent,
@@ -211,7 +211,7 @@ pub(super) fn render_repo_section(
                         ui,
                         (root_id.0 << 16) + 20_000 + idx as u64,
                         file,
-                        false,
+                        true,
                         false,
                         always_show_actions,
                         fg,
@@ -258,7 +258,7 @@ pub(super) fn render_scm_file_row(
     ui: &mut Ui<'_>,
     key_id: u64,
     entry: &ScmFileEntry,
-    staged: bool,
+    multi_root: bool,
     view_as_tree: bool,
     always_show_actions: bool,
     fg: Color,
@@ -276,6 +276,7 @@ pub(super) fn render_scm_file_row(
     nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ScmAction {
     let mut act = ScmAction::None;
+    let staged = entry.staged;
     let file_name = entry
         .rel_path
         .file_name()
@@ -374,6 +375,10 @@ pub(super) fn render_scm_file_row(
                         hit.toolbar(ui, "scm.index.row", [
                             open, ("git.unstage", "Unstage Changes", "remove", "-"),
                         ], icons, font_kinds, icon_fg)
+                    } else if multi_root {
+                        hit.toolbar(ui, "scm.workingTree.row", [
+                            open, ("git.stage", "Stage Changes", "add", "+"),
+                        ], icons, font_kinds, icon_fg)
                     } else {
                         hit.toolbar(ui, "scm.workingTree.row", [
                             open,
@@ -387,7 +392,8 @@ pub(super) fn render_scm_file_row(
                             "git.openFile" => ScmAction::OpenFile(path),
                             "git.unstage" => ScmAction::UnstageFile(path),
                             "git.clean" => ScmAction::RequestDiscard(path),
-                            _ => ScmAction::StageFile(path),
+                            "git.stage" => ScmAction::StageFile(path),
+                            _ => ScmAction::None,
                         };
                     }
                 }
@@ -426,7 +432,7 @@ pub(super) fn render_scm_file_row(
             staged,
         };
     }
-    match render_scm_row_menu(ui, &row_resp, staged, keymap, when_ctx, extensions, nls) {
+    match render_scm_resource_menu(ui, &row_resp, staged, Some(entry), multi_root, keymap, when_ctx, extensions, nls) {
         ScmRowContextAction::None => {}
         ScmRowContextAction::OpenChanges => {
             act = ScmAction::OpenDiff {
@@ -434,6 +440,10 @@ pub(super) fn render_scm_file_row(
                 staged,
             };
         }
+        ScmRowContextAction::OpenHead => act = ScmAction::OpenHead(entry.old_path.as_ref().unwrap_or(&entry.rel_path).clone()),
+        ScmRowContextAction::Ignore => act = ScmAction::Ignore(entry.rel_path.clone()),
+        ScmRowContextAction::RevealInExplorer => act = ScmAction::RevealInExplorer(entry.rel_path.clone()),
+        ScmRowContextAction::RevealInFinder => act = ScmAction::RevealInFinder(entry.rel_path.clone()),
         ScmRowContextAction::OpenFile => act = ScmAction::OpenFile(entry.rel_path.clone()),
         ScmRowContextAction::Stage => act = ScmAction::StageFile(entry.rel_path.clone()),
         ScmRowContextAction::Unstage => act = ScmAction::UnstageFile(entry.rel_path.clone()),
@@ -452,6 +462,7 @@ pub(super) fn render_group_header(
     expanded: bool,
     is_staged: bool,
     show_bulk_action: bool,
+    view_as_tree: bool,
     fg: Color,
     icon_fg: Color,
     hover_bg: Color,
@@ -511,8 +522,8 @@ pub(super) fn render_group_header(
                         ui.set_cursor(CursorIcon::Pointer);
                     }
                     crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
-                    toolbar.attach(ui, &btn, 0);
-                    if hit.action(ui, &btn, "") {
+                    hit.action(ui, &btn, "");
+                    if toolbar.attach(ui, &btn, 0) {
                         act = emit;
                     }
                 }
@@ -544,9 +555,10 @@ pub(super) fn render_group_header(
     hit.track(ui, hdr_key, &hdr_resp);
     let mut routes = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu(ui, &hdr_resp, |menu| {
-        crate::menus::builders::append_commands(
-            menu, MenuId::ScmResourceGroupContext,
-            &crate::menus::MenuWhenEnv::from_when_context(when_ctx).for_scm_row(is_staged),
+        let mut env = crate::menus::MenuWhenEnv::for_context_menu().with_view("workbench.scm").for_scm_row(is_staged);
+        env.scm_tree = view_as_tree;
+        crate::menus::builders::contributions::append_declared_commands(
+            menu, MenuId::ScmResourceGroupContext, &env,
             |command| super::actions::git_action(command)
                 .map(|(action, enabled)| (action, enabled && show_bulk_action)),
             &mut routes,

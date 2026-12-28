@@ -88,6 +88,9 @@ impl WorkbenchApp {
         session_path: Option<PathBuf>,
         live_pty_enabled: bool,
     ) -> Self {
+        // Parse embedded catalogs once, before the first UI frame.
+        let _ = crate::menus::global_menu_registry();
+        crate::quick_input::preload_commands();
         let loaded_session = session_path.as_deref().and_then(session::load_session);
 
         // Parse CLI targets into workspace directories and file[:line[:col]] opens.
@@ -436,6 +439,7 @@ impl WorkbenchApp {
             theme_dirty: true,
             synced_cpui_theme: None,
             clipboard_mirror: None,
+            copied_parts: Vec::new(),
             chord_consumed_text_this_frame: false,
             settings: loaded_settings,
             lsp_supervisor: None,

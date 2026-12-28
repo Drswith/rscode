@@ -9,6 +9,7 @@
 //! 5. `SetInlineAnnotations` -> `Frame::cell_text` virtual line annotations
 //! 6. `ShowMarkdownCard` -> cached pure-CPU Markdown info card (`pulldown-cmark`)
 
+mod commands;
 pub mod render;
 
 use std::collections::HashMap;
@@ -386,7 +387,12 @@ impl WorkbenchApp {
         });
         self.ext_ui.ensure_card_worker(Some(Arc::clone(&wake)));
         match ExtensionHostSupervisor::spawn(Some(wake)) {
-            Ok(supervisor) => self.ext_ui.supervisor = Some(supervisor),
+            Ok(supervisor) => {
+                self.ext_ui.disable_command_links(None);
+                self.extensions.menu_command_owners.clear();
+                self.extensions.menu_command_revision += 1;
+                self.ext_ui.supervisor = Some(supervisor);
+            }
             Err(err) => self.ext_ui.errors.push(err.to_string()),
         }
     }
@@ -441,13 +447,17 @@ impl WorkbenchApp {
     /// Dispatches an extension-contributed command ID by recording it and
     /// triggering the owning plugin's exported handler when loaded.
     pub fn invoke_extension_command(&mut self, command_id: &str) {
-        self.ext_ui.last_invoked_command = Some(command_id.to_owned());
-        if let Some(entry) = self.ext_ui.commands.iter().find(|c| c.id == command_id) {
-            let plugin_id = entry.plugin_id.clone();
-            if let Some(sup) = &self.ext_ui.supervisor {
-                let _ = sup.invoke(plugin_id, "on_command");
-            }
+        let (Some(plugin_id), Some(sup)) = (
+            self.extensions.menu_command_owners.get(command_id),
+            &self.ext_ui.supervisor,
+        ) else {
+            return;
+        };
+        if let Err(err) = sup.invoke(plugin_id, "on_command") {
+            self.ext_ui.errors.push(err.to_string());
+            return;
         }
+        self.ext_ui.last_invoked_command = Some(command_id.to_owned());
         self.last_command = Some(CommandId("workbench.action.extensionCommand"));
     }
 
@@ -455,14 +465,13 @@ impl WorkbenchApp {
     /// background Markdown card parser snapshots.
     pub(crate) fn poll_ext_ui_updates(&mut self) {
         self.ext_ui.drain_parsed_cards();
-        let Some(sup) = self.ext_ui.supervisor.as_ref() else {
-            return;
-        };
-        let events = sup.drain_events();
-        if events.is_empty() {
-            return;
-        }
-        for evt in events {
+        while let Some((mut evt, handler)) = self
+            .ext_ui
+            .supervisor
+            .as_ref()
+            .and_then(ExtensionHostSupervisor::try_recv_ui_event)
+        {
+            self.observe_extension_command(&mut evt, handler);
             match evt {
                 ExtensionHostEvent::UiOp { plugin_id, op } => {
                     if let PureCpuExtensionUiOp::RegisterCommand { ref id, ref title } = op

@@ -54,7 +54,7 @@ fn group_recent(items: &mut [QuickInputItem], recent: &[CommandId]) {
 
 // Built-in extensions use the lowercase commandPalette contribution point, distinct
 // from the workbench's CommandPalette menu. A literal false opts a command out of F1.
-fn hidden_commands() -> &'static HashSet<String> {
+pub(super) fn hidden_commands() -> &'static HashSet<String> {
     static HIDDEN: OnceLock<HashSet<String>> = OnceLock::new();
     HIDDEN.get_or_init(|| {
         #[derive(serde::Deserialize)]
@@ -110,8 +110,9 @@ impl WorkbenchApp {
             let key = (
                 "command-palette",
                 &self.quick_input_query,
-                self.when_context().bits(),
-                self.editor_groups.leaf_count(),
+                self.menu_when_env(),
+                self.commands.all().len(),
+                self.extensions.menu_command_revision,
                 self.keymap_revision,
                 self.nls().locale(),
                 recent.as_slice(),
@@ -127,8 +128,13 @@ impl WorkbenchApp {
         let cmd_query = needle_lower.replace(':', " ");
         let platform = self.keymap.platform();
         let hidden = hidden_commands();
-        let available = |entry: &RefCommandEntry| {
+        let env = self.menu_when_env();
+        let available = |entry: &'static RefCommandEntry| {
             !hidden.contains(&entry.id)
+                && env.command_enabled(CommandId(&entry.id))
+                && self.commands.get(CommandId(&entry.id)).is_none_or(|desc| {
+                    desc.category != "Extension" || self.command_enabled(desc.id)
+                })
                 && !entry.id.contains(".chat.")
                 && entry.category.as_deref() != Some("Chat")
         };
@@ -154,6 +160,8 @@ impl WorkbenchApp {
             .search_localized(&cmd_query, self.nls())
             .into_iter()
             .filter(|desc| !crate::menus::is_filtered_internal_command(desc.id.0))
+            .filter(|desc| env.command_enabled(desc.id) && !hidden.contains(desc.id.0))
+            .filter(|desc| desc.category != "Extension" || self.command_enabled(desc.id))
             .map(|desc| {
                 seen.insert(desc.id.0);
                 let mut label = self.commands.localized_palette_label(desc, self.nls());
@@ -167,7 +175,7 @@ impl WorkbenchApp {
                 seen_labels.insert(label.to_ascii_lowercase());
                 let hint = self
                     .keymap
-                    .chord_for(desc.id, self.when_context())
+                    .chord_for(desc.id, env.base)
                     .or_else(|| self.keymap.rule_for(desc.id).map(|r| r.chord))
                     .map(|c| crate::tooltip::DisplayChord::new(c, platform).to_string())
                     .unwrap_or_default();
@@ -190,7 +198,6 @@ impl WorkbenchApp {
         }
         // filters.ts matchesWords treats a trailing separator as a word boundary.
         if let Some(word) = needle_lower.strip_suffix(':').filter(|w| !w.is_empty()) {
-            let env = crate::menus::MenuWhenEnv::from_when_context(self.when_context());
             items.retain(|item| {
                 let label = item.label.to_lowercase();
                 let QuickInputAction::RunCommand(id) = item.action else {
@@ -199,10 +206,8 @@ impl WorkbenchApp {
                 if let Some(entry) = ref_command_catalog().get(id.0) {
                     // ViewTitle conditions constrain the toolbar, not the command's F1 entry.
                     match entry.when.as_deref() {
-                        Some("multipleEditorGroups") if self.editor_groups.leaf_count() <= 1 => {
-                            return false;
-                        }
-                        Some("focusedView != ''") => return false,
+                        Some("multipleEditorGroups") if !env.multiple_editor_groups => return false,
+                        Some("focusedView != ''") if env.view.is_none() => return false,
                         Some(when)
                             if !label.starts_with(needle_lower)
                                 && !when.starts_with("view == ")
@@ -253,6 +258,20 @@ impl WorkbenchApp {
         }
         items
     }
+}
+
+#[test]
+fn catalog_only_entries_are_searchable_but_do_not_enter_history() {
+    let mut app = WorkbenchApp::default();
+    let id = CommandId("git.openChange");
+    app.open_quick_input(super::QuickInputMode::Commands, ">Git: Open Changes".into());
+    let pick = app.command_items("git: open changes").into_iter()
+        .find(|p| p.action == QuickInputAction::RunCommand(id)).unwrap();
+    assert!(!app.command_enabled(id));
+    assert!(pick.detail.is_empty());
+    app.apply_quick_input_action(pick.action);
+    assert_ne!(app.last_command, Some(id));
+    HISTORY.with_borrow(|commands| assert!(!commands.contains(&id)));
 }
 
 #[test]

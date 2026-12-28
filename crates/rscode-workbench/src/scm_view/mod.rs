@@ -12,6 +12,7 @@ mod history_hover;
 mod providers;
 mod reveal;
 mod repo_section;
+mod sort;
 
 pub use graph::{ScmGraphGeom, begin_scm_graph_geom_capture, take_scm_graph_geom_capture};
 
@@ -39,6 +40,14 @@ use repo_section::render_repo_section;
 pub enum ScmAction {
     /// No user action this frame.
     None,
+    /// Review the HEAD version in the read-only Git history viewer.
+    OpenHead(PathBuf),
+    /// Show an ignore rule for review before adding it to the root .gitignore.
+    Ignore(PathBuf),
+    /// Reveal a working tree resource without opening it.
+    RevealInExplorer(PathBuf),
+    /// Reveal a working tree resource in Finder.
+    RevealInFinder(PathBuf),
     /// Commit staged changes using `commit_message`.
     Commit,
     /// Trigger an asynchronous `GitScmWorker` refresh.
@@ -174,6 +183,7 @@ pub struct ScmViewState {
     pub(crate) git_probed: bool,
     /// Whether changes are displayed in Tree mode (`true`) vs flat List mode (`false`).
     pub view_as_tree: bool,
+    sort: sort::Order,
     pub(crate) always_show_actions: bool,
     /// Per-repository state entries populated in multi-root workspaces (`>= 2` Git repos).
     pub repo_entries: Vec<ScmRepoEntry>,
@@ -224,6 +234,7 @@ impl Default for ScmViewState {
             has_git_repo: false,
             git_probed: false,
             view_as_tree: false,
+            sort: sort::Order::Path,
             always_show_actions: false,
             repo_entries: Vec::new(),
             selected_repo: None,
@@ -244,7 +255,8 @@ impl Default for ScmViewState {
 
 impl ScmViewState {
     /// Installs a fresh [`GitScmSnapshot`] and updates all cached display strings once.
-    pub fn set_snapshot(&mut self, snap: GitScmSnapshot) {
+    pub fn set_snapshot(&mut self, mut snap: GitScmSnapshot) {
+        self.sort.apply(&mut snap, self.view_as_tree);
         let staged_len = snap.staged.len();
         let wt_len = snap.working_tree.len();
         let total = staged_len + wt_len;

@@ -21,6 +21,13 @@ pub struct ExplorerUxState {
     /// Stable node ID of the focused row.
     pub focused_node_id: Option<u64>,
     last_editor: Option<u64>,
+    pub(crate) editor_picker: Option<crate::quick_input::EditorPicker>,
+    /// Resource, directory flag and tab that was active on invocation.
+    pub(crate) timeline_target: Option<(PathBuf, bool, Option<u64>)>,
+    /// Absolute source and cut flag. Cut is deferred until Paste is confirmed.
+    pub(crate) comparison_source: Option<PathBuf>,
+    pub(crate) file_clipboard: Option<(PathBuf, bool)>,
+    pub(crate) pending_reveal: Option<PathBuf>,
     pub(super) selection_cleared: bool,
     pub(super) reveal_editor: bool,
     /// Active segment index inside a compacted `a/b/c` directory row.
@@ -64,6 +71,11 @@ impl ExplorerUxState {
             focused_row_idx: None,
             focused_node_id: None,
             last_editor: None,
+            editor_picker: None,
+            timeline_target: None,
+            comparison_source: None,
+            file_clipboard: None,
+            pending_reveal: None,
             selection_cleared: false,
             reveal_editor: false,
             focused_segment_idx: 0,
@@ -107,12 +119,13 @@ impl ExplorerUxState {
         editor: Option<(u64, &std::path::Path)>,
     ) {
         let id = editor.map(|(id, _)| id);
-        if self.last_editor != id {
+        let reveal = self.pending_reveal.take();
+        if reveal.is_some() || self.last_editor != id {
             self.last_editor = id;
             self.selection_cleared = false;
-            self.reveal_editor = id.is_some();
-            self.focused_row_idx =
-                editor.and_then(|(_, path)| rows.iter().position(|r| r.rel_path == path));
+            let target = reveal.as_deref().or(editor.map(|(_, path)| path));
+            self.reveal_editor = target.is_some();
+            self.focused_row_idx = target.and_then(|path| rows.iter().position(|r| r.rel_path == path));
             self.focused_node_id = self.focused_row_idx.map(|idx| rows[idx].node_id);
             self.focused_segment_idx = 0;
         } else if let Some(node) = self.focused_node_id
@@ -414,6 +427,13 @@ mod tests {
         ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
         assert_eq!(ux.focused_row_idx, Some(1));
         assert!(!ux.selection_cleared);
+        ux.pending_reveal = Some("b".into());
+        ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
+        assert_eq!(ux.focused_node_id, Some(2));
+        assert!(std::mem::take(&mut ux.reveal_editor));
+        ux.sync_editor_focus(&rows, Some((11, std::path::Path::new("a"))));
+        assert_eq!(ux.focused_node_id, Some(2));
+        assert!(!ux.reveal_editor);
         ux.sync_editor_focus(&rows, None);
         assert_eq!(ux.focused_node_id, None);
     }

@@ -49,7 +49,7 @@ pub struct ExtensionHostSupervisor {
     default_limits: WasmiSandboxLimits,
     next_request_id: AtomicU64,
     tx: Option<SyncSender<HostRequest>>,
-    rx: Receiver<ExtensionHostEvent>,
+    rx: Receiver<(ExtensionHostEvent, bool)>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -136,20 +136,27 @@ impl ExtensionHostSupervisor {
     /// Attempts to receive the next pending event without blocking.
     #[must_use]
     pub fn try_recv_event(&self) -> Option<ExtensionHostEvent> {
+        self.try_recv_ui_event().map(|(event, _)| event)
+    }
+
+    /// For UI operations, the flag reports whether their emitting instance exports
+    /// `on_command: () -> ()`. It travels with the event so reloads cannot reorder it.
+    #[must_use]
+    pub fn try_recv_ui_event(&self) -> Option<(ExtensionHostEvent, bool)> {
         self.rx.try_recv().ok()
     }
 
     /// Waits up to `timeout` for the next supervisor event.
     #[must_use]
     pub fn recv_event_timeout(&self, timeout: Duration) -> Option<ExtensionHostEvent> {
-        self.rx.recv_timeout(timeout).ok()
+        self.rx.recv_timeout(timeout).ok().map(|(event, _)| event)
     }
 
     /// Drains all currently queued events without blocking.
     #[must_use]
     pub fn drain_events(&self) -> Vec<ExtensionHostEvent> {
         let mut out = Vec::new();
-        while let Ok(evt) = self.rx.try_recv() {
+        while let Some(evt) = self.try_recv_event() {
             out.push(evt);
         }
         out
@@ -191,18 +198,20 @@ impl Drop for ExtensionHostSupervisor {
 
 fn run_worker(
     req_rx: Receiver<HostRequest>,
-    evt_tx: SyncSender<ExtensionHostEvent>,
+    evt_tx: SyncSender<(ExtensionHostEvent, bool)>,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
 ) {
     let mut plugins: HashMap<String, WasmiPluginRuntime> = HashMap::new();
     let mut quarantined: HashSet<String> = HashSet::new();
 
-    let emit = |event: ExtensionHostEvent| {
-        let _ = evt_tx.try_send(event);
+    let send = |event, handler| {
+        let _ = evt_tx.try_send((event, handler));
         if let Some(cb) = &wake {
             cb();
         }
     };
+
+    let emit = |event| send(event, false);
 
     while let Ok(req) = req_rx.recv() {
         match req {
@@ -262,13 +271,28 @@ fn run_worker(
                     continue;
                 };
 
+                // The module may have been replaced since a menu queued the invocation.
+                if function == "on_command" && !runtime.has_command_handler() {
+                    emit(ExtensionHostEvent::InvocationFailed {
+                        request_id,
+                        plugin_id,
+                        function,
+                        reason: "No compatible on_command export".to_owned(),
+                        quarantined: false,
+                    });
+                    continue;
+                }
                 match runtime.call(&function) {
                     Ok(report) => {
+                        let handler = !report.ui_ops.is_empty() && runtime.has_command_handler();
                         for op in report.ui_ops {
-                            emit(ExtensionHostEvent::UiOp {
-                                plugin_id: plugin_id.clone(),
-                                op,
-                            });
+                            send(
+                                ExtensionHostEvent::UiOp {
+                                    plugin_id: plugin_id.clone(),
+                                    op,
+                                },
+                                handler,
+                            );
                         }
                         for proposal in report.edit_proposals {
                             emit(ExtensionHostEvent::BufferEditProposed {
