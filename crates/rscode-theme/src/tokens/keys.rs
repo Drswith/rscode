@@ -195,6 +195,7 @@ pub(crate) fn apply_color_key(
         "panelTitle.inactiveForeground" => colors.panel_title_inactive_fg = value,
         "statusBar.background" => colors.status_bar_bg = value,
         "statusBar.foreground" => colors.status_bar_fg = value,
+        "statusBarItem.hoverBackground" => colors.status_bar_item_hover_bg = value,
         "statusBarItem.hoverForeground" => colors.status_bar_item_hover_fg = value,
         "statusBar.border" => colors.status_bar_border = value,
         "quickInput.background" => colors.quick_input_bg = value,

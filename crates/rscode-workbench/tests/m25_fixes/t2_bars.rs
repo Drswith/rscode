@@ -1,12 +1,8 @@
 //! Deterministic `M25-T2` (`ADR-0013` §2.1, §2.2, §2.6, §2.9 / `DRS-377`) tests.
 
-use std::path::Path;
-
 use cpui_test::{Harness, Role, Setup};
-use rscode_terminal::{TerminalPalette, TerminalSession};
 use rscode_theme::{IconThemeProvider, Rgba8, ThemeLoader, ThemePackage, VsCodeIconTheme};
-use rscode_workbench::terminal_panel::format_terminal_tab_title;
-use rscode_workbench::vsc_ui::VscPalette;
+use rscode_workbench::vsc_ui::{VscPalette, rgba_to_color};
 use rscode_workbench::{PanelTab, WorkbenchApp};
 
 #[derive(Clone)]
@@ -144,8 +140,17 @@ fn t2_terminal_plus_button_is_symmetric_22x22_and_non_clipping() {
 }
 
 /// ADR-0013 §2.2 (#2): Decouple terminal `${process}` title from OSC `0`/`2` `${sequence}`.
+#[cfg(unix)]
 #[test]
 fn t2_terminal_osc_title_preserves_process_title_in_panel_header() {
+    use rscode_terminal::{TerminalPalette, TerminalSession};
+    use rscode_workbench::terminal_panel::format_terminal_tab_title;
+    use std::path::Path;
+
+    assert!(
+        Path::new("/bin/zsh").exists(),
+        "OSC title test requires /bin/zsh"
+    );
     let osc_title = "drs@Drs-MacBook-Pro:~/workspaces/personal/rscode";
     let seq = format!("\x1b]2;{osc_title}\x07");
 
@@ -157,25 +162,21 @@ fn t2_terminal_osc_title_preserves_process_title_in_panel_header() {
     }
     assert_eq!(h.app.terminals().len(), 1);
     let id = h.app.active_terminal().unwrap().id;
-    let mut sess = if Path::new("/bin/zsh").try_exists().unwrap() {
-        TerminalSession::spawn_with_options(
-            Path::new("."),
-            rscode_terminal::TerminalSpawnOptions {
-                id,
-                shell: Some("/bin/zsh".into()),
-                args: vec!["-f".into()],
-                title: None,
-                cols: 80,
-                rows: 24,
-                palette: TerminalPalette::dark_modern(),
-                scrollback_limit: 1000,
-                wake: Box::new(|| {}),
-            },
-        )
-        .expect("spawn /bin/zsh -f without user startup scripts")
-    } else {
-        TerminalSession::headless(id, "zsh", 80, 24, TerminalPalette::dark_modern())
-    };
+    let mut sess = TerminalSession::spawn_with_options(
+        Path::new("."),
+        rscode_terminal::TerminalSpawnOptions {
+            id,
+            shell: Some("/bin/zsh".into()),
+            args: vec!["-f".into()],
+            title: None,
+            cols: 80,
+            rows: 24,
+            palette: TerminalPalette::dark_modern(),
+            scrollback_limit: 1000,
+            wake: Box::new(|| {}),
+        },
+    )
+    .expect("spawn /bin/zsh -f without user startup scripts");
     sess.feed_output(seq.as_bytes());
     assert_eq!(sess.process_title(), "zsh");
     assert_eq!(sess.sequence_title(), osc_title);
@@ -393,20 +394,30 @@ fn t2_status_bar_hover_foreground_brightens_item_text() {
         "special",
         r##"{"colors":{
         "statusBarItem.hoverForeground":"#abcdef",
+        "statusBarItem.hoverBackground":"#12345678",
+        "statusBarItem.remoteBackground":"#123123",
+        "statusBarItem.prominentBackground":"#321321",
         "statusBarItem.remoteForeground":"#102030",
         "statusBarItem.prominentForeground":"#456789"
     }}"##,
     )
     .unwrap()
     .colors;
-    assert_eq!(special.status_bar_remote_hover_fg, Rgba8::rgb(0x102030));
-    assert_eq!(special.status_bar_prominent_hover_fg, Rgba8::rgb(0x456789));
+    assert_eq!(special.status_bar_remote_hover_fg, Rgba8::rgb(0xabcdef));
+    assert_eq!(special.status_bar_prominent_hover_fg, Rgba8::rgb(0xabcdef));
 
-    for (theme, modern, dark) in [
-        ("Dark 2026", true, true),
-        ("Light 2026", true, false),
-        ("Dark Modern", false, true),
-        ("Light Modern", false, false),
+    assert_eq!(special.status_bar_remote_hover_bg, Rgba8::rgba(0x12345678));
+    assert_eq!(
+        special.status_bar_prominent_hover_bg,
+        Rgba8::rgba(0x12345678)
+    );
+
+    // theme-defaults/themes/*.json and theme.ts Remote/Prominent inheritance.
+    for (theme, modern, dark, item_bg, remote_bg, prominent_bg) in [
+        ("Dark 2026", true, true, 0x323233ff, 0x2b718fff, 0x3994bcff),
+        ("Light 2026", true, false, 0xe3e3e5ff, 0x0063c1ff, 0x0069ccff),
+        ("Dark Modern", false, true, 0xf1f1f133, 0xf1f1f133, 0xf1f1f133),
+        ("Light Modern", false, false, 0x1f1f1f11, 0x1f1f1f11, 0x1f1f1f11),
     ] {
         let mut h = make_app(theme, modern);
         let json = format!(
@@ -429,7 +440,21 @@ fn t2_status_bar_hover_foreground_brightens_item_text() {
         let c = h.app.colors.clone();
         let expected = Rgba8::rgb(if dark { 0xffffff } else { 0 });
         assert_eq!(c.status_bar_item_hover_fg, expected);
+        let item_bg = Rgba8::rgba(item_bg);
+        let prominent_bg = Rgba8::rgba(prominent_bg);
+        let special_fg = Rgba8::rgb(if theme == "Light Modern" { 0 } else { 0xffffff });
+        assert_eq!(c.status_bar_item_hover_bg, item_bg);
         let pal = VscPalette::current();
+        assert_eq!(pal.status_bar_remote_hover_fg, rgba_to_color(special_fg));
+        assert_eq!(
+            pal.status_bar_remote_hover_bg,
+            rgba_to_color(Rgba8::rgba(remote_bg))
+        );
+        assert_eq!(pal.status_bar_prominent_hover_fg, rgba_to_color(special_fg));
+        assert_eq!(
+            pal.status_bar_prominent_hover_bg,
+            rgba_to_color(prominent_bg)
+        );
         assert_eq!(
             pal.status_bar_item_hover_fg,
             cpui::Color::hex(expected.to_rgb_u32())
@@ -455,15 +480,15 @@ fn t2_status_bar_hover_foreground_brightens_item_text() {
         check_hover(
             &mut h,
             "Screen Reader Optimized",
-            c.status_bar_prominent_hover_fg,
-            Some(c.status_bar_prominent_hover_bg.blend_over(c.status_bar_bg)),
+            special_fg,
+            Some(prominent_bg.blend_over(c.status_bar_bg)),
         );
         h.app.debug.status = rscode_workbench::debug::DebugSessionStatus::Running;
         h.settle();
         let bar = h.app.last_layout.status_bar_rect.unwrap();
         let bg = c.status_bar_debugging_bg;
         assert_eq!(px_rgb(&capture(&h), 640.0, bar.y + 8.0), (bg.r, bg.g, bg.b));
-        check_hover(&mut h, "Rust", c.status_bar_debugging_fg, None);
+        check_hover(&mut h, "Rust", expected, Some(item_bg.blend_over(bg)));
     }
 }
 
