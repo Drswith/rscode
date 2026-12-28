@@ -1,3 +1,4 @@
+use crate::vsc_ui::{HoverGroup, tooltip::enter_hover_group};
 use crate::{
     App, AppControl, AutoSaveMode, DIFF_CANVAS_TAG_BASE, DiffRenderOptions, DirtyGroupCloseAction,
     Frame, Key, Path, PositionEncoding, Rect, Ui, Window, WorkbenchApp, WorkspaceIndex, debug,
@@ -61,50 +62,65 @@ impl App for WorkbenchApp {
             }
         }
 
-        self.render_six_zones(ui, win_w, win_h);
+        let hover_delay = crate::vsc_ui::VscHoverTooltip::managed_delay(self);
+        crate::vsc_ui::tooltip::with_hover_delay(hover_delay, || {
+            self.render_six_zones(ui, win_w, win_h);
 
-        // Floating Quick Input overlay (top-centered 600px wide, y = 36)
-        self.render_quick_input(ui); self.render_preferences_modal(ui, win_w, win_h);
-        self.render_notifications_overlay(ui, win_w, win_h);
-        group_modal::render_untitled_workspace_close_modal(self, ui, Rect::new(0.0, 0.0, win_w, win_h));
+            // Floating Quick Input overlay (top-centered 600px wide, y = 36)
+            crate::vsc_ui::tooltip::with_hover_group(HoverGroup::QuickInput, || {
+                self.render_quick_input(ui);
+            });
+            crate::vsc_ui::tooltip::with_hover_group(HoverGroup::Preferences, || {
+                self.render_preferences_modal(ui, win_w, win_h);
+            });
+            crate::vsc_ui::tooltip::with_hover_group(HoverGroup::Notifications, || {
+                self.render_notifications_overlay(ui, win_w, win_h);
+            });
+            crate::vsc_ui::tooltip::with_hover_group(HoverGroup::WorkspaceClose, || {
+                group_modal::render_untitled_workspace_close_modal(self, ui, Rect::new(0.0, 0.0, win_w, win_h));
+            });
 
-        // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
-        if self.ext_ui.active_quick_pick.is_some() {
-            ext_ui::render::render_extension_quick_pick(
-                &mut self.ext_ui,
-                ui,
-                (win_w, win_h),
-                &self.active_theme,
-            );
-        }
-        if !self.ext_ui.markdown_cards.is_empty() {
-            ext_ui::render::render_extension_markdown_cards(
-                &mut self.ext_ui,
-                ui,
-                (win_w, win_h),
-                &self.active_theme,
-            );
-        }
-
-        // Dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
-        if let Some(pending) = &self.pending_close_group {
-            let icons = if self.is_dark_theme {
-                &self.icon_theme_dark
-            } else {
-                &self.icon_theme_light
-            };
-            let act = group_modal::render_dirty_group_close_modal(
-                ui,
-                pending,
-                self.last_layout.overlay_bounds(),
-                &self.active_theme,
-                icons,
-                self.font_kinds,
-            );
-            if act != DirtyGroupCloseAction::None {
-                self.resolve_pending_group_close(act);
+            // Pure-CPU extension overlays (no-op when empty so local snapshots & steady frames are untouched).
+            if self.ext_ui.active_quick_pick.is_some() {
+                let _scope = enter_hover_group(HoverGroup::ExtensionPick);
+                ext_ui::render::render_extension_quick_pick(
+                    &mut self.ext_ui,
+                    ui,
+                    (win_w, win_h),
+                    &self.active_theme,
+                );
             }
-        }
+            if !self.ext_ui.markdown_cards.is_empty() {
+                let _scope = enter_hover_group(HoverGroup::ExtensionMarkdown);
+                ext_ui::render::render_extension_markdown_cards(
+                    &mut self.ext_ui,
+                    ui,
+                    (win_w, win_h),
+                    &self.active_theme,
+                );
+            }
+
+            // Dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
+            if let Some(pending) = &self.pending_close_group {
+                let icons = if self.is_dark_theme {
+                    &self.icon_theme_dark
+                } else {
+                    &self.icon_theme_light
+                };
+                let _scope = enter_hover_group(HoverGroup::GroupClose);
+                let act = group_modal::render_dirty_group_close_modal(
+                    ui,
+                    pending,
+                    self.last_layout.overlay_bounds(),
+                    &self.active_theme,
+                    icons,
+                    self.font_kinds,
+                );
+                if act != DirtyGroupCloseAction::None {
+                    self.resolve_pending_group_close(act);
+                }
+            }
+        });
 
         crate::vsc_ui::floating_menu::track_focus_modality(ui);
         focus_zone::sync_post_frame(self, ui);

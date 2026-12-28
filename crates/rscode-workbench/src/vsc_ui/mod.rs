@@ -60,8 +60,9 @@ pub use split_button::{VscSplitButton, VscSplitButtonOutput};
 pub use tabs::{VscEditorTab, VscEditorTabStyle, VscPanelTab};
 pub use text_input::{VscInputOptionToggle, VscInputToggle, VscTextInput, VscTextInputOutput};
 pub use tooltip::{
-    TOOLTIP_CARET_SIZE, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip, active_tooltip_id,
-    is_tooltip_alt_locked, reset_hover_tooltip_state,
+    HoverGroup, TOOLTIP_CARET_SIZE, TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip,
+    active_tooltip_id, hover_caret_render_count, is_tooltip_alt_locked, last_hover_caret_rect,
+    reset_hover_tooltip_state,
 };
 
 // Typed pixel metrics synchronized with live Electron `specs/vscode-1.151.1-live-dom.json`.

@@ -306,6 +306,9 @@ impl WorkbenchApp {
         id: &ViewContainerId,
         slot: ViewSlot,
     ) {
+        let _panel_body = (slot == ViewSlot::Panel).then(|| {
+            crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelBody)
+        });
         let when_ctx = self.when_context();
         match id {
             ViewContainerId::Explorer => {

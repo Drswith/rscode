@@ -240,17 +240,22 @@ pub(crate) fn render_explorer_pane_stack(app: &mut WorkbenchApp, ui: &mut Ui<'_>
                 render_open_editors_pane(app, ui);
             }
             ExplorerPaneId::Folders => {
-                if app.multi_root.workspace.roots().len() >= 2 {
-                    render_multi_root_explorer_tree(app, ui);
-                } else {
-                    // The tree filter shadow clips at the inner edge of the pane (tree.css).
-                    let stroke = app.shell_metrics.is_modern() && app.explorer_panes.ux.filter.open;
-                    ui.column().fill().pt(if stroke { 1 } else { 0 }).children(|ui| {
-                        ui.column().fill().overflow_hidden().children(|ui| {
-                            pending_explorer_act = render_single_root_folders_pane(app, ui, when_ctx, nls.as_ref());
-                        });
-                    });
-                }
+                crate::vsc_ui::tooltip::with_hover_group(
+                    crate::vsc_ui::HoverGroup::ExplorerTree,
+                    || {
+                        if app.multi_root.workspace.roots().len() >= 2 {
+                            render_multi_root_explorer_tree(app, ui);
+                        } else {
+                            // The tree filter shadow clips at the inner edge of the pane (tree.css).
+                            let stroke = app.shell_metrics.is_modern() && app.explorer_panes.ux.filter.open;
+                            ui.column().fill().pt(if stroke { 1 } else { 0 }).children(|ui| {
+                                ui.column().fill().overflow_hidden().children(|ui| {
+                                    pending_explorer_act = render_single_root_folders_pane(app, ui, when_ctx, nls.as_ref());
+                                });
+                            });
+                        }
+                    },
+                );
             }
             ExplorerPaneId::Outline => {
                 if let Some(line_1) = outline_view::render_outline_pane(app, ui) {
@@ -392,6 +397,9 @@ fn render_single_root_folders_pane(
         } else {
             index.compact_tree_rows()
         };
+        if using_filtered_buf && rows.is_empty() {
+            crate::vsc_ui::VscHoverTooltip::dismiss_empty_tree(ui);
+        }
         // listWidget.ts TypeNavigationController listens only on the list, outside editables.
         let tree_focused = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Explorer
             && !app.text_input_owns_focus()

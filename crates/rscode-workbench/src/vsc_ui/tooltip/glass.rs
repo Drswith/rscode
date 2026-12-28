@@ -203,9 +203,11 @@ pub(super) fn explorer(
         });
         // Match Quick Input’s 8-bit source-over conversion.
         let mut rgba = Vec::with_capacity(w * h * 4);
-        for [r, g, b] in pixels {
+        for (i, [r, g, b]) in pixels.into_iter().enumerate() {
             let c = Color { r, g, b, a: 1. }.mix(tint.alpha(1.), tint.a * opacity);
-            rgba.extend([c.r, c.g, c.b, 1.].map(|v| (v * 255.) as u8));
+            // The origin and height are integral. Filter only the outward-snapped text edge.
+            let coverage = edge_coverage((w - i % w) as f32 - 0.5);
+            rgba.extend([c.r, c.g, c.b, coverage].map(|v| (v * 255.) as u8));
         }
         Bitmap::from_rgba(w as u32, h as u32, rgba)
     };
@@ -381,7 +383,10 @@ fn padding_coverage(x: usize, y: usize, w: usize, h: usize) -> f32 {
 pub(crate) fn rounded_coverage(x: usize, y: usize, w: usize, h: usize, radius: f32) -> f32 {
     let dx = radius - (x.min(w - 1 - x) as f32 + 0.5);
     let dy = radius - (y.min(h - 1 - y) as f32 + 0.5);
-    let inside = radius - dx.max(0.).hypot(dy.max(0.));
+    edge_coverage(radius - dx.max(0.).hypot(dy.max(0.)))
+}
+
+fn edge_coverage(inside: f32) -> f32 {
     let tail = (1. - inside.abs()).max(0.).powi(2) * 0.5;
     if inside >= 0. { 1. - tail } else { tail }
 }

@@ -11,6 +11,8 @@
 
 #[path = "m25_fixes/t2_bars.rs"]
 mod t2_bars;
+#[path = "m25_fixes/t1_hover.rs"]
+mod t1_hover;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;

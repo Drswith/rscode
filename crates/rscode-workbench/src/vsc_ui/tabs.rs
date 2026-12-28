@@ -257,23 +257,12 @@ pub(crate) fn resource_hover(
     backdrop: impl FnOnce(&mut Ui<'_>, cpui::Rect) -> Option<cpui::Bitmap>,
 ) {
     use std::fmt::Write;
-    let now = ui.elapsed();
-    let dismissed = anchor.clicked() || ui.input().pressed || ui.input().down
-        || ui.input().keys.contains(&cpui::Key::Escape);
-    let hovered = anchor.hovered() && !super::is_tooltip_alt_locked();
-    let start = ui.local_mut(anchor.id(), || None, |since| {
-        if !hovered {
-            *since = None;
-        } else if dismissed {
-            *since = Some(std::time::Duration::MAX);
-        } else if since.is_none() {
-            *since = Some(now);
-        }
-        *since
-    });
-    let Some(start) = start.filter(|&t| t <= now) else { return };
-    if now - start < delay {
-        ui.request_repaint_after(delay - (now - start));
+    if !super::VscHoverTooltip::should_show_in_group(
+        ui,
+        anchor,
+        delay,
+        super::HoverGroup::EditorTabs,
+    ) {
         return;
     }
     let mut text = super::kbd::StackBuf::<1024>::new();

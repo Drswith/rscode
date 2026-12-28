@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use cpui::{Color, CursorIcon, Side, Style, Ui};
+use cpui::{Color, CursorIcon, Style, Ui};
 use lsp_types::DiagnosticSeverity;
 use rscode_syntax::LanguageId;
 use rscode_theme::{IconThemeProvider, ThemePackage, VsCodeIconTheme};
@@ -13,7 +13,7 @@ use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
 use crate::menus::ExplorerBlankAction;
-use crate::tooltip::workbench_tooltip_owned;
+use crate::vsc_ui::VscHoverTooltip;
 use crate::{
     WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
     transparent,
@@ -318,7 +318,7 @@ fn render_single_row(
     if row_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    workbench_tooltip_owned(ui, &row_resp, rel_path.display(), None, Side::Right, keymap, when_ctx);
+    VscHoverTooltip::show_explorer_row(ui, &row_resp, rel_path.display());
 
     let mut action = ExplorerAction::None;
     if row_resp.secondary_clicked() {
