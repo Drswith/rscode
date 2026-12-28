@@ -11,7 +11,7 @@ pub mod button;
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
-mod hit;
+pub(crate) mod hit;
 pub(crate) use hit::pixel_bounds;
 pub mod inset_pill;
 pub mod kbd;

@@ -3,6 +3,7 @@
 //!
 //! Zero heap allocations on settled frames: borrows root slices and active tab path in place.
 
+use crate::explorer::row::ROW_HEIGHT;
 use std::path::PathBuf;
 
 use cpui::{CursorIcon, Style, Ui};
@@ -47,7 +48,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                     .and_then(|p| p.strip_prefix(&root.root_path).ok());
 
                 let (_, hdr_resp) = ui.key(700_000 + rid.0, |ui| {
-                    ui.container(Style::row().w_fill().h(22).pl(2).pr(4).gap(4).items_center())
+                    ui.container(Style::row().w_fill().h(ROW_HEIGHT).pl(2).pr(4).gap(4).items_center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(
@@ -119,7 +120,7 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                             ui.container(
                                 Style::row()
                                     .w_fill()
-                                    .h(22)
+                                    .h(ROW_HEIGHT)
                                     .pl(2.0)
                                     .pr(if badge.is_some() { super::tree::decoration_margin(row.is_dir) } else { 4.0 })
                                     .gap(4)
@@ -143,10 +144,10 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                                 )
                                 .children(|ui| {
                                     for _ in 0..=row.depth {
-                                        ui.container(Style::row().w(9).h(22).pl(5).items_center())
+                                        ui.container(Style::row().w(9).h(ROW_HEIGHT).pl(5).items_center())
                                             .children(|ui| {
                                                 ui.container(
-                                                    Style::row().w(1).h(22).bg(muted.alpha(0.24)),
+                                                    Style::row().w(1).h(ROW_HEIGHT).bg(muted.alpha(0.24)),
                                                 )
                                                 .children(|_| {});
                                             });

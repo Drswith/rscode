@@ -637,6 +637,15 @@ impl VscHoverTooltip {
         Self::render_label(ui, anchor.rect(), label, shortcut, side, None)
     }
 
+    pub(crate) fn show_in_bounds(
+        ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: &str, shortcut: Option<impl Display>, side: Side,
+    ) {
+        let group = current_internal_group(ui, anchor);
+        if Self::should_show(ui, anchor, current_hover_delay(), Some(group), Some(bounds)) {
+            Self::render_label(ui, bounds, label, shortcut, side, None);
+        }
+    }
+
     pub(crate) fn show_title_action(ui: &mut Ui<'_>, anchor: &Response, label: &str, shortcut: Option<impl Display>, app: &crate::WorkbenchApp) {
         let delay = Self::managed_delay(app);
         if Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(HoverGroup::TitleBar)), None) {

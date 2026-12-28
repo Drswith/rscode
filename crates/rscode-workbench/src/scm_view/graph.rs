@@ -18,11 +18,11 @@ use rscode_workspace::{
 use super::{ScmAction, ScmViewState};
 use crate::explorer::row::{RowInteraction, row_menu};
 use crate::menus::MenuId;
-use crate::vsc_ui::VscScrollArea;
+use crate::explorer::row::RowViewport;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 /// Row height matching `scmHistory.ts` `SWIMLANE_HEIGHT`.
-pub(super) const SWIMLANE_HEIGHT: f32 = 22.0;
+pub(super) const SWIMLANE_HEIGHT: f32 = crate::explorer::row::ROW_HEIGHT;
 /// Column spacing matching `scmHistory.ts` `SWIMLANE_WIDTH`.
 pub(super) const SWIMLANE_WIDTH: f32 = 11.0;
 const CIRCLE_RADIUS: f32 = 4.0;
@@ -168,53 +168,57 @@ pub(super) fn render_graph_pane(
     let selected_hash = state.selected_commit_hash();
     let details = state.selected_commit_details();
 
-    VscScrollArea::new().fill().children(ui, |ui| {
+    RowViewport::scroll(ui, "history.viewport", |ui, viewport| {
         ui.column()
             .w_fill()
             .px(if modern { 5 } else { 0 })
             .gap(0)
             .children(|ui| {
-                for (idx, commit) in history.commits.iter().enumerate() {
-                    let is_selected = selected_hash == Some(commit.hash.as_str());
-                    let row_act = render_commit_row(
-                        ui,
-                        idx,
-                        commit,
-                        canvas_w,
-                        is_selected,
-                        state.always_show_actions,
-                        bg,
-                        fg,
-                        muted,
-                        hover_bg,
-                        sel_bg,
-                        theme,
-                        icons,
-                        font_kinds,
-                    );
-                    if row_act != ScmAction::None {
-                        action = row_act;
-                    }
-                    if is_selected
-                        && let Some(det) = details
-                        && det.hash == commit.hash
-                    {
-                        let det_act = render_commit_details(
+                let window = if details.is_some() { RowViewport::default() } else { viewport };
+                window.rows(ui, 0., SWIMLANE_HEIGHT, history.commits.len(), |ui, range| {
+                    for idx in range {
+                        let commit = &history.commits[idx];
+                        let is_selected = selected_hash == Some(commit.hash.as_str());
+                        let row_act = render_commit_row(
                             ui,
-                            det,
+                            idx,
+                            commit,
                             canvas_w,
+                            is_selected,
+                            state.always_show_actions,
+                            bg,
                             fg,
                             muted,
                             hover_bg,
+                            sel_bg,
                             theme,
                             icons,
                             font_kinds,
                         );
-                        if det_act != ScmAction::None {
-                            action = det_act;
+                        if row_act != ScmAction::None {
+                            action = row_act;
+                        }
+                        if is_selected
+                            && let Some(det) = details
+                            && det.hash == commit.hash
+                        {
+                            let det_act = render_commit_details(
+                                ui,
+                                det,
+                                canvas_w,
+                                fg,
+                                muted,
+                                hover_bg,
+                                theme,
+                                icons,
+                                font_kinds,
+                            );
+                            if det_act != ScmAction::None {
+                                action = det_act;
+                            }
                         }
                     }
-                }
+                });
             });
     });
 
@@ -250,7 +254,7 @@ fn render_commit_row(
     let show_actions = RowInteraction::reveal(ui, row_key, is_selected || always_show_actions);
     let mut hit = RowInteraction::default();
 
-    let (_, resp) = ui.key(row_key, |ui| {
+    let (_, resp) = ui.key(&commit.hash, |ui| {
         ui.container(
             Style::row()
                 .w_fill()
@@ -309,7 +313,7 @@ fn render_commit_row(
         g.commit_rows.push(resp.rect());
     });
     hit.track(ui, row_key, &resp);
-    if !hit.on_action {
+    if hit.row_hovered(&resp) {
         super::history_hover::show(ui, &resp, commit);
     }
     if resp.hovered() {

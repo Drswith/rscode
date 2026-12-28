@@ -191,7 +191,8 @@ fn search_rows_delegate_labels_and_keep_inline_actions_separate() {
     h.click_at(toggle);
     h.settle();
     assert!(h.app.search_view.replace_rect.is_some());
-    h.app.execute_command(rscode_workspace::CommandId::VIEW_SEARCH);
+    h.app
+        .execute_command(rscode_workspace::CommandId::VIEW_SEARCH);
     h.settle();
     assert!(h.app.search_view.replace_rect.is_some());
     h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());
@@ -243,4 +244,53 @@ fn search_rows_delegate_labels_and_keep_inline_actions_separate() {
     h.click_at((button.0 + 8., button.1));
     h.settle();
     assert_eq!(h.app.search_view.results.total_files(), 0);
+}
+
+#[test]
+fn fresh_profile_keeps_recommended_outside_the_scrolling_popular_cards() {
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::with_options(Vec::new(), Platform::MacOs, None, None, false);
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    app.extensions.popular_fetched = true;
+    app.extensions.marketplace_rows = (0..24)
+        .map(|i| rscode_workbench::extensions::MarketplaceRow {
+            namespace: "test".into(),
+            name: format!("card{i}"),
+            version: "1".into(),
+            title: format!("Card {i}"),
+            meta_line: String::new(),
+            dir_key: format!("test.card{i}"),
+            description: String::new(),
+        })
+        .collect();
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    h.shortcut(Shortcut::parse("cmd-shift-x").unwrap());
+    h.settle();
+    let label = |name: &str| {
+        h.all(Role::Label)
+            .into_iter()
+            .find(|n| n.name().is_some_and(|s| s.eq_ignore_ascii_case(name)))
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .center()
+    };
+    let installed = label("Installed");
+    let popular = label("Popular");
+    let recommended = label("Recommended");
+    assert!(installed.1 < popular.1 && popular.1 < recommended.1);
+    let card = label("Card 1");
+    assert!(h.find(Role::Label, "Card 23").is_none());
+    h.scroll_at(card, 0., 2000.);
+    h.settle();
+    assert!(h.find(Role::Label, "Card 23").is_some());
+    assert!(h.find(Role::Label, "Card 1").is_none());
+    h.secondary_click_at(recommended);
+    h.settle();
+    let hide = h.find(Role::Label, "Hide 'Recommended'").unwrap().center();
+    h.click_at(hide);
+    h.settle();
+    assert!(!h.all(Role::Label).iter().any(|n| {
+        n.name()
+            .is_some_and(|s| s.eq_ignore_ascii_case("Recommended"))
+    }));
 }

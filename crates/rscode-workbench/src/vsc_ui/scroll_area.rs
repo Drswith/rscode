@@ -300,7 +300,7 @@ impl VscScrollArea {
             };
             let viewport_h = (viewport_h - self.list_padding_bottom).max(0.0);
             let track_x = (rect.x + rect.w - bar_w).max(rect.x);
-            let track_rect = Rect::new(track_x, rect.y, bar_w, viewport_h);
+            let track_rect = super::hit::visible_bounds(Rect::new(track_x, rect.y, bar_w, viewport_h), rect);
             let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent - self.list_padding_bottom, metrics.offset);
 
             let (show_thumb, thumb_color, next_offset, remaining) = ui.local_mut(
@@ -316,7 +316,7 @@ impl VscScrollArea {
 
                     // scrollableElement.ts listens for mouseover, not a stationary pointer
                     // under a newly opened list.
-                    let inside = ptr.is_some_and(|(x, y)| rect.contains(x, y));
+                    let inside = ptr.is_some_and(|(x, y)| super::pixel_bounds(rect).contains(x, y));
                     state.mouse_over = inside
                         && (self.settings_tree.is_some() || self.resumed_opacity.is_none())
                         && (state.mouse_over || state.pointer != ptr || pressed);
@@ -327,7 +327,7 @@ impl VscScrollArea {
                         return (false, pal.scrollbar_bg, None, None);
                     };
 
-                    let thumb_rect = Rect::new(track_x, rect.y + thumb_y, bar_w, thumb_h);
+                    let thumb_rect = super::hit::visible_bounds(Rect::new(track_x, rect.y + thumb_y, bar_w, thumb_h), track_rect);
                     let bar_hovered = ptr.is_some_and(|(px, py)| track_rect.contains(px, py));
                     let thumb_hovered = ptr.is_some_and(|(px, py)| thumb_rect.contains(px, py));
                     let mut requested_offset: Option<f32> = None;

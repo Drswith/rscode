@@ -3,6 +3,7 @@
 //! Aligned with upstream `Code - OSS 1.151.1`:
 //! `src/vs/workbench/contrib/scm/browser/scmViewPane.ts`.
 
+use crate::explorer::row::ROW_HEIGHT;
 use std::collections::HashMap;
 
 use cpui::{Color, CursorIcon, Key, Style, Ui};
@@ -52,7 +53,7 @@ pub(super) fn render_repo_section(
                 .container(
                     Style::row()
                         .w_fill()
-                        .h(22)
+                        .h(ROW_HEIGHT)
                         .px(4)
                         .gap(4)
                         .items_center()
@@ -320,11 +321,11 @@ pub(super) fn render_scm_file_row(
 
     let mut hit = RowInteraction::default();
     let show_actions = RowInteraction::reveal(ui, key_id, is_focused || always_show_actions);
-    let (_, row_resp) = ui.key(key_id, |ui| {
+    let (_, row_resp) = ui.key((key_id, &entry.rel_path), |ui| {
         ui.container(
             Style::row()
                 .w_fill()
-                .h(22)
+                .h(ROW_HEIGHT)
                 .pl(indent_left)
                 .pr(super::tree_content_inset() + 3)
                 .gap(4)
@@ -411,7 +412,7 @@ pub(super) fn render_scm_file_row(
     });
 
     hit.track(ui, key_id, &row_resp);
-    if !hit.on_action {
+    if hit.row_hovered(&row_resp) {
         crate::vsc_ui::VscHoverTooltip::show_explorer_row(ui, &row_resp, entry.rel_path.display());
     }
     if row_resp.hovered() {
@@ -480,7 +481,7 @@ pub(super) fn render_group_header(
         .container(
             Style::row()
                 .w_fill()
-                .h(22)
+                .h(ROW_HEIGHT)
                 .pl(if pal.modern_ui { 10 } else { 11 })
                 .pr(if pal.modern_ui { 7 } else { 15 })
                 .gap(4)

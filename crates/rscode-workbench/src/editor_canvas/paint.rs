@@ -114,13 +114,7 @@ pub fn paint_editor_viewport_with_options(
     let tab_width = opts.tab_width.max(1);
 
     hidden_ranges_into(&syntax.folds, folded_starts, hidden_ranges);
-    let remaining = rect.w - layout.gutter_w;
-    let minimap_w = if opts.minimap_enabled {
-        (super::minimap::strip_width(remaining, cell_w, opts.font_size) + super::minimap::OVERVIEW_RULER_WIDTH)
-            .min((remaining - 40.0).max(0.0))
-    } else {
-        0.0
-    };
+    let minimap_w = layout.minimap_width(rect.w, opts);
     let code_x = rect.x + layout.gutter_w;
     let code_w = (rect.w - layout.gutter_w - minimap_w).max(0.0);
     let wrap_cols = effective_wrap_columns(opts.word_wrap, code_w - CODE_PAD_LEFT, cell_w);
@@ -159,8 +153,9 @@ pub fn paint_editor_viewport_with_options(
         }
 
         if let Some(cols) = wrap_cols {
+            visible_lines.clear();
             paint_wrapped_rows(
-                frame, rect, font, cell_w, baseline_offset, &layout, buf, syntax, gutter_diff,
+                visible_lines, frame, rect, font, cell_w, baseline_offset, &layout, buf, syntax, gutter_diff,
                 folded_starts, hidden_ranges, theme, snap, opts, cols, tab_width,
                 first_display_row, visible_row_cap, primary_line, editor_fg, sel_bg,
                 cursor_fg, gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
@@ -464,6 +459,7 @@ fn paint_gutter_row(
 
 #[allow(clippy::too_many_arguments)]
 fn paint_wrapped_rows(
+    visible_lines: &mut Vec<(u32, u32)>,
     frame: &mut Frame<'_>,
     rect: Rect,
     font: Font,
@@ -535,6 +531,7 @@ fn paint_wrapped_rows(
                 preview.is_some_and(|(start, end)| start <= line + 1 && line < end),
             );
             if seg_idx == 0 {
+                visible_lines.push((cur_row, line));
                 paint_gutter_row(
                     frame, font, decorations, rect.x, row_y, layout, opts.line_numbers,
                     line, primary_line, is_active_line, gutter_diff, syntax, folded_starts,

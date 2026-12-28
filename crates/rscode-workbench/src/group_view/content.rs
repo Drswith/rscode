@@ -314,12 +314,22 @@ pub(super) fn render_group_body(
             || crate::vsc_ui::floating_menu::active_menu_rect().is_some()
             || breadcrumb_picker::is_breadcrumb_picker_open();
         let pointer = ui.pointer().filter(|_| !covered);
-        let minimap = crate::editor_canvas::minimap::update_pointer(last_rect, pointer);
+        let settings = ctx.lang_settings.get(&entry.language).unwrap_or(ctx.default_settings);
+        let opts = &settings.render;
+        let cell_w = crate::editor_canvas::minimap::editor_cell_width(
+            ui.font_system().metrics(cpui::Font::mono(opts.font_size)).cell, opts.font_size,
+        );
+        let layout = crate::editor_canvas::EditorLayout::compute_with_metrics(
+            entry.buffer.line_count(), cell_w, opts.line_height, opts.line_numbers,
+        );
+        let minimap = crate::editor_canvas::minimap::update_pointer(
+            last_rect, layout.minimap_width(last_rect.w, opts), pointer,
+        );
         let editor_focus = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Editor
             && (ctx.editor_focused || ctx.focus_editor_pending);
         let overlay = crate::editor_canvas::overlays::update(
             ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
-            ctx.lang_settings.get(&entry.language).unwrap_or(ctx.default_settings), ctx.theme,
+            settings, ctx.theme,
             is_group_active && !modal && (editor_focus || preview.is_some()),
             is_group_active && ctx.find_matches.is_some(), modal, covered, ctx.leaf_count > 1,
         );

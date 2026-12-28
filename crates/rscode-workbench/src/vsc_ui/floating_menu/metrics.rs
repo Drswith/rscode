@@ -2,10 +2,7 @@
 use cpui::{Rect, Ui};
 
 use super::VscMenuEntry;
-use crate::vsc_ui::{
-    FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_MAX_WIDTH, FLOATING_MENU_ROW_PAD_X,
-    STROKE_THICKNESS,
-};
+use crate::vsc_ui::{FLOATING_MENU_CHECK_GUTTER_WIDTH, FLOATING_MENU_ROW_PAD_X, STROKE_THICKNESS};
 
 pub(super) const FONT_SIZE: f32 = 13.0;
 // menu.ts:1515 and workbench/browser/media/style.css (--vscode-shadow-lg).
@@ -34,7 +31,7 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
         };
         width = width.max(chrome + text_width(ui, label) + suffix);
     }
-    width.min(FLOATING_MENU_MAX_WIDTH)
+    width
 }
 
 pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {

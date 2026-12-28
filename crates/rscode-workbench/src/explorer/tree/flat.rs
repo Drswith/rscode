@@ -1,3 +1,4 @@
+use crate::explorer::row::ROW_HEIGHT;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -56,7 +57,7 @@ pub fn render_explorer_tree(
             .w_fill()
             .px(if modern { 4 } else { 0 })
             .pt(if modern { 1 } else { 0 })
-            .pb(22) // explorerView.ts:587 reserves one row below the last entry.
+            .pb(ROW_HEIGHT) // explorerView.ts:587 reserves one row below the last entry.
             .children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
@@ -244,7 +245,7 @@ fn render_single_row(
         ui.container(
             Style::row()
                 .w_fill()
-                .h(22)
+                .h(ROW_HEIGHT)
                 .pl(6.0)
                 .pr(if badge.is_some() { super::decoration_margin(is_dir) } else { 12.0 })
                 .gap(5)

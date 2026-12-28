@@ -1,5 +1,6 @@
 //! `SOURCE CONTROL PROVIDERS` overview list for multi-repository workspaces (`DRS-330`).
 
+use crate::explorer::row::ROW_HEIGHT;
 use std::fmt::Write as _;
 
 use cpui::{Color, CursorIcon, Style, Ui};
@@ -100,7 +101,7 @@ pub(super) fn render_providers_overview(
     let mut clicked = None;
     ui.column().w_fill().px(4).gap(1).children(|ui| {
         let (_, hdr_resp) = ui
-            .container(Style::row().w_fill().h(22).px(4).gap(4).items_center())
+            .container(Style::row().w_fill().h(ROW_HEIGHT).px(4).gap(4).items_center())
             .hover(|s| s.bg(hover_bg))
             .children_with_response(|ui| {
                 render_codicon(
@@ -132,7 +133,7 @@ pub(super) fn render_providers_overview(
                     ui.container(
                         Style::row()
                             .w_fill()
-                            .h(22)
+                            .h(ROW_HEIGHT)
                             .pl(12)
                             .pr(6)
                             .gap(6)

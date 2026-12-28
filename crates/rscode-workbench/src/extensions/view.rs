@@ -18,11 +18,14 @@ use cpui::{CursorIcon, Key, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::extensions::{ExtensionsAction, ExtensionsState};
-use crate::vsc_ui::{VscPalette, VscScrollArea, VscTextInput, vsc_dropdown_menu};
+use crate::vsc_ui::{VscPalette, VscTextInput, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
 mod cards;
-use cards::{render_installed_card, render_marketplace_card};
+mod sections;
+use sections::Section;
+use cards::{EXTENSION_LIST_ROW_HEIGHT, render_installed_card, render_marketplace_card};
+use crate::explorer::row::RowViewport;
 
 /// Renders the Extensions sidebar panel and returns any user-triggered action.
 pub fn render_extensions_sidebar(
@@ -47,15 +50,11 @@ pub fn render_extensions_sidebar(
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
 
     let installed_label = if modern { "Installed" } else { "INSTALLED" };
-    // extensionsViewlet.ts: DefaultPopularExtensionsView requires !hasInstalledExtensions.
-    let recommended = state.search_query.trim().is_empty() && !state.installed.is_empty();
-    let popular_label = match (recommended, modern) {
-        (true, true) => "Recommended",
-        (true, false) => "RECOMMENDED",
-        (false, true) => "Popular",
-        (false, false) => "POPULAR",
-    };
-    let header_h = if modern { 28.0 } else { 22.0 };
+    // extensionsViewlet.ts:263-290 registers separate Popular and Recommended views.
+    let default_view = state.search_query.trim().is_empty();
+    let recommended = default_view && !state.recommended_hidden;
+    let popular_label = if modern { "Popular" } else { "POPULAR" };
+    let header_h = if modern { crate::vsc_ui::PANE_HEADER_MODERN_HEIGHT } else { crate::vsc_ui::PANE_HEADER_HEIGHT };
     // paneview.css:25-35 uses border-box, including the divider in the header height.
     let divided_header_h = header_h - crate::vsc_ui::STROKE_THICKNESS;
     let list_pad_l = if modern { 5.0 } else { 0.0 };
@@ -74,6 +73,7 @@ pub fn render_extensions_sidebar(
     let gear_fg = if modern { desc_fg } else { fg };
 
     let mut action = ExtensionsAction::None;
+    let mut pending_toggle = None;
     // Keyboard activation focuses the search box. Wait for a pointer event over the new list.
     let pointer = ui.pointer();
     let pointer_action = ui.input().pressed || ui.input().scroll != 0.0;
@@ -298,79 +298,71 @@ pub fn render_extensions_sidebar(
                     });
             }
 
-            let show_installed = !filter_builtin_only && !filter_popular;
+            let show_installed = !filter_builtin_only && !filter_popular
+                && (!default_view || !state.installed_hidden);
             let hover_bg = if !hover_enabled || crate::vsc_ui::floating_menu::active_menu_rect().is_some() {
                 transparent()
             } else {
                 hover_bg
             };
-            let show_popular = !filter_installed_only
+            let show_popular = (!default_view || state.installed.is_empty())
+                && !filter_installed_only
                 && !filter_enabled_only
                 && !filter_disabled_only
                 && !filter_themes_only
                 && !filter_builtin_only;
 
-            let pin_popular_bottom = show_popular && (recommended || state.marketplace_rows.is_empty());
             ui.container(Style::column().fill().overflow_hidden())
                 .children(|ui| {
-                    VscScrollArea::new()
-                        .fill()
-                        .overflow_hidden()
-                        .children(ui, |ui| {
-                            ui.column()
-                                .w_fill()
-                                .pl(list_pad_l)
-                                .pr(list_pad_r)
-                                .children(|ui| {
-                                    // Accordion 1: Installed
-                                    if show_installed {
-                                        let visible_installed = state
-                                            .installed
-                                            .iter()
-                                            .enumerate()
-                                            .filter(|(_, rec)| {
-                                                if filter_enabled_only && rec.disabled {
-                                                    return false;
-                                                }
-                                                if filter_disabled_only && !rec.disabled {
-                                                    return false;
-                                                }
-                                                if filter_themes_only && rec.theme_ids.is_empty() {
-                                                    return false;
-                                                }
-                                                true
+                    RowViewport::scroll(ui, "extensions.viewport", |ui, viewport| {
+                        let mut top = 0.;
+                        ui.column()
+                            .w_fill()
+                            .pl(list_pad_l)
+                            .pr(list_pad_r)
+                            .children(|ui| {
+                                // Accordion 1: Installed
+                                if show_installed {
+                                    let visible_installed = state.installed.iter().filter(|rec| {
+                                        !(filter_enabled_only && rec.disabled
+                                            || filter_disabled_only && !rec.disabled
+                                            || filter_themes_only && rec.theme_ids.is_empty())
+                                    });
+                                    let count = visible_installed.clone().count();
+
+                                    let (clicked, toggle) = accordion_header(
+                                        ui, Section::Installed,
+                                        installed_label,
+                                        count,
+                                        state.installed_expanded,
+                                        header_h,
+                                        modern,
+                                        icons,
+                                        font_kinds,
+                                        fg,
+                                        chevron_fg,
+                                        count_bg,
+                                        count_fg, state,
+                                    );
+                                    pending_toggle = toggle;
+                                    if clicked {
+                                        state.installed_expanded = !state.installed_expanded;
+                                    }
+
+                                    top += header_h;
+                                    if state.installed_expanded {
+                                        if count == 0 && !default_view {
+                                            ui.container(
+                                                Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
+                                            )
+                                            .children(|ui| {
+                                                ui.text("No extensions installed")
+                                                    .text_size(11)
+                                                    .text_color(muted);
                                             });
-                                        let count = visible_installed.clone().count();
-
-                                        if accordion_header(
-                                            ui,
-                                            installed_label,
-                                            count,
-                                            state.installed_expanded,
-                                            header_h,
-                                            modern,
-                                            icons,
-                                            font_kinds,
-                                            fg,
-                                            chevron_fg,
-                                            count_bg,
-                                            count_fg,
-                                        ) {
-                                            state.installed_expanded = !state.installed_expanded;
-                                        }
-
-                                        if state.installed_expanded {
-                                            if count == 0 {
-                                                ui.container(
-                                                    Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
-                                                )
-                                                .children(|ui| {
-                                                    ui.text("No extensions installed")
-                                                        .text_size(11)
-                                                        .text_color(muted);
-                                                });
-                                            } else {
-                                                for (idx, rec) in visible_installed {
+                                        } else {
+                                            viewport.rows(ui, top, EXTENSION_LIST_ROW_HEIGHT, count, |ui, range| {
+                                                for rec in visible_installed.skip(range.start).take(range.len()) {
                                                     // Reuse the normalized ExtensionId key across settled frames.
                                                     let (icon_bmp, description) = ui.local_mut(
                                                         "installed-extension-key", String::new, |key| {
@@ -383,7 +375,7 @@ pub fn render_extensions_sidebar(
                                                              state.descriptions.get(key.as_str()).map(String::as_str)
                                                                 .unwrap_or(&rec.meta_line))
                                                         });
-                                                    let row_action = ui.key(idx, |ui| {
+                                                    let row_action = ui.key((&rec.pkg.id.publisher, &rec.pkg.id.name), |ui| {
                                                         render_installed_card(
                                                             ui,
                                                             rec,
@@ -404,40 +396,43 @@ pub fn render_extensions_sidebar(
                                                         action = row_action;
                                                     }
                                                 }
-                                            }
+                                            });
+                                            top += count as f32 * EXTENSION_LIST_ROW_HEIGHT;
                                         }
                                     }
+                                }
 
-                                    // Inline Popular section when search hits are loaded.
-                                    if show_popular && !pin_popular_bottom {
-                                        ui.container(Style::row().w_fill().h(1).bg(border))
-                                            .children(|_| {});
-                                        if accordion_header(
-                                            ui,
-                                            popular_label,
-                                            state.marketplace_rows.len(),
-                                            state.popular_expanded,
-                                            divided_header_h,
-                                            modern,
-                                            icons,
-                                            font_kinds,
-                                            fg,
-                                            chevron_fg,
-                                            count_bg,
-                                            count_fg,
-                                        ) {
-                                            state.popular_expanded = !state.popular_expanded;
-                                        }
+                                // Inline Popular section when search hits are loaded.
+                                if show_popular {
+                                    ui.container(Style::row().w_fill().h(1).bg(border))
+                                        .children(|_| {});
+                                    let (clicked, toggle) = accordion_header(
+                                        ui, Section::Popular,
+                                        popular_label,
+                                        state.marketplace_rows.len(),
+                                        state.popular_expanded,
+                                        divided_header_h,
+                                        modern,
+                                        icons,
+                                        font_kinds,
+                                        fg,
+                                        chevron_fg,
+                                        count_bg,
+                                        count_fg, state,
+                                    );
+                                    pending_toggle = pending_toggle.or(toggle);
+                                    if clicked {
+                                        state.popular_expanded = !state.popular_expanded;
+                                    }
 
-                                        if state.popular_expanded {
-                                            for (idx, row) in
-                                                state.marketplace_rows.iter().enumerate()
-                                            {
+                                    if state.popular_expanded {
+                                        viewport.rows(ui, top + header_h, EXTENSION_LIST_ROW_HEIGHT, state.marketplace_rows.len(), |ui, range| {
+                                            for row in &state.marketplace_rows[range] {
                                                 let installed =
                                                     state.installed_keys.contains(&row.dir_key);
                                                 let icon_bmp =
                                                     state.icon_cache.get_list_icon(&row.dir_key);
-                                                let row_action = ui.key(10_000 + idx, |ui| {
+                                                let row_action = ui.key(&row.dir_key, |ui| {
                                                     render_marketplace_card(
                                                         ui,
                                                         row,
@@ -455,27 +450,27 @@ pub fn render_extensions_sidebar(
                                                     action = row_action;
                                                 }
                                             }
-                                        }
-                                    }
-
-                                    if filter_builtin_only {
-                                        ui.container(
-                                            Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
-                                        )
-                                        .children(|ui| {
-                                            ui.text(
-                                                "Built-in themes & grammars are bundled in pure Rust.",
-                                            )
-                                            .text_size(11)
-                                            .text_color(muted);
                                         });
                                     }
-                                });
-                        });
+                                }
 
-                    // Anchor empty Popular/Recommended header to the bottom of the sidebar
-                    // (matches live Electron `fw_19` & `08_03`).
-                    if pin_popular_bottom {
+                                if filter_builtin_only {
+                                    ui.container(
+                                        Style::row().w_fill().pl(20.0).pr(12.0).py(6.0),
+                                    )
+                                    .children(|ui| {
+                                        ui.text(
+                                            "Built-in themes & grammars are bundled in pure Rust.",
+                                        )
+                                        .text_size(11)
+                                        .text_color(muted);
+                                    });
+                                }
+                            });
+                    });
+
+                    // The flexible recommendations pane is outside the scroll clip.
+                    if recommended {
                         ui.container(
                             Style::column()
                                 .w_fill()
@@ -485,42 +480,32 @@ pub fn render_extensions_sidebar(
                         .children(|ui| {
                             ui.container(Style::row().w_fill().h(1).bg(border))
                                 .children(|_| {});
-                            let expanded = if recommended {
-                                ui.local_mut("extensions.recommended", || true, |v| *v)
-                            } else {
-                                state.popular_expanded
-                            };
-                            if accordion_header(
-                                ui,
-                                popular_label,
-                                0,
-                                expanded,
-                                divided_header_h,
-                                modern,
-                                icons,
-                                font_kinds,
-                                fg,
-                                chevron_fg,
-                                count_bg,
-                                count_fg,
-                            ) {
-                                if recommended {
-                                    ui.local_mut("extensions.recommended", || true, |v| *v = !expanded);
-                                } else {
-                                    state.popular_expanded = !expanded;
-                                }
+                            let (clicked, toggle) = accordion_header(
+                                ui, Section::Recommended,
+                                if modern { "Recommended" } else { "RECOMMENDED" },
+                                0, state.recommended_expanded, divided_header_h,
+                                modern, icons, font_kinds, fg, chevron_fg, count_bg, count_fg, state,
+                            );
+                            pending_toggle = pending_toggle.or(toggle);
+                            if clicked {
+                                state.recommended_expanded = !state.recommended_expanded;
                             }
                         });
                     }
                 });
         });
 
+    if let Some(section) = pending_toggle {
+        state.toggle_section(section);
+        ui.request_repaint();
+    }
     action
 }
 
 #[allow(clippy::too_many_arguments)]
 fn accordion_header(
     ui: &mut Ui<'_>,
+    section: Section,
     title: &str,
     count: usize,
     expanded: bool,
@@ -532,7 +517,8 @@ fn accordion_header(
     muted: cpui::Color,
     count_bg: cpui::Color,
     count_fg: cpui::Color,
-) -> bool {
+    state: &ExtensionsState,
+) -> (bool, Option<Section>) {
     let radius = if modern { 4.0 } else { 0.0 };
     let pl = if modern { 6.0 } else { 2.0 };
     let pr = if modern { 5.0 } else { 11.0 };
@@ -567,6 +553,9 @@ fn accordion_header(
                     .font_semibold()
                     .text_color(fg);
             });
+            if section == Section::Popular && state.search_query.trim().is_empty() {
+                return;
+            }
             let badge_sz = if modern { 19.0 } else { 18.0 };
             let badge_px = if modern { 6.0 } else { 5.0 };
             ui.container(
@@ -585,7 +574,13 @@ fn accordion_header(
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    resp.clicked()
+    let mut routes = Vec::new();
+    let toggle = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
+        if state.search_query.trim().is_empty() {
+            state.section_menu(menu, Some(section), &mut routes);
+        }
+    }).and_then(|id| routes.into_iter().find_map(|(i, s)| (i == id).then_some(s)));
+    (resp.clicked(), toggle)
 }
 
 fn contains_filter(query: &str, token: &str) -> bool {

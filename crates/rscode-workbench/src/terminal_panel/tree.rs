@@ -108,7 +108,22 @@ pub(crate) fn render_terminal_toolbar(
         ]).with_titles(["New Terminal", "Split Terminal", "Kill Terminal"]);
         if !inline || toolbar.visible(0) {
             let (primary, chevron) = ui.row().items_center().children(|ui| {
-                let new_r = icon(ui, "add", "+");
+                // dropdown.css:38–44. The negative margin moves the shared hit edge
+                // left without shrinking the primary's symmetric paint surface.
+                let overlap = 3;
+                let segment = |width| Style::row().size(width, 22).rounded(4).center();
+                let active = crate::vsc_ui::VscPalette::current().toolbar_active_bg;
+                let new_r = ui.container(segment(22))
+                    .hover(|s| s.bg(hover_bg))
+                    .active(|s| s.bg(active))
+                    .children(|ui| {
+                        render_codicon(ui, icons, font_kinds, "add", "+", 16., muted);
+                        ui.container(Style::row().absolute().left(0).right(overlap).top(0).bottom(0))
+                            .children_with_response(|_| {}).1
+                    });
+                if new_r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
                 new_terminal_hover(ui, &new_r, keymap, when_ctx);
                 if new_r.clicked() {
                     picked = if ui.input().shortcuts.iter().any(|s| s.mods.alt) {
@@ -118,15 +133,13 @@ pub(crate) fn render_terminal_toolbar(
                     };
                 }
 
-                // dropdown.css:38–44: the 16px chevron consumes 13px in flow, with
-                // the first 3px winning hit tests over the primary's 22px paint box.
                 let prof_r = ui
-                    .container(Style::row().size(13, 22).pr(3).rounded(4).center())
+                    .container(segment(16 - overlap).pr(overlap))
                     .hover(|s| s.bg(hover_bg))
-                    .active(|s| s.bg(crate::vsc_ui::VscPalette::current().toolbar_active_bg))
+                    .active(|s| s.bg(active))
                     .children(|ui| {
                         render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12., crate::vsc_ui::codicon_ink(muted));
-                        ui.container(Style::row().absolute().left(-3).top(0).size(16, 22))
+                        ui.container(Style::row().absolute().left(-overlap).right(0).top(0).bottom(0))
                             .children_with_response(|_| {})
                             .1
                     });
@@ -394,19 +407,12 @@ fn render_terminal_tab_row(
         let mut local = TerminalPanelAction::None;
         let state_key = sess.id ^ 0x7e4a_11ab_0000_0001_u64;
         let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
-        let (last_rect, targeted) = ui.local_mut(state_key,
-            || (cpui::Rect::new(0.0, 0.0, 0.0, 0.0), false),
-            |state| {
-                state.1 &= menu_open;
-                *state
-            },
-        );
-        let row_hovered = ui
-            .input()
-            .pointer
-            .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+        let targeted = ui.local_mut(state_key, || false, |targeted| {
+            *targeted &= menu_open;
+            *targeted
+        });
+        let row_hovered = crate::vsc_ui::hit::ink_hover(ui, sess.id, None);
         let mut over_action = false;
-        let mut next_rect = last_rect;
         let modern = crate::vsc_ui::VscPalette::current().modern_ui;
         let (row_resp, _) = ui
             .container(Style::row().w_fill().px(if modern { 4 } else { 0 }))
@@ -467,7 +473,7 @@ fn render_terminal_tab_row(
                             });
 
                         if row_hovered && !menu_open {
-                            ui.row().gap(2).items_center().children(|ui| {
+                            ui.row().gap(0).items_center().children(|ui| {
                                 let (_, sp_r) = ui
                                     .container(Style::row().size(20, 20).rounded(3).center())
                                     .hover(|s| s.bg(hover_bg))
@@ -479,13 +485,12 @@ fn render_terminal_tab_row(
                                 workbench_tooltip(
                                     ui,
                                     &sp_r,
-                                    "Split Terminal",
-                                    Some(CommandId::TERMINAL_SPLIT),
+                                    "Split",
+                                    Some(CommandId("workbench.action.terminal.splitActiveTab")),
                                     Side::Top,
                                     keymap,
                                     when_ctx,
                                 );
-                                crate::vsc_ui::action::context(ui, &sp_r, "workbench.action.terminal.splitActiveTab");
                                 if sp_r.hovered() {
                                     over_action = true;
                                     ui.set_cursor(CursorIcon::Pointer);
@@ -503,13 +508,12 @@ fn render_terminal_tab_row(
                                 workbench_tooltip(
                                     ui,
                                     &tr_r,
-                                    "Kill Terminal",
-                                    Some(CommandId::TERMINAL_KILL),
+                                    "Kill",
+                                    Some(CommandId("workbench.action.terminal.killActiveTab")),
                                     Side::Top,
                                     keymap,
                                     when_ctx,
                                 );
-                                crate::vsc_ui::action::context(ui, &tr_r, "workbench.action.terminal.killActiveTab");
                                 if tr_r.hovered() {
                                     over_action = true;
                                     ui.set_cursor(CursorIcon::Pointer);
@@ -520,12 +524,11 @@ fn render_terminal_tab_row(
                             });
                         }
                     });
-                next_rect = row_resp.rect();
                 row_resp
             });
-        if next_rect.w > 0.0 && (next_rect != last_rect || row_resp.secondary_clicked()) {
-            let state = (next_rect, targeted || row_resp.secondary_clicked());
-            ui.local_mut(state_key, || state, |r| *r = state);
+        crate::vsc_ui::hit::record_ink(ui, sess.id, &row_resp);
+        if row_resp.secondary_clicked() {
+            ui.local_mut(state_key, || true, |targeted| *targeted = true);
         }
         if !over_action && !menu_open {
             crate::tooltip::workbench_tooltip_owned(

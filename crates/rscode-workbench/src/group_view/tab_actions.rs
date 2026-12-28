@@ -184,9 +184,11 @@ pub(super) fn render_group_actions(
             .with_context(&target)
             .with_titles(buttons.map(|b| b.1))
             .with_overflow();
+        // multiEditorTabsControl.ts:2017 keeps secondary actions in inactive groups.
+        let show_primary = !ctx.shell_metrics.is_modern() || group_id == ctx.active_group_id;
         let mut primary = None;
         for (i, (id, label, icon, fallback, command)) in buttons.iter().copied().enumerate() {
-            if id.is_empty() || !toolbar.visible(i) {
+            if !show_primary || id.is_empty() || !toolbar.visible(i) {
                 continue;
             }
             let (_, button) = ui
@@ -221,7 +223,7 @@ pub(super) fn render_group_actions(
             }
         }
 
-        if ctx.leaf_count > 1 {
+        if ctx.leaf_count > 1 && (!ctx.shell_metrics.is_modern() || group.tabs.is_empty()) {
             let (_, close_g_r) = ui
                 .container(Style::row().size(22, 22).rounded(4).center())
                 .hover(|s| s.bg(pal.toolbar_hover_bg))
@@ -293,7 +295,7 @@ pub(super) fn render_group_actions(
         let mut diff_view = None;
         let choice = crate::vsc_ui::vsc_dropdown_menu(ui, &more_r, |menu| {
             for (i, (id, label, ..)) in buttons.iter().copied().enumerate() {
-                if !id.is_empty() && !toolbar.visible(i) {
+                if !id.is_empty() && (!show_primary || !toolbar.visible(i)) {
                     let item = menu.item(label).disabled(!toolbar.enabled(i)).id();
                     if toolbar.enabled(i) {
                         hidden.push((item, i));

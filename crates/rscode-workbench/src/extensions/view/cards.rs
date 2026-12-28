@@ -11,7 +11,7 @@ use crate::vsc_ui::{VscButton, VscPalette, vsc_context_menu, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon};
 
 /// Exact upstream `EXTENSION_LIST_ELEMENT_HEIGHT` from `extensionsList.ts`.
-const EXTENSION_LIST_ROW_HEIGHT: f32 = 72.0;
+pub(super) const EXTENSION_LIST_ROW_HEIGHT: f32 = 72.0;
 /// Exact upstream `.extension-icon .icon` right margin from `extensionsWidgets.css`.
 const EXTENSION_ICON_MARGIN_RIGHT: f32 = 16.0;
 /// Exact upstream `.icon-container` width (`36px` icon + `16px` margin-right).
@@ -234,7 +234,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
         });
     });
     let target = hit.target(row);
-    if !hit.on_action {
+    if hit.row_hovered(&row) {
         crate::vsc_ui::VscHoverTooltip::show_attached(
             ui,
             &row,
@@ -296,7 +296,7 @@ pub(super) fn render_installed_card(
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 16.0, gear_fg);
                 });
-            hit.action(ui, &gear_r, "Manage");
+            hit.inline(ui, &gear_r, "Manage");
             if gear_r.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
@@ -380,7 +380,7 @@ pub(super) fn render_marketplace_card(
                     .children_with_response(|ui| {
                         ui.text("Install").text_size(11).text_color(pal.btn_fg);
                     });
-                hit.action(ui, &resp, "Install");
+                hit.inline(ui, &resp, "Install");
                 if resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }

@@ -57,7 +57,7 @@ pub(super) struct FloatingMenuState {
     pub(super) anchor: Rect,
     pub(super) horizontal: bool,
     pub(super) pointer_cursor: bool,
-    pub(super) keys: Option<[bool; 6]>,
+    pub(super) keys: Option<[bool; 8]>,
     pub(super) focused_idx: usize,
     /// `true` only after keyboard arrow navigation (`menu.ts` `.mouse-navigation` prevents
     /// simultaneous keyboard focus fill + pointer hover fill when opened via mouse click).
@@ -285,7 +285,7 @@ pub(super) fn update_submenu_hover_state(
     }
 }
 
-pub(super) fn menu_keys(ui: &mut Ui<'_>) -> [bool; 6] {
+pub(super) fn menu_keys(ui: &mut Ui<'_>) -> [bool; 8] {
     [
         Key::Escape,
         Key::Down,
@@ -293,6 +293,8 @@ pub(super) fn menu_keys(ui: &mut Ui<'_>) -> [bool; 6] {
         Key::Right,
         Key::Left,
         Key::Enter,
+        Key::Home,
+        Key::End,
     ]
     .map(|key| ui.take_key(key))
 }
@@ -302,7 +304,8 @@ pub(super) fn handle_menu_keys(
     entries: &[VscMenuEntry],
     state: &mut FloatingMenuState,
 ) -> Option<Option<usize>> {
-    let [escape, down, up, right, left, enter] = state.keys.take().unwrap_or_else(|| menu_keys(ui));
+    let [escape, down, up, right, left, enter, home, end] =
+        state.keys.take().unwrap_or_else(|| menu_keys(ui));
     if escape {
         set_focus_visible_modality(true);
         if state.in_submenu {
@@ -313,13 +316,19 @@ pub(super) fn handle_menu_keys(
             return Some(None);
         }
     }
-    if down {
+    if down || up || home || end {
         state.keyboard_nav = true;
-        move_focus(entries, state, 1);
-    }
-    if up {
-        state.keyboard_nav = true;
-        move_focus(entries, state, -1);
+        if !state.in_submenu {
+            state.open_submenu_idx = None;
+        }
+        if home || end {
+            if state.in_submenu {
+                state.submenu_focused_idx = usize::MAX;
+            } else {
+                state.focused_idx = usize::MAX;
+            }
+        }
+        move_focus(entries, state, if up || end { -1 } else { 1 });
     }
     if right
         && !state.in_submenu
@@ -348,24 +357,21 @@ pub(super) fn handle_menu_keys(
 }
 
 fn move_focus(entries: &[VscMenuEntry], state: &mut FloatingMenuState, dir: isize) {
-    if state.in_submenu
+    let (rows, index) = if state.in_submenu
         && let Some(sub_idx) = state.open_submenu_idx
         && let Some(VscMenuEntry::Submenu { children, .. }) = entries.get(sub_idx)
     {
-        if state.submenu_focused_idx >= children.len() {
-            state.submenu_focused_idx = first_enabled_index(children).unwrap_or(0);
-        } else {
-            state.submenu_focused_idx = step_enabled(children, state.submenu_focused_idx, dir);
-        }
-    } else if state.focused_idx >= entries.len() {
-        state.focused_idx = if dir >= 0 {
-            first_enabled_index(entries).unwrap_or(0)
-        } else {
-            entries.iter().rposition(is_enabled).unwrap_or(0)
-        };
+        (children.as_slice(), &mut state.submenu_focused_idx)
     } else {
-        state.focused_idx = step_enabled(entries, state.focused_idx, dir);
-    }
+        (entries, &mut state.focused_idx)
+    };
+    *index = if *index < rows.len() {
+        step_enabled(rows, *index, dir)
+    } else if dir >= 0 {
+        first_enabled_index(rows).unwrap_or(usize::MAX)
+    } else {
+        rows.iter().rposition(is_enabled).unwrap_or(usize::MAX)
+    };
 }
 
 fn activate_focused(

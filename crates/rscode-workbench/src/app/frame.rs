@@ -254,13 +254,14 @@ impl App for WorkbenchApp {
                     .map(|t| std::borrow::Cow::Borrowed(t.rel_path.as_path()))
             });
         if let Some(rel_path) = bp_rel.as_deref() {
-            debug::paint_gutter_debug_markers(
+            debug::paint_debug_markers_with_layout(
                 frame,
                 rect,
-                entry.buffer.line_count(),
+                &editor_canvas::EditorLayout::compute_with_metrics(
+                    entry.buffer.line_count(), cell_w, eff.render.line_height, eff.render.line_numbers,
+                ),
                 &self.editor_visible_lines_buf,
                 snap.scroll_y,
-                cell_w,
                 self.debug.breakpoints_for_path(rel_path),
                 self.debug.stopped_line_for_path(rel_path),
             );

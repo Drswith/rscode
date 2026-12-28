@@ -52,7 +52,7 @@ impl WorkbenchApp {
                             line_numbers,
                         );
                         let code_w =
-                            (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                            layout.code_width(rect.w, &eff.render);
                         if let Some(cols) =
                             editor_canvas::effective_wrap_columns(wrap_mode, code_w, cell_w)
                         {
@@ -95,7 +95,7 @@ impl WorkbenchApp {
                     .tab_views
                     .get(&tab_id)
                     .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let (hit, line_h, code_x) = {
+                let ((hit, glyph_line), line_h, code_x) = {
                     let entry = &self.buffers[&buf_id];
                     let eff = self.editor_settings_for_lang(entry.language);
                     let folded = self.tab_views.get(&tab_id).map(|v| &v.folded_lines);
@@ -108,13 +108,13 @@ impl WorkbenchApp {
                         eff.render.line_height,
                         eff.render.line_numbers,
                     );
-                    let code_w = (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                    let code_w = layout.code_width(rect.w, &eff.render);
                     let wrap_cols = editor_canvas::effective_wrap_columns(
                         eff.render.word_wrap,
                         code_w,
                         self.last_cell_width,
                     );
-                    let target = editor_canvas::hit_test_editor_point_with_options(
+                    let target = editor_canvas::pointer_target(
                         &entry.buffer,
                         &layout,
                         &entry.syntax.folds,
@@ -130,7 +130,7 @@ impl WorkbenchApp {
                 };
 
                 if resp.hovered() {
-                    if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
+                    if glyph_line.is_some() || matches!(hit, EditorHitTarget::FoldChevron { .. }) {
                         ui.set_cursor(CursorIcon::Pointer);
                         self.hover_card.dwell_target = None;
                     } else if local_x < code_x {
@@ -207,8 +207,8 @@ impl WorkbenchApp {
                     let path = tab.rel_path.clone();
                     self.editor_groups.focus_group(group_id);
                     self.terminal_focused = false;
-                    let bp_line_count = self.buffers.get(&buf_id).map_or(1, |e| e.buffer.line_count());
-                    if self.try_toggle_gutter_breakpoint(&path, bp_line_count, local_x, local_y, scroll_y) {
+                    if let Some(line) = glyph_line {
+                        self.toggle_breakpoint_at(&path, line + 1);
                         return (preedit, preedit_cursor);
                     }
                     match hit {
@@ -532,7 +532,7 @@ impl WorkbenchApp {
                             line_h,
                             line_numbers,
                         );
-                        let code_w = (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                        let code_w = layout.code_width(rect.w, &self.active_editor_settings().render);
                         editor_canvas::effective_wrap_columns(wrap_mode, code_w, cell_w)
                     })
                 } else {

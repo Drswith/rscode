@@ -56,6 +56,17 @@ impl WorkbenchApp {
         if active_panel_id == ViewContainerId::Terminal {
             self.discover_terminal_profiles();
         }
+        // terminalMenus.ts evaluates the title and the split/kill actions independently.
+        let single = self.terminal_split.groups.len() <= 1;
+        let [show_terminal_title, show_terminal_actions] =
+            ui.local(("terminal-inline", self.settings_revision, single), || {
+                ["terminal.integrated.tabs.showActiveTerminal", "terminal.integrated.tabs.showActions"]
+                    .map(|key| match self.resolved_settings().effective_value(key, None).as_ref().and_then(|v| v.as_str()) {
+                        Some("always") => true,
+                        Some("never") => false,
+                        _ => single,
+                    })
+            });
         let mut clicked_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut tab_secondary_clicked = false;
@@ -422,31 +433,33 @@ impl WorkbenchApp {
                                     .bg(card_border),
                             );
                         }
-                        if active_panel_id == ViewContainerId::Terminal {
-                            // terminalView.ts shows the session title inline when the tabs tree is hidden.
-                            if self.terminal_split.groups.len() <= 1 && let Some(session) = self.terminals.get(self.active_terminal_idx) {
-                                let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
-                                let (_, title_resp) = ui
-                                    .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
-                                    .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
-                                        ui.text(title.as_ref()).font(font_kinds.system).text_size(11).truncate()
-                                            .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
-                                    });
-                                tooltip::workbench_tooltip(ui, &title_resp, "Focus Terminal",
-                                    Some(CommandId::TOGGLE_TERMINAL), Side::Bottom, keymap, when_ctx);
-                                if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
-                                if title_resp.clicked() { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
-                                if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
-                                    term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
-                                }
+                        if active_panel_id == ViewContainerId::Terminal
+                            && show_terminal_title
+                            && let Some(session) = self.terminals.get(self.active_terminal_idx)
+                        {
+                            let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
+                            let (_, title_resp) = ui
+                                .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center().rounded(4).overflow_hidden())
+                                .hover(|s| s.bg(hover_bg))
+                                .children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
+                                    ui.text(title.as_ref()).font(font_kinds.system).text_size(11).truncate()
+                                        .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
+                                });
+                            tooltip::workbench_tooltip_owned(ui, &title_resp,
+                                if session.sequence_title().is_empty() { session.process_title() } else { session.sequence_title() },
+                                None, Side::Bottom, keymap, when_ctx);
+                            if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
+                            if title_resp.clicked() { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
+                            if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
+                                term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
                             }
                         }
                         crate::vsc_ui::tooltip::with_hover_group(crate::vsc_ui::HoverGroup::PanelActions, || {
                             if active_panel_id == ViewContainerId::Terminal {
                                 let ta = crate::terminal_panel::render_terminal_toolbar(
                                     ui,
-                                    self.terminal_split.groups.len() <= 1,
+                                    show_terminal_actions,
                                     self.terminal_split.profiles.as_deref().and_then(std::sync::OnceLock::get).map(Vec::as_slice).unwrap_or_default(),
                                     active_theme,
                                     icons,

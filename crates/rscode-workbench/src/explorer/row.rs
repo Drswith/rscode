@@ -8,7 +8,7 @@ use cpui::{Response, Ui};
 #[derive(Default)]
 pub(crate) struct RowInteraction {
     delegate: Option<Response>,
-    pub(crate) on_action: bool,
+    on_action: bool,
 }
 
 impl RowInteraction {
@@ -19,7 +19,7 @@ impl RowInteraction {
     }
 
     pub(crate) fn track(&self, ui: &mut Ui<'_>, key: u64, row: &Response) {
-        let show = row.hovered() || self.on_action || is_context_menu_open(row.id());
+        let show = self.revealed(row);
         if ui.local_mut(
             ("row-actions", key),
             || false,
@@ -28,6 +28,15 @@ impl RowInteraction {
         {
             ui.request_repaint();
         }
+    }
+
+    pub(crate) fn revealed(&self, row: &Response) -> bool {
+        row.hovered() || self.on_action || is_context_menu_open(self.target(*row).id())
+    }
+
+    /// cpui bubbles hover to the ancestor even when its inline action owns the pointer.
+    pub(crate) fn row_hovered(&self, row: &Response) -> bool {
+        row.hovered() && !self.on_action
     }
 
     /// A layout probe for an icon or twistie is not a separate action. Keep its
@@ -40,7 +49,7 @@ impl RowInteraction {
         {
             self.delegate = Some(r);
         }
-        r.rect()
+        crate::vsc_ui::hit::pixel_bounds(r.rect())
     }
 
     pub(crate) fn target(&self, row: Response) -> Response {
@@ -82,10 +91,17 @@ impl RowInteraction {
         clicked
     }
 
-    pub(crate) fn action(&mut self, ui: &mut Ui<'_>, r: &Response, tip: &str) -> bool {
+    /// Inline controls without their own context menu retain the row's secondary action.
+    pub(crate) fn inline(&mut self, ui: &mut Ui<'_>, r: &Response, tip: &str) {
+        if r.secondary_clicked() || is_context_menu_open(r.id()) {
+            self.delegate = Some(*r);
+        }
+        self.action(ui, r, tip);
+    }
+
+    pub(crate) fn action(&mut self, ui: &mut Ui<'_>, r: &Response, tip: &str) {
         self.on_action |= r.hovered() || is_context_menu_open(r.id());
         crate::vsc_ui::action::bind(ui, r, "", tip);
-        r.clicked()
     }
 }
 
@@ -132,4 +148,79 @@ pub(crate) fn row_menu_with_env(
     routes
         .into_iter()
         .find_map(|(item, id)| (selected == item).then_some(id))
+}
+
+/// ListView uses a single row height for its scroll extent, row positions and hit regions.
+pub(crate) use crate::vsc_ui::EXPLORER_TREE_ROW_HEIGHT as ROW_HEIGHT;
+
+/// Keep clipped runs in the layout as two spacers. The response and the pointer
+/// both describe cpui's last completed layout. Overscan one row at either edge.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RowViewport {
+    offset: f32,
+    height: f32,
+}
+
+impl RowViewport {
+    pub(crate) fn new(offset: f32, height: f32) -> Self {
+        Self { offset, height }
+    }
+
+    pub(crate) fn scroll(
+        ui: &mut Ui<'_>,
+        key: &'static str,
+        render: impl FnOnce(&mut Ui<'_>, Self),
+    ) {
+        let initial = Self::new(0., ui.window_size().1);
+        let viewport = ui.local(key, || initial);
+        let (_, scroll) = crate::vsc_ui::VscScrollArea::new()
+            .fill()
+            .children_with_response(ui, |ui| render(ui, viewport));
+        let offset = ui.scroll_offset(&scroll);
+        let height = scroll.rect().h;
+        if viewport.offset != offset || viewport.height != height {
+            ui.local_mut(key, Self::default, |v| *v = Self::new(offset, height));
+            ui.request_repaint();
+        }
+    }
+
+    pub(crate) fn rows(
+        self,
+        ui: &mut Ui<'_>,
+        top: f32,
+        height: f32,
+        count: usize,
+        render: impl FnOnce(&mut Ui<'_>, std::ops::Range<usize>),
+    ) {
+        let range = self.range(top, height, count);
+        if range.start > 0 {
+            ui.container(cpui::Style::row().h(range.start as f32 * height));
+        }
+        let rest = count - range.end;
+        render(ui, range);
+        if rest > 0 {
+            ui.container(cpui::Style::row().h(rest as f32 * height));
+        }
+    }
+
+    pub(crate) fn range(self, top: f32, height: f32, count: usize) -> std::ops::Range<usize> {
+        if self.height <= 0. {
+            return 0..count;
+        }
+        let start = ((self.offset - top) / height).floor() as usize;
+        if top >= self.offset + self.height + height {
+            return 0..0;
+        }
+        let end = ((self.offset + self.height - top) / height).ceil() as usize;
+        start.saturating_sub(1).min(count)..end.saturating_add(1).min(count)
+    }
+}
+
+#[test]
+fn clipped_runs_preserve_rows_at_fractional_edges_and_after_shrink() {
+    let v = RowViewport::new(3. * ROW_HEIGHT + 0.5, 2. * ROW_HEIGHT);
+    assert_eq!(v.range(0., ROW_HEIGHT, 5000), 2..7);
+    assert_eq!(v.range(0.5, ROW_HEIGHT, 5000), 2..6);
+    assert_eq!(v.range(0., ROW_HEIGHT, 2), 2..2);
+    assert_eq!(v.range(0., ROW_HEIGHT, 0), 0..0);
 }

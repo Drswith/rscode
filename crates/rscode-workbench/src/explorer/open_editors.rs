@@ -1,12 +1,11 @@
 //! Optional `OPEN EDITORS` pane inside the Explorer accordion stack (`ADR-0005` Decision F).
 
+use crate::explorer::row::ROW_HEIGHT;
 use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::VsCodeIconTheme;
 
 use crate::editor_groups::EditorGroupNode;
 use crate::{WorkbenchApp, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color, transparent};
-
-const OPEN_EDITOR_ROW_H: f32 = 22.0;
 
 enum OpenEditorAction {
     None,
@@ -58,7 +57,7 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 &mut action,
             );
             if !rendered_any {
-                ui.container(Style::row().w_fill().h(OPEN_EDITOR_ROW_H).px(8).items_center())
+                ui.container(Style::row().w_fill().h(ROW_HEIGHT).px(8).items_center())
                     .children(|ui| {
                         ui.text("No open editors").text_size(12).text_color(muted);
                     });
@@ -153,7 +152,7 @@ fn render_group_node(
                     ui.container(
                         Style::row()
                             .w_fill()
-                            .h(OPEN_EDITOR_ROW_H)
+                            .h(ROW_HEIGHT)
                             .px(6)
                             .gap(5)
                             .rounded(row_radius)

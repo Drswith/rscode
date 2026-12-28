@@ -19,7 +19,7 @@ use super::{
     render_inline_input, render_tree_indent_guides,
 };
 
-const ROW_HEIGHT: f32 = 22.0;
+use crate::explorer::row::{ROW_HEIGHT, RowViewport};
 const MAX_STICKY: usize = 7;
 
 // abstractTree.ts: keep expanded ancestors above the first unobscured row, up to 40% of the view.
@@ -93,7 +93,7 @@ pub fn render_explorer_tree_compact(
 
     // listColors.ts: tree.indentGuidesStroke remains visible for the active branch.
     let guide_color = to_cpui_color(colors.tree_indent_guides_stroke);
-    let show_indent_guides = ui.pointer().is_some_and(|(x, y)| ux.viewport.contains(x, y));
+    let show_indent_guides = ui.pointer().is_some_and(|(x, y)| crate::vsc_ui::hit::pixel_bounds(ux.viewport).contains(x, y));
     let active_path = active_path.filter(|_| !ux.selection_cleared);
     // listWidget.ts: selection stays inactive while a blank-area menu owns focus.
     let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
@@ -111,11 +111,18 @@ pub fn render_explorer_tree_compact(
             }
         });
     let offset = ux.scroll_y;
+    let window = if inline_edit.is_none() {
+        RowViewport::new(offset, if ux.viewport.h > 0. { ux.viewport.h } else { ui.window_size().1 })
+    } else {
+        // An active inline input must remain mounted when scrolled off screen.
+        RowViewport::default()
+    };
     let pinned = if inline_edit.is_none() {
         sticky_ancestors(rows, offset, ux.viewport.h)
     } else {
         [None; MAX_STICKY]
     };
+    let mut pointer_on_row = false;
     let (_, blank_resp) = ui
         .container(Style::column().fill())
         .children_with_response(|ui| {
@@ -335,6 +342,9 @@ pub fn render_explorer_tree_compact(
                 if let Some(seg_idx) = seg_outcome.hovered_segment {
                     next_hovered_seg = Some((row.node_id, seg_idx));
                 }
+                pointer_on_row |= ui.pointer().is_some_and(|(x, y)| {
+                    crate::vsc_ui::hit::visible_bounds(row_resp.rect(), ux.viewport).contains(x, y)
+                });
                 if row_resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -448,13 +458,15 @@ pub fn render_explorer_tree_compact(
                                 }
                             }
 
-                            for row_idx in 0..rows.len() {
-                                if pinned.contains(&Some(row_idx)) {
-                                    ui.container(Style::row().h(ROW_HEIGHT));
-                                } else {
-                                    render_row(ui, row_idx, None, inline_edit, &mut action);
+                            window.rows(ui, stroke, ROW_HEIGHT, rows.len(), |ui, range| {
+                                for row_idx in range {
+                                    if pinned.contains(&Some(row_idx)) {
+                                        ui.container(Style::row().h(ROW_HEIGHT));
+                                    } else {
+                                        render_row(ui, row_idx, None, inline_edit, &mut action);
+                                    }
                                 }
-                            }
+                            });
                         });
                 })
             });
@@ -510,9 +522,8 @@ pub fn render_explorer_tree_compact(
         });
 
     if (blank_resp.clicked() || blank_resp.secondary_clicked())
-        && ui.pointer().is_some_and(|(_, y)| {
-            y >= ux.viewport.y + rows.len() as f32 * ROW_HEIGHT - ux.scroll_y
-        })
+        && !pointer_on_row
+        && ui.pointer().is_some_and(|(x, y)| crate::vsc_ui::hit::pixel_bounds(ux.viewport).contains(x, y))
     {
         // listWidget.ts onContextMenu clears only focus on empty space.
         if blank_resp.secondary_clicked() {

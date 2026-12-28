@@ -8,7 +8,7 @@
 //! - Clicking outside the modal, clicking `×`, or pressing `Escape` closes the modal
 //!   (when `Define Keybinding` recorder is active, the first `Escape` cancels recording).
 
-use cpui::{CursorIcon, Key, Place, Rect, Side, Style, Ui};
+use cpui::{Key, Place, Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
 
 use crate::keybindings_editor::KeybindingsEditorAction;
@@ -170,7 +170,7 @@ impl WorkbenchApp {
                             .w_fill()
                             .h(PREFERENCES_MODAL_HEADER_H)
                             .pl(10)
-                            .pr(8)
+                            .pr(8 + 1) // cpui paints the modal border inside its layout box.
                             .bg(header_bg)
                             .items_center()
                             .justify_between(),
@@ -202,132 +202,25 @@ impl WorkbenchApp {
                         });
                         crate::vsc_ui::action::bind(ui, &title_response, "", title);
                         ui.row().gap(4).items_center().children(|ui| {
-                            let (_, json_r) = ui
-                                .container(Style::row().size(24, 24).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        self.font_kinds,
-                                        "go-to-file",
-                                        "↗",
-                                        14.0,
-                                        muted,
-                                    );
+                            let max_icon = if maximized { "screen-normal" } else { "screen-full" };
+                            let max_tip = if maximized { "Restore" } else { "Maximize" };
+                            // modalEditorPart.css uses a standard action bar with two groups.
+                            for (index, (icon, fallback, size, tip, cmd, action)) in [
+                                ("go-to-file", "↗", 14., open_json_tip, Some(open_json_cmd), ModalHeaderAction::OpenJson),
+                                ("link-external", "⧉", 13., "Dock to Editor", None, ModalHeaderAction::DockToEditor),
+                                (max_icon, "□", 13., max_tip, None, ModalHeaderAction::ToggleMaximize),
+                                ("close", "×", 14., "Close", None, ModalHeaderAction::Close),
+                            ].into_iter().enumerate() {
+                                if index == 1 {
+                                    ui.container(Style::row().w(1).h(16).bg(modal_border)).children(|_| {});
+                                }
+                                let button = crate::vsc_ui::VscIconButton::show(ui, hover_bg, |ui, _| {
+                                    render_codicon(ui, icons, self.font_kinds, icon, fallback, size, muted);
                                 });
-                            if json_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &json_r,
-                                open_json_tip,
-                                Some(open_json_cmd),
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
-                            );
-                            if json_r.clicked() {
-                                header_act = ModalHeaderAction::OpenJson;
-                            }
-
-                            ui.container(Style::row().w(1).h(16).bg(modal_border))
-                                .children(|_| {});
-
-                            let (_, dock_r) = ui
-                                .container(Style::row().size(24, 24).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        self.font_kinds,
-                                        "link-external",
-                                        "⧉",
-                                        13.0,
-                                        muted,
-                                    );
-                                });
-                            if dock_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &dock_r,
-                                "Dock to Editor",
-                                None,
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
-                            );
-                            if dock_r.clicked() {
-                                header_act = ModalHeaderAction::DockToEditor;
-                            }
-
-                            let max_icon = if maximized {
-                                "screen-normal"
-                            } else {
-                                "screen-full"
-                            };
-                            let (_, max_r) = ui
-                                .container(Style::row().size(24, 24).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        self.font_kinds,
-                                        max_icon,
-                                        "□",
-                                        13.0,
-                                        muted,
-                                    );
-                                });
-                            if max_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &max_r,
-                                if maximized { "Restore" } else { "Maximize" },
-                                None,
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
-                            );
-                            if max_r.clicked() {
-                                header_act = ModalHeaderAction::ToggleMaximize;
-                            }
-
-                            let (_, close_r) = ui
-                                .container(Style::row().size(24, 24).rounded(4).center())
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(
-                                        ui,
-                                        icons,
-                                        self.font_kinds,
-                                        "close",
-                                        "×",
-                                        14.0,
-                                        muted,
-                                    );
-                                });
-                            if close_r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &close_r,
-                                "Close",
-                                None,
-                                Side::Bottom,
-                                &self.keymap,
-                                when_ctx,
-                            );
-                            if close_r.clicked() {
-                                header_act = ModalHeaderAction::Close;
+                                workbench_tooltip(ui, &button, tip, cmd, Side::Bottom, &self.keymap, when_ctx);
+                                if button.clicked() {
+                                    header_act = action;
+                                }
                             }
                         });
                     });

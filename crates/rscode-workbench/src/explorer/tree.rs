@@ -6,6 +6,7 @@
 mod compact;
 mod flat;
 
+use crate::explorer::row::ROW_HEIGHT;
 pub use compact::render_explorer_tree_compact;
 pub use flat::render_explorer_tree;
 
@@ -101,7 +102,7 @@ pub(super) fn render_explorer_row_prefix(
 ) -> (Option<Rect>, Rect) {
     let arrows = !icons.hides_explorer_arrows();
     let folders = icons.has_folder_icons();
-    let slot = Style::row().size(EXPLORER_ICON_SLOT_W, 22).pr(4).center();
+    let slot = Style::row().size(EXPLORER_ICON_SLOT_W, ROW_HEIGHT).pr(4).center();
     if arrows && (is_dir || folders) {
         // Classic chevrons sit one pixel farther right within the same column.
         let modern = crate::vsc_ui::VscPalette::current().modern_ui;
@@ -368,12 +369,12 @@ pub(super) fn render_tree_indent_guides(
     let guide_x = 16.0 - 10.0; // tree.css left minus row padding.
     for level in 0..depth {
         let active = Some(level) == active_depth;
-        ui.container(Style::row().w(step_w).h(22).items_center())
+        ui.container(Style::row().w(step_w).h(ROW_HEIGHT).items_center())
             .children(|ui| {
                 if active || hovered {
                     // listColors.ts derives tree.inactiveIndentGuidesStroke at 40% opacity.
                     let color = if active { guide_color } else { guide_color.alpha(guide_color.a * 0.4) };
-                    ui.container(Style::row().absolute().left(guide_x).top(0.0).w(1).h(22).bg(color))
+                    ui.container(Style::row().absolute().left(guide_x).top(0.0).w(1).h(ROW_HEIGHT).bg(color))
                         .children(|_| {});
                 }
             });

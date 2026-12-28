@@ -267,24 +267,28 @@ fn vsc_dropdown_menu_impl(
     };
     let mut opened_now = false;
     let use_list_focus_bg = matches!(placement, Dropdown::Select);
+    let anchor = || match placement {
+        Dropdown::Below => dropdown::anchor(trigger.rect()),
+        Dropdown::Side | Dropdown::Select => trigger.rect(),
+    };
     if activate && ui.window_focused() {
         let already = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
         if already {
             close_menu_with_hover_refresh(ui);
             return None;
         }
-        let r = trigger.rect();
-        // contextview.ts:292–302 uses the element box, with no mouse clearance.
-        let anchor = match placement {
-            Dropdown::Below => dropdown::anchor(r),
-            Dropdown::Side | Dropdown::Select => r,
-        };
-        open_menu_state(key, anchor, false);
+        open_menu_state(key, anchor(), false);
         MENU_STATE.with(|s| s.borrow_mut().horizontal = matches!(placement, Dropdown::Side));
         if !use_list_focus_bg && super::VscPalette::current().modern_ui {
             glass::request_dropdown_capture(ui);
         }
         opened_now = true;
+    } else {
+        MENU_STATE.with_borrow_mut(|state| {
+            if state.open_key == Some(key) {
+                state.anchor = anchor();
+            }
+        });
     }
     drive_open_menu_impl(ui, key, opened_now, use_list_focus_bg, build)
 }
@@ -342,7 +346,7 @@ fn drive_open_menu_impl(
     }
 
     let pointer = ui.pointer();
-    if ui.input().pressed || pointer != state.prev_pointer {
+    if ui.input().pressed || ui.input().scroll != 0. || pointer != state.prev_pointer {
         state.keyboard_nav = false;
     }
     if let Some(early_exit) = handle_menu_keys(ui, &entries, &mut state) {
@@ -377,4 +381,59 @@ fn only_title_controls_inherit_editor_focus() {
     assert!(!inherits_editor_focus(rect, FocusZone::Explorer));
     rect.y += rect.h;
     assert!(!inherits_editor_focus(rect, FocusZone::Editor));
+}
+
+#[test]
+fn long_menu_reveals_and_hits_last_row_after_resize() {
+    use cpui_test::{Harness, Role, Setup};
+    #[derive(Default)]
+    struct Probe(Option<usize>);
+    impl cpui::App for Probe {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            begin_frame(ui);
+            let (_, trigger) = ui
+                .container(cpui::Style::row().w(80.).h(30.))
+                .children_with_response(|ui| {
+                    ui.text("Open");
+                });
+            if let Some(id) = vsc_context_menu(ui, &trigger, |menu| {
+                for idx in 0..20 {
+                    if idx == 10 {
+                        menu.separator();
+                    }
+                    menu.item(idx.to_string());
+                }
+            }) {
+                self.0 = Some(id);
+            }
+            finish_frame(ui);
+        }
+    }
+    reset_floating_menu_state();
+    let mut h = Harness::with(
+        Setup::new()
+            .size(280, 250)
+            .fonts(cpui_test::fonts())
+            .motion(false),
+        Probe::default(),
+    );
+    h.settle();
+    h.secondary_click_at(h.find(Role::Label, "Open").unwrap().center());
+    h.settle();
+    h.resize(140, 160);
+    h.settle();
+    let menu = active_menu_rect().unwrap();
+    assert!(menu.right() <= 140. && menu.bottom() <= 160.);
+    for (key, label) in [(cpui::Key::End, "19"), (cpui::Key::Home, "0")] {
+        h.key(key);
+        h.settle();
+        let (x, y) = h.find(Role::Label, label).unwrap().center();
+        assert!(menu.contains(x, y), "{menu:?} {x},{y}");
+    }
+    h.scroll_at((menu.x + 20., menu.y + 20.), 0., 1000.);
+    h.settle();
+    let last = h.find(Role::Label, "19").unwrap().center();
+    assert!(menu.contains(last.0, last.1), "{menu:?} {last:?}");
+    h.click_at(last);
+    assert_eq!(h.app.0, Some(19));
 }

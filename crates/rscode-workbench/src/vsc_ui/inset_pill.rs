@@ -9,7 +9,7 @@
 //! slot so hover/active states cause `0px` neighbor shift — strictly zero `.rounded_t` and
 //! zero concave shoulders.
 
-use cpui::{Color, CursorIcon, Rect, Response, Style, Ui};
+use cpui::{Color, CursorIcon, Response, Style, Ui};
 
 use super::CORNER_RADIUS_SMALL;
 
@@ -78,12 +78,7 @@ impl VscInsetTabPill {
         content: impl FnOnce(&mut Ui<'_>, Color),
     ) -> Response {
         let pill_h = (style.slot_height - style.inset_y * 2.0).max(1.0);
-        let state_key = id ^ 0x51a7_7ab5_1d00_0001_u64;
-        let last_rect = ui.local_mut(state_key, || Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
-        let pointer_in = ui
-            .input()
-            .pointer
-            .is_some_and(|(px, py)| last_rect.w > 0.0 && super::pixel_bounds(last_rect).contains(px, py));
+        let pointer_in = super::hit::ink_hover(ui, id, None);
         let fg = if !style.active && pointer_in {
             style.hover_fg
         } else {
@@ -121,10 +116,7 @@ impl VscInsetTabPill {
                     .children_with_response(|ui| content(ui, fg)).1
             })
         };
-        let rect = response.rect();
-        if rect.w > 0.0 && rect != last_rect {
-            ui.local_mut(state_key, || rect, |r| *r = rect);
-        }
+        super::hit::record_ink(ui, id, &response);
         if response.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }

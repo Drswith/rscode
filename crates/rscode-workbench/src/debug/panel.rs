@@ -5,6 +5,7 @@
 //! - `src/vs/workbench/contrib/debug/browser/debugViewlet.ts`
 //! - `src/vs/workbench/contrib/debug/browser/welcomeView.ts`
 
+use crate::explorer::row::ROW_HEIGHT;
 use std::path::PathBuf;
 
 use cpui::{Color, CursorIcon, Key, Style, Ui};
@@ -398,7 +399,7 @@ pub fn render_debug_sidebar(
                                         .container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(22)
+                                                .h(ROW_HEIGHT)
                                                 .px(6)
                                                 .gap(5)
                                                 .items_center()
@@ -473,11 +474,11 @@ pub fn render_debug_sidebar(
                                 let key = 0x10000_u64 + idx as u64;
                                 let reveal = RowInteraction::reveal(ui, key, false);
                                 let mut hit = RowInteraction::default();
-                                let (_, row) = ui.key(key, |ui| {
+                                let (_, row) = ui.key((key, &w.expression), |ui| {
                                     ui.container(
                                         Style::row()
                                             .w_fill()
-                                            .h(22)
+                                            .h(ROW_HEIGHT)
                                             .px(6)
                                             .gap(5)
                                             .items_center()
@@ -498,7 +499,7 @@ pub fn render_debug_sidebar(
                                     })
                                 });
                                 hit.track(ui, key, &row);
-                                if !hit.on_action {
+                                if hit.row_hovered(&row) {
                                     crate::vsc_ui::action::bind(ui, &row, "", &w.display_line);
                                 }
                                 match row_menu(ui, &row, MenuId::DebugWatchContext, |cmd| matches!(cmd,
@@ -545,7 +546,7 @@ pub fn render_debug_sidebar(
                                         ui.container(
                                             Style::row()
                                                 .w_fill()
-                                                .h(22)
+                                                .h(ROW_HEIGHT)
                                                 .px(8)
                                                 .gap(6)
                                                 .rounded(2)
@@ -631,11 +632,11 @@ fn render_breakpoint_rows(
         let key = 0x30000_u64 + idx as u64;
         let mut hit = RowInteraction::default();
         let reveal = RowInteraction::reveal(ui, key, false);
-        let (_, br) = ui.key(key, |ui| {
+        let (_, br) = ui.key((&bp.path, bp.line_1), |ui| {
             ui.container(
                 Style::row()
                     .w_fill()
-                    .h(22)
+                    .h(ROW_HEIGHT)
                     .px(6)
                     .gap(5)
                     .items_center()
@@ -667,7 +668,7 @@ fn render_breakpoint_rows(
             })
         });
         hit.track(ui, key, &br);
-        if !hit.on_action {
+        if hit.row_hovered(&br) {
             crate::vsc_ui::action::bind(ui, &br, "", &bp.label);
         }
         if row_menu(ui, &br, MenuId::DebugBreakpointsContext, |cmd| {
@@ -780,7 +781,7 @@ fn section_header(
 ) -> bool {
     let chev = if open { "chevron-down" } else { "chevron-right" };
     let (_, resp) = ui
-        .container(Style::row().w_fill().h(22).px(4).gap(4).items_center().rounded(2))
+        .container(Style::row().w_fill().h(ROW_HEIGHT).px(4).gap(4).items_center().rounded(2))
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, chev, "▸", 12.0, muted);
