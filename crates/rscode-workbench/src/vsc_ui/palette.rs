@@ -276,6 +276,7 @@ pub fn codicon_glyph(name: &str) -> Option<char> {
         "case-sensitive" => char::from_u32(60081),
         "chevron-down" => char::from_u32(60084),
         "chevron-right" => char::from_u32(60086),
+        "folder" => char::from_u32(0xea83),
         "clear-all" => char::from_u32(60095),
         "collapse-all" => char::from_u32(60101),
         "preserve-case" => char::from_u32(60206),

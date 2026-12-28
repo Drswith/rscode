@@ -11,6 +11,14 @@ impl WorkbenchApp {
     /// Sets the registered `WorkbenchFontKinds` returned by `configure_fonts`.
     pub fn set_font_kinds(&mut self, kinds: WorkbenchFontKinds) {
         self.font_kinds = kinds;
+        crate::vsc_ui::system_font::activate(kinds.system);
+        crate::vsc_ui::set_active_icon_fonts(kinds.codicon, kinds.seti);
+    }
+
+    /// Returns the currently active `WorkbenchFontKinds`.
+    #[must_use]
+    pub const fn font_kinds(&self) -> WorkbenchFontKinds {
+        self.font_kinds
     }
 
     /// Imports pre-rasterized SVG icons from an `SvgIconCache` into cached `cpui::Bitmap` handles.
@@ -34,12 +42,21 @@ impl WorkbenchApp {
     /// Builds window `Options` sized from a saved session's `(width, height)`.
     #[must_use]
     pub fn window_options_for_size(width: u32, height: u32) -> Options {
-        Options::new("rscode")
+        Self::window_options_with_fonts(width, height).0
+    }
+
+    /// Builds window `Options` together with the registered `WorkbenchFontKinds` so desktop
+    /// startup activates the exact unified font handles loaded into `Options::fonts`.
+    #[must_use]
+    pub fn window_options_with_fonts(width: u32, height: u32) -> (Options, WorkbenchFontKinds) {
+        let (fonts, kinds) = Self::desktop_fonts_with_kinds();
+        let options = Options::new("rscode")
             .size(width.max(640), height.max(420))
             .min_size(640, 420)
             .integrated_title_bar(cfg!(target_os = "macos"))
-            .fonts(Self::desktop_fonts())
-            .centered()
+            .fonts(fonts)
+            .centered();
+        (options, kinds)
     }
 
     /// Returns the most recently reported IME caret rectangle in window coordinates.

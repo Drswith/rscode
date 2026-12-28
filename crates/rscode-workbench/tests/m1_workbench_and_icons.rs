@@ -165,7 +165,7 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     harness
         .app
         .apply_settings_jsonc(
-            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#),
             None,
         )
         .unwrap();
@@ -223,7 +223,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     dark_app.set_font_kinds(kinds_dark);
     dark_app
         .apply_settings_jsonc(
-            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+            Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#),
             None,
         )
         .unwrap();
@@ -260,7 +260,7 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     light_app.set_font_kinds(kinds_light);
     light_app
         .apply_settings_jsonc(
-            Some(r#"{ "workbench.colorTheme": "Light Modern", "workbench.experimental.modernUI": false }"#),
+            Some(r#"{ "workbench.colorTheme": "Light Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#),
             None,
         )
         .unwrap();

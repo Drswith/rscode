@@ -43,16 +43,49 @@ impl WorkbenchApp {
         }
     }
 
-    /// Returns a `FontSet` pre-populated with embedded Codicon and Seti fonts for desktop launch.
+    /// Returns a desktop `FontSet` unified on platform UI/monospace fonts together with the
+    /// registered [`WorkbenchFontKinds`] handles so callers never discard them.
+    #[must_use]
+    pub fn desktop_fonts_with_kinds() -> (FontSet, WorkbenchFontKinds) {
+        let mut fonts = FontSet::default();
+        // Match upstream `Code - OSS 1.151.1`:
+        // - `workbench/browser/media/style.css:12` (unified macOS `SF Pro` UI font)
+        // - `src/vs/editor/common/config/fontInfo.ts:226-230` (platform monospace defaults)
+        #[cfg(target_os = "macos")]
+        {
+            fonts.ui = vec![FontSpec::Name("SF Pro".into())];
+            fonts.mono = vec![
+                FontSpec::Name("Menlo".into()),
+                FontSpec::Name("Monaco".into()),
+                FontSpec::Name("Courier New".into()),
+            ];
+        }
+        #[cfg(target_os = "windows")]
+        {
+            fonts.mono = vec![
+                FontSpec::Name("Consolas".into()),
+                FontSpec::Name("Courier New".into()),
+            ];
+        }
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            fonts.mono = vec![FontSpec::Name("Droid Sans Mono".into())];
+        }
+        let kinds = Self::configure_fonts(&mut fonts);
+        activate(kinds.system);
+        super::set_active_icon_fonts(kinds.codicon, kinds.seti);
+        (fonts, kinds)
+    }
+
+    /// Returns a `FontSet` pre-populated with embedded Codicon, Seti, and platform UI/mono fonts
+    /// for desktop launch.
     #[must_use]
     pub fn desktop_fonts() -> FontSet {
-        let mut fonts = FontSet::default();
-        let _ = Self::configure_fonts(&mut fonts);
-        fonts
+        Self::desktop_fonts_with_kinds().0
     }
 }
 
-pub(super) fn activate(kind: FontKind) {
+pub(crate) fn activate(kind: FontKind) {
     ACTIVE.set(kind);
 }
 

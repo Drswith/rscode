@@ -121,10 +121,18 @@ pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: 
         ui.text(glyph).font(crate::vsc_ui::active_codicon_font()).text_size(16).text_color(fg);
     } else if modern_active.is_some() {
         // tabs.css:924–928 uses the same regular body face in both states.
+        // Measure and draw with the exact same active system font (zero SF Pro vs Font::ui split).
+        let font = crate::vsc_ui::system_font::system_font();
         let width = crate::vsc_ui::floating_menu::text_width(ui, label);
-        let ink = ui.font_system().measure(cpui::Font::ui(13.0), label).ceil();
+        let ink = ui.font_system().measure(font, label).ceil();
         ui.container(Style::row().w(width).items_center()).children(|ui| {
-            ui.text(label).w(ink).text_size(13).font_normal().text_color(fg);
+            ui.text(label)
+                .w(ink)
+                .font(font.kind)
+                .letter_spacing(font.letter_spacing)
+                .text_size(font.size)
+                .font_normal()
+                .text_color(fg);
         });
     } else {
         ui.text(label).text_size(11).font_semibold().text_color(fg);

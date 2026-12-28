@@ -292,7 +292,7 @@ fn m2_snapshot_editor_multicursor_and_find() {
     let mut app = WorkbenchApp::new(Vec::new());
     app.set_font_kinds(kinds);
     app.apply_settings_jsonc(
-        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false }"#),
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#),
         None,
     )
     .unwrap();

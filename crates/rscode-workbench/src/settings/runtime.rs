@@ -14,7 +14,16 @@ use crate::editor_canvas::{
     CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EditorRenderOptions, LineNumbersMode,
     RenderWhitespaceMode, WordWrapMode,
 };
-use crate::terminal_panel::{TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT};
+use crate::terminal_panel::TERMINAL_LINE_HEIGHT;
+
+/// Platform default monospace font size matching `Code - OSS 1.151.1`
+/// (`fontInfo.ts:239` `EDITOR_FONT_DEFAULTS.fontSize` and `terminalConfiguration.ts:44`
+/// `defaultTerminalFontSize`: `12px` on macOS, `14px` on Windows/Linux).
+pub const PLATFORM_DEFAULT_MONO_FONT_SIZE: f32 = if cfg!(target_os = "macos") {
+    12.0
+} else {
+    14.0
+};
 
 /// Line ending normalization policy (`files.eol`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,7 +104,13 @@ impl EffectiveEditorSettings {
     /// Resolves effective settings for `lang_id` from a `ResolvedSettings` snapshot.
     #[must_use]
     pub fn from_resolved(settings: &ResolvedSettings, lang_id: Option<&str>) -> Self {
-        let font_size = settings.editor_font_size(lang_id).clamp(6, 120) as f32;
+        let font_size = if settings.layer_source("editor.fontSize", lang_id)
+            == rscode_workspace::SettingsLayer::Default
+        {
+            PLATFORM_DEFAULT_MONO_FONT_SIZE
+        } else {
+            settings.editor_font_size(lang_id).clamp(6, 120) as f32
+        };
         let line_height = resolve_line_height(font_size, settings.editor_line_height() as f32);
         let tab_width = settings.editor_tab_size(lang_id).clamp(1, 16) as u32;
         let line_numbers = match settings.editor_line_numbers(lang_id).trim() {
@@ -282,9 +297,13 @@ pub struct EffectiveTerminalSettings {
 impl Default for EffectiveTerminalSettings {
     fn default() -> Self {
         Self {
-            // terminalConfiguration.ts defaults to 12px on macOS (14px xterm line box).
-            font_size: if cfg!(target_os = "macos") { 12.0 } else { TERMINAL_FONT_SIZE },
-            line_height: if cfg!(target_os = "macos") { 14.0 } else { TERMINAL_LINE_HEIGHT },
+            // terminalConfiguration.ts:44 defaults to 12px on macOS (14px xterm line box), 14px elsewhere.
+            font_size: PLATFORM_DEFAULT_MONO_FONT_SIZE,
+            line_height: if cfg!(target_os = "macos") {
+                14.0
+            } else {
+                (PLATFORM_DEFAULT_MONO_FONT_SIZE * 1.2).round()
+            },
             scrollback: 10_000,
             cursor_blinking: false,
             cursor_style: TermCursorShape::Block,
@@ -309,7 +328,11 @@ impl EffectiveTerminalSettings {
             Some(TypedSettingValue::Float(v)) => v.clamp(1.0, 5.0) as f32,
             _ => 1.2,
         };
-        let line_height = if (font_size - TERMINAL_FONT_SIZE).abs() < 0.01 && (mult - 1.2).abs() < 0.01 {
+        let line_height = if (font_size - PLATFORM_DEFAULT_MONO_FONT_SIZE).abs() < 0.01
+            && (mult - 1.2).abs() < 0.01
+        {
+            Self::default().line_height
+        } else if (font_size - 13.0).abs() < 0.01 && (mult - 1.2).abs() < 0.01 {
             TERMINAL_LINE_HEIGHT
         } else {
             (font_size * mult).round().max(font_size)

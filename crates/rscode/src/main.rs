@@ -251,7 +251,9 @@ fn main() -> ExitCode {
             if let Some(target) = remote {
                 app.connect_remote(rscode_workbench::RemoteTransport::Ssh(target));
             }
-            let options = WorkbenchApp::window_options_for_size(app.window_size.0, app.window_size.1);
+            let (options, font_kinds) =
+                WorkbenchApp::window_options_with_fonts(app.window_size.0, app.window_size.1);
+            app.set_font_kinds(font_kinds);
             let shell = DesktopShell {
                 app,
                 macos_menu: MacosMenuBridge::new(),
