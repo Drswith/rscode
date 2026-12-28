@@ -1,17 +1,25 @@
 //! QuickInputController reuses the list, even when replacing its picker.
 use std::time::Duration;
 
-use cpui::{Rect, Ui};
+use cpui::Ui;
 
 use crate::vsc_ui::SCROLLBAR_HIDE_DELAY;
 
 const REVEAL: Duration = Duration::from_millis(100);
 const FADE: Duration = Duration::from_millis(800);
 
+pub(super) enum List {
+    Closed,
+    Fits,
+    Idle,
+    Hovered,
+}
+
 #[derive(Default)]
 enum Visibility {
     #[default]
     Hidden,
+    Fits,
     Layout(Duration),
     Hover,
     Leaving(Duration),
@@ -21,20 +29,24 @@ enum Visibility {
 impl Visibility {
     // scrollableElement.ts:595–605,660–696 and scrollbars.css:12–28.
     // The scroll area owns wheel, drag and mouseover while mounted.
-    fn update(&mut self, now: Duration, list: Option<bool>) -> Option<f32> {
+    fn update(&mut self, now: Duration, list: List) -> Option<f32> {
         match list {
-            Some(true) => *self = Self::Hover,
-            Some(false) => match *self {
+            // scrollbarVisibilityController.ts:75–95 starts hidden. Only an
+            // overflow change on a mounted list is a layout reveal.
+            List::Fits => *self = Self::Fits,
+            List::Hovered => *self = Self::Hover,
+            List::Idle => match *self {
                 // No frames are due while closed. Expire the old fade on remount.
                 Self::Closed(at) if now.saturating_sub(at) < FADE => *self = Self::Leaving(at),
-                Self::Closed(_) | Self::Hidden => *self = Self::Layout(now),
+                Self::Closed(_) => *self = Self::Hidden,
+                Self::Fits => *self = Self::Layout(now),
                 Self::Hover => *self = Self::Leaving(now),
                 _ => {}
             },
-            None => match *self {
+            List::Closed => match *self {
                 Self::Hover => *self = Self::Closed(now),
                 Self::Leaving(at) => *self = Self::Closed(at),
-                Self::Layout(_) => *self = Self::Hidden,
+                Self::Layout(_) | Self::Fits => *self = Self::Hidden,
                 _ => {}
             },
         }
@@ -47,7 +59,7 @@ impl Visibility {
                 age.saturating_sub(SCROLLBAR_HIDE_DELAY)
             }
             Self::Leaving(at) | Self::Closed(at) => now.saturating_sub(at),
-            Self::Hover | Self::Hidden => return None,
+            Self::Hover | Self::Hidden | Self::Fits => return None,
         };
         (elapsed < FADE).then(|| 1.0 - elapsed.div_duration_f32(FADE))
     }
@@ -62,17 +74,13 @@ impl Visibility {
     }
 }
 
-pub(super) fn fade(ui: &mut Ui<'_>, viewport: Option<Rect>, hover_enabled: bool) -> Option<f32> {
+pub(super) fn fade(ui: &mut Ui<'_>, list: List) -> Option<f32> {
     let now = ui.elapsed();
-    let list = viewport
-        .map(|rect| hover_enabled && ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let (opacity, wake) = ui.local_mut("quick-input-scrollbar", Visibility::default, |state| {
         let alpha = state.update(now, list);
         (alpha, state.wake(now))
     });
-    if viewport.is_some()
-        && let Some(delay) = wake
-    {
+    if let Some(delay) = wake {
         ui.request_repaint_after(delay);
     }
     opacity
@@ -82,27 +90,63 @@ pub(super) fn fade(ui: &mut Ui<'_>, viewport: Option<Rect>, hover_enabled: bool)
 fn layout_reveals_then_fades_and_mouseleave_survives_reopening() {
     let mut state = Visibility::default();
     let ms = Duration::from_millis;
-    assert_eq!(state.update(ms(0), Some(false)), Some(0.0));
-    assert_eq!(state.update(ms(100), Some(false)), Some(1.0));
+    assert_eq!(state.update(ms(0), List::Fits), None);
+    assert_eq!(state.update(ms(0), List::Idle), Some(0.0));
+    assert_eq!(state.update(ms(100), List::Idle), Some(1.0));
     assert_eq!(state.wake(ms(100)), Some(ms(400)));
-    assert_eq!(state.update(ms(500), Some(false)), Some(1.0));
+    assert_eq!(state.update(ms(500), List::Idle), Some(1.0));
     assert_eq!(state.wake(ms(500)), Some(Duration::ZERO));
-    assert_eq!(state.update(ms(900), Some(false)), Some(0.5));
-    assert_eq!(state.update(ms(1300), Some(false)), None);
-    assert_eq!(state.update(ms(1400), Some(true)), None);
-    assert_eq!(state.update(ms(1800), None), Some(1.0));
-    assert_eq!(state.update(ms(2200), Some(false)), Some(0.5));
-    assert_eq!(state.update(ms(2600), Some(false)), None);
+    assert_eq!(state.update(ms(900), List::Idle), Some(0.5));
+    assert_eq!(state.update(ms(1300), List::Idle), None);
+    assert_eq!(state.update(ms(1400), List::Hovered), None);
+    assert_eq!(state.update(ms(1800), List::Closed), Some(1.0));
+    assert_eq!(state.update(ms(2200), List::Idle), Some(0.5));
+    assert_eq!(state.update(ms(2600), List::Idle), None);
 }
 
 #[test]
-fn opening_after_an_idle_close_restarts_the_layout_reveal() {
-    let mut state = Visibility::Hover;
-    state.update(Duration::ZERO, None);
-    assert_eq!(state.update(FADE, Some(false)), Some(0.0));
-    assert_eq!(state.update(FADE + REVEAL, Some(false)), Some(1.0));
-    assert_eq!(
-        state.update(FADE * 2 + SCROLLBAR_HIDE_DELAY, Some(false)),
-        None
+fn stationary_open_and_expired_mouseleave_do_not_schedule_a_reveal() {
+    let mut state = Visibility::default();
+    for now in [Duration::ZERO, FADE + REVEAL] {
+        assert_eq!(state.update(now, List::Idle), None);
+        assert_eq!(state.wake(now), None);
+        assert_eq!(state.update(now + REVEAL, List::Idle), None);
+        assert_eq!(state.update(now + REVEAL, List::Hovered), None);
+        assert_eq!(state.update(now + REVEAL, List::Closed), Some(1.0));
+    }
+}
+
+#[test]
+fn opening_under_a_stationary_pointer_keeps_the_track_clear_until_scrolling() {
+    use crate::WorkbenchApp;
+    use cpui::Shortcut;
+    use cpui_test::{Harness, Setup};
+
+    let mut h = Harness::with(
+        Setup::new()
+            .size(1024, 800)
+            .fonts(cpui_test::fonts())
+            .motion(false),
+        WorkbenchApp::new(Vec::new()),
     );
+    let pointer = (512.0, 100.0);
+    h.move_to(pointer);
+    h.shortcut(Shortcut::command('p').shift());
+    h.settle();
+    let rect = h.app.quick_input_rect().unwrap();
+    let track = |h: &Harness<WorkbenchApp>| {
+        let frame = h.snapshot();
+        let x = (rect.right() - 4.0) as u32;
+        (rect.y as u32..rect.bottom() as u32)
+            .map(|y| frame.pixels[(y * frame.width + x) as usize])
+            .collect::<Vec<_>>()
+    };
+    let idle = track(&h);
+    h.advance(REVEAL);
+    assert_eq!(track(&h), idle);
+    h.advance(SCROLLBAR_HIDE_DELAY + FADE);
+    assert_eq!(track(&h), idle);
+    h.scroll_at(pointer, 0.0, 50.0);
+    h.settle();
+    assert_ne!(track(&h), idle);
 }

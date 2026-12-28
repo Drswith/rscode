@@ -183,6 +183,11 @@ pub enum ProblemContextAction {
 pub enum TerminalContextAction {
     /// No action chosen.
     None,
+    /// Activate the pane that opened the menu, keeping only its own selection.
+    FocusPane {
+        /// The invoking pane already owns a non-empty selection.
+        has_selection: bool,
+    },
     /// Copy active terminal selection.
     Copy,
     /// Paste clipboard into active terminal.
@@ -463,6 +468,13 @@ impl WorkbenchApp {
     ) {
         match action {
             TerminalContextAction::None => {}
+            TerminalContextAction::FocusPane { has_selection } => {
+                self.terminal_focused = true;
+                if !has_selection {
+                    self.terminal_selection = None;
+                }
+                ui.request_repaint();
+            }
             TerminalContextAction::Copy => {
                 if let Some(sel) = self.terminal_selection.filter(|s| s.is_non_empty())
                     && let Some(sess) = self.terminals.get(self.active_terminal_idx)

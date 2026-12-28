@@ -154,12 +154,14 @@ pub(super) fn render_panel_tab_divider(
         });
 }
 
-pub(super) fn render_panel_action_divider(ui: &mut Ui<'_>, tab_divider: Color) {
-    // actionbar.css: 1px separator with a 4px horizontal margin.
-    let margin = if crate::vsc_ui::VscPalette::current().modern_ui { 2 } else { 4 };
-    ui.container(Style::row().w(1 + 2 * margin).h(22).center())
+pub(super) fn render_panel_action_divider(ui: &mut Ui<'_>) {
+    // actionbar.css:89–97. In Modern the parent gap supplies the trailing margin
+    // before global actions (padding.css:90–94).
+    let pal = crate::vsc_ui::VscPalette::current();
+    let trailing = if pal.modern_ui { 0 } else { 4 };
+    ui.container(Style::row().pl(4).pr(trailing).h(22).items_center())
         .children(|ui| {
-            ui.container(Style::row().w(1).h(16).bg(tab_divider))
+            ui.container(Style::row().w(1).h(16).bg(pal.disabled_fg))
                 .children(|_| {});
         });
 }

@@ -390,13 +390,13 @@ impl WorkbenchApp {
                             if ta != crate::terminal_panel::TerminalPanelAction::None {
                                 term_bar_action = ta;
                             }
-                            render_panel_action_divider(ui, tab_divider);
+                            render_panel_action_divider(ui);
                         } else if idle_output || idle_debug {
                             idle_panel::render_actions(
                                 ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
                                 active_theme, icons, font_kinds, keymap, when_ctx,
                             );
-                            render_panel_action_divider(ui, tab_divider);
+                            render_panel_action_divider(ui);
                         } else if is_problems_panel {
                             crate::problems_panel::render_problems_header_actions(
                                 ui,
@@ -405,7 +405,7 @@ impl WorkbenchApp {
                                 icons,
                                 font_kinds,
                             );
-                            render_panel_action_divider(ui, tab_divider);
+                            render_panel_action_divider(ui);
                         }
 
                         // Global Maximize/Restore Panel Size button (`screen-full` / `screen-normal`).
@@ -472,7 +472,15 @@ impl WorkbenchApp {
             }
         });
 
-        let body = Style::column().fill().bg(bg);
+        // viewPaneContainer.ts:646-650 reserves a bottom gap inside the card border
+        // (paneCompositePart.ts:760-765). Its outer margin is independent of panel spacing.
+        let mut body = Style::column().fill().bg(bg);
+        if shell_metrics.is_floating_cards() && (is_problems_panel || idle_debug) {
+            let margin = if self.panel_location == crate::PanelLocation::Top {
+                0.0
+            } else { crate::shell_metrics::DEFAULT_CARD_SPACING };
+            body = body.pb(margin + 2.0 * crate::vsc_ui::STROKE_THICKNESS);
+        }
         let body = if is_modern && is_problems_panel {
             body.pl(shell_metrics.spacing + 1.0).pr(1)
         } else {

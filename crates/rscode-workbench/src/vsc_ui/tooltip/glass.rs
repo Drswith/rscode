@@ -312,7 +312,7 @@ pub(super) fn toast(ui: &mut Ui<'_>, anchor: Rect, bounds: Rect, tint: Color) ->
     chrome(ui, bounds, tint, t.opacity, t.shell, layers)
 }
 
-fn chrome_opacity(app: &crate::WorkbenchApp, ui: &mut Ui<'_>) -> Option<f32> {
+pub(crate) fn chrome_opacity(app: &crate::WorkbenchApp, ui: &mut Ui<'_>) -> Option<f32> {
     ui.local(("chrome-glass-opacity", app.settings_revision()), || {
         crate::quick_input::glass::opacity(app)
     })
@@ -375,6 +375,10 @@ fn chrome<const N: usize>(
 // Integrate a one-pixel tent filter across the rounded edge after the blur.
 fn padding_coverage(x: usize, y: usize, w: usize, h: usize) -> f32 {
     let radius = super::VscHoverTooltip::corner_radius(true) - super::STROKE_THICKNESS;
+    rounded_coverage(x, y, w, h, radius)
+}
+
+pub(crate) fn rounded_coverage(x: usize, y: usize, w: usize, h: usize, radius: f32) -> f32 {
     let dx = radius - (x.min(w - 1 - x) as f32 + 0.5);
     let dy = radius - (y.min(h - 1 - y) as f32 + 0.5);
     let inside = radius - dx.max(0.).hypot(dy.max(0.));
@@ -389,7 +393,7 @@ fn glass_clip_is_symmetric_and_preserves_the_interior() {
     assert_eq!(padding_coverage(4, 3, 9, 7), 1.);
 }
 
-fn kernel() -> [f32; (2 * RADIUS + 1) as usize] {
+pub(crate) fn kernel() -> [f32; (2 * RADIUS + 1) as usize] {
     std::array::from_fn(|i| (-0.5 * ((i as i32 - RADIUS) as f32 / SIGMA).powi(2)).exp())
 }
 

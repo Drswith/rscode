@@ -254,6 +254,7 @@ pub(crate) fn resource_hover(
     path: impl std::fmt::Display,
     delay: std::time::Duration,
     tab_seam: Option<f32>,
+    backdrop: impl FnOnce(&mut Ui<'_>, cpui::Rect) -> Option<cpui::Bitmap>,
 ) {
     use std::fmt::Write;
     let now = ui.elapsed();
@@ -283,8 +284,7 @@ pub(crate) fn resource_hover(
         let Some((x, _)) = ui.pointer() else { return };
         (x, r.bottom() - seam, (w - 18.0).clamp(1.0, 500.0))
     } else {
-        // shortcut: use the breadcrumb item center and a 500px padding box until
-        // cpui can measure the wrapped label with the native hover font.
+        // Anchor at the item center. Reserve compact padding within the hoverWidget.css:34 cap.
         (r.x + r.w / 2.0, r.bottom(), ((w - 2.0).min(500.0) - 16.0).max(1.0))
     };
     let measured = if write!(text, "{path}").is_ok() {
@@ -311,13 +311,22 @@ pub(crate) fn resource_hover(
         .border(STROKE_THICKNESS, border)
         .p(STROKE_THICKNESS);
     let shadow = pal.widget_shadow.alpha(0.14); // style.css --vscode-shadow-lg
-    let card = card.bg(if pal.modern_ui { bg.alpha(1.0) } else { bg });
+    let bounds = cpui::Rect::new(left, top, width.round(), height)
+        .inset(STROKE_THICKNESS, STROKE_THICKNESS);
+    let glass = if pal.modern_ui { backdrop(ui, bounds) } else { None };
+    let card = card.bg(if glass.is_some() { border } else if pal.modern_ui { bg.alpha(1.0) } else { bg });
     ui.overlay(cpui::Place::Edge(cpui::Side::Left))
         .offset(left, top)
         .rounded(radius)
         .shadow(12, 0, shadow)
         .children(|ui| {
             ui.container(card).children(|ui| {
+                if let Some(layer) = glass {
+                    // frostedGlass.css:156–174 clips the filtered layer to the padding box.
+                    ui.container(Style::row().absolute().inset(STROKE_THICKNESS)).children(|ui| {
+                        ui.image(&layer).size(cpui::Sizing::FILL, cpui::Sizing::FILL);
+                    });
+                }
                 ui.container(Style::column().px(8).py(2)).children(|ui| {
                     ui.text(path).text_size(12).line_height(19).text_color(pal.hover_widget_fg);
                 });

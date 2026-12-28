@@ -117,16 +117,27 @@ pub(super) fn render_prompt(
     fonts: WorkbenchFontKinds,
 ) {
     let fg = to_cpui_color(theme.colors.editor_fg);
+    // debug.contribution.ts:573-576, repl.ts:545-557,886,924 and fontInfo.ts:43.
+    let font_size: f32 = if cfg!(target_os = "macos") { 12.0 } else { 14.0 };
+    let line_height = (1.4 * font_size).round();
     ui.container(Style::column().fill());
+    // debugColors.ts:252,260-262 places input.border at the top of the input.
     ui.container(
         Style::row()
             .w_fill()
-            .h(1)
-            .bg(to_cpui_color(theme.colors.panel_input_border)),
+            .h(crate::vsc_ui::STROKE_THICKNESS)
+            .bg(to_cpui_color(theme.colors.input_border)),
     );
     // repl.css reserves 8 + 16 + 6px for the prompt. repl.ts decorates only the focused input.
     let (_, prompt) = ui
-        .container(Style::row().w_fill().h(22).pl(8).gap(6).items_center())
+        .container(
+            Style::row()
+                .w_fill()
+                .h(line_height - crate::vsc_ui::STROKE_THICKNESS)
+                .pl(8)
+                .gap(6)
+                .items_center(),
+        )
         .children_with_response(|ui| {
             render_codicon(
                 ui,
@@ -140,7 +151,7 @@ pub(super) fn render_prompt(
             if debug.console_input_focused || debug.focus_console_pending {
                 ui.text("Please start a debug session to evaluate expressions")
                     .mono()
-                    .text_size(if cfg!(target_os = "macos") { 12 } else { 14 })
+                    .text_size(font_size)
                     .truncate()
                     .text_color(fg.alpha(fg.a * 0.4));
             }

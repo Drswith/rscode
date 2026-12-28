@@ -103,6 +103,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) inlay_hints_revision: u64,
     pub(crate) debug_gutter_revision: u64,
     pub(crate) settings_revision: u64,
+    pub(crate) glass_opacity: Option<f32>,
     pub(crate) tab_hover_delay: std::time::Duration,
     pub(crate) workspace_root: Option<&'a Path>,
     pub(crate) workspace_index: Option<&'a crate::WorkspaceIndex>,

@@ -18,6 +18,18 @@ use rscode_workspace::GitFileStatus;
 use crate::menus::builders::ExplorerMenuCommand;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
+// style.css:12,59 and tree.css:57-60 — inherit the workbench face, clip overflow.
+pub(super) fn render_name(ui: &mut Ui<'_>, name: &str, fg: Color) {
+    let font = crate::layout::sidebar_font(ui, fg);
+    ui.text(name)
+        .font(font.kind)
+        .font_weight(font.weight)
+        .letter_spacing(font.letter_spacing)
+        .text_size(font.size)
+        .truncate()
+        .text_color(fg);
+}
+
 /// Inline text-input operation active inside the Explorer sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InlineEditKind {

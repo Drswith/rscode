@@ -255,20 +255,20 @@ pub fn render_highlighted_label(
                 let mut cursor = 0;
                 for (start, end) in spans {
                     if cursor < start {
-                        ui.text(&text[cursor..start]).text_size(13).text_color(fg);
+                        super::tree::render_name(ui, &text[cursor..start], fg);
                     }
                     ui.container(Style::row().rounded(2).bg(match_bg).items_center())
                         .children(|ui| {
-                            ui.text(&text[start..end]).text_size(13).text_color(fg);
+                            super::tree::render_name(ui, &text[start..end], fg);
                         });
                     cursor = end;
                 }
                 if cursor < text.len() {
-                    ui.text(&text[cursor..]).text_size(13).text_color(fg);
+                    super::tree::render_name(ui, &text[cursor..], fg);
                 }
             });
         } else {
-            ui.text(text).text_size(13).truncate().text_color(fg);
+            super::tree::render_name(ui, text, fg);
         }
     };
     if underline {

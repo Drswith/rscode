@@ -98,6 +98,7 @@ impl WorkbenchApp {
             inlay_hints_revision: self.inlay_hints.revision(),
             debug_gutter_revision: self.debug.gutter_revision,
             settings_revision: self.settings_revision,
+            glass_opacity: crate::vsc_ui::tooltip::glass::chrome_opacity(self, ui),
             workspace_root,
             workspace_index: self.workspace_index.as_ref(),
             find_matches: find_matches.as_ref(),

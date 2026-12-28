@@ -27,6 +27,22 @@ pub use types::{
     SashSlot, SideBarLocation, TITLE_BAR_HEIGHT, WorkbenchRects,
 };
 
+// style.css:12,59,200-215 and workbench.contribution.ts:764-774. At macOS 1x,
+// cpui grayscale Medium for light ink and Regular for dark ink minimize squared
+// coverage error against smoothed CoreText SF 13 Regular over pixel-aligned ASCII.
+pub(crate) fn sidebar_font(ui: &Ui<'_>, ink: cpui::Color) -> cpui::Font {
+    let font = crate::vsc_ui::system_font::system_font();
+    if cfg!(target_os = "macos")
+        && ui.scale_factor() == 1.0
+        && font.kind != cpui::FontKind::Ui
+        && 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b >= 0.5
+    {
+        font.weight(cpui::FontWeight::MEDIUM)
+    } else {
+        font
+    }
+}
+
 impl WorkbenchApp {
     /// Returns a copyable snapshot of the active 6-axis [`LayoutConfig`].
     #[must_use]

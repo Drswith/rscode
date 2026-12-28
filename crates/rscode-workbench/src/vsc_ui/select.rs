@@ -81,6 +81,7 @@ impl VscSelect {
                     .h(SELECT_BOX_HEIGHT)
                     // settingsEditor2.css .setting-item-contents .monaco-select-box
                     .pl(6.0 + STROKE_THICKNESS)
+                    .py(2.0 + STROKE_THICKNESS)
                     .pr(4.0)
                     .gap(4.0)
                     .rounded(SELECT_BOX_RADIUS)
@@ -97,7 +98,14 @@ impl VscSelect {
                 }
             })
             .children_with_response(|ui| {
-                ui.text(current_label)
+                // CSS centers the ascent/descent box. cpui centers capital height instead.
+                let m = ui.font_system().metrics(font);
+                let offset = if m.cap_height > 0.0 {
+                    m.ascent.round() - m.descent.round() - m.cap_height
+                } else {
+                    0.0
+                };
+                ui.text(current_label).mt(offset)
                     .font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
                     .line_height(font.size * 1.4)
                     .truncate()
@@ -106,9 +114,10 @@ impl VscSelect {
                 if let Some(ch) = codicon_glyph("chevron-down")
                     && codicon_font != FontKind::Ui
                 {
+                    // style.css:262–274 centers the 16px glyph in a 16px line box.
                     ui.text(ch)
                         .font(codicon_font)
-                        .text_size(16.0)
+                        .text_size(16.0).line_height(16.0)
                         .text_color(pal.settings_dropdown_fg);
                 } else {
                     ui.text("v").text_size(11.0).text_color(pal.settings_dropdown_fg);
@@ -182,7 +191,9 @@ impl VscSelect {
             .bg(drop_bg)
             .border(STROKE_THICKNESS, if has_border { box_border } else { crate::transparent() })
             .rounded(if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { super::CORNER_RADIUS_LARGE })
-            .shadow(12.0, 0.0, pal.widget_shadow.alpha(0.14))
+            // selectBoxCustom.css:10 / style.css:70. CSS blur sigma is radius / 2.
+            // cpui's smoothstep falloff has variance spread² / 5.
+            .shadow(12.0 * 5.0_f32.sqrt() / 2.0, 0.0, pal.widget_shadow.alpha(0.14))
             .p(STROKE_THICKNESS)
             .children_with_response(|ui| {
                 ui.column().w_fill().children(|ui| {

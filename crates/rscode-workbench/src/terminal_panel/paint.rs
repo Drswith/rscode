@@ -9,6 +9,11 @@ use crate::to_cpui_color;
 
 use super::{TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_PAD_X, TERMINAL_PAD_Y};
 
+// xtermTerminal.ts:59–64,577–595.
+fn ruler_width(modern: bool) -> f32 {
+    if modern { 10.0 } else { 14.0 }
+}
+
 // terminal.css:78 reserves a 20px gutter. xtermTerminal.ts:60 reserves
 // the opposite edge for the overview ruler. The grid already has two pads.
 pub(super) fn grid_rect(rect: Rect, app: &crate::WorkbenchApp, line_height: f32) -> Rect {
@@ -20,8 +25,7 @@ pub(super) fn grid_rect(rect: Rect, app: &crate::WorkbenchApp, line_height: f32)
     // The outermost element on each side owns the floating card stroke.
     let edge = |side| if modern && tabs != Some(side) { STROKE_THICKNESS } else { 0.0 };
     let left = 20.0 - TERMINAL_PAD_X + edge(TerminalTabsLocation::Left);
-    let ruler = if modern { 10.0 } else { 14.0 };
-    let right = ruler - TERMINAL_PAD_X + edge(TerminalTabsLocation::Right);
+    let right = ruler_width(modern) - TERMINAL_PAD_X + edge(TerminalTabsLocation::Right);
     // terminal.css:92 bottom-aligns xterm. Keep the Modern padding.css inset.
     let top = if modern || rect.h < TERMINAL_PAD_Y {
         0.0
@@ -41,13 +45,18 @@ pub(super) fn paint_chrome(
     if grid.y > rect.y {
         frame.rect_clipped(Rect::new(grid.x, rect.y, grid.w, grid.y - rect.y), 0.0, bg, rect);
     }
-    let ruler = grid.right() - TERMINAL_PAD_X;
     if rect.right() > grid.right() {
         frame.rect_clipped(Rect::new(grid.right(), rect.y, rect.right() - grid.right(), rect.h), 0.0, bg, rect);
     }
+    // terminal.css:90–97 bottom-aligns xterm. Modern padding.css:354–359 pins it to the top.
+    let modern = app.shell_metrics.is_modern();
+    let top = if modern { rect.y } else { grid.y + TERMINAL_PAD_Y };
+    let ruler = grid.right() - TERMINAL_PAD_X;
+    let stroke = 1.0 / frame.scale();
+    let track = ruler_width(modern) - stroke;
     let border = to_cpui_color(app.colors.editor_overview_ruler_border);
-    frame.rect_clipped(Rect::new(ruler, rect.y, 1.0, rect.h), 0.0, border, rect);
-    frame.rect_clipped(Rect::new(ruler, rect.y, rect.right() - ruler, 1.0), 0.0, border, rect);
+    frame.rect_clipped(Rect::new(ruler, top, stroke, (rect.bottom() - top).max(0.0)), 0.0, border, rect);
+    frame.rect_clipped(Rect::new(ruler + stroke, top, track, stroke), 0.0, border, rect);
 
     // decorationStyles.ts:16, terminalIcons.ts:19. Only mark a known initial prompt.
     let cursor = session.cursor_state();
@@ -56,15 +65,32 @@ pub(super) fn paint_chrome(
     {
         return;
     }
+    // decorationAddon.ts:293–299 uses the same pending-command color in both gutters.
+    let ink = to_cpui_color(app.colors.terminal_decoration_bg);
+    let marker = prompt_marker(modern, frame.scale(), line_height);
+    frame.rect_clipped(Rect::new(ruler + stroke, top, marker.0, marker.1), 0.0, ink, rect);
     let icons = if app.is_dark_theme { &app.icon_theme_dark } else { &app.icon_theme_light };
     if let Some(circle) = icons.codicon_char("circle") {
-        // terminalColorRegistry.ts:40-44, terminalCommandDecoration.defaultBackground.
-        let ink = to_cpui_color(app.colors.terminal_decoration_bg);
         let font = Font::new(app.font_kinds.codicon, 16.0);
         let m = frame.metrics(font);
         let baseline = grid.y + TERMINAL_PAD_Y + ((line_height + m.ascent - m.descent) * 0.5).round();
         frame.cell_char(font, (grid.x + TERMINAL_PAD_X - 17.0, baseline), 16.0, 1, circle, ink, rect);
     }
+}
+
+// xterm OverviewRulerRenderer.ts:108–131,198–210. The first line is centered on
+// the canvas top, leaving only the lower half of its left-lane mark visible.
+fn prompt_marker(modern: bool, scale: f32, line_height: f32) -> (f32, f32) {
+    let track = (ruler_width(modern) * scale).round() - 1.0;
+    let height = ((line_height * scale).clamp(6.0, 12.0) * scale).round();
+    ((track / 3.0).floor() / scale, (height / 2.0).ceil() / scale)
+}
+
+#[test]
+fn first_command_uses_the_left_overview_lane() {
+    assert_eq!(prompt_marker(true, 1.0, 14.0), (3.0, 6.0));
+    assert_eq!(prompt_marker(false, 1.0, 14.0), (4.0, 6.0));
+    assert_eq!(prompt_marker(false, 2.0, 14.0), (4.5, 6.0));
 }
 
 fn cell_is_selected(signed_row: i32, col: u16, selection: Option<((i32, u16), (i32, u16))>) -> bool {

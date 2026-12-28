@@ -368,9 +368,10 @@ fn render_terminal_tab_row(
                                     16.0,
                                     if is_active { fg } else { muted },
                                 );
-                                // terminalTabsList.ts:387 separates the icon and title with a space.
-                                let space = ui.font_system().measure(cpui::Font::ui(13.0), " ");
+                                // terminalTabsList.ts:387 and style.css:12. Keep the space out of the accessible name.
+                                let space = ui.font_system().measure(cpui::Font::new(font_kinds.system, 13.0), " ");
                                 ui.text(sess.title.as_str()).ml(space)
+                                    .font(font_kinds.system)
                                     .text_size(13)
                                     .truncate()
                                     .w_fill()

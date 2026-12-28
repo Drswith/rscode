@@ -203,8 +203,11 @@ pub(crate) fn render_bell_item(
     // statusBar.css:92 and statusbarpart.css:97,134. Account for the
     // parent's 12px/8px rail inset without moving neighboring entries.
     let inset = if is_modern { 6 } else { 2 };
+    // statusbarpart.css:31–42 overlays the Classic rule. The full-height item
+    // starts below the in-flow rule here, so restore the bar's content origin.
+    let dy = if is_modern { 0.0 } else { -crate::vsc_ui::STROKE_THICKNESS };
     let (_, bell_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-        ui.row().offset(5 - inset, 0).children(|ui| {
+        ui.row().offset(5 - inset, dy).children(|ui| {
             render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, fg);
         });
     });

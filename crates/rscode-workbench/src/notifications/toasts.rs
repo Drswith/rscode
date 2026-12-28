@@ -8,7 +8,7 @@
 //! - `$VSCODE_SRC/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css:14` (`92%`
 //!   alpha `notifications.background` in Modern UI)
 //!
-//! Positioned `8px` above Status Bar, `8px` inset from right edge, `420px` wide,
+//! Positioned `8px` (Modern) or `7px` (Classic) above the Status Bar and from the right edge,
 //! stacking at most 3 cards with zero timers or heap allocations when idle.
 
 use std::path::PathBuf;
@@ -29,8 +29,8 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Toast edge inset from the right window border and top of the Status Bar (`8px`).
 pub const TOAST_INSET_PX: f32 = 8.0;
-/// Gap between stacked toast cards (`6px`).
-pub const TOAST_STACK_GAP_PX: f32 = 6.0;
+/// Modern stack gap (one toast margin). Classic retains both margins.
+pub const TOAST_STACK_GAP_PX: f32 = 4.0;
 /// Throttle interval for indeterminate progress bar ticks while focused (`100ms`).
 pub const INDETERMINATE_TICK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -80,18 +80,34 @@ pub fn drive_indeterminate_progress(store: &mut NotificationsStore, ui: &mut Ui<
 }
 
 // Only the line count is needed for layout. cpui wraps the original message when painting.
-fn wrapped_lines(message: &str, limit: usize) -> usize {
+fn wrapped_lines(message: &str, limit: f32, fonts: &cpui::FontSystem, font: cpui::Font) -> usize {
+    let measure = |s: &str| fonts.measure(font, s);
     let mut lines = 0;
+    let space = measure(" ");
     for paragraph in message.split('\n') {
         lines += 1;
-        let mut used = 0;
+        let mut used = 0.0;
         for word in paragraph.split_whitespace() {
-            let len = word.chars().count();
-            if used > 0 && used + 1 + len <= limit {
-                used += 1 + len;
-            } else {
-                lines += usize::from(used > 0) + (len - 1) / limit;
-                used = (len - 1) % limit + 1;
+            let width = measure(word);
+            if used > 0.0 && used + space + width <= limit {
+                used += space + width;
+                continue;
+            }
+            lines += usize::from(used > 0.0);
+            used = width;
+            // Paths and unspaced text may span more than one row.
+            if width > limit {
+                used = 0.0;
+                fonts.clusters(font, word, cpui::TextDirection::Ltr, |cluster| {
+                    if used > 0.0 && used + cluster.width > limit {
+                        lines += 1;
+                        used = 0.0;
+                    }
+                    used += cluster.width;
+                });
+            }
+            if lines >= 10 {
+                return 10;
             }
         }
     }
@@ -101,7 +117,12 @@ fn wrapped_lines(message: &str, limit: usize) -> usize {
 /// Estimates card height deterministically from content so the bottom-right stack anchors cleanly
 /// without ever overflowing over the Status Bar.
 #[must_use]
-pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
+pub fn estimate_card_height(
+    item: &NotificationItem,
+    card_w: f32,
+    fonts: &cpui::FontSystem,
+    font_kinds: WorkbenchFontKinds,
+) -> f32 {
     let modern_ui = VscPalette::current().modern_ui;
     // notificationsViewer.ts uses 34px compact and 42px classic rows for message and details.
     let row_height = if modern_ui { 34.0 } else { 42.0 };
@@ -109,8 +130,8 @@ pub fn estimate_card_height(item: &NotificationItem, card_w: f32) -> f32 {
     let actions = if item.toast_visible { 2.0 } else { 1.0 }; // Close and collapse.
     let text_w = card_w - 2.0 * STROKE_THICKNESS - 10.0 - 30.0 - actions * 30.0
         + (actions - 1.0) * 4.0;
-    let chars_per_line = (text_w / 7.2).max(16.0) as usize;
-    let lines = wrapped_lines(&item.message, chars_per_line);
+    let font = cpui::Font::new(font_kinds.system, 13.0);
+    let lines = wrapped_lines(&item.message, text_w, fonts, font);
     let detail_h = if item.progress_message.is_some() { 18.0 } else { 0.0 };
     let links_h = if item.links.is_empty() { 0.0 } else { 18.0 };
     let progress_h = if item.progress != NotificationProgress::None { 8.0 } else { 0.0 };
@@ -144,8 +165,12 @@ pub fn render_toast_stack(
 
     let card_w = NOTIFICATION_TOAST_WIDTH.min((win_w - 16.0).max(280.0));
     let modern_ui = VscPalette::current().modern_ui;
-    // notificationsToasts.css: 3px container inset plus 4px toast margin.
-    let inset = if modern_ui { TOAST_INSET_PX } else { 7.0 };
+    // notificationsToasts.css:6–10,42–43 and notificationsDialogs.css:68–80.
+    let (inset, gap) = if modern_ui {
+        (TOAST_INSET_PX, TOAST_STACK_GAP_PX)
+    } else {
+        (3.0 + TOAST_STACK_GAP_PX, 2.0 * TOAST_STACK_GAP_PX)
+    };
     let x = (win_w - card_w - inset).max(inset);
     let status_h = if modern_ui {
         STATUS_BAR_MODERN_HEIGHT
@@ -167,7 +192,7 @@ pub fn render_toast_stack(
     // Render newest at bottom, older stacked upward (max 3).
     let pointer = ui.pointer();
     for item in visible {
-        let est_h = estimate_card_height(item, card_w);
+        let est_h = estimate_card_height(item, card_w, ui.font_system(), font_kinds);
         let y = (bottom_y - est_h).max(8.0);
         let id = item.id;
         let est_rect = cpui::Rect::new(x, y, card_w, est_h);
@@ -212,7 +237,7 @@ pub fn render_toast_stack(
                 });
             });
         store.rects.toast_rects.push((id, card_resp.rect()));
-        bottom_y = y - TOAST_STACK_GAP_PX;
+        bottom_y = y - gap;
     }
 }
 
@@ -313,6 +338,7 @@ fn render_notification_card_body_inner(
                     ui.container(Style::column().fill().gap(2.0))
                         .children(|ui| {
                             ui.text(item.message.as_str())
+                                .font(font_kinds.system)
                                 .text_size(13)
                                 .line_height(22)
                                 .text_color(fg);
@@ -555,8 +581,12 @@ pub fn notification_border(theme: &ThemePackage) -> Color {
 mod tests {
     #[test]
     fn count_wraps_words_unicode_and_explicit_empty_lines() {
-        assert_eq!(super::wrapped_lines("abc def", 7), 1);
-        assert_eq!(super::wrapped_lines("abc def", 6), 2);
-        assert_eq!(super::wrapped_lines("一二三四\n\n五", 2), 4);
+        let fonts = cpui::FontSystem::new(&cpui::FontSet::default()).unwrap();
+        let font = cpui::Font::ui(13.0);
+        let width = fonts.measure(font, "abc def");
+        assert_eq!(super::wrapped_lines("abc def", width, &fonts, font), 1);
+        assert_eq!(super::wrapped_lines("abc def", width - 1.0, &fonts, font), 2);
+        let two = fonts.measure(font, "一二");
+        assert_eq!(super::wrapped_lines("一二三四\n\n五", two, &fonts, font), 4);
     }
 }
