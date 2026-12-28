@@ -230,6 +230,8 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     dark_app.panel_visible = true;
     let mut dark_harness = Harness::with(setup_dark, dark_app);
     assert!(!dark_harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = dark_harness.frame();
 
     let dark_snap = dark_harness.snapshot();
     if should_assert_snapshot("m1_dark_modern_six_zones") {
@@ -267,6 +269,8 @@ fn m1_snapshots_colors_glyph_pixels_and_sub_2ms_theme_switch() {
     light_app.execute_command(CommandId::SHOW_COMMANDS);
     let mut light_harness = Harness::with(setup_light, light_app);
     assert!(!light_harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = light_harness.frame();
 
     let light_snap = light_harness.snapshot();
     if should_assert_snapshot("m1_light_modern_split_and_quick_input") {

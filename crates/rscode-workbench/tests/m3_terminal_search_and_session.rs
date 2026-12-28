@@ -399,6 +399,8 @@ fn m3_snapshot_terminal_and_global_search() {
 
     let mut harness = Harness::with(setup, app);
     assert!(!harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = harness.frame();
     if should_assert_snapshot("m3_terminal_and_global_search") {
         harness.assert_snapshot("m3_terminal_and_global_search");
     }

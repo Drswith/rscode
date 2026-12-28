@@ -121,6 +121,9 @@ fn m12_six_cell_visual_regression_matrix() {
         let mut harness = Harness::with(setup, app);
         let out = harness.frame();
         assert!(!out.repaint, "{snap_name} must settle with repaint=false");
+        // Wait for off-thread editor glyph atlas (`decorations::load`) to settle deterministically.
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let _ = harness.frame();
         let snap = harness.snapshot();
 
         if should_assert_snapshot(snap_name) {

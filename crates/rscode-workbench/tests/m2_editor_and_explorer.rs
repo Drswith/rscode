@@ -336,6 +336,8 @@ impl EditorState {
     harness.app.find_widget.replace_text = "omega".to_owned();
     harness.app.find_widget.mark_dirty();
     assert!(!harness.frame().repaint);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = harness.frame();
 
     if should_assert_snapshot("m2_editor_multicursor_and_find") {
         harness.assert_snapshot("m2_editor_multicursor_and_find");
