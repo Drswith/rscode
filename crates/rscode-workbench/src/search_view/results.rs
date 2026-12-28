@@ -356,16 +356,26 @@ pub(super) fn render_search_results(
                                                     .text_color(fg);
                                             });
                                         } else {
-                                            ui.container(
-                                                Style::row().bg(match_hl_bg).items_center(),
-                                            )
-                                            .children(|ui| {
-                                                ui.text(hit)
-                                                    .font(font.kind)
-                                                    .letter_spacing(font.letter_spacing)
-                                                    .text_size(font.size)
-                                                    .text_color(fg);
-                                            });
+                                            // searchview.css:265-277,368-371: keep the inline highlight
+                                            // on the device grid and center the ink within its advance.
+                                            let ink = crate::layout::sidebar_font(ui, fg);
+                                            let scale = ui.scale_factor();
+                                            let width = crate::vsc_ui::floating_menu::text_width(ui, hit);
+                                            let drawn = ui.font_system().measure(ink, hit);
+                                            let advance = (width * scale)
+                                                .round()
+                                                .max((drawn * scale).floor()) / scale;
+                                            ui.container(Style::row().bg(match_hl_bg).w(advance).items_center())
+                                                .translate((advance - drawn) * 0.5, 0)
+                                                .children(|ui| {
+                                                    ui.text(hit)
+                                                        .w(drawn)
+                                                        .font_weight(ink.weight)
+                                                        .font(font.kind)
+                                                        .letter_spacing(font.letter_spacing)
+                                                        .text_size(font.size)
+                                                        .text_color(fg);
+                                                });
                                         }
                                     }
                                     if !after.is_empty() {

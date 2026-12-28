@@ -281,14 +281,14 @@ impl SearchViewState {
                             // searchView.ts:2125-2162 presents the count and action as one inline message.
                             let mut buf = [0; 64];
                             let label = result_count(&mut buf, matches, files);
-                            let font = crate::vsc_ui::system_font::system_font();
-                            ui.text(label).font(font.kind).letter_spacing(font.letter_spacing)
+                            let font = crate::layout::sidebar_font(ui, info_fg);
+                            // Include the trailing space in layout and keep long counts clear of the link.
+                            let width = crate::vsc_ui::floating_menu::text_width(ui, label)
+                                .max(ui.font_system().measure(font, label.trim_end()).ceil());
+                            ui.text(label).w(width).font(font.kind).font_weight(font.weight)
+                                .letter_spacing(font.letter_spacing)
                                 .text_size(font.size).text_color(info_fg);
                             if files > 0 {
-                                let gap = crate::vsc_ui::floating_menu::text_width(ui, " - ");
-                                ui.text(" - ").w(gap).font(font.kind)
-                                    .letter_spacing(font.letter_spacing)
-                                    .text_size(font.size).text_color(info_fg);
                                 ui.text("Open in editor").font(font.kind)
                                     .letter_spacing(font.letter_spacing)
                                     .text_size(font.size).text_color(link_fg);
@@ -325,7 +325,8 @@ fn result_count(buf: &mut [u8; 64], matches: usize, files: usize) -> &str {
     let results = if matches == 1 { "result" } else { "results" };
     let unit = if files == 1 { "file" } else { "files" };
     let mut out = std::io::Cursor::new(buf.as_mut_slice());
-    write!(out, "{matches} {results} in {files} {unit}").expect("fixed-size search summary");
+    let separator = if files > 0 { " - " } else { "" };
+    write!(out, "{matches} {results} in {files} {unit}{separator}").expect("fixed-size search summary");
     let len = out.position() as usize;
     std::str::from_utf8(&buf[..len]).expect("ASCII counts")
 }
@@ -333,8 +334,8 @@ fn result_count(buf: &mut [u8; 64], matches: usize, files: usize) -> &str {
 #[test]
 fn result_count_pluralizes_independently_and_fits_maximum_counts() {
     let mut buf = [0; 64];
-    assert_eq!(result_count(&mut buf, 1, 1), "1 result in 1 file");
-    assert_eq!(result_count(&mut buf, 2, 1), "2 results in 1 file");
+    assert_eq!(result_count(&mut buf, 1, 1), "1 result in 1 file - ");
+    assert_eq!(result_count(&mut buf, 2, 1), "2 results in 1 file - ");
     assert_eq!(result_count(&mut buf, 0, 0), "0 results in 0 files");
-    assert!(result_count(&mut buf, usize::MAX, usize::MAX).ends_with(" files"));
+    assert!(result_count(&mut buf, usize::MAX, usize::MAX).ends_with(" files - "));
 }
