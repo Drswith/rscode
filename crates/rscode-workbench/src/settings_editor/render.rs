@@ -60,7 +60,7 @@ pub fn render_settings_editor(
     ui.container(Style::column().fill().bg(bg).overflow_hidden())
         .children(|ui| {
             // --- Top Search & Scope Header (`settingsWidgets.css`: `height: 30px`, `14px` top) ---
-            ui.container(Style::column().w_fill().px(24).pt(14).pb(if pal.modern_ui { 14 } else { 13 }).gap(10))
+            ui.container(Style::column().w_fill().px(24).pt(14).pb(14).gap(10))
                 .children(|ui| {
                     ui.container(Style::row().w_fill().items_center())
                         .children(|ui| {
@@ -191,8 +191,7 @@ pub fn render_settings_editor(
                                         )
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            ui.text(tab.label())
-                                                .text_size(13)
+                                            setting_text(ui, tab.label())
                                                 .font_semibold()
                                                 .text_color(if is_active { to_cpui_color(c.modern_tab_active_fg) } else { fg.alpha(0.9) });
                                         });
@@ -203,18 +202,19 @@ pub fn render_settings_editor(
                                         action = SettingsEditorAction::SelectScope(tab);
                                     }
                                 } else {
+                                    // settingsEditor2.css:73–76,140–155: label padding and both bottom borders.
+                                    let tab_h = crate::vsc_ui::system_font::system_font().size * 1.4 + 7.0 + 6.5;
                                     let (_, tab_r) = ui
-                                        .container(Style::column().h(34).justify_between())
+                                        .container(Style::column().h(tab_h + 2.0))
                                         .hover(|s| s.bg(hover_bg))
                                         .children_with_response(|ui| {
-                                            ui.container(Style::row().h(33).px(8).items_center())
+                                            ui.container(Style::row().h(tab_h).px(8).items_center())
                                                 .children(|ui| {
-                                                    ui.text(tab.label())
-                                                        .text_size(13)
-                                                        .text_color(if is_active { to_cpui_color(c.tab_active_fg) } else { fg.alpha(0.9) });
+                                                    setting_text(ui, tab.label())
+                                                        .text_color(if is_active { pal.settings_header_fg } else { fg.alpha(0.9) });
                                                 });
                                             ui.container(Style::row().w_fill().h(1).bg(
-                                                if is_active { to_cpui_color(c.tab_active_fg) } else { border },
+                                                if is_active { pal.settings_header_fg } else { border },
                                             ))
                                             .children(|_| {});
                                         });
@@ -411,12 +411,10 @@ pub fn render_settings_editor(
                             .children_with_response(|ui| {
                                 ui.container(Style::row().w(16).h(16)).children(|_| {});
                                 let commonly_used = localized_settings_category("Commonly Used", nls);
-                                let lbl = ui
-                                    .text(commonly_used)
-                                    .text_size(13)
+                                let lbl = setting_text(ui, commonly_used)
                                     .text_color(if all_active { fg } else { fg.alpha(0.9) });
                                 if all_active {
-                                    lbl.font_semibold();
+                                    lbl.font_bold();
                                 }
                             });
                         if all_r.hovered() {
@@ -452,13 +450,11 @@ pub fn render_settings_editor(
                                         16.0,
                                         if is_active { fg } else { fg.alpha(0.9) },
                                     );
-                                    let lbl = ui
-                                        .text(cat_label)
-                                        .text_size(13)
+                                    let lbl = setting_text(ui, cat_label)
                                         .truncate()
                                         .text_color(if is_active { fg } else { fg.alpha(0.9) });
                                     if is_active {
-                                        lbl.font_semibold();
+                                        lbl.font_bold();
                                     }
                                 });
                             if cat_r.hovered() {
@@ -542,23 +538,33 @@ pub fn render_settings_editor(
     action
 }
 
+// workbench/browser/media/style.css:12 — settings inherit the workbench system font.
+pub(super) fn setting_text<'u, 'a>(
+    ui: &'u mut Ui<'a>, text: impl std::fmt::Display,
+) -> cpui::Element<'u, 'a, cpui::Text> {
+    let font = crate::vsc_ui::system_font::system_font();
+    ui.text(text).font(font.kind).letter_spacing(font.letter_spacing).text_size(font.size)
+}
+
 // settingsTree.ts estimateHeight and settingsEditor2.css .settings-group-level-1.
 fn group_heading(ui: &mut Ui<'_>, title: &str, color: cpui::Color) {
     ui.container(Style::row().w_fill().h(42).pl(15).items_center()).children(|ui| {
-        ui.text(title).text_size(26).font_semibold().text_color(color).truncate();
+        ui.text(title).font(crate::vsc_ui::system_font::system_font().kind)
+            .text_size(26).font_semibold().text_color(color).truncate();
     });
 }
 
 // settingsEditor2.css:312–324 keeps the count separate, with a 3px gap.
 fn render_toc_label(ui: &mut Ui<'_>, label: &str, fg: cpui::Color, count: usize) {
+    let font = crate::vsc_ui::system_font::system_font();
     let width = crate::vsc_ui::floating_menu::text_width(ui, label).round();
-    let natural = ui.font_system().measure(cpui::Font::ui(13.0), label).ceil();
+    let natural = ui.font_system().measure(font, label).ceil();
     ui.container(Style::row().w(width).h(22).items_center()).children(|ui| {
-        ui.text(label).w(natural).text_size(13).truncate().text_color(fg.alpha(0.9))
+        setting_text(ui, label).w(natural).truncate().text_color(fg.alpha(0.9))
             .aria_label(format_args!("{label} ({count})"));
     });
     // The label already announces the count.
-    ui.text(format_args!("({count})")).text_size(13).text_color(fg.alpha(0.72)).aria_label("");
+    setting_text(ui, format_args!("({count})")).text_color(fg.alpha(0.72)).aria_label("");
 }
 
 // scrollableElement.ts:694 and scrollbars.css:13–27. The first laid-out
