@@ -130,7 +130,7 @@ pub(super) fn word_token(span: &HighlightSpan) -> bool {
 }
 
 // textualHighlightProvider.ts uses whole words, including language keywords.
-// shortcut: match complete syntax tokens until documentHighlights supplies semantic ranges.
+// Match complete syntax tokens until documentHighlights supplies semantic ranges.
 pub(super) fn focused_word<'a>(
     buf: &'a TextBuffer, syntax: &rscode_syntax::SyntaxSnapshot, focused: bool,
 ) -> Option<ropey::RopeSlice<'a>> {

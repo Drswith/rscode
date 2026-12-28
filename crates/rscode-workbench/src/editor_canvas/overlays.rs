@@ -35,12 +35,33 @@ pub(crate) fn snapshot(group: u64) -> Overlays {
 #[derive(Default)]
 struct Activity {
     scroll: Option<(f32, f32)>,
-    split_width: Option<f32>,
+    width: Option<f32>,
     hide_at: Duration,
     find_open: bool,
     find_mounted: bool,
     cursor: Option<(u64, usize)>,
     ready_at: Duration,
+}
+
+impl Activity {
+    // scrollable.ts:143,393 and scrollableElement.ts:595–604 reveal on viewport resize.
+    fn resized(&mut self, width: f32, split: bool) -> bool {
+        if width <= 0.0 {
+            return false;
+        }
+        self.width.replace(width).map_or(split, |previous| previous != width)
+    }
+}
+
+#[test]
+fn scrollbar_reveals_on_sidebar_resize_and_first_split_layout() {
+    let mut activity = Activity::default();
+    assert!(!activity.resized(800.0, false));
+    assert!(activity.resized(1100.0, false));
+    assert!(!activity.resized(1100.0, false));
+    assert!(!activity.resized(0.0, true));
+    assert!(activity.resized(550.0, true));
+    assert!(Activity::default().resized(550.0, true));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -66,10 +87,7 @@ pub(crate) fn update(
     );
     let ts = matches!(entry.language, LanguageId::TypeScript | LanguageId::Tsx);
     let (hide_at, ready_at, find_mounted) = ui.local_mut(("editor-decorations", tab), Activity::default, |s| {
-        // scrollable.ts: splitting an editor changes its scroll dimensions even at offset zero.
-        let width = view.map(|v| v.last_rect.w).filter(|&w| split && w > 0.0);
-        let resized = width.is_some() && width != s.split_width;
-        s.split_width = width;
+        let resized = view.is_some_and(|v| s.resized(v.last_rect.w, split));
         if modal || (s.find_open && !find_open) {
             s.hide_at = now;
         } else if resized || (s.scroll.is_some() && s.scroll != scroll) || (find_open && !s.find_open) {
