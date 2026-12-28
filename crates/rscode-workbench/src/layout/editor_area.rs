@@ -71,10 +71,6 @@ impl WorkbenchApp {
         let ext_empty_images = std::mem::take(&mut self.extensions.empty_images);
         let when_ctx = self.when_context();
         let workspace_root = self.workspace_index.as_ref().map(WorkspaceIndex::root);
-        // workbench.contribution.ts:794–800 (macOS 1500 ms, Windows/Linux 500 ms).
-        let delay = self.resolved_settings().effective_value("workbench.hover.delay", None)
-            .and_then(|value| value.as_u64())
-            .unwrap_or(if self.keymap.platform() == rscode_workspace::Platform::MacOs { 1500 } else { 500 });
         // viewCursors.ts:233-235 and contextMenuHandler.ts:145-163. The editor
         // can remain the focus return target while the menu or panel owns input.
         let panel_focused = self.panel_visible
@@ -85,11 +81,8 @@ impl WorkbenchApp {
         let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
             enable_preview: self.workbench_enable_preview,
-            show_tips: group_area_h > 478.0 && ui.local(("watermark-tips", self.settings_revision), || {
-                self.resolved_settings().effective_value("workbench.tips.enabled", None)
-                    .and_then(|v| v.as_bool()).unwrap_or(true)
-            }),
-            tab_hover_delay: std::time::Duration::from_millis(delay),
+            show_tips: group_area_h > 478.0 && self.shell_preferences.show_tips,
+            tab_hover_delay: crate::vsc_ui::VscHoverTooltip::managed_delay(self),
             active_group_id,
             leaf_count,
             theme: &self.active_theme,
@@ -267,7 +260,7 @@ impl WorkbenchApp {
                     scroll_y,
                     preedit,
                     preedit_cursor,
-                    find_matches: if self.find_widget.open {
+                    find_matches: if self.find_widget.open && group_id == self.editor_groups.active_group_id {
                         Some(self.find_widget.matches_arc())
                     } else {
                         None

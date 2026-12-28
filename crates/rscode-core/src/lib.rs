@@ -159,6 +159,7 @@ impl Selection {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionSet {
     ranges: Vec<Selection>,
+    has_selection: bool,
     primary_idx: usize,
 }
 
@@ -174,6 +175,7 @@ impl SelectionSet {
     pub fn single(selection: Selection) -> Self {
         Self {
             ranges: vec![selection],
+            has_selection: !selection.is_caret(),
             primary_idx: 0,
         }
     }
@@ -210,6 +212,7 @@ impl SelectionSet {
         }
 
         Self {
+            has_selection: merged.iter().any(|s| !s.is_caret()),
             ranges: merged,
             primary_idx: new_primary,
         }
@@ -247,6 +250,12 @@ impl SelectionSet {
         self.ranges.len() > 1
     }
 
+    /// Whether any normalized range selects text, including non-primary cursors.
+    #[must_use]
+    pub fn has_selection(&self) -> bool {
+        self.has_selection
+    }
+
     pub(crate) fn primary_index(&self) -> usize {
         self.primary_idx
     }
@@ -255,6 +264,20 @@ impl SelectionSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_shape_tracks_secondary_ranges_and_collapse() {
+        let mut set = SelectionSet::single(Selection::range(7, 2));
+        assert!(set.has_selection());
+        set.push_and_make_primary(Selection::caret(12));
+        assert!(set.has_selection());
+        set.collapse_to_primary();
+        assert!(!set.has_selection());
+        set.push_and_make_primary(Selection::caret(1));
+        assert!(!set.has_selection());
+        set.push_and_make_primary(Selection::range(1, 4));
+        assert!(set.has_selection());
+    }
 
     #[test]
     fn selection_set_sorts_and_merges_overlaps() {

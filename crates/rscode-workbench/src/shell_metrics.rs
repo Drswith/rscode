@@ -6,6 +6,31 @@ use cpui::{Color, Style};
 use rscode_workspace::ResolvedSettings;
 use serde_json::{Map, Value};
 
+// Keep behavioral preferences separate from geometry so changes never invalidate the grid.
+pub(crate) struct ShellPreferences {
+    pub hover_delay_ms: Option<u64>,
+    pub show_tips: bool,
+    pub git_sync: bool,
+    pub debug_color: bool,
+    pub show_blame: bool,
+    pub screen_reader: bool,
+}
+
+impl ShellPreferences {
+    pub fn from_resolved(settings: &ResolvedSettings) -> Self {
+        let enabled = |key| settings.effective_value(key, None).and_then(|v| v.as_bool()).unwrap_or(true);
+        Self {
+            hover_delay_ms: settings.effective_value("workbench.hover.delay", None).and_then(|v| v.as_u64()),
+            show_tips: enabled("workbench.tips.enabled"),
+            git_sync: enabled("git.enableStatusBarSync"),
+            debug_color: enabled("debug.enableStatusBarColor"),
+            show_blame: enabled("git.blame.statusBarItem.enabled"),
+            screen_reader: settings.effective_value("editor.accessibilitySupport", None)
+                .as_ref().and_then(Value::as_str) == Some("on"),
+        }
+    }
+}
+
 /// High-level workbench chrome mode (`ADR-0004` Decision C).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShellMode {
@@ -269,6 +294,33 @@ fn read_size_customization(map: &Map<String, Value>, section: &str, field: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preferences_refresh_independently_of_grid_geometry() {
+        use crate::{Platform, WorkbenchApp, vsc_ui::VscHoverTooltip};
+
+        let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+        let before = app.shell_metrics;
+        let settings = r#"{
+            "workbench.hover.delay": 42,
+            "workbench.tips.enabled": false,
+            "git.enableStatusBarSync": false,
+            "debug.enableStatusBarColor": false,
+            "git.blame.statusBarItem.enabled": false,
+            "editor.accessibilitySupport": "on"
+        }"#;
+        app.apply_resolved_settings(ResolvedSettings::from_jsonc_layers(Some(settings), None).unwrap());
+        let prefs = &app.shell_preferences;
+        assert_eq!(VscHoverTooltip::managed_delay(&app).as_millis(), 42);
+        assert!(!prefs.git_sync && !prefs.show_blame && !prefs.debug_color && !prefs.show_tips);
+        assert!(prefs.screen_reader);
+        assert_eq!(app.shell_metrics, before);
+
+        app.apply_resolved_settings(ResolvedSettings::from_jsonc_layers(None, None).unwrap());
+        assert_eq!(VscHoverTooltip::managed_delay(&app).as_millis(), 1500);
+        assert!(app.shell_preferences.git_sync && app.shell_preferences.show_tips);
+        assert!(!app.shell_preferences.screen_reader);
+    }
 
     #[test]
     fn resolves_all_three_shell_modes_and_clamps_size_customizations() {

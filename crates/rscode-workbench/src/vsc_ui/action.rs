@@ -244,6 +244,7 @@ pub(crate) fn finish(ui: &mut Ui<'_>, app: &mut WorkbenchApp) {
             state.open = Some(ctx);
         }
     }
+    state.nav.overlay("notifications.title", app.notifications.center_open);
     state.nav.finish(ui, app.quick_input_open);
     ACTIONS.with_borrow_mut(|s| s.nav.focus = state.nav.focus);
     ui.local_mut("toolbar-actions", Actions::default, |s| *s = state);

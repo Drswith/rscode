@@ -1,5 +1,5 @@
 //! Monaco's editor-only transient decorations, sampled during layout and painted with live metrics.
-use std::{cell::RefCell, time::Duration};
+use std::{cell::RefCell, ops::Range, sync::Arc, time::Duration};
 
 use cpui::{Motion, Rect, Ui};
 use cpui_render::{Font, Frame};
@@ -12,7 +12,7 @@ use crate::{to_cpui_color, vsc_ui};
 
 #[derive(Clone, Default)]
 pub(crate) struct Overlays {
-    pub(crate) decorations: Option<std::sync::Arc<super::decorations::Decorations>>,
+    pub(crate) decorations: Option<Arc<super::decorations::Decorations>>,
     pub(crate) opacity: f32,
     pub(crate) bulb: bool,
     pub(crate) covered: bool,
@@ -117,17 +117,34 @@ pub(crate) fn update(
     state
 }
 
+const HORIZONTAL_TRACK_HEIGHT: f32 = 12.0;
+
+// Pointer motion over editor text does not change either scrollbar's paint.
+pub(crate) fn on_scrollbar_track(canvas: Rect, x: f32, y: f32) -> bool {
+    canvas.contains(x, y)
+        && (x >= canvas.right() - OVERVIEW_RULER_WIDTH || y >= canvas.bottom() - HORIZONTAL_TRACK_HEIGHT)
+}
+
+#[test]
+fn scrollbar_hover_is_local_to_the_editor_tracks() {
+    let canvas = Rect::new(100., 20., 300., 200.);
+    assert!(!on_scrollbar_track(canvas, 200., 80.));
+    assert!(!on_scrollbar_track(canvas, 450., 219.));
+    assert!(on_scrollbar_track(canvas, 399., 80.));
+    assert!(on_scrollbar_track(canvas, 200., 219.));
+}
+
 // viewLayout.ts:330 adds scrollBeyondLastColumn and the vertical scrollbar.
 // scrollbarState.ts:125 subtracts the opposite scrollbar only from the track.
 fn horizontal_thumb(code: Rect, columns: u32, cell: f32, scroll: f32) -> Option<Rect> {
     let extent = ((columns as f32 + 4.0) * cell + OVERVIEW_RULER_WIDTH).floor();
     let track = code.w - OVERVIEW_RULER_WIDTH;
-    if extent <= code.w || track <= 0.0 || code.h < 12.0 {
+    if extent <= code.w || track <= 0.0 || code.h < HORIZONTAL_TRACK_HEIGHT {
         return None;
     }
     let width = (code.w * track / extent).floor().max(vsc_ui::SCROLLBAR_MIN_THUMB_HEIGHT).min(track);
     let x = (track - width) * (scroll / (extent - code.w)).clamp(0.0, 1.0);
-    Some(Rect::new(code.x + x.round(), code.y + code.h - 12.0, width, 12.0))
+    Some(Rect::new(code.x + x.round(), code.bottom() - HORIZONTAL_TRACK_HEIGHT, width, HORIZONTAL_TRACK_HEIGHT))
 }
 
 #[test]
@@ -369,4 +386,38 @@ fn declaration_bulb_requires_current_syntax_and_a_caret_on_code() {
     assert!(action_line(&syntax, &buf, 1));
     buf.set_selections(SelectionSet::single(Selection::range(start, start + 4)));
     assert!(!action_line(&syntax, &buf, 1));
+}
+
+pub(crate) fn find_revision(ui: &mut cpui::Ui<'_>, matches: &Arc<Vec<Range<usize>>>) -> u64 {
+    ui.local_mut("editor-find-ranges", FindRevision::default, |cache| cache.update(matches))
+}
+
+// Equal counts can highlight different ranges. Hash each immutable result once.
+#[derive(Default)]
+struct FindRevision {
+    last: std::sync::Weak<Vec<Range<usize>>>,
+    digest: u64,
+}
+
+impl FindRevision {
+    fn update(&mut self, matches: &Arc<Vec<Range<usize>>>) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        if self.last.as_ptr() != Arc::as_ptr(matches) {
+            let mut hash = DefaultHasher::new();
+            matches.hash(&mut hash);
+            self.digest = hash.finish();
+            self.last = Arc::downgrade(matches);
+        }
+        self.digest
+    }
+}
+
+#[test]
+fn find_revision_tracks_positions_even_when_the_count_is_unchanged() {
+    let mut revision = FindRevision::default();
+    let matches = Arc::new(vec![1..3, 5..7]);
+    let first = revision.update(&matches);
+    assert_eq!(first, revision.update(&matches));
+    assert_eq!(first, revision.update(&Arc::new(vec![1..3, 5..7])));
+    assert_ne!(first, revision.update(&Arc::new(vec![1..3, 6..8])));
 }

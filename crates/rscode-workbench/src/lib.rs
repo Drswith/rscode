@@ -227,6 +227,7 @@ pub struct WorkbenchApp {
     pub vsc_palette: vsc_ui::VscPalette,
     /// Copyable 3-state Modern UI shell geometry (`ModernDefault` by default).
     shell_metrics: ShellMetrics,
+    shell_preferences: shell_metrics::ShellPreferences,
     /// Copyable zero-alloc drag state for `WorkbenchSash` dividers.
     sash_drag: SashDragState,
     /// ID of the tab currently hovered by the pointer (for `tabActionReserveSpace = false`).

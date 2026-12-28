@@ -28,20 +28,15 @@ pub const AVAILABLE_ENCODINGS: &[(&str, &str)] = &[
 /// Returns the effective `(insert_spaces, tab_size)` for the currently active buffer.
 #[must_use]
 pub fn active_buffer_indentation(app: &WorkbenchApp) -> (bool, u32) {
-    if let Some(entry) = app.active_buffer_entry() {
-        if let Some(ov) = entry.indent_override {
-            return ov;
-        }
-        let eff = app
-            .lang_editor_settings
-            .get(&entry.language)
-            .unwrap_or(&app.default_editor_settings);
-        return (eff.insert_spaces, eff.render.tab_width.max(1));
+    buffer_indentation(app, app.active_buffer_entry())
+}
+
+fn buffer_indentation(app: &WorkbenchApp, entry: Option<&crate::BufferEntry>) -> (bool, u32) {
+    if let Some(ov) = entry.and_then(|e| e.indent_override) {
+        return ov;
     }
-    (
-        app.default_editor_settings.insert_spaces,
-        app.default_editor_settings.render.tab_width.max(1),
-    )
+    let eff = entry.map_or(&app.default_editor_settings, |e| app.editor_settings_for_lang(e.language));
+    (eff.insert_spaces, eff.render.tab_width.max(1))
 }
 
 /// Formats `"Spaces: N"` or `"Tab Size: N"` into a stack buffer (zero heap allocations).

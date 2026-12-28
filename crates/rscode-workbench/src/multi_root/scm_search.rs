@@ -32,7 +32,11 @@ impl WorkbenchApp {
             return;
         };
         if !changed.is_empty() {
-            self.push_multi_root_repos_to_scm_view();
+            let workspace = &self.multi_root.workspace;
+            self.scm_view.update_repo_snapshots(changed.into_iter().filter_map(|id| {
+                let state = workspace.root(id)?.git_state.as_ref()?;
+                Some((id, state.snapshot.as_ref()?))
+            }));
         }
     }
 

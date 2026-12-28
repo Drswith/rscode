@@ -335,6 +335,10 @@ impl WorkbenchApp {
         view_containers.ensure_builtins_present();
         view_containers.mark_legacy_synced(activity_view, panel_tab);
 
+        let resolved_settings = rscode_workspace::ResolvedSettings::from_maps(
+            serde_json::Map::new(),
+            serde_json::Map::new(),
+        );
         let mut app = Self {
             workspace_paths: effective_paths,
             commands,
@@ -499,10 +503,8 @@ impl WorkbenchApp {
             group_close_rects: Vec::with_capacity(8),
             group_more_rects: Vec::with_capacity(8),
             cursor_blink: CursorBlinkState::new(live_pty_enabled),
-            resolved_settings: rscode_workspace::ResolvedSettings::from_maps(
-                serde_json::Map::new(),
-                serde_json::Map::new(),
-            ),
+            shell_preferences: crate::shell_metrics::ShellPreferences::from_resolved(&resolved_settings),
+            resolved_settings,
             settings_revision: 1,
             default_editor_settings: EffectiveEditorSettings::default(),
             lang_editor_settings: HashMap::new(),

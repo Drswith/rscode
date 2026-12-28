@@ -494,7 +494,7 @@ pub(crate) fn hash_editor_revision(
     scroll_y: f32,
     preedit: &str,
     preedit_cursor: Option<(usize, usize)>,
-    find_matches_len: Option<usize>,
+    find_revision: Option<u64>,
     active_find_match: usize,
     folded: &std::collections::BTreeSet<u32>,
     diagnostics_revision: u64,
@@ -518,6 +518,7 @@ pub(crate) fn hash_editor_revision(
     debug_gutter_revision.hash(&mut hasher);
     settings_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
+    entry.buffer.selections().primary().head.hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
         sel.head.hash(&mut hasher);
@@ -526,12 +527,10 @@ pub(crate) fn hash_editor_revision(
     scroll_y.to_bits().hash(&mut hasher);
     is_group_active.hash(&mut hasher);
     is_editor_focused.hash(&mut hasher);
-    blink_visible.hash(&mut hasher);
-    preedit.hash(&mut hasher);
-    preedit_cursor.hash(&mut hasher);
-    if let Some(len) = find_matches_len {
-        len.hash(&mut hasher);
-        active_find_match.hash(&mut hasher);
+    if is_group_active {
+        blink_visible.hash(&mut hasher);
+        (preedit, preedit_cursor).hash(&mut hasher);
+        find_revision.map(|rev| (rev, active_find_match)).hash(&mut hasher);
     }
     for f in folded {
         f.hash(&mut hasher);
@@ -564,4 +563,28 @@ fn glyph_lane_tracks_visible_rows_and_excludes_numbers_wrap_continuations_and_eo
     assert_eq!(hit(0., 24., Some(5)), None);
     assert_eq!(hit(0., 48., Some(5)), Some(2));
     assert_eq!(hit(0., 72., Some(5)), None);
+}
+
+#[test]
+fn inactive_group_ignores_active_input_but_tracks_its_primary_cursor() {
+    use rscode_core::{Selection, SelectionSet};
+    use rscode_syntax::LanguageId;
+
+    let buffer = TextBuffer::from_str(BufferId(1), "abc");
+    let lang = LanguageId::PlainText;
+    let syntax = crate::empty_syntax_snapshot(buffer.id(), buffer.version(), lang);
+    let mut entry = crate::BufferEntry::new(buffer, lang, Arc::new(syntax));
+    let set = |primary| SelectionSet::from_selections(
+        vec![Selection::caret(0), Selection::caret(2)], primary,
+    );
+    let revision = |entry: &crate::BufferEntry, active, blink| hash_editor_revision(
+        entry, active, false, blink, 0., 0., "", None, None, 0,
+        &Default::default(), 0, 0, 0, 0, "dark", 800., 600.,
+    );
+    entry.buffer.set_selections(set(0));
+    let first = revision(&entry, false, false);
+    assert_eq!(first, revision(&entry, false, true));
+    assert_ne!(revision(&entry, true, false), revision(&entry, true, true));
+    entry.buffer.set_selections(set(1));
+    assert_ne!(first, revision(&entry, false, false));
 }

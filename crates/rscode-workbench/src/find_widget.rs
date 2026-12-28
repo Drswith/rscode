@@ -152,7 +152,7 @@ impl FindWidgetState {
 
     /// Refreshes cached matches only when query, flags, buffer ID, or buffer version changed.
     pub fn refresh_for_buffer(&mut self, buf: &TextBuffer) {
-        self.has_selection = buf.selections().as_slice().iter().any(|s| !s.is_caret());
+        self.has_selection = buf.selections().has_selection();
         if self.last_buffer_id != Some(buf.id()) {
             self.scope.clear();
         }

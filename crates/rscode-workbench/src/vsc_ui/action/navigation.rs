@@ -13,7 +13,9 @@ pub(super) struct Navigation {
     bars: Vec<Bar>,
     drawn: Option<usize>,
     pub(super) focus: Option<(&'static str, Id)>,
+    opener: Option<(&'static str, Id)>,
     activated: Option<Id>,
+    pending_space: Option<Id>,
 }
 
 struct Bar {
@@ -36,10 +38,26 @@ impl Bar {
 impl Navigation {
     pub(super) fn begin(&mut self, ui: &Ui<'_>) {
         self.drawn = Some(0);
-        self.activated = None;
         let input = ui.input();
         if !ui.window_focused() || input.pressed || input.secondary || input.middle_pressed {
             self.focus = None;
+            self.opener = None;
+        }
+        self.activated = self.pending_space.take().filter(|id| {
+            !menu_open() && self.focus.is_some_and(|(_, current)| *id == current)
+        });
+    }
+
+    // A scoped toolbar may have no focused action until the first Tab.
+    pub(super) fn overlay(&mut self, group: &'static str, open: bool) {
+        if open {
+            if self.focus.is_some_and(|(bar, _)| bar != group) {
+                self.opener = self.focus.take();
+            }
+        } else if let Some(opener) = self.opener.take()
+            && self.focus.is_none_or(|(bar, _)| bar == group)
+        {
+            self.focus = Some(opener);
         }
     }
 
@@ -133,7 +151,11 @@ impl Navigation {
         let n = bar.items.len();
         if ui.take_key(Key::Escape) {
             self.focus = None;
-        } else if ui.take_key(Key::Enter) || ui.take_key(Key::Space) {
+        } else if ui.take_key(Key::Space) {
+            // take_key leaves committed text intact. Open the destination on a clean frame.
+            self.pending_space = Some(bar.items[j].0);
+            ui.request_repaint();
+        } else if ui.take_key(Key::Enter) {
             self.activated = Some(bar.items[j].0);
         } else {
             let Some(key) = [prev, next, Key::Home, Key::End]

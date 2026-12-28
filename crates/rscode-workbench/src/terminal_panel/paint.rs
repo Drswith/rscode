@@ -431,13 +431,7 @@ pub fn paint_terminal_viewport_with_metrics(
         }
 
         // Pass 3: Cursor rendering (Block / Beam / Underline) when viewport is at live bottom.
-        let cursor = session.cursor_state();
-        if display_offset == 0
-            && cursor.visible
-            && blink_visible
-            && cursor.row < rows
-            && cursor.col < cols
-        {
+        if let Some(cursor) = painted_cursor(session, blink_visible) {
             let cx = x0 + f32::from(cursor.col) * cell_w;
             let cy = y0 + f32::from(cursor.row) * line_h;
             match cursor_shape {
@@ -489,6 +483,12 @@ pub fn paint_terminal_viewport_with_metrics(
     cell_w
 }
 
+fn painted_cursor(session: &TerminalSession, blink_visible: bool) -> Option<rscode_terminal::TermCursor> {
+    let cursor = session.cursor_state();
+    (blink_visible && session.display_offset() == 0 && cursor.visible
+        && cursor.row < session.rows && cursor.col < session.cols).then_some(cursor)
+}
+
 /// Computes a stable revision hash for the terminal viewport canvas.
 #[allow(clippy::too_many_arguments)]
 pub fn hash_terminal_revision(
@@ -509,8 +509,7 @@ pub fn hash_terminal_revision(
     session.display_offset().hash(&mut hasher);
     session.cols.hash(&mut hasher);
     session.rows.hash(&mut hasher);
-    focused.hash(&mut hasher);
-    blink_visible.hash(&mut hasher);
+    painted_cursor(session, blink_visible).map(|_| focused).hash(&mut hasher);
     selection.hash(&mut hasher);
     theme_id.hash(&mut hasher);
     settings_revision.hash(&mut hasher);
@@ -523,4 +522,24 @@ pub fn hash_terminal_revision(
 pub fn seed_headless_terminal(id: u64, palette: TerminalPalette) -> TerminalSession {
     // Defer the prompt until the workspace and its SCM snapshot are available.
     TerminalSession::headless(id, "shell", 80, 24, palette)
+}
+
+#[test]
+fn terminal_revision_tracks_only_painted_cursor_phases() {
+    let mut session = TerminalSession::headless(1, "test", 20, 2, TerminalPalette::dark_modern());
+    let revision = |s: &TerminalSession, blink| {
+        hash_terminal_revision(s, true, blink, None, "dark", 1, 160., 40.)
+    };
+    assert_ne!(revision(&session, false), revision(&session, true));
+    session.feed_output(b"\x1b[?25l");
+    assert_eq!(revision(&session, false), revision(&session, true));
+    let hidden = revision(&session, true);
+    session.feed_output(b"output");
+    assert_ne!(hidden, revision(&session, true));
+    session.feed_output(b"\x1b[?25h\r\n1\r\n2");
+    session.scroll_display(1);
+    assert_ne!(session.display_offset(), 0);
+    assert_eq!(revision(&session, false), revision(&session, true));
+    session.scroll_to_bottom();
+    assert_ne!(revision(&session, false), revision(&session, true));
 }

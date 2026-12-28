@@ -123,7 +123,7 @@ pub struct DiffClustersManifest {
     pub backend: String,
     /// Whether macOS Accessibility permission was granted to the driver backend.
     pub driver_ax_trusted: bool,
-    /// Event posting mode used (`"hid"` or `"pid"`).
+    /// Event posting mode used (window-targeted background or `"pid"`).
     pub event_post_mode: String,
     /// Dilation radius used for connected-component clustering.
     pub dilation_radius: usize,
@@ -273,6 +273,9 @@ pub fn run_cua_pair(opts: &CuaPairOptions) -> Result<CuaPairOutcome, String> {
             "smoke_01_initial_explorer_300px".to_owned(),
             "smoke_02_command_palette_open".to_owned(),
             "smoke_03_panel_terminal_open".to_owned(),
+            "search".to_owned(),
+            "source_control".to_owned(),
+            "status_context".to_owned(),
         ]
     };
 
@@ -355,6 +358,8 @@ fn run_single_mode(
     guard.track_temp(tmp_root.clone());
 
     create_fixture_workspace(&ws_dir)?;
+    fs::write(tmp_root.join(".zshrc"), "PROMPT='$ '\nRPROMPT=''\n")
+        .map_err(|e| format!("failed writing fixture prompt: {e}"))?;
     seed_isolated_profiles(&vscode_ud, &vscode_ext, &rscode_ud, &rscode_ext, mode)?;
 
     // Launch isolated Visual Studio Code 1.151.1 (never `open` / `osascript` / `focus()`).
@@ -364,6 +369,7 @@ fn run_single_mode(
             format!("--extensions-dir={}", vscode_ext.display()),
             "--locale=en-US".to_owned(),
             "--disable-workspace-trust".to_owned(),
+            "--disable-background-networking".to_owned(),
             "--skip-welcome".to_owned(),
             "--skip-release-notes".to_owned(),
             "--force-color-profile=srgb".to_owned(),
@@ -408,29 +414,24 @@ fn run_single_mode(
     let mut rscode_win = wait_for_window(driver, rscode_pid, Duration::from_secs(20), "rscode")?;
 
     // Resize/position both windows to exact 1280x800 and verify readback.
-    if let Ok(g) = driver.set_window_bounds(
-        &vscode_win,
-        60.0,
-        60.0,
-        f64::from(FULL_WINDOW_WIDTH),
-        f64::from(FULL_WINDOW_HEIGHT),
-    ) {
-        vscode_win = g;
-    }
-    if let Ok(g) = driver.set_window_bounds(
-        &rscode_win,
-        60.0,
-        60.0,
-        f64::from(FULL_WINDOW_WIDTH),
-        f64::from(FULL_WINDOW_HEIGHT),
-    ) {
-        rscode_win = g;
+    let width = f64::from(FULL_WINDOW_WIDTH);
+    let height = f64::from(FULL_WINDOW_HEIGHT);
+    for win in [&mut vscode_win, &mut rscode_win] {
+        *win = driver.set_window_bounds(win, 60.0, 60.0, width, height)?;
     }
 
     // Allow initial startup rendering and async git status to settle.
     driver.wait_ms(3200)?;
-    let _ = driver.key(&vscode_win, "Escape", &[], post_mode);
-    let _ = driver.key(&rscode_win, "Escape", &[], post_mode);
+    // Background pointer events require a fresh window screenshot and its scale.
+    for win in [&mut vscode_win, &mut rscode_win] {
+        *win = driver.find_window(win.pid)?;
+        if win.width != width || win.height != height {
+            return Err(format!("unexpected window geometry for PID {}: {}x{}", win.pid, win.width, win.height));
+        }
+        driver.capture(win, &tmp_root.join(format!("warmup-{}.png", win.pid)))?;
+    }
+    driver.key(&vscode_win, "Escape", &[], post_mode)?;
+    driver.key(&rscode_win, "Escape", &[], post_mode)?;
     driver.wait_ms(250)?;
 
     let mut reports = Vec::new();
@@ -444,8 +445,8 @@ fn run_single_mode(
         )?;
 
         // Park cursor at fixed safe anchor and let hover/scrollbar settle before capture.
-        let _ = driver.park_cursor_local(&vscode_win, 640.0, 786.0, post_mode);
-        let _ = driver.park_cursor_local(&rscode_win, 640.0, 786.0, post_mode);
+        driver.park_cursor_local(&vscode_win, 640.0, 786.0, post_mode)?;
+        driver.park_cursor_local(&rscode_win, 640.0, 786.0, post_mode)?;
         driver.wait_ms(250)?;
 
         let raw_dir = out_dir.join("raw").join(mode.id);
@@ -496,8 +497,8 @@ fn run_single_mode(
         });
 
         // Reset transient overlays cleanly after frame capture.
-        let _ = driver.key(&vscode_win, "Escape", &[], post_mode);
-        let _ = driver.key(&rscode_win, "Escape", &[], post_mode);
+        driver.key(&vscode_win, "Escape", &[], post_mode)?;
+        driver.key(&rscode_win, "Escape", &[], post_mode)?;
         driver.wait_ms(120)?;
     }
 
@@ -514,22 +515,41 @@ fn prepare_frame_on_both(
 ) -> Result<Vec<&'static str>, String> {
     match frame_id {
         "smoke_01_initial_explorer_300px" => {
-            let _ = driver.move_local(vscode_win, 640.0, 786.0, post_mode);
-            let _ = driver.move_local(rscode_win, 640.0, 786.0, post_mode);
+            driver.move_local(vscode_win, 640.0, 786.0, post_mode)?;
+            driver.move_local(rscode_win, 640.0, 786.0, post_mode)?;
             Ok(vec!["initial"])
         }
         "smoke_02_command_palette_open" => {
-            let _ = driver.click_local(vscode_win, 640.0, 18.0, "left", post_mode);
-            let _ = driver.click_local(rscode_win, 640.0, 18.0, "left", post_mode);
+            driver.click_local(vscode_win, 640.0, 18.0, "left", post_mode)?;
+            driver.click_local(rscode_win, 640.0, 18.0, "left", post_mode)?;
             driver.wait_ms(220)?;
-            let _ = driver.type_text_local(vscode_win, ">View: Toggle", None, post_mode);
-            let _ = driver.type_text_local(rscode_win, ">View: Toggle", None, post_mode);
+            driver.type_text_local(vscode_win, ">View: Toggle", None, post_mode)?;
+            driver.type_text_local(rscode_win, ">View: Toggle", None, post_mode)?;
             driver.wait_ms(260)?;
             Ok(vec!["command_palette", "initial"])
         }
+        "search" | "source_control" => {
+            let (key, modifier, state) = if frame_id == "search" {
+                ("f", "cmd", "view_search")
+            } else {
+                ("g", "ctrl", "view_scm")
+            };
+            for win in [vscode_win, rscode_win] {
+                driver.key(win, key, &[modifier, "shift"], post_mode)?;
+            }
+            driver.wait_ms(450)?;
+            Ok(vec![state, "initial"])
+        }
+        "status_context" => {
+            for win in [vscode_win, rscode_win] {
+                driver.click_local(win, 640.0, 786.0, "right", post_mode)?;
+            }
+            driver.wait_ms(250)?;
+            Ok(vec!["initial"])
+        }
         "smoke_03_panel_terminal_open" => {
-            let _ = driver.key(vscode_win, "`", &["ctrl"], post_mode);
-            let _ = driver.key(rscode_win, "`", &["ctrl"], post_mode);
+            driver.key(vscode_win, "`", &["ctrl"], post_mode)?;
+            driver.key(rscode_win, "`", &["ctrl"], post_mode)?;
             driver.wait_ms(450)?;
             Ok(vec!["panel_terminal", "initial"])
         }

@@ -329,7 +329,6 @@ impl ScmViewState {
     /// Synchronizes cached multi-repo SCM entries and updates the aggregate Activity Bar badge.
     pub fn sync_multi_repos(&mut self, incoming: Vec<(RootId, String, Option<GitScmSnapshot>)>) {
         let mut next = Vec::with_capacity(incoming.len());
-        let mut total = 0_usize;
         for (root_id, display_name, snap) in incoming {
             let mut entry = if let Some(pos) =
                 self.repo_entries.iter().position(|e| e.root_id == root_id)
@@ -342,7 +341,6 @@ impl ScmViewState {
             if let Some(s) = snap {
                 entry.set_snapshot(s);
             }
-            total += entry.change_count();
             next.push(entry);
         }
         self.repo_entries = next;
@@ -354,7 +352,29 @@ impl ScmViewState {
             self.selected_repo = self.repo_entries.first().map(|e| e.root_id);
         }
 
-        if self.repo_entries.len() >= 2 {
+        self.update_repo_badge();
+    }
+
+    pub(crate) fn update_repo_snapshots<'a>(
+        &mut self,
+        changed: impl Iterator<Item = (RootId, &'a GitScmSnapshot)>,
+    ) {
+        for (id, snapshot) in changed {
+            if let Some(entry) = self.repo_entries.iter_mut().find(|e| e.root_id == id)
+                && entry.snapshot.as_ref() != Some(snapshot)
+            {
+                entry.set_snapshot(snapshot.clone());
+            }
+        }
+        self.update_repo_badge();
+    }
+
+    fn update_repo_badge(&mut self) {
+        if self.is_multi_repo() {
+            let total = self.repo_entries.iter().map(ScmRepoEntry::change_count).sum();
+            if self.uncommitted_count == total {
+                return;
+            }
             self.uncommitted_count = total;
             self.uncommitted_count_str.clear();
             if total > 0 {

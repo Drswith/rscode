@@ -282,6 +282,8 @@ pub(super) fn render_group_body(
         let (scroll_x, scroll_y, last_rect) =
             view.map_or((0.0, 0.0, Rect::default()), |v| (v.scroll_x, v.scroll_y, v.last_rect));
         let folded = view.map_or(ctx.empty_folds, |v| &v.folded_lines);
+        let find_revision = ctx.find_matches.filter(|_| is_group_active)
+            .map(|m| crate::editor_canvas::overlays::find_revision(ui, m));
         let input_preedit = ui.input().preedit.as_str();
         let input_preedit_cursor = ui.input().preedit_cursor.filter(|&(s, e)| {
             s <= e && input_preedit.is_char_boundary(s) && input_preedit.is_char_boundary(e)
@@ -289,13 +291,13 @@ pub(super) fn render_group_body(
         let rev = hash_editor_revision(
             entry,
             is_group_active,
-            ctx.editor_focused || ctx.focus_editor_pending,
-            if is_group_active { ctx.blink_visible } else { true },
+            is_group_active && (ctx.editor_focused || ctx.focus_editor_pending),
+            ctx.blink_visible,
             scroll_x,
             scroll_y,
             input_preedit,
             input_preedit_cursor,
-            ctx.find_matches.map(|m| m.len()),
+            find_revision,
             ctx.active_find_match,
             folded,
             ctx.diagnostics_revision,
@@ -341,7 +343,10 @@ pub(super) fn render_group_body(
             overlay.bulb.hash(&mut hash);
             overlay.opacity.to_bits().hash(&mut hash);
             if minimap || overlay.opacity > 0.0 {
-                pointer.map(|(x, y)| (x.to_bits(), y.to_bits())).hash(&mut hash);
+                pointer
+                    .filter(|&(x, y)| minimap || crate::editor_canvas::overlays::on_scrollbar_track(last_rect, x, y))
+                    .map(|(x, y)| (x.to_bits(), y.to_bits()))
+                    .hash(&mut hash);
             }
             rev = hash.finish();
         }
@@ -500,7 +505,8 @@ fn breadcrumb_glass(
     let revision = hash_editor_revision(
         entry, snap.is_group_active, snap.is_editor_focused, false,
         snap.scroll_x, snap.scroll_y, &snap.preedit, snap.preedit_cursor.clone().map(|r| (r.start, r.end)),
-        snap.find_matches.as_ref().map(|m| m.len()), snap.active_find_match, &view.folded_lines,
+        snap.find_matches.as_ref().map(|m| crate::editor_canvas::overlays::find_revision(ui, m)),
+        snap.active_find_match, &view.folded_lines,
         ctx.diagnostics_revision, ctx.inlay_hints_revision, ctx.debug_gutter_revision,
         ctx.settings_revision, &ctx.theme.id, canvas.w, canvas.h,
     );

@@ -32,9 +32,6 @@ impl WorkbenchApp {
         if self.notifications.center_open && !self.notifications_escape_blocked() {
             if ui.take_key(Key::Escape) {
                 self.notifications.close_center();
-                if !self.quick_input_open && action::keyboard_focus().is_some() {
-                    action::focus_group("status");
-                }
             } else {
                 action::navigate_in(ui, true, "notifications.title");
             }

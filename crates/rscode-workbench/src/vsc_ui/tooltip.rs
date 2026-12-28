@@ -343,8 +343,7 @@ impl VscHoverTooltip {
     // workbench.contribution.ts:794 defaults for managed text hovers.
     pub(crate) fn managed_delay(app: &crate::WorkbenchApp) -> Duration {
         let mac = app.keymap.platform() == rscode_workspace::Platform::MacOs;
-        let ms = app.resolved_settings().effective_value("workbench.hover.delay", None)
-            .and_then(|value| value.as_u64()).unwrap_or(if mac { 1500 } else { 500 });
+        let ms = app.shell_preferences.hover_delay_ms.unwrap_or(if mac { 1500 } else { 500 });
         Duration::from_millis(ms)
     }
 

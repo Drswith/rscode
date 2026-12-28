@@ -419,6 +419,10 @@ pub(crate) fn remember_input(ui: &mut Ui<'_>, response: &cpui::Response) {
         RESTORE.set(None);
     }
     if response.focused() {
+        // Quick Input borrows focus until Escape. Other inputs take it from the toolbar.
+        if crate::vsc_ui::tooltip::current_hover_group() != Some(crate::vsc_ui::HoverGroup::QuickInput) {
+            crate::vsc_ui::action::blur();
+        }
         INPUT.set(Some(response.id()));
     }
 }

@@ -7,6 +7,7 @@
 
 mod activity_bar;
 mod editor_area;
+mod grid;
 pub mod slicing;
 pub mod types;
 
@@ -106,34 +107,11 @@ impl WorkbenchApp {
         let bounds = Rect::new(0.0, 0.0, win_w, win_h);
         let empty_aux = config.auxiliary_bar_visible && !self.secondary_has_view();
         let mut maximized = empty_aux && ui.local("empty-aux-maximized", || false);
-        let layout = if maximized && !config.zen_mode {
-            maximized_secondary(bounds, config, metrics)
-        } else {
-            compute_workbench_rects(bounds, config, metrics)
-        };
-        self.last_layout = layout;
-        // gridview.ts:935 skips unchanged leaves. paneCompositePart.ts:686
-        // recomputes floating insets only when its grid slot is laid out.
-        // A horizontal maximize does not resize a full-height sidebar. Changes to
-        // the column order, however, can transfer its outer gutter at equal width.
-        let key = (
-            layout.primary_outer_rect,
-            layout.gap,
-            config.side_bar_location,
-            config.activity_bar_location,
-            config.panel_location,
-            config.panel_alignment,
-            layout.secondary_side_bar_rect.is_some(),
-            layout.panel_rect.is_some(),
-        );
-        let primary_card = ui.local_mut("primary-card-layout", || None, |cache| {
-            if let Some((last, card)) = *cache && last == key {
-                return card;
-            }
-            let card = layout.primary_card_rect();
-            *cache = Some((key, card));
-            card
+        let (layout, primary_card) = ui.local_mut("workbench-grid", grid::Grid::default, |grid| {
+            let rects = grid.resolve(bounds, config, metrics, maximized);
+            (rects, grid.primary_card)
         });
+        self.last_layout = layout;
 
         let root_bg = if metrics.is_floating_cards() {
             to_cpui_color(self.colors.shell_bg)
@@ -528,23 +506,6 @@ impl WorkbenchApp {
                 .text_color(to_cpui_color(self.colors.side_bar_fg));
         });
     }
-}
-
-// layout.ts setAuxiliaryBarMaximized hides sibling grid leaves without losing their sizes.
-fn maximized_secondary(
-    bounds: Rect,
-    mut config: LayoutConfig,
-    metrics: crate::ShellMetrics,
-) -> WorkbenchRects {
-    config.panel_visible = false;
-    config.side_bar_visible = false;
-    config.auxiliary_bar_visible = false;
-    config.centered_layout = false;
-    let mut layout = compute_workbench_rects(bounds, config, metrics);
-    layout.secondary_side_bar_rect = Some(layout.editor_rect);
-    layout.editor_rect = Rect::default();
-    layout.editor_content_rect = Rect::default();
-    layout
 }
 
 #[test]

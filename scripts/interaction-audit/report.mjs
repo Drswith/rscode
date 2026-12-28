@@ -160,13 +160,16 @@ export function compare(e, r, drift) {
 
 // Within one DOM owner compare which positions give the same response. This
 // also catches the inverse case: the file icon and the row should agree.
+function insideOwner(r) {
+  if (!r.rect || !comparable(r)) return false;
+  const [x, y, w, h] = r.rect, [px, py] = r.point;
+  return px >= x && py >= y && px < x + w && py < y + h;
+}
+
 export function regions(rows) {
   const groups = new Map();
   for (const r of rows) {
-    if (!r.rect || !comparable(r)) continue;
-    const [x, y, w, h] = r.rect,
-      [px, py] = r.point;
-    if (px < x || py < y || px >= x + w || py >= y + h) continue;
+    if (!insideOwner(r)) continue;
     let kind, vs, rs;
     if (r.phase === 'context' && !r.issues.includes('overlay')) {
       kind = '菜单';
@@ -201,6 +204,36 @@ export function regions(rows) {
     group.push({ r, vs, rs });
     groups.set(k, group);
   }
+}
+
+// Rectangle labels can include text painted behind the popup. Repeat the same
+// partition check with actual entries, keeping the original signals intact.
+export function reviewMenus(rows) {
+  const samples = rows.filter((r) => r.phase === 'context' && insideOwner(r) && !r.issues.includes('overlay'));
+  const incomplete = new Set(samples.filter((r) => r.rs.menu && !r.rs.menuRows?.length).map((r) => r.key));
+  const counts = { retained: 0, labelOnly: 0, rowOnly: 0, unverified: 0, reviewed: 0, skipped: 0 };
+  const copies = [];
+  for (const r of samples) {
+    if (incomplete.has(r.key)) {
+      counts.skipped++;
+      if (r.peer) {
+        r.menuReview = 'unverified';
+        counts.unverified++;
+      }
+      continue;
+    }
+    counts.reviewed++;
+    copies.push({ ...r, original: r, issues: [], peer: undefined,
+      rs: { menu: r.rs.menu && r.rs.menuRows.map((item) => item.name) } });
+  }
+  regions(copies);
+  for (const { original, peer } of copies) {
+    if (!original.peer && !peer) continue;
+    original.menuReview = peer ? (original.peer ? 'retained' : 'rowOnly') : 'labelOnly';
+    original.menuPeer = peer;
+    counts[original.menuReview]++;
+  }
+  return counts;
 }
 
 // The PNG encoder is deterministic. Equal bytes prove the entire rendered
@@ -309,7 +342,7 @@ export function analyse(plan, replay) {
         terminalPanes: r.panes,
         panel: r.panel,
         menu: r.menu ? r.items : null,
-        menuRows: inspectMenu ? r.menuRows : undefined,
+        menuRows: r.menuRows,
         menuRect: inspectMenu ? r.menu : undefined,
         side: r.side,
         tab: r.tab,
@@ -403,6 +436,7 @@ export function report(out, names) {
       stateComparable: total('stateComparable'),
       stateDifferences: total('stateDifferences'),
       inspectedMenus: menuRows.length,
+      menuReview: reviewMenus(rows),
       inclusiveIssues: groups(rows.filter((r) => r.rect && comparable(r) &&
         (r.issues.length || Object.keys(menuFlags).some((k) => r.menuCheck?.[k].length)))),
       matchedMenuEntries: menuRows.reduce((n, r) => n + r.menuCheck.matched, 0),

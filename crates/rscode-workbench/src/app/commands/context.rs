@@ -10,7 +10,10 @@ impl WorkbenchApp {
     /// Snapshots command targets independently of the keyboard focus taken by a picker or menu.
     #[must_use]
     pub fn menu_when_env(&self) -> MenuWhenEnv {
-        let base = self.when_context();
+        let group = self.editor_groups.active_group();
+        let tab = group.and_then(EditorGroup::active_tab_ref);
+        let entry = tab.and_then(|t| self.tab_buffer_entry(t));
+        let base = self.compute_live_when_context(tab, entry);
         let mut env = MenuWhenEnv::for_workbench(base);
         env.is_macos = self.keymap.platform() == Platform::MacOs;
         env.is_multi_root_workspace = self.is_multi_root_mode();
@@ -32,9 +35,6 @@ impl WorkbenchApp {
             .max(usize::from(env.terminal_tabs_singular));
         env.split_terminal_tab_focused = self.active_terminal_group().is_some_and(|g| g.len() > 1);
 
-        let group = self.editor_groups.active_group();
-        let tab = group.and_then(EditorGroup::active_tab_ref);
-        let entry = self.active_buffer_entry();
         env.multiple_editor_groups =
             matches!(self.editor_groups.root, EditorGroupNode::Split { .. });
         env.multiple_tabs = group.is_some_and(|g| g.tabs.len() > 1);
@@ -49,7 +49,9 @@ impl WorkbenchApp {
         env.editor_enable_preview = self.workbench_enable_preview;
         env.editor_is_preview = tab.is_some_and(|t| t.is_preview);
         env.editor_is_pinned = tab.is_some_and(|t| !t.is_preview);
-        env.side_by_side_active = self.active_diff_tab().is_some();
+        env.side_by_side_active = tab.is_some_and(|t| {
+            matches!(t.kind, TabKind::Diff { diff_id } if self.diff_tabs.contains_key(&diff_id))
+        });
         env.active_editor = tab.map(|t| match t.kind {
             TabKind::Text => "workbench.editors.files.textFileEditor",
             TabKind::Diff { .. } => "workbench.editors.textDiffEditor",
@@ -76,7 +78,9 @@ impl WorkbenchApp {
             && !self.preferences_modal_open()
             && tab.is_some_and(|t| t.kind == TabKind::Text || env.side_by_side_active);
         env.editor_writable = env.editor_buffer && !env.editor_read_only;
-        env.empty_selection_clipboard = self.active_editor_settings().empty_selection_clipboard;
+        env.empty_selection_clipboard = entry
+            .map_or(&self.default_editor_settings, |e| self.editor_settings_for_lang(e.language))
+            .empty_selection_clipboard;
         env.can_split_in_group = env.editor_buffer && !env.side_by_side_active;
         env.editor_has_available_ids = env.is_filesystem_resource;
         env.breadcrumbs_possible = tab.is_some_and(|t| !t.breadcrumbs.is_empty());
@@ -194,6 +198,26 @@ impl MenuWhenEnv {
 mod tests {
     use super::*;
     use crate::{ActivityView, PanelTab, focus_zone::set_focus_zone, menus::eval_menu_when};
+
+    #[test]
+    fn secondary_selection_updates_commands_without_a_text_edit() {
+        use crate::{Selection, SelectionSet};
+
+        let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+        let version = app.active_buffer_entry().unwrap().buffer.version();
+        for end in [2, 1] {
+            let selections = SelectionSet::from_selections(
+                vec![Selection::caret(0), Selection::range(1, end)],
+                0,
+            );
+            app.active_buffer_entry_mut().unwrap().buffer.set_selections(selections);
+            let flags = app.when_context();
+            assert!(flags.contains(WhenContext::HAS_MULTI_CURSOR));
+            assert_eq!(flags.contains(WhenContext::EDITOR_HAS_SELECTION), end == 2);
+            assert_eq!(app.menu_when_env().base, flags);
+            assert_eq!(app.active_buffer_entry().unwrap().buffer.version(), version);
+        }
+    }
 
     #[test]
     fn native_edit_actions_cannot_modify_the_editor_behind_a_picker() {

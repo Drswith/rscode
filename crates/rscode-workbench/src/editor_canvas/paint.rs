@@ -363,7 +363,7 @@ pub fn paint_editor_viewport_with_options(
 
 // currentLineHighlight.ts suppresses the fill during a selection, including findModel.ts matches.
 fn selection_is_empty(buf: &TextBuffer, snap: &EditorPaintSnapshot) -> bool {
-    buf.selections().as_slice().iter().all(|s| s.is_caret())
+    !buf.selections().has_selection()
         && snap.find_matches.as_ref().and_then(|m| m.get(snap.active_find_match)).is_none_or(|m| m.is_empty())
 }
 

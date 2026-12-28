@@ -174,3 +174,36 @@ pub(super) fn render_providers_overview(
     });
     clicked
 }
+
+#[test]
+fn repo_updates_reuse_unchanged_snapshots_and_refresh_badges() {
+    use rscode_workspace::{GitFileStatus, ScmFileEntry};
+
+    let mut view = super::ScmViewState::default();
+    let mut snap = GitScmSnapshot {
+        branch: Some("main".into()),
+        ..Default::default()
+    };
+    view.sync_multi_repos(vec![
+        (RootId(1), "a".into(), Some(snap.clone())),
+        (RootId(2), "b".into(), Some(snap.clone())),
+    ]);
+    view.repo_entries[1].commit_message = "draft".into();
+    let branch = |e: &ScmRepoEntry| e.snapshot.as_ref().unwrap().branch.as_ref().unwrap().as_ptr();
+    let original = [branch(&view.repo_entries[0]), branch(&view.repo_entries[1])];
+    view.update_repo_snapshots([(RootId(2), &snap)].into_iter());
+    assert_eq!(branch(&view.repo_entries[1]), original[1]);
+    snap.working_tree.push(ScmFileEntry {
+        rel_path: "x".into(), status: GitFileStatus::Modified, staged: false, old_path: None,
+    });
+    view.update_repo_snapshots([(RootId(2), &snap)].into_iter());
+    assert_eq!(view.uncommitted_badge_str(), Some("1"));
+    snap.working_tree[0].status = GitFileStatus::Deleted;
+    view.update_repo_snapshots([(RootId(2), &snap)].into_iter());
+    assert_eq!(view.repo_entries[1].snapshot.as_ref(), Some(&snap));
+    assert_eq!(view.repo_entries[1].commit_message, "draft");
+    assert_eq!(branch(&view.repo_entries[0]), original[0]);
+    snap.working_tree.clear();
+    view.update_repo_snapshots([(RootId(2), &snap)].into_iter());
+    assert_eq!(view.uncommitted_badge_str(), None);
+}

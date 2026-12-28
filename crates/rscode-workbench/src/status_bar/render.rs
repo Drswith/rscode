@@ -9,7 +9,7 @@ use rscode_workspace::CommandId;
 use super::visibility::{
     StatusBarItemId, status_bar_item_visibility, toggle_status_bar_item,
 };
-use super::{active_buffer_indentation, format_cursor_label, format_indentation_label};
+use super::{buffer_indentation, format_cursor_label, format_indentation_label};
 use crate::editor_groups::EditorGroup;
 use crate::ext_ui::render::render_extension_status_bar_items;
 use crate::menus::builders::{StatusBarContextAction, render_status_bar_entry_menu};
@@ -22,9 +22,7 @@ use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 impl WorkbenchApp {
     // extensions/git/src/statusbar.ts selects Publish or Sync from HEAD.upstream.
     pub(crate) fn status_bar_upstream(&self) -> Option<bool> {
-        if !self.git_enabled || self.resolved_settings().effective_value("git.enableStatusBarSync", None)
-            .and_then(|v| v.as_bool()) == Some(false)
-        {
+        if !self.git_enabled || !self.shell_preferences.git_sync {
             return None;
         }
         self.scm_view.status_branch_label().or(self.git_branch.as_deref())?;
@@ -41,10 +39,7 @@ impl WorkbenchApp {
         // statusbarColorProvider.ts excludes initialization and honors the user opt-out.
         use crate::debug::DebugSessionStatus::{Running, Stopped};
         let debugging = matches!(self.debug.status, Running | Stopped)
-            && ui.local(("debug-status-color", self.settings_revision), || {
-                self.resolved_settings().effective_value("debug.enableStatusBarColor", None)
-                    .and_then(|v| v.as_bool()).unwrap_or(true)
-            });
+            && self.shell_preferences.debug_color;
         let (bg, fg) = if debugging {
             (self.colors.status_bar_debugging_bg, self.colors.status_bar_debugging_fg)
         } else {
@@ -58,36 +53,25 @@ impl WorkbenchApp {
         let bar_h = metrics.status_bar_height();
         let item_h = metrics.status_bar_item_height();
 
-        let (cursor_line, cursor_col, ending, lang) = self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .map_or(
-                (1, 1, self.active_line_ending, self.active_language),
-                |tab| (tab.cursor_line, tab.cursor_col, tab.line_ending, tab.language),
-            );
+        let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+        let entry = tab.and_then(|t| self.tab_buffer_entry(t));
+        let (cursor_line, cursor_col, ending, lang) = tab.map_or(
+            (1, 1, self.active_line_ending, self.active_language),
+            |tab| (tab.cursor_line, tab.cursor_col, tab.line_ending, tab.language),
+        );
         let ending_str = match ending {
             LineEnding::Lf => "LF",
             LineEnding::CrLf => "CRLF",
         };
-        let sel_count = self
-            .active_buffer_entry()
-            .map_or(1, |e| e.buffer.selections().as_slice().len());
-        let encoding_name = self
-            .active_buffer_entry()
-            .map_or("UTF-8", |e| e.buffer.encoding().name());
-        let (insert_spaces, tab_size) = active_buffer_indentation(self);
-        let syntax_language = self.active_buffer_entry()
+        let sel_count = entry.map_or(1, |e| e.buffer.selections().as_slice().len());
+        let encoding_name = entry.map_or("UTF-8", |e| e.buffer.encoding().name());
+        let (insert_spaces, tab_size) = buffer_indentation(self, entry);
+        let syntax_language = entry
             .map(|e| e.language)
             .filter(|lang| *lang != rscode_syntax::LanguageId::PlainText);
 
-        let (show_blame, screen_reader) = ui.local(("status-config", self.settings_revision), || {
-            let settings = self.resolved_settings();
-            let enabled = settings.effective_value("git.blame.statusBarItem.enabled", None);
-            let support = settings.effective_value("editor.accessibilitySupport", None);
-            (enabled.and_then(|v| v.as_bool()).unwrap_or(true),
-             support.as_ref().and_then(|v| v.as_str()) == Some("on"))
-        });
+        let show_blame = self.shell_preferences.show_blame;
+        let screen_reader = self.shell_preferences.screen_reader;
         let sb_vis = status_bar_item_visibility();
         let sync_upstream = self.status_bar_upstream();
         let compact_git = sync_upstream.is_some() && sb_vis.is_visible(StatusBarItemId::Sync)

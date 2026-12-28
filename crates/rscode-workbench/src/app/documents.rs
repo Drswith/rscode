@@ -68,12 +68,12 @@ impl WorkbenchApp {
     /// Returns a reference to the open `BufferEntry` backing the active tab, if any.
     #[must_use]
     pub fn active_buffer_entry(&self) -> Option<&BufferEntry> {
-        let path = self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .map(|t| &t.rel_path)?;
-        let id = self.path_to_buffer.get(path)?;
+        let tab = self.editor_groups.active_group()?.active_tab_ref()?;
+        self.tab_buffer_entry(tab)
+    }
+
+    pub(crate) fn tab_buffer_entry(&self, tab: &EditorTab) -> Option<&BufferEntry> {
+        let id = self.path_to_buffer.get(&tab.rel_path)?;
         self.buffers.get(id)
     }
 
@@ -123,7 +123,9 @@ impl WorkbenchApp {
     /// Computes the current `WhenContext` bitflags from live workbench state.
     #[must_use]
     pub fn when_context(&self) -> WhenContext {
-        self.compute_live_when_context()
+        let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+        let entry = tab.and_then(|t| self.tab_buffer_entry(t));
+        self.compute_live_when_context(tab, entry)
     }
 
     /// Returns the loaded `ThemeRegistry`.

@@ -450,12 +450,18 @@ impl WorkbenchApp {
     }
 
     /// Computes live [`WhenContext`] flags across all workbench zones (`DRS-321`).
-    pub(crate) fn compute_live_when_context(&self) -> WhenContext {
+    pub(crate) fn compute_live_when_context(
+        &self,
+        tab: Option<&crate::EditorTab>,
+        entry: Option<&crate::BufferEntry>,
+    ) -> WhenContext {
         let mut ctx = WhenContext::empty();
         use crate::focus_zone::{FocusZone, current_focus_zone};
         use crate::{PanelTab, ViewContainerId, ViewSlot};
-        let tab = self.editor_groups.active_group().and_then(|g| g.active_tab_ref());
-        let entry = self.active_buffer_entry();
+        let diff = tab.and_then(|t| match t.kind {
+            TabKind::Diff { diff_id } => self.diff_tabs.get(&diff_id),
+            _ => None,
+        });
         let zone = current_focus_zone();
         let sidebar = self.side_bar_visible && !self.zen_mode;
         let panel = self.panel_visible && !self.zen_mode;
@@ -479,7 +485,7 @@ impl WorkbenchApp {
                 // listCommands.ts:875: list.find and editor Replace share Cmd+Alt+F on macOS.
                 ctx |= WhenContext::EXPLORER_FOCUS;
             } else if !other_view {
-                if let Some(diff) = self.active_diff_tab() {
+                if let Some(diff) = diff {
                     ctx |= WhenContext::DIFF_EDITOR_FOCUS;
                     if diff.source == DiffSource::WorkingTree && entry.is_some() {
                         ctx |= WhenContext::EDITOR_FOCUS;
@@ -518,13 +524,12 @@ impl WorkbenchApp {
         }
         if !self.preferences_modal_open()
             && tab.is_some_and(|t| t.kind == TabKind::Text
-                || self.active_diff_tab().is_some_and(|d| d.source == DiffSource::WorkingTree))
+                || diff.is_some_and(|d| d.source == DiffSource::WorkingTree))
             && let Some(entry) = entry
         {
             let selections = entry.buffer.selections();
             ctx.set(WhenContext::HAS_MULTI_CURSOR, selections.is_multi());
-            ctx.set(WhenContext::EDITOR_HAS_SELECTION,
-                selections.as_slice().iter().any(|s| s.anchor != s.head));
+            ctx.set(WhenContext::EDITOR_HAS_SELECTION, selections.has_selection());
         }
         if self.settings_editor.modal_open {
             ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;
@@ -543,12 +548,8 @@ impl WorkbenchApp {
                 TabKind::MarkdownPreview | TabKind::SvgPreview | TabKind::ExtensionDetail { .. } => {
                     ctx |= WhenContext::EDITOR_READONLY;
                 }
-                TabKind::Diff { diff_id } => {
-                    if self
-                        .diff_tabs
-                        .get(&diff_id)
-                        .is_some_and(|d| d.source != DiffSource::WorkingTree)
-                    {
+                TabKind::Diff { .. } => {
+                    if diff.is_some_and(|d| d.source != DiffSource::WorkingTree) {
                         ctx |= WhenContext::EDITOR_READONLY;
                     }
                 }
