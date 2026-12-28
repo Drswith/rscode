@@ -399,6 +399,11 @@ impl WorkbenchApp {
                 .resolved_settings
                 .get_typed_value("editor.minimap.enabled", None)
                 .is_none_or(|v| !matches!(v, rscode_workspace::TypedSettingValue::Bool(false)));
+            let active_lang = self.active_buffer_entry().map(|e| e.language);
+            self.find_widget.editor_font_size = match active_lang {
+                Some(lang) => self.editor_settings_for_lang(lang).render.font_size,
+                None => self.default_editor_settings.render.font_size,
+            };
             self.find_widget.render_overlay(
                 ui,
                 active_anchor_rect,

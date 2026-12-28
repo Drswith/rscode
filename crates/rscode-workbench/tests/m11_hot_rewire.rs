@@ -56,9 +56,13 @@ impl Drop for TempWorkspace {
 #[test]
 fn font_size_line_height_and_language_overrides_hot_rewire() {
     let mut app = WorkbenchApp::new(Vec::new());
-    // Default editor font size stays 13.0 (matches frozen M1-M5 baselines).
-    assert_eq!(app.editor_settings_for_lang(LanguageId::Rust).render.font_size, 13.0);
-    assert_eq!(app.editor_settings_for_lang(LanguageId::Rust).render.line_height, 20.0);
+    // Default editor font size follows platform default (`12px` macOS / `14px` Win-Linux).
+    let expected_fs = rscode_workbench::PLATFORM_DEFAULT_MONO_FONT_SIZE;
+    assert_eq!(app.editor_settings_for_lang(LanguageId::Rust).render.font_size, expected_fs);
+    assert_eq!(
+        app.editor_settings_for_lang(LanguageId::Rust).render.line_height,
+        rscode_workbench::resolve_line_height(expected_fs, 0.0)
+    );
     let rev0 = app.settings_revision();
 
     let user_jsonc = r#"{

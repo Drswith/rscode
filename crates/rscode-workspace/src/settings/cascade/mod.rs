@@ -15,6 +15,7 @@ use super::SettingsError;
 use super::cst::parse_jsonc_object;
 use super::schema::{SETTING_DESCRIPTORS, is_application_scoped, is_window_scoped};
 
+pub use accessors::{DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_MONO_FONT_SIZE};
 pub use multi_root::MultiRootSettings;
 pub use paths::{
     default_user_settings_path, read_vscode_user_settings, vscode_user_settings_path,

@@ -31,7 +31,8 @@ pub use wrap::{
 };
 
 /// Default monospace font size used in the pure-CPU editor viewport (logical pixels).
-pub const EDITOR_FONT_SIZE: f32 = 13.0;
+/// Matches `Code - OSS 1.151.1` `fontInfo.ts:239` (`12px` macOS, `14px` Windows/Linux).
+pub const EDITOR_FONT_SIZE: f32 = rscode_workspace::DEFAULT_MONO_FONT_SIZE as f32;
 /// Default line height of every row in the pure-CPU editor viewport (logical pixels).
 pub const EDITOR_LINE_HEIGHT: f32 = 20.0;
 /// Top padding inside the editor viewport before line 0 (logical pixels).

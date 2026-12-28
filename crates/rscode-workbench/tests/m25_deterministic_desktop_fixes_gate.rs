@@ -1,24 +1,30 @@
 //! Deterministic M25 (`ADR-0013` / `DRS-375`) desktop fix invariants.
 //!
 //! Covers:
-//! - `#3` All-repo Codicon 100% existence gate (`codicon_mapping.json`, `codicon.ttf` cmap +
-//!   non-empty `glyf` contours, `vsc_ui::codicon_glyph`, and source-wide call-site audit).
-//! - `#8` Unified desktop system UI font (`SF Pro` on macOS) with retained `WorkbenchFontKinds`,
-//!   zero `measure(SF Pro)` vs `draw(Font::ui)` split in `panel_tab_bar.rs`, and platform default
-//!   monospace font/size aligned with `specs/vscode-1.151.1-ref/ref-core-settings.json`.
+//! - `#3` All-repo Codicon 100% existence gate (`codicon_mapping.json`, `codicon.ttf` cmap GID +
+//!   outline/composite data, `vsc_ui::codicon_glyph` including all panel icons, and source-wide
+//!   call-site audit including `and_then(...codicon_glyph)`).
+//! - `#8` Unified desktop system UI font (`SF Pro` with `trak` on macOS) with retained
+//!   `WorkbenchFontKinds`, active thread-local font activation, unified measure/draw fonts in
+//!   `panel_tab_bar.rs` & Classic panel tab measurement, and platform-aware default monospace
+//!   font family/size matching `$VSCODE_SRC` `fontInfo.ts:222-241` & `terminalConfiguration.ts:44`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use cpui::{FontKind, FontSpec};
 use rscode_theme::{CODICON_TTF_BYTES, IconThemeProvider, VsCodeIconTheme};
-use rscode_workbench::vsc_ui::codicon_glyph;
+use rscode_workbench::diff_editor::DiffRenderOptions;
+use rscode_workbench::vsc_ui::{active_system_font, codicon_glyph};
 use rscode_workbench::{
-    EffectiveEditorSettings, EffectiveTerminalSettings, PLATFORM_DEFAULT_MONO_FONT_SIZE,
-    WorkbenchApp,
+    EDITOR_FONT_SIZE, EffectiveEditorSettings, EffectiveTerminalSettings,
+    PLATFORM_DEFAULT_MONO_FONT_SIZE, TERMINAL_FONT_SIZE, WorkbenchApp, WorkbenchFontKinds,
 };
-use rscode_workspace::ResolvedSettings;
+use rscode_workspace::{
+    DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_MONO_FONT_SIZE, ResolvedSettings, find_descriptor,
+};
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -28,9 +34,9 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Pure-Rust TrueType `cmap` + `loca`/`glyf` parser returning every codepoint backed by a
-/// non-zero glyph ID and non-empty outline/composite data in `codicon.ttf`.
-fn parse_ttf_nonempty_codepoints(ttf: &[u8]) -> BTreeMap<u32, (u16, usize)> {
+/// Pure-Rust TrueType `cmap` + `loca`/`glyf` parser returning every codepoint mapped to a
+/// non-zero glyph ID along with its raw `glyf` byte length.
+fn parse_ttf_cmap(ttf: &[u8]) -> BTreeMap<u32, (u16, usize)> {
     let u16_at = |off: usize| -> u16 { u16::from_be_bytes([ttf[off], ttf[off + 1]]) };
     let i16_at = |off: usize| -> i16 { i16::from_be_bytes([ttf[off], ttf[off + 1]]) };
     let u32_at = |off: usize| -> u32 {
@@ -97,10 +103,7 @@ fn parse_ttf_nonempty_codepoints(ttf: &[u8]) -> BTreeMap<u32, (u16, usize)> {
                             }
                         };
                         if gid != 0 {
-                            let bytes = glyf_len(gid);
-                            if bytes > 0 {
-                                result.insert(cp, (gid, bytes));
-                            }
+                            result.insert(cp, (gid, glyf_len(gid)));
                         }
                     }
                 }
@@ -115,10 +118,7 @@ fn parse_ttf_nonempty_codepoints(ttf: &[u8]) -> BTreeMap<u32, (u16, usize)> {
                     for cp in start..=end {
                         let gid = u16::try_from(start_gid + (cp - start)).unwrap_or(0);
                         if gid != 0 {
-                            let bytes = glyf_len(gid);
-                            if bytes > 0 {
-                                result.insert(cp, (gid, bytes));
-                            }
+                            result.insert(cp, (gid, glyf_len(gid)));
                         }
                     }
                 }
@@ -129,29 +129,26 @@ fn parse_ttf_nonempty_codepoints(ttf: &[u8]) -> BTreeMap<u32, (u16, usize)> {
     result
 }
 
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
+fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
         if path.is_dir() {
-            collect_rs_files(&path, out);
+            collect_rs_files(&path, out)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
             out.push(path);
         }
     }
+    Ok(())
 }
 
 /// Extracts quoted string literal args passed as the codicon name to `callee` at argument index
-/// `arg_index` (0-based), handling multiline calls cleanly without regex dependencies.
+/// `arg_index` (0-based), handling multiline calls without regex dependencies.
 fn extract_literal_call_args(src: &str, callee: &str, arg_index: usize) -> Vec<String> {
     let mut found = Vec::new();
     let needle = format!("{callee}(");
     let mut pos = 0;
     while let Some(rel) = src[pos..].find(&needle) {
         let call_start = pos + rel;
-        // Avoid matching suffix identifiers (e.g., `foo_render_codicon`).
         if call_start > 0 {
             let prev = src.as_bytes()[call_start - 1];
             if prev.is_ascii_alphanumeric() || prev == b'_' {
@@ -214,45 +211,64 @@ fn extract_literal_call_args(src: &str, callee: &str, arg_index: usize) -> Vec<S
     found
 }
 
+fn assert_in_codicon_glyph_and_ttf(
+    name: &str,
+    icons: &VsCodeIconTheme,
+    ttf_cmap: &BTreeMap<u32, (u16, usize)>,
+) {
+    let ch = codicon_glyph(name).unwrap_or_else(|| panic!("codicon_glyph({name:?}) returned None"));
+    assert_eq!(
+        icons.codicon_char(name),
+        Some(ch),
+        "codicon_glyph({name:?}) differs from codicon_mapping.json"
+    );
+    let &(gid, bytes) = ttf_cmap
+        .get(&u32::from(ch))
+        .unwrap_or_else(|| panic!("codicon_glyph({name:?}) -> U+{:04X} missing from codicon.ttf cmap", u32::from(ch)));
+    assert!(gid != 0 && bytes > 0, "codicon_glyph({name:?}) has empty glyph (gid={gid}, bytes={bytes})");
+}
+
 #[test]
 fn m25_all_codicon_names_exist_in_ttf_mapping() {
     let root = workspace_root();
-    let ttf_codepoints = parse_ttf_nonempty_codepoints(CODICON_TTF_BYTES);
+    let ttf_cmap = parse_ttf_cmap(CODICON_TTF_BYTES);
     assert!(
-        ttf_codepoints.len() >= 500,
-        "expected embedded codicon.ttf to contain >= 500 glyphs, got {}",
-        ttf_codepoints.len()
+        ttf_cmap.len() >= 500,
+        "expected embedded codicon.ttf to contain >= 500 cmap glyphs, got {}",
+        ttf_cmap.len()
     );
 
-    // 1. Every entry in `codicon_mapping.json` must map to a real non-empty glyph in `codicon.ttf`.
+    // 1. Every entry in `codicon_mapping.json` must resolve to a non-zero GID in `codicon.ttf`.
+    // Only `blank` (0xec03) is permitted to have 0 outline bytes — it still must have gid != 0.
     let mapping_path = root.join("crates/rscode-theme/assets/icons/codicon_mapping.json");
     let mapping: BTreeMap<String, u32> =
         serde_json::from_str(&fs::read_to_string(&mapping_path).expect("read codicon_mapping.json"))
             .expect("parse codicon_mapping.json");
     let mut broken_mapping = Vec::new();
     for (name, &cp) in &mapping {
-        if !ttf_codepoints.contains_key(&cp) {
-            if name == "blank" && cp == 0xec03 {
-                // `blank` is intentionally an empty spacer glyph (non-zero GID, 0 contour bytes).
-                continue;
+        match ttf_cmap.get(&cp) {
+            Some(&(gid, bytes)) if gid != 0 && (bytes > 0 || (name == "blank" && cp == 0xec03)) => {}
+            Some(&(gid, bytes)) => {
+                broken_mapping.push(format!("{name} -> 0x{cp:x} (gid={gid}, glyf_bytes={bytes})"));
             }
-            broken_mapping.push(format!("{name} -> 0x{cp:x}"));
+            None => broken_mapping.push(format!("{name} -> 0x{cp:x} (missing from cmap)")),
         }
     }
     assert!(
         broken_mapping.is_empty(),
-        "codicon_mapping.json entries missing from codicon.ttf: {broken_mapping:?}"
+        "codicon_mapping.json entries invalid in codicon.ttf: {broken_mapping:?}"
     );
 
-    // Explicitly guard `git-fetch` (ADR-0013 §2.3(1): previously 0xf101 / GID 0 tofu box).
+    // Guard `git-fetch` (ADR-0013 §2.3(1): previously 0xf101 / GID 0 tofu box).
     let git_fetch_cp = mapping["git-fetch"];
     assert_eq!(git_fetch_cp, 0xecb2, "git-fetch must match codiconsLibrary.ts (0xecb2)");
-    assert!(ttf_codepoints.contains_key(&git_fetch_cp));
+    assert!(ttf_cmap.get(&git_fetch_cp).is_some_and(|&(gid, bytes)| gid != 0 && bytes > 0));
 
-    // 2. Scan every `.rs` file in `crates/rscode-workbench/src/` for literal codicon call sites.
+    // 2. Scan every `.rs` file in `crates/rscode-workbench/src/` (failing loudly on I/O errors).
     let icons = VsCodeIconTheme::builtin();
     let mut rs_files = Vec::new();
-    collect_rs_files(&root.join("crates/rscode-workbench/src"), &mut rs_files);
+    collect_rs_files(&root.join("crates/rscode-workbench/src"), &mut rs_files)
+        .expect("read_dir crates/rscode-workbench/src");
     rs_files.sort();
     assert!(!rs_files.is_empty());
 
@@ -260,64 +276,67 @@ fn m25_all_codicon_names_exist_in_ttf_mapping() {
     let mut missing = Vec::new();
     for file in &rs_files {
         let src = fs::read_to_string(file).expect("read rs source");
-        let calls = [
-            extract_literal_call_args(&src, "render_codicon", 3),
-            extract_literal_call_args(&src, "codicon_glyph", 0),
-            extract_literal_call_args(&src, "codicon_char", 0),
-            extract_literal_call_args(&src, "render_codicon_or_fallback", 1),
-        ];
-        for name in calls.into_iter().flatten() {
+        for name in extract_literal_call_args(&src, "render_codicon", 3)
+            .into_iter()
+            .chain(extract_literal_call_args(&src, "codicon_char", 0))
+        {
             audited.insert(name.clone());
             match icons.codicon_char(&name) {
-                Some(ch) if ttf_codepoints.contains_key(&u32::from(ch)) => {}
+                Some(ch) if ttf_cmap.get(&u32::from(ch)).is_some_and(|&(gid, bytes)| gid != 0 && bytes > 0) => {}
                 Some(ch) => missing.push(format!(
-                    "{}: `{name}` -> U+{:04X} absent from codicon.ttf",
+                    "{}: `{name}` -> U+{:04X} absent/empty in codicon.ttf",
                     file.display(),
                     u32::from(ch)
                 )),
                 None => missing.push(format!("{}: `{name}` missing from mapping", file.display())),
             }
         }
+        // Every literal passed to `codicon_glyph` or `render_codicon_or_fallback` must be in `codicon_glyph()`.
+        for name in extract_literal_call_args(&src, "codicon_glyph", 0)
+            .into_iter()
+            .chain(extract_literal_call_args(&src, "render_codicon_or_fallback", 1))
+        {
+            audited.insert(name.clone());
+            if codicon_glyph(&name).is_none() {
+                missing.push(format!("{}: `{name}` missing from vsc_ui::codicon_glyph()", file.display()));
+            } else {
+                assert_in_codicon_glyph_and_ttf(&name, &icons, &ttf_cmap);
+            }
+        }
+        // Guard `and_then(...codicon_glyph)` calls on `layout/panel.rs` (`then_some("plug")`).
+        if src.contains("and_then(crate::vsc_ui::codicon_glyph)") {
+            for name in extract_literal_call_args(&src, "then_some", 0) {
+                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                    audited.insert(name.clone());
+                    if codicon_glyph(&name).is_none() {
+                        missing.push(format!(
+                            "{}: then_some({name:?}) passed to codicon_glyph() but missing",
+                            file.display()
+                        ));
+                    } else {
+                        assert_in_codicon_glyph_and_ttf(&name, &icons, &ttf_cmap);
+                    }
+                }
+            }
+        }
     }
 
-    // 3. Also guard `codicon_glyph` table entries (including `folder` used by breadcrumb_picker).
+    // 3. Guard all panel tab icons routed through `and_then(crate::vsc_ui::codicon_glyph)`.
+    for name in ["error", "output", "debug-console", "terminal", "plug"] {
+        assert_in_codicon_glyph_and_ttf(name, &icons, &ttf_cmap);
+    }
+
+    // 4. Guard full `codicon_glyph` table entries (including `folder`).
     assert_eq!(codicon_glyph("folder"), Some('\u{ea83}'));
     for name in [
-        "light-bulb",
-        "new-file",
-        "search",
-        "close",
-        "symbol-method",
-        "arrow-left",
-        "arrow-right",
-        "check",
-        "case-sensitive",
-        "chevron-down",
-        "chevron-right",
-        "folder",
-        "clear-all",
-        "collapse-all",
-        "preserve-case",
-        "refresh",
-        "regex",
-        "replace-all",
-        "replace",
-        "whole-word",
-        "selection",
-        "list-tree",
-        "layout-panel",
-        "layout-sidebar-left",
-        "layout-sidebar-right",
-        "layout-sidebar-right-off",
-        "layout-panel-off",
-        "layout-sidebar-left-off",
+        "light-bulb", "new-file", "search", "close", "symbol-method", "arrow-left", "arrow-right",
+        "check", "case-sensitive", "chevron-down", "chevron-right", "folder", "clear-all",
+        "collapse-all", "preserve-case", "refresh", "regex", "replace-all", "replace",
+        "whole-word", "selection", "list-tree", "error", "output", "debug-console", "terminal",
+        "plug", "layout-panel", "layout-sidebar-left", "layout-sidebar-right",
+        "layout-sidebar-right-off", "layout-panel-off", "layout-sidebar-left-off",
     ] {
-        let ch = codicon_glyph(name).unwrap_or_else(|| panic!("codicon_glyph({name:?}) is None"));
-        assert_eq!(icons.codicon_char(name), Some(ch), "codicon_glyph mismatch for `{name}`");
-        assert!(
-            ttf_codepoints.contains_key(&u32::from(ch)),
-            "codicon_glyph({name:?}) not in codicon.ttf"
-        );
+        assert_in_codicon_glyph_and_ttf(name, &icons, &ttf_cmap);
     }
 
     assert!(
@@ -325,20 +344,16 @@ fn m25_all_codicon_names_exist_in_ttf_mapping() {
         "expected >= 30 distinct literal codicon names across workbench, got {}",
         audited.len()
     );
-    assert!(
-        missing.is_empty(),
-        "workbench codicon audit failed:\n{}",
-        missing.join("\n")
-    );
+    assert!(missing.is_empty(), "workbench codicon audit failed:\n{}", missing.join("\n"));
 }
 
 #[test]
 fn m25_desktop_fonts_unified_and_kinds_retained() {
     let (fonts, kinds) = WorkbenchApp::desktop_fonts_with_kinds();
     let (options, opt_kinds) = WorkbenchApp::window_options_with_fonts(1280, 800);
-
     assert_eq!(kinds, opt_kinds);
     assert_eq!(options.fonts, fonts);
+    assert_eq!(active_system_font().kind, kinds.system, "desktop_fonts_with_kinds must activate system font");
 
     let stack_idx = |k: FontKind| match k {
         FontKind::Custom(i) => Some(usize::from(i)),
@@ -356,88 +371,137 @@ fn m25_desktop_fonts_unified_and_kinds_retained() {
         assert!(sys_idx < fonts.stacks.len());
         assert_eq!(fonts.ui, vec![FontSpec::Name("SF Pro".into())]);
         assert_eq!(fonts.mono.first(), Some(&FontSpec::Name("Menlo".into())));
+        let active = active_system_font();
+        assert_eq!(active.kind, kinds.system);
+        assert!(
+            active.letter_spacing.is_finite() && active.letter_spacing < 0.0,
+            "macOS SF Pro 13px AAT tracking must be active and negative, got {}",
+            active.letter_spacing
+        );
     }
 
+    // Prove `set_font_kinds` is NOT a no-op by passing non-default distinct handles.
+    let alt = WorkbenchFontKinds {
+        codicon: FontKind::Custom(4),
+        seti: FontKind::Custom(5),
+        system: FontKind::Custom(6),
+    };
+    assert_ne!(alt, WorkbenchFontKinds::default());
     let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(alt);
+    assert_eq!(app.font_kinds(), alt);
+    assert_eq!(active_system_font().kind, alt.system);
+    // Restore real desktop handles.
     app.set_font_kinds(kinds);
-    assert_eq!(app.font_kinds(), kinds);
+    assert_eq!(active_system_font().kind, kinds.system);
+
+    // Ensure `crates/rscode/src/main.rs` wires `window_options_with_fonts` into `app.set_font_kinds`.
+    let main_src = fs::read_to_string(workspace_root().join("crates/rscode/src/main.rs"))
+        .expect("read crates/rscode/src/main.rs");
+    assert!(main_src.contains("WorkbenchApp::window_options_with_fonts("));
+    assert!(main_src.contains("app.set_font_kinds(font_kinds)"));
 }
 
 #[test]
 fn m25_panel_tab_bar_uses_unified_measure_and_draw_font() {
-    let path = workspace_root().join("crates/rscode-workbench/src/panel_tab_bar.rs");
-    let src = fs::read_to_string(&path).expect("read panel_tab_bar.rs");
-    let start = src
-        .find("fn panel_label(")
-        .expect("panel_label function exists");
-    let rest = &src[start..];
+    let root = workspace_root();
+    let panel_src = fs::read_to_string(root.join("crates/rscode-workbench/src/panel_tab_bar.rs"))
+        .expect("read panel_tab_bar.rs");
+    let start = panel_src.find("fn panel_label(").expect("panel_label function exists");
+    let rest = &panel_src[start..];
     let body = &rest[..rest.find("\npub(super) fn ").unwrap_or(rest.len())];
+    assert!(!body.contains("Font::ui("), "panel_label must not mix Font::ui with system_font()");
+    assert!(body.contains("let font = crate::vsc_ui::system_font::system_font();"));
+    assert!(body.contains(".measure(font, label)"));
     assert!(
-        !body.contains("Font::ui("),
-        "panel_label must not mix Font::ui with system_font() measurement"
+        body.contains(".font(font.kind)")
+            && body.contains(".letter_spacing(font.letter_spacing)")
+            && body.contains(".text_size(font.size)")
+            && body.contains(".font_normal()")
+    );
+
+    let glass_src = fs::read_to_string(root.join("crates/rscode-workbench/src/vsc_ui/floating_menu/glass.rs"))
+        .expect("read floating_menu/glass.rs");
+    assert!(
+        glass_src.contains("system_font_at(11.0)")
+            && glass_src.contains("ui.font_system().measure(font, label)"),
+        "Classic panel tab width must measure 11px directly instead of scaling 13px Normal"
     );
     assert!(
-        body.contains("system_font()"),
-        "panel_label must measure and draw with system_font()"
+        !glass_src.contains("text_width(ui, label) * size / super::metrics::FONT_SIZE"),
+        "Classic panel tab width must not linearly scale 13px Normal text width"
     );
-    assert!(
-        body.contains(".font(font.kind)") && body.contains(".letter_spacing(font.letter_spacing)"),
-        "panel_label must draw with the exact Font kind and letter_spacing it measured"
-    );
+
+    // Ensure no residual production `cpui::Font::ui(13.0)` / `Font::ui(13.0)` at audited sites.
+    for rel in [
+        "crates/rscode-workbench/src/scm_view/repo_section.rs",
+        "crates/rscode-workbench/src/quick_input/glass.rs",
+        "crates/rscode-workbench/src/vsc_ui/breadcrumbs.rs",
+        "crates/rscode-workbench/src/notifications/toasts.rs",
+    ] {
+        let src = fs::read_to_string(root.join(rel)).expect(rel);
+        assert!(!src.contains("Font::ui(13.0)"), "{rel} still contains Font::ui(13.0)");
+    }
 }
 
 #[test]
-fn m25_platform_default_mono_font_size_matches_ref_core_settings() {
-    let ref_path = workspace_root().join("specs/vscode-1.151.1-ref/ref-core-settings.json");
-    let raw = fs::read_to_string(&ref_path).expect("read ref-core-settings.json");
-    let json: serde_json::Value = serde_json::from_str(&raw).expect("parse ref-core-settings.json");
-    let entries = json
-        .get("settings")
-        .and_then(|v| v.as_array())
-        .expect("ref-core-settings settings array");
-    let chat_editor_fs = entries
-        .iter()
-        .find(|e| e.get("key").and_then(|k| k.as_str()) == Some("chat.editor.fontSize"))
-        .and_then(|e| e.get("default"))
-        .and_then(|d| d.as_str())
-        .expect("chat.editor.fontSize default");
-    assert_eq!(
-        chat_editor_fs, "Wt?12:14",
-        "expected upstream macOS=12 / non-macOS=14 default expression"
-    );
+fn m25_platform_default_mono_font_size_matches_upstream_and_ref() {
+    // Verify against physical `$VSCODE_SRC` when present (ADR-0012/ADR-0013).
+    let vscode_src = std::env::var_os("VSCODE_SRC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".cache/rscode/vscode-1.151.1"));
+    let font_info_path = vscode_src.join("src/vs/editor/common/config/fontInfo.ts");
+    if font_info_path.exists() {
+        let fi = fs::read_to_string(&font_info_path).expect("read fontInfo.ts");
+        assert!(fi.contains("platform.isMacintosh ? 12 : 14"));
+        assert!(fi.contains("DEFAULT_MAC_FONT_FAMILY = 'Menlo, Monaco, \\'Courier New\\', monospace'"));
+        assert!(fi.contains("DEFAULT_WINDOWS_FONT_FAMILY = 'Consolas, \\'Courier New\\', monospace'"));
+        assert!(fi.contains("DEFAULT_LINUX_FONT_FAMILY = '\\'Droid Sans Mono\\', monospace'"));
 
-    let expected = if cfg!(target_os = "macos") {
-        12.0
+        let term_cfg = fs::read_to_string(
+            vscode_src.join("src/vs/workbench/contrib/terminal/common/terminalConfiguration.ts"),
+        )
+        .expect("read terminalConfiguration.ts");
+        assert!(term_cfg.contains("defaultTerminalFontSize = isMacintosh ? 12 : 14"));
+    }
+
+    let expected_i64 = if cfg!(target_os = "macos") { 12 } else { 14 };
+    let expected = expected_i64 as f32;
+    let expected_family = if cfg!(target_os = "macos") {
+        "Menlo, Monaco, 'Courier New', monospace"
+    } else if cfg!(target_os = "windows") {
+        "Consolas, 'Courier New', monospace"
     } else {
-        14.0
+        "'Droid Sans Mono', monospace"
     };
+
+    assert_eq!(DEFAULT_MONO_FONT_SIZE, expected_i64);
+    assert_eq!(DEFAULT_EDITOR_FONT_FAMILY, expected_family);
     assert_eq!(PLATFORM_DEFAULT_MONO_FONT_SIZE, expected);
+    assert_eq!(EDITOR_FONT_SIZE, expected);
+    assert_eq!(TERMINAL_FONT_SIZE, expected);
+    assert_eq!(DiffRenderOptions::default().font_size, expected);
+
+    let editor_desc = find_descriptor("editor.fontSize").expect("editor.fontSize descriptor");
+    let term_desc = find_descriptor("terminal.integrated.fontSize").expect("terminal fontSize descriptor");
+    assert_eq!(editor_desc.default_json, expected_i64.to_string());
+    assert_eq!(term_desc.default_json, expected_i64.to_string());
 
     let defaults = ResolvedSettings::default();
-    let editor = EffectiveEditorSettings::from_resolved(&defaults, None);
-    assert_eq!(editor.render.font_size, expected);
-    assert_eq!(
-        editor.font_family,
-        "Menlo, Monaco, 'Courier New', monospace"
-    );
+    assert_eq!(defaults.editor_font_size(None), expected_i64);
+    assert_eq!(defaults.terminal_font_size(), expected_i64);
+    assert_eq!(defaults.editor_font_family(), expected_family);
 
-    let terminal = EffectiveTerminalSettings::default();
-    assert_eq!(terminal.font_size, expected);
-    assert_eq!(
-        EffectiveTerminalSettings::from_resolved(&defaults).font_size,
-        expected
-    );
+    let editor_def = EffectiveEditorSettings::default();
+    assert_eq!(editor_def.render.font_size, expected);
+    assert_eq!(editor_def.font_family, expected_family);
+    assert_eq!(EffectiveEditorSettings::from_resolved(&defaults, None).render.font_size, expected);
 
-    // Explicit `editor.fontSize: 13` override (used by frozen visual gates) still wins.
-    let explicit = ResolvedSettings::from_jsonc_layers(
-        Some(r#"{ "editor.fontSize": 13 }"#),
-        None,
-    )
-    .expect("resolve explicit settings");
-    assert_eq!(
-        EffectiveEditorSettings::from_resolved(&explicit, None)
-            .render
-            .font_size,
-        13.0
-    );
+    assert_eq!(EffectiveTerminalSettings::default().font_size, expected);
+    assert_eq!(EffectiveTerminalSettings::from_resolved(&defaults).font_size, expected);
+
+    // Explicit `"editor.fontSize": 13` override (used by frozen visual gates) still wins.
+    let explicit = ResolvedSettings::from_jsonc_layers(Some(r#"{ "editor.fontSize": 13 }"#), None)
+        .expect("resolve explicit settings");
+    assert_eq!(EffectiveEditorSettings::from_resolved(&explicit, None).render.font_size, 13.0);
 }

@@ -584,7 +584,7 @@ mod tests {
     #[test]
     fn count_wraps_words_unicode_and_explicit_empty_lines() {
         let fonts = cpui::FontSystem::new(&cpui::FontSet::default()).unwrap();
-        let font = cpui::Font::ui(13.0);
+        let font = crate::vsc_ui::system_font::system_font();
         let width = fonts.measure(font, "abc def");
         assert_eq!(super::wrapped_lines("abc def", width, &fonts, font), 1);
         assert_eq!(super::wrapped_lines("abc def", width - 1.0, &fonts, font), 2);

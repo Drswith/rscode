@@ -171,7 +171,7 @@ pub struct MergedSettingDescriptor {
 }
 
 macro_rules! setting {
-    ($tier:ident, $scope:ident, $key:literal, $cat:literal, $title:literal, $desc:literal, $ty:expr, $def:literal, [$($tag:literal),* $(,)?]) => {
+    ($tier:ident, $scope:ident, $key:literal, $cat:literal, $title:literal, $desc:literal, $ty:expr, $def:expr, [$($tag:literal),* $(,)?]) => {
         SettingDescriptor {
             key: $key,
             category: $cat,
@@ -216,12 +216,21 @@ const INDENT_GUIDES_OPTS: &[&str] = &["always", "onHover", "none"];
 const TELEMETRY_OPTS: &[&str] = &["all", "error", "crash", "off"];
 const UPDATE_MODE_OPTS: &[&str] = &["none", "manual", "start", "default"];
 
+const DEFAULT_MONO_FONT_SIZE_STR: &str = if cfg!(target_os = "macos") { "12" } else { "14" };
+const DEFAULT_EDITOR_FONT_FAMILY_JSON: &str = if cfg!(target_os = "macos") {
+    "\"Menlo, Monaco, 'Courier New', monospace\""
+} else if cfg!(target_os = "windows") {
+    "\"Consolas, 'Courier New', monospace\""
+} else {
+    "\"'Droid Sans Mono', monospace\""
+};
+
 /// Static catalog of 126 honest VS Code setting descriptors (64 Tier A, 50 Tier B, 12 Tier C).
 pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     // --- Tier A: Text Editor (13) ---
     // editorOptions.ts:2201. Save descriptions follow files.contribution.ts:293,426.
-    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls the font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, "13", ["font", "m11"]),
-    setting!(PlannedUnwired, UserOrWorkspace, "editor.fontFamily", "Text Editor", "Font Family", "Controls the editor font family list.", SettingValueType::String, "\"Menlo, Monaco, 'Courier New', monospace\"", ["font", "planned"]),
+    setting!(WiredAndTested, LanguageOverridable, "editor.fontSize", "Text Editor", "Font Size", "Controls the font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(120) }, DEFAULT_MONO_FONT_SIZE_STR, ["font", "m11"]),
+    setting!(PlannedUnwired, UserOrWorkspace, "editor.fontFamily", "Text Editor", "Font Family", "Controls the editor font family list.", SettingValueType::String, DEFAULT_EDITOR_FONT_FAMILY_JSON, ["font", "planned"]),
     setting!(WiredAndTested, UserOrWorkspace, "editor.lineHeight", "Text Editor", "Line Height", "Controls line height (`0` derives from font size).", SettingValueType::Float { min: Some(0.0), max: Some(100.0) }, "0", ["font", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.tabSize", "Text Editor", "Tab Size", "Number of spaces equivalent to one tab.", SettingValueType::Int { min: Some(1), max: Some(16) }, "4", ["indent", "m11"]),
     setting!(WiredAndTested, LanguageOverridable, "editor.insertSpaces", "Text Editor", "Insert Spaces", "Insert spaces when pressing Tab.", SettingValueType::Bool, "true", ["indent", "m11"]),
@@ -289,7 +298,7 @@ pub static SETTING_DESCRIPTORS: &[SettingDescriptor] = &[
     setting!(PlannedUnwired, Window, "window.zoomLevel", "Window", "Zoom Level", "Adjusts overall UI zoom level.", SettingValueType::Float { min: Some(-8.0), max: Some(9.0) }, "0.0", ["zoom", "m12", "planned"]),
 
     // --- Tier A: Terminal (8) ---
-    setting!(WiredAndTested, Window, "terminal.integrated.fontSize", "Terminal", "Terminal Font Size", "Controls integrated terminal font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(100) }, "13", ["terminal", "m11"]),
+    setting!(WiredAndTested, Window, "terminal.integrated.fontSize", "Terminal", "Terminal Font Size", "Controls integrated terminal font size in pixels.", SettingValueType::Int { min: Some(6), max: Some(100) }, DEFAULT_MONO_FONT_SIZE_STR, ["terminal", "m11"]),
     setting!(PlannedUnwired, Window, "terminal.integrated.fontFamily", "Terminal", "Terminal Font Family", "Controls integrated terminal font family.", SettingValueType::String, "\"\"", ["terminal", "planned"]),
     setting!(WiredAndTested, Window, "terminal.integrated.lineHeight", "Terminal", "Terminal Line Height", "Controls integrated terminal line height multiplier.", SettingValueType::Float { min: Some(1.0), max: Some(5.0) }, "1.2", ["terminal", "m11"]),
     setting!(WiredAndTested, Window, "terminal.integrated.scrollback", "Terminal", "Terminal Scrollback", "Maximum scrollback lines retained per terminal.", SettingValueType::Int { min: Some(0), max: Some(100_000) }, "10000", ["terminal", "m11"]),

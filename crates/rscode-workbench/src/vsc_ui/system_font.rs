@@ -10,7 +10,7 @@ thread_local! {
 }
 
 #[cfg(target_os = "macos")]
-static TRACKING: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+static TRACKING: std::sync::OnceLock<[f32; 3]> = std::sync::OnceLock::new();
 
 impl WorkbenchApp {
     /// Registers embedded `codicon.ttf` and `seti.ttf` stacks into `fonts` and returns their kinds.
@@ -20,7 +20,7 @@ impl WorkbenchApp {
             std::fs::read("/System/Library/Fonts/SFNS.ttf")
                 .ok()
                 .map(|data| {
-                    [12.0, FONT_SIZE].map(|size| normal_tracking(&data, size).unwrap_or_default())
+                    [11.0, 12.0, FONT_SIZE].map(|size| normal_tracking(&data, size).unwrap_or_default())
                 })
                 .unwrap_or_default()
         });
@@ -89,6 +89,18 @@ pub(crate) fn activate(kind: FontKind) {
     ACTIVE.set(kind);
 }
 
+/// Returns the currently active system UI [`Font`] at the default `13px` body size.
+#[must_use]
+pub fn active_system_font() -> Font {
+    system_font()
+}
+
+/// Returns the currently active system UI [`Font`] at `size`, including AAT tracking on macOS.
+#[must_use]
+pub fn active_system_font_at(size: f32) -> Font {
+    system_font_at(size)
+}
+
 pub(crate) fn system_font() -> Font {
     system_font_at(FONT_SIZE)
 }
@@ -99,11 +111,14 @@ pub(crate) fn system_font_at(size: f32) -> Font {
     if font.kind != FontKind::Ui
         && let Some(tracking) = TRACKING.get()
     {
-        if size == 12.0 {
+        if size == 11.0 {
             return font.letter_spacing(tracking[0]);
         }
-        if size == FONT_SIZE {
+        if size == 12.0 {
             return font.letter_spacing(tracking[1]);
+        }
+        if size == FONT_SIZE {
+            return font.letter_spacing(tracking[2]);
         }
     }
     font

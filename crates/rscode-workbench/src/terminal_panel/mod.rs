@@ -30,9 +30,10 @@ pub use tree::{
 /// Unique `custom_area` paint tag reserved for the primary integrated terminal canvas (slot 0).
 pub const TERMINAL_CANVAS_TAG: u32 = TERMINAL_CANVAS_TAG_BASE;
 /// Monospace font size used inside the pure-CPU terminal panel (logical pixels).
-pub const TERMINAL_FONT_SIZE: f32 = 13.0;
+/// Matches `Code - OSS 1.151.1` `terminalConfiguration.ts:44` (`12px` macOS, `14px` Windows/Linux).
+pub const TERMINAL_FONT_SIZE: f32 = rscode_workspace::DEFAULT_MONO_FONT_SIZE as f32;
 /// Line height of every terminal row in logical pixels.
-pub const TERMINAL_LINE_HEIGHT: f32 = 18.0;
+pub const TERMINAL_LINE_HEIGHT: f32 = if cfg!(target_os = "macos") { 14.0 } else { 17.0 };
 /// Horizontal inner padding inside the terminal viewport (logical pixels).
 pub const TERMINAL_PAD_X: f32 = 10.0;
 /// Top inner padding inside the terminal viewport (logical pixels).

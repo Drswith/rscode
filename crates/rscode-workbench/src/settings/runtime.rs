@@ -14,16 +14,11 @@ use crate::editor_canvas::{
     CursorStyleMode, EDITOR_FONT_SIZE, EDITOR_LINE_HEIGHT, EditorRenderOptions, LineNumbersMode,
     RenderWhitespaceMode, WordWrapMode,
 };
-use crate::terminal_panel::TERMINAL_LINE_HEIGHT;
 
 /// Platform default monospace font size matching `Code - OSS 1.151.1`
 /// (`fontInfo.ts:239` `EDITOR_FONT_DEFAULTS.fontSize` and `terminalConfiguration.ts:44`
 /// `defaultTerminalFontSize`: `12px` on macOS, `14px` on Windows/Linux).
-pub const PLATFORM_DEFAULT_MONO_FONT_SIZE: f32 = if cfg!(target_os = "macos") {
-    12.0
-} else {
-    14.0
-};
+pub const PLATFORM_DEFAULT_MONO_FONT_SIZE: f32 = rscode_workspace::DEFAULT_MONO_FONT_SIZE as f32;
 
 /// Line ending normalization policy (`files.eol`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,7 +79,7 @@ impl Default for EffectiveEditorSettings {
     fn default() -> Self {
         Self {
             render: EditorRenderOptions::default(),
-            font_family: "Menlo, Monaco, 'Courier New', monospace".to_owned(),
+            font_family: rscode_workspace::DEFAULT_EDITOR_FONT_FAMILY.to_owned(),
             insert_spaces: true,
             detect_indentation: true,
             cursor_blinking: true,
@@ -333,7 +328,7 @@ impl EffectiveTerminalSettings {
         {
             Self::default().line_height
         } else if (font_size - 13.0).abs() < 0.01 && (mult - 1.2).abs() < 0.01 {
-            TERMINAL_LINE_HEIGHT
+            18.0
         } else {
             (font_size * mult).round().max(font_size)
         };

@@ -4,6 +4,20 @@ use serde_json::{Map, Value};
 
 use super::{ResolvedSettings, TypedSettingValue};
 
+/// Platform default monospace font size matching `Code - OSS 1.151.1`
+/// (`src/vs/editor/common/config/fontInfo.ts:239` & `terminalConfiguration.ts:44`).
+pub const DEFAULT_MONO_FONT_SIZE: i64 = if cfg!(target_os = "macos") { 12 } else { 14 };
+
+/// Platform default editor font family matching `Code - OSS 1.151.1`
+/// (`src/vs/editor/common/config/fontInfo.ts:222-236`).
+pub const DEFAULT_EDITOR_FONT_FAMILY: &str = if cfg!(target_os = "macos") {
+    "Menlo, Monaco, 'Courier New', monospace"
+} else if cfg!(target_os = "windows") {
+    "Consolas, 'Courier New', monospace"
+} else {
+    "'Droid Sans Mono', monospace"
+};
+
 impl ResolvedSettings {
     /// Exhaustive 1:1 typed accessor covering every `SettingSupportTier::WiredAndTested` key.
     ///
@@ -146,12 +160,12 @@ impl ResolvedSettings {
     /// Effective `editor.fontSize`.
     #[must_use]
     pub fn editor_font_size(&self, lang_id: Option<&str>) -> i64 {
-        self.int_or("editor.fontSize", lang_id, 13)
+        self.int_or("editor.fontSize", lang_id, DEFAULT_MONO_FONT_SIZE)
     }
     /// Effective `editor.fontFamily`.
     #[must_use]
     pub fn editor_font_family(&self) -> String {
-        self.string_or("editor.fontFamily", None, "Menlo, Monaco, 'Courier New', monospace")
+        self.string_or("editor.fontFamily", None, DEFAULT_EDITOR_FONT_FAMILY)
     }
     /// Effective `editor.lineHeight`.
     #[must_use]
@@ -321,7 +335,7 @@ impl ResolvedSettings {
     /// Effective `terminal.integrated.fontSize`.
     #[must_use]
     pub fn terminal_font_size(&self) -> i64 {
-        self.int_or("terminal.integrated.fontSize", None, 13)
+        self.int_or("terminal.integrated.fontSize", None, DEFAULT_MONO_FONT_SIZE)
     }
     /// Effective `terminal.integrated.cursorBlinking`.
     #[must_use]

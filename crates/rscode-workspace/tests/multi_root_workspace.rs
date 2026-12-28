@@ -345,7 +345,7 @@ fn five_layer_cascade_resolves_per_folder_and_enforces_scope_sandbox() {
     // Window keys accepted from `.code-workspace`, REJECTED from Folder A.
     assert_eq!(s_a.workbench_color_theme(), "Workspace Dark");
     assert!(!s_a.window_command_center());
-    assert_eq!(s_a.terminal_font_size(), 13);
+    assert_eq!(s_a.terminal_font_size(), rscode_workspace::DEFAULT_MONO_FONT_SIZE);
     assert!(s_a.editor_token_color_customizations().is_empty());
     assert_eq!(s_a.effective_value("workbench.custom.futureFlag", None), None);
 

@@ -47,6 +47,7 @@ pub use palette::{
     VscPalette, active_codicon_font, active_seti_font, codicon_glyph, set_active_icon_fonts,
     set_active_vsc_palette,
 };
+pub use system_font::{active_system_font, active_system_font_at};
 pub use pane_stack::{
     MAX_PANE_STACK_ITEMS, PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack,
     VscPaneStackState, compute_pair_drag_ratios, compute_pane_heights,
