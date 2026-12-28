@@ -63,6 +63,15 @@ static ALLOCATOR: Counting = Counting;
 
 #[test]
 fn settled_full_workbench_steady_frames_allocate_zero() {
+    measure_full_workbench(false);
+}
+
+#[test]
+fn m25_custom_terminal_title_steady_frames_allocate_zero() {
+    measure_full_workbench(true);
+}
+
+fn measure_full_workbench(custom_title: bool) {
     let mut fonts = cpui_test::fonts();
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
     let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
@@ -75,6 +84,20 @@ fn settled_full_workbench_steady_frames_allocate_zero() {
     app.side_bar_visible = true;
     app.panel_visible = true;
     app.execute_command(CommandId::SPLIT_EDITOR);
+
+    if custom_title {
+        app.apply_settings_jsonc(
+            Some(r#"{"terminal.integrated.tabs.title":"${process}${separator}${sequence}"}"#),
+            None,
+        ).unwrap();
+        assert_eq!(app.terminal_settings().tabs_title, "${process}${separator}${sequence}");
+        app.panel_tab = rscode_workbench::PanelTab::Terminal;
+        if app.terminals().is_empty() {
+            app.new_terminal();
+        }
+        assert_eq!(app.terminals().len(), 1);
+        app.active_terminal_mut().unwrap().feed_output(b"\x1b]2;steady\x07");
+    }
 
     // Warm up caches and settle layout/fonts/syntax worker.
     let mut last_out = ctx.frame(&mut renderer, &mut app);

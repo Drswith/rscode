@@ -556,6 +556,7 @@ impl WorkbenchApp {
                 tree_action = terminal_panel::render_terminal_tabs_list(
                     ui,
                     &self.terminals,
+                    &self.terminal_settings,
                     self.active_terminal_idx,
                     &self.terminal_split_pairs,
                     &self.terminal_split.groups,
@@ -723,6 +724,7 @@ impl WorkbenchApp {
                 let act = terminal_panel::render_terminal_tabs_list(
                     ui,
                     &self.terminals,
+                    &self.terminal_settings,
                     self.active_terminal_idx,
                     &self.terminal_split_pairs,
                     &self.terminal_split.groups,

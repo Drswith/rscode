@@ -43,8 +43,6 @@ pub struct TerminalSession {
     pub id: u64,
     /// Process/shell display title (e.g. `"zsh"`), never overwritten by OSC `0`/`2` sequences.
     pub title: String,
-    /// Latest dynamic title received via OSC `0` or OSC `2` escape sequences.
-    sequence_title: String,
     /// Current terminal width in columns.
     pub cols: u16,
     /// Current terminal height in rows.
@@ -102,7 +100,6 @@ impl TerminalSession {
         Ok(Self {
             id: opts.id,
             title,
-            sequence_title: String::new(),
             cols,
             rows,
             grid,
@@ -126,7 +123,6 @@ impl TerminalSession {
         Self {
             id,
             title: title.into(),
-            sequence_title: String::new(),
             cols,
             rows,
             grid: TerminalGrid::new(cols, rows, palette, DEFAULT_SCROLLBACK_LIMIT),
@@ -150,7 +146,7 @@ impl TerminalSession {
     /// Latest dynamic title set by OSC `0` or OSC `2` sequences, corresponding to `${sequence}`.
     #[must_use]
     pub fn sequence_title(&self) -> &str {
-        &self.sequence_title
+        self.grid.title()
     }
 
     /// Feeds raw VT/ANSI output bytes directly into the parser and cell grid.
@@ -159,10 +155,6 @@ impl TerminalSession {
             return;
         }
         self.parser.advance(&mut self.grid, bytes);
-        let dynamic_title = self.grid.title();
-        if !dynamic_title.is_empty() && self.sequence_title != dynamic_title {
-            dynamic_title.clone_into(&mut self.sequence_title);
-        }
     }
 
     /// Writes raw user input bytes to the child PTY stdin stream.
@@ -207,10 +199,6 @@ impl TerminalSession {
             match event {
                 PtyEvent::Output(bytes) => {
                     self.parser.advance(&mut self.grid, &bytes);
-                    let dynamic_title = self.grid.title();
-                    if !dynamic_title.is_empty() && self.sequence_title != dynamic_title {
-                        dynamic_title.clone_into(&mut self.sequence_title);
-                    }
                 }
                 PtyEvent::Exited(code) => {
                     self.cached_exit_code = Some(code);

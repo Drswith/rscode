@@ -425,23 +425,12 @@ impl WorkbenchApp {
                         if active_panel_id == ViewContainerId::Terminal {
                             // terminalView.ts shows the session title inline when the tabs tree is hidden.
                             if let [session] = self.terminals.as_slice() {
-                                let title_cow: std::borrow::Cow<'_, str> =
-                                    if self.terminal_settings.tabs_title == "${process}" {
-                                        std::borrow::Cow::Borrowed(session.process_title())
-                                    } else {
-                                        std::borrow::Cow::Owned(
-                                            crate::terminal_panel::format_terminal_tab_title(
-                                                &self.terminal_settings.tabs_title,
-                                                session,
-                                                &self.terminal_settings.tabs_separator,
-                                            ),
-                                        )
-                                    };
+                                let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
                                 let (_, title_resp) = ui
                                     .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
                                     .children_with_response(|ui| {
                                         render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
-                                        ui.text(title_cow.as_ref()).font(font_kinds.system).text_size(11).truncate()
+                                        ui.text(title.as_ref()).font(font_kinds.system).text_size(11).truncate()
                                             .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
                                     });
                                 if !session.sequence_title().is_empty() {

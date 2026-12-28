@@ -37,13 +37,25 @@ impl WorkbenchApp {
         let hard_borders = metrics.has_hard_chrome_borders();
         // Live Electron `1.151.1` keeps Status Bar directly on `statusBar.background`
         // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
-        let bg = to_cpui_color(self.colors.status_bar_bg);
-        let fg = to_cpui_color(self.colors.status_bar_fg);
-        let hover_fg = to_cpui_color(self.colors.status_bar_item_hover_fg);
+        // statusbarColorProvider.ts excludes initialization and honors the user opt-out.
+        use crate::debug::DebugSessionStatus::{Running, Stopped};
+        let debugging = matches!(self.debug.status, Running | Stopped)
+            && ui.local(("debug-status-color", self.settings_revision), || {
+                self.resolved_settings().effective_value("debug.enableStatusBarColor", None)
+                    .and_then(|v| v.as_bool()).unwrap_or(true)
+            });
+        let (bg, fg, hover_fg) = if debugging {
+            let ink = self.colors.status_bar_debugging_fg;
+            (self.colors.status_bar_debugging_bg, ink, ink)
+        } else {
+            (self.colors.status_bar_bg, self.colors.status_bar_fg, self.colors.status_bar_item_hover_fg)
+        };
+        let (bg, fg, hover_fg) = (to_cpui_color(bg), to_cpui_color(fg), to_cpui_color(hover_fg));
         let border = to_cpui_color(self.colors.status_bar_border);
         // theme.ts: statusBarItem.hoverBackground defaults to 12% white or black.
         let channel = if self.is_dark_theme { 1.0 } else { 0.0 };
         let hover_bg = Color { r: channel, g: channel, b: channel, a: 0.12 };
+        let normal = (crate::transparent(), fg, hover_fg, hover_bg);
         let bar_h = metrics.status_bar_height();
         let item_h = metrics.status_bar_item_height();
 
@@ -122,7 +134,13 @@ impl WorkbenchApp {
                         // 1. Remote / Window capsule
                         if sb_vis.is_visible(StatusBarItemId::RemoteHost) {
                             let remote_badge = self.remote.status_badge();
-                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                            let remote = if remote_badge.is_some() && self.colors.status_bar_remote_bg.a != 0 {
+                                (to_cpui_color(self.colors.status_bar_remote_bg), to_cpui_color(self.colors.status_bar_remote_fg),
+                                 to_cpui_color(self.colors.status_bar_remote_hover_fg), to_cpui_color(self.colors.status_bar_remote_hover_bg))
+                            } else {
+                                normal
+                            };
+                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_h, is_modern, remote, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, item_fg);
                                 if let Some(badge) = remote_badge {
                                     ui.text(badge).text_size(12).font_semibold().text_color(item_fg);
@@ -144,7 +162,7 @@ impl WorkbenchApp {
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
                         if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
-                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_h, is_modern, normal, |ui, item_fg| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
                                 let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
                                     "git-commit"
@@ -171,7 +189,7 @@ impl WorkbenchApp {
                             } else {
                                 ("cloud-upload", "Publish Branch (unavailable)")
                             };
-                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_h, is_modern, normal, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, item_fg);
                             });
                             workbench_tooltip(ui, &resp, title, None, Side::Top, &self.keymap, when_ctx);
@@ -179,7 +197,7 @@ impl WorkbenchApp {
 
                         // 3. Problems counter
                         if sb_vis.is_visible(StatusBarItemId::Problems) {
-                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_h, is_modern, fg, hover_fg, hover_bg, |ui, item_fg| {
+                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_h, is_modern, normal, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, item_fg);
                                 ui.text(self.diagnostics.error_count_str())
                                     .text_size(12)
@@ -265,14 +283,19 @@ impl WorkbenchApp {
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
                             let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
-                            let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
+                            let key = 0x5b00_0012_u64;
+                            let (hovered, prev) = status_item_hover_state(ui, key);
+                            let text = if hovered {
+                                to_cpui_color(self.colors.status_bar_prominent_hover_fg)
+                            } else {
+                                self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color)
+                            };
                             // statusbarpart.css: .has-background-color absorbs both 3px margins.
                             // Align the 12px label baseline with the adjacent Codicon line box.
-                            ui.container(entry.mx(0).px(8).bg(prominent))
-                                .hover(|s| s.bg(hover_bg))
-                                .children(|ui| {
-                                    label_text(ui, "Screen Reader Optimized", text);
-                                });
+                            let (_, resp) = ui.container(entry.mx(0).px(8).bg(prominent))
+                                .hover(|s| s.bg(to_cpui_color(self.colors.status_bar_prominent_hover_bg)))
+                                .children_with_response(|ui| label_text(ui, "Screen Reader Optimized", text));
+                            record_status_item_rect(ui, key, prev, resp.rect());
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
                             let (cur_hov, cur_prev) = status_item_hover_state(ui, 0x5b00_0011_u64);
@@ -399,20 +422,17 @@ fn record_status_item_rect(ui: &mut Ui<'_>, key: u64, prev: cpui::Rect, next: cp
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn status_item_box(
     ui: &mut Ui<'_>,
     key: u64,
     item_h: f32,
     is_modern: bool,
-    fg: Color,
-    hover_fg: Color,
-    hover_bg: Color,
+    (bg, fg, hover_fg, hover_bg): (Color, Color, Color, Color),
     content: impl FnOnce(&mut Ui<'_>, Color),
 ) -> ((), cpui::Response) {
     let (hovered, prev) = status_item_hover_state(ui, key);
     let item_fg = if hovered { hover_fg } else { fg };
-    let mut style = Style::row().h(item_h).px(5).gap(4).items_center();
+    let mut style = Style::row().bg(bg).h(item_h).px(5).gap(4).items_center();
     if is_modern {
         style = style.rounded(STATUS_BAR_ITEM_RADIUS);
     }
@@ -467,4 +487,49 @@ fn status_picker_does_not_inherit_a_warm_command_center_hover() {
     assert!(crate::vsc_ui::active_tooltip_id().is_none());
     h.advance(Duration::from_millis(150));
     assert!(crate::vsc_ui::active_tooltip_id().is_some());
+}
+
+#[test]
+fn remote_badge_uses_the_remote_pair_for_both_label_and_icon() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_theme::Rgba8;
+
+    for theme in ["Light 2026", "Dark 2026", "Light Modern", "Dark Modern"] {
+        let mut app = WorkbenchApp::new(Vec::new());
+        let settings = format!(r#"{{"workbench.colorTheme":"{theme}"}}"#);
+        app.apply_settings_jsonc(Some(&settings), None).unwrap();
+        app.remote.status_badge = Some("SSH: host".into());
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        let badge = h.find(Role::Label, "SSH: host").unwrap();
+        let r = badge.rect();
+        let pixels = |h: &Harness<WorkbenchApp>| {
+            let s = h.snapshot();
+            let mut out = Vec::new();
+            for y in r.y.ceil() as usize..r.bottom().floor() as usize {
+                for x in r.x.ceil() as usize - 16..r.right().floor() as usize {
+                    out.push(s.pixels[y * s.width as usize + x] & 0xffffff);
+                }
+            }
+            out
+        };
+        let c = h.app.colors.clone();
+        assert_eq!(c.status_bar_remote_fg, Rgba8::rgb(0xffffff));
+        assert_eq!(c.status_bar_remote_hover_fg, Rgba8::rgb(0xffffff));
+        assert!(pixels(&h).contains(&c.status_bar_remote_bg.to_rgb_u32()));
+        h.move_to(badge.center());
+        h.frame();
+        let hovered = pixels(&h);
+        assert!(hovered.contains(&c.status_bar_remote_hover_bg.to_rgb_u32()));
+        h.move_to((640.0, 400.0));
+        h.app.colors.status_bar_remote_bg = c.status_bar_remote_hover_bg;
+        h.app.colors.status_bar_remote_fg = c.status_bar_remote_hover_fg;
+        h.frame();
+        assert_eq!(pixels(&h), hovered, "{theme}");
+        h.app.colors.status_bar_remote_fg = c.status_bar_remote_hover_bg;
+        h.frame();
+        assert!(pixels(&h).iter().all(|&p| p == c.status_bar_remote_hover_bg.to_rgb_u32()));
+    }
 }

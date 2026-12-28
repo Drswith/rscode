@@ -52,6 +52,19 @@ pub fn format_terminal_tab_title(
     }
 }
 
+pub(crate) fn cached_tab_title(
+    ui: &mut Ui<'_>,
+    session: &TerminalSession,
+    settings: &crate::EffectiveTerminalSettings,
+) -> std::rc::Rc<str> {
+    let template = settings.tabs_title.as_str();
+    let separator = settings.tabs_separator.as_str();
+    ui.local(
+        ("terminal-title", template, separator, session.process_title(), session.sequence_title()),
+        || format_terminal_tab_title(template, session, separator).into(),
+    )
+}
+
 /// Renders the standard Panel top-right action bar icons when the active panel view is Terminal:
 /// `+` (New Terminal + profile dropdown chevron), `Split Terminal`, `Clear`, `Kill Terminal`,
 /// and `Maximize Panel Size`.
@@ -217,6 +230,7 @@ pub fn render_terminal_panel_actions(
 pub fn render_terminal_tabs_list(
     ui: &mut Ui<'_>,
     sessions: &[TerminalSession],
+    settings: &crate::EffectiveTerminalSettings,
     active_idx: usize,
     split_children: &[(u64, u64)],
     split_groups: &[TerminalSplitGroup],
@@ -276,7 +290,7 @@ pub fn render_terminal_tabs_list(
                             let is_active = idx == active_idx;
                             let connector_cue = TerminalSplitGroup::tree_connector(pos, g.len());
                             let row_act = render_terminal_tab_row(
-                                ui, sess, idx, is_active, connector_cue,
+                                ui, sess, settings, idx, is_active, connector_cue,
                                 if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
                                 if is_active { selected_outline } else { to_cpui_color(outline) },
                                 icons, font_kinds, keymap, when_ctx,
@@ -300,7 +314,7 @@ pub fn render_terminal_tabs_list(
                             None
                         };
                         let row_act = render_terminal_tab_row(
-                            ui, sess, idx, is_active, connector_cue,
+                            ui, sess, settings, idx, is_active, connector_cue,
                             if is_active { selected_fg } else { fg }, muted, hover_bg, active_bg, accent,
                             if is_active { selected_outline } else { to_cpui_color(outline) },
                             icons, font_kinds, keymap, when_ctx,
@@ -324,6 +338,7 @@ pub fn render_terminal_tabs_list(
 fn render_terminal_tab_row(
     ui: &mut Ui<'_>,
     sess: &TerminalSession,
+    settings: &crate::EffectiveTerminalSettings,
     idx: usize,
     is_active: bool,
     connector_cue: Option<&'static str>,
@@ -403,7 +418,8 @@ fn render_terminal_tab_row(
                                 // terminalTabsList.ts:387 and style.css:12. Keep the space out of the accessible name.
                                 let font = crate::vsc_ui::system_font::system_font();
                                 let space = ui.font_system().measure(font, " ") + font.letter_spacing;
-                                ui.text(sess.process_title()).ml(space)
+                                let title = cached_tab_title(ui, sess, settings);
+                                ui.text(title.as_ref()).ml(space)
                                     .font(font.kind)
                                     .text_size(font.size)
                                     .letter_spacing(font.letter_spacing)

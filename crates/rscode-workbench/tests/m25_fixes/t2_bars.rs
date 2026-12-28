@@ -67,10 +67,6 @@ fn find_panel_label(h: &Harness<WorkbenchApp>, text: &str) -> cpui_test::Element
         .unwrap_or_else(|| panic!("panel header label `{text}` not found"))
 }
 
-fn luma(rgb: (u8, u8, u8)) -> f32 {
-    0.2126 * f32::from(rgb.0) + 0.7152 * f32::from(rgb.1) + 0.0722 * f32::from(rgb.2)
-}
-
 /// ADR-0013 §2.1 (#1): Terminal `+` button is a symmetric 22x22 rounded(4) hit target with
 /// centered codicon and non-overlapping boundary before the profile dropdown `▾`.
 #[test]
@@ -156,70 +152,69 @@ fn t2_terminal_osc_title_preserves_process_title_in_panel_header() {
     let mut h = make_app("Dark 2026", true);
     h.app.panel_visible = true;
     h.app.panel_tab = PanelTab::Terminal;
-    let shell_path = if Path::new("/bin/zsh").exists() {
-        Some("/bin/zsh".to_owned())
-    } else {
-        None
-    };
-    let mut sess = if let Some(shell) = shell_path {
-        match TerminalSession::spawn(
+    if h.app.terminals().is_empty() {
+        h.app.new_terminal();
+    }
+    assert_eq!(h.app.terminals().len(), 1);
+    let id = h.app.active_terminal().unwrap().id;
+    let mut sess = if Path::new("/bin/zsh").try_exists().unwrap() {
+        TerminalSession::spawn_with_options(
             Path::new("."),
-            Some(&shell),
-            80,
-            24,
-            Box::new(|| {}),
-        ) {
-            Ok(s) => s,
-            Err(_) => TerminalSession::headless(9001, "zsh", 80, 24, TerminalPalette::dark_modern()),
-        }
+            rscode_terminal::TerminalSpawnOptions {
+                id,
+                shell: Some("/bin/zsh".into()),
+                args: vec!["-f".into()],
+                title: None,
+                cols: 80,
+                rows: 24,
+                palette: TerminalPalette::dark_modern(),
+                scrollback_limit: 1000,
+                wake: Box::new(|| {}),
+            },
+        )
+        .expect("spawn /bin/zsh -f without user startup scripts")
     } else {
-        TerminalSession::headless(9001, "zsh", 80, 24, TerminalPalette::dark_modern())
+        TerminalSession::headless(id, "zsh", 80, 24, TerminalPalette::dark_modern())
     };
     sess.feed_output(seq.as_bytes());
     assert_eq!(sess.process_title(), "zsh");
     assert_eq!(sess.sequence_title(), osc_title);
-    assert_eq!(
-        format_terminal_tab_title("${process}", &sess, " - "),
-        "zsh"
-    );
+    assert_eq!(format_terminal_tab_title("${process}", &sess, " - "), "zsh");
     assert_eq!(
         format_terminal_tab_title("${process}${separator}${sequence}", &sess, " - "),
         format!("zsh - {osc_title}")
     );
-    assert_eq!(
-        format_terminal_tab_title("${sequence}", &sess, " - "),
-        osc_title
-    );
+    assert_eq!(format_terminal_tab_title("${sequence}", &sess, " - "), osc_title);
 
-    if h.app.terminals().is_empty() {
-        h.app.new_terminal();
-    }
-    while h.app.terminals().len() > 1 {
-        h.app.kill_active_terminal();
-    }
-    assert_eq!(h.app.terminals().len(), 1);
-    let expected_proc = h
-        .app
-        .active_terminal_mut()
-        .expect("active terminal session")
-        .process_title()
-        .to_owned();
-    h.app
-        .active_terminal_mut()
-        .expect("active terminal session")
-        .feed_output(seq.as_bytes());
+    *h.app.active_terminal_mut().unwrap() = sess;
     h.settle();
-
-    // Panel header displays the short process title (NOT the full OSC string).
-    let label = find_panel_label(&h, &expected_proc);
-    assert_eq!(label.name(), Some(expected_proc.as_str()));
+    assert_eq!(find_panel_label(&h, "zsh").name(), Some("zsh"));
     assert!(
-        h.all(Role::Label)
-            .iter()
-            .all(|el| el.name() != Some(osc_title)),
+        h.all(Role::Label).iter().all(|el| el.name() != Some(osc_title)),
         "panel header must not render raw OSC sequence title by default"
     );
     assert_eq!(h.app.active_terminal().unwrap().sequence_title(), osc_title);
+    h.app.apply_settings_jsonc(Some(r#"{"terminal.integrated.tabs.title":"${process}${separator}${sequence}","terminal.integrated.tabs.separator":" / "}"#), None).unwrap();
+    h.settle();
+    find_panel_label(&h, &format!("zsh / {osc_title}"));
+    h.app
+        .active_terminal_mut()
+        .unwrap()
+        .feed_output(b"\x1b]0;next\x07");
+    h.settle();
+    find_panel_label(&h, "zsh / next");
+    h.app.active_terminal_mut().unwrap().feed_output(b"\x1b]2;\x07");
+    h.settle();
+    assert_eq!(h.app.active_terminal().unwrap().sequence_title(), "");
+    find_panel_label(&h, "zsh");
+    h.app
+        .active_terminal_mut()
+        .unwrap()
+        .feed_output(b"\x1b]2;tree\x07");
+    h.app.new_terminal();
+    h.settle();
+    assert!(h.find(Role::Label, "zsh / tree").is_some());
+    h.app.kill_active_terminal();
     h.app.kill_active_terminal();
 }
 
@@ -235,7 +230,11 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
     let panel = h.app.last_layout.panel_rect.expect("panel rect");
     let divider_c = h.app.colors.tab_divider;
     let divider_rgb = (divider_c.r, divider_c.g, divider_c.b);
-    let hover_c = h.app.colors.modern_tab_hover_bg;
+    let hover_c = h
+        .app
+        .colors
+        .modern_tab_hover_bg
+        .blend_over(h.app.colors.connected_tabs_bg);
     let hover_rgb = (hover_c.r, hover_c.g, hover_c.b);
 
     let output_el = find_panel_label(&h, "Output");
@@ -308,14 +307,41 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
 
     // Measure horizontal pill edges above glyph ink by diffing against idle frame.
     let py = (panel.y + 7.0).round() as usize;
-    let _ = hover_rgb;
+    let seam = dbg_term_x1 - 16;
+    // The 7px concave arc starts at different rows in each column. Compare the
+    // actual idle shoulder to the last solid pill pixel above it, including AA.
+    let top = panel.y.round() as i32;
+    let mut overlap_columns = 0;
+    for x in seam - 7..seam {
+        let color = |snap: &Snap, y: i32| px_rgb(snap, x as f32, y as f32);
+        let shoulder_top = (top + 26..=top + 32)
+            .find(|&y| color(&idle, y) != rail_rgb)
+            .expect("visible shoulder or bottom stroke");
+        let is_pill = |y| rgb_dist(color(&hov_dbg, y), hover_rgb) <= 1;
+        if let Some(pill_bottom) = (top + 16..=top + 32).rev().find(|&y| is_pill(y)) {
+            assert!(pill_bottom < shoulder_top, "pill touches shoulder at {x}");
+            overlap_columns += 1;
+        }
+        for y in shoulder_top..=top + 32 {
+            assert!(!is_pill(y));
+            assert_eq!(color(&hov_dbg, y), color(&idle, y), "shoulder changed at {x},{y}");
+        }
+    }
+    assert!(overlap_columns >= 4);
     let mut pill_xs = Vec::new();
     for x in out_dbg_x0..dbg_term_x1 {
-        if rgb_dist(px_rgb(&hov_dbg, x as f32, py as f32), px_rgb(&idle, x as f32, py as f32)) > 4 {
+        if rgb_dist(
+            px_rgb(&hov_dbg, x as f32, py as f32),
+            px_rgb(&idle, x as f32, py as f32),
+        ) > 4
+        {
             pill_xs.push(x);
         }
     }
-    assert!(!pill_xs.is_empty(), "hovered Debug Console pill must render hover_bg");
+    assert!(
+        !pill_xs.is_empty(),
+        "hovered Debug Console pill must render hover_bg"
+    );
     let pill_left = *pill_xs.first().unwrap() as f32;
     let pill_right = (*pill_xs.last().unwrap() + 1) as f32;
     let (dbg_left_edge, dbg_right_edge) = (debug_el.rect().x, debug_el.rect().right());
@@ -328,7 +354,7 @@ fn t2_panel_tab_hover_hides_both_adjacent_dividers_with_symmetric_margins() {
 }
 
 /// ADR-0013 §2.9 (#9): Parse `statusBarItem.hoverForeground` and brighten text/icons on hover
-/// across Dark 2026, Light 2026, and Dark Modern.
+/// across both 2026 and both Modern themes.
 #[test]
 fn t2_status_bar_hover_foreground_brightens_item_text() {
     let d26 = ThemePackage::dark_2026();
@@ -349,67 +375,163 @@ fn t2_status_bar_hover_foreground_brightens_item_text() {
         r##"{"type":"dark","colors":{"statusBar.foreground":"#778899"}}"##,
     )
     .expect("load minimal theme");
-    assert_eq!(fallback_theme.colors.status_bar_item_hover_fg, Rgba8::rgb(0x778899));
+    assert_eq!(
+        fallback_theme.colors.status_bar_item_hover_fg,
+        Rgba8::rgb(0x778899)
+    );
 
-    for (theme_id, modern, expect_brighter, expected_rgb) in [
-        ("Dark 2026", true, true, Rgba8::rgb(0xFFFFFF)),
-        ("Light 2026", true, false, Rgba8::rgb(0x000000)),
-        ("Dark Modern", false, true, Rgba8::rgb(0xFFFFFF)),
+    assert_eq!(fallback_theme.colors.status_bar_remote_fg, Rgba8::rgb(0x778899));
+    assert_eq!(
+        fallback_theme.colors.status_bar_remote_hover_fg,
+        Rgba8::rgb(0x778899)
+    );
+    assert_eq!(l26.colors.status_bar_remote_hover_bg, Rgba8::rgb(0x0063C1));
+    assert_eq!(l26.colors.status_bar_remote_hover_fg, Rgba8::rgb(0xffffff));
+    assert_eq!(l26.colors.status_bar_debugging_fg, Rgba8::rgb(0xffffff));
+
+    let special = ThemeLoader::load_from_jsonc(
+        "special",
+        r##"{"colors":{
+        "statusBarItem.hoverForeground":"#abcdef",
+        "statusBarItem.remoteForeground":"#102030",
+        "statusBarItem.prominentForeground":"#456789"
+    }}"##,
+    )
+    .unwrap()
+    .colors;
+    assert_eq!(special.status_bar_remote_hover_fg, Rgba8::rgb(0x102030));
+    assert_eq!(special.status_bar_prominent_hover_fg, Rgba8::rgb(0x456789));
+
+    for (theme, modern, dark) in [
+        ("Dark 2026", true, true),
+        ("Light 2026", true, false),
+        ("Dark Modern", false, true),
+        ("Light Modern", false, false),
     ] {
-        let mut h = make_app(theme_id, modern);
-        assert_eq!(h.app.colors.status_bar_item_hover_fg, expected_rgb);
+        let mut h = make_app(theme, modern);
+        let json = format!(
+            r#"{{"workbench.colorTheme":"{theme}","workbench.experimental.modernUI":{modern},"editor.accessibilitySupport":"on"}}"#
+        );
+        h.app.apply_settings_jsonc(Some(&json), None).unwrap();
+        h.app
+            .open_memory_buffer("sample.rs".into(), "fn main() {}", false);
+        h.app
+            .ext_ui_mut()
+            .status_bar_items
+            .push(rscode_workbench::ExtensionStatusBarItem {
+                plugin_id: "example".into(),
+                item_id: "test".into(),
+                text: "Extension".into(),
+                tooltip: None,
+                command: None,
+            });
+        h.settle();
+        let c = h.app.colors.clone();
+        let expected = Rgba8::rgb(if dark { 0xffffff } else { 0 });
+        assert_eq!(c.status_bar_item_hover_fg, expected);
         let pal = VscPalette::current();
-        assert_eq!((pal.status_bar_item_hover_fg.r * 255.0).round() as u8, expected_rgb.r);
-        assert_eq!((pal.status_bar_item_hover_fg.g * 255.0).round() as u8, expected_rgb.g);
-        assert_eq!((pal.status_bar_item_hover_fg.b * 255.0).round() as u8, expected_rgb.b);
-
-        let bar = h.app.last_layout.status_bar_rect.expect("status bar rect");
-        let rust_el = h
-            .all(Role::Label)
-            .into_iter()
-            .find(|el| {
-                el.name() == Some("Rust")
-                    && bar.contains(el.center().0, el.center().1)
-            })
-            .expect("Rust status bar label");
-        let r = rust_el.rect();
-
-        let idle = capture(&h);
-        let extreme_luma = |snap: &Snap, pick_max: bool| -> f32 {
-            let mut best = if pick_max { 0.0_f32 } else { 255.0_f32 };
-            for y in (r.y.floor() as i32)..=(r.bottom().ceil() as i32) {
-                for x in (r.x.floor() as i32)..=(r.right().ceil() as i32) {
-                    let l = luma(px_rgb(snap, x as f32, y as f32));
-                    best = if pick_max { best.max(l) } else { best.min(l) };
-                }
-            }
-            best
-        };
-        let idle_ext = extreme_luma(&idle, expect_brighter);
-
-        h.move_to(rust_el.center());
-        h.frame();
-        let hovered = capture(&h);
-        let hov_ext = extreme_luma(&hovered, expect_brighter);
-
-        if expect_brighter {
-            assert!(
-                hov_ext > idle_ext + 20.0,
-                "{theme_id}: hovering 'Rust' must brighten text ink (idle={idle_ext:.1}, hovered={hov_ext:.1})"
-            );
-            assert!(
-                hov_ext >= 220.0,
-                "{theme_id}: hovered 'Rust' peak luma should approach #FFFFFF, got {hov_ext:.1}"
-            );
-        } else {
-            assert!(
-                hov_ext + 20.0 < idle_ext,
-                "{theme_id}: hovering 'Rust' must darken text ink toward #000000 (idle={idle_ext:.1}, hovered={hov_ext:.1})"
-            );
-            assert!(
-                hov_ext <= 40.0,
-                "{theme_id}: hovered 'Rust' min luma should approach #000000, got {hov_ext:.1}"
-            );
+        assert_eq!(
+            pal.status_bar_item_hover_fg,
+            cpui::Color::hex(expected.to_rgb_u32())
+        );
+        let icons = VsCodeIconTheme::builtin_for_appearance(dark);
+        let glyph = |name| icons.codicon_char(name).unwrap().to_string();
+        for label in [
+            "Rust",
+            "Ln 1, Col 1",
+            "main",
+            "Extension",
+            "UTF-8",
+            "LF",
+            "Spaces: 4",
+            &glyph("git-branch"),
+            &glyph("remote"),
+            &glyph("bell"),
+            &glyph("bracket"),
+            &glyph("error"),
+        ] {
+            check_hover(&mut h, label, expected, None);
         }
+        check_hover(
+            &mut h,
+            "Screen Reader Optimized",
+            c.status_bar_prominent_hover_fg,
+            Some(c.status_bar_prominent_hover_bg.blend_over(c.status_bar_bg)),
+        );
+        h.app.debug.status = rscode_workbench::debug::DebugSessionStatus::Running;
+        h.settle();
+        let bar = h.app.last_layout.status_bar_rect.unwrap();
+        let bg = c.status_bar_debugging_bg;
+        assert_eq!(px_rgb(&capture(&h), 640.0, bar.y + 8.0), (bg.r, bg.g, bg.b));
+        check_hover(&mut h, "Rust", c.status_bar_debugging_fg, None);
     }
+}
+
+// Repaint the identical glyph at rest with the specified ink on the sampled
+// hover surface. Exact pixel equality includes every antialiased edge.
+fn check_hover(h: &mut Harness<WorkbenchApp>, label: &str, expected: Rgba8, bg: Option<Rgba8>) {
+    let bar = h.app.last_layout.status_bar_rect.unwrap();
+    let el = h
+        .all(Role::Label)
+        .into_iter()
+        .find(|el| el.name() == Some(label) && bar.contains(el.center().0, el.center().1))
+        .unwrap_or_else(|| panic!("missing {label}"));
+    let r = el.rect();
+    let crop = |snap: &Snap| {
+        let mut pixels = Vec::new();
+        for y in r.y.ceil() as i32 + 1..r.bottom().floor() as i32 - 1 {
+            for x in r.x.ceil() as i32..r.right().floor() as i32 {
+                pixels.push(px_rgb(snap, x as f32, y as f32));
+            }
+        }
+        pixels
+    };
+    let saved = h.app.colors.clone();
+    let debug = h.app.debug.status;
+    h.move_to(el.center());
+    h.frame();
+    let actual = capture(h);
+    let surface = px_rgb(&actual, r.x - 2.0, el.center().1);
+    if let Some(bg) = bg {
+        assert!(
+            rgb_dist(surface, (bg.r, bg.g, bg.b)) <= 1,
+            "{label} {surface:?} vs {bg:?}"
+        );
+    }
+    let pixels = crop(&actual);
+    assert!(
+        pixels.iter().any(|&p| rgb_dist(p, surface) > 20),
+        "missing ink {label}"
+    );
+    h.move_to((640.0, 400.0));
+    h.app.debug.status = rscode_workbench::debug::DebugSessionStatus::Idle;
+    h.app.colors.status_bar_bg = Rgba8 {
+        r: surface.0,
+        g: surface.1,
+        b: surface.2,
+        a: 255,
+    };
+    h.app.colors.status_bar_fg = expected;
+    h.app.colors.status_bar_prominent_fg = Some(expected);
+    h.app.colors.status_bar_prominent_bg = h.app.colors.status_bar_bg;
+    h.frame();
+    let reference = crop(&capture(h));
+    let delta = pixels
+        .iter()
+        .zip(reference)
+        .map(|(&a, b)| rgb_dist(a, b))
+        .max()
+        .unwrap();
+    assert_eq!(delta, 0, "{label} expected {expected:?} over {surface:?}");
+    // A fixed or ignored ink color must not pass by matching itself.
+    h.app.colors.status_bar_fg = h.app.colors.status_bar_bg;
+    h.app.colors.status_bar_prominent_fg = Some(h.app.colors.status_bar_bg);
+    h.frame();
+    assert!(
+        crop(&capture(h)).iter().all(|&p| rgb_dist(p, surface) <= 1),
+        "{label}"
+    );
+    h.app.colors = saved;
+    h.app.debug.status = debug;
+    h.frame();
 }
