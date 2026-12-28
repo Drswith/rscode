@@ -203,6 +203,9 @@ fn settled_multi_root_explorer_allocates_zero() {
     std::thread::sleep(std::time::Duration::from_millis(250));
     app.poll_background_updates();
     let mut last_out = ctx.frame(&mut renderer, &mut app);
+    // Wait for frame-spawned background glyph caches (e.g. editor decorations) to finish
+    // before entering the 16-frame zero-allocation measurement window.
+    std::thread::sleep(std::time::Duration::from_millis(250));
     for _ in 0..8 {
         app.poll_background_updates();
         last_out = ctx.frame(&mut renderer, &mut app);
