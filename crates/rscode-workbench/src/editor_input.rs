@@ -133,6 +133,11 @@ impl WorkbenchApp {
                     if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
                         ui.set_cursor(CursorIcon::Pointer);
                         self.hover_card.dwell_target = None;
+                    } else if local_x < code_x {
+                        // lineNumbers.css and margin.css use the arrow throughout the gutter.
+                        // Use the same metrics as hit testing after zoom, folding or a split.
+                        ui.set_cursor(CursorIcon::Default);
+                        self.hover_card.dwell_target = None;
                     } else {
                         ui.set_cursor(CursorIcon::Text);
                         if self.lsp_supervisor.is_some()

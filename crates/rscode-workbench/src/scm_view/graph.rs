@@ -16,6 +16,8 @@ use rscode_workspace::{
 };
 
 use super::{ScmAction, ScmViewState};
+use crate::explorer::row::{RowInteraction, row_menu};
+use crate::menus::MenuId;
 use crate::vsc_ui::VscScrollArea;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color, transparent};
 
@@ -180,6 +182,7 @@ pub(super) fn render_graph_pane(
                         commit,
                         canvas_w,
                         is_selected,
+                        state.always_show_actions,
                         bg,
                         fg,
                         muted,
@@ -230,6 +233,7 @@ fn render_commit_row(
     commit: &GitHistoryCommit,
     canvas_w: f32,
     is_selected: bool,
+    always_show_actions: bool,
     bg: Color,
     fg: Color,
     muted: Color,
@@ -243,13 +247,15 @@ fn render_commit_row(
     let row_bg = if is_selected { sel_bg } else { transparent() };
     let dot_bg = if is_selected { sel_bg } else { bg };
     let row_key = 900_000_u64 + idx as u64;
+    let show_actions = RowInteraction::reveal(ui, row_key, is_selected || always_show_actions);
+    let mut hit = RowInteraction::default();
 
     let (_, resp) = ui.key(row_key, |ui| {
         ui.container(
             Style::row()
                 .w_fill()
                 .h(SWIMLANE_HEIGHT)
-                .pr(8)
+                .pr(super::tree_content_inset())
                 .gap(4)
                 .items_center()
                 .justify_between()
@@ -288,6 +294,13 @@ fn render_commit_row(
             for git_ref in &commit.refs {
                 render_ref_capsule(ui, git_ref, theme, icons, font_kinds);
             }
+            if show_actions && hit.toolbar(
+                ui, "scm.history.row",
+                [("workbench.scm.action.graph.viewChanges", "Open Changes", "diff-multiple", "↔")],
+                icons, font_kinds, fg,
+            ).is_some() {
+                action = ScmAction::SelectCommit(commit.hash.clone());
+            }
         })
     });
 
@@ -295,11 +308,35 @@ fn render_commit_row(
         g.commit_row_count += 1;
         g.commit_rows.push(resp.rect());
     });
+    hit.track(ui, row_key, &resp);
+    if !hit.on_action {
+        super::history_hover::show(ui, &resp, commit);
+    }
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if resp.clicked() {
+    let mut routes = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
+        crate::menus::builders::append_history_commands(
+            menu, &commit.refs,
+            &crate::menus::MenuWhenEnv::from_when_context(Default::default()),
+            |cmd| match cmd {
+                "workbench.scm.action.graph.viewChanges" => Some(("workbench.scm.action.graph.viewChanges", true)),
+                "git.copyCommitId" => Some(("git.copyCommitId", true)),
+                "git.copyCommitMessage" => Some(("git.copyCommitMessage", true)),
+                id if id.starts_with("git.") => Some(("", false)),
+                _ => None,
+            }, &mut routes,
+        );
+    });
+    let command = routes.into_iter().find_map(|(id, command)| (Some(id) == chosen).then_some(command));
+    if resp.clicked() || command == Some("workbench.scm.action.graph.viewChanges") {
         action = ScmAction::SelectCommit(commit.hash.clone());
+    }
+    match command {
+        Some("git.copyCommitId") => ui.copy_text(&commit.hash),
+        Some("git.copyCommitMessage") => ui.copy_text(&commit.message),
+        _ => {}
     }
     action
 }
@@ -416,7 +453,14 @@ fn render_commit_details(
             if resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            if resp.clicked() {
+            crate::vsc_ui::VscHoverTooltip::show_explorer_row(ui, &resp, file.rel_path.display());
+            if row_menu(ui, &resp, MenuId::ScmHistoryItemChangeContext, |cmd| {
+                cmd == "workbench.scm.action.graph.openFile"
+            })
+            .is_some()
+            {
+                action = ScmAction::OpenFile(file.rel_path.clone());
+            } else if resp.clicked() {
                 action = ScmAction::OpenCommitDiff {
                     commit_hash: details.hash.clone(),
                     rel_path: file.rel_path.clone(),

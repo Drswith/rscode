@@ -251,6 +251,7 @@ fn render_single_row(
         _ => badge.map_or(fg, |(_, c)| c),
     };
 
+    let mut hit = crate::explorer::row::RowInteraction::default();
     let (_, row_resp) = ui.key(node_id, |ui| {
         ui.container(
             Style::row()
@@ -278,6 +279,7 @@ fn render_single_row(
                 .children(|ui| {
                     render_tree_indent_guides(ui, depth, muted, false, None);
                     let (icon_rect, slot_rect) = render_explorer_row_prefix(
+                        &mut hit,
                         ui,
                         is_dir,
                         is_expanded,
@@ -306,6 +308,7 @@ fn render_single_row(
     VscHoverTooltip::show_explorer_row(ui, &row_resp, rel_path.display());
 
     let mut action = ExplorerAction::None;
+    let row_resp = hit.target(row_resp);
     if row_resp.secondary_clicked() {
         crate::focus_zone::lock_context_menu_target(
             crate::focus_zone::FocusZone::Explorer,

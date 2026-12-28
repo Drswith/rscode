@@ -155,6 +155,7 @@ impl<'a> VscInputOptionToggle<'a> {
         if resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
+        super::action::bind(ui, &resp, "", opt.aria_label);
         resp.clicked()
     }
 }
@@ -309,6 +310,7 @@ impl VscTextInput {
                     if clr_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
+                    super::action::bind(ui, &clr_r, "", "Clear");
                     if clr_r.clicked() {
                         do_clear = true;
                     }
@@ -538,6 +540,9 @@ impl VscTextInput {
                     });
                 }
                 trailing(ui, &pal);
+                if toggled_option.is_some() {
+                    ui.focus(&input);
+                }
                 input
             });
 
@@ -560,9 +565,10 @@ impl VscTextInput {
     ) -> Response {
         let mut theme = ui.theme();
         theme.muted_foreground = placeholder_fg;
-        ui.with_theme(theme, |ui| {
+        let hint = placeholder.into();
+        let response = ui.with_theme(theme, |ui| {
             let input = ui.text_input(value).unframed().w_fill();
-            let mut input = match placeholder.into() {
+            let mut input = match hint {
                 InputHint::Placeholder(text) => input.placeholder(text),
                 InputHint::Label(text) => input.aria_label(text),
             };
@@ -575,7 +581,16 @@ impl VscTextInput {
                 input = input.autofocus();
             }
             input.response()
-        })
+        });
+        // inputBox.ts sets the placeholder as the hover on the editable part.
+        // Quick Input owns its rich input backdrop and hover separately.
+        if let InputHint::Placeholder(label) = hint
+            && !label.is_empty()
+            && super::tooltip::current_hover_group() != Some(super::HoverGroup::QuickInput)
+        {
+            super::VscHoverTooltip::show_input_hint(ui, &response, response.rect(), label, None);
+        }
+        response
     }
 }
 

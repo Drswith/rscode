@@ -65,9 +65,7 @@ pub(crate) fn cached_tab_title(
     )
 }
 
-/// Renders the standard Panel top-right action bar icons when the active panel view is Terminal:
-/// `+` (New Terminal + profile dropdown chevron), `Split Terminal`, `Clear`, `Kill Terminal`,
-/// and `Maximize Panel Size`.
+/// Renders the terminal toolbar on an isolated host with no attached profile catalog.
 #[allow(clippy::too_many_arguments)]
 pub fn render_terminal_panel_actions(
     ui: &mut Ui<'_>,
@@ -78,147 +76,184 @@ pub fn render_terminal_panel_actions(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) -> TerminalPanelAction {
+    render_terminal_toolbar(ui, true, &[], theme, icons, font_kinds, keymap, when_ctx)
+}
+
+/// terminalMenus.ts:426–541. The inline split/kill actions move to each terminal
+/// row when the instance list contains multiple groups.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_terminal_toolbar(
+    ui: &mut Ui<'_>,
+    inline: bool,
+    profiles: &[super::profiles::Shell],
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    keymap: &KeychordMachine,
+    when_ctx: WhenContext,
+) -> TerminalPanelAction {
+    use crate::vsc_ui::{VscIconButton, action};
     let muted = to_cpui_color(theme.colors.icon_fg);
     let hover_bg = to_cpui_color(theme.colors.list_hover_bg);
-    let mut action = TerminalPanelAction::None;
+    let mut picked = TerminalPanelAction::None;
+    let icon = |ui: &mut Ui<'_>, name, fallback| {
+        VscIconButton::show(ui, hover_bg, |ui, _| {
+            render_codicon(ui, icons, font_kinds, name, fallback, 16.0, muted);
+        })
+    };
 
     ui.row().gap(4).items_center().children(|ui| {
-        // Symmetric 22x22 primary action hit target matching dropdown.css / actionbar.css.
-        ui.row().gap(0).items_center().children(|ui| {
-            let (_, new_r) = ui
-                .container(Style::row().size(22, 22).rounded(4).center())
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "add", "+", 16.0, muted);
-                });
-            workbench_tooltip(
-                ui,
-                &new_r,
-                "New Terminal",
-                Some(CommandId::TERMINAL_NEW),
-                Side::Top,
-                keymap,
-                when_ctx,
-            );
-            if new_r.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if new_r.clicked() {
-                action = TerminalPanelAction::NewTerminal;
-            }
-
-            // Profile dropdown chevron (dropdown.css:38-44 applies the -3px shift to the chevron,
-            // leaving the primary `+` button a full symmetric 22x22 rounded(4) hit area).
-            let (_, prof_r) = ui
-                .container(Style::row().size(13, 22).pr(3).rounded(4).center())
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12.0, crate::vsc_ui::codicon_ink(muted));
-                });
-            workbench_tooltip(
-                ui,
-                &prof_r,
-                "Launch Profile...",
-                None,
-                Side::Top,
-                keymap,
-                when_ctx,
-            );
-            if prof_r.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            if prof_r.clicked() {
-                action = TerminalPanelAction::SelectProfile;
-            }
-        });
-
-        // Split Terminal
-        let (_, split_r) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "split-horizontal", "◫", 16.0, muted);
-            });
-        workbench_tooltip(
-            ui,
-            &split_r,
-            "Split Terminal",
-            Some(CommandId::TERMINAL_SPLIT),
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if split_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if split_r.clicked() {
-            action = TerminalPanelAction::SplitTerminal(None);
-        }
-
-        // Kill Active Terminal
-        let (_, kill_r) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "trash", "🗑", 16.0, muted);
-            });
-        workbench_tooltip(
-            ui,
-            &kill_r,
-            "Kill Terminal",
-            Some(CommandId::TERMINAL_KILL),
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if kill_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if kill_r.clicked() {
-            action = TerminalPanelAction::KillActive;
-        }
-
-        // terminalMenus.ts:532 keeps Clear Terminal in overflow by default.
-        let (_, more_r) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, crate::vsc_ui::codicon_ink(muted));
-            });
-        workbench_tooltip(
-            ui,
-            &more_r,
-            "More Actions...",
-            None,
-            Side::Top,
-            keymap,
-            when_ctx,
-        );
-        if more_r.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        let mut clear = None;
-        let picked = crate::vsc_ui::vsc_dropdown_menu(ui, &more_r, |menu| {
-            let registry = crate::menus::global_menu_registry();
-            let command = crate::nls::keys::MI_CLEAR_TERMINAL;
-            if registry.entries_for(crate::menus::MenuId::TerminalInstanceContext)
-                .any(|e| e.command_id == command.key)
-            {
-                let mut item = menu.item(command.default_en);
-                if let Some(keys) = crate::tooltip::format_command_shortcut(
-                    keymap, CommandId::TERMINAL_CLEAR, when_ctx,
-                ) {
-                    item = item.shortcut(keys);
+        let toolbar = action::Toolbar::new(ui, "terminal.title", [
+            CommandId::TERMINAL_NEW.0, CommandId::TERMINAL_SPLIT.0, CommandId::TERMINAL_KILL.0,
+        ]).with_titles(["New Terminal", "Split Terminal", "Kill Terminal"]);
+        if !inline || toolbar.visible(0) {
+            let (primary, chevron) = ui.row().items_center().children(|ui| {
+                let new_r = icon(ui, "add", "+");
+                new_terminal_hover(ui, &new_r, keymap, when_ctx);
+                if new_r.clicked() {
+                    picked = if ui.input().shortcuts.iter().any(|s| s.mods.alt) {
+                        TerminalPanelAction::SplitTerminal(None)
+                    } else {
+                        TerminalPanelAction::NewTerminal
+                    };
                 }
-                clear = Some(item.id());
+
+                // dropdown.css:38–44: the 16px chevron consumes 13px in flow, with
+                // the first 3px winning hit tests over the primary's 22px paint box.
+                let prof_r = ui
+                    .container(Style::row().size(13, 22).pr(3).rounded(4).center())
+                    .hover(|s| s.bg(hover_bg))
+                    .active(|s| s.bg(crate::vsc_ui::VscPalette::current().toolbar_active_bg))
+                    .children(|ui| {
+                        render_codicon(ui, icons, font_kinds, "chevron-down", "▾", 12., crate::vsc_ui::codicon_ink(muted));
+                        ui.container(Style::row().absolute().left(-3).top(0).size(16, 22))
+                            .children_with_response(|_| {})
+                            .1
+                    });
+                if prof_r.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                action::bind(ui, &prof_r, "", "Launch Profile...");
+                let launch = super::profiles::dropdown(ui, &prof_r, profiles, keymap, when_ctx);
+                if launch != TerminalPanelAction::None {
+                    picked = launch;
+                }
+                (new_r, prof_r)
+            });
+            if inline {
+                toolbar.attach(ui, &primary, 0);
+                toolbar.attach(ui, &chevron, 0);
+            } else {
+                action::context(ui, &primary, CommandId::TERMINAL_NEW.0);
+                action::context(ui, &chevron, CommandId::TERMINAL_NEW.0);
+            }
+        }
+
+        if inline {
+            for (index, (name, fallback, title, cmd, act)) in [
+                (
+                    "split-horizontal",
+                    "◫",
+                    "Split Terminal",
+                    CommandId::TERMINAL_SPLIT,
+                    TerminalPanelAction::SplitTerminal(None),
+                ),
+                (
+                    "trash",
+                    "🗑",
+                    "Kill Terminal",
+                    CommandId::TERMINAL_KILL,
+                    TerminalPanelAction::KillActive,
+                ),
+            ].into_iter().enumerate() {
+                if !toolbar.visible(index + 1) { continue; }
+                let button = icon(ui, name, fallback);
+                workbench_tooltip(ui, &button, title, Some(cmd), Side::Bottom, keymap, when_ctx);
+                toolbar.attach(ui, &button, index + 1);
+                if button.clicked() {
+                    picked = act;
+                }
+            }
+        }
+        let more = VscIconButton::show(ui, hover_bg, |ui, _| {
+            render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, crate::vsc_ui::codicon_ink(muted));
+        });
+        action::bind(ui, &more, "", "Views and More Actions...");
+        let mut clear = None;
+        let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, &more, |menu| {
+            if let Some(clear_entry) = crate::menus::global_menu_registry()
+                .entries_for(crate::menus::MenuId::ViewTitle)
+                .find(|e| e.command_id == CommandId::TERMINAL_CLEAR.0)
+            {
+                clear = Some(crate::menus::vsc_menu_item_for_cmd(
+                    menu,
+                    &clear_entry.title_key,
+                    Some(CommandId::TERMINAL_CLEAR),
+                    keymap,
+                    when_ctx,
+                    true,
+                ));
             }
         });
-        if picked.is_some() && picked == clear {
-            action = TerminalPanelAction::ClearTerminal;
+        if chosen.is_some() && chosen == clear {
+            picked = TerminalPanelAction::ClearTerminal;
         }
     });
 
-    action
+    picked
+}
+
+// menuEntryActionViewItem.ts renders the alternate command on a second line.
+fn new_terminal_hover(ui: &mut Ui<'_>, resp: &cpui::Response, keymap: &KeychordMachine, ctx: WhenContext) {
+    use crate::tooltip::{DisplayChord, resolve_command_chord};
+    use crate::vsc_ui::{TOOLTIP_CARET_SIZE, VscHoverTooltip, VscPalette};
+    if !VscHoverTooltip::should_show_attached(ui, resp) {
+        return;
+    }
+    let platform = keymap.platform();
+    let new = resolve_command_chord(keymap, CommandId::TERMINAL_NEW, ctx);
+    let split = resolve_command_chord(keymap, CommandId::TERMINAL_SPLIT, ctx);
+    let labels: std::rc::Rc<[String; 2]> = ui.local(("terminal-actions", new, split), || {
+        let title = |name: &str, chord: Option<rscode_workspace::KeyChord>| match chord {
+            Some(c) => format!("{name} ({})", DisplayChord::new(c, platform)),
+            None => name.to_owned(),
+        };
+        let split_name = if platform == rscode_workspace::Platform::MacOs {
+            "[⌥] Split Terminal"
+        } else {
+            "[Alt] Split Terminal"
+        };
+        std::rc::Rc::new([title("New Terminal", new), title(split_name, split)])
+    });
+    let font = crate::vsc_ui::system_font::system_font_at(12.);
+    let width = labels
+        .iter()
+        .map(|s| ui.font_system().measure(font, s))
+        .fold(0., f32::max)
+        .ceil()
+        + 18.;
+    let height = 2. * 19. + 6.;
+    let anchor = resp.rect();
+    let (w, h) = ui.window_size();
+    let x = (anchor.x + (anchor.w - width) / 2.).clamp(2., (w - width - 2.).max(2.));
+    let below = anchor.bottom() + TOOLTIP_CARET_SIZE;
+    let (y, side) = if below + height < h {
+        (below, Side::Bottom)
+    } else {
+        (anchor.y - height - TOOLTIP_CARET_SIZE, Side::Top)
+    };
+    VscHoverTooltip::show_at_with_caret(ui, (x, y), (width, height), anchor, side, |ui| {
+        ui.column().children(|ui| {
+            for label in labels.iter() {
+                ui.row().h(19).items_center().children(|ui| {
+                    ui.text(label)
+                        .font(font.kind)
+                        .text_size(font.size)
+                        .text_color(VscPalette::current().hover_widget_fg);
+                });
+            }
+        });
+    });
 }
 
 /// Renders the vertical multi-terminal instance tree list (shown only when `sessions.len() >= 2`).
@@ -275,7 +310,7 @@ pub fn render_terminal_tabs_list(
             ui.container(Style::row().w(1).h_fill().bg(border))
                 .children(|_| {});
         }
-        crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
+        let (_, list_response)=crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children_with_response(ui, |ui| {
             ui.container(Style::column().w_fill().py(4).gap(0))
                 .children(|ui| {
                     // Emit split-group siblings contiguously so `┌ / ├ / └` connectors line up
@@ -325,6 +360,9 @@ pub fn render_terminal_tabs_list(
                     }
                 });
         });
+        if let Some(act)=super::profiles::empty_tabs_menu(ui,&list_response) {
+            action=act;
+        }
         if !border_on_left {
             ui.container(Style::row().w(1).h_fill().bg(border))
                 .children(|_| {});
@@ -368,6 +406,7 @@ fn render_terminal_tab_row(
             .input()
             .pointer
             .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+        let mut over_action = false;
         let mut next_rect = last_rect;
         let modern = crate::vsc_ui::VscPalette::current().modern_ui;
         let (row_resp, _) = ui
@@ -428,14 +467,14 @@ fn render_terminal_tab_row(
                                     .text_color(fg);
                             });
 
-                        if row_hovered {
+                        if row_hovered && !menu_open {
                             ui.row().gap(2).items_center().children(|ui| {
                                 let (_, sp_r) = ui
-                                    .container(Style::row().size(16, 16).rounded(3).center())
+                                    .container(Style::row().size(20, 20).rounded(3).center())
                                     .hover(|s| s.bg(hover_bg))
                                     .children_with_response(|ui| {
                                         render_codicon(
-                                            ui, icons, font_kinds, "split-horizontal", "◫", 10.0, muted,
+                                            ui, icons, font_kinds, "split-horizontal", "◫", 16.0, muted,
                                         );
                                     });
                                 workbench_tooltip(
@@ -447,7 +486,9 @@ fn render_terminal_tab_row(
                                     keymap,
                                     when_ctx,
                                 );
+                                crate::vsc_ui::action::context(ui, &sp_r, "workbench.action.terminal.splitActiveTab");
                                 if sp_r.hovered() {
+                                    over_action = true;
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
                                 if sp_r.clicked() {
@@ -455,10 +496,10 @@ fn render_terminal_tab_row(
                                 }
 
                                 let (_, tr_r) = ui
-                                    .container(Style::row().size(16, 16).rounded(3).center())
+                                    .container(Style::row().size(20, 20).rounded(3).center())
                                     .hover(|s| s.bg(hover_bg))
                                     .children_with_response(|ui| {
-                                        render_codicon(ui, icons, font_kinds, "trash", "×", 10.0, muted);
+                                        render_codicon(ui, icons, font_kinds, "trash", "×", 16.0, muted);
                                     });
                                 workbench_tooltip(
                                     ui,
@@ -469,7 +510,9 @@ fn render_terminal_tab_row(
                                     keymap,
                                     when_ctx,
                                 );
+                                crate::vsc_ui::action::context(ui, &tr_r, "workbench.action.terminal.killActiveTab");
                                 if tr_r.hovered() {
+                                    over_action = true;
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
                                 if tr_r.clicked() {
@@ -485,13 +528,13 @@ fn render_terminal_tab_row(
             let state = (next_rect, targeted || row_resp.secondary_clicked());
             ui.local_mut(state_key, || state, |r| *r = state);
         }
-        if !sess.sequence_title().is_empty() {
+        if !over_action && !menu_open {
             crate::tooltip::workbench_tooltip_owned(
                 ui,
                 &row_resp,
-                sess.sequence_title(),
+                if sess.sequence_title().is_empty() { sess.process_title() } else { sess.sequence_title() },
                 None,
-                Side::Top,
+                Side::Left,
                 keymap,
                 when_ctx,
             );
@@ -499,22 +542,28 @@ fn render_terminal_tab_row(
         if row_resp.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
+        if row_resp.middle_clicked() {
+            local = TerminalPanelAction::KillSession(idx);
+        }
         if row_resp.clicked() && local == TerminalPanelAction::None {
             local = TerminalPanelAction::SelectSession(idx);
         }
         if let Some(cmd_id) =
-            crate::menus::builders::render_terminal_tab_menu(ui, &row_resp, keymap, when_ctx)
+            crate::menus::builders::render_terminal_tab_menu_for_split(ui, &row_resp, keymap, when_ctx, connector_cue.is_some())
         {
-            match cmd_id.as_str() {
-                "workbench.action.terminal.splitActiveTab" => {
-                    local = TerminalPanelAction::SplitTerminal(Some(idx));
-                }
-                "workbench.action.terminal.killActiveTab" => {
-                    local = TerminalPanelAction::KillSession(idx);
-                }
-                _ => {}
-            }
+            local = TerminalPanelAction::for_tab(&cmd_id, idx);
         }
         local
     })
+}
+
+impl TerminalPanelAction {
+    pub(crate) fn for_tab(command: &str, index: usize) -> Self {
+        match command {
+            "workbench.action.terminal.splitActiveTab" => Self::SplitTerminal(Some(index)),
+            "workbench.action.terminal.killActiveTab" => Self::KillSession(index),
+            "workbench.action.terminal.unsplit" => Self::Unsplit(index),
+            _ => Self::None,
+        }
+    }
 }

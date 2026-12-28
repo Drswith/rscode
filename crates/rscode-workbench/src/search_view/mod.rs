@@ -8,6 +8,7 @@
 //! and `exclude` (`Use Exclude Settings and Ignore Files`) toggles, and proportional match rows with
 //! `findMatchHighlightBackground` highlight and hover-only `×` dismiss.
 
+mod context;
 mod render;
 mod results;
 
@@ -22,6 +23,13 @@ use crate::WorkbenchApp;
 pub enum SearchViewAction {
     /// No user action this frame.
     None,
+    /// Include or exclude result files by extension.
+    FilterType {
+        /// Include when true, exclude otherwise.
+        include: bool,
+        /// File name extension without the dot.
+        extension: String,
+    },
     /// Query text, flags (`Aa`, `ab`, `.*`, exclude toggle), or include/exclude globs changed.
     QueryChanged,
     /// User clicked `Replace All`.
@@ -111,6 +119,7 @@ pub struct SearchViewState {
     pub input_focused: bool,
     /// Active background streaming search job handle (dropped on cancel/replace).
     active_job: Option<SearchJobHandle>,
+    workspace_root: PathBuf,
     /// Optional `abs_path -> "folder_name • rel/path"` labels populated in multi-root search.
     pub multi_root_labels: std::collections::HashMap<PathBuf, String>,
 }
@@ -143,12 +152,35 @@ impl Default for SearchViewState {
             focus_replace_pending: false,
             input_focused: false,
             active_job: None,
+            workspace_root: PathBuf::new(),
             multi_root_labels: std::collections::HashMap::new(),
         }
     }
 }
 
 impl SearchViewState {
+    pub(crate) fn set_workspace_root(&mut self, root: &Path) {
+        if self.workspace_root != root {
+            self.workspace_root = root.to_owned();
+        }
+    }
+
+    pub(crate) fn filter_type(&mut self, include: bool, extension: &str) {
+        let filter = if include {
+            &mut self.include_globs
+        } else {
+            &mut self.exclude_globs
+        };
+        let pattern = format!("*.{extension}");
+        if !filter.split(',').any(|p| p.trim() == pattern) {
+            if !filter.is_empty() {
+                filter.push_str(", ");
+            }
+            filter.push_str(&pattern);
+        }
+        self.filters_expanded = true;
+    }
+
     /// Builds a [`ProjectSearchQuery`] from the current sidebar fields.
     #[must_use]
     pub fn build_query(&self) -> ProjectSearchQuery {

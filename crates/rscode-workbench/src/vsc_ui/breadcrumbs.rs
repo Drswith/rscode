@@ -79,14 +79,14 @@ impl VscBreadcrumbs {
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
     ) -> VscBreadcrumbsOutput {
-        Self::show_selected(ui, segments, None, |_, _| {})
+        Self::show_selected(ui, segments, None, |_, _, _| {})
     }
 
     pub(crate) fn show_selected(
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
         selected: Option<usize>,
-        mut file_hover: impl FnMut(&mut Ui<'_>, &Response),
+        mut item_hover: impl FnMut(&mut Ui<'_>, &Response, usize),
     ) -> VscBreadcrumbsOutput {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
@@ -104,7 +104,7 @@ impl VscBreadcrumbs {
         let prev_rects = ui.local_mut(cache_id, || seg_rects, |r| *r);
         let prev_hovered = pointer.and_then(|(px, py)| {
             (0..segments.len().min(prev_rects.len()))
-                .find(|&i| prev_rects[i].w > 0.0 && prev_rects[i].contains(px, py))
+                .find(|&i| prev_rects[i].w > 0.0 && super::pixel_bounds(prev_rects[i]).contains(px, py))
         });
 
         let (_, bar_response) = ui
@@ -188,14 +188,14 @@ impl VscBreadcrumbs {
                             }
                             label.clicked()
                         });
-                    if seg.is_seti_icon && selected.is_none() {
-                        file_hover(ui, &seg_resp);
+                    if selected.is_none() {
+                        item_hover(ui, &seg_resp, idx);
                     }
                     if idx < seg_rects.len() {
                         seg_rects[idx] = seg_resp.rect();
                     }
                     let hovered = seg_resp.hovered()
-                        || pointer.is_some_and(|(px, py)| seg_resp.rect().contains(px, py));
+                        || pointer.is_some_and(|(px, py)| super::pixel_bounds(seg_resp.rect()).contains(px, py));
                     if hovered {
                         ui.set_cursor(CursorIcon::Pointer);
                     }

@@ -27,6 +27,8 @@ pub(super) struct ScopeRawMaps<'a> {
 pub(super) fn render_setting_row(
     ui: &mut Ui<'_>,
     row: &mut SettingsEditorRow,
+    icons: &rscode_theme::VsCodeIconTheme,
+    fonts: crate::WorkbenchFontKinds,
     scope: SettingsScopeTab,
     lang: Option<&str>,
     raw_maps: ScopeRawMaps<'_>,
@@ -67,11 +69,12 @@ pub(super) fn render_setting_row(
     let hover_opacity = if matches!(row.widget, RowWidgetState::Enum { .. })
         && crate::vsc_ui::select::dropdown_open() { 0.6 } else { 0.3 };
     let bottom = if matches!(row.widget, RowWidgetState::Bool(_)) { 26.0 } else { 18.0 };
-    ui.container(Style::column().w_fill().pt(12).bg(card_bg)
+    let show_gear = row.highlighted || super::actions::hovered(ui);
+    let (gear, bounds) = ui.container(Style::column().w_fill().pt(12).bg(card_bg)
         .rounded(if pal.modern_ui { crate::vsc_ui::CORNER_RADIUS_MEDIUM } else { 0.0 }))
         .hover(|s| s.bg(hover.alpha(hover.a * hover_opacity)))
         .focus_within(|s| s.bg(hover.alpha(hover.a * 0.6)))
-        .children(|ui| {
+        .children_with_response(|ui| {
             let (_, content) = ui.container(Style::row().w_fill()).children_with_response(|ui| {
                 // VS Code vertical `2px` left modified indicator bar.
                 ui.container(Style::column().absolute().left(5).top(3).bottom(0).w(2).bg(bar_color))
@@ -92,7 +95,7 @@ pub(super) fn render_setting_row(
                         .children(|ui| {
                             ui.container(Style::row().fill().gap(6).items_center())
                                 .children(|ui| {
-                                    ui.container(Style::row().items_center()).children(|ui| {
+                                    let (_, title) = ui.container(Style::row().items_center()).children_with_response(|ui| {
                                         if let Some(lang_id) = lang {
                                             setting_text(ui, format_args!("[{lang_id}] ")).text_color(muted);
                                         }
@@ -123,6 +126,7 @@ pub(super) fn render_setting_row(
                                             setting_text(ui, ")").italic().text_color(fg.alpha(0.9));
                                         }
                                     });
+                                    crate::vsc_ui::action::bind(ui, &title, "", &row.key);
                                     if let Some(badge) = row.unsupported_badge() {
                                         crate::vsc_ui::VscBadge::new(badge).warning().show(ui);
                                     }
@@ -275,8 +279,11 @@ pub(super) fn render_setting_row(
             // listView.ts:1814,1839 measures each dynamic row with integer offsetHeight.
             let height = content.rect().h;
             ui.container(Style::row().h(bottom + height.round() - height)).children(|_| {});
+            super::actions::gear(ui, icons, fonts, show_gear)
         });
-    action
+    let saved = lookup_saved_value(raw_maps, scope, lang, &row.key);
+    let gear_action = super::actions::menu(ui, row, &bounds, &gear, scope, lang, saved);
+    if gear_action == SettingsEditorAction::None { action } else { gear_action }
 }
 
 /// Renders scalar text/number widgets with dirty-only `[Apply]` button and `Enter`-to-commit.

@@ -50,7 +50,8 @@ fn platform_fallback_title(cmd_id: &str) -> Option<&'static str> {
         "workbench.action.terminal.killViewOrEditor"
         | "workbench.action.terminal.killActiveTab" => Some("Kill Terminal"),
         "workbench.action.terminal.splitActiveTab" => Some(crate::nls::keys::CTX_SPLIT_TERMINAL.default_en),
-        "workbench.action.terminal.unsplit" => Some("Unsplit"),
+        "workbench.action.terminal.unsplit" => Some("Unsplit Terminal"),
+        "workbench.action.terminal.focus" => Some("Focus Terminal"),
         "workbench.action.terminal.sizeToContentWidth" => Some("Toggle Size to Content Width"),
         "workbench.action.terminal.rename" => Some(crate::nls::keys::EXPLORER_RENAME.default_en),
         "workbench.action.terminal.changeColor" => Some("Change Color..."),
@@ -129,10 +130,19 @@ pub fn load_registry_with_fallbacks(
 
     let mut seen_cmds: HashSet<(MenuId, String)> = HashSet::new();
     for (menu_name, arr_val) in menus {
-        let markdown = menu_name == "explorer/context";
-        let menu_id = if markdown {
+        let explorer = menu_name == "explorer/context";
+        let git_menu = match menu_name.as_str() {
+            "scm/title" => Some(MenuId::ScmTitle),
+            "scm/history/title" => Some(MenuId::ScmHistoryTitle),
+            "scm/historyItem/context" => Some(MenuId::ScmHistoryItemContext),
+            "scm/historyItemRef/context" => Some(MenuId::ScmHistoryItemRefContext),
+            "scm/resourceGroup/context" => Some(MenuId::ScmResourceGroupContext),
+            "scm/resourceState/context" => Some(MenuId::ScmResourceContext),
+            _ => None,
+        };
+        let menu_id = if explorer {
             MenuId::ExplorerContext
-        } else if let Some(id) = MenuId::parse(menu_name) {
+        } else if let Some(id) = git_menu.or_else(|| MenuId::parse(menu_name)) {
             id
         } else {
             continue;
@@ -141,7 +151,9 @@ pub fn load_registry_with_fallbacks(
             continue;
         };
         for item in arr {
-            if markdown && item["extension"] != "markdown-language-features" {
+            if (explorer && item["extension"] != "markdown-language-features" && item["extension"] != "typescript-language-features")
+                || (git_menu.is_some() && item["extension"] != "git")
+            {
                 continue;
             }
             let submenu_id = item
@@ -153,17 +165,29 @@ pub fn load_registry_with_fallbacks(
                     "PanelTitleContext.align.panel" => Some(SubmenuId::PanelAlignmentMenu),
                     _ => SubmenuId::parse(id),
                 });
-            let command_id = item
+            let mut command_id = item
                 .get("command_id")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let raw_title = item
+            let mut raw_title = item
                 .get("title")
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|s| !s.is_empty());
+            // task.contribution.ts:367 — the AST dump resolves the computed
+            // OpenUserTasksAction.ID to an unrelated SCM action in this slot.
+            if menu_id == MenuId::GlobalActivity && item["group"] == "2_configuration"
+                && item["order"] == 6 && command_id == "workbench.scm.action.setListViewMode"
+            {
+                command_id = "workbench.action.tasks.openUserTasks".into();
+                raw_title = Some("Tasks");
+            }
             let title_key = raw_title
+                .or_else(|| match submenu_id {
+                    Some(SubmenuId::Git(git)) => Some(git.label()),
+                    _ => None,
+                })
                 .or_else(|| platform_fallback_title(&command_id))
                 .or_else(|| cmd_titles.get(command_id.as_str()).copied())
                 .or_else(|| item.get("nls_key").and_then(Value::as_str))
@@ -202,7 +226,7 @@ pub fn load_registry_with_fallbacks(
 
             // extensions/markdown-language-features/package.json:777–788. Only Markdown
             // is supported by our language registry among the contributed language IDs.
-            if markdown {
+            if explorer && item["extension"] == "markdown-language-features" {
                 when_expr = when_expr.map(|expr| expr.replace(
                     "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|skill)$/",
                     "resourceLangId == markdown",
@@ -267,21 +291,71 @@ pub fn load_registry_with_fallbacks(
         });
     }
 
-    // Ensure SCM row & Problems panel menus are data-driven inside `MenuRegistry`, matching
-    // golden `03_08_ctx_scm_modified_file` (`scm/resourceState/context`) group order.
-    for (menu_id, command_id, title_key, group, order, when_expr) in [
-        (MenuId::ScmResourceContext, "git.openChange", "Open Changes", "1_view", 10, None),
-        (MenuId::ScmResourceContext, "git.openFile", "Open File", "1_view", 20, None),
-        (MenuId::ScmResourceContext, "git.openHEADFile", "Open File (HEAD)", "1_view", 30, None),
-        (MenuId::ScmResourceContext, "git.clean", "Discard Changes", "2_modification", 10, Some("!scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.stage", "Stage Changes", "2_modification", 20, Some("!scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.unstage", "Unstage Changes", "2_modification", 20, Some("scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.ignore", "Add to .gitignore", "2_modification", 30, Some("!scmResourceStaged")),
-        (MenuId::ScmResourceContext, "git.revealFileInOS", platform_fallback_title("revealFileInOS").unwrap_or("Reveal in Finder"), "3_reveal", 10, None),
-        (MenuId::ScmResourceContext, "git.revealInExplorer", "Reveal in Explorer View", "3_reveal", 20, None),
-        (MenuId::ProblemsPanelContext, "problems.action.copy", "Copy", "1_cutcopypaste", 10, None),
-        (MenuId::ProblemsPanelContext, "problems.action.copyMessage", "Copy Message", "1_cutcopypaste", 20, None),
-        (MenuId::ProblemsPanelContext, "editor.action.quickFix", "Quick Fix...", "2_fix", 10, None),
+    // Dynamic contributions from themes.contribution.ts:903 and
+    // modernUI.contribution.ts:71. Visibility depends on the invoking window.
+    for (submenu_id, title, order) in [
+        (SubmenuId::ThemesSubMenu, "Themes", 7),
+        (SubmenuId::LayoutDensityMenu, "Layout Density", 8),
+    ] {
+        reg.register(MenuItemEntry {
+            menu_id: MenuId::GlobalActivity,
+            submenu_id: Some(submenu_id),
+            command_id: String::new(),
+            title_key: title.into(),
+            group: "2_configuration".into(),
+            order,
+            when_expr: None,
+        });
+    }
+
+    // fileActions.contribution.ts:693 and editor.contribution.ts:418,521 use
+    // computed menu IDs and static action properties missing from the AST export.
+    for (menu_id, id, title, group, order) in [
+        // quickAccess.contribution.ts:91
+        (MenuId::GlobalActivity, "workbench.action.showCommands", "Command Palette...", "1_command", 1),
+        (MenuId::EditorTabsBarContext, "workbench.action.files.newUntitledFile", "New Text File", "1_file", 10),
+        (MenuId::EditorTabsBarContext, "workbench.action.quickOpen", "Open File...", "1_file", 20),
+        (MenuId::EditorTabsBarContext, "workbench.action.configureEditorTabs", "Configure Tabs", "9_configure", 10),
+        (MenuId::EditorTitle, "workbench.action.configureEditor", "Configure Editors", "9_configure", 10),
+    ] {
+        if seen_cmds.insert((menu_id, id.to_owned())) {
+            reg.register(MenuItemEntry {
+                menu_id,
+                submenu_id: None,
+                command_id: id.into(),
+                title_key: title.into(),
+                group: group.into(),
+                order,
+                when_expr: None,
+            });
+        }
+    }
+
+    // Spread menu arrays in terminalActions.ts:1113–1170 and
+    // terminal.history.contribution.ts:117–142 are not expanded in the AST dump.
+    for (id, title, group, order) in [
+        ("workbench.action.terminal.scrollToPreviousCommand", "Scroll to Previous Command", "navigation", 4),
+        ("workbench.action.terminal.scrollToNextCommand", "Scroll to Next Command", "navigation", 5),
+        ("workbench.action.terminal.goToRecentDirectory", "Go to Recent Directory...", "shellIntegration", 0),
+    ] {
+        if seen_cmds.insert((MenuId::ViewTitle, id.to_owned())) {
+            reg.register(MenuItemEntry {
+                menu_id: MenuId::ViewTitle,
+                submenu_id: None,
+                command_id: id.into(),
+                title_key: title.into(),
+                group: group.into(),
+                order,
+                when_expr: Some("view == 'terminal'".into()),
+            });
+        }
+    }
+
+    // Problems actions contributed programmatically outside the AST dump.
+    for (menu_id, command_id, title_key, group, order) in [
+        (MenuId::ProblemsPanelContext, "problems.action.copy", "Copy", "1_cutcopypaste", 10),
+        (MenuId::ProblemsPanelContext, "problems.action.copyMessage", "Copy Message", "1_cutcopypaste", 20),
+        (MenuId::ProblemsPanelContext, "editor.action.quickFix", "Quick Fix...", "2_fix", 10),
     ] {
         if seen_cmds.insert((menu_id, command_id.to_owned())) {
             reg.register(MenuItemEntry {
@@ -291,7 +365,7 @@ pub fn load_registry_with_fallbacks(
                 title_key: title_key.to_owned(),
                 group: group.to_owned(),
                 order,
-                when_expr: when_expr.map(str::to_owned),
+                when_expr: None,
             });
         }
     }

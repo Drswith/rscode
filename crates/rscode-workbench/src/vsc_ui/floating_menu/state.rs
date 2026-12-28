@@ -21,7 +21,10 @@ pub const SUBMENU_HOVER_DELAY: Duration = Duration::from_millis(250);
 #[must_use]
 pub fn point_in_safe_triangle(p: (f32, f32), apex: (f32, f32), sub_rect: Rect) -> bool {
     let (v1, v2) = if sub_rect.x >= apex.0 {
-        ((sub_rect.x, sub_rect.y), (sub_rect.x, sub_rect.y + sub_rect.h))
+        (
+            (sub_rect.x, sub_rect.y),
+            (sub_rect.x, sub_rect.y + sub_rect.h),
+        )
     } else if sub_rect.x + sub_rect.w <= apex.0 {
         (
             (sub_rect.x + sub_rect.w, sub_rect.y),
@@ -51,7 +54,10 @@ pub(super) struct MenuKey {
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct FloatingMenuState {
     pub(super) open_key: Option<MenuKey>,
-    pub(super) anchor: (f32, f32),
+    pub(super) anchor: Rect,
+    pub(super) horizontal: bool,
+    pub(super) pointer_cursor: bool,
+    pub(super) keys: Option<[bool; 6]>,
     pub(super) focused_idx: usize,
     /// `true` only after keyboard arrow navigation (`menu.ts` `.mouse-navigation` prevents
     /// simultaneous keyboard focus fill + pointer hover fill when opened via mouse click).
@@ -135,32 +141,24 @@ pub fn active_submenu_rect() -> Option<Rect> {
 #[must_use]
 pub fn is_context_menu_open(target_id: Id) -> bool {
     MENU_STATE.with(|s| {
-        s.borrow().open_key == Some(MenuKey {
-            id: target_id,
-            is_dropdown: false,
-        })
+        s.borrow().open_key
+            == Some(MenuKey {
+                id: target_id,
+                is_dropdown: false,
+            })
     })
 }
 
-pub(super) fn open_menu_state(key: MenuKey, anchor: (f32, f32), text_focus: bool) {
+pub(super) fn open_menu_state(key: MenuKey, anchor: Rect, text_focus: bool) {
     MENU_STATE.with(|s| {
         *s.borrow_mut() = FloatingMenuState {
             open_key: Some(key),
             anchor,
             focused_idx: usize::MAX,
-            keyboard_nav: false,
             focus_visible: text_focus || FOCUS_VISIBLE_MODALITY.with(Cell::get),
-            open_submenu_idx: None,
             submenu_focused_idx: usize::MAX,
-            in_submenu: false,
-            submenu_pending_idx: None,
-            submenu_pending_since: None,
-            submenu_close_since: None,
-            prev_pointer: Some(anchor),
-            last_trigger_rect: None,
-            last_menu_rect: None,
-            last_submenu_rect: None,
-            post_close_hover_pointer: None,
+            prev_pointer: Some((anchor.x, anchor.y)),
+            ..FloatingMenuState::default()
         };
     });
 }
@@ -176,6 +174,7 @@ pub(super) fn update_submenu_hover_state(
     let mut repaint_after: Option<Duration> = None;
 
     if tel.pointer_in_submenu {
+        state.submenu_focused_idx = tel.child_hovered.unwrap_or(usize::MAX);
         state.in_submenu = true;
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
@@ -183,19 +182,13 @@ pub(super) fn update_submenu_hover_state(
         return;
     }
 
+    if let Some(idx) = tel.hovered_idx {
+        state.focused_idx = idx;
+        state.in_submenu = false;
+    }
     if let Some(sub_idx) = tel.clicked_submenu_idx {
         state.open_submenu_idx = Some(sub_idx);
-        state.submenu_focused_idx = if state.keyboard_nav {
-            entries
-                .get(sub_idx)
-                .and_then(|e| match e {
-                    VscMenuEntry::Submenu { children, .. } => first_enabled_index(children),
-                    _ => None,
-                })
-                .unwrap_or(usize::MAX)
-        } else {
-            usize::MAX
-        };
+        state.submenu_focused_idx = usize::MAX;
         state.in_submenu = false;
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
@@ -206,7 +199,13 @@ pub(super) fn update_submenu_hover_state(
     }
 
     let hovered_sub = tel.hovered_idx.filter(|&idx| {
-        matches!(entries.get(idx), Some(VscMenuEntry::Submenu { disabled: false, .. }))
+        matches!(
+            entries.get(idx),
+            Some(VscMenuEntry::Submenu {
+                disabled: false,
+                ..
+            })
+        )
     });
 
     if let Some(sub_idx) = hovered_sub {
@@ -220,17 +219,7 @@ pub(super) fn update_submenu_hover_state(
             let elapsed = now.saturating_sub(since);
             if elapsed >= SUBMENU_HOVER_DELAY {
                 state.open_submenu_idx = Some(sub_idx);
-                state.submenu_focused_idx = if state.keyboard_nav {
-                    entries
-                        .get(sub_idx)
-                        .and_then(|e| match e {
-                            VscMenuEntry::Submenu { children, .. } => first_enabled_index(children),
-                            _ => None,
-                        })
-                        .unwrap_or(usize::MAX)
-                } else {
-                    usize::MAX
-                };
+                state.submenu_focused_idx = usize::MAX;
                 state.in_submenu = false;
                 state.submenu_pending_idx = None;
                 state.submenu_pending_since = None;
@@ -296,44 +285,62 @@ pub(super) fn update_submenu_hover_state(
     }
 }
 
+pub(super) fn menu_keys(ui: &mut Ui<'_>) -> [bool; 6] {
+    [
+        Key::Escape,
+        Key::Down,
+        Key::Up,
+        Key::Right,
+        Key::Left,
+        Key::Enter,
+    ]
+    .map(|key| ui.take_key(key))
+}
+
 pub(super) fn handle_menu_keys(
     ui: &mut Ui<'_>,
     entries: &[VscMenuEntry],
     state: &mut FloatingMenuState,
 ) -> Option<Option<usize>> {
-    if ui.take_key(Key::Escape) {
+    let [escape, down, up, right, left, enter] = state.keys.take().unwrap_or_else(|| menu_keys(ui));
+    if escape {
         set_focus_visible_modality(true);
         if state.in_submenu {
+            state.keyboard_nav = true;
             state.in_submenu = false;
             state.open_submenu_idx = None;
         } else {
             return Some(None);
         }
     }
-    if ui.take_key(Key::Down) {
+    if down {
         state.keyboard_nav = true;
         move_focus(entries, state, 1);
     }
-    if ui.take_key(Key::Up) {
+    if up {
         state.keyboard_nav = true;
         move_focus(entries, state, -1);
     }
-    if ui.take_key(Key::Right)
+    if right
         && !state.in_submenu
-        && let Some(VscMenuEntry::Submenu { children, disabled: false, .. }) =
-            entries.get(state.focused_idx)
+        && let Some(VscMenuEntry::Submenu {
+            children,
+            disabled: false,
+            ..
+        }) = entries.get(state.focused_idx)
     {
         state.keyboard_nav = true;
         state.open_submenu_idx = Some(state.focused_idx);
         state.submenu_focused_idx = first_enabled_index(children).unwrap_or(0);
         state.in_submenu = true;
     }
-    if ui.take_key(Key::Left) && state.in_submenu {
+    if left && state.in_submenu {
         state.keyboard_nav = true;
         state.in_submenu = false;
         state.open_submenu_idx = None;
     }
-    if ui.take_key(Key::Enter) {
+    if enter {
+        state.keyboard_nav = true;
         set_focus_visible_modality(true);
         return activate_focused(entries, state);
     }
@@ -368,14 +375,25 @@ fn activate_focused(
     if state.in_submenu
         && let Some(sub_idx) = state.open_submenu_idx
         && let Some(VscMenuEntry::Submenu { children, .. }) = entries.get(sub_idx)
-        && let Some(VscMenuEntry::Item { id, disabled: false, .. }) =
-            children.get(state.submenu_focused_idx)
+        && let Some(VscMenuEntry::Item {
+            id,
+            disabled: false,
+            ..
+        }) = children.get(state.submenu_focused_idx)
     {
         return Some(Some(*id));
     }
     match entries.get(state.focused_idx) {
-        Some(VscMenuEntry::Item { id, disabled: false, .. }) => Some(Some(*id)),
-        Some(VscMenuEntry::Submenu { children, disabled: false, .. }) => {
+        Some(VscMenuEntry::Item {
+            id,
+            disabled: false,
+            ..
+        }) => Some(Some(*id)),
+        Some(VscMenuEntry::Submenu {
+            children,
+            disabled: false,
+            ..
+        }) => {
             state.open_submenu_idx = Some(state.focused_idx);
             state.submenu_focused_idx = first_enabled_index(children).unwrap_or(0);
             state.in_submenu = true;

@@ -181,7 +181,11 @@ impl WorkbenchApp {
                         } else {
                             &self.icon_theme_light
                         };
-                        ui.row().gap(6).items_center().children(|ui| {
+                        // modalEditorPart.css gives the title one of two equal 1fr tracks.
+                        let (_, title_response) = ui.container(
+                            Style::row().w((rect.w - 18.0) * 0.5).h(PREFERENCES_MODAL_HEADER_H)
+                                .gap(6).items_center().overflow_hidden(),
+                        ).children_with_response(|ui| {
                             render_codicon(
                                 ui,
                                 icons,
@@ -196,6 +200,7 @@ impl WorkbenchApp {
                                 .font_semibold()
                                 .text_color(fg);
                         });
+                        crate::vsc_ui::action::bind(ui, &title_response, "", title);
                         ui.row().gap(4).items_center().children(|ui| {
                             let (_, json_r) = ui
                                 .container(Style::row().size(24, 24).rounded(4).center())

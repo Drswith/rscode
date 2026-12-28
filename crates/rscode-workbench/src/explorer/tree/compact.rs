@@ -201,15 +201,13 @@ pub fn render_explorer_tree_compact(
                 } else {
                     None
                 };
-                let mut seg_outcome = crate::explorer::compact::CompactLabelOutcome {
-                    clicked_segment: None,
-                    hovered_segment: None,
-                };
+                let mut seg_outcome = crate::explorer::compact::CompactLabelOutcome::default();
                 let trailing = if badge.is_some() {
                     super::decoration_margin(row.is_dir)
                 } else {
                     12.0
                 };
+                let mut hit = crate::explorer::row::RowInteraction::default();
                 let (_, row_resp) = ui.key(row.node_id, |ui| {
                     let style = if let Some(top) = sticky {
                         Style::row().absolute().left(inset).right(0)
@@ -254,6 +252,7 @@ pub fn render_explorer_tree_compact(
                                 .last()
                                 .map_or(row.name.as_str(), |s| s.name.as_str());
                             let (icon_rect, slot_rect) = render_explorer_row_prefix(
+                                &mut hit,
                                 ui,
                                 row.is_dir,
                                 row.is_expanded,
@@ -342,7 +341,12 @@ pub fn render_explorer_tree_compact(
                 }
                 let target_seg = if row.is_dir && row.segments.len() > 1 {
                     seg_outcome
-                        .clicked_segment
+                        .context_segment
+                        .map(|(idx, response)| {
+                            hit.decoration(response);
+                            idx
+                        })
+                        .or(seg_outcome.clicked_segment)
                         .or(seg_outcome.hovered_segment)
                         .and_then(|i| row.segments.get(i))
                         .or_else(|| ux.target_segment(row))
@@ -353,6 +357,7 @@ pub fn render_explorer_tree_compact(
                 let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
                 VscHoverTooltip::show_explorer_row(ui, &row_resp, menu_rel.display());
 
+                let row_resp = hit.target(row_resp);
                 if row_resp.secondary_clicked() {
                     // explorerView.ts:716 selects the menu target without opening it.
                     if !is_selected {

@@ -283,12 +283,14 @@ pub fn render_highlighted_label(
 }
 
 /// Outcome of clicking or hovering a segment inside a compacted `a/b/c` row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct CompactLabelOutcome {
     /// Segment index clicked this frame, if any.
     pub clicked_segment: Option<usize>,
     /// Segment index hovered this frame, if any.
     pub hovered_segment: Option<usize>,
+    /// Preserve both the segment and its menu owner when the pointer leaves the label.
+    pub context_segment: Option<(usize, cpui::Response)>,
 }
 
 /// Renders a compacted directory chain `a / b / c` with translucent `/` separators,
@@ -305,10 +307,7 @@ pub fn render_compact_dir_segments(
     focus_border: Color,
     match_bg: Color,
 ) -> CompactLabelOutcome {
-    let mut outcome = CompactLabelOutcome {
-        clicked_segment: None,
-        hovered_segment: None,
-    };
+    let mut outcome = CompactLabelOutcome::default();
     ui.row().w_fill().items_center().overflow_hidden().children(|ui| {
         for (idx, seg) in row.segments.iter().enumerate() {
             if idx > 0 {
@@ -349,6 +348,9 @@ pub fn render_compact_dir_segments(
             if seg_resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
                 outcome.hovered_segment = Some(idx);
+            }
+            if seg_resp.secondary_clicked() || crate::vsc_ui::floating_menu::is_context_menu_open(seg_resp.id()) {
+                outcome.context_segment = Some((idx, seg_resp));
             }
             if seg_resp.clicked() {
                 outcome.clicked_segment = Some(idx);

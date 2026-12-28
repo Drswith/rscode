@@ -16,7 +16,7 @@ use super::{
 impl WorkbenchApp {
     /// Spawns a new terminal session (live OS PTY when `live_pty_enabled`, headless otherwise).
     pub fn new_terminal(&mut self) {
-        self.spawn_terminal_internal(None);
+        self.spawn_terminal_internal(None, None);
     }
 
     /// Spawns a new terminal session linked as a split child of `parent_idx` (or active session).
@@ -25,7 +25,7 @@ impl WorkbenchApp {
             .or(Some(self.active_terminal_idx))
             .and_then(|idx| self.terminals.get(idx))
             .map(|s| s.id);
-        self.spawn_terminal_internal(parent_id);
+        self.spawn_terminal_internal(parent_id, None);
     }
 
     /// Toggles maximized height for the Bottom Panel.
@@ -89,7 +89,7 @@ impl WorkbenchApp {
         Some(snap)
     }
 
-    fn spawn_terminal_internal(&mut self, parent_id: Option<u64>) {
+    pub(super) fn spawn_terminal_internal(&mut self, parent_id: Option<u64>, profile: Option<super::profiles::Shell>) {
         self.terminal_split.sync_with_sessions(&self.terminals);
         let id = self.next_terminal_id;
         self.next_terminal_id += 1;
@@ -105,8 +105,8 @@ impl WorkbenchApp {
             let opts = rscode_terminal::TerminalSpawnOptions {
                 id,
                 title: None,
-                shell: self.terminal_settings.shell_override.clone(),
-                args: Vec::new(),
+                shell: profile.as_ref().map(|p| p.path.clone()).or_else(|| self.terminal_settings.shell_override.clone()),
+                args: profile.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
                 cols: self.terminal_size.cols,
                 rows: self.terminal_size.rows,
                 palette,
@@ -142,6 +142,9 @@ impl WorkbenchApp {
         self.active_terminal_idx = self.terminals.len() - 1;
         if !self.live_pty_enabled {
             self.write_shell_prompt(self.active_terminal_idx);
+            if let Some(p) = profile {
+                self.terminals[self.active_terminal_idx].set_process_title(&p.name);
+            }
         }
         self.terminal_selection = None;
         self.panel_visible = true;

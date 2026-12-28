@@ -4,12 +4,15 @@
 //! calling `cpui`'s native `ui.context_menu`, `ui.menu_bar`, `ui.tabs`, `ui.select`, or
 //! `ui.checkbox` directly (enforced statically by `scripts/guardrails.sh`).
 
+pub(crate) mod action;
 pub mod badge;
 pub mod breadcrumbs;
 pub mod button;
 pub mod chrome_items;
 pub mod controls;
 pub mod floating_menu;
+mod hit;
+pub(crate) use hit::pixel_bounds;
 pub mod inset_pill;
 pub mod kbd;
 pub mod palette;
@@ -39,7 +42,7 @@ pub use floating_menu::{
     SUBMENU_HOVER_DELAY, VscFloatingMenu, VscMenuBuilder, VscMenuEntry,
     clear_post_menu_close_hover_pointer, floating_menu_check_gutter_rect, point_in_safe_triangle,
     post_menu_close_hover_pointer, reset_floating_menu_state, vsc_context_menu,
-    vsc_context_menu_with_extra_trigger, vsc_dropdown_menu,
+    vsc_context_menu_with_extra_trigger, vsc_dropdown_menu, vsc_dropdown_menu_on_press,
 };
 pub use inset_pill::{VscInsetTabPill, VscInsetTabPillStyle};
 pub use kbd::VscKeybindingLabel;

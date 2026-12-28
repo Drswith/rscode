@@ -277,6 +277,7 @@ impl WorkbenchApp {
                                         if enabled && nav_resp.hovered() {
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
+                                        crate::vsc_ui::action::context(ui, &nav_resp, cmd.0);
                                         if nav_resp.secondary_clicked() {
                                             child_secondary_clicked = true;
                                         }

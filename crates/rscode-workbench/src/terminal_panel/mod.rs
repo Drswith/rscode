@@ -2,6 +2,7 @@
 //! Panel top-right action bar, and input bridge (`DRS-322`, `ADR-0004` Decision G).
 
 mod input;
+mod profiles;
 mod hint;
 mod paint;
 mod split_group;
@@ -22,7 +23,7 @@ pub use split_group::{
     TERMINAL_CANVAS_TAG_END, TERMINAL_SASH_HOVER_DELAY, TERMINAL_SPLIT_SASH_HIT_WIDTH,
     TerminalSashDrag, TerminalSplitGroup, TerminalSplitState, paint_terminal_tag,
 };
-pub(crate) use tree::cached_tab_title;
+pub(crate) use tree::{cached_tab_title, render_terminal_toolbar};
 pub use tree::{
     DEFAULT_TERMINAL_TABS_WIDTH, MAX_TERMINAL_TABS_WIDTH, MIN_TERMINAL_TABS_WIDTH,
     format_terminal_tab_title, render_terminal_panel_actions, render_terminal_tabs_list,
@@ -103,12 +104,27 @@ pub enum TerminalPanelAction {
     SelectSession(usize),
     /// Spawn a new terminal session (`+`).
     NewTerminal,
-    /// Open shell profile selector / Quick Access (`term `).
+    /// Open the shell settings for selecting the default profile.
     SelectProfile,
+    /// Launch one of the current user's installed profiles.
+    LaunchProfile {
+        /// Index into this window's immutable discovered profile snapshot.
+        index: usize,
+        /// Whether to split the active terminal group.
+        split: bool,
+    },
+    /// Configure terminal behavior.
+    ProfileSettings,
+    /// Start a task from the task picker.
+    RunTask,
+    /// Edit workspace tasks.
+    ConfigureTasks,
     /// Split a new terminal linked to session `index` (or active session when `None`).
     SplitTerminal(Option<usize>),
     /// Clear the active terminal screen and scrollback.
     ClearTerminal,
+    /// Detach a split pane into its own terminal group.
+    Unsplit(usize),
     /// Kill and close the active terminal session (`trash`).
     KillActive,
     /// Kill and close terminal session at `index` from the vertical instance list.

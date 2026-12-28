@@ -273,6 +273,7 @@ pub struct TerminalSplitState {
     pub last_group_height: f32,
     /// Number of side-by-side canvases rendered in the most recent frame.
     pub last_pane_count: usize,
+    pub(crate) profiles: Option<super::profiles::Profiles>,
     pub(super) prompt_initialized: bool,
     pub(super) initial_hint: Option<u64>,
     pub(super) hints_disabled: bool,
@@ -298,6 +299,7 @@ impl TerminalSplitState {
             last_group_width: 0.0,
             last_group_height: 0.0,
             last_pane_count: 0,
+            profiles: None,
             prompt_initialized: false,
             initial_hint: None,
             hints_disabled: false,

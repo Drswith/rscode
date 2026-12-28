@@ -25,10 +25,20 @@ use crate::nls::keys as nk;
 use crate::vsc_ui::{VscMenuBuilder, vsc_context_menu};
 
 mod chrome;
+mod manage;
+pub use manage::{ManageGearAction, render_manage_gear_menu};
+pub(crate) use manage::snapshot_manage_mode;
+mod editor;
+pub(crate) use editor::{place_split_before, render_tab_strip_menu};
+mod contributions;
+pub(crate) use contributions::{append_commands, append_history_commands};
+pub(crate) use chrome::{render_terminal_tab_menu_for_split, set_blame_available};
+mod sidebar;
 mod explorer;
-pub(crate) use chrome::panel_header_menu;
+pub(crate) use chrome::{activity_bar_menu, panel_header_menu};
+pub(crate) use chrome::render_status_bar_entry_menu;
 pub use chrome::{
-    StatusBarContextAction, TitleBarContextAction, render_chrome_visibility_menu, render_manage_gear_menu,
+    StatusBarContextAction, TitleBarContextAction, render_chrome_visibility_menu,
     render_status_bar_context_menu, render_terminal_context_menu, render_terminal_tab_menu,
     render_title_bar_context_menu,
 };
@@ -44,7 +54,7 @@ pub enum ExplorerMenuCommand {
     ExtensionCommand(String),
 }
 
-/// Renders a generic command-ID context menu strictly from `MenuRegistry::eval_menu_grouped_with_env`.
+/// Renders a command-ID menu with the same grouping and submenu rules as typed actions.
 pub fn render_registry_command_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
@@ -54,22 +64,10 @@ pub fn render_registry_command_menu(
 ) -> Option<String> {
     let mut routes: Vec<(usize, String)> = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped_entries(menu, menu_id, env, |m, entry| {
-            if let Some(sub_menu_id) = entry.submenu_id.and_then(submenu_to_menu_id) {
-                m.submenu(entry.title_key.as_str(), |sm| {
-                    for_each_grouped_entries(sm, sub_menu_id, env, |sm, se| {
-                        if !se.command_id.is_empty() {
-                            let label = se.title_key.as_str();
-                            let id = vsc_menu_item_for_cmd(sm, label, cmd_id_opt(&se.command_id), keymap, env.base, true);
-                            routes.push((id, se.command_id.clone()));
-                        }
-                    });
-                });
-            } else if !entry.command_id.is_empty() {
-                let id = vsc_menu_item_for_cmd(m, entry.title_key.as_str(), cmd_id_opt(&entry.command_id), keymap, env.base, true);
-                routes.push((id, entry.command_id.clone()));
-            }
-        });
+        contributions::append_entries(
+            menu, menu_id, env, &[], Some(keymap),
+            |cmd| Some((cmd.to_owned(), true)), &mut routes,
+        );
     });
     pick_route(chosen, routes)
 }
@@ -192,9 +190,27 @@ pub fn render_tab_context_menu(
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
+    tab_menu(ui, resp, false, is_preview, None, leaf_count, keymap, ctx, extensions, nls)
+}
+
+// Only unclaimed presses delivered to the close action bubble to its parent.
+// A geometric hit would also match a tab behind a picker or modal.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tab_menu(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    child_secondary: bool,
+    is_preview: bool,
+    position: Option<(usize, usize)>,
+    leaf_count: usize,
+    keymap: &KeychordMachine,
+    ctx: WhenContext,
+    extensions: Option<&ExtensionsState>,
+    nls: &NlsCatalog,
+) -> TabContextAction {
     let env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
     let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
+    let chosen = crate::vsc_ui::vsc_context_menu_with_extra_trigger(ui, resp, child_secondary, |menu| {
         for_each_grouped(menu, MenuId::EditorTitleContext, &env, |m, cmd_id, title, sub| {
             if sub == Some(SubmenuId::EditorSplitMoveSubmenu) {
                 let platform = keymap.platform();
@@ -215,6 +231,12 @@ pub fn render_tab_context_menu(
             if let Some((label, cmd, enabled, act)) =
                 map_tab_context_entry(cmd_id, title, is_preview, leaf_count, nls)
             {
+                // editor.contribution.ts:422–423 evaluates the clicked group, even if inactive.
+                let enabled = enabled && position.is_none_or(|(index, count)| match act {
+                    TabContextAction::CloseOthers => count > 1,
+                    TabContextAction::CloseToRight => index + 1 < count && !env.multiple_editors_selected,
+                    _ => true,
+                });
                 let t = |k| nls.lookup_plain(k);
                 let final_label = match act {
                     TabContextAction::Close => t(nk::CTX_CLOSE),
@@ -230,7 +252,9 @@ pub fn render_tab_context_menu(
                 } else {
                     vsc_menu_item_for_cmd(m, final_label, cmd, keymap, ctx, enabled)
                 };
-                routes.push((id, act));
+                if enabled {
+                    routes.push((id, act));
+                }
             }
         });
         for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorTitleContext, ctx) {
@@ -407,7 +431,7 @@ pub fn render_scm_row_menu(
                 "git.stage" => (m.item(title).id(), ScmRowContextAction::Stage),
                 "git.unstage" => (m.item(title).id(), ScmRowContextAction::Unstage),
                 "git.ignore" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.ignore".to_owned())),
-                "git.revealFileInOS" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.revealFileInOS".to_owned())),
+                "git.revealFileInOS.mac" | "git.revealFileInOS.windows" | "git.revealFileInOS.linux" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand(cmd_id.to_owned())),
                 "git.revealInExplorer" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.revealInExplorer".to_owned())),
                 _ => return,
             };
@@ -490,25 +514,8 @@ fn for_each_grouped(
         if g_idx > 0 {
             menu.separator();
         }
-        for entry in group {
+        for entry in group.iter().filter(|entry| entry.group != "inline") {
             f(menu, entry.command_id.as_str(), entry.title_key.as_str(), entry.submenu_id);
-        }
-    }
-}
-
-fn for_each_grouped_entries(
-    menu: &mut VscMenuBuilder,
-    menu_id: MenuId,
-    env: &MenuWhenEnv,
-    mut f: impl FnMut(&mut VscMenuBuilder, &crate::menus::MenuItemEntry),
-) {
-    let groups = global_menu_registry().eval_menu_grouped_with_env(menu_id, env);
-    for (g_idx, group) in groups.iter().enumerate() {
-        if g_idx > 0 {
-            menu.separator();
-        }
-        for entry in group {
-            f(menu, entry);
         }
     }
 }
@@ -551,6 +558,7 @@ fn split_move_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str>
 
 fn submenu_to_menu_id(sub: SubmenuId) -> Option<MenuId> {
     match sub {
+        SubmenuId::Git(target) => Some(MenuId::Git(target)),
         SubmenuId::EditorSplitMoveSubmenu => Some(MenuId::EditorSplitMoveSubmenu),
         _ => None,
     }

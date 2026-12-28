@@ -1,5 +1,5 @@
 use crate::{
-    ActivityView, BufferId, ChordOutcome, CursorMotion, DirtyGroupCloseAction, EDITOR_TAB_WIDTH,
+    ActivityView, BufferId, ChordOutcome, CommandId, CursorMotion, DirtyGroupCloseAction, EDITOR_TAB_WIDTH,
     EditCommand, EditorGroup, Key, KeyMods, KeyStroke, KeyToken, TabKind, Ui, WorkbenchApp,
     is_editor_override_shortcut, is_terminal_passthrough_shortcut, is_text_editing_shortcut,
 };
@@ -29,6 +29,21 @@ impl WorkbenchApp {
                     .and_then(EditorGroup::active_tab_ref)
                     .is_some_and(|t| t.kind == TabKind::SettingsEditor))
             || self.keybindings_editor_owns_focus()
+    }
+
+    fn execute_keybinding(&mut self, cmd: CommandId, stroke: KeyStroke) {
+        // searchActionsBase.ts:123: Find in Files collapses Replace. Show Search preserves it.
+        // The pinned keymap routes both through VIEW_SEARCH.
+        if cmd == CommandId::VIEW_SEARCH
+            && self.pending_chord_banner.is_none()
+            && stroke.key == KeyToken::Char('f')
+            && stroke.mods == KeyMods::primary(self.keymap.platform()) | KeyMods::SHIFT
+        {
+            self.search_view.replace_expanded = false;
+            self.search_view.focus_replace_pending = false;
+        }
+        self.pending_chord_banner = None;
+        self.execute_command(cmd);
     }
 
     pub(crate) fn poll_shortcuts(&mut self, ui: &Ui<'_>) {
@@ -127,8 +142,7 @@ impl WorkbenchApp {
             match self.keymap.dispatch(stroke, ctx) {
                 ChordOutcome::Matched(cmd) => {
                     self.chord_consumed_text_this_frame = true;
-                    self.pending_chord_banner = None;
-                    self.execute_command(cmd);
+                    self.execute_keybinding(cmd, stroke);
                 }
                 ChordOutcome::PendingSecondKey { prefix_display } => {
                     self.chord_consumed_text_this_frame = true;
@@ -157,8 +171,7 @@ impl WorkbenchApp {
         if let Some(stroke) = pressed_stroke {
             match self.keymap.dispatch(stroke, self.when_context()) {
                 ChordOutcome::Matched(cmd) => {
-                    self.pending_chord_banner = None;
-                    self.execute_command(cmd);
+                    self.execute_keybinding(cmd, stroke);
                 }
                 ChordOutcome::PendingSecondKey { prefix_display } => {
                     self.pending_chord_banner = Some(format!(

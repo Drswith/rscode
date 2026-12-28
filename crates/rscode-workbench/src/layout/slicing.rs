@@ -14,6 +14,11 @@ use super::types::{
 use crate::sash::{DEFAULT_PANEL_HEIGHT, DEFAULT_SIDE_BAR_WIDTH, SashAxis, SashId};
 use crate::shell_metrics::ShellMetrics;
 
+// layoutService.ts:80-103: only the gap between cards follows panels.spacing.
+pub(super) fn outer_gutter(metrics: ShellMetrics) -> f32 {
+    if metrics.is_floating_cards() { crate::DEFAULT_CARD_SPACING } else { 0.0 }
+}
+
 /// Computes all exact non-overlapping zone rectangles, centered gutters, gap spacers,
 /// and interactive `SashSlot` descriptors for a frame.
 #[must_use]
@@ -25,11 +30,7 @@ pub fn compute_workbench_rects(
     let safe_bounds = Rect::new(bounds.x, bounds.y, bounds.w.max(0.0), bounds.h.max(0.0));
     let is_modern = metrics.is_modern() && !config.zen_mode;
     let gap = if is_modern { metrics.spacing.max(0.0) } else { 0.0 };
-    let outer_pad = if metrics.is_floating_cards() && !config.zen_mode {
-        gap
-    } else {
-        0.0
-    };
+    let outer_pad = if config.zen_mode { 0.0 } else { outer_gutter(metrics) };
 
     let mut out = WorkbenchRects {
         bounds: safe_bounds,

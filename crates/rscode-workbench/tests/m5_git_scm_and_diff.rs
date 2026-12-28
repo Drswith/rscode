@@ -415,8 +415,9 @@ fn m5_snapshot_scm_and_dual_pane_diff() {
     let (setup, kinds) = make_setup();
     let mut app = WorkbenchApp::new(Vec::new());
     app.set_font_kinds(kinds);
+    // This snapshot exercises all inline controls at rest (scmViewPane.ts:1790).
     app.apply_settings_jsonc(
-        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13 }"#),
+        Some(r#"{ "workbench.colorTheme": "Dark Modern", "workbench.experimental.modernUI": false, "editor.fontSize": 13, "scm.alwaysShowActions": true }"#),
         None,
     )
     .unwrap();

@@ -53,9 +53,13 @@ impl WorkbenchApp {
             .active_view(ViewSlot::Panel)
             .cloned()
             .unwrap_or_else(|| ViewContainerId::from_panel_tab(self.panel_tab));
+        if active_panel_id == ViewContainerId::Terminal {
+            self.discover_terminal_profiles();
+        }
         let mut clicked_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut tab_secondary_clicked = false;
+        let mut panel_filter = None;
         let mut open_keybindings = false;
         let mut chrome_action = menus::ChromeContextAction::None;
         let mut close_clicked = false;
@@ -70,7 +74,7 @@ impl WorkbenchApp {
         let keymap = &self.keymap;
         let shell_metrics = self.shell_metrics;
         let bar = self.view_containers.panel_bar;
-        let mut toggle_badge = false;
+        let mut toggle_badge = None;
         let visible = |id: &ViewContainerId| {
             (*id != ViewContainerId::Problems || self.problems_visibility)
                 && (*id == active_panel_id || id.to_panel_tab().is_none_or(|t| !bar.unpinned[t as usize]))
@@ -88,10 +92,6 @@ impl WorkbenchApp {
             &self.icon_theme_light
         };
         let font_kinds = self.font_kinds;
-        let sb_vis = self.side_bar_visible;
-        let panel_vis = self.panel_visible;
-        let status_vis = self.status_bar_visible;
-        let panel_tab = self.panel_tab;
 
         let hdr_total_h = if is_modern {
             PANEL_HEADER_MODERN_HEIGHT + 1.0
@@ -188,7 +188,7 @@ impl WorkbenchApp {
                                     && !prev_is_active
                                     && !tab_hovered
                                     && !prev_is_hovered;
-                                let show_badge = *id == ViewContainerId::Problems && !bar.problems_badge_hidden && problems_total > 0;
+                                let show_badge = *id == ViewContainerId::Problems && !bar.badge_hidden[PanelTab::Problems as usize] && problems_total > 0;
                                 let tab_key = 0x7a00_0000_u64 + idx as u64;
                                 let (_, resp) = if is_modern {
                                     if active && my_vis == 0 && shell_metrics.spacing > 2.0 {
@@ -290,7 +290,7 @@ impl WorkbenchApp {
                                     &resp,
                                     id,
                                     nls.as_ref(),
-                                    bar.problems_badge_hidden,
+                                    id.to_panel_tab().is_some_and(|t| bar.badge_hidden[t as usize]),
                                     panel_ids.iter().filter_map(ViewContainerId::to_panel_tab)
                                         .any(|t| Some(t) != id.to_panel_tab() && !bar.unpinned[t as usize]
                                             && (t != PanelTab::Problems || self.problems_visibility)),
@@ -300,7 +300,7 @@ impl WorkbenchApp {
                                     PanelTitleMenuAction::ConfigureKeybinding => open_keybindings = true,
                                     PanelTitleMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
                                     PanelTitleMenuAction::Chrome(action) => chrome_action = action,
-                                    PanelTitleMenuAction::ToggleBadge => toggle_badge = true,
+                                    PanelTitleMenuAction::ToggleBadge => toggle_badge = id.to_panel_tab(),
                                 }
                             }
 
@@ -424,7 +424,7 @@ impl WorkbenchApp {
                         }
                         if active_panel_id == ViewContainerId::Terminal {
                             // terminalView.ts shows the session title inline when the tabs tree is hidden.
-                            if let [session] = self.terminals.as_slice() {
+                            if self.terminal_split.groups.len() <= 1 && let Some(session) = self.terminals.get(self.active_terminal_idx) {
                                 let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
                                 let (_, title_resp) = ui
                                     .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center())
@@ -433,24 +433,21 @@ impl WorkbenchApp {
                                         ui.text(title.as_ref()).font(font_kinds.system).text_size(11).truncate()
                                             .text_color(to_cpui_color(active_theme.colors.panel_title_active_fg));
                                     });
-                                if !session.sequence_title().is_empty() {
-                                    tooltip::workbench_tooltip_owned(
-                                        ui,
-                                        &title_resp,
-                                        session.sequence_title(),
-                                        None,
-                                        Side::Top,
-                                        keymap,
-                                        when_ctx,
-                                    );
+                                tooltip::workbench_tooltip(ui, &title_resp, "Focus Terminal",
+                                    Some(CommandId::TOGGLE_TERMINAL), Side::Bottom, keymap, when_ctx);
+                                if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
+                                if title_resp.clicked() { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
+                                if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
+                                    term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
                                 }
                             }
                         }
                         crate::vsc_ui::tooltip::with_hover_group(crate::vsc_ui::HoverGroup::PanelActions, || {
                             if active_panel_id == ViewContainerId::Terminal {
-                                let ta = crate::terminal_panel::render_terminal_panel_actions(
+                                let ta = crate::terminal_panel::render_terminal_toolbar(
                                     ui,
-                                    panel_maximized,
+                                    self.terminal_split.groups.len() <= 1,
+                                    self.terminal_split.profiles.as_deref().and_then(std::sync::OnceLock::get).map(Vec::as_slice).unwrap_or_default(),
                                     active_theme,
                                     icons,
                                     font_kinds,
@@ -462,10 +459,10 @@ impl WorkbenchApp {
                                 }
                                 render_panel_action_divider(ui);
                             } else if idle_output || idle_debug {
-                                idle_panel::render_actions(
+                                panel_filter = Some(idle_panel::render_actions(
                                     ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
-                                    active_theme, icons, font_kinds, keymap, when_ctx,
-                                );
+                                    active_theme, icons, font_kinds,
+                                ));
                                 render_panel_action_divider(ui);
                             } else if is_problems_panel {
                                 crate::problems_panel::render_problems_header_actions(
@@ -494,7 +491,7 @@ impl WorkbenchApp {
                                     .children_with_response(|ui| {
                                         render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
                                     });
-                                tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
+                                crate::vsc_ui::action::bind(ui, &max_resp, "workbench.action.toggleMaximizedPanel", max_tip);
                                 if max_resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -511,12 +508,13 @@ impl WorkbenchApp {
                                 tooltip::workbench_tooltip(
                                     ui,
                                     &close_resp,
-                                    "Close Panel",
+                                    "Hide Panel",
                                     Some(CommandId::TOGGLE_PANEL),
-                                    Side::Top,
+                                    Side::Bottom,
                                     keymap,
                                     when_ctx,
                                 );
+                                crate::vsc_ui::action::context(ui, &close_resp, "workbench.action.closePanel");
                                 if close_resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -531,10 +529,7 @@ impl WorkbenchApp {
                 let ca = menus::builders::render_chrome_visibility_menu(
                     ui,
                     &panel_hdr_resp,
-                    sb_vis,
-                    panel_vis,
-                    status_vis,
-                    panel_tab,
+                    true,
                     nls.as_ref(),
                 );
                 if ca != menus::ChromeContextAction::None {
@@ -559,10 +554,15 @@ impl WorkbenchApp {
         };
         if idle_debug {
             ui.container(body).children(|ui| {
-                idle_panel::render_prompt(ui, &mut self.debug, active_theme, icons, font_kinds);
+                if let Some(filter) = panel_filter {
+                    idle_panel::render_prompt(ui, &mut self.debug, active_theme, icons, font_kinds, &filter);
+                }
             });
         } else if idle_output {
-            ui.container(body);
+            let (_, output) = ui.container(body).children_with_response(|_| {});
+            if super::surfaces::output(ui, &output, &mut self.tasks_ui) {
+                self.execute_command(CommandId::SHOW_COMMANDS);
+            }
         } else {
             ui.container(body).children(|ui| {
                 if is_modern && is_problems_panel {
@@ -574,8 +574,8 @@ impl WorkbenchApp {
             });
         }
 
-        if toggle_badge {
-            self.view_containers.panel_bar.problems_badge_hidden = !bar.problems_badge_hidden;
+        if let Some(tab) = toggle_badge {
+            self.view_containers.panel_bar.badge_hidden[tab as usize] = !bar.badge_hidden[tab as usize];
         }
         if open_keybindings {
             self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
@@ -638,8 +638,6 @@ fn render_panel_title_context_menu(
         if let Some(tab) = id.to_panel_tab() {
             let hide = menu.item(format!("Hide '{}'", id.localized_title(nls))).disabled(!can_hide);
             routes.push((hide.id(), PanelTitleMenuAction::Chrome(menus::ChromeContextAction::TogglePanelPin(tab))));
-        }
-        if *id == ViewContainerId::Problems {
             let label = if badge_hidden { "Show Badge" } else { "Hide Badge" };
             routes.push((menu.item(label).id(), PanelTitleMenuAction::ToggleBadge));
         }

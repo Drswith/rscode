@@ -19,6 +19,12 @@ use crate::{
     status_bar, to_cpui_shortcut, vsc_ui,
 };
 
+impl Default for WorkbenchApp {
+    fn default() -> Self {
+        Self::new(Vec::new())
+    }
+}
+
 impl WorkbenchApp {
     /// Creates a new pure-CPU `WorkbenchApp` with host-platform VS Code defaults (deterministic headless terminal).
     #[must_use]
@@ -365,6 +371,7 @@ impl WorkbenchApp {
             native_menubar_active: false,
             menubar_state: MenubarState::default(),
             panel_height,
+            initial_panel_viewport: (loaded_session.is_none() && workspace_index.is_some()).then_some(0.),
             panel_width: DEFAULT_PANEL_WIDTH,
             panel_tab,
             zen_mode,

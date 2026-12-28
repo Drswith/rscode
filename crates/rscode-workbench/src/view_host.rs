@@ -316,11 +316,16 @@ impl WorkbenchApp {
             }
             ViewContainerId::Search => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
+                self.search_view.set_workspace_root(self.workspace_index.as_ref()
+                    .map_or_else(|| std::path::Path::new(""), |i| i.root()));
                 let act = self.search_view.render(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds);
                 self.apply_search_view_action(act);
             }
             ViewContainerId::SourceControl => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
+                self.scm_view.always_show_actions = self.resolved_settings
+                    .effective_value("scm.alwaysShowActions", None)
+                    .and_then(|v| v.as_bool()).unwrap_or_default();
                 let act = self.scm_view.render(ui, &self.active_theme, icons, &self.icon_bitmaps, self.font_kinds, &self.keymap, when_ctx, Some(&self.extensions), self.nls_catalog.as_ref());
                 if act != ScmAction::None {
                     self.apply_scm_action(act);
@@ -365,7 +370,8 @@ impl WorkbenchApp {
             }
             ViewContainerId::Problems => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                let (pj, pca) = problems_panel::render_problems_panel(ui, &mut self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx, self.nls_catalog.as_ref());
+                let active = self.editor_groups.active_group().and_then(|g| g.active_tab_ref()).map(|t| t.rel_path.as_path());
+                let (pj, pca) = problems_panel::render_in_workspace(active, self.workspace_index.as_ref(), ui, &mut self.diagnostics, &self.active_theme, icons, self.font_kinds, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                 if let Some(target) = pj {
                     self.jump_to_location(&target.path, target.line_0, target.col_utf16, true);
                 }
@@ -373,7 +379,9 @@ impl WorkbenchApp {
             }
             ViewContainerId::Output => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
-                refactor::render_output_panel(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme, icons, self.font_kinds);
+                if refactor::render_output_panel(ui, &mut self.tasks_ui, &self.active_theme.label, self.active_theme.syntax_table.len(), &self.active_theme, icons, self.font_kinds) {
+                    self.execute_command(rscode_workspace::CommandId::SHOW_COMMANDS);
+                }
             }
             ViewContainerId::DebugConsole => {
                 let icons = if self.is_dark_theme { &self.icon_theme_dark } else { &self.icon_theme_light };
@@ -401,6 +409,10 @@ impl WorkbenchApp {
     fn apply_search_view_action(&mut self, action: SearchViewAction) {
         match action {
             SearchViewAction::None => {}
+            SearchViewAction::FilterType { include, extension } => {
+                self.search_view.filter_type(include, &extension);
+                self.start_project_search();
+            }
             SearchViewAction::QueryChanged => self.start_project_search(),
             SearchViewAction::ReplaceAll => { let _ = self.execute_project_replace_all(); }
             SearchViewAction::ReplaceFile { rel_path } => {
@@ -457,8 +469,25 @@ impl WorkbenchApp {
                 }
             }
             TerminalPanelAction::NewTerminal => self.new_terminal(),
-            TerminalPanelAction::SelectProfile => {
-                self.open_quick_input(crate::QuickInputMode::Terminals, String::new());
+            TerminalPanelAction::Unsplit(index) => {
+                if let Some(session) = self.terminals.get(index) {
+                    self.terminal_split.remove_session(session.id);
+                    self.terminal_split.record_new_standalone(session.id);
+                    self.terminal_split_pairs.retain(|&(a, b)| a != session.id && b != session.id);
+                    self.active_terminal_idx = index;
+                    self.focus_terminal_pending = true;
+                }
+            }
+            TerminalPanelAction::LaunchProfile { index, split } => self.launch_terminal_profile(index, split),
+            TerminalPanelAction::ProfileSettings | TerminalPanelAction::SelectProfile => {
+                self.open_settings_editor();
+                self.settings_editor.query = if action == TerminalPanelAction::SelectProfile {
+                    "terminal.integrated.shell".into()
+                } else { "terminal.integrated".into() };
+            }
+            TerminalPanelAction::RunTask => self.open_task_picker(),
+            TerminalPanelAction::ConfigureTasks => {
+                self.open_file(std::path::Path::new(".vscode/tasks.json"), false);
             }
             TerminalPanelAction::SplitTerminal(parent) => self.split_terminal(parent),
             TerminalPanelAction::ClearTerminal => self.clear_active_terminal(),

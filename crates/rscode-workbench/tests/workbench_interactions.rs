@@ -1,0 +1,148 @@
+//! Pointer paths use labels and layout from the full workbench, without setting UI state.
+use cpui::{Key, Shortcut};
+use cpui_test::{Harness, Role, Setup};
+use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
+use rscode_workbench::{
+    WorkbenchApp,
+    vsc_ui::{active_tooltip_id, floating_menu::active_menu_rect},
+};
+use rscode_workspace::Platform;
+use std::time::Duration;
+
+fn desktop() -> Harness<WorkbenchApp> {
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    h
+}
+
+#[test]
+fn status_children_bubble_and_keep_the_original_menu_target() {
+    let mut h = desktop();
+    for (label, entry) in [("UTF-8", "Editor Encoding"), ("LF", "Editor End of Line")] {
+        let p = h.find(Role::Label, label).unwrap().center();
+        h.move_to(p);
+        h.advance(Duration::from_millis(1600));
+        assert!(active_tooltip_id().is_some());
+        h.secondary_click_at(p);
+        h.settle();
+        assert!(active_tooltip_id().is_none());
+        let hide = format!("Hide '{entry}'");
+        let target = h.find(Role::Label, &hide).unwrap().center();
+        h.move_to(target);
+        h.settle();
+        assert!(h.find(Role::Label, &hide).is_some());
+        h.key(Key::Escape);
+        h.settle();
+        assert!(active_menu_rect().is_none());
+    }
+    let r = h.app.last_layout.status_bar_rect.unwrap();
+    h.secondary_click_at((r.x + r.w / 2., r.y + r.h / 2.));
+    h.settle();
+    assert!(h.find(Role::Label, "Hide Status Bar").is_some());
+    assert!(h.find(Role::Label, "Hide 'Editor End of Line'").is_none());
+}
+
+#[test]
+fn toolbar_owns_right_click_and_routes_to_its_command() {
+    let mut h = desktop();
+    h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());
+    h.settle();
+    let glyph = VsCodeIconTheme::builtin_for_appearance(true)
+        .codicon_char("refresh")
+        .unwrap()
+        .to_string();
+    let r = h.app.last_layout.side_bar_rect.unwrap();
+    let p = h
+        .all(Role::Label)
+        .iter()
+        .find(|e| {
+            let (x, y) = e.center();
+            e.name() == Some(glyph.as_str()) && r.contains(x, y)
+        })
+        .unwrap()
+        .center();
+    h.secondary_click_at(p);
+    h.settle();
+    assert!(h.find(Role::Label, "Hide 'Refresh'").is_some());
+    assert!(h.find(Role::Label, "Hide Primary Side Bar").is_none());
+    let q = h
+        .find(Role::Label, "Configure Keybinding")
+        .unwrap()
+        .center();
+    h.click_at(q);
+    h.settle();
+    assert!(h.app.preferences_modal_open());
+    assert_eq!(
+        h.app.keybindings_editor.query,
+        "search.action.refreshSearchResults"
+    );
+}
+
+#[test]
+fn drag_keeps_tab_identity_and_cancel_outside_keeps_the_order() {
+    let mut h = desktop();
+    let tab = |h: &Harness<WorkbenchApp>, name: &str| {
+        let bar = h.app.last_layout.editor_rect;
+        h.all(Role::Label)
+            .into_iter()
+            .find(|e| {
+                e.name() == Some(name)
+                    && bar.contains(e.center().0, e.center().1)
+                    && e.center().1 < bar.y + 35.
+            })
+            .expect("visible editor tab")
+            .center()
+    };
+    let ids = |h: &Harness<WorkbenchApp>| {
+        h.app
+            .editor_groups
+            .active_group()
+            .unwrap()
+            .tabs
+            .iter()
+            .map(|t| t.id)
+            .collect::<Vec<_>>()
+    };
+    let mut expected = ids(&h);
+    let from = tab(&h, "editor_groups.rs");
+    let to = tab(&h, "lib.rs");
+    let drop = (to.0 - 12., to.1);
+    h.press_at(from);
+    h.move_to(drop);
+    h.release_at((drop.0, drop.1 + 150.));
+    h.settle();
+    assert_eq!(ids(&h), expected);
+    h.press_at(from);
+    h.move_to(((from.0 + to.0) * 0.5, to.1));
+    h.move_to(drop);
+    h.release_at(drop);
+    h.settle();
+    expected.swap(0, 1);
+    assert_eq!(ids(&h), expected);
+    let active = h
+        .app
+        .editor_groups
+        .active_group()
+        .unwrap()
+        .active_tab_ref()
+        .unwrap();
+    assert_eq!(active.id, expected[0]);
+    assert!(!active.is_preview);
+}
+
+#[test]
+fn blur_closes_quick_input_without_reopening_on_focus() {
+    let mut h = desktop();
+    h.shortcut(Shortcut::parse("cmd-p").unwrap());
+    h.settle();
+    assert!(h.app.quick_input_open);
+    h.ctx.set_window_focused(false);
+    h.frame();
+    assert!(!h.app.quick_input_open);
+    h.ctx.set_window_focused(true);
+    h.settle();
+    assert!(!h.app.quick_input_open);
+}

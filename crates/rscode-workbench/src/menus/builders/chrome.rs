@@ -7,15 +7,15 @@ use rscode_workspace::{CommandId, KeychordMachine, Platform, WhenContext};
 use crate::{PanelAlignment, PanelLocation, PanelTab, SideBarLocation, WorkbenchApp};
 use crate::tooltip::{DisplayChord, resolve_command_chord};
 use crate::menus::{
-    ChromeContextAction, ManageGearAction, MenuId, MenuWhenEnv, SubmenuId, TerminalContextAction,
-    global_menu_registry, vsc_menu_item_for_cmd,
+    ChromeContextAction, MenuId, MenuWhenEnv, SubmenuId, TerminalContextAction,
+    global_menu_registry,
 };
 use crate::nls::keys as nk;
 use crate::status_bar::visibility::{StatusBarItemId, StatusBarItemVisibility};
 use crate::view_containers::ViewContainerId;
 use crate::vsc_ui::floating_menu::pointer_context_menu;
 use crate::vsc_ui::{
-    VscMenuBuilder, vsc_context_menu, vsc_context_menu_with_extra_trigger, vsc_dropdown_menu,
+    VscMenuBuilder, vsc_context_menu, vsc_context_menu_with_extra_trigger,
 };
 
 // Like the floating menu, keep a copy of the invoking window's state for the
@@ -23,6 +23,8 @@ use crate::vsc_ui::{
 #[derive(Clone, Copy, Default)]
 struct ChromeMenuState {
     activity_location: crate::ActivityBarLocation,
+    activity_compact: bool,
+    accounts_hidden: bool,
     on_right: bool,
     location: PanelLocation,
     alignment: PanelAlignment,
@@ -40,6 +42,12 @@ thread_local! {
     static CHROME: std::cell::Cell<ChromeMenuState> = std::cell::Cell::default();
 }
 
+pub(crate) fn set_blame_available(available: bool) {
+    let mut state = CHROME.get();
+    state.blame = available;
+    CHROME.set(state);
+}
+
 impl WorkbenchApp {
     pub(crate) fn apply_chrome_context_action(&mut self, action: ChromeContextAction) {
         match action {
@@ -49,8 +57,18 @@ impl WorkbenchApp {
             ChromeContextAction::ToggleStatusBar => {
                 self.status_bar_visible = !self.status_bar_visible;
             }
+            ChromeContextAction::ToggleAccounts => self.view_containers.accounts_hidden = !self.view_containers.accounts_hidden,
             ChromeContextAction::FocusView(cmd) => self.execute_command(cmd),
             ChromeContextAction::SetActivityLocation(location) => self.activity_bar_location = location,
+            ChromeContextAction::SetActivityCompact(compact) => {
+                self.shell_metrics.activity_bar_compact = compact;
+                self.enqueue_setting_mutation(
+                    crate::settings_editor::SettingsScopeTab::User,
+                    None,
+                    "workbench.activityBar.compact".into(),
+                    Some(compact.into()),
+                );
+            }
             ChromeContextAction::MoveSideBar => {
                 use crate::SideBarLocation::{Left, Right};
                 self.side_bar_location = if self.side_bar_location == Left { Right } else { Left };
@@ -118,6 +136,8 @@ impl WorkbenchApp {
         let settings = self.resolved_settings();
         CHROME.set(ChromeMenuState {
             activity_location: self.activity_bar_location,
+            activity_compact: self.shell_metrics.activity_bar_compact,
+            accounts_hidden: self.view_containers.accounts_hidden,
             on_right: self.side_bar_location == SideBarLocation::Right,
             location: self.panel_location,
             alignment: self.panel_alignment,
@@ -127,8 +147,7 @@ impl WorkbenchApp {
             panel_shortcut: shortcut(CommandId::TOGGLE_PANEL),
             checkout: self.scm_view.status_branch_label().or(self.git_branch.as_deref()).is_some(),
             sync: self.status_bar_upstream(),
-            blame: self.scm_view.has_git_repo() && settings.effective_value("git.blame.statusBarItem.enabled", None)
-                .and_then(|v| v.as_bool()).unwrap_or(true),
+            blame: false,
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
                 .as_ref().and_then(|v| v.as_str()) == Some("on"),
         });
@@ -201,9 +220,25 @@ pub fn render_status_bar_context_menu(
     resp: &Response,
     visibility: StatusBarItemVisibility,
 ) -> StatusBarContextAction {
+    render_status_bar_entry_menu(ui, resp, visibility, None)
+}
+
+pub(crate) fn render_status_bar_entry_menu(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    visibility: StatusBarItemVisibility,
+    entry: Option<StatusBarItemId>,
+) -> StatusBarContextAction {
     let env = MenuWhenEnv::from_when_context(WhenContext::empty());
     let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
+    // statusbarPart.ts:482 listens on the parent, including child entries.
+    let within = ui.input().secondary && ui.pointer().is_some_and(|(x, y)| resp.rect().contains(x, y));
+    let selected = ui.local_mut("status-menu-entry", || None, |saved| {
+        if within { *saved = entry; }
+        *saved
+    });
+    let chosen = vsc_context_menu_with_extra_trigger(ui, resp, within, |menu| {
+        let mut hide = None;
         for_each_grouped(menu, MenuId::StatusBarContext, &env, |m, cmd_id, title, _| {
             if cmd_id == "statusBarContext.hide.status.bar" {
                 routes.push((m.item(title).id(), StatusBarContextAction::HideStatusBar));
@@ -213,6 +248,9 @@ pub fn render_status_bar_context_menu(
                     return;
                 }
                 let mut toggle = |label: &str, id| {
+                    if selected == Some(id) {
+                        hide = Some((format!("Hide '{label}'"), id));
+                    }
                     let route = m.item(label).checked(visibility.is_visible(id)).id();
                     routes.push((route, StatusBarContextAction::ToggleItem(id)));
                 };
@@ -225,11 +263,15 @@ pub fn render_status_bar_context_menu(
                         toggle(label, StatusBarItemId::Sync);
                     }
                 }
-                if item_id == StatusBarItemId::Problems && state.blame {
+                if item_id == StatusBarItemId::Problems && (state.blame || !visibility.is_visible(StatusBarItemId::Blame)) {
                     toggle("Git Blame Information", StatusBarItemId::Blame);
                 }
             }
         });
+        if let Some((label, id)) = hide {
+            menu.separator();
+            routes.push((menu.item(label).id(), StatusBarContextAction::ToggleItem(id)));
+        }
     });
     pick_route(chosen, routes).unwrap_or(StatusBarContextAction::None)
 }
@@ -281,8 +323,15 @@ pub fn render_terminal_tab_menu(
     keymap: &KeychordMachine,
     ctx: WhenContext,
 ) -> Option<String> {
+    render_terminal_tab_menu_for_split(ui, resp, keymap, ctx, false)
+}
+
+pub(crate) fn render_terminal_tab_menu_for_split(
+    ui: &mut Ui<'_>, resp: &Response, keymap: &KeychordMachine, ctx: WhenContext, split: bool,
+) -> Option<String> {
     let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx);
+    let mut env = MenuWhenEnv::from_when_context(ctx);
+    env.split_terminal_tab_focused = split;
     let mut routes = Vec::new();
     // The terminal text area retains focus while the secondary click opens its tab menu.
     let text_focus = ctx.contains(WhenContext::TERMINAL_FOCUS);
@@ -311,63 +360,57 @@ pub fn render_terminal_tab_menu(
     pick_route(chosen, routes)
 }
 
-/// Zone 7: Activity Bar / Panel tab visibility toggles menu.
-#[allow(clippy::too_many_arguments)]
+/// The vertical Activity Bar and horizontal panel header have distinct contributions.
 pub fn render_chrome_visibility_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
-    side_bar_visible: bool,
-    panel_visible: bool,
-    status_bar_visible: bool,
-    _active_panel_tab: PanelTab,
+    panel: bool,
     nls: &NlsCatalog,
 ) -> ChromeContextAction {
-    let t = |k| nls.lookup_plain(k);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        // panelPart.ts:135–145 uses a horizontal composite bar. The activity rail is vertical.
-        if resp.rect().w > resp.rect().h {
+        if panel {
             panel_header_menu(menu, nls, &mut routes);
-            return;
+        } else {
+            activity_bar_menu(menu, nls, &mut routes);
         }
-        activity_bar_menu(menu, nls, &mut routes);
-        // activitybarPart.ts:657–662 appends visibility directly after Move.
-        // Keep all three M10 controls together in that layout group.
-        routes.push((menu.item(t(nk::MI_PRIMARY_SIDE_BAR)).checked(side_bar_visible).id(), ChromeContextAction::ToggleSideBar));
-        routes.push((menu.item(t(nk::MI_PANEL)).checked(panel_visible).id(), ChromeContextAction::TogglePanel));
-        routes.push((menu.item(t(nk::MI_STATUS_BAR)).checked(status_bar_visible).id(), ChromeContextAction::ToggleStatusBar));
     });
     pick_route(chosen, routes).unwrap_or(ChromeContextAction::None)
 }
 
 // compositeBar.ts:677 and activitybarPart.ts:639–662. Empty rail space has
 // no item-specific actions. Use the same focus commands as the icon menus.
-fn activity_bar_menu(
+pub(crate) fn activity_bar_menu(
     menu: &mut VscMenuBuilder,
     nls: &NlsCatalog,
     routes: &mut Vec<(usize, ChromeContextAction)>,
 ) {
-    use crate::ActivityBarLocation;
-    use ChromeContextAction::{FocusView, MoveSideBar, SetActivityLocation};
+    use ChromeContextAction::{FocusView, MoveSideBar};
 
     let state = CHROME.get();
     let env = MenuWhenEnv::from_when_context(WhenContext::empty());
     for_each_grouped(menu, MenuId::ActivityBarContext, &env, |m, cmd, title, submenu| {
         if submenu == Some(SubmenuId::ActivityBarPositionMenu) {
+            position_menu(m, title, routes);
+            return;
+        }
+        // activitybarPart.ts:646–654 restricts density to the vertical rail.
+        if submenu == Some(SubmenuId::ActivityBarSizeMenu)
+            && state.activity_location == crate::ActivityBarLocation::Default
+        {
             m.submenu(title, |sub| {
-                for (label, location) in [
-                    ("Default", ActivityBarLocation::Default),
-                    ("Top", ActivityBarLocation::Top),
-                    ("Bottom", ActivityBarLocation::Bottom),
-                    ("Hidden", ActivityBarLocation::Hidden),
-                ] {
-                    let id = sub.item(label).checked(location == state.activity_location).id();
-                    routes.push((id, SetActivityLocation(location)));
+                for (label, compact) in [("Default", false), ("Compact", true)] {
+                    let id = sub.item(label).checked(compact == state.activity_compact).id();
+                    routes.push((id, ChromeContextAction::SetActivityCompact(compact)));
                 }
             });
             return;
         }
         let view = match cmd {
+            "activityBarContext.accounts" => {
+                routes.push((m.item(title).checked(!state.accounts_hidden).id(), ChromeContextAction::ToggleAccounts));
+                return;
+            }
             "activityBarContext.explorer" => ViewContainerId::Explorer,
             "activityBarContext.search" => ViewContainerId::Search,
             "activityBarContext.source.control" => ViewContainerId::SourceControl,
@@ -390,44 +433,6 @@ fn activity_bar_menu(
             routes.push((item.id(), FocusView(command)));
         }
     });
-}
-
-/// Zone 8: Activity Bar bottom-left Manage Gear menu evaluated from `MenuId.GlobalActivity`.
-pub fn render_manage_gear_menu(
-    ui: &mut Ui<'_>,
-    resp: &Response,
-    keymap: &KeychordMachine,
-    ctx: WhenContext,
-    nls: &NlsCatalog,
-) -> ManageGearAction {
-    let t = |k| nls.lookup_plain(k);
-    let env = MenuWhenEnv::from_when_context(ctx);
-    let build = |menu: &mut VscMenuBuilder, routes: &mut Vec<(usize, ManageGearAction)>| {
-        routes.push((vsc_menu_item_for_cmd(menu, t(nk::MI_COMMAND_PALETTE), Some(CommandId::SHOW_COMMANDS), keymap, ctx, true), ManageGearAction::CommandPalette));
-        menu.separator();
-        for entry in global_menu_registry().eval_menu_with_env(MenuId::GlobalActivity, &env) {
-            let (label, cmd, act) = match entry.command_id.as_str() {
-                "workbench.action.openSettings" => (t(nk::MI_SETTINGS), CommandId::OPEN_SETTINGS, ManageGearAction::Settings),
-                "workbench.action.openGlobalKeybindings" => (t(nk::MI_KEYBINDINGS), CommandId::OPEN_GLOBAL_KEYBINDINGS, ManageGearAction::KeyboardShortcuts),
-                "workbench.view.extensions" => (t(nk::VIEW_EXTENSIONS), CommandId::VIEW_EXTENSIONS, ManageGearAction::Extensions),
-                _ => continue,
-            };
-            routes.push((vsc_menu_item_for_cmd(menu, label, Some(cmd), keymap, ctx, true), act));
-        }
-        menu.separator();
-        menu.submenu("Themes", |sub| {
-            routes.push((vsc_menu_item_for_cmd(sub, t(nk::MI_COLOR_THEME), Some(CommandId::SELECT_THEME), keymap, ctx, true), ManageGearAction::ColorTheme));
-            routes.push((sub.item(t(nk::MI_ICON_THEME)).id(), ManageGearAction::FileIconTheme));
-        });
-    };
-
-    let mut routes = Vec::new();
-    let mut chosen = vsc_dropdown_menu(ui, resp, |menu| build(menu, &mut routes));
-    if chosen.is_none() {
-        routes.clear();
-        chosen = vsc_context_menu(ui, resp, |menu| build(menu, &mut routes));
-    }
-    pick_route(chosen, routes).unwrap_or(ManageGearAction::None)
 }
 
 // panelPart.ts:174–193. Only pinned composites and panel actions apply to empty
@@ -505,91 +510,22 @@ pub(crate) fn panel_header_menu(
     });
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vsc_ui::floating_menu::VscMenuEntry;
-
-    #[test]
-    fn terminal_menu_focus_and_selection_belong_to_the_clicked_split() {
-        use cpui_test::{Harness, Role, Setup};
-
-        let mut app = WorkbenchApp::new(Vec::new());
-        app.split_terminal(None);
-        let mut h = Harness::with(Setup::new().size(1280, 800), app);
-        h.settle();
-        let pane = |slot| {
-            let r = h.app.terminal_pane_snapshot(slot).unwrap().last_rect;
-            (r.x + r.w / 2., r.y + r.h / 2.)
-        };
-        let (left, right) = (pane(0), pane(1));
-        h.secondary_click_at(right);
-        h.click_at(h.find(Role::Label, "Select All").unwrap().center());
-        assert_eq!(h.app.active_terminal_idx, 1);
-        let selected = h.app.terminal_selection.unwrap();
-        h.secondary_click_at(right);
-        assert_eq!(h.app.terminal_selection, Some(selected));
-        h.key(cpui::Key::Escape);
-        h.secondary_click_at(left);
-        assert!(h.find(Role::Label, "Select All").is_some());
-        assert_eq!(h.app.active_terminal_idx, 0);
-        assert!(h.app.terminal_selection.is_none());
-        h.key(cpui::Key::Escape);
-        assert!(h.find(Role::Label, "Select All").is_none());
-        assert_eq!(h.app.active_terminal_idx, 0);
-    }
-
-    #[test]
-    fn rail_uses_view_commands_and_the_invoking_windows_shortcuts() {
-        let mut app = WorkbenchApp::new(Vec::new());
-        app.side_bar_location = SideBarLocation::Right;
-        app.view_containers.move_to_slot(ViewContainerId::Search, crate::view_containers::ViewSlot::SecondarySideBar);
-        app.snapshot_chrome_menu();
-        let mut menu = VscMenuBuilder::new();
-        let mut routes = Vec::new();
-        activity_bar_menu(&mut menu, &app.nls_catalog, &mut routes);
-        let entries = menu.into_entries();
-        let VscMenuEntry::Item { id, checked: true, shortcut: Some(_), .. } = entries[0]
-            else { panic!("missing checked view and shortcut") };
-        assert!(routes.contains(&(id, ChromeContextAction::FocusView(CommandId::VIEW_EXPLORER))));
-        assert!(!routes.iter().any(|(_, action)| *action == ChromeContextAction::FocusView(CommandId::VIEW_SEARCH)));
-        assert!(matches!(routes.last(), Some((_, ChromeContextAction::MoveSideBar))));
-        assert!(matches!(entries.last(), Some(VscMenuEntry::Item { label, .. }) if label == "Move Primary Side Bar Left"));
-        assert!(routes.iter().any(|(_, action)| *action == ChromeContextAction::SetActivityLocation(crate::ActivityBarLocation::Hidden)));
-        app.apply_chrome_context_action(ChromeContextAction::MoveSideBar);
-        assert_eq!(app.side_bar_location, SideBarLocation::Left);
-    }
-
-    #[test]
-    fn panel_background_omits_item_actions_and_routes_both_submenus() {
-        let mut app = WorkbenchApp::new(Vec::new());
-        app.panel_location = PanelLocation::Top;
-        app.panel_alignment = PanelAlignment::Left;
-        app.snapshot_chrome_menu();
-        let mut menu = VscMenuBuilder::new();
-        let mut routes = Vec::new();
-        panel_header_menu(&mut menu, &NlsCatalog::english_arc(), &mut routes);
-        let entries = menu.into_entries();
-        assert!(matches!(&entries[0], VscMenuEntry::Item { label, checked: true, .. } if label == "Problems"));
-        let VscMenuEntry::Item { id, checked: true, disabled: false, .. } = entries[4] else { panic!("Ports") };
-        assert!(routes.contains(&(id, ChromeContextAction::TogglePorts)));
-        app.apply_chrome_context_action(ChromeContextAction::TogglePorts);
-        assert!(app.view_containers.panel_bar.ports_hidden);
-        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
-        assert_ne!(app.view_containers.active_panel, ViewContainerId::Terminal);
-        app.apply_chrome_context_action(ChromeContextAction::TogglePanelPin(PanelTab::Terminal));
-        assert_eq!(app.view_containers.active_panel, ViewContainerId::Terminal);
-        assert!(routes.iter().any(|(_, a)| *a == ChromeContextAction::TogglePanelLabels));
-        assert!(matches!(entries[5], VscMenuEntry::Separator));
-        for (i, expected) in [
-            (6, ChromeContextAction::SetPanelLocation(PanelLocation::Top)),
-            (7, ChromeContextAction::SetPanelAlignment(PanelAlignment::Left)),
+pub(super) fn position_menu(m: &mut VscMenuBuilder, title: &str, routes: &mut Vec<(usize, ChromeContextAction)>) {
+    use crate::ActivityBarLocation;
+    use ChromeContextAction::SetActivityLocation;
+    let state = CHROME.get();
+    m.submenu(title, |sub| {
+        for (label, location) in [
+            ("Default", ActivityBarLocation::Default),
+            ("Top", ActivityBarLocation::Top),
+            ("Bottom", ActivityBarLocation::Bottom),
+            ("Hidden", ActivityBarLocation::Hidden),
         ] {
-            let VscMenuEntry::Submenu { children, .. } = &entries[i] else { panic!("missing submenu") };
-            let VscMenuEntry::Item { id, checked: true, disabled: false, .. } = children[0] else { panic!("missing action") };
-            assert!(routes.contains(&(id, expected)));
-            assert!(children[1..].iter().all(|item| matches!(item, VscMenuEntry::Item { checked: false, .. })));
+            let id = sub.item(label).checked(location == state.activity_location).id();
+            routes.push((id, SetActivityLocation(location)));
         }
-        assert!(matches!(routes.last(), Some((_, ChromeContextAction::TogglePanel))));
-    }
+    });
 }
+
+#[cfg(test)]
+mod tests;

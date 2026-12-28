@@ -3,7 +3,6 @@ use rscode_theme::VsCodeIconTheme;
 
 use super::ROW_HEIGHT;
 use super::super::{KeybindingRow, KeybindingsEditorAction, KeybindingsEditorState};
-use crate::tooltip::workbench_tooltip;
 use crate::{WorkbenchFontKinds, render_codicon, transparent};
 
 pub(super) fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
@@ -106,8 +105,6 @@ pub(super) fn render_row(
     hover_bg: Color,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
-    keymap: &rscode_workspace::KeychordMachine,
-    when_ctx: rscode_workspace::WhenContext,
 ) -> RowOutcome {
     let mut action = KeybindingsEditorAction::None;
     let mut pencil_clicked = false;
@@ -155,42 +152,40 @@ pub(super) fn render_row(
             }
         })
         .children_with_response(|ui| {
-            // Fixed 40px actions column (`pl(20)` on col 0 per `keybindingsEditor.css:259`).
-            let show_pencil = is_hovered || is_selected;
+            // keybindingsEditor.css:109–128,259 and keybindingsEditor.ts:891–918.
+            // Only the action itself is a target. Preserve the command text inset
+            // when the 16px glyph plus action-bar padding exceeds the 40px column.
+            let show_action = is_hovered || is_selected;
+            let (icon, fallback, label) = if row.chord.is_some() {
+                ("edit", "✎", "Change Keybinding")
+            } else {
+                ("add", "+", "Add Keybinding")
+            };
+            ui.container(Style::row().w(20)).children(|_| {});
             let (_, edit_r) = ui
-                .container(Style::row().w(40).h(ROW_HEIGHT).pl(20).items_center())
-                .hover(|s| {
-                    if show_pencil {
-                        s.bg(hover_bg)
-                    } else {
-                        s
-                    }
+                .container(Style::row().size(22, 22).center().rounded(4))
+                .hover(|s| if show_action {
+                    s.bg(crate::vsc_ui::VscPalette::current().toolbar_hover_bg)
+                } else {
+                    s
                 })
                 .children_with_response(|ui| {
-                    if show_pencil {
-                        render_codicon(ui, icons, font_kinds, "edit", "✎", 12.0, muted);
+                    if show_action {
+                        render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, muted);
                     }
                 });
-            if show_pencil {
+            if show_action {
                 if edit_r.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                workbench_tooltip(
-                    ui,
-                    &edit_r,
-                    "Change Keybinding",
-                    None,
-                    Side::Right,
-                    keymap,
-                    when_ctx,
+                crate::vsc_ui::VscHoverTooltip::show_attached(
+                    ui, &edit_r, label, Some("Enter"), Side::Right,
                 );
-                if edit_r.clicked() {
-                    pencil_clicked = true;
-                }
+                pencil_clicked = edit_r.clicked();
             }
 
             // Clean human-readable command title only — zero raw `CommandId` string leak.
-            ui.container(Style::row().w(col_cmd).pl(10).items_center().overflow_hidden())
+            ui.container(Style::row().w(col_cmd - 2.0).pl(8).items_center().overflow_hidden())
                 .children(|ui| {
                     ui.text(&row.title).text_size(13).text_color(fg).truncate();
                 });
@@ -237,7 +232,7 @@ pub(super) fn render_row(
     let mut routes: Vec<(usize, KeybindingsEditorAction)> = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
         routes.push((
-            menu.item("Change Keybinding").id(),
+            menu.item(if row.chord.is_some() { "Change Keybinding" } else { "Add Keybinding" }).id(),
             KeybindingsEditorAction::StartRecord(row.command, row.chord),
         ));
         let remove_id = menu

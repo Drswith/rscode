@@ -5,8 +5,10 @@
 //! Aligned with upstream `Code - OSS 1.151.1`:
 //! `src/vs/workbench/contrib/scm/browser/scmViewPane.ts`.
 
+mod actions;
 mod commit_form;
 mod graph;
+mod history_hover;
 mod providers;
 mod reveal;
 mod repo_section;
@@ -22,6 +24,11 @@ use rscode_workspace::{GitFileStatus, GitScmSnapshot, KeychordMachine, RootId, W
 
 use crate::extensions::ExtensionsState;
 use crate::{WorkbenchFontKinds, to_cpui_color};
+
+// .scm-view .monaco-tl-contents > div in scm.css:21 and modernUI/padding.css:318.
+fn tree_content_inset() -> i32 {
+    if crate::vsc_ui::VscPalette::current().modern_ui { 4 } else { 12 }
+}
 
 pub use providers::ScmRepoEntry;
 use providers::render_providers_overview;
@@ -145,6 +152,8 @@ pub struct ScmViewState {
     uncommitted_count_str: String,
     /// Pre-formatted Status Bar branch + ahead/behind string (zero steady-frame alloc).
     status_branch_label: String,
+    head_label: String,
+    pub(crate) has_conflicts: bool,
     /// Pre-formatted `Staged Changes (N)` header string (zero steady-frame alloc).
     staged_header: String,
     /// Pre-formatted `Changes (N)` header string (zero steady-frame alloc).
@@ -165,6 +174,7 @@ pub struct ScmViewState {
     pub(crate) git_probed: bool,
     /// Whether changes are displayed in Tree mode (`true`) vs flat List mode (`false`).
     pub view_as_tree: bool,
+    pub(crate) always_show_actions: bool,
     /// Per-repository state entries populated in multi-root workspaces (`>= 2` Git repos).
     pub repo_entries: Vec<ScmRepoEntry>,
     /// Currently selected repository in `SOURCE CONTROL PROVIDERS`.
@@ -203,6 +213,8 @@ impl Default for ScmViewState {
             uncommitted_count: 0,
             uncommitted_count_str: String::new(),
             status_branch_label: String::new(),
+            head_label: String::new(),
+            has_conflicts: false,
             staged_header: "Staged Changes (0)".to_owned(),
             changes_header: "Changes (0)".to_owned(),
             staged_count_str: "0".to_owned(),
@@ -212,6 +224,7 @@ impl Default for ScmViewState {
             has_git_repo: false,
             git_probed: false,
             view_as_tree: false,
+            always_show_actions: false,
             repo_entries: Vec::new(),
             selected_repo: None,
             providers_expanded: true,
@@ -267,6 +280,18 @@ impl ScmViewState {
         } else {
             self.status_branch_label.push_str("DETACHED");
             self.commit_placeholder.push_str("Message (⌘Enter to commit)");
+        }
+        // extensions/git/src/repository.ts headLabel. Keep picker identities undecorated.
+        self.head_label.clone_from(&self.status_branch_label);
+        if snap.working_tree.iter().any(|e| e.status != GitFileStatus::Conflicted) {
+            self.head_label.push('*');
+        }
+        if staged_len != 0 {
+            self.head_label.push('+');
+        }
+        self.has_conflicts = snap.working_tree.iter().any(|e| e.status == GitFileStatus::Conflicted);
+        if self.has_conflicts {
+            self.head_label.push('!');
         }
         if snap.ahead > 0 || snap.behind > 0 {
             use std::fmt::Write as _;
@@ -453,10 +478,15 @@ impl ScmViewState {
         }
     }
 
+    pub(crate) fn head_label(&self) -> Option<&str> {
+        self.status_branch_label().map(|_| self.head_label.as_str())
+    }
+
     /// Updates the displayed branch label immediately after a Status Bar checkout.
     pub fn set_status_branch_label(&mut self, branch: &str) {
         self.status_branch_label.clear();
         self.status_branch_label.push_str(branch);
+        self.head_label.clone_from(&self.status_branch_label);
     }
 
     /// Builds an Explorer `rel_path -> GitFileStatus` badge map from the latest snapshot.
@@ -588,6 +618,7 @@ impl ScmViewState {
                         let (repo_act, focused) = render_repo_section(
                             ui,
                             entry,
+                            self.always_show_actions,
                             fg,
                             muted,
                             hover_bg,

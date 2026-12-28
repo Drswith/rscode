@@ -8,6 +8,7 @@ use rscode_theme::{Rgba8, ThemePackage};
 
 #[path = "layout/problems.rs"]
 mod render;
+pub(crate) use render::render_in_workspace;
 pub use render::{render_problems_header_actions, render_problems_panel};
 
 /// Cached workspace-wide counts by diagnostic severity (zero per-frame allocations).
@@ -82,6 +83,10 @@ pub struct DiagnosticsStore {
     rows: Vec<ProblemRow>,
     file_groups: Vec<ProblemFileGroup>,
     filter_text: String,
+    hidden_severities: [bool; 3],
+    active_only: bool,
+    hide_excluded: bool,
+    table: bool,
     collapsed_files: HashSet<String>,
     revision: u64,
     error_count_buf: String,
@@ -199,12 +204,9 @@ impl DiagnosticsStore {
     #[must_use]
     pub fn row_matches_filter(&self, row: &ProblemRow) -> bool {
         let q = self.filter_text.trim();
-        if q.is_empty() {
-            return true;
-        }
-        let q_lower = q.to_ascii_lowercase();
-        row.message.to_ascii_lowercase().contains(&q_lower)
-            || row.display_path.to_ascii_lowercase().contains(&q_lower)
+        !self.hidden_severities[usize::from(severity_rank(row.severity).min(2))]
+            && (render::matches_filter(&row.message, q)
+                || render::matches_filter(&row.display_path, q))
     }
 
     /// Returns diagnostics for an open buffer given its absolute or relative path.

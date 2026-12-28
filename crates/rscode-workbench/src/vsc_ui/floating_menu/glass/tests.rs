@@ -44,7 +44,7 @@ fn backdrop_never_changes_the_border_corners_or_outer_shadow() {
                     id: ui.text("editor").response().id(),
                     is_dropdown: false,
                 }),
-                anchor: (24., 24.),
+                anchor: cpui::Rect::new(24., 24., 2., 2.),
                 ..Default::default()
             };
             self.0 = VscFloatingMenu::render(ui, &menu.into_entries(), &state, false)

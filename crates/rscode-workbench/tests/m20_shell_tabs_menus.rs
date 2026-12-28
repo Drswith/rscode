@@ -369,7 +369,7 @@ fn floating_menu_full_bleed_separator_250ms_submenu_and_safe_triangle() {
     let mut h = make_app(DARK_2026_JSON, Vec::new());
     let ab = h.app.last_layout.activity_bar_rect.expect("activity bar rect");
     // Open Manage Gear menu (bottom-left of Activity Bar) which has separators AND "Themes" submenu.
-    h.secondary_click_at((ab.x + ab.w * 0.5, ab.y + ab.h - 24.0));
+    h.click_at((ab.x + ab.w * 0.5, ab.y + ab.h - 24.0));
     h.frame();
     let mr = active_menu_rect().expect("Manage Gear floating menu");
     let snap = h.snapshot();

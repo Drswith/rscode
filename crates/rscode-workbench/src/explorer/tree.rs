@@ -87,6 +87,7 @@ pub(super) fn record_explorer_geom(
 /// Supports Seti (no folder icons), themes with folder icons, and `hidesExplorerArrows`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_explorer_row_prefix(
+    hit: &mut super::row::RowInteraction,
     ui: &mut Ui<'_>,
     is_dir: bool,
     is_expanded: bool,
@@ -117,8 +118,9 @@ pub(super) fn render_explorer_row_prefix(
                     );
                 }
             });
+        let rect = hit.decoration(twistie);
         if !folders {
-            return (None, twistie.rect());
+            return (None, rect);
         }
     }
     let icon = if is_dir {
@@ -130,10 +132,11 @@ pub(super) fn render_explorer_row_prefix(
         let rect = render_resolved_icon_slot(
             ui, icon, font_kinds, icon_bitmaps, icon_size, slot,
         );
+        let rect = hit.decoration(rect);
         (Some(rect), rect)
     } else {
         let (_, spacer) = ui.container(slot).children_with_response(|_| {});
-        (None, spacer.rect())
+        (None, hit.decoration(spacer))
     }
 }
 

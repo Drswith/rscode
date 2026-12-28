@@ -12,6 +12,8 @@ use rscode_dap::DapVariable;
 use rscode_theme::{Rgba8, ThemePackage, VsCodeIconTheme};
 
 use crate::debug::DebugState;
+use crate::explorer::row::{RowInteraction, row_menu};
+use crate::menus::MenuId;
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Action emitted by the Run & Debug sidebar view.
@@ -132,6 +134,7 @@ pub fn render_debug_sidebar(
                                     .font_semibold()
                                     .text_color(pal.btn_fg);
                             });
+                        crate::vsc_ui::action::bind(ui, &run_r, "workbench.action.debug.start", "Run and Debug");
                         if run_r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
@@ -150,6 +153,7 @@ pub fn render_debug_sidebar(
                                             .text_size(13)
                                             .text_color(accent);
                                     });
+                                crate::vsc_ui::action::bind(ui, &link_top, "workbench.action.debug.configure", "Create a launch.json file");
                                 if link_top.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -165,6 +169,7 @@ pub fn render_debug_sidebar(
                                             .text_size(12.6)
                                             .text_color(accent);
                                     });
+                                crate::vsc_ui::action::bind(ui, &link_r, "workbench.action.debug.configure", "Create a launch.json file");
                                 if link_r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -283,59 +288,11 @@ pub fn render_debug_sidebar(
                                     .mb(6)
                                     .text_color(muted);
                             } else {
-                                for (idx, bp) in state.breakpoint_rows.iter().enumerate() {
-                                    let (_, br) = ui.key(0x30000_u64 + idx as u64, |ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .w_fill()
-                                                .h(22)
-                                                .px(6)
-                                                .gap(5)
-                                                .items_center()
-                                                .justify_between()
-                                                .overflow_hidden(),
-                                        )
-                                        .hover(|s| s.bg(hover_bg))
-                                        .children_with_response(|ui| {
-                                            ui.row()
-                                                .fill()
-                                                .gap(6)
-                                                .items_center()
-                                                .overflow_hidden()
-                                                .children(|ui| {
-                                                    ui.container(
-                                                        Style::row()
-                                                            .size(8, 8)
-                                                            .rounded(4)
-                                                            .bg(stop_fg),
-                                                    )
-                                                    .children(|_| {});
-                                                    ui.text(bp.label.as_str())
-                                                        .text_size(11)
-                                                        .truncate()
-                                                        .w_fill()
-                                                        .text_color(fg);
-                                                });
-                                            if icon_btn(
-                                                ui, icons, font_kinds, "close", "×", muted,
-                                                hover_bg,
-                                            ) {
-                                                action = DebugSidebarAction::RemoveBreakpoint {
-                                                    path: bp.path.clone(),
-                                                    line_1: bp.line_1,
-                                                };
-                                            }
-                                        })
-                                    });
-                                    if br.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if br.clicked() && action == DebugSidebarAction::None {
-                                        action = DebugSidebarAction::JumpToBreakpoint {
-                                            path: bp.path.clone(),
-                                            line_1: bp.line_1,
-                                        };
-                                    }
+                                let selected = render_breakpoint_rows(
+                                    ui, state, icons, font_kinds, fg, muted, stop_fg, hover_bg,
+                                );
+                                if selected != DebugSidebarAction::None {
+                                    action = selected;
                                 }
                             }
                         }
@@ -346,7 +303,7 @@ pub fn render_debug_sidebar(
 
     ui.container(Style::column().fill().px(8).gap(6).overflow_hidden())
         .children(|ui| {
-            // Launch config selector + Reload button (NO permanent fake sidebar debug toolbar!).
+            // Launch config selector and launch.json button (NO permanent fake sidebar debug toolbar!).
             ui.container(Style::row().w_fill().h(26).gap(4).items_center())
                 .children(|ui| {
                     let play_fg = to_cpui_color(if theme.is_dark {
@@ -390,6 +347,7 @@ pub fn render_debug_sidebar(
                                 muted,
                             );
                         });
+                    crate::vsc_ui::action::bind(ui, &sel_resp, "", "Select and Start Debugging");
                     if sel_resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
@@ -512,7 +470,10 @@ pub fn render_debug_sidebar(
                                 }
                             }
                             for (idx, w) in state.watches.iter().enumerate() {
-                                ui.key(0x10000_u64 + idx as u64, |ui| {
+                                let key = 0x10000_u64 + idx as u64;
+                                let reveal = RowInteraction::reveal(ui, key, false);
+                                let mut hit = RowInteraction::default();
+                                let (_, row) = ui.key(key, |ui| {
                                     ui.container(
                                         Style::row()
                                             .w_fill()
@@ -524,18 +485,31 @@ pub fn render_debug_sidebar(
                                             .overflow_hidden(),
                                     )
                                     .hover(|s| s.bg(hover_bg))
-                                    .children(|ui| {
+                                    .children_with_response(|ui| {
                                         ui.text(w.display_line.as_str())
                                             .mono()
                                             .text_size(11)
                                             .truncate()
                                             .w_fill()
                                             .text_color(fg);
-                                        if icon_btn(ui, icons, font_kinds, "close", "×", muted, hover_bg) {
+                                        if reveal && remove_action(ui, icons, font_kinds, muted, &mut hit, true) {
                                             action = DebugSidebarAction::RemoveWatch(idx);
                                         }
-                                    });
+                                    })
                                 });
+                                hit.track(ui, key, &row);
+                                if !hit.on_action {
+                                    crate::vsc_ui::action::bind(ui, &row, "", &w.display_line);
+                                }
+                                match row_menu(ui, &row, MenuId::DebugWatchContext, |cmd| matches!(cmd,
+                                    "debug.copyWatchExpression" | "workbench.debug.viewlet.action.copyAllWatchExpressions")) {
+                                    Some("debug.copyWatchExpression") => ui.copy_text(&w.expression),
+                                    Some(_) => {
+                                        let lines: Vec<_> = state.watches.iter().map(|item| item.display_line.as_str()).collect();
+                                        ui.copy_text(lines.join("\n"));
+                                    }
+                                    None => {}
+                                }
                             }
                         } else {
                             state.watch_input_focused = false;
@@ -595,6 +569,7 @@ pub fn render_debug_sidebar(
                                                 .text_color(muted);
                                         })
                                     });
+                                    crate::vsc_ui::action::bind(ui, &fr, "", loc);
                                     if fr.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
@@ -625,51 +600,11 @@ pub fn render_debug_sidebar(
                                     .mx(8)
                                     .text_color(muted);
                             } else {
-                                for (idx, bp) in state.breakpoint_rows.iter().enumerate() {
-                                    let (_, br) = ui.key(0x30000_u64 + idx as u64, |ui| {
-                                        ui.container(
-                                            Style::row()
-                                                .w_fill()
-                                                .h(22)
-                                                .px(6)
-                                                .gap(5)
-                                                .items_center()
-                                                .justify_between()
-                                                .overflow_hidden(),
-                                        )
-                                        .hover(|s| s.bg(hover_bg))
-                                        .children_with_response(|ui| {
-                                            ui.row().fill().gap(6).items_center().overflow_hidden().children(|ui| {
-                                                ui.container(
-                                                    Style::row()
-                                                        .size(8, 8)
-                                                        .rounded(4)
-                                                        .bg(stop_fg),
-                                                )
-                                                .children(|_| {});
-                                                ui.text(bp.label.as_str())
-                                                    .text_size(11)
-                                                    .truncate()
-                                                    .w_fill()
-                                                    .text_color(fg);
-                                            });
-                                            if icon_btn(ui, icons, font_kinds, "close", "×", muted, hover_bg) {
-                                                action = DebugSidebarAction::RemoveBreakpoint {
-                                                    path: bp.path.clone(),
-                                                    line_1: bp.line_1,
-                                                };
-                                            }
-                                        })
-                                    });
-                                    if br.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
-                                    }
-                                    if br.clicked() && action == DebugSidebarAction::None {
-                                        action = DebugSidebarAction::JumpToBreakpoint {
-                                            path: bp.path.clone(),
-                                            line_1: bp.line_1,
-                                        };
-                                    }
+                                let selected = render_breakpoint_rows(
+                                    ui, state, icons, font_kinds, fg, muted, stop_fg, hover_bg,
+                                );
+                                if selected != DebugSidebarAction::None {
+                                    action = selected;
                                 }
                             }
                         }
@@ -677,6 +612,84 @@ pub fn render_debug_sidebar(
             });
         });
 
+    action
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_breakpoint_rows(
+    ui: &mut Ui<'_>,
+    state: &DebugState,
+    icons: &VsCodeIconTheme,
+    font_kinds: WorkbenchFontKinds,
+    fg: Color,
+    muted: Color,
+    stop_fg: Color,
+    hover_bg: Color,
+) -> DebugSidebarAction {
+    let mut action = DebugSidebarAction::None;
+    for (idx, bp) in state.breakpoint_rows.iter().enumerate() {
+        let key = 0x30000_u64 + idx as u64;
+        let mut hit = RowInteraction::default();
+        let reveal = RowInteraction::reveal(ui, key, false);
+        let (_, br) = ui.key(key, |ui| {
+            ui.container(
+                Style::row()
+                    .w_fill()
+                    .h(22)
+                    .px(6)
+                    .gap(5)
+                    .items_center()
+                    .justify_between()
+                    .overflow_hidden(),
+            )
+            .hover(|s| s.bg(hover_bg))
+            .children_with_response(|ui| {
+                ui.row()
+                    .fill()
+                    .gap(6)
+                    .items_center()
+                    .overflow_hidden()
+                    .children(|ui| {
+                        ui.container(Style::row().size(8, 8).rounded(4).bg(stop_fg))
+                            .children(|_| {});
+                        ui.text(bp.label.as_str())
+                            .text_size(11)
+                            .truncate()
+                            .w_fill()
+                            .text_color(fg);
+                    });
+                if reveal && remove_action(ui, icons, font_kinds, muted, &mut hit, false) {
+                    action = DebugSidebarAction::RemoveBreakpoint {
+                        path: bp.path.clone(),
+                        line_1: bp.line_1,
+                    };
+                }
+            })
+        });
+        hit.track(ui, key, &br);
+        if !hit.on_action {
+            crate::vsc_ui::action::bind(ui, &br, "", &bp.label);
+        }
+        if row_menu(ui, &br, MenuId::DebugBreakpointsContext, |cmd| {
+            cmd == "workbench.debug.viewlet.action.removeBreakpoint"
+        })
+        .is_some()
+        {
+            action = DebugSidebarAction::RemoveBreakpoint {
+                path: bp.path.clone(),
+                line_1: bp.line_1,
+            };
+        }
+        if br.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if br.clicked() && action == DebugSidebarAction::None {
+            action = DebugSidebarAction::JumpToBreakpoint {
+                path: bp.path.clone(),
+                line_1: bp.line_1,
+            };
+        }
+    }
     action
 }
 
@@ -727,6 +740,7 @@ fn render_var_list(
                     .w_fill()
                     .text_color(fg);
             });
+        crate::vsc_ui::action::bind(ui, &vr, "", &var.value);
         if expandable && vr.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
@@ -778,6 +792,22 @@ fn section_header(
     resp.clicked()
 }
 
+fn remove_action(
+    ui: &mut Ui<'_>,
+    icons: &VsCodeIconTheme,
+    fonts: WorkbenchFontKinds,
+    fg: Color,
+    hit: &mut RowInteraction,
+    watch: bool,
+) -> bool {
+    let (group, command, tip) = if watch {
+        ("debug.watch", "debug.removeWatchExpression", "Remove Expression")
+    } else {
+        ("debug.breakpoints", "workbench.debug.viewlet.action.removeBreakpoint", "Remove Breakpoint")
+    };
+    hit.toolbar(ui, group, [(command, tip, "close", "×")], icons, fonts, fg).is_some()
+}
+
 fn icon_btn(
     ui: &mut Ui<'_>,
     icons: &VsCodeIconTheme,
@@ -793,6 +823,17 @@ fn icon_btn(
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, name, fallback, 13.0, fg);
         });
+    let (command, tip) = match name {
+        "debug-start" => ("workbench.action.debug.start", "Start Debugging"),
+        "debug-continue" => ("workbench.action.debug.continue", "Continue"),
+        "debug-step-over" => ("workbench.action.debug.stepOver", "Step Over"),
+        "debug-step-into" => ("workbench.action.debug.stepInto", "Step Into"),
+        "debug-step-out" => ("workbench.action.debug.stepOut", "Step Out"),
+        "debug-stop" => ("workbench.action.debug.stop", "Stop"),
+        "gear" => ("workbench.action.debug.configure", "Open launch.json"),
+        _ => ("", ""),
+    };
+    crate::vsc_ui::action::bind(ui, &resp, command, tip);
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }

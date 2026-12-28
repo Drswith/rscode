@@ -73,6 +73,28 @@ pub struct NotificationLayoutRects {
     pub center_collapse_rect: Option<Rect>,
 }
 
+/// Shared placement of the notification center and toast stack for this window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NotificationPosition {
+    /// Above the right end of the status bar.
+    #[default]
+    BottomRight,
+    /// Above the left end of the status bar.
+    BottomLeft,
+    /// Below the title bar.
+    TopRight,
+}
+
+impl NotificationPosition {
+    pub(super) fn x(self, width:f32, card:f32, inset:f32) -> f32 {
+        if self == Self::BottomLeft { inset } else { (width-card-inset).max(inset) }
+    }
+
+    pub(super) fn top(self, inset:f32) -> Option<f32> {
+        (self == Self::TopRight).then_some(crate::vsc_ui::TITLE_BAR_HEIGHT + inset)
+    }
+}
+
 /// Central store for Notifications Center history, floating Toasts, and Do Not Disturb state.
 pub struct NotificationsStore {
     /// All retained notifications, oldest first.
@@ -81,6 +103,9 @@ pub struct NotificationsStore {
     pub center_open: bool,
     /// Whether Do Not Disturb mode suppresses non-urgent Info/Warning Toasts.
     pub do_not_disturb: bool,
+    /// Placement shared by all notification surfaces in this workbench.
+    pub position: NotificationPosition,
+    pub(super) muted_sources: Vec<NotificationSource>,
     /// Monotonic tick driving indeterminate progress animation (only while visible & focused).
     pub indeterminate_tick: u32,
     /// Timestamp of the last indeterminate progress tick.
@@ -109,6 +134,8 @@ impl NotificationsStore {
             items: Vec::new(),
             center_open: false,
             do_not_disturb: false,
+            position: NotificationPosition::default(),
+            muted_sources: Vec::new(),
             indeterminate_tick: 0,
             last_indeterminate_tick: None,
             last_action_event: None,
@@ -173,7 +200,7 @@ impl NotificationsStore {
         let id = NotificationId(self.next_id);
         self.next_id = self.next_id.wrapping_add(1);
         let suppressed_by_dnd =
-            self.do_not_disturb && severity != NotificationSeverity::Error && !urgent;
+            (self.do_not_disturb || self.muted_sources.contains(&source)) && severity != NotificationSeverity::Error && !urgent;
         let toast_visible = !self.center_open && !suppressed_by_dnd;
         let source_footer = source.footer();
         self.items.push(NotificationItem {
@@ -227,7 +254,7 @@ impl NotificationsStore {
             return existing.id;
         }
         let suppressed_by_dnd =
-            self.do_not_disturb && severity != NotificationSeverity::Error && !urgent;
+            (self.do_not_disturb || self.muted_sources.contains(&source)) && severity != NotificationSeverity::Error && !urgent;
         let toast_visible = !self.center_open && !suppressed_by_dnd;
         let id = NotificationId(self.next_id);
         self.next_id = self.next_id.wrapping_add(1);
