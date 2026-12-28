@@ -108,9 +108,12 @@ impl VscInsetTabPill {
             .items_center();
 
         let response = if full_slot {
-            ui.container(slot_style).children_with_response(|ui| {
-                ui.container(pill_style).children(|ui| content(ui, fg));
-            }).1
+            // Hover toggles the preceding divider, so positional IDs would orphan the tooltip.
+            ui.key(id, |ui| {
+                ui.container(slot_style).children_with_response(|ui| {
+                    ui.container(pill_style).children(|ui| content(ui, fg));
+                }).1
+            })
         } else {
             ui.container(slot_style).children(|ui| {
                 ui.container(pill_style)

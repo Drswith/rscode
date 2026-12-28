@@ -162,14 +162,6 @@ pub fn workbench_tooltip(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) {
-    // Panel header actions without commands use the fixed titles from panel.rs and tree.rs.
-    use crate::vsc_ui::{HoverGroup, tooltip};
-    let _actions = (tooltip::current_hover_group() == Some(HoverGroup::PanelTabs)
-        && matches!((cmd, label),
-            (Some(CommandId::TOGGLE_PANEL | CommandId::TERMINAL_NEW
-                | CommandId::TERMINAL_SPLIT | CommandId::TERMINAL_KILL), _)
-            | (None, "Maximize Panel Size" | "Restore Panel Size" | "Launch Profile..." | "More Actions...")
-        )).then(|| tooltip::enter_hover_group(HoverGroup::PanelActions));
     workbench_tooltip_owned(ui, resp, label, cmd, side, keymap, when_ctx);
 }
 

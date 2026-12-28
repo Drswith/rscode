@@ -445,81 +445,85 @@ impl WorkbenchApp {
                                     );
                                 }
                             }
-                            let ta = crate::terminal_panel::render_terminal_panel_actions(
-                                ui,
-                                panel_maximized,
-                                active_theme,
-                                icons,
-                                font_kinds,
-                                keymap,
-                                when_ctx,
-                            );
-                            if ta != crate::terminal_panel::TerminalPanelAction::None {
-                                term_bar_action = ta;
-                            }
-                            render_panel_action_divider(ui);
-                        } else if idle_output || idle_debug {
-                            idle_panel::render_actions(
-                                ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
-                                active_theme, icons, font_kinds, keymap, when_ctx,
-                            );
-                            render_panel_action_divider(ui);
-                        } else if is_problems_panel {
-                            crate::problems_panel::render_problems_header_actions(
-                                ui,
-                                &mut self.diagnostics,
-                                active_theme,
-                                icons,
-                                font_kinds,
-                            );
-                            render_panel_action_divider(ui);
                         }
+                        crate::vsc_ui::tooltip::with_hover_group(crate::vsc_ui::HoverGroup::PanelActions, || {
+                            if active_panel_id == ViewContainerId::Terminal {
+                                let ta = crate::terminal_panel::render_terminal_panel_actions(
+                                    ui,
+                                    panel_maximized,
+                                    active_theme,
+                                    icons,
+                                    font_kinds,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if ta != crate::terminal_panel::TerminalPanelAction::None {
+                                    term_bar_action = ta;
+                                }
+                                render_panel_action_divider(ui);
+                            } else if idle_output || idle_debug {
+                                idle_panel::render_actions(
+                                    ui, idle_output.then_some(&mut self.tasks_ui), &mut self.debug,
+                                    active_theme, icons, font_kinds, keymap, when_ctx,
+                                );
+                                render_panel_action_divider(ui);
+                            } else if is_problems_panel {
+                                crate::problems_panel::render_problems_header_actions(
+                                    ui,
+                                    &mut self.diagnostics,
+                                    active_theme,
+                                    icons,
+                                    font_kinds,
+                                );
+                                render_panel_action_divider(ui);
+                            }
 
-                        // Global Maximize/Restore Panel Size button (`screen-full` / `screen-normal`).
-                        let (max_icon, max_fallback, max_tip) = if panel_maximized {
-                            ("screen-normal", "⤡", "Restore Panel Size")
-                        } else {
-                            ("screen-full", "⤢", "Maximize Panel Size")
-                        };
-                        // part.css: each Classic action owns its 4px trailing margin.
-                        ui.row().gap(if is_modern { 4 } else { 0 }).children(|ui| {
-                            let margin = if is_modern { 0 } else { 4 };
-                            let global_button = Style::row().w(22 + margin).pr(margin).h(22).rounded(4).center();
-                            let (_, max_resp) = ui
-                                .container(global_button)
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
-                                });
-                            tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
-                            if max_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if max_resp.clicked() {
-                                maximize_clicked = true;
-                            }
+                            // Global Maximize/Restore Panel Size button (`screen-full` / `screen-normal`).
+                            let (max_icon, max_fallback, max_tip) = if panel_maximized {
+                                ("screen-normal", "⤡", "Restore Panel Size")
+                            } else {
+                                ("screen-full", "⤢", "Maximize Panel Size")
+                            };
+                            // part.css: each Classic action owns its 4px trailing margin.
+                            ui.row().gap(if is_modern { 4 } else { 0 }).children(|ui| {
+                                let margin = if is_modern { 0 } else { 4 };
+                                let global_button = Style::row().w(22 + margin).pr(margin).h(22).rounded(4).center();
+                                let (_, max_resp) = ui
+                                    .container(global_button)
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, max_icon, max_fallback, 16.0, panel_action_fg);
+                                    });
+                                tooltip::workbench_tooltip(ui, &max_resp, max_tip, None, Side::Top, keymap, when_ctx);
+                                if max_resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if max_resp.clicked() {
+                                    maximize_clicked = true;
+                                }
 
-                            let (_, close_resp) = ui
-                                .container(global_button)
-                                .hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
-                                });
-                            tooltip::workbench_tooltip(
-                                ui,
-                                &close_resp,
-                                "Close Panel",
-                                Some(CommandId::TOGGLE_PANEL),
-                                Side::Top,
-                                keymap,
-                                when_ctx,
-                            );
-                            if close_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if close_resp.clicked() {
-                                close_clicked = true;
-                            }
+                                let (_, close_resp) = ui
+                                    .container(global_button)
+                                    .hover(|s| s.bg(hover_bg))
+                                    .children_with_response(|ui| {
+                                        render_codicon(ui, icons, font_kinds, "close", "×", 16.0, panel_action_fg);
+                                    });
+                                tooltip::workbench_tooltip(
+                                    ui,
+                                    &close_resp,
+                                    "Close Panel",
+                                    Some(CommandId::TOGGLE_PANEL),
+                                    Side::Top,
+                                    keymap,
+                                    when_ctx,
+                                );
+                                if close_resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if close_resp.clicked() {
+                                    close_clicked = true;
+                                }
+                            });
                         });
                     });
                 });

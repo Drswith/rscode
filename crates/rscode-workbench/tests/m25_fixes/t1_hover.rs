@@ -253,7 +253,22 @@ fn m25_t1_filter_to_empty_dismisses_path_until_pointer_moves() {
     let row = find_label_center_in(&h, "README.md", sidebar).unwrap();
     let delay = Duration::from_millis(1550);
     h.move_to(row);
-    h.advance(delay);
+    h.advance(Duration::from_millis(200));
+    assert!(active_tooltip_id().is_none());
+    h.type_text("z");
+    assert_eq!(h.app.explorer_panes.ux.filter.query, "z");
+    assert!(h.app.explorer_panes.ux.cached_filtered_rows.is_empty());
+    h.key(cpui::Key::Backspace);
+    assert!(h.app.explorer_panes.ux.filter.query.is_empty());
+    assert_eq!(find_label_center_in(&h, "README.md", sidebar), Some(row));
+    h.advance(Duration::from_millis(1400));
+    assert!(active_tooltip_id().is_none(), "empty filter results must cancel pending hover");
+
+    park_and_cool(&mut h);
+    h.move_to(row);
+    h.advance(Duration::from_millis(200));
+    assert!(active_tooltip_id().is_none());
+    h.advance(Duration::from_millis(1350));
     assert!(active_tooltip_id().is_some());
     h.type_text("z");
     assert_eq!(h.app.explorer_panes.ux.filter.query, "z");
