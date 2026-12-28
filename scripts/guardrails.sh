@@ -645,6 +645,7 @@ for req in (
     "docs/ADR-0010-v3-3-pixel-margins-spacing-and-modal-micro-typography-parity.md",
     "docs/ADR-0011-v3-4-vscode-src-direct-porting-macos-cua-pair-auto-diff-and-immutable-gate-lock.md",
     "docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md",
+    "docs/ADR-0013-v3-6-honest-cross-engine-baseline-and-nine-deterministic-desktop-fixes.md",
     "scripts/bootstrap-vscode-src.sh",
     "scripts/gate-lock.sha256",
 ):
@@ -659,6 +660,15 @@ if COORDINATOR_ADR_0012_PATH.is_file():
     if actual_adr12_sha != COORDINATOR_ADR_0012_SHA256:
         errors.append(
             f"Coordinator-locked specification modified: docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md (disk={actual_adr12_sha} expected={COORDINATOR_ADR_0012_SHA256}; execution agents are forbidden from editing ADR-0012)"
+        )
+
+COORDINATOR_ADR_0013_PATH = root / "docs/ADR-0013-v3-6-honest-cross-engine-baseline-and-nine-deterministic-desktop-fixes.md"
+COORDINATOR_ADR_0013_SHA256 = "f468bc48324eca1e6bc350408b35beaac0717c98b67c45529c571e0b7643c470"
+if COORDINATOR_ADR_0013_PATH.is_file():
+    actual_adr13_sha = hashlib.sha256(COORDINATOR_ADR_0013_PATH.read_bytes()).hexdigest()
+    if actual_adr13_sha != COORDINATOR_ADR_0013_SHA256:
+        errors.append(
+            f"Coordinator-locked specification modified: docs/ADR-0013-v3-6-honest-cross-engine-baseline-and-nine-deterministic-desktop-fixes.md (disk={actual_adr13_sha} expected={COORDINATOR_ADR_0013_SHA256}; execution agents are forbidden from editing ADR-0013)"
         )
 
 # 5c. ADR-0012 Lock 1: Physical $VSCODE_SRC (Code - OSS 1.151.1) presence and version check
