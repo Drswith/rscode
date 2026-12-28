@@ -281,6 +281,21 @@ impl WorkbenchApp {
             ScmAction::OpenFile(rel_path) => {
                 let _ = self.open_file(&rel_path, false);
             }
+            ScmAction::SelectCommit(hash) => {
+                if self.scm_view.toggle_selected_commit(hash.clone())
+                    && let Some(worker) = &self.git_scm_worker
+                {
+                    worker.request_commit_details(hash);
+                }
+            }
+            ScmAction::OpenCommitDiff {
+                commit_hash,
+                rel_path,
+            } => {
+                if let Some(worker) = &mut self.git_scm_worker {
+                    worker.request_commit_diff(commit_hash, rel_path);
+                }
+            }
             ScmAction::ExtensionCommand(cmd) => {
                 self.invoke_extension_command(&cmd);
             }

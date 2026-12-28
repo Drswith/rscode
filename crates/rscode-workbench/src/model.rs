@@ -272,6 +272,32 @@ pub(crate) fn render_resolved_icon(
     }
 }
 
+/// Renders a resolved file/folder icon inside a fixed-width container and
+/// returns that container's layout [`cpui::Rect`].
+pub(crate) fn render_resolved_icon_slot(
+    ui: &mut Ui<'_>,
+    icon: ResolvedFileIcon,
+    font_kinds: WorkbenchFontKinds,
+    bitmaps: &HashMap<u32, Bitmap>,
+    size: f32,
+    style: cpui::Style,
+) -> cpui::Rect {
+    let (_, resp) = ui.container(style).children_with_response(|ui| {
+        if let ResolvedFileIcon::FontGlyph { font_family: SETI_FONT_FAMILY, codepoint, color } = icon {
+            // Seti includes its trailing bearing in the em. Keep the full em to avoid clipping.
+            ui.text(codepoint)
+                .font(font_kinds.seti)
+                .text_size(size + 2.0)
+                .w(size + 2.0)
+                .text_align(cpui::Align::Center)
+                .text_color(to_cpui_color(color));
+        } else {
+            render_resolved_icon(ui, icon, font_kinds, bitmaps, size);
+        }
+    });
+    resp.rect()
+}
+
 pub(crate) fn file_icon_for_path(
     icons: &VsCodeIconTheme,
     rel_path: &Path,

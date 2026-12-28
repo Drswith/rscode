@@ -21,6 +21,7 @@ pub use compact::ExplorerUxState;
 pub use filter::{TreeFilterMode, TreeFilterState, TypeNavState};
 pub use open_editors::render_open_editors_pane;
 pub use pane_stack::{ExplorerPaneId, ExplorerPaneState, render_explorer_header_more_menu};
+pub use tree::{ExplorerRowGeom, begin_explorer_geom_capture, take_explorer_geom_capture};
 pub(crate) use pane_stack::render_explorer_pane_stack;
 pub(crate) fn format_lsp_status_message(
     language: rscode_syntax::LanguageId,

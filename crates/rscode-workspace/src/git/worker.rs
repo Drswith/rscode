@@ -6,12 +6,25 @@ use std::time::{Duration, Instant};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::{
-    GitError, GitScmSnapshot, WORKER_GIT_PROGRAM, commit, discard_changes, read_status,
-    resolve_git_dir, revert_hunk_patch, stage_all, stage_file, stage_hunk_patch, unstage_all,
-    unstage_file,
+    DEFAULT_HISTORY_LIMIT, GitCommitDetails, GitError, GitHistorySnapshot, GitScmSnapshot,
+    WORKER_GIT_PROGRAM, commit, discard_changes, read_commit_blob, read_commit_details, read_git_history,
+    read_status, resolve_git_dir, revert_hunk_patch, stage_all, stage_file, stage_hunk_patch,
+    unstage_all, unstage_file,
 };
 
 const WATCHER_DEBOUNCE: Duration = Duration::from_millis(60);
+
+/// Both sides of a read-only Graph diff, loaded off the UI thread.
+pub struct GitCommitDiff {
+    /// Selected revision.
+    pub commit_hash: String,
+    /// Repository-relative path.
+    pub rel_path: PathBuf,
+    /// First-parent contents.
+    pub left_bytes: Vec<u8>,
+    /// Selected revision contents.
+    pub right_bytes: Vec<u8>,
+}
 
 enum WorkerCmd {
     Refresh,
@@ -25,6 +38,8 @@ enum WorkerCmd {
     StageHunkPatch(String),
     RevertHunkPatch(String),
     Commit(String),
+    LoadCommitDetails(String),
+    LoadCommitDiff(String, PathBuf, mpsc::SyncSender<GitCommitDiff>),
     Shutdown,
 }
 
@@ -34,8 +49,12 @@ pub struct GitScmWorker {
     root: PathBuf,
     cmd_tx: mpsc::Sender<WorkerCmd>,
     snapshot_rx: mpsc::Receiver<(GitScmSnapshot, bool)>,
+    history_rx: mpsc::Receiver<GitHistorySnapshot>,
+    diff_rx: Option<mpsc::Receiver<GitCommitDiff>>,
+    details_rx: mpsc::Receiver<GitCommitDetails>,
     error_rx: mpsc::Receiver<GitError>,
     latest: Option<GitScmSnapshot>,
+    latest_history: Option<GitHistorySnapshot>,
     resolved_upstream: bool,
     last_error: Option<String>,
     _watcher: Option<RecommendedWatcher>,
@@ -48,6 +67,8 @@ impl GitScmWorker {
     pub fn open(root: PathBuf, wake: Box<dyn Fn() + Send + Sync>) -> Result<Self, GitError> {
         let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCmd>();
         let (snapshot_tx, snapshot_rx) = mpsc::channel();
+        let (history_tx, history_rx) = mpsc::channel();
+        let (details_tx, details_rx) = mpsc::channel();
         let (error_tx, error_rx) = mpsc::channel::<GitError>();
         let wake_arc: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
 
@@ -76,7 +97,15 @@ impl GitScmWorker {
         let thread = thread::Builder::new()
             .name("rscode-git-scm".to_owned())
             .spawn(move || {
-                run_worker_loop(&worker_root, cmd_rx, snapshot_tx, error_tx, worker_wake);
+                run_worker_loop(
+                    &worker_root,
+                    cmd_rx,
+                    snapshot_tx,
+                    history_tx,
+                    details_tx,
+                    error_tx,
+                    worker_wake,
+                );
             })?;
 
         // Kick off initial async snapshot load.
@@ -86,8 +115,12 @@ impl GitScmWorker {
             root,
             cmd_tx,
             snapshot_rx,
+            history_rx,
+            details_rx,
+            diff_rx: None,
             error_rx,
             latest: None,
+            latest_history: None,
             resolved_upstream: false,
             last_error: None,
             _watcher: watcher,
@@ -140,6 +173,55 @@ impl GitScmWorker {
     #[must_use]
     pub fn latest_snapshot(&self) -> Option<&GitScmSnapshot> {
         self.latest.as_ref()
+    }
+
+    /// Non-blockingly drains queued commit-history snapshots, returning the newest one if any arrived.
+    pub fn poll_history(&mut self) -> Option<GitHistorySnapshot> {
+        let mut newest = None;
+        while let Ok(hist) = self.history_rx.try_recv() {
+            newest = Some(hist);
+        }
+        if let Some(ref hist) = newest {
+            self.latest_history = Some(hist.clone());
+        }
+        newest
+    }
+
+    /// Returns the most recently polled commit-history snapshot, if available.
+    #[must_use]
+    pub fn latest_history(&self) -> Option<&GitHistorySnapshot> {
+        self.latest_history.as_ref()
+    }
+
+    /// Supersede any pending preview when another file is selected.
+    pub fn request_commit_diff(&mut self, hash: String, path: PathBuf) {
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.diff_rx = Some(rx);
+        let _ = self.cmd_tx.send(WorkerCmd::LoadCommitDiff(hash, path, tx));
+    }
+
+    /// Take a completed preview without waiting for Git.
+    pub fn poll_commit_diff(&mut self) -> Option<GitCommitDiff> {
+        let result = self.diff_rx.as_ref()?.try_recv();
+        if matches!(result, Err(mpsc::TryRecvError::Empty)) {
+            return None;
+        }
+        self.diff_rx = None;
+        result.ok()
+    }
+
+    /// Requests asynchronous loading of changed files for commit `hash`.
+    pub fn request_commit_details(&self, hash: String) {
+        let _ = self.cmd_tx.send(WorkerCmd::LoadCommitDetails(hash));
+    }
+
+    /// Non-blockingly drains queued commit details, returning the newest one if any arrived.
+    pub fn poll_commit_details(&mut self) -> Option<GitCommitDetails> {
+        let mut newest = None;
+        while let Ok(details) = self.details_rx.try_recv() {
+            newest = Some(details);
+        }
+        newest
     }
 
     /// Non-blockingly drains queued action/refresh errors, returning the newest one if any arrived.
@@ -230,6 +312,8 @@ fn run_worker_loop(
     root: &Path,
     cmd_rx: mpsc::Receiver<WorkerCmd>,
     snapshot_tx: mpsc::Sender<(GitScmSnapshot, bool)>,
+    history_tx: mpsc::Sender<GitHistorySnapshot>,
+    details_tx: mpsc::Sender<GitCommitDetails>,
     error_tx: mpsc::Sender<GitError>,
     wake: Arc<dyn Fn() + Send + Sync>,
 ) {
@@ -291,6 +375,28 @@ fn run_worker_loop(
                     pending_refresh = true;
                     commit(root, &msg)
                 }
+                WorkerCmd::LoadCommitDetails(hash) => {
+                    match read_commit_details(root, &hash) {
+                        Ok(details) => {
+                            let _ = details_tx.send(details);
+                            (wake)();
+                        }
+                        Err(err) => {
+                            let _ = error_tx.send(err);
+                            (wake)();
+                        }
+                    }
+                    Ok(())
+                }
+                WorkerCmd::LoadCommitDiff(commit_hash, rel_path, tx) => {
+                    read_commit_blob(root, &format!("{commit_hash}^"), &rel_path).and_then(|left_bytes| {
+                        let right_bytes = read_commit_blob(root, &commit_hash, &rel_path)?;
+                        if tx.send(GitCommitDiff { commit_hash, rel_path, left_bytes, right_bytes }).is_ok() {
+                            (wake)();
+                        }
+                        Ok(())
+                    })
+                }
                 WorkerCmd::Shutdown => return,
             };
 
@@ -323,6 +429,9 @@ fn run_worker_loop(
                     Ok(snap) => {
                         if snapshot_tx.send(snap).is_err() {
                             return;
+                        }
+                        if let Ok(hist) = read_git_history(root, DEFAULT_HISTORY_LIMIT) {
+                            let _ = history_tx.send(hist);
                         }
                         (wake)();
                     }

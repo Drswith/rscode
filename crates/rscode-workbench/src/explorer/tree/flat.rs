@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 
 use cpui::{Color, CursorIcon, Style, Ui};
 use lsp_types::DiagnosticSeverity;
-use rscode_syntax::LanguageId;
-use rscode_theme::{IconThemeProvider, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{FlatTreeRow, GitFileStatus, KeychordMachine, WhenContext};
 
 use crate::editor_groups::ExplorerNode;
@@ -14,14 +13,12 @@ use crate::menus::builders::{
 };
 use crate::menus::ExplorerBlankAction;
 use crate::vsc_ui::VscHoverTooltip;
-use crate::{
-    WorkbenchFontKinds, file_icon_for_path, render_codicon, render_resolved_icon, to_cpui_color,
-    transparent,
-};
+use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
 use super::{
     ExplorerAction, ExplorerInlineEdit, InlineEditKind, git_status_badge, map_explorer_menu_command,
-    render_git_status_decorator, render_inline_input, render_tree_indent_guides,
+    record_explorer_geom, render_explorer_row_prefix, render_git_status_decorator,
+    render_inline_input, render_tree_indent_guides,
 };
 
 /// Renders the Explorer tree from either real `WorkspaceIndex` rows or fallback seeded nodes.
@@ -277,34 +274,22 @@ fn render_single_row(
             }
         })
         .children_with_response(|ui| {
-            ui.container(Style::row().w_fill().gap(5).items_center().overflow_hidden())
+            ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
                     render_tree_indent_guides(ui, depth, muted, false, None);
-                    if is_dir {
-                        if !icons.hides_explorer_arrows() {
-                            let chevron = if is_expanded {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            };
-                            render_codicon(
-                                ui,
-                                icons,
-                                font_kinds,
-                                chevron,
-                                if is_expanded { "▾" } else { "▸" },
-                                14.0,
-                                to_cpui_color(theme.colors.icon_fg),
-                            );
-                        }
-                        if let Some(folder_icon) = icons.resolve_folder_icon(name, is_expanded) {
-                            render_resolved_icon(ui, folder_icon, font_kinds, icon_bitmaps, 14.0);
-                        }
-                    } else {
-                        let lang = LanguageId::from_path(rel_path);
-                        let file_icon = file_icon_for_path(icons, rel_path, lang);
-                        render_resolved_icon(ui, file_icon, font_kinds, icon_bitmaps, 15.0);
-                    }
+                    let (icon_rect, slot_rect) = render_explorer_row_prefix(
+                        ui,
+                        is_dir,
+                        is_expanded,
+                        name,
+                        rel_path,
+                        to_cpui_color(theme.colors.icon_fg),
+                        icons,
+                        icon_bitmaps,
+                        font_kinds,
+                        18.0,
+                    );
+                    record_explorer_geom(name, depth, is_dir, icon_rect, slot_rect);
                     ui.text(name)
                         .text_sm()
                         .truncate()

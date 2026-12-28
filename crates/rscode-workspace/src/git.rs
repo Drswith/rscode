@@ -8,8 +8,15 @@ use thiserror::Error;
 
 use crate::GitFileStatus;
 
+mod history;
 mod worker;
-pub use worker::GitScmWorker;
+pub use history::{
+    DEFAULT_HISTORY_LIMIT, GRAPH_COLOR_HEAD_REF, GRAPH_COLOR_REMOTE_REF, GRAPH_COLOR_TAG_REF,
+    GitCommitDetails, GitCommitFile, GitHistoryCommit, GitHistoryRef, GitHistorySnapshot,
+    GitRefKind, SwimlaneHalf, SwimlaneSegment, SwimlaneSegmentKind, assign_swimlanes,
+    parse_git_log_output, read_commit_blob, read_commit_details, read_git_history,
+};
+pub use worker::{GitCommitDiff, GitScmWorker};
 
 /// Errors returned by headless Git SCM operations.
 #[derive(Debug, Error)]

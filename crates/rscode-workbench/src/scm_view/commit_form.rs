@@ -103,40 +103,55 @@ pub(super) fn render_single_repo(
         let mut stack = state.panes;
         let count = if state.git_provider_active { 2 } else { 1 };
         let mut header_action = ScmAction::None;
+        let mut chevron_click = None;
         let event = VscPaneStack::show(
             ui,
             state,
             &mut stack,
             &panes[..count],
             palette,
-            |_, ui, expanded, tint| {
+            |_, ui, idx, expanded, tint| {
                 let (name, fallback) = if expanded {
                     ("chevron-down", "▾")
                 } else {
                     ("chevron-right", "▸")
                 };
-                ui.row()
-                    .w(if modern { 17 } else { 14 })
-                    .pl(if modern { 2 } else { 0 })
-                    .pt(if modern { 4 } else { 0 })
-                    .center()
-                    .children(|ui| {
-                        render_codicon(ui, icons, font_kinds, name, fallback, 16.0, tint);
+                let (_, chev_resp) = ui
+                    .container(
+                        Style::row()
+                            .size(if modern { 17 } else { 14 }, 16)
+                            .pl(if modern { 2 } else { 0 })
+                            .center(),
+                    )
+                    .children_with_response(|ui| {
+                        // Modern Changes ink sits 2px lower in Electron. Keep the slot centered.
+                        ui.row().mt(if modern && idx == 0 && expanded { 2 } else { 0 }).children(|ui| {
+                            render_codicon(ui, icons, font_kinds, name, fallback, 16.0, tint);
+                        });
                     });
+                if chev_resp.clicked() {
+                    chevron_click = Some(idx);
+                }
+                if idx == 1 {
+                    super::graph::record_graph_chevron(chev_resp.rect());
+                }
             },
             |state, ui, i, _| {
                 if i == 0 {
-                    ui.row().pr(if modern { 1 } else { 4 }).children(|ui| {
+                    ui.row().h(20).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
                         header_action =
                             render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx);
                     });
                 } else {
                     // scm.css:856 and extensions/git/package.json scm/history/title.
-                    ui.row().gap(4).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
-                        ui.row().pr(4).items_center().children(|ui| {
-                            render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
-                            ui.text("Auto").text_size(11).text_color(icon);
-                        });
+                    ui.row().h(20).gap(4).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
+                        let (_, auto_resp) = ui
+                            .container(Style::row().h(20).pr(4).items_center())
+                            .children_with_response(|ui| {
+                                render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
+                                ui.text("Auto").text_size(11).text_color(icon);
+                            });
+                        super::graph::record_graph_auto(auto_resp.rect());
                         // Remote operations require a Git history provider. Only refresh is local.
                         let remote = match state.branch_has_upstream {
                             Some(true) => Some(("repo-push", "Push (unavailable)")),
@@ -167,6 +182,7 @@ pub(super) fn render_single_repo(
                                         render_codicon(ui, icons, font_kinds, name, "", 16.0, tint);
                                     }
                                 });
+                            super::graph::record_graph_toolbar_button(name, btn.rect());
                             workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
                             if cmd.is_some() {
                                 if btn.hovered() {
@@ -180,20 +196,17 @@ pub(super) fn render_single_repo(
                     });
                 }
             },
-            |_, _, _, _| {},
+            |_, _, i, resp| {
+                if i == 1 {
+                    super::graph::record_graph_header(resp.rect());
+                }
+            },
             |state, ui, i, _| {
                 if i == 1 {
-                    if let Some(branch) = state.snapshot.as_ref().and_then(|snap| snap.branch.as_deref()) {
-                        ui.row()
-                            .w_fill()
-                            .h(22)
-                            .px(8)
-                            .gap(4)
-                            .items_center()
-                            .children(|ui| {
-                                render_codicon(ui, icons, font_kinds, "target", "◎", 16.0, icon);
-                                ui.text(branch).text_size(13).truncate().text_color(fg);
-                            });
+                    let graph_act =
+                        super::graph::render_graph_pane(state, ui, theme, icons, font_kinds);
+                    if graph_act != ScmAction::None {
+                        action = graph_act;
                     }
                     return;
                 }
@@ -432,7 +445,7 @@ pub(super) fn render_single_repo(
             },
         );
         state.panes = stack;
-        match event {
+        match chevron_click.map_or(event, PaneStackEvent::ToggleExpanded) {
             PaneStackEvent::ToggleExpanded(i) if header_action == ScmAction::None => {
                 state.pane_expanded[i] = !state.pane_expanded[i];
             }

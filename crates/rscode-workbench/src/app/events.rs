@@ -181,12 +181,22 @@ impl WorkbenchApp {
                 self.scm_view.set_snapshot(snap);
                 scm_updated = true;
             }
+            // The worker already woke this frame. Only status snapshots invalidate baselines.
+            if let Some(hist) = worker.poll_history() {
+                self.scm_view.set_history(hist);
+            }
+            if let Some(details) = worker.poll_commit_details() {
+                self.scm_view.set_commit_details(details);
+            }
             if let Some(err) = worker.poll_error() {
                 let msg = err.to_string();
                 self.scm_view.error_message = Some(msg.clone());
                 self.scm_view.status_message = None;
                 self.route_git_error(msg);
             }
+        }
+        if let Some(diff) = self.git_scm_worker.as_mut().and_then(|w| w.poll_commit_diff()) {
+            let _ = self.open_commit_diff_tab(diff);
         }
         if scm_updated {
             let status_map = self.scm_view.explorer_git_statuses();

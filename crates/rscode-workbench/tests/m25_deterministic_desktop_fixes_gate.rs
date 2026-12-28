@@ -574,3 +574,6 @@ fn m25_platform_default_mono_font_size_matches_upstream_and_ref() {
         .expect("resolve explicit settings");
     assert_eq!(EffectiveEditorSettings::from_resolved(&explicit, None).render.font_size, 13.0);
 }
+
+#[path = "m25_fixes/t3_explorer_scm.rs"]
+mod t3_explorer_scm;

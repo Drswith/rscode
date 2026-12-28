@@ -271,4 +271,63 @@ impl WorkbenchApp {
         self.focus_diff_pending = true;
         Some(diff_id)
     }
+
+    /// Opens a read-only diff tab comparing `<commit_hash>^:<rel_path>` vs `<commit_hash>:<rel_path>`.
+    pub(super) fn open_commit_diff_tab(&mut self, diff: rscode_workspace::GitCommitDiff) -> Option<u64> {
+        let rscode_workspace::GitCommitDiff { commit_hash, rel_path, left_bytes, right_bytes } = diff;
+        let left_text = String::from_utf8_lossy(&left_bytes).replace("\r\n", "\n");
+        let right_text = String::from_utf8_lossy(&right_bytes).replace("\r\n", "\n");
+        let short = &commit_hash[..commit_hash.len().min(7)];
+        let left_title = format!("{short}^");
+        let right_title = short.to_owned();
+
+        let diff_id = self.next_diff_id;
+        self.next_diff_id += 1;
+        let mut state = DiffTabState::new(
+            diff_id,
+            rel_path.to_path_buf(),
+            DiffSource::Timeline,
+            left_title.clone(),
+            right_title.clone(),
+            Rope::from_str(&left_text),
+            Some(Rope::from_str(&right_text)),
+            None,
+        );
+        state.recompute_if_needed(None, state.right_override_version);
+        self.diff_tabs.insert(diff_id, state);
+
+        let file_name = rel_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("diff");
+        let title = format!("{file_name} ({short})");
+        let lang = LanguageId::from_path(&rel_path);
+        let tab_id = self.editor_groups.alloc_tab_id();
+        let tab = EditorTab {
+            id: tab_id,
+            title,
+            rel_path: rel_path.to_path_buf(),
+            language: lang,
+            kind: TabKind::Diff { diff_id },
+            is_preview: true,
+            is_dirty: false,
+            cursor_line: 1,
+            cursor_col: 1,
+            line_ending: LineEnding::Lf,
+            breadcrumbs: vec![
+                rel_path.to_string_lossy().into_owned(),
+                format!("{left_title} ↔ {right_title}"),
+            ],
+        };
+        self.tab_views.entry(tab_id).or_default();
+        if let Some(group) = self.editor_groups.active_group_mut() {
+            group.open_or_focus(tab, true);
+        }
+        self.prune_unreferenced_diff_tabs();
+        self.terminal_focused = false;
+        self.editor_focused = false;
+        self.diff_focused = true;
+        self.focus_diff_pending = true;
+        Some(diff_id)
+    }
 }
