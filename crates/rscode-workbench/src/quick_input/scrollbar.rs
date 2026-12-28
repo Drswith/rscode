@@ -146,7 +146,62 @@ fn opening_under_a_stationary_pointer_keeps_the_track_clear_until_scrolling() {
     assert_eq!(track(&h), idle);
     h.advance(SCROLLBAR_HIDE_DELAY + FADE);
     assert_eq!(track(&h), idle);
+    // No intervening closed frame: Escape must end hover before the next shortcut.
+    h.move_to((pointer.0, pointer.1 + 1.0));
+    h.advance(REVEAL);
+    assert_ne!(track(&h), idle);
+    h.key(cpui::Key::Escape);
+    h.shortcut(Shortcut::command('p').shift());
+    h.advance(FADE + REVEAL);
+    assert_eq!(track(&h), idle);
     h.scroll_at(pointer, 0.0, 50.0);
     h.settle();
     assert_ne!(track(&h), idle);
+}
+
+#[test]
+fn customize_layout_reveals_on_overflow_then_settles_until_pointer_entry() {
+    use crate::WorkbenchApp;
+    use cpui::{Key, Shortcut};
+    use cpui_test::{Harness, Role, Setup};
+
+    for (theme, modern) in [
+        ("Dark 2026", true),
+        ("Light 2026", true),
+        ("Default Dark Modern", false),
+    ] {
+        let mut app = WorkbenchApp::new(Vec::new());
+        let settings = format!(
+            r#"{{"workbench.colorTheme":"{theme}","workbench.experimental.modernUI":{modern}}}"#
+        );
+        app.apply_settings_jsonc(Some(&settings), None).unwrap();
+        let mut h = Harness::with(
+            Setup::new()
+                .size(1024, 800)
+                .fonts(cpui_test::fonts())
+                .motion(false),
+            app,
+        );
+        h.shortcut(Shortcut::command('p').shift());
+        h.type_text("View: Customize Layout");
+        h.settle();
+        h.key(Key::Enter);
+        h.frame();
+        h.advance(REVEAL);
+        let row = h.find(Role::Label, "Primary Side Bar").unwrap().rect();
+        let track = |h: &Harness<WorkbenchApp>| {
+            let frame = h.snapshot();
+            let x = (frame.width + crate::vsc_ui::QUICK_INPUT_WIDTH as u32) / 2 - 4;
+            frame.pixels[(row.y as u32 * frame.width + x) as usize]
+        };
+        let shown = track(&h);
+        h.advance(SCROLLBAR_HIDE_DELAY + FADE);
+        let idle = track(&h);
+        assert_ne!(shown, idle, "{theme}");
+        h.advance(FADE);
+        assert_eq!(track(&h), idle, "{theme}");
+        h.move_to((row.x, row.y));
+        h.advance(REVEAL);
+        assert_eq!(track(&h), shown, "{theme}");
+    }
 }

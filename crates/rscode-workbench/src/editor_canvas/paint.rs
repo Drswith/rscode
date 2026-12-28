@@ -144,6 +144,7 @@ pub fn paint_editor_viewport_with_options(
     let first_display_row = ((snap.scroll_y - layout.pad_top).max(0.0) / layout.line_h).floor() as u32;
     let visible_row_cap = ((rect.h / layout.line_h).ceil() as usize).saturating_add(2);
     let overlay = super::overlays::snapshot(snap.group_id);
+    let decorations = overlay.decorations.as_deref().filter(|atlas| atlas.scale == frame.scale());
     let word = super::draw::focused_word(buf, syntax, snap.is_editor_focused && !overlay.covered);
     // renderLineHighlightOnlyWhenFocus defaults to false. Keep covered inactive panes dimmed.
     let show_current = snap.is_group_active || !overlay.covered;
@@ -163,7 +164,7 @@ pub fn paint_editor_viewport_with_options(
                 folded_starts, hidden_ranges, theme, snap, opts, cols, tab_width,
                 first_display_row, visible_row_cap, primary_line, editor_fg, sel_bg,
                 cursor_fg, gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
-                gutter_clip, code_clip, code_origin_x, word, show_current,
+                gutter_clip, code_clip, code_origin_x, word, show_current, decorations,
             );
             return;
         }
@@ -199,7 +200,7 @@ pub fn paint_editor_viewport_with_options(
             );
 
             paint_gutter_row(
-                frame, font, cell_w, rect.x, row_y, &layout, opts.line_numbers,
+                frame, font, decorations, rect.x, row_y, &layout, opts.line_numbers,
                 line, primary_line, is_active_line, gutter_diff, syntax, folded_starts,
                 gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                 gutter_clip, &mut num_buf,
@@ -272,7 +273,7 @@ pub fn paint_editor_viewport_with_options(
             let spans = syntax.line_highlights.get(line as usize).map_or(&[][..], Vec::as_slice);
             draw_highlighted_slice(
                 frame, font, theme, editor_fg, (code_origin_x, baseline), cell_w, line_str,
-                0, line_str.len(), spans, min_col, max_col, code_clip, tab_width, opts, word, row_y,
+                0, line_str.len(), spans, min_col, max_col, code_clip, tab_width, opts, word, row_y, decorations,
             );
 
             if opts.render_whitespace != RenderWhitespaceMode::None {
@@ -395,7 +396,7 @@ fn paint_line_background(frame: &mut Frame<'_>, row: Rect, theme: &ThemePackage,
 fn paint_gutter_row(
     frame: &mut Frame<'_>,
     font: Font,
-    cell_w: f32,
+    decorations: Option<&super::decorations::Decorations>,
     rect_x: f32,
     row_y: f32,
     layout: &EditorLayout,
@@ -431,24 +432,22 @@ fn paint_gutter_row(
             }
         }
     }
-    // lineNumbers.ts uses a separate centered line box for the gutter.
     let m = frame.metrics(font);
     let baseline = row_y + ((layout.line_h + m.ascent - m.descent) * 0.5).round();
-    match line_numbers {
-        LineNumbersMode::Off => {}
-        LineNumbersMode::On | LineNumbersMode::Relative => {
-            let val = if line_numbers == LineNumbersMode::On || line == primary_line {
-                line + 1
-            } else {
-                line.abs_diff(primary_line)
-            };
-            let num_str = right_aligned_ascii_digits(num_buf, val);
-            let num_x = rect_x + layout.line_num_right_x - num_str.len() as f32 * cell_w;
-            frame.cell_ascii_run(
-                font, (num_x, baseline), cell_w, num_str,
-                if is_active_line { gutter_active_fg } else { gutter_fg },
-                gutter_clip,
-            );
+    if line_numbers != LineNumbersMode::Off {
+        let val = if line_numbers == LineNumbersMode::Relative && line != primary_line {
+            line.abs_diff(primary_line)
+        } else {
+            line + 1
+        };
+        let text = right_aligned_ascii_digits(num_buf, val);
+        let right = rect_x + layout.line_num_right_x;
+        if let Some(atlas) = decorations {
+            atlas.draw_number(frame, right, row_y + layout.line_h * 0.5, text, is_active_line, gutter_clip);
+        } else {
+            let x = right - text.len() as f32 * layout.cell_w;
+            let fg = if is_active_line { gutter_active_fg } else { gutter_fg };
+            frame.cell_ascii_run(font, (x, baseline), layout.cell_w, text, fg, gutter_clip);
         }
     }
     // folding.css shows expanded controls only on margin hover.
@@ -456,7 +455,7 @@ fn paint_gutter_row(
         && let Some(fold) = syntax.folds.binary_search_by_key(&line, |f| f.start_line).ok().and_then(|i| syntax.folds.get(i)) {
         let chevron = if folded_starts.contains(&fold.start_line) { '▸' } else { '▾' };
         frame.cell_char(
-            font, (rect_x + layout.fold_x, baseline), cell_w, 1, chevron,
+            font, (rect_x + layout.fold_x, baseline), layout.cell_w, 1, chevron,
             if is_active_line { gutter_active_fg } else { gutter_fg },
             gutter_clip,
         );
@@ -497,6 +496,7 @@ fn paint_wrapped_rows(
     code_origin_x: f32,
     word: Option<ropey::RopeSlice<'_>>,
     show_current: bool,
+    decorations: Option<&super::decorations::Decorations>,
 ) {
     let line_count = buf.line_count().max(1);
     let mut segs: Vec<WrapSegment> = Vec::new();
@@ -536,7 +536,7 @@ fn paint_wrapped_rows(
             );
             if seg_idx == 0 {
                 paint_gutter_row(
-                    frame, font, cell_w, rect.x, row_y, layout, opts.line_numbers,
+                    frame, font, decorations, rect.x, row_y, layout, opts.line_numbers,
                     line, primary_line, is_active_line, gutter_diff, syntax, folded_starts,
                     gutter_fg, gutter_active_fg, diff_added, diff_modified, diff_removed,
                     gutter_clip, &mut num_buf,
@@ -573,7 +573,7 @@ fn paint_wrapped_rows(
             draw_highlighted_slice(
                 frame, font, theme, editor_fg, (code_origin_x, baseline), cell_w, line_str,
                 seg.byte_start, seg.byte_end, spans, 0, wrap_cols.saturating_add(4), code_clip,
-                tab_width, opts, word, row_y,
+                tab_width, opts, word, row_y, decorations,
             );
             if snap.is_group_active && snap.blink_visible {
                 for sel in selections {

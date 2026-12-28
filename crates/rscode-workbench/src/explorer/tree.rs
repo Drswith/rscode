@@ -173,12 +173,14 @@ pub(crate) fn git_status_badge(status: GitFileStatus, theme: &ThemePackage) -> O
     }
 }
 
-// fontRamp.css:202 overrides the bubble rule in decorationsService.ts:121.
-pub(super) fn bubble_metrics() -> (f32, f32) {
+// fontRamp.css:202-206 overrides decorationsService.ts:121 and iconlabel.css:152.
+pub(super) fn decoration_margin(is_dir: bool) -> f32 {
     if crate::vsc_ui::VscPalette::current().modern_ui {
-        (11.0, 8.0)
+        8.0
+    } else if is_dir {
+        14.0
     } else {
-        (14.0, 14.0)
+        16.0
     }
 }
 
@@ -195,12 +197,15 @@ pub(super) fn render_git_status_decorator(
         return;
     };
     if is_dir {
-        render_codicon(ui, icons, font_kinds, "circle-filled", "●", bubble_metrics().0, color.alpha(0.55));
+        let size = if crate::vsc_ui::VscPalette::current().modern_ui { 11.0 } else { 14.0 };
+        render_codicon(ui, icons, font_kinds, "circle-filled", "●", size, color.alpha(0.55));
     } else {
+        // iconlabel.css:147-154 inherits the workbench face at semibold.
         ui.text(letter)
+            .font(font_kinds.system)
             .text_size(11)
             .font_semibold()
-            .text_color(color);
+            .text_color(color.alpha(color.a * 0.75));
     }
 }
 

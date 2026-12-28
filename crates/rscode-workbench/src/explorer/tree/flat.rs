@@ -260,7 +260,7 @@ fn render_single_row(
                 .w_fill()
                 .h(22)
                 .pl(6.0)
-                .pr(if is_dir && badge.is_some() { super::bubble_metrics().1 } else { 12.0 })
+                .pr(if badge.is_some() { super::decoration_margin(is_dir) } else { 12.0 })
                 .gap(5)
                 .rounded(list_colors.row_radius)
                 .border(1, row_border)

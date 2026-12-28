@@ -75,6 +75,14 @@ impl WorkbenchApp {
         let delay = self.resolved_settings().effective_value("workbench.hover.delay", None)
             .and_then(|value| value.as_u64())
             .unwrap_or(if self.keymap.platform() == rscode_workspace::Platform::MacOs { 1500 } else { 500 });
+        // viewCursors.ts:233-235 and contextMenuHandler.ts:145-163. The editor
+        // can remain the focus return target while the menu or panel owns input.
+        let panel_focused = self.panel_visible
+            && (self.terminal_focused
+                || (!self.editor_focused && !self.focus_editor_pending
+                    && crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Panel));
+        let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
+        let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
             tab_hover_delay: std::time::Duration::from_millis(delay),
             active_group_id,
@@ -109,7 +117,7 @@ impl WorkbenchApp {
             editor_focused: self.editor_focused,
             focus_diff_pending: self.focus_diff_pending,
             diff_focused: self.diff_focused,
-            blink_visible: self.cursor_blink.editor_cursor_visible(),
+            blink_visible,
             group_more_menu_open: self.group_more_menu_open,
             win_size: ui.window_size(),
             keymap: &self.keymap,
@@ -248,12 +256,8 @@ impl WorkbenchApp {
                     tab_id,
                     group_id,
                     is_group_active: group_id == self.editor_groups.active_group_id,
-                    is_editor_focused: resp.focused(),
-                    blink_visible: if group_id == self.editor_groups.active_group_id {
-                        self.cursor_blink.editor_cursor_visible()
-                    } else {
-                        true
-                    },
+                    is_editor_focused: resp.focused() && !focus_moved,
+                    blink_visible,
                     scroll_x,
                     scroll_y,
                     preedit,

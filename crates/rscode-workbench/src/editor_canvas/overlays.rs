@@ -10,8 +10,9 @@ use rscode_theme::ThemePackage;
 use super::{EditorLayout, EditorPaintSnapshot, minimap::OVERVIEW_RULER_WIDTH};
 use crate::{to_cpui_color, vsc_ui};
 
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Default)]
 pub(crate) struct Overlays {
+    pub(crate) decorations: Option<std::sync::Arc<super::decorations::Decorations>>,
     pub(crate) opacity: f32,
     pub(crate) bulb: bool,
     pub(crate) covered: bool,
@@ -28,7 +29,7 @@ pub(crate) fn snapshot(group: u64) -> Overlays {
         items
             .iter()
             .find(|(id, _)| *id == group)
-            .map_or_else(Overlays::default, |v| v.1)
+            .map_or_else(Overlays::default, |v| v.1.clone())
     })
 }
 
@@ -51,6 +52,8 @@ pub(crate) fn update(
     tab: u64,
     view: Option<&crate::TabViewState>,
     entry: &crate::BufferEntry,
+    settings: &crate::EffectiveEditorSettings,
+    theme: &ThemePackage,
     focused: bool,
     find_open: bool,
     modal: bool,
@@ -99,6 +102,7 @@ pub(crate) fn update(
         Motion::new(if visible { 0.1 } else { 0.8 }).linear(),
     );
     let state = Overlays {
+        decorations: super::decorations::load(ui, settings, theme),
         opacity,
         covered,
         find_mounted,
@@ -108,7 +112,7 @@ pub(crate) fn update(
         if first {
             items.clear();
         }
-        items.push((group, state));
+        items.push((group, state.clone()));
     });
     state
 }

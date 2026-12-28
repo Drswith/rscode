@@ -186,17 +186,27 @@ impl VscSelect {
         let sel_fg = pal.list_focus_fg;
         let row_radius = if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { 0.0 };
         let mut picked: Option<usize> = None;
+        let radius = if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { super::CORNER_RADIUS_LARGE };
+        let height_key = ("select-height", key);
+        let height = ui.local(height_key, || 0.0_f32);
         let (_, dropdown) = ui.overlay(Place::At(drop_x, drop_y))
             .w(box_w)
-            .bg(drop_bg)
-            .border(STROKE_THICKNESS, if has_border { box_border } else { crate::transparent() })
-            .rounded(if pal.modern_ui { super::CORNER_RADIUS_SMALL } else { super::CORNER_RADIUS_LARGE })
-            // selectBoxCustom.css:10 / style.css:70. CSS blur sigma is radius / 2.
-            // cpui's smoothstep falloff has variance spread² / 5.
-            .shadow(12.0 * 5.0_f32.sqrt() / 2.0, 0.0, pal.widget_shadow.alpha(0.14))
-            .p(STROKE_THICKNESS)
             .children_with_response(|ui| {
-                ui.column().w_fill().children(|ui| {
+                let (win_w, win_h) = ui.window_size();
+                if height > 0.0 && height <= win_h && box_w <= win_w {
+                    let color = pal.widget_shadow.alpha(0.14);
+                    let size = (box_w.round() as usize, height.round() as usize);
+                    let cache = ("select-shadow", size, radius.to_bits(), [color.r, color.g, color.b].map(f32::to_bits));
+                    if let Some(shadow) = ui.local(cache, || dropdown_shadow(size, radius, color)) {
+                        let pad = SHADOW_PAD as f32;
+                        ui.container(Style::row().absolute().left(-pad).top(-pad)).children(|ui| {
+                            ui.image(&shadow).size(box_w + 2. * pad, height + 2. * pad);
+                        });
+                    }
+                }
+                ui.container(Style::column().w_fill().bg(drop_bg)
+                    .border(STROKE_THICKNESS, if has_border { box_border } else { crate::transparent() })
+                    .rounded(radius).p(STROKE_THICKNESS)).children(|ui| {
                     for (idx, &(_, label)) in options.iter().enumerate() {
                         let is_focused = idx == focused_idx;
                         let is_default = meta.default_index == Some(idx);
@@ -256,6 +266,10 @@ impl VscSelect {
                 });
             });
 
+        if dropdown.rect().h != height {
+            ui.local_mut(height_key, || 0.0, |h| *h = dropdown.rect().h);
+            ui.request_repaint();
+        }
         if ui.take_key(Key::Enter) {
             picked = Some(focused_idx);
         }
@@ -279,4 +293,63 @@ impl VscSelect {
 
         false
     }
+}
+
+// selectBoxCustom.css:6–11, style.css:70. A 12px CSS blur has sigma 6px.
+// Integrate the Gaussian over the rounded border box, including its corners.
+const SIGMA: f32 = 12.0 / 2.0;
+const SHADOW_PAD: usize = (3.0 * SIGMA) as usize;
+
+fn dropdown_shadow((w, h): (usize, usize), radius: f32, color: cpui::Color) -> Option<cpui::Bitmap> {
+    let pad = SHADOW_PAD;
+    let (width, height) = (w + 2 * pad, h + 2 * pad);
+    let mut cdf = [0.; 2 * SHADOW_PAD + 2];
+    for i in 0..=2 * pad {
+        cdf[i + 1] = cdf[i] + (-0.5 * ((i as f32 - pad as f32) / SIGMA).powi(2)).exp();
+    }
+    let total = cdf[2 * pad + 1];
+    let span = |x: usize, lo: usize, hi: usize| {
+        let sample = |edge| cdf[(x + 1).saturating_sub(edge).min(2 * pad + 1)];
+        (sample(lo) - sample(hi)) / total
+    };
+    let r = (radius as usize).min(w / 2).min(h / 2);
+    let rgb = [color.r, color.g, color.b].map(|v| (v * 255.).round() as u8);
+    let mut pixels = vec![0; width * height * 4];
+    for y in 0..height.div_ceil(2) {
+        let strip = span(y, r, h - r);
+        for x in 0..width.div_ceil(2) {
+            let mut coverage = strip * span(x, 0, w);
+            if y < 2 * pad + r {
+                for i in 0..r {
+                    let dy = (r - i) as f32 - 0.5;
+                    let inset = r - ((r * r) as f32 - dy * dy).sqrt().round() as usize;
+                    let weight = span(y, i, i + 1) + span(y, h - i - 1, h - i);
+                    coverage += weight * span(x, inset, w - inset);
+                }
+            }
+            let alpha = (color.a * coverage * 255.).round() as u8;
+            for row in [y, height - 1 - y] {
+                for col in [x, width - 1 - x] {
+                    let ix = (row * width + col) * 4;
+                    pixels[ix..ix + 3].copy_from_slice(&rgb);
+                    pixels[ix + 3] = alpha;
+                }
+            }
+        }
+    }
+    cpui::Bitmap::from_rgba(width as u32, height as u32, pixels)
+}
+
+#[test]
+fn dropdown_shadow_has_a_symmetric_falloff() {
+    let color = VscPalette::current().widget_shadow.alpha(0.14);
+    let shadow = dropdown_shadow((80, 60), 4., color).unwrap();
+    let (w, h) = shadow.size();
+    let row = (h / 2 * w) as usize;
+    let alpha = |x| shadow.rgba()[(row + x) * 4 + 3];
+    for x in 1..SHADOW_PAD {
+        assert!(alpha(x - 1) <= alpha(x));
+        assert_eq!(alpha(x), alpha(w as usize - x - 1));
+    }
+    assert!(alpha(SHADOW_PAD) > alpha(0));
 }
