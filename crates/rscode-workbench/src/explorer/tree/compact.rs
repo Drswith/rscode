@@ -253,13 +253,12 @@ pub fn render_explorer_tree_compact(
                                 .segments
                                 .last()
                                 .map_or(row.name.as_str(), |s| s.name.as_str());
-                            let (icon_rect, label_x) = render_explorer_row_prefix(
+                            let (icon_rect, slot_rect) = render_explorer_row_prefix(
                                 ui,
                                 row.is_dir,
                                 row.is_expanded,
                                 folder_name,
                                 &row.rel_path,
-                                modern,
                                 to_cpui_color(colors.icon_fg),
                                 icons,
                                 icon_bitmaps,
@@ -271,7 +270,7 @@ pub fn render_explorer_tree_compact(
                                 row.depth,
                                 row.is_dir,
                                 icon_rect,
-                                label_x,
+                                slot_rect,
                             );
 
                             if row.is_dir && row.segments.len() > 1 {

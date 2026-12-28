@@ -34,7 +34,7 @@ pub struct ExplorerRowGeom {
     pub depth: u16,
     pub is_dir: bool,
     pub icon_rect: Option<Rect>,
-    pub label_x: f32,
+    pub slot_rect: Rect,
 }
 
 std::thread_local! {
@@ -62,7 +62,7 @@ pub(super) fn record_explorer_geom(
     depth: u16,
     is_dir: bool,
     icon_rect: Option<Rect>,
-    label_x: f32,
+    slot_rect: Rect,
 ) {
     // Zero-cost / zero-alloc when capture is inactive.
     EXPLORER_GEOM_CAPTURE.with(|c| {
@@ -74,7 +74,7 @@ pub(super) fn record_explorer_geom(
                 depth,
                 is_dir,
                 icon_rect,
-                label_x,
+                slot_rect,
             });
         }
     });
@@ -92,121 +92,49 @@ pub(super) fn render_explorer_row_prefix(
     is_expanded: bool,
     folder_name: &str,
     rel_path: &Path,
-    modern: bool,
     icon_fg: Color,
     icons: &VsCodeIconTheme,
     icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
     font_kinds: WorkbenchFontKinds,
     icon_size: f32,
-) -> (Option<Rect>, f32) {
-    let hides_arrows = icons.hides_explorer_arrows();
-    let has_folder_icons = icons.has_folder_icons();
-    let mut icon_rect: Option<Rect> = None;
-    let end_x: f32;
-
-    if is_dir {
-        if !hides_arrows {
-            let (_, twistie_resp) = ui
-                .container(
-                    Style::row()
-                        .w(EXPLORER_ICON_SLOT_W)
-                        .h(22)
-                        .pl(if modern { 0 } else { 1 })
-                        .pr(if modern { 4 } else { 3 })
-                        .items_center()
-                        .justify_center(),
-                )
-                .children_with_response(|ui| {
+) -> (Option<Rect>, Rect) {
+    let arrows = !icons.hides_explorer_arrows();
+    let folders = icons.has_folder_icons();
+    let slot = Style::row().size(EXPLORER_ICON_SLOT_W, 22).pr(4).center();
+    if arrows && (is_dir || folders) {
+        // Classic chevrons sit one pixel farther right within the same column.
+        let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+        let (_, twistie) = ui
+            .container(slot.pl(if modern { 0 } else { 1 }))
+            .children_with_response(|ui| {
+                if is_dir {
                     render_codicon(
-                        ui,
-                        icons,
-                        font_kinds,
-                        if is_expanded {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        },
+                        ui, icons, font_kinds,
+                        if is_expanded { "chevron-down" } else { "chevron-right" },
                         if is_expanded { "▾" } else { "▸" },
                         16.0,
-                        if is_expanded {
-                            crate::vsc_ui::diagonal_ink(icon_fg)
-                        } else {
-                            icon_fg
-                        },
+                        if is_expanded { crate::vsc_ui::diagonal_ink(icon_fg) } else { icon_fg },
                     );
-                });
-            let mut next_x = twistie_resp.rect().right();
-            if has_folder_icons {
-                if let Some(fi) = icons.resolve_folder_icon(folder_name, is_expanded) {
-                    let r = render_resolved_icon_slot(
-                        ui,
-                        fi,
-                        font_kinds,
-                        icon_bitmaps,
-                        icon_size,
-                        EXPLORER_ICON_SLOT_W,
-                        22.0,
-                    );
-                    icon_rect = Some(r);
-                    next_x = r.right();
-                } else {
-                    let (_, sp) = ui
-                        .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
-                        .children_with_response(|_| {});
-                    next_x = sp.rect().right();
                 }
-            }
-            end_x = next_x;
-        } else if has_folder_icons {
-            if let Some(fi) = icons.resolve_folder_icon(folder_name, is_expanded) {
-                let r = render_resolved_icon_slot(
-                    ui,
-                    fi,
-                    font_kinds,
-                    icon_bitmaps,
-                    icon_size,
-                    EXPLORER_ICON_SLOT_W,
-                    22.0,
-                );
-                icon_rect = Some(r);
-                end_x = r.right();
-            } else {
-                let (_, sp) = ui
-                    .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
-                    .children_with_response(|_| {});
-                end_x = sp.rect().right();
-            }
-        } else {
-            // `hidesExplorerArrows` with Seti (no folder icons): keep a blank spacer matching the
-            // file icon column so folder and file labels remain strictly aligned.
-            let (_, sp) = ui
-                .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
-                .children_with_response(|_| {});
-            end_x = sp.rect().right();
+            });
+        if !folders {
+            return (None, twistie.rect());
         }
-    } else {
-        if has_folder_icons && !hides_arrows {
-            // Align file icon column with folder icon column (past folder twistie).
-            let (_, _) = ui
-                .container(Style::row().size(EXPLORER_ICON_SLOT_W, 22))
-                .children_with_response(|_| {});
-        }
-        let lang = LanguageId::from_path(rel_path);
-        let fi = file_icon_for_path(icons, rel_path, lang);
-        let r = render_resolved_icon_slot(
-            ui,
-            fi,
-            font_kinds,
-            icon_bitmaps,
-            icon_size,
-            EXPLORER_ICON_SLOT_W,
-            22.0,
-        );
-        icon_rect = Some(r);
-        end_x = r.right();
     }
-
-    (icon_rect, end_x)
+    let icon = if is_dir {
+        icons.resolve_folder_icon(folder_name, is_expanded)
+    } else {
+        Some(file_icon_for_path(icons, rel_path, LanguageId::from_path(rel_path)))
+    };
+    if let Some(icon) = icon {
+        let rect = render_resolved_icon_slot(
+            ui, icon, font_kinds, icon_bitmaps, icon_size, slot,
+        );
+        (Some(rect), rect)
+    } else {
+        let (_, spacer) = ui.container(slot).children_with_response(|_| {});
+        (None, spacer.rect())
+    }
 }
 
 // style.css:12,59 and tree.css:57-60 — inherit the workbench face, clip overflow.

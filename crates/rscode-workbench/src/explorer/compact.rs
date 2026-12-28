@@ -323,7 +323,8 @@ pub fn render_compact_dir_segments(
                     ui.container(
                         Style::row()
                             .rounded(2)
-                            .px(1)
+                            .pl(if idx == 0 { 0 } else { 1 })
+                            .pr(1)
                             .items_center()
                             .border(
                                 if is_seg_focused { 1 } else { 0 },

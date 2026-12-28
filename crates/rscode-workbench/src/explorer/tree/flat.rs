@@ -277,21 +277,19 @@ fn render_single_row(
             ui.container(Style::row().w_fill().gap(0).items_center().overflow_hidden())
                 .children(|ui| {
                     render_tree_indent_guides(ui, depth, muted, false, None);
-                    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
-                    let (icon_rect, label_x) = render_explorer_row_prefix(
+                    let (icon_rect, slot_rect) = render_explorer_row_prefix(
                         ui,
                         is_dir,
                         is_expanded,
                         name,
                         rel_path,
-                        modern,
                         to_cpui_color(theme.colors.icon_fg),
                         icons,
                         icon_bitmaps,
                         font_kinds,
                         18.0,
                     );
-                    record_explorer_geom(name, depth, is_dir, icon_rect, label_x);
+                    record_explorer_geom(name, depth, is_dir, icon_rect, slot_rect);
                     ui.text(name)
                         .text_sm()
                         .truncate()

@@ -211,6 +211,7 @@ pub fn read_commit_details(root: &Path, hash: &str) -> Result<GitCommitDetails, 
             "show",
             "--no-color",
             "--name-status",
+            "-z",
             "--no-renames",
             "-m",
             "--first-parent",
@@ -230,12 +231,30 @@ pub fn read_commit_blob(root: &Path, rev: &str, rel_path: &Path) -> Result<Vec<u
             .bytes()
             .all(|b| b.is_ascii_hexdigit() || b == b'^' || b == b'~')
     {
-        return Ok(Vec::new());
+        return Err(GitError::CommandFailed {
+            args: "show".into(),
+            stderr: format!("invalid revision: {rev}"),
+        });
     }
-    let spec = format!("{rev}:{}", format_git_path(rel_path));
+    let path = format_git_path(rel_path);
+    let spec = format!("{rev}:{path}");
     match run_git(root, &["--no-optional-locks", "show", &spec]) {
         Ok(bytes) => Ok(bytes),
-        Err(GitError::CommandFailed { .. }) => Ok(Vec::new()),
+        Err(err @ GitError::CommandFailed { .. }) => {
+            // Git may report a missing path even for a nonexistent full object ID.
+            // Verify absence against the tree, independently of Git's stderr locale.
+            let entries = run_git(root, &["--literal-pathspecs", "ls-tree", "-z", rev, "--", &path]);
+            if entries.is_ok_and(|bytes| bytes.is_empty()) {
+                return Ok(Vec::new());
+            }
+            if let Some(commit) = rev.strip_suffix('^')
+                && let Ok(raw) = run_git(root, &["cat-file", "commit", commit])
+                && raw.split(|&b| b == b'\n').nth(1).is_some_and(|line| line.starts_with(b"author "))
+            {
+                return Ok(Vec::new());
+            }
+            Err(err)
+        }
         Err(err) => Err(err),
     }
 }
@@ -550,18 +569,12 @@ fn parse_commit_details_output(bytes: &[u8], expected_hash: &str) -> Result<GitC
     let _ = write!(&mut summary_line, "{} · {author}", &hash[..short_len]);
 
     let mut files = Vec::new();
-    for line in rest.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let mut parts = trimmed.split('\t');
-        let Some(code_raw) = parts.next() else {
-            continue;
-        };
-        let Some(path_raw) = parts.next() else {
-            continue;
-        };
+    let mut records = rest.trim_start_matches(['\r', '\n']).split_terminator('\0');
+    while let Some(code_raw) = records.next() {
+        let path_raw = records.next().ok_or_else(|| GitError::CommandFailed {
+            args: "show --name-status -z".into(),
+            stderr: "missing path after status".into(),
+        })?;
         let (status, badge) = match code_raw.as_bytes().first().copied().unwrap_or(b'M') {
             b'A' => (GitFileStatus::Added, "A"),
             b'D' => (GitFileStatus::Deleted, "D"),
@@ -609,5 +622,43 @@ mod tests {
         assert!(commits[0].segments.iter().any(|s| s.kind == SwimlaneSegmentKind::ForkFromCircle));
         assert!(commits[1].segments.iter().any(|s| matches!(s.kind, SwimlaneSegmentKind::Vertical { .. })));
         assert!(commits[3].segments.iter().any(|s| s.kind == SwimlaneSegmentKind::MergeIntoCircle));
+    }
+
+    #[test]
+    fn special_paths_and_missing_sides() {
+        let root = std::env::temp_dir().join(format!("rscode-history-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&root).unwrap();
+        run_git(&root, &["init"]).unwrap();
+        let names = [
+            "中文 file.txt",
+            #[cfg(unix)]
+            " \"line\nwith\ttab\" ",
+        ];
+        for name in names {
+            std::fs::write(root.join(name), b"contents").unwrap();
+        }
+        run_git(&root, &["add", "."]).unwrap();
+        run_git(&root, &["-c", "user.email=t@example.org", "-c", "user.name=test",
+            "commit", "--no-gpg-sign", "-m", "initial"]).unwrap();
+        let hash = read_head_hash(&root).unwrap();
+        let details = read_commit_details(&root, &hash).unwrap();
+        assert_eq!(details.files.len(), names.len());
+        for name in names {
+            let path = Path::new(name);
+            assert!(details.files.iter().any(|file| file.rel_path == path));
+            assert_eq!(read_commit_blob(&root, &hash, path).unwrap(), b"contents");
+            assert!(read_commit_blob(&root, &format!("{hash}^"), path).unwrap().is_empty());
+        }
+        assert!(read_commit_blob(&root, &hash, Path::new("missing")).unwrap().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unknown_object_is_a_git_error() {
+        assert!(matches!(
+            read_commit_blob(Path::new("."), &"0".repeat(40), Path::new("file")),
+            Err(GitError::CommandFailed { .. })
+        ));
     }
 }

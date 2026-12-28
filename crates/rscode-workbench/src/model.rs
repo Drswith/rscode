@@ -272,36 +272,28 @@ pub(crate) fn render_resolved_icon(
     }
 }
 
-/// Renders a resolved file/folder icon inside a fixed-width (`slot_w × slot_h`) container and
+/// Renders a resolved file/folder icon inside a fixed-width container and
 /// returns that container's layout [`cpui::Rect`].
-///
-/// Seti glyphs (`seti.ttf`) all share `lsb = 0` while a subset of glyphs (`_lock`, `_default`,
-/// etc.) carry extra right sidebearing (`adv = 1200` vs `1000`); left-aligning them inside the
-/// fixed `slot_w` box keeps both the slot `center_x` (`0.0px` diff) AND visible glyph ink aligned.
-/// Codicons and rasterized bitmaps are centered strictly inside the fixed slot.
 pub(crate) fn render_resolved_icon_slot(
     ui: &mut Ui<'_>,
     icon: ResolvedFileIcon,
     font_kinds: WorkbenchFontKinds,
     bitmaps: &HashMap<u32, Bitmap>,
     size: f32,
-    slot_w: f32,
-    slot_h: f32,
+    style: cpui::Style,
 ) -> cpui::Rect {
-    let is_seti = matches!(
-        icon,
-        ResolvedFileIcon::FontGlyph {
-            font_family: SETI_FONT_FAMILY,
-            ..
-        }
-    );
-    let style = if is_seti {
-        cpui::Style::row().size(slot_w, slot_h).items_center().justify_start()
-    } else {
-        cpui::Style::row().size(slot_w, slot_h).center()
-    };
     let (_, resp) = ui.container(style).children_with_response(|ui| {
-        render_resolved_icon(ui, icon, font_kinds, bitmaps, size);
+        if let ResolvedFileIcon::FontGlyph { font_family: SETI_FONT_FAMILY, codepoint, color } = icon {
+            // Seti includes its trailing bearing in the em. Keep the full em to avoid clipping.
+            ui.text(codepoint)
+                .font(font_kinds.seti)
+                .text_size(size + 2.0)
+                .w(size + 2.0)
+                .text_align(cpui::Align::Center)
+                .text_color(to_cpui_color(color));
+        } else {
+            render_resolved_icon(ui, icon, font_kinds, bitmaps, size);
+        }
     });
     resp.rect()
 }

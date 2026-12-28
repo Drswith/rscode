@@ -61,6 +61,9 @@ pub struct ScmGraphGeom {
     pub auto_rect: Option<Rect>,
     pub toolbar_buttons: Vec<(String, Rect)>,
     pub commit_row_count: usize,
+    pub commit_rows: Vec<Rect>,
+    pub detail_rows: Vec<Rect>,
+    pub head_bullseye_count: usize,
     pub segment_count: usize,
     pub dot_count: usize,
     pub ref_badges: Vec<String>,
@@ -88,71 +91,29 @@ pub fn take_scm_graph_geom_capture() -> ScmGraphGeom {
 
 #[inline]
 pub(super) fn record_graph_header(header_rect: Rect) {
-    SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.header_rect = Some(header_rect);
-        }
-    });
+    capture_graph(|g| g.header_rect = Some(header_rect));
 }
 
 #[inline]
 pub(super) fn record_graph_chevron(rect: Rect) {
-    SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.chevron_rect = Some(rect);
-        }
-    });
+    capture_graph(|g| g.chevron_rect = Some(rect));
 }
 
 #[inline]
 pub(super) fn record_graph_auto(rect: Rect) {
-    SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.auto_rect = Some(rect);
-        }
-    });
+    capture_graph(|g| g.auto_rect = Some(rect));
 }
 
 #[inline]
 pub(super) fn record_graph_toolbar_button(name: &str, rect: Rect) {
-    SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.toolbar_buttons.push((name.to_owned(), rect));
-        }
-    });
+    capture_graph(|g| g.toolbar_buttons.push((name.to_owned(), rect)));
 }
 
 #[inline]
-fn record_graph_commit(commit: &GitHistoryCommit) {
+fn capture_graph(record: impl FnOnce(&mut ScmGraphGeom)) {
     SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.commit_row_count += 1;
-            g.segment_count += commit.segments.len();
-            g.dot_count += 1;
-            for r in &commit.refs {
-                g.ref_badges.push(r.name.clone());
-            }
-        }
-    });
-}
-
-#[inline]
-fn record_graph_details_file() {
-    SCM_GRAPH_GEOM_CAPTURE.with(|c| {
-        if let Ok(mut guard) = c.try_borrow_mut()
-            && let Some(g) = guard.as_mut()
-        {
-            g.details_file_count += 1;
+        if let Some(geom) = c.borrow_mut().as_mut() {
+            record(geom);
         }
     });
 }
@@ -278,7 +239,6 @@ fn render_commit_row(
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
 ) -> ScmAction {
-    record_graph_commit(commit);
     let mut action = ScmAction::None;
     let row_bg = if is_selected { sel_bg } else { transparent() };
     let dot_bg = if is_selected { sel_bg } else { bg };
@@ -325,12 +285,16 @@ fn render_commit_row(
                     }
                 });
 
-            if let Some(primary_ref) = commit.refs.first() {
-                render_ref_capsule(ui, primary_ref, theme, icons, font_kinds);
+            for git_ref in &commit.refs {
+                render_ref_capsule(ui, git_ref, theme, icons, font_kinds);
             }
         })
     });
 
+    capture_graph(|g| {
+        g.commit_row_count += 1;
+        g.commit_rows.push(resp.rect());
+    });
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
@@ -369,6 +333,7 @@ fn render_ref_capsule(
         ui.text(git_ref.name.as_str())
             .text_size(11)
             .text_color(pill_fg);
+        capture_graph(|g| g.ref_badges.push(git_ref.name.clone()));
     });
 }
 
@@ -400,7 +365,6 @@ fn render_commit_details(
                     .text_color(muted);
             });
         for (fi, file) in details.files.iter().enumerate() {
-            record_graph_details_file();
             let badge_color = match file.status {
                 rscode_workspace::GitFileStatus::Added => to_cpui_color(if theme.is_dark {
                     rscode_theme::Rgba8::rgb(0x81B88B)
@@ -445,6 +409,10 @@ fn render_commit_details(
                         .text_color(badge_color);
                 })
             });
+            capture_graph(|g| {
+                g.details_file_count += 1;
+                g.detail_rows.push(resp.rect());
+            });
             if resp.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
@@ -482,6 +450,7 @@ fn paint_commit_swimlanes(
                     SwimlaneHalf::Bottom => (mid_y, SWIMLANE_HEIGHT),
                 };
                 p.line((x1, y0), (x1, y1), 1.5, color);
+                capture_graph(|g| g.segment_count += 1);
             }
             SwimlaneSegmentKind::Shift => {
                 draw_smooth_curve(p, (x1, 0.0), (x1, mid_y), (x2, mid_y), (x2, SWIMLANE_HEIGHT), 1.5, color);
@@ -518,6 +487,10 @@ fn paint_commit_swimlanes(
             core_r,
             circle_color,
         );
+        capture_graph(|g| {
+            g.dot_count += 1;
+            g.head_bullseye_count += 1;
+        });
     } else if commit.is_merge {
         // Double ring for merge commits (`scmHistory.ts:260-265`).
         let outer_r = CIRCLE_RADIUS + 1.5;
@@ -532,6 +505,7 @@ fn paint_commit_swimlanes(
             inner_r,
             dot_bg,
         );
+        capture_graph(|g| g.dot_count += 1);
     } else {
         // Standard filled commit dot (`scmHistory.ts:268`).
         let r = CIRCLE_RADIUS;
@@ -540,10 +514,11 @@ fn paint_commit_swimlanes(
             r,
             circle_color,
         );
+        capture_graph(|g| g.dot_count += 1);
     }
 }
 
-/// Renders a 4-segment cubic Bezier curve via `Painter::line` with zero heap allocations.
+/// Renders a 6-segment cubic Bezier curve via `Painter::line` with zero heap allocations.
 fn draw_smooth_curve(
     p: &mut Painter<'_>,
     p0: (f32, f32),
@@ -570,4 +545,5 @@ fn draw_smooth_curve(
         p.line(prev, cur, width, color);
         prev = cur;
     }
+    capture_graph(|g| g.segment_count += 1);
 }

@@ -12,13 +12,12 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use cpui::{Context, Offscreen, Theme};
 use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
 use rscode_workbench::{
-    ActivityView, ScmAction, WorkbenchApp, begin_explorer_geom_capture,
+    ActivityView, DiffSource, WorkbenchApp, begin_explorer_geom_capture,
     begin_scm_graph_geom_capture, take_explorer_geom_capture, take_scm_graph_geom_capture,
 };
 use rscode_workspace::{GitScmWorker, Platform};
@@ -28,7 +27,10 @@ fn unique_temp_dir(label: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("rscode-m25-t3-{label}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "rscode-m25-t3-{label}-{}-{nanos}",
+        std::process::id()
+    ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create temp dir");
     dir
@@ -36,7 +38,7 @@ fn unique_temp_dir(label: &str) -> PathBuf {
 
 fn build_mixed_explorer_workspace(label: &str) -> PathBuf {
     let ws = unique_temp_dir(label);
-    fs::create_dir_all(ws.join("crates/alpha")).unwrap();
+    fs::create_dir_all(ws.join("crates/alpha/src/deep")).unwrap();
     fs::create_dir_all(ws.join("docs")).unwrap();
     fs::create_dir_all(ws.join("scripts")).unwrap();
     for file in [
@@ -47,6 +49,8 @@ fn build_mixed_explorer_workspace(label: &str) -> PathBuf {
         "LICENSE",
         "mise.toml",
         "VERSION",
+        "crates/root.rs",
+        "crates/alpha/src/deep/mod.rs",
         "crates/alpha/lib.rs",
         "crates/alpha/Cargo.toml",
         "docs/guide.md",
@@ -58,28 +62,35 @@ fn build_mixed_explorer_workspace(label: &str) -> PathBuf {
     ws
 }
 
-fn make_app_with_workspace(
-    ws: &Path,
-    theme_id: &str,
-) -> (WorkbenchApp, Context, Offscreen) {
+fn make_app_with_workspace(ws: &Path, theme_id: &str) -> (WorkbenchApp, Context, Offscreen) {
     let mut fonts = cpui_test::fonts();
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
     let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
     let mut ctx = Context::new(Theme::dark());
-    let mut app = WorkbenchApp::with_options(vec![ws.to_path_buf()], Platform::MacOs, None, None, false);
+    let mut app =
+        WorkbenchApp::with_options(vec![ws.to_path_buf()], Platform::MacOs, None, None, false);
     app.set_font_kinds(kinds);
     let jsonc = match theme_id {
-        "dark-2026" => r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true }"#,
-        "dark-modern" => r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false }"#,
+        "dark-2026" => {
+            r#"{ "workbench.colorTheme": "Dark 2026", "workbench.experimental.modernUI": true }"#
+        }
+        "dark-modern" => {
+            r#"{ "workbench.colorTheme": "Default Dark Modern", "workbench.experimental.modernUI": false }"#
+        }
         other => panic!("unknown theme_id `{other}`"),
     };
-    app.apply_settings_jsonc(Some(jsonc), None).expect("apply settings");
+    app.apply_settings_jsonc(Some(jsonc), None)
+        .expect("apply settings");
     app.side_bar_visible = true;
     // Warm up layout and let WorkspaceIndex deliver initial tree snapshot.
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline {
         let _ = ctx.frame(&mut renderer, &mut app);
-        if app.workspace_index.as_ref().is_some_and(|idx| idx.file_count() >= 10) {
+        if app
+            .workspace_index
+            .as_ref()
+            .is_some_and(|idx| idx.file_count() > 0)
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -88,7 +99,91 @@ fn make_app_with_workspace(
     (app, ctx, renderer)
 }
 
-fn assert_explorer_depth_alignment(mode_label: &str, rows: &[rscode_workbench::ExplorerRowGeom]) {
+struct Tree {
+    app: WorkbenchApp,
+    compact: bool,
+    ux: rscode_workbench::explorer::ExplorerUxState,
+}
+
+impl cpui::App for Tree {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        use rscode_workbench::explorer::tree::{
+            render_explorer_tree, render_explorer_tree_compact,
+        };
+        let app = &self.app;
+        let index = app.workspace_index.as_ref().unwrap();
+        if self.compact {
+            render_explorer_tree_compact(
+                ui,
+                index.compact_tree_rows(),
+                &mut self.ux,
+                None,
+                &Default::default(),
+                &mut None,
+                app.active_theme(),
+                app.icon_theme(),
+                &Default::default(),
+                app.font_kinds(),
+                &app.keymap,
+                Default::default(),
+                None,
+                &Default::default(),
+            );
+        } else {
+            render_explorer_tree(
+                ui,
+                Some(index.visible_tree_rows()),
+                &[],
+                None,
+                &Default::default(),
+                &mut None,
+                app.active_theme(),
+                app.icon_theme(),
+                &Default::default(),
+                app.font_kinds(),
+                &app.keymap,
+                Default::default(),
+                None,
+                &Default::default(),
+            );
+        }
+    }
+}
+
+fn check_trees(mode: &str, mut app: WorkbenchApp, renderer: &mut Offscreen) {
+    app.workspace_index
+        .as_mut()
+        .unwrap()
+        .set_expanded_paths(vec!["crates".into(), "crates/alpha".into()]);
+    let mut tree = Tree {
+        app,
+        compact: true,
+        ux: Default::default(),
+    };
+    for compact in [true, false] {
+        tree.compact = compact;
+        let mut ctx = Context::new(Theme::dark());
+        ctx.frame(renderer, &mut tree);
+        ctx.frame(renderer, &mut tree);
+        begin_explorer_geom_capture();
+        ctx.frame(renderer, &mut tree);
+        let rows = take_explorer_geom_capture();
+        assert_eq!(rows.iter().any(|r| r.name == "src/deep"), compact);
+        assert_explorer_depth_alignment(
+            &format!("{mode} compact={compact}"),
+            &rows,
+            &mut ctx,
+            tree.app.icon_theme().has_folder_icons(),
+        );
+    }
+}
+
+fn assert_explorer_depth_alignment(
+    mode_label: &str,
+    rows: &[rscode_workbench::ExplorerRowGeom],
+    ctx: &mut Context,
+    folders: bool,
+) {
     assert!(
         rows.len() >= 10,
         "{mode_label}: expected >= 10 Explorer rows captured, got {}",
@@ -115,35 +210,57 @@ fn assert_explorer_depth_alignment(mode_label: &str, rows: &[rscode_workbench::E
         );
     }
 
-    for (depth, group) in &by_depth {
-        let first_label_x = group[0].label_x;
+    let nested = &by_depth[&2];
+    assert!(nested.iter().any(|row| row.is_dir));
+    assert!(nested.iter().filter(|row| !row.is_dir).count() >= 2);
+    // Plain cpui text has no hit target, so its Response rect is empty. Read the
+    // actual text nodes after layout, including the first compact folder segment.
+    let nodes = ctx.accessibility().nodes;
+    for (depth, group) in by_depth {
+        let mut label_x = None;
+        let mut center_x = None;
         for row in group {
-            let label_diff = (row.label_x - first_label_x).abs();
-            assert!(
-                label_diff == 0.0,
-                "{mode_label} depth={depth}: row `{}` (is_dir={}) label_x={} differs from `{}` label_x={} (diff={label_diff})",
-                row.name,
-                row.is_dir,
-                row.label_x,
-                group[0].name,
-                first_label_x
+            let slot = row.slot_rect;
+            assert_eq!(slot.w, 20.0);
+            let cy = f64::from(slot.y + slot.h * 0.5);
+            let mut labels = nodes.iter().filter_map(|(_, node)| {
+                let bounds = node.bounds()?;
+                let value = node.value()?;
+                (bounds.y0 <= cy && cy < bounds.y1 && bounds.x1 > bounds.x0)
+                    .then_some((value, bounds))
+            });
+            let name = row.name.split('/').next().unwrap();
+            let (_, label) = labels
+                .clone()
+                .find(|(text, _)| *text == name)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{mode_label} missing {row:?} {:?}",
+                        labels.clone().collect::<Vec<_>>()
+                    )
+                });
+            assert_eq!(
+                label.x0,
+                *label_x.get_or_insert(label.x0),
+                "{mode_label} {depth} {row:?}"
             );
-        }
-
-        let file_icons: Vec<(&str, f32)> = group
-            .iter()
-            .filter(|r| !r.is_dir)
-            .map(|r| {
-                let rect = r.icon_rect.unwrap_or_else(|| panic!("{mode_label}: file `{}` missing icon rect", r.name));
-                (r.name.as_str(), rect.x + rect.w * 0.5)
-            })
-            .collect();
-        if let Some((first_name, first_cx)) = file_icons.first().copied() {
-            for &(name, cx) in &file_icons[1..] {
-                let diff = (cx - first_cx).abs();
-                assert!(
-                    diff == 0.0,
-                    "{mode_label} depth={depth}: file `{name}` icon center_x={cx} differs from `{first_name}` center_x={first_cx} (diff={diff})"
+            assert_eq!(label.x0, f64::from(slot.right()), "{mode_label} {row:?}");
+            assert_eq!(row.icon_rect.is_some(), !row.is_dir || folders);
+            if let Some(icon) = row.icon_rect {
+                let cx = f64::from(icon.x + icon.w * 0.5);
+                assert_eq!(cx, *center_x.get_or_insert(cx));
+                let (_, glyph) = labels
+                    .find(|(text, bounds)| {
+                        text.starts_with(|ch| ('\u{e000}'..='\u{f8ff}').contains(&ch))
+                            && bounds.x0 < cx
+                            && bounds.x1 > cx
+                    })
+                    .unwrap_or_else(|| panic!("missing glyph {mode_label} {row:?}"));
+                assert_eq!(glyph.x1, label.x0);
+                assert_eq!(
+                    (glyph.x0 + glyph.x1) * 0.5,
+                    cx,
+                    "{mode_label} {row:?} {glyph:?}"
                 );
             }
         }
@@ -182,10 +299,7 @@ fn m25_t3_explorer_icon_center_and_label_alignment_all_modes() {
     for theme_id in ["dark-2026", "dark-modern"] {
         let (mut app, mut ctx, mut renderer) = make_app_with_workspace(&ws, theme_id);
         let _ = ctx.frame(&mut renderer, &mut app);
-        begin_explorer_geom_capture();
-        let _ = ctx.frame(&mut renderer, &mut app);
-        let rows = take_explorer_geom_capture();
-        assert_explorer_depth_alignment(theme_id, &rows);
+        check_trees(theme_id, app, &mut renderer);
     }
 
     // 2. Theme with folder icons + visible arrows.
@@ -196,10 +310,7 @@ fn m25_t3_explorer_icon_center_and_label_alignment_all_modes() {
         assert!(!theme_icons.hides_explorer_arrows());
         app.set_icon_theme_for_test(theme_icons);
         let _ = ctx.frame(&mut renderer, &mut app);
-        begin_explorer_geom_capture();
-        let _ = ctx.frame(&mut renderer, &mut app);
-        let rows = take_explorer_geom_capture();
-        assert_explorer_depth_alignment("folder-icons-with-arrows", &rows);
+        check_trees("folder-icons-with-arrows", app, &mut renderer);
     }
 
     // 3. Theme with folder icons + hidesExplorerArrows = true.
@@ -210,15 +321,12 @@ fn m25_t3_explorer_icon_center_and_label_alignment_all_modes() {
         assert!(theme_icons.hides_explorer_arrows());
         app.set_icon_theme_for_test(theme_icons);
         let _ = ctx.frame(&mut renderer, &mut app);
-        begin_explorer_geom_capture();
-        let _ = ctx.frame(&mut renderer, &mut app);
-        let rows = take_explorer_geom_capture();
-        assert_explorer_depth_alignment("folder-icons-hidden-arrows", &rows);
+        check_trees("folder-icons-hidden-arrows", app, &mut renderer);
     }
 
     // 4. Default Seti with hidesExplorerArrows = true.
     {
-        let mut raw = serde_json::json!({
+        let raw = serde_json::json!({
             "hidesExplorerArrows": true,
             "iconDefinitions": {
                 "_file": { "fontCharacter": "\\E023", "fontColor": "#a0a0a0" }
@@ -240,58 +348,31 @@ fn m25_t3_explorer_icon_center_and_label_alignment_all_modes() {
             None,
         )
         .unwrap();
-        let _ = &mut raw;
         app.set_icon_theme_for_test(icons);
         let _ = ctx.frame(&mut renderer, &mut app);
-        begin_explorer_geom_capture();
-        let _ = ctx.frame(&mut renderer, &mut app);
-        let rows = take_explorer_geom_capture();
-        assert_explorer_depth_alignment("seti-hidden-arrows", &rows);
+        check_trees("seti-hidden-arrows", app, &mut renderer);
     }
 
     let _ = fs::remove_dir_all(&ws);
 }
 
-fn run_git_ok(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .current_dir(dir)
-        .args(args)
-        .status()
-        .unwrap_or_else(|e| panic!("failed to run git {args:?}: {e}"));
-    assert!(status.success(), "git {args:?} failed with {status}");
-}
+#[path = "../support/merge_repo.rs"]
+mod merge_repo;
 
-fn build_branch_merge_repo(label: &str) -> PathBuf {
-    let ws = unique_temp_dir(label);
-    run_git_ok(&ws, &["init", "-b", "main"]);
-    run_git_ok(&ws, &["config", "user.email", "t3@rscode.local"]);
-    run_git_ok(&ws, &["config", "user.name", "rscode-t3"]);
-
-    // Commit 1: base on main.
-    fs::write(ws.join("README.md"), "# demo\n").unwrap();
-    run_git_ok(&ws, &["add", "README.md"]);
-    run_git_ok(&ws, &["commit", "-m", "initial commit"]);
-
-    // Branch `feature` -> Commit 2.
-    run_git_ok(&ws, &["checkout", "-b", "feature"]);
-    fs::write(ws.join("feature.rs"), "pub fn feat() -> u32 { 1 }\n").unwrap();
-    run_git_ok(&ws, &["add", "feature.rs"]);
-    run_git_ok(&ws, &["commit", "-m", "add feature"]);
-
-    // Back to `main` -> Commit 3.
-    run_git_ok(&ws, &["checkout", "main"]);
-    fs::write(ws.join("main.rs"), "fn main() {}\n").unwrap();
-    run_git_ok(&ws, &["add", "main.rs"]);
-    run_git_ok(&ws, &["commit", "-m", "main progress"]);
-
-    // Merge `feature` into `main` -> Commit 4 (merge commit).
-    run_git_ok(&ws, &["merge", "--no-ff", "feature", "-m", "merge feature"]);
-    ws
+fn click(ctx: &mut Context, renderer: &mut Offscreen, app: &mut WorkbenchApp, rect: cpui::Rect) {
+    assert!(rect.w > 0.0 && rect.h > 0.0);
+    ctx.input.pointer = Some((rect.x + rect.w * 0.5, rect.y + rect.h * 0.5));
+    ctx.frame(renderer, app);
+    (ctx.input.pressed, ctx.input.down) = (true, true);
+    ctx.frame(renderer, app);
+    (ctx.input.released, ctx.input.down) = (true, false);
+    ctx.frame(renderer, app);
 }
 
 #[test]
 fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
-    let ws = build_branch_merge_repo("scm-graph");
+    let ws = unique_temp_dir("scm-graph");
+    merge_repo::build_branch_merge_repo(&ws);
 
     for theme_id in ["dark-2026", "dark-modern"] {
         let (mut app, mut ctx, mut renderer) = make_app_with_workspace(&ws, theme_id);
@@ -303,7 +384,10 @@ fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             let _ = ctx.frame(&mut renderer, &mut app);
-            if app.scm_view().history().is_some_and(|h| h.commits.len() >= 4)
+            if app
+                .scm_view()
+                .history()
+                .is_some_and(|h| h.commits.len() >= 4)
                 && app.scm_view().snapshot().is_some()
             {
                 break;
@@ -349,12 +433,17 @@ fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
         );
 
         // Read the actual label bounds without adding a hit target inside the pane header.
-        let title = ctx.accessibility().nodes.into_iter()
+        let title = ctx
+            .accessibility()
+            .nodes
+            .into_iter()
             .find_map(|(_, node)| {
                 let text = node.label().or_else(|| node.value())?;
                 let rect = node.bounds()?;
-                (text.eq_ignore_ascii_case("Graph") && rect.y0 >= f64::from(hdr.y)
-                    && rect.y1 <= f64::from(hdr.bottom())).then_some(rect)
+                (text.eq_ignore_ascii_case("Graph")
+                    && rect.y0 >= f64::from(hdr.y)
+                    && rect.y1 <= f64::from(hdr.bottom()))
+                .then_some(rect)
             })
             .unwrap_or_else(|| panic!("{theme_id}: missing Graph title label"));
         let title_cy = ((title.y0 + title.y1) * 0.5) as f32;
@@ -375,7 +464,10 @@ fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
         assert!(
             geom.toolbar_buttons.len() >= 5,
             "{theme_id}: expected >= 5 Graph toolbar buttons, got {:?}",
-            geom.toolbar_buttons.iter().map(|(n, _)| n).collect::<Vec<_>>()
+            geom.toolbar_buttons
+                .iter()
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>()
         );
         for (name, rect) in &geom.toolbar_buttons {
             let cy = rect.y + rect.h * 0.5;
@@ -408,7 +500,14 @@ fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
         );
 
         // Click-to-inspect commit details asynchronously.
-        app.apply_scm_action(ScmAction::SelectCommit(top_hash.clone()));
+        assert_eq!(geom.head_bullseye_count, 1);
+        assert_eq!(geom.dot_count, geom.commit_row_count);
+        assert!(
+            geom.ref_badges.iter().any(|name| name == "v1"),
+            "{:?}",
+            geom.ref_badges
+        );
+        click(&mut ctx, &mut renderer, &mut app, geom.commit_rows[0]);
         let details_deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < details_deadline {
             let _ = ctx.frame(&mut renderer, &mut app);
@@ -422,18 +521,31 @@ fn m25_t3_scm_graph_header_alignment_and_branch_merge_history() {
             .selected_commit_details()
             .expect("commit details must load asynchronously");
         assert_eq!(det.hash, top_hash);
-        assert!(!det.files.is_empty(), "merge commit must list changed files");
+        assert!(
+            !det.files.is_empty(),
+            "merge commit must list changed files"
+        );
         let rel_path = det.files[0].rel_path.clone();
-        app.apply_scm_action(ScmAction::OpenCommitDiff {
-            commit_hash: top_hash,
-            rel_path: rel_path.clone(),
-        });
+        assert_eq!(rel_path, Path::new("feature.rs"));
+        begin_scm_graph_geom_capture();
+        ctx.frame(&mut renderer, &mut app);
+        let details = take_scm_graph_geom_capture();
+        assert_eq!(details.details_file_count, 1);
+        click(&mut ctx, &mut renderer, &mut app, details.detail_rows[0]);
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.active_diff_tab().is_none() && Instant::now() < deadline {
             let _ = ctx.frame(&mut renderer, &mut app);
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(app.active_diff_tab().expect("async commit diff").rel_path, rel_path);
+        let tab = app.active_diff_tab().expect("async commit diff");
+        assert_eq!(tab.rel_path, rel_path);
+        assert_eq!(tab.source, DiffSource::Timeline);
+        assert_eq!(tab.left_rope.len_bytes(), 0);
+        assert_eq!(
+            tab.right_rope_override.as_ref().unwrap().to_string(),
+            "pub fn feat() -> u32 { 1 }\n"
+        );
+        assert_eq!(tab.aligned.hunks.len(), 1);
     }
 
     let _ = fs::remove_dir_all(&ws);

@@ -181,13 +181,12 @@ impl WorkbenchApp {
                 self.scm_view.set_snapshot(snap);
                 scm_updated = true;
             }
+            // The worker already woke this frame. Only status snapshots invalidate baselines.
             if let Some(hist) = worker.poll_history() {
                 self.scm_view.set_history(hist);
-                scm_updated = true;
             }
             if let Some(details) = worker.poll_commit_details() {
                 self.scm_view.set_commit_details(details);
-                scm_updated = true;
             }
             if let Some(err) = worker.poll_error() {
                 let msg = err.to_string();
