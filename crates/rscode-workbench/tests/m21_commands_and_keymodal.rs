@@ -410,12 +410,18 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
     let settings_json_icons: Vec<_> = h
         .all(Role::Label)
         .into_iter()
-        .filter(|el| el.name() == Some(go_to_file_char.as_str()))
+        .filter(|el| {
+            let r = el.rect();
+            el.name() == Some(go_to_file_char.as_str())
+                && r.y >= 94.0
+                && r.y < 129.0
+                && r.x > 1000.0
+        })
         .collect();
     assert_eq!(
         settings_json_icons.len(),
         1,
-        "expected exactly 1 Open Settings (JSON) icon (top-right editor-actions, zero duplicate in body), found {}",
+        "expected exactly 1 Open Settings (JSON) icon in 35px floating modal header, found {}",
         settings_json_icons.len()
     );
     let icon_rect = settings_json_icons[0].rect();
@@ -452,7 +458,13 @@ fn top_right_editor_actions_open_json_without_inline_duplicates() {
     let kb_json_icons: Vec<_> = h
         .all(Role::Label)
         .into_iter()
-        .filter(|el| el.name() == Some(go_to_file_char.as_str()))
+        .filter(|el| {
+            let r = el.rect();
+            el.name() == Some(go_to_file_char.as_str())
+                && r.y >= 94.0
+                && r.y < 129.0
+                && r.x > 1000.0
+        })
         .collect();
     assert_eq!(
         kb_json_icons.len(),

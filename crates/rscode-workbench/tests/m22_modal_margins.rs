@@ -103,7 +103,13 @@ fn modal_header_has_vertical_divider_and_bottom_border() {
         let json_icon = h
             .all(Role::Label)
             .into_iter()
-            .find(|el| el.name() == Some(go_to_file.as_str()))
+            .find(|el| {
+                let r = el.rect();
+                el.name() == Some(go_to_file.as_str())
+                    && r.y >= rect.y
+                    && r.y < rect.y + PREFERENCES_MODAL_HEADER_H
+                    && r.x > rect.x + rect.w * 0.5
+            })
             .expect("Open JSON header icon");
         let jr = json_icon.rect();
         assert!(
