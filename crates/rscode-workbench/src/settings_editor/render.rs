@@ -3,7 +3,7 @@
 //! Aligned with upstream `Code - OSS 1.151.1`:
 //! `src/vs/workbench/contrib/preferences/browser/media/settingsWidgets.css`.
 //!
-//! Renders pre-synced [`SettingsEditorRow`] entries with zero heap allocations on steady frames.
+//! Renders pre-synced [`SettingsEditorRow`](super::SettingsEditorRow) entries with zero heap allocations on steady frames.
 
 use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
