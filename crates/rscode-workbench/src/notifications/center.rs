@@ -178,7 +178,7 @@ pub fn render_notifications_center(
                                 "notifications.clearAll",
                                 nls.lookup_plain(crate::nls::keys::NOTIF_CLEAR_ALL),
                             );
-                            if !is_empty && clear.clicked() {
+                            if action::button(ui, &clear, "notifications.title", !is_empty) {
                                 actions.clear_all = true;
                             }
 
@@ -190,6 +190,7 @@ pub fn render_notifications_center(
                                 "workbench.action.configureDoNotDisturbMode",
                                 "Configure Do Not Disturb...",
                             );
+                            action::button(ui, &dnd, "notifications.title", true);
                             let mut sources = Vec::new();
                             let selection = vsc_dropdown_menu(ui, &dnd, |menu| {
                                 menu.item(nls.lookup_plain(if is_dnd {
@@ -236,6 +237,7 @@ pub fn render_notifications_center(
                                 "workbench.action.configureNotificationsPosition",
                                 "Configure Notifications Position...",
                             );
+                            action::button(ui, &position, "notifications.title", true);
                             let positions = [
                                 ("Bottom Right", NotificationPosition::BottomRight),
                                 ("Bottom Left", NotificationPosition::BottomLeft),
@@ -267,7 +269,7 @@ pub fn render_notifications_center(
                                 "notifications.hideList",
                                 "Hide Notifications",
                             );
-                            if close.clicked() {
+                            if action::button(ui, &close, "notifications.title", true) {
                                 actions.close_center = true;
                             }
                         });

@@ -78,7 +78,8 @@ impl WorkbenchApp {
         // Highest-priority Escape handling:
         // - If `Define Keybinding` recorder is active inside the Keybindings modal, let the
         //   recorder consume the first Escape so the modal itself stays open!
-        if !(is_keybindings && self.keybindings_editor.recording.is_some())
+        if crate::vsc_ui::floating_menu::active_menu_rect().is_none()
+            && !(is_keybindings && self.keybindings_editor.recording.is_some())
             && ui.take_key(Key::Escape)
         {
             if is_settings && crate::vsc_ui::select::dismiss_dropdown() {
@@ -218,7 +219,7 @@ impl WorkbenchApp {
                                     render_codicon(ui, icons, self.font_kinds, icon, fallback, size, muted);
                                 });
                                 workbench_tooltip(ui, &button, tip, cmd, Side::Bottom, &self.keymap, when_ctx);
-                                if button.clicked() {
+                                if crate::vsc_ui::action::button(ui, &button, "preferences.title", true) {
                                     header_act = action;
                                 }
                             }

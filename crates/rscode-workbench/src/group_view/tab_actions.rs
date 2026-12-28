@@ -94,7 +94,7 @@ pub(super) fn render_group_actions(
                     ctx.when_ctx,
                 );
                 crate::vsc_ui::action::context(ui, &json_r, CommandId::OPEN_SETTINGS_JSON.0);
-                if json_r.clicked() {
+                if crate::vsc_ui::action::button(ui, &json_r, "editor.title", true) {
                     events.settings_editor_action =
                         SettingsEditorAction::OpenSettingsJson(settings_scope_tab);
                 }
@@ -128,7 +128,7 @@ pub(super) fn render_group_actions(
                     ctx.when_ctx,
                 );
                 crate::vsc_ui::action::context(ui, &json_r, CommandId::OPEN_KEYBINDINGS_JSON.0);
-                if json_r.clicked() {
+                if crate::vsc_ui::action::button(ui, &json_r, "editor.title", true) {
                     events.keybindings_editor_action = KeybindingsEditorAction::OpenKeybindingsJson;
                 }
             }
@@ -253,7 +253,7 @@ pub(super) fn render_group_actions(
                 ctx.when_ctx,
             );
             crate::vsc_ui::action::context(ui, &close_g_r, CommandId::CLOSE_EDITOR_GROUP.0);
-            if close_g_r.clicked() {
+            if crate::vsc_ui::action::button(ui, &close_g_r, "editor.title", true) {
                 events.close_group = Some(group_id);
             }
         }

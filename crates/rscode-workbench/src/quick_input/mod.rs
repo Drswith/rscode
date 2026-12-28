@@ -369,6 +369,7 @@ impl WorkbenchApp {
             }
             self.revert_symbol_peek();
         } else {
+            crate::vsc_ui::action::blur();
             self.quick_input_peek = None;
         }
         self.explorer_panes.ux.editor_picker = None;

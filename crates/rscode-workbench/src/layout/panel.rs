@@ -280,7 +280,7 @@ impl WorkbenchApp {
                                 if resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
-                                if resp.clicked() {
+                                if crate::vsc_ui::action::button(ui, &resp, "panel.tabs", true) {
                                     clicked_idx = Some(idx);
                                 }
                                 if resp.secondary_clicked() {
@@ -450,7 +450,7 @@ impl WorkbenchApp {
                                 if session.sequence_title().is_empty() { session.process_title() } else { session.sequence_title() },
                                 None, Side::Bottom, keymap, when_ctx);
                             if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
-                            if title_resp.clicked() { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
+                            if crate::vsc_ui::action::button(ui, &title_resp, "terminal.title", true) { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
                             if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
                                 term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
                             }
@@ -508,7 +508,7 @@ impl WorkbenchApp {
                                 if max_resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
-                                if max_resp.clicked() {
+                                if crate::vsc_ui::action::button(ui, &max_resp, "panel.actions", true) {
                                     maximize_clicked = true;
                                 }
 
@@ -531,7 +531,7 @@ impl WorkbenchApp {
                                 if close_resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
-                                if close_resp.clicked() {
+                                if crate::vsc_ui::action::button(ui, &close_resp, "panel.actions", true) {
                                     close_clicked = true;
                                 }
                             });

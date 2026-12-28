@@ -119,6 +119,8 @@ impl KeychordMachine {
         // macOS-specific bindings that would collide with Ctrl+G (GOTO_LINE) on Windows/Linux.
         if platform == Platform::MacOs {
             let macos_extras: &[(&str, CommandId, &str)] = &[
+                ("f6", CommandId("workbench.action.focusNextPart"), ""),
+                ("shift+f6", CommandId("workbench.action.focusPreviousPart"), ""),
                 ("mod+alt+f", CommandId::REPLACE_IN_FILE, "editorTextFocus"),
                 (
                     "cmd+g",

@@ -125,7 +125,7 @@ pub(crate) fn render_terminal_toolbar(
                     ui.set_cursor(CursorIcon::Pointer);
                 }
                 new_terminal_hover(ui, &new_r, keymap, when_ctx);
-                if new_r.clicked() {
+                if new_r.clicked() || action::keyboard_activated(new_r.id()) {
                     picked = if ui.input().shortcuts.iter().any(|s| s.mods.alt) {
                         TerminalPanelAction::SplitTerminal(None)
                     } else {
@@ -157,6 +157,8 @@ pub(crate) fn render_terminal_toolbar(
                 toolbar.attach(ui, &primary, 0);
                 toolbar.attach(ui, &chevron, 0);
             } else {
+                action::button(ui, &primary, "terminal.title", true);
+                action::button(ui, &chevron, "terminal.title", true);
                 action::context(ui, &primary, CommandId::TERMINAL_NEW.0);
                 action::context(ui, &chevron, CommandId::TERMINAL_NEW.0);
             }
@@ -190,6 +192,7 @@ pub(crate) fn render_terminal_toolbar(
         let more = VscIconButton::show(ui, hover_bg, |ui, _| {
             render_codicon(ui, icons, font_kinds, "ellipsis", "⋯", 16.0, crate::vsc_ui::codicon_ink(muted));
         });
+        action::button(ui, &more, "terminal.title", true);
         action::bind(ui, &more, "", "Views and More Actions...");
         let mut clear = None;
         let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, &more, |menu| {

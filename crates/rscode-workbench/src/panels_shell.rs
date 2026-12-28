@@ -135,6 +135,7 @@ impl WorkbenchApp {
                             keymap,
                             when_ctx,
                         );
+                        crate::vsc_ui::action::button(ui, &resp, "explorer.title", true);
                         more_btn_resp = Some(resp);
                     } else if is_search {
                         let icon_fg = to_cpui_color(self.colors.icon_fg);
@@ -171,7 +172,7 @@ impl WorkbenchApp {
                                 tooltip::workbench_tooltip(
                                     ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
                                 );
-                                if toolbar.attach(ui, &r, index) && enabled {
+                                if toolbar.attach_enabled(ui, &r, index, enabled) {
                                     search_hdr_action = Some(icon);
                                 }
                             }
@@ -198,6 +199,8 @@ impl WorkbenchApp {
                                 keymap,
                                 when_ctx,
                             );
+                            let group = if is_scm { "scm.title" } else { "debug.title" };
+                            crate::vsc_ui::action::button(ui, &resp, group, true);
                             if is_scm {
                                 scm_more_resp = Some(resp);
                             } else {
@@ -244,6 +247,7 @@ impl WorkbenchApp {
                                 keymap,
                                 when_ctx,
                             );
+                            crate::vsc_ui::action::button(ui, &resp, "extensions.title", true);
                             ext_more_resp = Some(resp);
                         });
                     }

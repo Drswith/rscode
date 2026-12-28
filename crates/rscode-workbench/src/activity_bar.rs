@@ -216,7 +216,7 @@ impl WorkbenchApp {
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if resp.clicked() {
+                            if crate::vsc_ui::action::vertical_button(ui, &resp, "activity", true) {
                                 clicked_view_idx = Some(idx);
                             }
                             if resp.secondary_clicked() {
@@ -288,6 +288,7 @@ impl WorkbenchApp {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
                         workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                        crate::vsc_ui::action::vertical_button(ui, &gear_resp, "activity", true);
                         gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                     });
                 });

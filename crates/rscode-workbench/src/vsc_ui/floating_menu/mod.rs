@@ -271,14 +271,19 @@ fn vsc_dropdown_menu_impl(
         Dropdown::Below => dropdown::anchor(trigger.rect()),
         Dropdown::Side | Dropdown::Select => trigger.rect(),
     };
-    if activate && ui.window_focused() {
+    let keyboard = super::action::keyboard_activated(key.id);
+    if (activate || keyboard) && ui.window_focused() {
         let already = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
         if already {
             close_menu_with_hover_refresh(ui);
             return None;
         }
         open_menu_state(key, anchor(), false);
-        MENU_STATE.with(|s| s.borrow_mut().horizontal = matches!(placement, Dropdown::Side));
+        MENU_STATE.with_borrow_mut(|s| {
+            s.horizontal = matches!(placement, Dropdown::Side);
+            s.keyboard_nav = keyboard;
+            s.prev_pointer = ui.pointer();
+        });
         if !use_list_focus_bg && super::VscPalette::current().modern_ui {
             glass::request_dropdown_capture(ui);
         }
@@ -346,7 +351,10 @@ fn drive_open_menu_impl(
     }
 
     let pointer = ui.pointer();
-    if ui.input().pressed || ui.input().scroll != 0. || pointer != state.prev_pointer {
+    if opened_now && state.keyboard_nav {
+        state.focused_idx = state::first_enabled_index(&entries).unwrap_or(usize::MAX);
+    }
+    if crate::focus_zone::pointer_action(ui, state.prev_pointer) {
         state.keyboard_nav = false;
     }
     if let Some(early_exit) = handle_menu_keys(ui, &entries, &mut state) {

@@ -233,7 +233,7 @@ pub(crate) fn render_bell_item(
         keymap,
         when_ctx,
     );
-    bell_resp.clicked()
+    crate::vsc_ui::action::button(ui, &bell_resp, "status", true)
 }
 
 impl WorkbenchApp {

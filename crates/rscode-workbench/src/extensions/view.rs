@@ -166,7 +166,7 @@ pub fn render_extensions_sidebar(
                             if has_query && clr_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if has_query && clr_r.clicked() {
+                            if crate::vsc_ui::action::button(ui, &clr_r, "extensions.filter", has_query) {
                                 clear_clicked = true;
                             }
 
@@ -195,6 +195,7 @@ pub fn render_extensions_sidebar(
                                     );
                                 });
                             crate::vsc_ui::action::bind(ui, &funnel_r, "", "Filter Extensions...");
+                            crate::vsc_ui::action::button(ui, &funnel_r, "extensions.filter", true);
                             if funnel_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }

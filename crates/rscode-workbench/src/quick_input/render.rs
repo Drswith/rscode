@@ -51,10 +51,14 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
+        self.dismiss_outside_picker(ui);
         if !self.quick_input_open {
             scrollbar::fade(ui, List::Closed);
             self.last_quick_input_rect = None;
             return;
+        }
+        if self.last_quick_input_rect.is_none() {
+            crate::vsc_ui::VscHoverTooltip::enter_surface(ui);
         }
         let pal = VscPalette::current();
         let modern_ui = pal.modern_ui;
@@ -88,13 +92,11 @@ impl WorkbenchApp {
         let is_customize_layout = controller == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
-        let pointer_action = ui.input().pressed || ui.input().scroll != 0.0;
-        let hover_enabled = ui.local_mut("quick-input-pointer", || pointer, |start| {
-            if pointer_action || *start != pointer {
-                *start = None;
-            }
-            start.is_none()
-        });
+        let event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
+        let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
+        let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
+        let hover_enabled = !keyboard && ui.window_focused() && (enabled || crate::focus_zone::pointer_action(ui, prev));
+        ui.local_mut("quick-input-pointer", || (pointer, false), |s| *s = (pointer, hover_enabled));
         let cached = self.cached_quick_input_items(ui);
         let picks;
         let items = if let Some(items) = &cached {
@@ -185,9 +187,7 @@ impl WorkbenchApp {
                     super::glass::paint(self, ui, cpui::Rect::new(modal_x + 1.0, modal_y + 1.0, inner_w, modal_h - 2.0));
                 }
                 let old_selection = self.quick_input_selected;
-                if !self.notifications_escape_blocked() && !self.notifications.center_open {
-                    self.poll_quick_input_keys(ui, items);
-                }
+                self.poll_quick_input_keys(event, items, (list_h / row_h).max(1.) as usize);
                 if !self.quick_input_open {
                     return;
                 }

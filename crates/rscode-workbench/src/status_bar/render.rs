@@ -220,7 +220,7 @@ impl WorkbenchApp {
                             crate::vsc_ui::VscHoverTooltip::show_status_item(
                                 ui, &rem_resp, item_hit_rect(StatusBarItemId::RemoteHost, rem_resp.rect()), "Open a Remote Window", None::<&str>,
                             );
-                            if rem_resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &rem_resp, "status", true) {
                                 open_picker = Some((QuickInputMode::RemotePicker, ""));
                             }
                         }
@@ -248,7 +248,7 @@ impl WorkbenchApp {
                             crate::vsc_ui::VscHoverTooltip::show_status_item(
                                 ui, &br_resp, item_hit_rect(StatusBarItemId::Checkout, br_resp.rect()), "Checkout Branch", None::<&str>,
                             );
-                            if br_resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &br_resp, "status", true) {
                                 open_picker = Some((QuickInputMode::BranchPicker, ""));
                             }
                         }
@@ -286,7 +286,7 @@ impl WorkbenchApp {
                             crate::vsc_ui::VscHoverTooltip::show_status_item(
                                 ui, &diag_resp, item_hit_rect(StatusBarItemId::Problems, diag_resp.rect()), "Show Problems", chord,
                             );
-                            if diag_resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &diag_resp, "status", true) {
                                 show_problems = true;
                             }
                         }
@@ -368,7 +368,7 @@ impl WorkbenchApp {
                                 ui, &cur_resp, item_hit_rect(StatusBarItemId::EditorSelection, cur_resp.rect()),
                                 nls.lookup_plain(crate::nls::keys::SB_SELECTION), chord,
                             );
-                            if cur_resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &cur_resp, "status", true) {
                                 open_picker = Some((QuickInputMode::GotoLine, ":"));
                             }
                         }
@@ -410,7 +410,7 @@ impl WorkbenchApp {
                             crate::vsc_ui::VscHoverTooltip::show_status_item(
                                 ui, &r, item_hit_rect(item_id, r.rect()), tip, None::<&str>,
                             );
-                            if r.clicked() {
+                            if crate::vsc_ui::action::button(ui, &r, "status", true) {
                                 open_picker = Some((mode, ""));
                             }
                         }

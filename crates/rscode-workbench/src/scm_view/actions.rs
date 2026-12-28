@@ -90,6 +90,7 @@ pub(super) fn render_changes_actions(
             keymap,
             when_ctx,
         );
+        crate::vsc_ui::action::button(ui, &resp, "scm.changes", true);
         more_resp = Some(resp);
     });
 
@@ -154,7 +155,9 @@ pub(super) fn render_split_commit_button(
         when_ctx,
     );
 
-    if out.primary_clicked {
+    crate::vsc_ui::action::button(ui, &out.primary_resp, "scm.commit", true);
+    crate::vsc_ui::action::button(ui, &out.chevron_resp, "scm.commit", true);
+    if out.primary_clicked || crate::vsc_ui::action::keyboard_activated(out.primary_resp.id()) {
         action = ScmAction::Commit;
     }
 

@@ -335,6 +335,7 @@ pub struct WorkbenchApp {
     editor_focused: bool,
     /// One-shot flag requesting focus on the active editor canvas on the next frame.
     focus_editor_pending: bool,
+    pending_part_focus: Option<CommandId>,
     /// Search viewlet filter input text (kept for backward compatibility; synced with `search_view.query`).
     pub search_query: String,
     /// Global streaming project search & replace sidebar state (`Cmd/Ctrl+Shift+F`).

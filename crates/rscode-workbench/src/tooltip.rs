@@ -1,4 +1,4 @@
-//! Dynamic-keymap warm Hover Tooltips backed by `cpui 0.4.3` native tooltips (`M10`).
+//! Dynamic-keymap warm Hover Tooltips backed by `VscHoverTooltip` (`M10`).
 //!
 //! Uses the workbench hover delay and a 500 ms warm window within each bar.
 //! Shortcut badges are resolved dynamically from
@@ -149,10 +149,9 @@ fn fmt_stroke(f: &mut fmt::Formatter<'_>, stroke: KeyStroke, platform: Platform)
     }
 }
 
-/// Attaches a warm native hover tooltip with an optional dynamically resolved keybinding badge.
+/// Attaches a warm hover tooltip with an optional dynamically resolved keybinding badge.
 ///
-/// Zero heap allocations occur while unhovered: `cpui`'s `.children(...)` closure only runs when
-/// the tooltip is visible.
+/// Only visible targets resolve their current shortcut.
 pub fn workbench_tooltip(
     ui: &mut Ui<'_>,
     resp: &Response,
@@ -165,7 +164,7 @@ pub fn workbench_tooltip(
     workbench_tooltip_owned(ui, resp, label, cmd, side, keymap, when_ctx);
 }
 
-/// Attaches a warm native hover tooltip for dynamic/borrowed text (such as a tab's full relative
+/// Attaches a warm hover tooltip for dynamic/borrowed text (such as a tab's full relative
 /// path, a truncated Explorer filename, or an extension status bar tooltip).
 ///
 /// Zero heap allocations occur while unhovered.
@@ -178,10 +177,14 @@ pub fn workbench_tooltip_owned(
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
 ) {
+    use crate::vsc_ui::VscHoverTooltip;
+    if !VscHoverTooltip::should_show_attached(ui, resp) {
+        return;
+    }
     let chord = cmd.and_then(|c| resolve_command_chord(keymap, c, when_ctx));
     let platform = keymap.platform();
     let shortcut = chord.map(|ch| DisplayChord::new(ch, platform));
-    let _ = crate::vsc_ui::VscHoverTooltip::show_attached(ui, resp, label, shortcut, side);
+    VscHoverTooltip::render_label(ui, resp.rect(), label, shortcut, side, None);
 }
 
 /// Formats a command's active binding into a `String` using the platform convention.

@@ -122,6 +122,7 @@ impl WorkbenchApp {
 
         let mut commands = CommandRegistry::with_vscode_defaults();
         notifications::register_commands(&mut commands);
+        super::part_focus::register(&mut commands, platform);
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
             .candidate_strokes()
@@ -409,6 +410,7 @@ impl WorkbenchApp {
             last_ime_window_rect: None,
             editor_focused: false,
             focus_editor_pending: true,
+            pending_part_focus: None,
             search_query: String::new(),
             search_view: SearchViewState::default(),
             terminal_size: TerminalSize::default(),

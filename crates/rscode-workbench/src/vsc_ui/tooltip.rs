@@ -21,7 +21,7 @@ use std::cell::Cell;
 use std::fmt::{Display, Write};
 use std::time::Duration;
 
-use cpui::{Color, Id, Key, Place, Rect, Response, Side, Ui};
+use cpui::{Color, Place, Rect, Response, Side, Ui};
 
 use super::{STROKE_THICKNESS, VscPalette};
 
@@ -35,72 +35,10 @@ pub const TOOLTIP_CARET_SIZE: f32 = 3.0;
 /// Classic hover tooltip corner radius (`3px`, matching `ref-dom-boxes.json`).
 const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 
-/// Independent workbench hover bar groups (`hoverService.ts:153`).
-/// Warm `500ms` instant handoffs apply only within the same group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HoverGroup {
-    /// Title Bar actions, Command Center, and layout controls.
-    TitleBar,
-    /// Primary Activity Bar icons and bottom Accounts/Manage buttons.
-    ActivityBar,
-    /// Primary/Secondary Side Bar headers and pane action toolbars.
-    SidebarHeader,
-    /// Explorer tree file and directory rows.
-    ExplorerTree,
-    /// scmHistoryViewPane.ts: history rows share an independent warm window.
-    ScmHistory,
-    /// Result rows inside the Search view.
-    SearchResults,
-    /// Editor group tabs and tab title bar controls.
-    EditorTabs,
-    /// Bottom Panel tab strip (`Problems`, `Output`, `Debug Console`, `Terminal`, `Ports`).
-    PanelTabs,
-    /// Bottom Panel header action buttons (terminal `+`, split, kill, maximize, close).
-    PanelActions,
-    /// Bottom Status Bar left and right items.
-    StatusBar,
-    /// Content hosted below the panel header, including relocated views.
-    PanelBody,
-    /// Command palette and quick picks.
-    QuickInput,
-    /// Settings and keyboard shortcuts.
-    Preferences,
-    /// Notification center and toasts.
-    Notifications,
-    /// Extension quick pick.
-    ExtensionPick,
-    /// Extension markdown cards.
-    ExtensionMarkdown,
-    /// Untitled workspace confirmation.
-    WorkspaceClose,
-    /// Dirty editor group confirmation.
-    GroupClose,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InternalHoverGroup {
-    Group(HoverGroup),
-    Local(Id),
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct HoverScope {
-    delay: Option<Duration>,
-    group: Option<HoverGroup>,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct HoverTooltipState {
-    last_group: Option<InternalHoverGroup>,
-    pending_id: Option<Id>,
-    pending_group: Option<InternalHoverGroup>,
-    pending_since: Option<Duration>,
-    active_id: Option<Id>,
-    last_active_at: Option<Duration>,
-    hidden_id: Option<Id>,
-    alt_locked: bool,
-    dismissed_tree_pointer: Option<(f32, f32)>,
-}
+mod controller;
+use controller::{InternalHoverGroup, current_internal_group};
+pub(crate) use controller::{begin_frame, end_frame, enter_hover_group, current_hover_delay, current_hover_group, with_hover_delay};
+pub use controller::{HoverGroup, active_tooltip_id, is_tooltip_alt_locked, with_hover_group};
 
 #[derive(Clone, Copy, Debug, Default)]
 struct HoverTelemetry {
@@ -109,83 +47,12 @@ struct HoverTelemetry {
 }
 
 thread_local! {
-    static SEEN: Cell<Option<Id>> = const { Cell::new(None) };
-    static TOOLTIP_STATE: Cell<HoverTooltipState> = Cell::new(HoverTooltipState::default());
-    static HOVER_SCOPE: Cell<HoverScope> = Cell::new(HoverScope::default());
     static HOVER_TELEMETRY: Cell<HoverTelemetry> = Cell::new(HoverTelemetry::default());
-}
-
-struct HoverScopeGuard {
-    prev: HoverScope,
-}
-
-impl Drop for HoverScopeGuard {
-    fn drop(&mut self) {
-        HOVER_SCOPE.with(|s| s.set(self.prev));
-    }
-}
-
-/// Runs `f` with the ambient workbench hover delay (`workbench.hover.delay`).
-pub(crate) fn with_hover_delay<R>(delay: Duration, f: impl FnOnce() -> R) -> R {
-    let prev = HOVER_SCOPE.with(|s| {
-        let old = s.get();
-        s.set(HoverScope { delay: Some(delay), ..old });
-        old
-    });
-    let _guard = HoverScopeGuard { prev };
-    SEEN.set(None);
-    let result = f();
-    // A filtered list or dismissed view may unmount the hovered widget
-    // without ever delivering a leave event.
-    let seen = SEEN.get();
-    let mut state = TOOLTIP_STATE.get();
-    if state.active_id != seen {
-        state.active_id = None;
-        state.alt_locked = false;
-    }
-    if state.pending_id != seen {
-        state.pending_id = None;
-        state.pending_since = None;
-    }
-    TOOLTIP_STATE.set(state);
-    result
-}
-
-/// Runs `f` with the active per-bar [`HoverGroup`] so warm handoffs stay isolated to that bar.
-pub fn with_hover_group<R>(group: HoverGroup, f: impl FnOnce() -> R) -> R {
-    let _guard = enter_hover_group(group);
-    f()
-}
-
-pub(crate) fn enter_hover_group(group: HoverGroup) -> impl Drop {
-    let prev = HOVER_SCOPE.with(|s| {
-        let old = s.get();
-        s.set(HoverScope { group: Some(group), ..old });
-        old
-    });
-    HoverScopeGuard { prev }
-}
-
-pub(crate) fn current_hover_delay() -> Duration {
-    HOVER_SCOPE.with(|s| s.get().delay.unwrap_or(TOOLTIP_DELAY))
-}
-
-pub(crate) fn current_hover_group() -> Option<HoverGroup> {
-    HOVER_SCOPE.with(|s| s.get().group)
-}
-
-fn current_internal_group(ui: &mut Ui<'_>, anchor: &Response) -> InternalHoverGroup {
-    if let Some(group) = current_hover_group() {
-        return InternalHoverGroup::Group(group);
-    }
-    // cpui locals belong to the parent container. Only siblings share a standalone warm window.
-    InternalHoverGroup::Local(ui.local_mut("hover-group", || anchor.id(), |id| *id))
 }
 
 /// Resets the global warm hover tooltip controller (for deterministic tests).
 pub fn reset_hover_tooltip_state() {
-    TOOLTIP_STATE.with(|s| s.set(HoverTooltipState::default()));
-    HOVER_SCOPE.with(|s| s.set(HoverScope::default()));
+    controller::reset();
     HOVER_TELEMETRY.with(|t| t.set(HoverTelemetry::default()));
 }
 
@@ -201,18 +68,6 @@ pub fn last_hover_caret_rect() -> Option<(Rect, Rect, Side)> {
     HOVER_TELEMETRY.with(|t| t.get().last_caret)
 }
 
-/// Returns the `Id` of the currently active/visible tooltip, if any.
-#[must_use]
-pub fn active_tooltip_id() -> Option<Id> {
-    TOOLTIP_STATE.with(|s| s.get().active_id)
-}
-
-/// Returns `true` when the currently visible tooltip is locked open via `Alt`.
-#[must_use]
-pub fn is_tooltip_alt_locked() -> bool {
-    TOOLTIP_STATE.with(|s| s.get().alt_locked)
-}
-
 /// Locked skinless VS Code hover tooltip card.
 pub struct VscHoverTooltip;
 
@@ -224,195 +79,6 @@ impl VscHoverTooltip {
     #[must_use]
     pub const fn corner_radius(_modern_ui: bool) -> f32 {
         TOOLTIP_RADIUS_CLASSIC
-    }
-
-    pub(crate) fn dismiss_empty_tree(ui: &Ui<'_>) {
-        TOOLTIP_STATE.with(|cell| {
-            let mut st = cell.get();
-            let tree = Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree));
-            if st.last_group == tree {
-                st.active_id = None;
-                st.last_active_at = None;
-                st.alt_locked = false;
-            }
-            if st.pending_group == tree {
-                st.pending_id = None;
-                st.pending_since = None;
-            }
-            st.dismissed_tree_pointer = ui.pointer();
-            cell.set(st);
-        });
-    }
-
-    /// Evaluates the deterministic `100ms`/`500ms`/`Alt`-lock state machine for `anchor`.
-    /// Returns `true` when the tooltip should render this frame.
-    fn should_show(
-        ui: &mut Ui<'_>,
-        anchor: &Response,
-        delay: Duration,
-        group: Option<InternalHoverGroup>,
-        bounds: Option<Rect>,
-    ) -> bool {
-        let now = ui.elapsed();
-        let id = anchor.id();
-        let hovered = bounds.map_or_else(
-            || anchor.hovered(),
-            |r| ui.pointer().is_some_and(|(x, y)| r.contains(x, y)),
-        );
-        let input = ui.input();
-        let key_dismiss = group != Some(InternalHoverGroup::Group(HoverGroup::QuickInput))
-            && (!input.keys.is_empty() || !input.text.is_empty()
-                || input.shortcuts.iter().any(|s| !s.mods.alt));
-        let tree = group == Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree));
-        let moved_content = input.scroll != 0.0 || key_dismiss;
-        if !ui.window_focused() || input.secondary || moved_content
-            || super::floating_menu::active_menu_rect().is_some()
-        {
-            if hovered {
-                TOOLTIP_STATE.set(if tree && moved_content {
-                    HoverTooltipState { dismissed_tree_pointer: ui.pointer(), ..Default::default() }
-                } else {
-                    HoverTooltipState { hidden_id: Some(id), ..Default::default() }
-                });
-            } else if TOOLTIP_STATE.get().active_id == Some(id) || TOOLTIP_STATE.get().pending_id == Some(id) {
-                TOOLTIP_STATE.set(HoverTooltipState::default());
-            }
-            return false;
-        }
-        let clicked = anchor.clicked();
-        let pressed = ui.input().pressed;
-        let escaped = ui.input().keys.contains(&Key::Escape);
-        let alt_held = ui.input().shortcuts.iter().any(|s| s.mods.alt);
-
-        let mut repaint_after: Option<Duration> = None;
-        let show = TOOLTIP_STATE.with(|cell| {
-            let mut st = cell.get();
-
-            // Scrolling or filtering moves rows under a stationary pointer.
-            // Wait for mouse movement before arming another path hover.
-            if tree && let Some(pointer) = st.dismissed_tree_pointer {
-                if ui.pointer() == Some(pointer) {
-                    return false;
-                }
-                st.dismissed_tree_pointer = None;
-            }
-
-            if st.hidden_id == Some(id) && !hovered {
-                st.hidden_id = None;
-            }
-            // A click may arrive before the first hover timer is armed.
-            if clicked {
-                st.hidden_id = Some(id);
-            }
-            if escaped || clicked {
-                if st.active_id == Some(id) || st.pending_id == Some(id) {
-                    st.active_id = None;
-                    st.pending_id = None;
-                    st.pending_since = None;
-                    st.alt_locked = false;
-                    st.hidden_id = Some(id);
-                }
-                cell.set(st);
-                return false;
-            }
-            if pressed && st.alt_locked && st.active_id == Some(id) {
-                st.alt_locked = false;
-                st.active_id = None;
-                cell.set(st);
-                return false;
-            }
-
-            // If another tooltip is locked open via Alt, keep it locked until Escape or click.
-            if st.alt_locked && st.active_id != Some(id) {
-                cell.set(st);
-                return false;
-            }
-
-            if st.hidden_id == Some(id) {
-                cell.set(st);
-                return false;
-            }
-
-            if hovered && !ui.input().down {
-                if st.last_group != group {
-                    st.active_id = None;
-                }
-                if st.active_id == Some(id) {
-                    st.last_active_at = Some(now);
-                    if alt_held {
-                        st.alt_locked = true;
-                    }
-                    cell.set(st);
-                    return true;
-                }
-
-                let warm = st.active_id.is_some()
-                    || st
-                        .last_active_at
-                        .is_some_and(|t| now.saturating_sub(t) < TOOLTIP_WARM_WINDOW);
-                if warm && group.is_some() && st.last_group == group {
-                    st.active_id = Some(id);
-                    st.pending_id = None;
-                    st.pending_since = None;
-                    st.last_active_at = Some(now);
-                    st.alt_locked = alt_held;
-                    cell.set(st);
-                    return true;
-                }
-
-                if st.pending_id != Some(id) || st.pending_group != group {
-                    st.pending_group = group;
-                    st.pending_id = Some(id);
-                    st.pending_since = Some(now);
-                    repaint_after = Some(delay);
-                    cell.set(st);
-                    return false;
-                }
-
-                let since = st.pending_since.unwrap_or(now);
-                let elapsed = now.saturating_sub(since);
-                if elapsed >= delay {
-                    st.last_group = group;
-                    st.active_id = Some(id);
-                    st.pending_id = None;
-                    st.pending_since = None;
-                    st.last_active_at = Some(now);
-                    st.alt_locked = alt_held;
-                    cell.set(st);
-                    return true;
-                }
-
-                repaint_after = Some(delay - elapsed);
-                cell.set(st);
-                return false;
-            }
-
-            // Not hovered: handle Alt lock or clear active/pending cleanly without repaint loops.
-            if st.active_id == Some(id) {
-                if alt_held || st.alt_locked {
-                    st.alt_locked = true;
-                    st.last_active_at = Some(now);
-                    cell.set(st);
-                    return true;
-                }
-                st.active_id = None;
-                st.last_active_at = Some(now);
-            }
-            if st.pending_id == Some(id) {
-                st.pending_id = None;
-                st.pending_since = None;
-            }
-            cell.set(st);
-            false
-        });
-
-        if show || repaint_after.is_some() {
-            SEEN.set(Some(id));
-        }
-        if let Some(delay) = repaint_after {
-            ui.request_repaint_after(delay);
-        }
-        show
     }
 
     /// Computes a viewport-clamped anchor origin and resolved facing side relative to `anchor`.
@@ -618,7 +284,7 @@ impl VscHoverTooltip {
 
     pub(crate) fn should_show_attached(ui: &mut Ui<'_>, anchor: &Response) -> bool {
         let group = current_internal_group(ui, anchor);
-        Self::should_show(ui, anchor, current_hover_delay(), Some(group), None)
+        Self::should_show(ui, anchor, current_hover_delay(), group, None)
     }
 
     /// Attaches a stateful warm-delay compact tooltip displaying inline plain text `Label (⌘B)`
@@ -641,14 +307,14 @@ impl VscHoverTooltip {
         ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: &str, shortcut: Option<impl Display>, side: Side,
     ) {
         let group = current_internal_group(ui, anchor);
-        if Self::should_show(ui, anchor, current_hover_delay(), Some(group), Some(bounds)) {
+        if Self::should_show(ui, anchor, current_hover_delay(), group, Some(bounds)) {
             Self::render_label(ui, bounds, label, shortcut, side, None);
         }
     }
 
     pub(crate) fn show_title_action(ui: &mut Ui<'_>, anchor: &Response, label: &str, shortcut: Option<impl Display>, app: &crate::WorkbenchApp) {
         let delay = Self::managed_delay(app);
-        if Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(HoverGroup::TitleBar)), None) {
+        if Self::should_show(ui, anchor, delay, InternalHoverGroup::Group(HoverGroup::TitleBar), None) {
             Self::render_label(ui, anchor.rect(), label, shortcut, Side::Bottom, Some(app));
         }
     }
@@ -660,7 +326,7 @@ impl VscHoverTooltip {
         label: impl Display,
         delay: Duration,
     ) {
-        if Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(HoverGroup::EditorTabs)), None) {
+        if Self::should_show(ui, anchor, delay, InternalHoverGroup::Group(HoverGroup::EditorTabs), None) {
             Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Bottom, None);
         }
     }
@@ -671,7 +337,7 @@ impl VscHoverTooltip {
         delay: Duration,
         group: HoverGroup,
     ) -> bool {
-        Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(group)), None)
+        Self::should_show(ui, anchor, delay, InternalHoverGroup::Group(group), None)
     }
 
     // workbench.contribution.ts:794 defaults for managed text hovers.
@@ -686,7 +352,7 @@ impl VscHoverTooltip {
     pub(crate) fn show_status_item(
         ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: &str, shortcut: Option<impl Display>,
     ) {
-        if Self::should_show(ui, anchor, current_hover_delay(), Some(InternalHoverGroup::Group(HoverGroup::StatusBar)), Some(bounds)) {
+        if Self::should_show(ui, anchor, current_hover_delay(), InternalHoverGroup::Group(HoverGroup::StatusBar), Some(bounds)) {
             Self::render_label(ui, bounds, label, shortcut, Side::Top, None);
         }
     }
@@ -698,7 +364,7 @@ impl VscHoverTooltip {
             ui,
             anchor,
             delay,
-            Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree)),
+            InternalHoverGroup::Group(HoverGroup::ExplorerTree),
             None,
         ) {
             return;
@@ -770,7 +436,7 @@ impl VscHoverTooltip {
             Some(app) => (Self::managed_delay(app), InternalHoverGroup::Group(HoverGroup::TitleBar)),
             None => (current_hover_delay(), current_internal_group(ui, anchor)),
         };
-        if Self::should_show(ui, anchor, delay, Some(group), None) {
+        if Self::should_show(ui, anchor, delay, group, None) {
             let mut rect = anchor.rect();
             rect.y += STROKE_THICKNESS;
             rect.h -= 2.0 * STROKE_THICKNESS;
@@ -787,7 +453,7 @@ impl VscHoverTooltip {
         scene: Option<InputBackdrop<'_>>,
     ) {
         let group = current_internal_group(ui, input);
-        if Self::should_show(ui, input, current_hover_delay(), Some(group), Some(rect))
+        if Self::should_show(ui, input, current_hover_delay(), group, Some(rect))
             && let Some((x, _)) = ui.pointer()
         {
             let (w, h) = ui.window_size();
@@ -817,14 +483,14 @@ impl VscHoverTooltip {
         app: &crate::WorkbenchApp, ctx: rscode_workspace::WhenContext,
     ) {
         let delay = Self::managed_delay(app);
-        if Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(HoverGroup::ActivityBar)), None) {
+        if Self::should_show(ui, anchor, delay, InternalHoverGroup::Group(HoverGroup::ActivityBar), None) {
             let shortcut = cmd.and_then(|c| crate::tooltip::resolve_command_chord(&app.keymap, c, ctx))
                 .map(|ch| crate::tooltip::DisplayChord::new(ch, app.keymap.platform()));
             Self::render_label(ui, anchor.rect(), label, shortcut, Side::Right, Some(app));
         }
     }
 
-    fn render_label(
+    pub(crate) fn render_label(
         ui: &mut Ui<'_>,
         anchor: Rect,
         label: impl Display,

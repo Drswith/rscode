@@ -16,10 +16,8 @@ use super::render::{entry_enabled, first_enabled, pick_action};
 use super::MenuBarVisibility;
 
 impl WorkbenchApp {
-    /// Polls menu-bar reveal and dropdown keyboard navigation before general editor shortcuts.
-    ///
-    /// Returns `true` when the menu bar consumed keyboard input this frame.
-    pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
+    // Context menu focus and glass must follow layout even while an overlay owns the keys.
+    pub(crate) fn snapshot_menu_context(&mut self, ui: &mut Ui<'_>) {
         crate::vsc_ui::floating_menu::dropdown::snapshot(self);
         crate::menus::builders::snapshot_manage_mode(self.shell_metrics.mode);
         if ui.input().secondary {
@@ -31,6 +29,12 @@ impl WorkbenchApp {
             crate::vsc_ui::floating_menu::glass::capture_pending_dropdown(self, ui);
         }
         crate::vsc_ui::floating_menu::glass::scm::begin_frame();
+    }
+
+    /// Polls menu-bar reveal and dropdown keyboard navigation before general editor shortcuts.
+    ///
+    /// Returns `true` when the menu bar consumed keyboard input this frame.
+    pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
         if self.native_menubar_active || self.menu_bar_visibility == MenuBarVisibility::Hidden {
             return false;
         }

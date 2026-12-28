@@ -9,7 +9,8 @@
 //! `"default"` tag, full-width `list.activeSelectionBackground` / `quickInputList.focusBackground`
 //! highlight on the selected/focused option, and optional `1px` divider + description footer.
 
-use std::cell::RefCell;
+use crate::focus_zone::{list_index, pointer_action, take_list_key};
+use std::cell::Cell;
 
 use cpui::{CursorIcon, FontKind, Key, Place, Style, Ui};
 
@@ -18,8 +19,17 @@ use super::{
     codicon_glyph,
 };
 
+#[derive(Clone, Copy)]
+struct Dropdown {
+    id: cpui::Id,
+    index: usize,
+    pointer: Option<(f32, f32)>,
+    key: Option<Key>,
+    seen: bool,
+}
+
 thread_local! {
-    static OPEN_SELECT: RefCell<Option<(cpui::Id, usize)>> = const { RefCell::new(None) };
+    static OPEN_SELECT: Cell<Option<Dropdown>> = const { Cell::new(None) };
 }
 
 /// Resets any open `VscSelect` dropdown state (used by deterministic tests).
@@ -28,11 +38,32 @@ pub fn reset_select_dropdown_state() {
 }
 
 pub(crate) fn dropdown_open() -> bool {
-    OPEN_SELECT.with_borrow(Option::is_some)
+    OPEN_SELECT.get().is_some()
 }
 
 pub(crate) fn dismiss_dropdown() -> bool {
-    OPEN_SELECT.with(|s| s.borrow_mut().take().is_some())
+    OPEN_SELECT.take().is_some()
+}
+
+fn select_key(ui: &mut Ui<'_>) -> Option<Key> {
+    take_list_key(ui, true).or_else(|| ui.take_key(Key::Tab).then_some(Key::Tab))
+}
+
+pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
+    let mut open = ui.local("open-select", || None::<Dropdown>);
+    if !ui.window_focused() {
+        open = None;
+    } else if let Some(dropdown) = &mut open {
+        dropdown.seen = false;
+        dropdown.key = select_key(ui);
+    }
+    OPEN_SELECT.set(open);
+}
+
+pub(crate) fn finish_frame(ui: &mut Ui<'_>) {
+    let open = OPEN_SELECT.get().filter(|s| s.seen);
+    OPEN_SELECT.set(open);
+    ui.local_mut("open-select", || None, |slot| *slot = open);
 }
 
 /// Metadata for rendering an authentic VS Code `selectBoxCustom` option list.
@@ -74,7 +105,12 @@ impl VscSelect {
         let box_bg = pal.settings_dropdown_bg;
         let box_border = pal.settings_dropdown_border;
         let any_open = dropdown_open();
-        let (_, trigger) = ui
+        let open_keys: &[Key] = if crate::menus::MenuWhenEnv::for_context_menu().is_macos {
+            &[Key::Space, Key::Enter, Key::Up, Key::Down]
+        } else {
+            &[Key::Space, Key::Enter]
+        };
+        let (control, trigger) = ui
             .container(
                 Style::row()
                     .w(box_w)
@@ -90,6 +126,7 @@ impl VscSelect {
                     .items_center()
                     .justify_between(),
             )
+            .focus_within(|s| if any_open { s } else { s.border(STROKE_THICKNESS, pal.focus_border) })
             .hover(|s| {
                 if any_open {
                     s
@@ -128,59 +165,58 @@ impl VscSelect {
                         .text_size(11.0)
                         .text_color(pal.settings_dropdown_fg);
                 }
+                // A cpui container cannot take focus. Keep the visual labels in the layout.
+                ui.container(Style::row().absolute().inset(0))
+                    .children(|ui| {
+                        ui.canvas(box_w, SELECT_BOX_HEIGHT)
+                            .keys(open_keys)
+                            .aria_role(cpui::accesskit::Role::ComboBox)
+                            .aria_label(current_label)
+                            .paint(|_| {})
+                    })
             });
         if trigger.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
 
         let key = trigger.id();
-        let mut is_open = false;
-        let mut focused_idx = *selected;
         let mut opened_now = false;
-
-        if trigger.clicked() {
-            ui.focus(&trigger);
-            OPEN_SELECT.with(|slot| {
-                let mut guard = slot.borrow_mut();
-                if guard.is_some_and(|(id, _)| id == key) {
-                    *guard = None;
-                } else {
-                    *guard = Some((key, (*selected).min(options.len().saturating_sub(1))));
-                    opened_now = true;
-                }
-            });
+        let keyboard = !any_open
+            && open_keys
+                .iter()
+                .any(|&k| ui.key_pressed_on(&control, k) && ui.take_key(k));
+        if (trigger.clicked() || control.clicked() || keyboard) && ui.window_focused() {
+            ui.focus(&control);
             ui.request_repaint();
-        }
-
-        OPEN_SELECT.with(|slot| {
-            if let Some((id, f_idx)) = *slot.borrow()
-                && id == key
-            {
-                is_open = true;
-                focused_idx = f_idx.min(options.len().saturating_sub(1));
+            if OPEN_SELECT.get().is_some_and(|s| s.id == key) {
+                dismiss_dropdown();
+                return false;
             }
-        });
-
-        if !is_open {
+            OPEN_SELECT.set(Some(Dropdown {
+                id: key,
+                index: *selected,
+                pointer: ui.pointer(),
+                key: None,
+                seen: true,
+            }));
+            opened_now = true;
+        }
+        let Some(mut open) = OPEN_SELECT.get().filter(|s| s.id == key) else {
+            return false;
+        };
+        let nav = open.key.take().or_else(|| select_key(ui));
+        if !ui.window_focused() || options.is_empty() || nav == Some(Key::Escape) {
+            dismiss_dropdown();
+            if nav == Some(Key::Escape) {
+                ui.focus(&control);
+            }
+            ui.request_repaint();
             return false;
         }
-
-        if ui.take_key(Key::Escape) {
-            OPEN_SELECT.with(|s| *s.borrow_mut() = None);
-            ui.request_repaint();
-            return false;
-        }
-        let previous_focus = focused_idx;
-        if ui.take_key(Key::Down) && !options.is_empty() {
-            focused_idx = (focused_idx + 1).min(options.len() - 1);
-            OPEN_SELECT.with(|s| *s.borrow_mut() = Some((key, focused_idx)));
-            ui.request_repaint();
-        }
-        if ui.take_key(Key::Up) {
-            focused_idx = focused_idx.saturating_sub(1);
-            OPEN_SELECT.with(|s| *s.borrow_mut() = Some((key, focused_idx)));
-            ui.request_repaint();
-        }
+        let pointer_nav = !opened_now && nav.is_none() && pointer_action(ui, open.pointer);
+        open.pointer = ui.pointer();
+        open.seen = true;
+        open.index = open.index.min(options.len() - 1);
 
         let tr = trigger.rect();
         let (win_w, win_h) = ui.window_size();
@@ -196,7 +232,12 @@ impl VscSelect {
             dismiss_dropdown();
             return false;
         };
-        let reveal = opened_now || previous_focus != focused_idx;
+        let reveal = opened_now || nav.is_some();
+        if let Some(k) = nav {
+            let page = (list_height / OPTION_HEIGHT).floor().max(1.) as usize;
+            open.index = list_index(k, open.index, options.len(), page, false);
+        }
+        let focused_idx = open.index;
         let height = list_height + footer + 2. * STROKE_THICKNESS;
         let drop_bg = pal.settings_dropdown_list_bg;
         // selectBoxCustom.ts:428-437 uses selectListBorder only for a borderless trigger.
@@ -276,7 +317,6 @@ impl VscSelect {
                                         .items_center()
                                         .justify_between(),
                                 )
-                                .hover(|s| if is_focused { s } else { s.bg(pal.hover_bg) })
                                 .children_with_response(|ui| {
                                     // selectBoxCustom.ts changes focus colors without changing weight.
                                     ui.text(label)
@@ -304,6 +344,9 @@ impl VscSelect {
                                 ui.scroll_into_view(&row_r);
                             }
                             if row_r.hovered() {
+                                if pointer_nav {
+                                    open.index = idx;
+                                }
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if row_r.clicked() {
@@ -342,12 +385,17 @@ impl VscSelect {
             ui.request_repaint();
         }
 
-        if ui.take_key(Key::Enter) {
+        if focused_idx != open.index {
+            ui.request_repaint();
+        }
+        OPEN_SELECT.set(Some(open));
+        if matches!(nav, Some(Key::Enter | Key::Tab)) {
             picked = Some(focused_idx);
         }
 
         if let Some(new_idx) = picked {
-            OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+            ui.focus(&control);
+            dismiss_dropdown();
             ui.request_repaint();
             if new_idx < options.len() && new_idx != *selected {
                 *selected = new_idx;
@@ -357,13 +405,13 @@ impl VscSelect {
         }
 
         if !opened_now
-            && ui.input().pressed
+            && (ui.input().pressed || ui.input().secondary)
             && !trigger.hovered()
             && !ui
                 .pointer()
                 .is_some_and(|(x, y)| cpui::Rect::new(drop_x, drop_y, box_w, height).contains(x, y))
         {
-            OPEN_SELECT.with(|s| *s.borrow_mut() = None);
+            dismiss_dropdown();
             ui.request_repaint();
         }
 

@@ -296,7 +296,11 @@ pub(super) fn menu_keys(ui: &mut Ui<'_>) -> [bool; 8] {
         Key::Home,
         Key::End,
     ]
-    .map(|key| ui.take_key(key))
+    .map(|key| {
+        let pressed = ui.take_key(key);
+        // menu.ts triggerKeys includes Space on macOS.
+        (key == Key::Enter && cfg!(target_os = "macos") && ui.take_key(Key::Space)) || pressed
+    })
 }
 
 pub(super) fn handle_menu_keys(
@@ -304,15 +308,23 @@ pub(super) fn handle_menu_keys(
     entries: &[VscMenuEntry],
     state: &mut FloatingMenuState,
 ) -> Option<Option<usize>> {
-    let [escape, down, up, right, left, enter, home, end] =
-        state.keys.take().unwrap_or_else(|| menu_keys(ui));
-    if escape {
-        set_focus_visible_modality(true);
-        if state.in_submenu {
+    let keys = state.keys.take().unwrap_or_else(|| menu_keys(ui));
+    if !keys.contains(&true) {
+        return None;
+    }
+    state.submenu_pending_idx = None;
+    state.submenu_pending_since = None;
+    state.submenu_close_since = None;
+    let [escape, down, up, right, left, enter, home, end] = keys;
+    if escape || left {
+        if let Some(parent) = state.open_submenu_idx.take() {
+            state.focused_idx = parent;
             state.keyboard_nav = true;
             state.in_submenu = false;
-            state.open_submenu_idx = None;
-        } else {
+            return None;
+        }
+        if escape {
+            set_focus_visible_modality(true);
             return Some(None);
         }
     }
@@ -340,13 +352,8 @@ pub(super) fn handle_menu_keys(
     {
         state.keyboard_nav = true;
         state.open_submenu_idx = Some(state.focused_idx);
-        state.submenu_focused_idx = first_enabled_index(children).unwrap_or(0);
+        state.submenu_focused_idx = first_enabled_index(children).unwrap_or(usize::MAX);
         state.in_submenu = true;
-    }
-    if left && state.in_submenu {
-        state.keyboard_nav = true;
-        state.in_submenu = false;
-        state.open_submenu_idx = None;
     }
     if enter {
         state.keyboard_nav = true;
@@ -401,7 +408,7 @@ fn activate_focused(
             ..
         }) => {
             state.open_submenu_idx = Some(state.focused_idx);
-            state.submenu_focused_idx = first_enabled_index(children).unwrap_or(0);
+            state.submenu_focused_idx = first_enabled_index(children).unwrap_or(usize::MAX);
             state.in_submenu = true;
             None
         }

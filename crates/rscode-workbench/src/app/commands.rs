@@ -14,7 +14,7 @@ impl WorkbenchApp {
             return;
         }
         self.last_command = Some(id);
-        if self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
+        if self.request_part_focus(id) || self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
         match id {
             CommandId::SHOW_COMMANDS => {
                 self.open_quick_input(QuickInputMode::Commands, ">".to_owned());

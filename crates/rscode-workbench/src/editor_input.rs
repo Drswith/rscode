@@ -289,7 +289,7 @@ impl WorkbenchApp {
             }
         }
 
-        if !is_active_group {
+        if !is_active_group || crate::vsc_ui::action::keyboard_focus().is_some() {
             return (preedit, preedit_cursor);
         }
 

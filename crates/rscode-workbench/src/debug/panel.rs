@@ -838,7 +838,7 @@ fn icon_btn(
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    resp.clicked()
+    crate::vsc_ui::action::button(ui, &resp, "debug.actions", true)
 }
 
 /// Renders the floating top-center debug toolbar over the editor area **only** while a debug

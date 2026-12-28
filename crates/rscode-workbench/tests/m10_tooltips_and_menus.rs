@@ -356,6 +356,10 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     assert!(has_menu_item(&h, "Split Down"), "Zone 2 Split & Move submenu missing Split Down");
     h.key(Key::Escape);
     h.settle();
+    assert!(!has_menu_item(&h, "Split Down"));
+    assert!(has_menu_item(&h, "Split & Move"));
+    h.key(Key::Escape);
+    h.settle();
 
     // --- Zone 3: Explorer file row, folder row & blank area (ref-menus.json) ---
     h.app.activity_view = ActivityView::Explorer;
@@ -489,6 +493,10 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
     h.settle();
     assert!(has_menu_item(&h, "Color Theme"), "Zone 8 Themes submenu missing Color Theme");
     assert!(has_menu_item(&h, "File Icon Theme"), "Zone 8 Themes submenu missing File Icon Theme");
+    h.key(Key::Escape);
+    h.settle();
+    assert!(!has_menu_item(&h, "File Icon Theme"));
+    assert!(has_menu_item(&h, "Themes"));
     h.key(Key::Escape);
     h.settle();
 }
@@ -630,4 +638,72 @@ fn zone4_scm_row_diff_canvas_and_extension_status_bar_tooltip() {
         h.all(Role::Label).into_iter().any(|e| e.name() == Some("Acme Linter Healthy")),
         "expected ExtensionStatusBarItem.tooltip to appear on hover"
     );
+}
+
+#[test]
+fn mac_hover_restarts_on_target_change_and_cancels_before_input_dispatch() {
+    use rscode_workbench::vsc_ui::active_tooltip_id;
+
+    let mut h = make_harness(WorkbenchApp::with_platform(Vec::new(), Platform::MacOs));
+    let a = (1209., 16.);
+    let b = (1235., 16.);
+    let delay = Duration::from_millis(1550);
+    h.move_to(a);
+    h.advance(Duration::from_millis(1300));
+    h.move_to(b);
+    h.advance(Duration::from_millis(300));
+    assert_eq!(active_tooltip_id(), None, "previous deadline must not open the next action");
+    h.key(Key::Escape);
+    h.advance(delay);
+    assert_eq!(active_tooltip_id(), None);
+
+    h.move_to(a);
+    h.advance(delay);
+    let first = active_tooltip_id().unwrap();
+    h.move_to(b);
+    assert_ne!(active_tooltip_id().unwrap(), first);
+    h.scroll_at(b, 20., 0.);
+    h.advance(delay);
+    assert_eq!(active_tooltip_id(), None, "horizontal trackpad scroll cancels until movement");
+    h.move_to((b.0 + 1., b.1));
+    assert_eq!(active_tooltip_id(), None);
+    h.advance(delay);
+    assert!(active_tooltip_id().is_some());
+    h.key(Key::Left);
+    h.advance(delay);
+    assert_eq!(active_tooltip_id(), None, "keys consumed by the editor still dismiss the hover");
+    h.move_to(a);
+    h.advance(delay);
+    assert!(active_tooltip_id().is_some());
+    h.press_at(a);
+    assert_eq!(active_tooltip_id(), None);
+    h.move_to(b);
+    h.advance(delay);
+    assert_eq!(active_tooltip_id(), None);
+    h.release_at(b);
+    h.advance(delay);
+    assert_eq!(active_tooltip_id(), None);
+}
+
+#[test]
+fn keyboard_toolbar_hover_uses_focus_then_yields_to_escape() {
+    use rscode_workbench::vsc_ui::active_tooltip_id;
+
+    let mut h = make_harness(WorkbenchApp::with_platform(Vec::new(), Platform::MacOs));
+    h.shortcut(cpui::Shortcut::parse("cmd-,").unwrap());
+    h.settle();
+    assert!(h.app.preferences_modal_open());
+    h.key(Key::Tab);
+    h.advance(Duration::from_millis(1400));
+    assert_eq!(active_tooltip_id(), None);
+    h.advance(Duration::from_millis(150));
+    let first = active_tooltip_id().expect("keyboard focus opens the settings action tooltip");
+    assert!(h.find(Role::Label, "Open Settings (JSON)").is_some());
+    h.key(Key::Right);
+    h.advance(Duration::from_millis(1550));
+    assert_ne!(active_tooltip_id().unwrap(), first);
+    assert!(h.find(Role::Label, "Dock to Editor").is_some());
+    h.key(Key::Escape);
+    h.advance(Duration::from_millis(1550));
+    assert_eq!(active_tooltip_id(), None);
 }

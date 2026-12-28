@@ -190,7 +190,7 @@ pub(super) fn render_single_repo(
                             } else {
                                 super::graph::record_graph_toolbar_button(name, btn.rect());
                             }
-                            let activated = toolbar.attach(ui, &btn, index);
+                            let activated = toolbar.attach_enabled(ui, &btn, index, cmd.is_some());
                             if cmd.is_some() {
                                 workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
                                 if activated {

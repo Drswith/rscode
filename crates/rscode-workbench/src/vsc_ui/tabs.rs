@@ -261,7 +261,7 @@ pub(crate) fn resource_hover(
         ui,
         anchor,
         delay,
-        super::HoverGroup::EditorTabs,
+        if tab_seam.is_some() { super::HoverGroup::EditorTabs } else { super::HoverGroup::Breadcrumbs },
     ) {
         return;
     }

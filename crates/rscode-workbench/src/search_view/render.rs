@@ -78,7 +78,7 @@ impl SearchViewState {
                             if rep_toggle.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if rep_toggle.clicked() {
+                            if crate::vsc_ui::action::button(ui, &rep_toggle, "search.filter", true) {
                                 self.replace_expanded = !self.replace_expanded;
                             }
 
@@ -188,7 +188,7 @@ impl SearchViewState {
                                         if rep_all_r.hovered() && enabled {
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
-                                        if rep_all_r.clicked() && enabled {
+                                        if crate::vsc_ui::action::button(ui, &rep_all_r, "search.filter", enabled) {
                                             action = SearchViewAction::ReplaceAll;
                                         }
                                     });
@@ -234,7 +234,7 @@ impl SearchViewState {
                             if filt_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if filt_r.clicked() {
+                            if crate::vsc_ui::action::button(ui, &filt_r, "search.filter", true) {
                                 self.filters_expanded = !self.filters_expanded;
                                 focus_include = self.filters_expanded;
                                 self.focus_query_pending = !self.filters_expanded;

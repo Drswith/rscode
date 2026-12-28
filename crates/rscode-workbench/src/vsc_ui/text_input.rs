@@ -582,6 +582,7 @@ impl VscTextInput {
             }
             input.response()
         });
+        crate::focus_zone::remember_input(ui, &response);
         // inputBox.ts sets the placeholder as the hover on the editable part.
         // Quick Input owns its rich input backdrop and hover separately.
         if let InputHint::Placeholder(label) = hint

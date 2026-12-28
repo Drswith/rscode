@@ -9,3 +9,4 @@ mod commands;
 mod language;
 mod shortcuts;
 mod frame;
+mod part_focus;

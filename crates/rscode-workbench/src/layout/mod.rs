@@ -503,7 +503,7 @@ impl WorkbenchApp {
                 );
                 let cmd = command.map_or("workbench.action.toggleMaximizedAuxiliaryBar", |c| c.0);
                 crate::vsc_ui::action::context(ui, &button, cmd);
-                if button.clicked() {
+                if crate::vsc_ui::action::button(ui, &button, "auxiliary.title", true) {
                     if command.is_some() {
                         hide = true;
                     } else {

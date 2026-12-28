@@ -1,5 +1,10 @@
 //! WorkbenchToolBar (platform/actions/browser/toolbar.ts) binds context actions
 //! to the command under the pointer, independently of the action's primary click.
+mod navigation;
+pub(crate) use navigation::{
+    blur, button, focus_group, focused_group, keyboard_activated, keyboard_focus, navigate,
+    navigate_in, vertical_button,
+};
 use std::cell::RefCell;
 
 use cpui::{Response, Side, Ui};
@@ -9,6 +14,7 @@ use crate::{CommandId, WorkbenchApp, menus::MenuWhenEnv};
 
 #[derive(Default)]
 struct Actions {
+    nav: navigation::Navigation,
     hidden: Vec<(&'static str, &'static str)>,
     open: Option<Context>,
 }
@@ -29,6 +35,7 @@ thread_local! {
 
 pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     ACTIONS.replace(ui.local_mut("toolbar-actions", Actions::default, std::mem::take));
+    ACTIONS.with_borrow_mut(|state| state.nav.begin(ui));
 }
 
 pub(crate) fn bind(ui: &mut Ui<'_>, resp: &Response, command: &str, tooltip: &str) {
@@ -96,12 +103,28 @@ impl<const N: usize> Toolbar<N> {
     }
 
     pub(crate) fn attach(&self, ui: &mut Ui<'_>, resp: &Response, index: usize) -> bool {
+        self.attach_enabled(ui, resp, index, true)
+    }
+
+    pub(crate) fn attach_enabled(
+        &self,
+        ui: &mut Ui<'_>,
+        resp: &Response,
+        index: usize,
+        enabled: bool,
+    ) -> bool {
         self.attach_target(ui, resp, self.commands[index]);
-        self.enabled(index) && resp.clicked()
+        button(
+            ui,
+            resp,
+            self.group,
+            enabled && self.enabled(index) && self.visible(index),
+        )
     }
 
     pub(crate) fn attach_overflow(&self, ui: &mut Ui<'_>, resp: &Response) {
         self.attach_target(ui, resp, "");
+        button(ui, resp, self.group, true);
     }
 
     fn attach_target(&self, ui: &mut Ui<'_>, resp: &Response, command: &str) {
@@ -221,5 +244,7 @@ pub(crate) fn finish(ui: &mut Ui<'_>, app: &mut WorkbenchApp) {
             state.open = Some(ctx);
         }
     }
+    state.nav.finish(ui, app.quick_input_open);
+    ACTIONS.with_borrow_mut(|s| s.nav.focus = state.nav.focus);
     ui.local_mut("toolbar-actions", Actions::default, |s| *s = state);
 }
