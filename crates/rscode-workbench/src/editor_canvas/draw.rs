@@ -238,7 +238,9 @@ pub(crate) fn draw_highlighted_slice(
             continue;
         }
         let token = &line_str[s..e];
-        if word_token(span) && !style.bold && !style.italic
+        // viewLineRenderer.ts keeps template delimiters on the same monospace grid as identifiers.
+        if (word_token(span) || span.style_id == rscode_theme::SyntaxCapture::TemplateExpression.style_id())
+            && !style.bold && !style.italic
             && col >= min_col && col + token.len() as u32 <= max_col
             && !(ligatures && is_ligature_candidate(token))
             && let (Some(atlas), Some(fg)) = (decorations, style.fg)

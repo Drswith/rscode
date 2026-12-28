@@ -186,7 +186,7 @@ fn opening_under_a_stationary_pointer_keeps_the_track_clear_until_scrolling() {
 }
 
 #[test]
-fn replacing_a_filtered_picker_stays_idle_until_pointer_entry() {
+fn replacing_a_filtered_picker_reveals_then_fades_the_new_scrollbar() {
     use crate::WorkbenchApp;
     use cpui::{Key, Shortcut};
     use cpui_test::{Harness, Role, Setup};
@@ -223,7 +223,7 @@ fn replacing_a_filtered_picker_stays_idle_until_pointer_entry() {
         let initial = track(&h);
         h.advance(SCROLLBAR_HIDE_DELAY + FADE);
         let idle = track(&h);
-        assert_eq!(initial, idle, "{theme}");
+        assert_ne!(initial, idle, "{theme}");
         h.advance(FADE);
         assert_eq!(track(&h), idle, "{theme}");
         h.move_to((row.x, row.y));

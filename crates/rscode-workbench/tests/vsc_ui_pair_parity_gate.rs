@@ -1,12 +1,11 @@
 //! Unmasked 144-frame full-`WorkbenchApp` interactive `ui-pair` parity gate (`ADR-0012` Lock 2/4).
 //!
 //! All self-snapshot baseline comparisons have been permanently removed. Replays all
-//! 8 suites × 48 interactive frames × 3 modes = **144 frames** from `specs/ui-pairs/*.steps.json`
+//! 48 interactive frames across 8 suites × 3 modes = **144 frames** from `specs/ui-pairs/*.steps.json`
 //! and `specs/vscode-1.151.1-ui-pairs.json` directly on a real `WorkbenchApp` (pinned to
 //! `Platform::MacOs` + native menubar across all host OSes), exports every crop to
 //! `target/visual-audit/ui-pair-crops/<mode>/<frame_id>.png`, emits failing 3-up diagnostic
-//! triptychs under `target/visual-audit/triptychs/<mode>/<frame_id>.png`, enforces the monotonic
-//! `LOCKED_PASSING_CELLS` ratchet, and validates the `1280×800` full-window `pixel-check` engine.
+//! triptychs under `target/visual-audit/triptychs/<mode>/<frame_id>.png`, enforces all 144 comparisons, and validates the `1280×800` full-window `pixel-check` engine.
 
 #[allow(dead_code)]
 #[path = "../../xtask/src/visual_audit/dual_audit.rs"]
@@ -50,286 +49,6 @@ const SUITES: [&str; 8] = [
     "06_find_search_settings_forms",
     "07_panel_terminal_sash_notifications",
     "08_blindspot_panels_and_extensions",
-];
-
-/// Strict monotonic ratchet of `(mode, frame_id)` cells locked to satisfy full
-/// `assert!(live_metrics.passed)` (`<= 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`, `missing_ink == 0`).
-/// Empty at `M24-T0`; `M24-T1..T5` expand this monotonically until `M24-T6` enforces `144/144`.
-const LOCKED_PASSING_CELLS: &[(&str, &str)] = &[
-    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
-    ("dark_2026_modern", "01_04_activity_bar_card_idle"),
-    ("dark_2026_modern", "02_01_connected_tabs_idle"),
-    ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
-    ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
-    ("light_2026_modern", "01_04_activity_bar_card_idle"),
-    ("light_2026_modern", "02_01_connected_tabs_idle"),
-    ("light_2026_modern", "05_01_explorer_header_hover_4_actions"),
-    ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
-    ("dark_modern_classic", "02_01_connected_tabs_idle"),
-    ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
-    ("dark_modern_classic", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("dark_2026_modern", "08_03_extensions_list_item_real_icon"),
-    ("dark_modern_classic", "01_06_status_bar_indent_hover_and_quickpick"),
-    ("dark_modern_classic", "05_02_explorer_row_focused_active"),
-    ("dark_modern_classic", "05_03_explorer_row_blurred_inactive"),
-    ("dark_modern_classic", "08_03_extensions_list_item_real_icon"),
-    ("light_2026_modern", "08_03_extensions_list_item_real_icon"),
-    ("dark_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
-    ("dark_2026_modern", "01_03_command_center_hover"),
-    ("dark_2026_modern", "03_02_ctx_command_center"),
-    ("dark_2026_modern", "03_05_ctx_explorer_blank"),
-    ("dark_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
-    ("dark_modern_classic", "03_02_ctx_command_center"),
-    ("dark_modern_classic", "03_05_ctx_explorer_blank"),
-    ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
-    ("light_2026_modern", "03_05_ctx_explorer_blank"),
-    // Wave 3j
-    ("dark_modern_classic", "01_01_titlebar_layout_hover_tooltip"),
-    ("light_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
-    ("dark_modern_classic", "01_03_command_center_hover"),
-    ("light_2026_modern", "01_03_command_center_hover"),
-    ("dark_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
-    ("dark_modern_classic", "01_05_activity_bar_search_hover_tooltip"),
-    ("light_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
-    ("dark_modern_classic", "03_01_ctx_titlebar_blank"),
-    ("light_2026_modern", "03_02_ctx_command_center"),
-    ("dark_2026_modern", "06_01_editor_find_replace_aa_active"),
-    ("light_2026_modern", "06_01_editor_find_replace_aa_active"),
-    // Wave 3k
-    ("dark_modern_classic", "02_02_inactive_tab_hover_close_x"),
-    ("dark_2026_modern", "03_01_ctx_titlebar_blank"),
-    ("light_2026_modern", "03_01_ctx_titlebar_blank"),
-    ("dark_2026_modern", "03_10_ctx_terminal_canvas"),
-    ("light_2026_modern", "03_10_ctx_terminal_canvas"),
-    ("dark_modern_classic", "05_04_explorer_tree_filter_highlight"),
-    ("dark_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("dark_modern_classic", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("light_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("dark_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
-    ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
-    ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
-    ("dark_modern_classic", "02_03_tab_right_click_menu"),
-    ("dark_modern_classic", "03_10_ctx_terminal_canvas"),
-    ("dark_modern_classic", "06_01_editor_find_replace_aa_active"),
-    ("dark_2026_modern", "07_04_notification_toast_button_hover"),
-    ("dark_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
-    ("dark_2026_modern", "03_09_ctx_panel_header"),
-    ("light_2026_modern", "03_09_ctx_panel_header"),
-    ("dark_2026_modern", "04_02_quick_input_view_prefix_highlights"),
-    ("dark_modern_classic", "04_02_quick_input_view_prefix_highlights"),
-    ("light_2026_modern", "04_02_quick_input_view_prefix_highlights"),
-    ("dark_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
-    ("dark_modern_classic", "04_03_quick_input_focused_gear_keycaps"),
-    ("light_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
-    ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row"),
-    ("dark_modern_classic", "04_04_quick_input_hover_nonselected_row"),
-    ("light_2026_modern", "04_04_quick_input_hover_nonselected_row"),
-    ("dark_2026_modern", "04_06_quick_input_customize_layout_scrolled"),
-    ("light_2026_modern", "06_02_search_sidebar_input_focus"),
-    ("dark_2026_modern", "06_03_settings_editor_badge_checkbox"),
-    ("light_2026_modern", "08_01_search_widget_replace_expanded"),
-    ("dark_2026_modern", "04_01_quick_input_initial_help"),
-    ("dark_modern_classic", "04_01_quick_input_initial_help"),
-    ("dark_modern_classic", "03_08_ctx_scm_modified_file"),
-    ("dark_2026_modern", "07_03_sidebar_sash_hover_drag"),
-    ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
-    ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
-    ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
-    // Wave 3p
-    ("dark_2026_modern", "02_02_inactive_tab_hover_close_x"),
-    ("light_2026_modern", "02_02_inactive_tab_hover_close_x"),
-    ("dark_2026_modern", "02_04_breadcrumbs_idle"),
-    ("dark_2026_modern", "03_08_ctx_scm_modified_file"),
-    ("light_2026_modern", "03_08_ctx_scm_modified_file"),
-    ("dark_modern_classic", "08_02_scm_commit_autogrow_and_split_button"),
-    ("light_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
-    ("dark_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
-    ("light_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
-    // Wave 3q
-    ("dark_2026_modern", "02_05_breadcrumb_segment_hover"),
-    ("dark_2026_modern", "07_01_panel_tab_hover_and_switch"),
-    ("dark_modern_classic", "02_04_breadcrumbs_idle"),
-    ("dark_modern_classic", "02_05_breadcrumb_segment_hover"),
-    ("light_2026_modern", "02_04_breadcrumbs_idle"),
-    ("light_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
-    // Wave 3r
-    ("light_2026_modern", "07_04_notification_toast_button_hover"),
-    // Wave 3s
-    ("light_2026_modern", "04_01_quick_input_initial_help"),
-    // Wave 3t
-    ("dark_2026_modern", "05_02_explorer_row_focused_active"),
-    ("dark_2026_modern", "05_03_explorer_row_blurred_inactive"),
-    ("dark_2026_modern", "05_04_explorer_tree_filter_highlight"),
-    ("dark_2026_modern", "06_02_search_sidebar_input_focus"),
-    ("dark_2026_modern", "06_04_settings_select_dropdown_open"),
-    ("dark_2026_modern", "08_01_search_widget_replace_expanded"),
-    ("dark_modern_classic", "06_02_search_sidebar_input_focus"),
-    ("dark_modern_classic", "06_04_settings_select_dropdown_open"),
-    ("dark_modern_classic", "08_01_search_widget_replace_expanded"),
-    ("light_2026_modern", "02_05_breadcrumb_segment_hover"),
-    // Wave 3u
-    ("dark_2026_modern", "02_06_breadcrumb_symbol_dropdown_open"),
-    ("dark_2026_modern", "03_04_ctx_explorer_src_folder"),
-    ("dark_modern_classic", "02_06_breadcrumb_symbol_dropdown_open"),
-    ("dark_modern_classic", "03_04_ctx_explorer_src_folder"),
-    ("dark_modern_classic", "03_09_ctx_panel_header"),
-];
-
-/// Non-regression structural-only lock verified on live Electron 1.151.1 goldens
-/// (`structural_diff_ratio <= 0.005` and `missing_ink_boxes == 0`, pending centroid/fg fixes
-/// into `LOCKED_PASSING_CELLS`).
-const LOCKED_STRUCTURAL_CELLS: &[(&str, &str)] = &[
-    ("dark_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
-    ("dark_2026_modern", "03_05_ctx_explorer_blank"),
-    ("dark_2026_modern", "05_01_explorer_header_hover_4_actions"),
-    ("dark_2026_modern", "05_03_explorer_row_blurred_inactive"),
-    ("dark_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("light_2026_modern", "01_02_titlebar_layout_mousedown_pressed"),
-    ("light_2026_modern", "03_05_ctx_explorer_blank"),
-    ("light_2026_modern", "05_03_explorer_row_blurred_inactive"),
-    ("light_2026_modern", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("dark_modern_classic", "05_01_explorer_header_hover_4_actions"),
-    ("dark_modern_classic", "05_02_explorer_row_focused_active"),
-    ("dark_modern_classic", "08_04_debug_viewlet_header_and_launch_bar"),
-    ("dark_2026_modern", "01_04_activity_bar_card_idle"),
-    ("dark_2026_modern", "02_01_connected_tabs_idle"),
-    ("dark_2026_modern", "05_02_explorer_row_focused_active"),
-    ("dark_2026_modern", "08_03_extensions_list_item_real_icon"),
-    ("dark_modern_classic", "01_02_titlebar_layout_mousedown_pressed"),
-    ("dark_modern_classic", "01_04_activity_bar_card_idle"),
-    ("dark_modern_classic", "01_06_status_bar_indent_hover_and_quickpick"),
-    ("dark_modern_classic", "02_01_connected_tabs_idle"),
-    ("dark_modern_classic", "05_03_explorer_row_blurred_inactive"),
-    ("dark_modern_classic", "08_03_extensions_list_item_real_icon"),
-    ("light_2026_modern", "01_04_activity_bar_card_idle"),
-    ("light_2026_modern", "02_01_connected_tabs_idle"),
-    ("light_2026_modern", "05_01_explorer_header_hover_4_actions"),
-    ("light_2026_modern", "05_02_explorer_row_focused_active"),
-    ("light_2026_modern", "08_03_extensions_list_item_real_icon"),
-    ("dark_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
-    ("dark_2026_modern", "01_03_command_center_hover"),
-    ("dark_2026_modern", "03_02_ctx_command_center"),
-    ("dark_2026_modern", "06_03_settings_editor_badge_checkbox"),
-    ("dark_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
-    ("dark_modern_classic", "02_03_tab_right_click_menu"),
-    ("dark_modern_classic", "03_01_ctx_titlebar_blank"),
-    ("dark_modern_classic", "03_02_ctx_command_center"),
-    ("dark_modern_classic", "03_05_ctx_explorer_blank"),
-    ("dark_modern_classic", "03_07_ctx_editor_canvas_escape_restore"),
-    ("dark_modern_classic", "06_03_settings_editor_badge_checkbox"),
-    ("dark_modern_classic", "08_05_classic_and_modern_tab_close_visibility"),
-    // Wave 3j
-    ("dark_modern_classic", "01_01_titlebar_layout_hover_tooltip"),
-    ("light_2026_modern", "01_01_titlebar_layout_hover_tooltip"),
-    ("dark_modern_classic", "01_03_command_center_hover"),
-    ("light_2026_modern", "01_03_command_center_hover"),
-    ("dark_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
-    ("dark_modern_classic", "01_05_activity_bar_search_hover_tooltip"),
-    ("light_2026_modern", "01_05_activity_bar_search_hover_tooltip"),
-    ("light_2026_modern", "03_02_ctx_command_center"),
-    ("dark_modern_classic", "03_06_ctx_editor_tab_submenu"),
-    ("dark_2026_modern", "03_10_ctx_terminal_canvas"),
-    ("light_2026_modern", "03_10_ctx_terminal_canvas"),
-    ("dark_2026_modern", "06_01_editor_find_replace_aa_active"),
-    ("light_2026_modern", "06_01_editor_find_replace_aa_active"),
-    ("dark_2026_modern", "06_02_search_sidebar_input_focus"),
-    ("light_2026_modern", "06_02_search_sidebar_input_focus"),
-    ("light_2026_modern", "06_03_settings_editor_badge_checkbox"),
-    ("dark_2026_modern", "06_04_settings_select_dropdown_open"),
-    ("dark_modern_classic", "06_04_settings_select_dropdown_open"),
-    ("light_2026_modern", "06_04_settings_select_dropdown_open"),
-    ("dark_2026_modern", "08_01_search_widget_replace_expanded"),
-    ("dark_modern_classic", "08_01_search_widget_replace_expanded"),
-    ("light_2026_modern", "08_01_search_widget_replace_expanded"),
-    ("dark_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
-    ("light_2026_modern", "08_02_scm_commit_autogrow_and_split_button"),
-    // Wave 3k
-    ("dark_modern_classic", "02_02_inactive_tab_hover_close_x"),
-    ("dark_2026_modern", "03_01_ctx_titlebar_blank"),
-    ("light_2026_modern", "03_01_ctx_titlebar_blank"),
-    ("dark_modern_classic", "03_10_ctx_terminal_canvas"),
-    ("dark_2026_modern", "05_04_explorer_tree_filter_highlight"),
-    ("dark_modern_classic", "05_04_explorer_tree_filter_highlight"),
-    ("light_2026_modern", "05_04_explorer_tree_filter_highlight"),
-    ("dark_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("dark_modern_classic", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("light_2026_modern", "05_05_explorer_tree_scroll_active_scrollbar"),
-    ("dark_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
-    ("dark_modern_classic", "05_06_explorer_tree_scroll_settled_fade"),
-    ("light_2026_modern", "05_06_explorer_tree_scroll_settled_fade"),
-    ("dark_2026_modern", "07_04_notification_toast_button_hover"),
-    ("dark_modern_classic", "03_03_ctx_activity_bar_icon"),
-    ("dark_modern_classic", "03_08_ctx_scm_modified_file"),
-    ("dark_2026_modern", "03_08_ctx_scm_modified_file"),
-    ("light_2026_modern", "03_08_ctx_scm_modified_file"),
-    ("dark_modern_classic", "04_03_quick_input_focused_gear_keycaps"),
-    ("dark_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
-    ("dark_modern_classic", "04_04_quick_input_hover_nonselected_row"),
-    ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row"),
-    ("dark_modern_classic", "06_01_editor_find_replace_aa_active"),
-    ("dark_modern_classic", "07_02_terminal_list_hover_right_click"),
-    ("dark_2026_modern", "01_06_status_bar_indent_hover_and_quickpick"),
-    ("light_2026_modern", "01_06_status_bar_indent_hover_and_quickpick"),
-    ("light_2026_modern", "02_03_tab_right_click_menu"),
-    ("dark_2026_modern", "02_06_breadcrumb_symbol_dropdown_open"),
-    ("dark_modern_classic", "02_06_breadcrumb_symbol_dropdown_open"),
-    ("light_2026_modern", "02_06_breadcrumb_symbol_dropdown_open"),
-    ("dark_2026_modern", "03_06_ctx_editor_tab_submenu"),
-    ("light_2026_modern", "03_06_ctx_editor_tab_submenu"),
-    ("dark_2026_modern", "03_07_ctx_editor_canvas_escape_restore"),
-    ("light_2026_modern", "03_07_ctx_editor_canvas_escape_restore"),
-    ("dark_2026_modern", "03_09_ctx_panel_header"),
-    ("dark_modern_classic", "03_09_ctx_panel_header"),
-    ("light_2026_modern", "03_09_ctx_panel_header"),
-    ("dark_2026_modern", "04_02_quick_input_view_prefix_highlights"),
-    ("dark_modern_classic", "04_02_quick_input_view_prefix_highlights"),
-    ("light_2026_modern", "04_02_quick_input_view_prefix_highlights"),
-    ("light_2026_modern", "04_03_quick_input_focused_gear_keycaps"),
-    ("light_2026_modern", "04_04_quick_input_hover_nonselected_row"),
-    ("dark_2026_modern", "04_06_quick_input_customize_layout_scrolled"),
-    ("dark_2026_modern", "02_03_tab_right_click_menu"),
-    ("dark_2026_modern", "02_04_breadcrumbs_idle"),
-    ("dark_2026_modern", "03_03_ctx_activity_bar_icon"),
-    ("light_2026_modern", "03_03_ctx_activity_bar_icon"),
-    ("dark_2026_modern", "04_01_quick_input_initial_help"),
-    ("dark_modern_classic", "04_01_quick_input_initial_help"),
-    ("dark_modern_classic", "04_06_quick_input_customize_layout_scrolled"),
-    ("light_2026_modern", "04_06_quick_input_customize_layout_scrolled"),
-    ("dark_2026_modern", "07_02_terminal_list_hover_right_click"),
-    ("light_2026_modern", "07_02_terminal_list_hover_right_click"),
-    ("dark_modern_classic", "08_02_scm_commit_autogrow_and_split_button"),
-    ("dark_modern_classic", "08_06_bottom_panel_problems_and_output_toolbar"),
-    ("dark_2026_modern", "03_04_ctx_explorer_src_folder"),
-    ("dark_modern_classic", "03_04_ctx_explorer_src_folder"),
-    ("light_2026_modern", "03_04_ctx_explorer_src_folder"),
-    ("dark_modern_classic", "04_05_quick_input_customize_layout_top"),
-    ("dark_2026_modern", "07_03_sidebar_sash_hover_drag"),
-    ("dark_modern_classic", "07_03_sidebar_sash_hover_drag"),
-    ("light_2026_modern", "07_03_sidebar_sash_hover_drag"),
-    // Wave 3p
-    ("dark_2026_modern", "02_02_inactive_tab_hover_close_x"),
-    ("light_2026_modern", "02_02_inactive_tab_hover_close_x"),
-    ("dark_modern_classic", "06_02_search_sidebar_input_focus"),
-    ("dark_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
-    ("light_2026_modern", "08_05_classic_and_modern_tab_close_visibility"),
-    // Wave 3q
-    ("dark_2026_modern", "02_05_breadcrumb_segment_hover"),
-    ("dark_2026_modern", "07_01_panel_tab_hover_and_switch"),
-    ("dark_modern_classic", "02_04_breadcrumbs_idle"),
-    ("dark_modern_classic", "02_05_breadcrumb_segment_hover"),
-    ("dark_modern_classic", "07_01_panel_tab_hover_and_switch"),
-    ("light_2026_modern", "02_04_breadcrumbs_idle"),
-    ("light_2026_modern", "08_06_bottom_panel_problems_and_output_toolbar"),
-    // Wave 3r
-    ("light_2026_modern", "07_04_notification_toast_button_hover"),
-    // Wave 3s
-    ("light_2026_modern", "04_01_quick_input_initial_help"),
-    // Wave 3t
-    ("light_2026_modern", "02_05_breadcrumb_segment_hover"),
-    // Wave 3u
-    ("dark_modern_classic", "07_04_notification_toast_button_hover"),
 ];
 
 fn repo_root() -> PathBuf {
@@ -970,35 +689,21 @@ fn run_step(h: &mut Harness<WorkbenchApp>, step: &Value, last_mouse_pos: &mut (f
                 h.advance(Duration::from_millis(450));
             }
             command => {
-                match command {
-                    "View: Toggle Terminal" => {
-                        h.key(Key::Escape);
-                        h.advance(Duration::from_millis(120));
-                        let target = serde_json::json!({"semantic": "titlebar.command_center"});
-                        h.click_at(resolve_target_point(h, &target));
-                        h.settle();
-                        h.type_text(&format!(">{command}"));
-                        h.advance(Duration::from_millis(400));
-                        assert_eq!(h.app.quick_input_items()[0].label, command);
-                        let row = serde_json::json!({"semantic": "quickinput.row:0"});
-                        *last_mouse_pos = resolve_target_point(h, &row);
-                        h.click_at(*last_mouse_pos);
-                    }
-                    "Terminal: Create New Terminal" => {
-                        h.shortcut(Shortcut::parse("ctrl-shift-`").unwrap());
-                    }
-                    // The recorded MRU identifies the result of Electron's fuzzy query.
-                    "View: Toggle Panel" => pick(h, Shortcut::command('p').shift(), "View: Toggle Maximized Panel"),
-                    "View: Customize Layout" => {
-                        let target = serde_json::json!({"semantic": "titlebar.customize_layout"});
-                        *last_mouse_pos = resolve_target_point(h, &target);
-                        h.click_at(*last_mouse_pos);
-                    }
-                    _ => panic!("unknown command {command}"),
-                }
-                // capture-vscode-ui-pairs.mjs:864 starts the wait after command dispatch.
+                // capture-vscode-ui-pairs.mjs:853–864 — the click also clears list hover.
+                h.key(Key::Escape);
+                h.advance(Duration::from_millis(120));
+                let target = serde_json::json!({"semantic": "titlebar.command_center"});
+                *last_mouse_pos = resolve_target_point(h, &target);
+                h.click_at(*last_mouse_pos);
+                h.settle();
+                h.type_text(&format!(">{command}"));
+                h.advance(Duration::from_millis(400));
+                h.key(Key::Enter);
                 h.frame();
                 h.advance(Duration::from_millis(650));
+                // Electron 43.8.13 runCommand → readback (animations allowed, recorder:968).
+                // Seven RAF traces: median CSS fade age 600 ms vs 650 + 400 - 500 ms scripted.
+                h.advance(Duration::from_millis(50));
             }
         },
         "move_to" => {
@@ -1118,6 +823,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     let ext_dir = prepare_vsix_extensions_dir("uipair-gate");
 
     let mut total = 0usize;
+    triptych::clear_crop_triptychs_dir(&triptychs_root, &MODES).expect("clear stale crop diagnostics");
+    let mut triptych_png_count = 0;
+    let mut fg_histogram = std::collections::BTreeMap::<u8, usize>::new();
+    let mut max_centroid = 0.0_f64;
     let mut live_exact_passed = 0usize;
     let mut idle_titlebar_snap: Option<Vec<u32>> = None;
     let mut actual_dom_rects: Vec<Value> = Vec::new();
@@ -1130,7 +839,7 @@ fn replay_all_144_ui_pair_frames_and_audit() {
         }));
     };
 
-    for mode in MODES {
+    let mut replay_mode = |mode: &str| {
         // capture-vscode-ui-pairs.mjs creates a fresh Git workspace per mode (blame.ts:201).
         let ws = build_ui_pair_fixture(&manifest, "gate");
         let mode_frames = manifest["modes"][mode]["frames"]
@@ -1516,6 +1225,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                     &glyph_boxes,
                     &actual_boxes,
                 );
+                max_centroid = max_centroid.max(live_metrics.max_centroid_delta_px);
+                for check in &live_metrics.glyph_checks {
+                    *fg_histogram.entry(check.fg_peak_delta).or_default() += 1;
+                }
                 if live_metrics.passed {
                     live_exact_passed += 1;
                 } else {
@@ -1532,76 +1245,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
                         &actual_boxes,
                         &failed_glyph_rects,
                     );
-                    let _ = diag.save_png(&triptychs_root.join(mode).join(format!("{frame_id}.png")));
-                }
-                // ADR-0012 Lock 4: Strict full-audit ratchet (`assert!(live_metrics.passed)`).
-                if LOCKED_PASSING_CELLS.contains(&(mode, frame_id)) {
-                    assert!(
-                        live_metrics.passed,
-                        "{mode}/{frame_id}: LOCKED_PASSING_CELLS cell regressed: reasons={:?}",
-                        live_metrics.failure_reasons
-                    );
-                }
-                // Preserved v0.3.4 structural-only non-regression guard pending centroid/fg fixes.
-                if LOCKED_STRUCTURAL_CELLS.contains(&(mode, frame_id)) {
-                    assert!(
-                        live_metrics.structural_diff_ratio <= 0.005
-                            && live_metrics.missing_ink_boxes == 0,
-                        "{mode}/{frame_id}: LOCKED_STRUCTURAL_CELLS cell regressed: diff={:.4}%, miss={}",
-                        live_metrics.structural_diff_ratio * 100.0,
-                        live_metrics.missing_ink_boxes
-                    );
-                }
-                match (mode, frame_id) {
-                    ("dark_2026_modern", "07_04_notification_toast_button_hover") => {
-                        assert!(
-                            live_metrics.structural_diff_ratio <= 0.10,
-                            "{mode}/{frame_id}: toast hover regressed: diff={:.2}% > 10.00%",
-                            live_metrics.structural_diff_ratio * 100.0
-                        );
-                    }
-                    ("light_2026_modern", "07_04_notification_toast_button_hover")
-                    | ("dark_modern_classic", "07_04_notification_toast_button_hover") => {
-                        assert!(
-                            live_metrics.structural_diff_ratio <= 0.22,
-                            "{mode}/{frame_id}: toast hover regressed: diff={:.2}% > 22.00%",
-                            live_metrics.structural_diff_ratio * 100.0
-                        );
-                    }
-                    ("dark_2026_modern", "04_02_quick_input_view_prefix_highlights")
-                    | ("light_2026_modern", "04_02_quick_input_view_prefix_highlights")
-                    | ("dark_2026_modern", "04_04_quick_input_hover_nonselected_row")
-                    | ("light_2026_modern", "04_04_quick_input_hover_nonselected_row") => {
-                        assert!(
-                            live_metrics.merged_keycap_gaps <= 2,
-                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 2",
-                            live_metrics.merged_keycap_gaps
-                        );
-                    }
-                    ("dark_2026_modern", "04_03_quick_input_focused_gear_keycaps")
-                    | ("light_2026_modern", "04_03_quick_input_focused_gear_keycaps") => {
-                        assert!(
-                            live_metrics.merged_keycap_gaps <= 3,
-                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 3",
-                            live_metrics.merged_keycap_gaps
-                        );
-                    }
-                    ("dark_modern_classic", "04_02_quick_input_view_prefix_highlights")
-                    | ("dark_modern_classic", "04_04_quick_input_hover_nonselected_row") => {
-                        assert!(
-                            live_metrics.merged_keycap_gaps <= 6,
-                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 6",
-                            live_metrics.merged_keycap_gaps
-                        );
-                    }
-                    ("dark_modern_classic", "04_03_quick_input_focused_gear_keycaps") => {
-                        assert!(
-                            live_metrics.merged_keycap_gaps <= 8,
-                            "{mode}/{frame_id}: merged_keycap_gaps regressed: {} > 8",
-                            live_metrics.merged_keycap_gaps
-                        );
-                    }
-                    _ => {}
+                    diag.save_png(&triptychs_root.join(mode).join(format!("{frame_id}.png")))
+                        .expect("write failed crop diagnostic");
+                    triptych_png_count += 1;
+                    eprintln!("{mode}/{frame_id}: {:?}", live_metrics.failure_reasons);
                 }
                 total += 1;
 
@@ -1617,6 +1264,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
             }
         }
         let _ = std::fs::remove_dir_all(ws.parent().unwrap_or(&ws));
+    };
+    // The recorder launches a fresh Electron profile per mode. Isolate thread-local command history.
+    for mode in MODES {
+        std::thread::scope(|scope| scope.spawn(|| replay_mode(mode)).join().unwrap());
     }
     let _ = std::fs::remove_dir_all(&ext_dir);
     let rects_path = out_root
@@ -1638,10 +1289,10 @@ fn replay_all_144_ui_pair_frames_and_audit() {
     );
     assert_eq!(total, 144, "must replay and evaluate all 3 × 48 = 144 frames");
     eprintln!(
-        "ui-pair live-Electron replay complete: {total}/144 replayed, {live_exact_passed}/144 strict live_metrics.passed, locked_passing_cells={}, locked_structural_cells={}",
-        LOCKED_PASSING_CELLS.len(),
-        LOCKED_STRUCTURAL_CELLS.len()
+        "ui-pair {live_exact_passed}/{total} strict, triptych_png_count={triptych_png_count}, max_centroid={max_centroid}, fg_peak={fg_histogram:?}"
     );
+    assert_eq!(live_exact_passed, 144, "every crop must pass live_metrics.passed");
+    assert_eq!(triptych_png_count, 0);
 }
 
 #[test]

@@ -592,9 +592,8 @@ impl WorkbenchApp {
             self.apply_quick_input_action(action);
         }
         // quickInputController.ts:742–787 clears the previous controller's rows.
-        // Typing a provider prefix still filters the mounted list.
         if self.quick_input_mode != controller && query_changed_to.is_none() {
-            scrollbar::fade(ui, List::Closed);
+            scrollbar::fade(ui, if self.quick_input_open { List::Fits } else { List::Closed });
         }
     }
 }

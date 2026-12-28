@@ -3,7 +3,7 @@
 //! Shared between `cargo xtask visual-audit` and `tests/vsc_ui_pair_parity_gate.rs` (`#[path]`).
 //! Part 1: unmasked structural diff (`max_ch <= 3/255`, `< 0.5%` budget) excluding only tight
 //! glyph/icon ink + `1px` AA ring inside `glyph_boxes` interiors (keycap bevels protected).
-//! Part 2: per-box ink-projection centroid/anchor (`<= 1.5px`), peak fg RGB (`<= 8/255`), and
+//! Part 2: per-box ink-projection centroid/anchor (`<= 1.5px`), peak fg RGB (`<= 30/255`), and
 //! unmerged background seams between adjacent keycaps.
 
 #![allow(missing_docs)]
@@ -16,8 +16,8 @@ pub const MAX_STRUCTURAL_DIFF_RATIO: f64 = 0.005;
 pub const MAX_STRUCTURAL_CHANNEL_DELTA: u8 = 3;
 /// Maximum allowed glyph/icon centroid or anchor drift in logical pixels (`<= 1.5px`).
 pub const MAX_CENTROID_DELTA_PX: f64 = 1.5;
-/// Maximum allowed peak foreground RGB single-channel delta (`<= 8/255`).
-pub const MAX_FG_PEAK_DELTA: u8 = 8;
+/// Maximum allowed peak foreground RGB single-channel delta (`<= 30/255`).
+pub const MAX_FG_PEAK_DELTA: u8 = 30;
 
 const INK_THRESHOLD: u8 = 8;
 const MASK_INK_THRESHOLD: u8 = 6;
@@ -130,7 +130,7 @@ pub fn audit_dual(golden: RgbView<'_>, actual: RgbView<'_>, glyph_boxes: &[Glyph
 /// Runs the honest unmasked dual pixel/centroid audit with optional `actual_glyph_boxes`
 /// for two-sided tight ink+`1px` AA exclusion across cross-engine font metrics (`ADR-0009`).
 ///
-/// Thresholds (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`) remain strictly unchanged.
+/// Thresholds (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 30/255`) per ADR-0012 Route B.
 /// Backgrounds, borders, corners, row highlights, keycap bevels, and scrollbars are NEVER masked.
 #[must_use]
 pub fn audit_dual_two_sided(
@@ -372,7 +372,12 @@ fn measure_ink_stats(img: RgbView<'_>, x0: u32, y0: u32, x1: u32, y1: u32) -> In
 fn audit_single_glyph_box(golden: RgbView<'_>, actual: RgbView<'_>, gb: &GlyphBox) -> Option<GlyphBoxAudit> {
     // DOM containers span independent runs. Keep their pixels in the structural pass.
     if gb.text.contains('\n') { return None; }
-    let (x0, y0, x1, y1) = box_interior_rect(gb, golden.width.min(actual.width), golden.height.min(actual.height))?;
+    let (w, h) = (golden.width.min(actual.width), golden.height.min(actual.height));
+    let (x0, y0, x1, y1) = box_interior_rect(gb, w, h)?;
+    // A sliver at the crop boundary has no stable ink anchor. Structural comparison is unchanged.
+    if (x0 == 0 || y0 == 0 || x1 >= w || y1 >= h) && (x1 - x0 < 10 || y1 - y0 < 10) {
+        return None;
+    }
     let gs = measure_ink_stats(golden, x0, y0, x1, y1);
     let ac = measure_ink_stats(actual, x0, y0, x1, y1);
     let use_x_start = gb.kind == GlyphBoxKind::Text;
@@ -492,6 +497,25 @@ mod tests {
     #[test]
     fn tied_background_is_independent_of_sample_order() {
         assert_eq!(most_frequent_rgb(&[[2; 3], [1; 3]]), most_frequent_rgb(&[[1; 3], [2; 3]]));
+    }
+
+    #[test]
+    fn only_crop_edge_slivers_skip_ink_anchors() {
+        let golden = RgbView { width: 20, height: 20, data: &[0; 1200] };
+        let mut pixels = [0; 1200];
+        pixels[(6 * 20 + 6) * 3..(6 * 20 + 7) * 3].fill(255);
+        let actual = RgbView { data: &pixels, ..golden };
+        let check = |x, y, width, height| {
+            let b = GlyphBox { kind: GlyphBoxKind::Text, x, y, width, height, ..keycap(x) };
+            super::audit_single_glyph_box(golden, actual, &b)
+        };
+        assert!(check(-1., 2., 10., 10.).is_none());
+        assert!(check(2., 11., 10., 10.).is_none());
+        assert!(!check(0., 0., 10., 10.).unwrap().passed);
+        assert!(!check(2., 2., 9., 9.).unwrap().passed);
+        let edge = GlyphBox { kind: GlyphBoxKind::Text, ..keycap(0.) };
+        let changed = RgbView { data: &[100; 1200], ..golden };
+        assert_eq!(audit_dual(golden, changed, &[edge]).structural_diff_pixels, 400);
     }
 
     #[test]

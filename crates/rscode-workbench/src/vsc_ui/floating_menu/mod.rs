@@ -165,6 +165,16 @@ fn vsc_dropdown_menu_impl(
     drive_open_menu_impl(ui, key, opened_now, use_list_focus_bg, build)
 }
 
+// menu.ts:1851–1855. Only unhandled keys reach menus behind a Quick Input overlay.
+pub(crate) fn track_focus_modality(ui: &Ui<'_>) {
+    let input = ui.input();
+    if input.pressed {
+        state::set_focus_visible_modality(false);
+    } else if !input.keys.is_empty() || !input.shortcuts.is_empty() {
+        state::set_focus_visible_modality(true);
+    }
+}
+
 fn drive_open_menu(
     ui: &mut Ui<'_>,
     key: MenuKey,
@@ -183,13 +193,6 @@ fn drive_open_menu_impl(
 ) -> Option<usize> {
     let is_open = MENU_STATE.with(|s| s.borrow().open_key == Some(key));
     if !is_open {
-        // menu.ts:1851–1855. Keyboard focus can also originate outside the menu.
-        let input = ui.input();
-        if input.pressed {
-            state::set_focus_visible_modality(false);
-        } else if !input.keys.is_empty() || !input.shortcuts.is_empty() {
-            state::set_focus_visible_modality(true);
-        }
         return None;
     }
     let mut builder = VscMenuBuilder::new();

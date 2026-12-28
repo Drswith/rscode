@@ -222,8 +222,14 @@ impl WorkbenchApp {
         }
         items.sort_by_cached_key(|item| {
             let label = item.label.to_lowercase();
-            // Keep contiguous title matches ahead of unordered token matches.
-            let fuzzy = !needle_lower.contains(':') && !label.contains(needle_lower);
+            // commandsQuickAccess.ts:56,147 puts label/word matches ahead of loose matches.
+            let fuzzy = match needle_lower.split_once(':') {
+                Some((category, title)) if !title.trim().is_empty() => {
+                    label.split_once(':').is_none_or(|(prefix, _)| prefix != category)
+                }
+                Some(_) => false,
+                None => !label.contains(needle_lower),
+            };
             (fuzzy, item.label.starts_with("Developer:"), label)
         });
         HISTORY.with_borrow(|recent| {
@@ -247,6 +253,13 @@ impl WorkbenchApp {
         }
         items
     }
+}
+
+#[test]
+fn qualified_query_prefers_the_requested_category() {
+    let app = WorkbenchApp::new(Vec::new());
+    let picks = app.command_items("terminal: create new terminal");
+    assert_eq!(picks[0].action, QuickInputAction::RunCommand(CommandId::TERMINAL_NEW));
 }
 
 #[test]

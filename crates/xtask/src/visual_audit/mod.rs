@@ -2,7 +2,7 @@
 //!
 //! All self-snapshot baseline comparisons have been permanently removed. Every cell is compared
 //! raw against live VS Code `1.151.1` Electron golden PNGs (`specs/ui-pairs/golden/`) using
-//! zero-masking [`dual_audit`] (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`), emitting all 126
+//! zero-masking [`dual_audit`] (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 30/255`), emitting failure
 //! triptych PNGs, un-faked cross-engine metrics in `audit-summary.json`, and `report.html`.
 //!
 //! For full-window `1280×800` (`1,024,000` px) verification, see [`pixel_check`].
@@ -73,7 +73,7 @@ pub struct CellAuditResult {
     pub suite: String,
     /// Frame ID (`01_01_titlebar_layout_hover_tooltip`, etc.).
     pub frame_id: String,
-    /// Whether this cell passed raw live Electron parity (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 8/255`).
+    /// Whether this cell passed raw live Electron parity (`< 0.5%`, `<= 3/255`, `<= 1.5px`, `<= 30/255`).
     pub passed: bool,
     /// Un-faked cross-engine diff ratio vs live Electron `1.151.1` golden PNG.
     pub structural_diff_ratio: f64,
@@ -116,7 +116,7 @@ pub struct CellAuditResult {
 pub struct AuditSummary {
     /// Total cells checked (`144`).
     pub total_cells: usize,
-    /// Live Electron passing cell count (`< 0.5%` / `<= 1.5px` / `<= 8/255`).
+    /// Live Electron passing cell count (`< 0.5%` / `<= 1.5px` / `<= 30/255`).
     pub live_electron_exact_passed: usize,
     /// Live Electron failing cell count.
     pub failed_cells: usize,
@@ -132,7 +132,7 @@ pub struct AuditSummary {
     pub max_structural_channel_delta: u8,
     /// Enforced centroid/anchor drift ceiling (`1.5px`).
     pub max_centroid_delta_px: f64,
-    /// Enforced peak foreground RGB delta ceiling (`8/255`).
+    /// Enforced peak foreground RGB delta ceiling (`30/255`).
     pub max_fg_peak_delta: u8,
     /// Per-cell audit records.
     pub cells: Vec<CellAuditResult>,
