@@ -180,6 +180,7 @@ pub(crate) fn draw_highlighted_slice(
     opts: &super::EditorRenderOptions,
     word: Option<ropey::RopeSlice<'_>>,
     row_y: f32,
+    decorations: Option<&super::decorations::Decorations>,
 ) {
     let seg_str = &line_str[slice_byte_start..slice_byte_end];
     if seg_str.is_empty() {
@@ -225,6 +226,17 @@ pub(crate) fn draw_highlighted_slice(
             frame.rect_clipped(Rect::new(x, row_y, width, opts.line_height), 0.0, bg, clip);
         }
         let style = theme.style_for_span(span, opts.bracket_pair_colorization);
+        // colorizedBracketPairsDecorationProvider.ts:53–66 emits inline decorations.
+        if opts.bracket_pair_colorization && span.bracket_class.is_some()
+            && !style.bold && !style.italic && col >= min_col
+            && let (Some(atlas), Some(fg)) = (decorations, style.fg)
+            && atlas.bracket(frame, (code_x0 + col as f32 * cell_w, row_y + opts.line_height * 0.5),
+                &line_str[s..e], fg, clip)
+        {
+            col += 1;
+            cursor = e;
+            continue;
+        }
         let color = style.fg.map_or(default_fg, to_cpui_color);
         let mut font = base_font;
         if style.bold {

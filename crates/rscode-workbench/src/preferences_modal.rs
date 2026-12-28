@@ -97,6 +97,8 @@ impl WorkbenchApp {
         let rect = preferences_modal_rect(win_w, win_h, maximized);
         let surfaces = &self.colors.widget_surface;
         let shadow = to_cpui_color(surfaces.widget_shadow);
+        let depth = !self.is_dark_theme && self.resolved_settings()
+            .effective_value("workbench.shadows", None).and_then(|v| v.as_bool()).unwrap_or(true);
         let backdrop = shadow.alpha(0.50);
         // editorBorder.css:75 overrides modalEditorPart.css on floating Modern panels.
         let modal_border = to_cpui_color(if crate::vsc_ui::VscPalette::current().modern_ui {
@@ -344,7 +346,7 @@ impl WorkbenchApp {
                     };
                     let theme_pkg = &self.active_theme;
                     let nls = self.nls_catalog.as_ref();
-                    ui.container(Style::column().fill().px(1).overflow_hidden())
+                    ui.container(Style::column().fill().px(1).pb(1).overflow_hidden())
                         .children(|ui| {
                             if is_settings {
                                 settings_act = crate::settings_editor::render::render_settings_editor(
@@ -370,6 +372,9 @@ impl WorkbenchApp {
                                 );
                             }
                         });
+                    if depth {
+                        modal_depth(ui, rect, shadow, self.side_bar_location, self.panel_location);
+                    }
                 })
         });
 
@@ -411,4 +416,69 @@ impl WorkbenchApp {
             }
         }
     }
+}
+
+// editorgroupview.css:14–57 applies to light modal editors too. In Modern,
+// shadows.css:31–32 only clears the variable-based edges.
+fn modal_depth(ui: &mut Ui<'_>, rect: Rect, color: cpui::Color,
+    sidebar: crate::layout::SideBarLocation, panel: crate::layout::PanelLocation,
+) {
+    use crate::layout::{PanelLocation, SideBarLocation};
+    let modern = crate::vsc_ui::VscPalette::current().modern_ui;
+    let mut edges = [if modern { 0 } else { 5 }, 4, 0, 5];
+    if panel == PanelLocation::Right || (panel == PanelLocation::Bottom && sidebar == SideBarLocation::Right) {
+        edges.swap(0, 1);
+        edges[1] = 5;
+    }
+    if panel != PanelLocation::Bottom {
+        edges[3] = 0;
+        if panel == PanelLocation::Top && !modern { edges[2] = 4; }
+    }
+    let (w, h) = (rect.w - 2., rect.h - 2.);
+    for (edge, percent) in edges.into_iter().enumerate().filter(|(_, a)| *a != 0) {
+        let rgb = [color.r, color.g, color.b].map(|v| (v * 255.).round() as u8);
+        let image = ui.local(("editor-depth", edge, percent, rgb), || {
+            let mut pixels = Vec::new();
+            for alpha in depth_profile(percent) {
+                pixels.extend_from_slice(&rgb);
+                pixels.push(alpha);
+            }
+            let n = (pixels.len() / 4) as u32;
+            if edge % 2 == 0 {
+                pixels.as_mut_slice().as_chunks_mut::<4>().0.reverse();
+            }
+            let (x, y) = if edge < 2 { (n, 1) } else { (1, n) };
+            cpui::Bitmap::from_rgba(x, y, pixels)
+        });
+        if let Some(image) = image {
+            let (iw, ih) = image.size();
+            let (width, height) = if edge < 2 { (iw as f32, h) } else { (w, ih as f32) };
+            let x = if edge == 1 { w - width } else { 0. };
+            let y = if edge == 3 { h - height } else { 0. };
+            ui.container(Style::row().absolute().left(x + 1.).top(y + 1.))
+                .children(|ui| { ui.image(&image).size(width, height); });
+        }
+    }
+}
+
+// CSS inset, 5px offset, -4px spread, 10px blur. Integrate a Gaussian
+// from the interior out to the padding edge, truncating at three sigma.
+fn depth_profile(percent: u8) -> [u8; 16] {
+    let sigma = 10.0 / 2.0;
+    let kernel = |x: i32| (-0.5 * (x as f32 / sigma).powi(2)).exp();
+    let total: f32 = (-15..=15).map(kernel).sum();
+    let mut sum = 0.;
+    std::array::from_fn(|i| {
+        sum += kernel(15 - i as i32);
+        (255. * f32::from(percent) / 100. * sum / total).round() as u8
+    })
+}
+
+#[test]
+fn modal_depth_falls_off_towards_content() {
+    let weak = depth_profile(4);
+    let strong = depth_profile(5);
+    assert!(strong.is_sorted());
+    assert_eq!(strong[0], 0);
+    assert!(strong.last() > weak.last());
 }

@@ -57,7 +57,10 @@ pub fn render_settings_editor(
     }
     let browsing = !has_query && state.selected_category.is_none();
 
-    ui.container(Style::column().fill().bg(bg).overflow_hidden())
+    // settingsEditor2.ts:2316 reserves 97px even with Modern's shorter scope tabs.
+    let header = 14 + 26 + 10 + 26 + 14;
+    let bottom = if pal.modern_ui { 72 + 11 + 14 - header } else { 0 };
+    ui.container(Style::column().fill().pb(bottom).bg(bg).overflow_hidden())
         .children(|ui| {
             // --- Top Search & Scope Header (`settingsWidgets.css`: `height: 30px`, `14px` top) ---
             ui.container(Style::column().w_fill().px(24).pt(14).pb(14).gap(10))
@@ -556,15 +559,18 @@ fn group_heading(ui: &mut Ui<'_>, title: &str, color: cpui::Color) {
 
 // settingsEditor2.css:312–324 keeps the count separate, with a 3px gap.
 fn render_toc_label(ui: &mut Ui<'_>, label: &str, fg: cpui::Color, count: usize) {
-    let font = crate::vsc_ui::system_font::system_font();
+    let font = crate::layout::sidebar_font(ui, fg);
+    // Center the CSS ascent/descent box instead of cpui's capital height.
+    let m = ui.font_system().metrics(font);
+    let offset = m.ascent.round() - m.descent.round() - m.cap_height;
     let width = crate::vsc_ui::floating_menu::text_width(ui, label).round();
     let natural = ui.font_system().measure(font, label).ceil();
     ui.container(Style::row().w(width).h(22).items_center()).children(|ui| {
-        setting_text(ui, label).w(natural).truncate().text_color(fg.alpha(0.9))
+        setting_text(ui, label).font_weight(font.weight).mt(offset).w(natural).truncate().text_color(fg.alpha(0.9))
             .aria_label(format_args!("{label} ({count})"));
     });
     // The label already announces the count.
-    setting_text(ui, format_args!("({count})")).text_color(fg.alpha(0.72)).aria_label("");
+    setting_text(ui, format_args!("({count})")).font_weight(font.weight).mt(offset).text_color(fg.alpha(0.72)).aria_label("");
 }
 
 // scrollableElement.ts:694 and scrollbars.css:13–27. The first laid-out

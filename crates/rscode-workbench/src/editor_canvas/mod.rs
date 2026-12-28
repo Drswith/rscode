@@ -1,6 +1,7 @@
 //! Pure-CPU `Frame::cell_*` code editor viewport, gutter, soft word wrap, hit-testing,
 //! and IME caret geometry.
 
+mod decorations;
 mod draw;
 pub mod folds;
 pub mod ink;
