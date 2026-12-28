@@ -215,9 +215,9 @@ fn replacing_a_filtered_picker_reveals_then_fades_the_new_scrollbar() {
         h.frame();
         h.advance(REVEAL);
         let row = h.find(Role::Label, "Primary Side Bar").unwrap().rect();
+        let x = (h.app.quick_input_rect().unwrap().right() - 4.0) as u32;
         let track = |h: &Harness<WorkbenchApp>| {
             let frame = h.snapshot();
-            let x = (frame.width + crate::vsc_ui::QUICK_INPUT_WIDTH as u32) / 2 - 4;
             frame.pixels[(row.y as u32 * frame.width + x) as usize]
         };
         let initial = track(&h);
@@ -228,6 +228,11 @@ fn replacing_a_filtered_picker_reveals_then_fades_the_new_scrollbar() {
         assert_eq!(track(&h), idle, "{theme}");
         h.move_to((row.x, row.y));
         h.advance(REVEAL);
-        assert_ne!(track(&h), idle, "{theme}");
+        assert_eq!(track(&h), initial, "{theme}");
+        h.move_to((x as f32, row.y));
+        h.advance(REVEAL);
+        let hover = h.app.active_theme().colors.widget_surface.scrollbar_slider_hover_background;
+        let expected = hover.blend_over(rscode_theme::Rgba8::rgb(idle));
+        assert_eq!(track(&h), 0xff00_0000 | expected.to_rgb_u32(), "{theme}");
     }
 }

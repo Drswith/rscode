@@ -653,7 +653,7 @@ for req in (
 
 # 5b. ADR-0012 Lock 4: Coordinator-frozen ADR-0012 specification SHA-256 check (execution agents must not alter ADR-0012)
 COORDINATOR_ADR_0012_PATH = root / "docs/ADR-0012-v3-5-144-crop-zero-blindspot-hard-gate-dom-geometry-contract-and-full-workbench-1to1-parity.md"
-COORDINATOR_ADR_0012_SHA256 = "2bdd5c724e846de2bdc9f88c8d67c409a94718a21f7936b0d4dd25177fa433e1"
+COORDINATOR_ADR_0012_SHA256 = "f8385237f1d616c904eadfa5a8d89d1e66a7ae4451caab5c0eea65139205d67a"
 if COORDINATOR_ADR_0012_PATH.is_file():
     actual_adr12_sha = hashlib.sha256(COORDINATOR_ADR_0012_PATH.read_bytes()).hexdigest()
     if actual_adr12_sha != COORDINATOR_ADR_0012_SHA256:

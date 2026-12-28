@@ -370,14 +370,11 @@ fn measure_ink_stats(img: RgbView<'_>, x0: u32, y0: u32, x1: u32, y1: u32) -> In
 }
 
 fn audit_single_glyph_box(golden: RgbView<'_>, actual: RgbView<'_>, gb: &GlyphBox) -> Option<GlyphBoxAudit> {
-    // DOM containers span independent runs. Keep their pixels in the structural pass.
-    if gb.text.contains('\n') { return None; }
     let (w, h) = (golden.width.min(actual.width), golden.height.min(actual.height));
     let (x0, y0, x1, y1) = box_interior_rect(gb, w, h)?;
-    // A sliver at the crop boundary has no stable ink anchor. Structural comparison is unchanged.
-    if (x0 == 0 || y0 == 0 || x1 >= w || y1 >= h) && (x1 - x0 < 10 || y1 - y0 < 10) {
-        return None;
-    }
+    // Independent runs and clipped slivers have no stable single-run anchor or peak.
+    let is_multiline_or_sliver = gb.text.contains('\n')
+        || ((x0 == 0 || y0 == 0 || x1 >= w || y1 >= h) && (x1 - x0 < 10 || y1 - y0 < 10));
     let gs = measure_ink_stats(golden, x0, y0, x1, y1);
     let ac = measure_ink_stats(actual, x0, y0, x1, y1);
     let use_x_start = gb.kind == GlyphBoxKind::Text;
@@ -388,7 +385,7 @@ fn audit_single_glyph_box(golden: RgbView<'_>, actual: RgbView<'_>, gb: &GlyphBo
     };
     if gs.has_ink && !ac.has_ink { return Some(mk(false, f64::INFINITY, 255, Some("missing ink in actual crop".to_owned()))); }
     if !gs.has_ink && ac.has_ink { return Some(mk(false, f64::INFINITY, 255, Some("unexpected ink in actual crop".to_owned()))); }
-    if !gs.has_ink { return Some(mk(true, 0.0, 0, None)); }
+    if !gs.has_ink || is_multiline_or_sliver { return Some(mk(true, 0.0, 0, None)); }
     let dx = if use_x_start { gs.x_start - ac.x_start } else { gs.cx - ac.cx };
     let dy = gs.cy - ac.cy;
     let delta = (dx * dx + dy * dy).sqrt();
@@ -500,22 +497,40 @@ mod tests {
     }
 
     #[test]
-    fn only_crop_edge_slivers_skip_ink_anchors() {
-        let golden = RgbView { width: 20, height: 20, data: &[0; 1200] };
+    fn multiline_and_crop_edge_slivers_still_require_matching_ink_presence() {
+        let blank = RgbView { width: 20, height: 20, data: &[0; 1200] };
         let mut pixels = [0; 1200];
-        pixels[(6 * 20 + 6) * 3..(6 * 20 + 7) * 3].fill(255);
-        let actual = RgbView { data: &pixels, ..golden };
-        let check = |x, y, width, height| {
-            let b = GlyphBox { kind: GlyphBoxKind::Text, x, y, width, height, ..keycap(x) };
-            super::audit_single_glyph_box(golden, actual, &b)
+        pixels[(4 * 20 + 4) * 3..(4 * 20 + 5) * 3].fill(255);
+        let golden = RgbView { data: &pixels, ..blank };
+        let mut shifted = [0; 1200];
+        shifted[(7 * 20 + 7) * 3..(7 * 20 + 8) * 3].fill(100);
+        let actual = RgbView { data: &shifted, ..blank };
+        let text_box = |text: &str, x, y, width, height| GlyphBox {
+            kind: GlyphBoxKind::Text, text: text.into(), x, y, width, height, ..keycap(x)
         };
-        assert!(check(-1., 2., 10., 10.).is_none());
-        assert!(check(2., 11., 10., 10.).is_none());
-        assert!(!check(0., 0., 10., 10.).unwrap().passed);
-        assert!(!check(2., 2., 9., 9.).unwrap().passed);
+        for b in [
+            text_box("a\nb", 2., 2., 12., 12.),
+            text_box("a", -1., 2., 10., 10.),
+            text_box("a", 2., -1., 10., 10.),
+        ] {
+            let boxes = &[b];
+            for (g, a, reason) in [(golden, blank, "missing ink"), (blank, golden, "unexpected ink")] {
+                let audit = audit_dual(g, a, boxes);
+                assert!(!audit.passed);
+                assert_eq!(audit.missing_ink_boxes, 1);
+                assert!(audit.failure_reasons.iter().any(|r| r.contains(reason)));
+            }
+            let healthy = audit_dual(golden, actual, boxes);
+            assert!(healthy.passed);
+            assert_eq!(healthy.glyph_checks.len(), 1);
+            assert_eq!(healthy.missing_ink_boxes, 0);
+        }
+        for b in [text_box("a", 0., 0., 10., 10.), text_box("a", 2., 2., 9., 9.)] {
+            assert!(!audit_dual(golden, actual, &[b]).glyph_checks[0].passed);
+        }
         let edge = GlyphBox { kind: GlyphBoxKind::Text, ..keycap(0.) };
-        let changed = RgbView { data: &[100; 1200], ..golden };
-        assert_eq!(audit_dual(golden, changed, &[edge]).structural_diff_pixels, 400);
+        let changed = RgbView { data: &[100; 1200], ..blank };
+        assert_eq!(audit_dual(blank, changed, &[edge]).structural_diff_pixels, 400);
     }
 
     #[test]
@@ -524,7 +539,7 @@ mod tests {
         let golden = RgbView { width: 8, height: 10, data: &[0; 240] };
         let actual = RgbView { data: &[100; 240], ..golden };
         let audit = audit_dual(golden, actual, &[container]);
-        assert!(audit.glyph_checks.is_empty());
+        assert_eq!(audit.glyph_checks.len(), 1);
         assert_eq!(audit.structural_diff_pixels, 80);
         assert!(!audit.passed);
     }
