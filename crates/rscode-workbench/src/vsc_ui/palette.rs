@@ -207,6 +207,28 @@ pub struct VscPalette {
     pub panel_title_inactive_fg: Color,
     /// `--vscode-panelTitle-activeBorder`
     pub panel_title_active_border: Color,
+    /// `--vscode-statusBarItem-hoverForeground`
+    pub status_bar_item_hover_fg: Color,
+    /// `--vscode-statusBarItem-remoteForeground`
+    pub status_bar_remote_fg: Color,
+    /// `--vscode-statusBarItem-remoteHoverForeground`
+    pub status_bar_remote_hover_fg: Color,
+    /// `--vscode-statusBarItem-remoteBackground`
+    pub status_bar_remote_bg: Color,
+    /// `--vscode-statusBarItem-remoteHoverBackground`
+    pub status_bar_remote_hover_bg: Color,
+    /// `--vscode-statusBarItem-prominentHoverForeground`
+    pub status_bar_prominent_hover_fg: Color,
+    /// `--vscode-statusBarItem-prominentHoverBackground`
+    pub status_bar_prominent_hover_bg: Color,
+    /// `--vscode-statusBar-debuggingForeground`
+    pub status_bar_debugging_fg: Color,
+    /// `--vscode-statusBar-debuggingBackground`
+    pub status_bar_debugging_bg: Color,
+    /// `--vscode-statusBarItem-prominentForeground`
+    pub status_bar_prominent_fg: Color,
+    /// `--vscode-statusBarItem-prominentBackground`
+    pub status_bar_prominent_bg: Color,
 
     // Common workbench semantics
     /// `--vscode-quickInputList-focusBackground` / `--vscode-list-activeSelectionBackground`
@@ -430,6 +452,17 @@ impl VscPalette {
             panel_title_active_fg: rgba_to_color(colors.panel_title_active_fg),
             panel_title_inactive_fg: rgba_to_color(colors.panel_title_inactive_fg),
             panel_title_active_border: rgba_to_color(colors.panel_title_active_border),
+            status_bar_item_hover_fg: rgba_to_color(colors.status_bar_item_hover_fg),
+            status_bar_remote_fg: rgba_to_color(colors.status_bar_remote_fg),
+            status_bar_remote_hover_fg: rgba_to_color(colors.status_bar_remote_hover_fg),
+            status_bar_remote_bg: rgba_to_color(colors.status_bar_remote_bg),
+            status_bar_remote_hover_bg: rgba_to_color(colors.status_bar_remote_hover_bg),
+            status_bar_prominent_hover_fg: rgba_to_color(colors.status_bar_prominent_hover_fg),
+            status_bar_prominent_hover_bg: rgba_to_color(colors.status_bar_prominent_hover_bg),
+            status_bar_debugging_fg: rgba_to_color(colors.status_bar_debugging_fg),
+            status_bar_debugging_bg: rgba_to_color(colors.status_bar_debugging_bg),
+            status_bar_prominent_fg: rgba_to_color(colors.status_bar_prominent_fg.unwrap_or(colors.status_bar_fg)),
+            status_bar_prominent_bg: rgba_to_color(colors.status_bar_prominent_bg),
             list_focus_bg: rgba_to_color(colors.quick_input_list_focus_bg),
             list_focus_fg: rgba_to_color(colors.quick_input_list_focus_fg),
             hover_bg: rgba_to_color(colors.list_hover_bg),

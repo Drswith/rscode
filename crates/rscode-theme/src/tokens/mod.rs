@@ -48,6 +48,23 @@ pub struct WorkbenchColors {
     pub status_bar_prominent_bg: Rgba8,
     /// `statusBarItem.prominentForeground`
     pub status_bar_prominent_fg: Option<Rgba8>,
+    /// `statusBarItem.remoteForeground`
+    pub status_bar_remote_fg: Rgba8,
+    /// `statusBarItem.remoteHoverForeground`
+    pub status_bar_remote_hover_fg: Rgba8,
+    /// `statusBarItem.remoteBackground`
+    pub status_bar_remote_bg: Rgba8,
+    /// `statusBarItem.remoteHoverBackground`
+    pub status_bar_remote_hover_bg: Rgba8,
+    /// `statusBarItem.prominentHoverForeground`
+    pub status_bar_prominent_hover_fg: Rgba8,
+    /// `statusBarItem.prominentHoverBackground`
+    pub status_bar_prominent_hover_bg: Rgba8,
+    /// `statusBar.debuggingForeground`
+    pub status_bar_debugging_fg: Rgba8,
+    /// `statusBar.debuggingBackground`
+    pub status_bar_debugging_bg: Rgba8,
+
     /// `editor.placeholder.foreground` inherits `editorGhostText.foreground`.
     pub editor_placeholder_fg: Option<Rgba8>,
     /// `editorGhostText.foreground` (editorColorRegistry.ts:71).
@@ -221,6 +238,10 @@ pub struct WorkbenchColors {
     pub status_bar_bg: Rgba8,
     /// `statusBar.foreground`
     pub status_bar_fg: Rgba8,
+    /// `statusBarItem.hoverForeground` (falls back to `statusBar.foreground`).
+    pub status_bar_item_hover_fg: Rgba8,
+    /// `statusBarItem.hoverBackground`
+    pub status_bar_item_hover_bg: Rgba8,
     /// `statusBar.border`
     pub status_bar_border: Rgba8,
     /// `quickInput.background`
@@ -397,6 +418,16 @@ impl WorkbenchColors {
             panel_title_inactive_fg: Rgba8::rgb(0x9D9D9D),
             status_bar_bg: Rgba8::rgb(0x181818),
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
+            status_bar_item_hover_fg: Rgba8::rgb(0xFFFFFF),
+            status_bar_item_hover_bg: Rgba8::rgba(0xFFFFFF1F),
+            status_bar_remote_fg: Rgba8::rgb(0xCCCCCC),
+            status_bar_remote_hover_fg: Rgba8::rgb(0xFFFFFF),
+            status_bar_remote_bg: Rgba8::rgba(0x00000000),
+            status_bar_remote_hover_bg: Rgba8::rgba(0x00000000),
+            status_bar_prominent_hover_fg: Rgba8::rgb(0xFFFFFF),
+            status_bar_prominent_hover_bg: Rgba8::rgba(0x00000080),
+            status_bar_debugging_fg: Rgba8::rgb(0xCCCCCC),
+            status_bar_debugging_bg: Rgba8::rgb(0xCC6633),
             status_bar_border: Rgba8::rgb(0x2B2B2B),
             quick_input_bg: Rgba8::rgb(0x222222),
             git_modified_fg: Rgba8::rgb(0xE2C08D),
@@ -547,6 +578,16 @@ impl WorkbenchColors {
             panel_title_inactive_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_bg: Rgba8::rgb(0xF8F8F8),
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
+            status_bar_item_hover_fg: Rgba8::rgb(0x000000),
+            status_bar_item_hover_bg: Rgba8::rgba(0x0000001F),
+            status_bar_remote_fg: Rgba8::rgb(0x3B3B3B),
+            status_bar_remote_hover_fg: Rgba8::rgb(0x000000),
+            status_bar_remote_bg: Rgba8::rgba(0x00000000),
+            status_bar_remote_hover_bg: Rgba8::rgba(0x00000000),
+            status_bar_prominent_hover_fg: Rgba8::rgb(0x000000),
+            status_bar_prominent_hover_bg: Rgba8::rgba(0x00000080),
+            status_bar_debugging_fg: Rgba8::rgb(0x3B3B3B),
+            status_bar_debugging_bg: Rgba8::rgb(0xCC6633),
             status_bar_border: Rgba8::rgb(0xE5E5E5),
             quick_input_bg: Rgba8::rgb(0xF8F8F8),
             git_modified_fg: Rgba8::rgb(0x895503),

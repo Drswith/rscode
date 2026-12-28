@@ -37,12 +37,23 @@ impl WorkbenchApp {
         let hard_borders = metrics.has_hard_chrome_borders();
         // Live Electron `1.151.1` keeps Status Bar directly on `statusBar.background`
         // (`#191A1B` Dark 2026, `#FAFAFD` Light 2026, `#181818` Dark Modern) rather than `shell_bg`.
-        let bg = to_cpui_color(self.colors.status_bar_bg);
-        let fg = to_cpui_color(self.colors.status_bar_fg);
+        // statusbarColorProvider.ts excludes initialization and honors the user opt-out.
+        use crate::debug::DebugSessionStatus::{Running, Stopped};
+        let debugging = matches!(self.debug.status, Running | Stopped)
+            && ui.local(("debug-status-color", self.settings_revision), || {
+                self.resolved_settings().effective_value("debug.enableStatusBarColor", None)
+                    .and_then(|v| v.as_bool()).unwrap_or(true)
+            });
+        let (bg, fg) = if debugging {
+            (self.colors.status_bar_debugging_bg, self.colors.status_bar_debugging_fg)
+        } else {
+            (self.colors.status_bar_bg, self.colors.status_bar_fg)
+        };
+        let (bg, fg) = (to_cpui_color(bg), to_cpui_color(fg));
         let border = to_cpui_color(self.colors.status_bar_border);
-        // theme.ts: statusBarItem.hoverBackground defaults to 12% white or black.
-        let channel = if self.is_dark_theme { 1.0 } else { 0.0 };
-        let hover_bg = Color { r: channel, g: channel, b: channel, a: 0.12 };
+        let hover_fg = to_cpui_color(self.colors.status_bar_item_hover_fg);
+        let hover_bg = to_cpui_color(self.colors.status_bar_item_hover_bg);
+        let normal = (crate::transparent(), fg, hover_fg, hover_bg);
         let bar_h = metrics.status_bar_height();
         let item_h = metrics.status_bar_item_height();
 
@@ -121,10 +132,16 @@ impl WorkbenchApp {
                         // 1. Remote / Window capsule
                         if sb_vis.is_visible(StatusBarItemId::RemoteHost) {
                             let remote_badge = self.remote.status_badge();
-                            let (_, rem_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, fg);
+                            let remote = if remote_badge.is_some() && self.colors.status_bar_remote_bg.a != 0 {
+                                (to_cpui_color(self.colors.status_bar_remote_bg), to_cpui_color(self.colors.status_bar_remote_fg),
+                                 to_cpui_color(self.colors.status_bar_remote_hover_fg), to_cpui_color(self.colors.status_bar_remote_hover_bg))
+                            } else {
+                                normal
+                            };
+                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_h, is_modern, remote, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, item_fg);
                                 if let Some(badge) = remote_badge {
-                                    ui.text(badge).text_size(12).font_semibold().text_color(fg);
+                                    ui.text(badge).text_size(12).font_semibold().text_color(status_ink(badge, item_fg));
                                 }
                             });
                             if rem_resp.hovered() {
@@ -143,15 +160,15 @@ impl WorkbenchApp {
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
                         if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
-                            let (_, br_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
+                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_h, is_modern, normal, |ui, item_fg| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
                                 let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
                                     "git-commit"
                                 } else {
                                     "git-branch"
                                 };
-                                render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, fg);
-                                ui.text(branch).text_size(12).text_color(fg);
+                                render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, item_fg);
+                                ui.text(branch).text_size(12).text_color(status_ink(branch, item_fg));
                             });
                             if br_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -170,23 +187,23 @@ impl WorkbenchApp {
                             } else {
                                 ("cloud-upload", "Publish Branch (unavailable)")
                             };
-                            let (_, resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, fg);
+                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_h, is_modern, normal, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, item_fg);
                             });
                             workbench_tooltip(ui, &resp, title, None, Side::Top, &self.keymap, when_ctx);
                         }
 
                         // 3. Problems counter
                         if sb_vis.is_visible(StatusBarItemId::Problems) {
-                            let (_, diag_resp) = status_item_box(ui, item_h, is_modern, hover_bg, |ui| {
-                                render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, fg);
+                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_h, is_modern, normal, |ui, item_fg| {
+                                render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, item_fg);
                                 ui.text(self.diagnostics.error_count_str())
                                     .text_size(12)
-                                    .text_color(fg);
-                                render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, fg);
+                                    .text_color(item_fg);
+                                render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, item_fg);
                                 ui.text(self.diagnostics.warning_count_str())
                                     .text_size(12)
-                                    .text_color(fg);
+                                    .text_color(item_fg);
                             });
                             if diag_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
@@ -217,6 +234,7 @@ impl WorkbenchApp {
                             &self.ext_ui,
                             ui,
                             fg,
+                            hover_fg,
                             hover_bg,
                             &self.keymap,
                             when_ctx,
@@ -238,7 +256,7 @@ impl WorkbenchApp {
                         let label_text = |ui: &mut Ui<'_>, text: &str, fg: Color| {
                             let width = ui.font_system().measure(font, text) + font.letter_spacing;
                             ui.text(text).font(font.kind).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
-                                .letter_spacing(font.letter_spacing).w(width).text_color(fg);
+                                .letter_spacing(font.letter_spacing).w(width).text_color(status_ink(text, fg));
                         };
                         // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
                         if let Some(label) = attribution.as_deref() {
@@ -248,30 +266,41 @@ impl WorkbenchApp {
                             let available = ui.window_size().0 * 0.4 - 16.0 - 2.0 * (3.0 + 5.0) - space.floor();
                             let width = (ui.font_system().measure(font, label) + font.letter_spacing + space.fract())
                                 .min(available.max(0.0));
+                            let (blame_hov, blame_prev) = status_item_hover_state(ui, 0x5b00_0010_u64);
+                            let blame_fg = if blame_hov { hover_fg } else { fg };
                             let (_, resp) = ui.container(entry.gap(space.floor()))
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     // statusbarpart.css inherits the label ink, codicon.css uses grayscale smoothing.
-                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(fg));
+                                    render_codicon(ui, icons, font_kinds, "git-commit", "●", 16.0, crate::vsc_ui::codicon_ink(blame_fg));
                                     ui.text(label).font(font.kind).w(width).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
-                                        .letter_spacing(font.letter_spacing).truncate().text_color(fg);
+                                        .letter_spacing(font.letter_spacing).truncate().text_color(blame_fg);
                                 });
+                            record_status_item_rect(ui, 0x5b00_0010_u64, blame_prev, resp.rect());
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
                             let prominent = to_cpui_color(self.colors.status_bar_prominent_bg);
-                            let text = self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color);
+                            let key = 0x5b00_0012_u64;
+                            let (hovered, prev) = status_item_hover_state(ui, key);
+                            let text = if hovered {
+                                to_cpui_color(self.colors.status_bar_prominent_hover_fg)
+                            } else {
+                                self.colors.status_bar_prominent_fg.map_or(fg, to_cpui_color)
+                            };
                             // statusbarpart.css: .has-background-color absorbs both 3px margins.
                             // Align the 12px label baseline with the adjacent Codicon line box.
-                            ui.container(entry.mx(0).px(8).bg(prominent))
-                                .hover(|s| s.bg(hover_bg))
-                                .children(|ui| {
-                                    label_text(ui, "Screen Reader Optimized", text);
-                                });
+                            let (_, resp) = ui.container(entry.mx(0).px(8).bg(prominent))
+                                .hover(|s| s.bg(to_cpui_color(self.colors.status_bar_prominent_hover_bg)))
+                                .children_with_response(|ui| label_text(ui, "Screen Reader Optimized", text));
+                            record_status_item_rect(ui, key, prev, resp.rect());
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
+                            let (cur_hov, cur_prev) = status_item_hover_state(ui, 0x5b00_0011_u64);
+                            let cur_fg = if cur_hov { hover_fg } else { fg };
                             let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| label_text(ui, cursor_label, fg));
+                                .children_with_response(|ui| label_text(ui, cursor_label, cur_fg));
+                            record_status_item_rect(ui, 0x5b00_0011_u64, cur_prev, cur_resp.rect());
                             if cur_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -302,16 +331,23 @@ impl WorkbenchApp {
                                 && let Some(language) = syntax_language
                             {
                                 style = entry.ml(0).mr(5).px(3);
-                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).children_with_response(|ui| {
-                                    render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, fg);
+                                let (ls_hov, ls_prev) = status_item_hover_state(ui, 0x5b00_001f_u64);
+                                let ls_fg = if ls_hov { hover_fg } else { fg };
+                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).hover(|s| s.bg(hover_bg)).children_with_response(|ui| {
+                                    render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, ls_fg);
                                 });
+                                record_status_item_rect(ui, 0x5b00_001f_u64, ls_prev, status.rect());
                                 workbench_tooltip(ui, &status, language.display_name(), None, Side::Top, &self.keymap, when_ctx);
                             }
                             if !sb_vis.is_visible(item_id) {
                                 continue;
                             }
+                            let key = 0x5b00_0020_u64 + item_id as u64;
+                            let (item_hov, item_prev) = status_item_hover_state(ui, key);
+                            let item_fg = if item_hov { hover_fg } else { fg };
                             let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg))
-                                .children_with_response(|ui| label_text(ui, label, fg));
+                                .children_with_response(|ui| label_text(ui, label, item_fg));
+                            record_status_item_rect(ui, key, item_prev, r.rect());
                             if r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -330,6 +366,7 @@ impl WorkbenchApp {
                                 is_modern,
                                 hover_bg,
                                 fg,
+                                hover_fg,
                                 icons,
                                 font_kinds,
                                 &self.keymap,
@@ -368,20 +405,60 @@ impl WorkbenchApp {
     }
 }
 
+fn status_item_hover_state(ui: &mut Ui<'_>, key: u64) -> (bool, cpui::Rect) {
+    let last_rect = ui.local_mut(key, || cpui::Rect::new(0.0, 0.0, 0.0, 0.0), |r| *r);
+    let hovered = ui
+        .input()
+        .pointer
+        .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+    (hovered, last_rect)
+}
+
+fn record_status_item_rect(ui: &mut Ui<'_>, key: u64, prev: cpui::Rect, next: cpui::Rect) {
+    if next.w > 0.0 && next != prev {
+        ui.local_mut(key, || next, |r| *r = next);
+    }
+}
+
 fn status_item_box(
     ui: &mut Ui<'_>,
+    key: u64,
     item_h: f32,
     is_modern: bool,
-    hover_bg: Color,
-    content: impl FnOnce(&mut Ui<'_>),
+    (bg, fg, hover_fg, hover_bg): (Color, Color, Color, Color),
+    content: impl FnOnce(&mut Ui<'_>, Color),
 ) -> ((), cpui::Response) {
-    let mut style = Style::row().h(item_h).px(5).gap(4).items_center();
+    let (hovered, prev) = status_item_hover_state(ui, key);
+    let item_fg = if hovered { hover_fg } else { fg };
+    let mut style = Style::row().bg(bg).h(item_h).px(5).gap(4).items_center();
     if is_modern {
         style = style.rounded(STATUS_BAR_ITEM_RADIUS);
     }
-    ui.container(style)
+    let out = ui
+        .container(style)
         .hover(|s| s.bg(hover_bg))
-        .children_with_response(content)
+        .children_with_response(|ui| content(ui, item_fg));
+    record_status_item_rect(ui, key, prev, out.1.rect());
+    out
+}
+
+// cpui-test exposes label geometry and pixels but omits the original text color.
+#[cfg(test)]
+thread_local! {
+    static WATCH_LABEL: std::cell::Cell<(&'static str, Option<Color>)> = const {
+        std::cell::Cell::new(("", None))
+    };
+}
+
+fn status_ink(_label: &str, ink: Color) -> Color {
+    #[cfg(test)]
+    {
+        let (label, _) = WATCH_LABEL.get();
+        if label == _label {
+            WATCH_LABEL.set((label, Some(ink)));
+        }
+    }
+    ink
 }
 
 #[test]
@@ -427,4 +504,83 @@ fn status_picker_does_not_inherit_a_warm_command_center_hover() {
     assert!(crate::vsc_ui::active_tooltip_id().is_none());
     h.advance(Duration::from_millis(150));
     assert!(crate::vsc_ui::active_tooltip_id().is_some());
+}
+
+#[test]
+fn status_label_hover_colors_and_remote_badge_pixels_match_theme() {
+    use cpui_test::{Harness, Role, Setup};
+    use rscode_theme::Rgba8;
+
+    for theme in ["Light 2026", "Dark 2026", "Light Modern", "Dark Modern"] {
+        let mut app = WorkbenchApp::new(Vec::new());
+        let settings = format!(r#"{{"workbench.colorTheme":"{theme}","editor.accessibilitySupport":"on"}}"#);
+        app.apply_settings_jsonc(Some(&settings), None).unwrap();
+        app.open_memory_buffer("sample.rs".into(), "fn main() {}", false);
+        app.remote.status_badge = Some("SSH: host".into());
+        let mut fonts = cpui_test::fonts();
+        app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+        let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+        h.settle();
+        let badge = h.find(Role::Label, "SSH: host").unwrap();
+        let r = badge.rect();
+        let pixels = |h: &Harness<WorkbenchApp>| {
+            let s = h.snapshot();
+            let mut out = Vec::new();
+            for y in r.y.ceil() as usize..r.bottom().floor() as usize {
+                for x in r.x.ceil() as usize - 16..r.right().floor() as usize {
+                    out.push(s.pixels[y * s.width as usize + x] & 0xffffff);
+                }
+            }
+            out
+        };
+        let c = h.app.colors.clone();
+        assert_eq!(c.status_bar_remote_fg, Rgba8::rgb(0xffffff));
+        let (ink, bg) = match theme {
+            "Light 2026" => (0xffffff, 0x0063c1ff),
+            "Dark 2026" => (0xffffff, 0x2b718fff),
+            "Light Modern" => (0, 0x1f1f1f11),
+            "Dark Modern" => (0xffffff, 0xf1f1f133),
+            _ => unreachable!(),
+        };
+        assert_eq!(c.status_bar_remote_hover_fg, Rgba8::rgb(ink));
+        assert_eq!(c.status_bar_remote_hover_bg, Rgba8::rgba(bg));
+        assert!(pixels(&h).contains(&c.status_bar_remote_bg.to_rgb_u32()));
+        let normal = if theme.starts_with("Light") { 0 } else { 0xffffff };
+        for (label, expected) in [
+            ("Rust", normal),
+            ("Ln 1, Col 1", normal),
+            ("main", normal),
+            ("Screen Reader Optimized", ink),
+            ("SSH: host", ink),
+        ] {
+            let bar = h.app.last_layout.status_bar_rect.unwrap();
+            let pos = h.all(Role::Label).into_iter()
+                .find(|el| el.name() == Some(label) && bar.contains(el.center().0, el.center().1))
+                .unwrap_or_else(|| panic!("{theme} missing {label}")).center();
+            h.move_to(pos);
+            WATCH_LABEL.set((label, None));
+            h.frame();
+            assert_eq!(WATCH_LABEL.get().1, Some(Color::hex(expected)), "{theme} {label}");
+        }
+        h.move_to(badge.center());
+        h.frame();
+        let hovered = pixels(&h);
+        let surface = Rgba8::rgba(bg).blend_over(c.status_bar_bg);
+        assert!(hovered.contains(&surface.to_rgb_u32()), "{theme} {surface:?}");
+        h.move_to((640.0, 400.0));
+        h.app.colors.status_bar_remote_bg = c.status_bar_remote_hover_bg;
+        h.app.colors.status_bar_remote_fg = Rgba8::rgb(ink);
+        h.frame();
+        assert_eq!(pixels(&h), hovered, "{theme}");
+        h.app.colors.status_bar_remote_fg = surface;
+        h.frame();
+        assert!(pixels(&h).iter().all(|&p| p == surface.to_rgb_u32()));
+
+        h.app.debug.status = crate::debug::DebugSessionStatus::Running;
+        h.settle();
+        h.move_to(h.find(Role::Label, "Rust").unwrap().center());
+        WATCH_LABEL.set(("Rust", None));
+        h.frame();
+        assert_eq!(WATCH_LABEL.get().1, Some(Color::hex(normal)), "{theme} Debug");
+    }
 }

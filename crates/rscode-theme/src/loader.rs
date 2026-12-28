@@ -254,6 +254,19 @@ impl ThemeLoader {
         if !has("editor.foreground") && let Some(c) = base_fg { colors.editor_fg = c; }
         if !has("panel.border") && let Some(c) = base_border { colors.panel_border = c; }
         if !has("statusBar.border") && let Some(c) = base_border { colors.status_bar_border = c; }
+        if !has("statusBarItem.hoverForeground") {
+            colors.status_bar_item_hover_fg = colors.status_bar_fg;
+        }
+        if !has("statusBarItem.remoteForeground") { colors.status_bar_remote_fg = colors.status_bar_fg; }
+        if !has("statusBarItem.remoteHoverForeground") {
+            colors.status_bar_remote_hover_fg = colors.status_bar_item_hover_fg;
+        }
+        if !has("statusBarItem.remoteHoverBackground") { colors.status_bar_remote_hover_bg = colors.status_bar_item_hover_bg; }
+        if !has("statusBarItem.prominentHoverForeground") {
+            colors.status_bar_prominent_hover_fg = colors.status_bar_item_hover_fg;
+        }
+        if !has("statusBarItem.prominentHoverBackground") { colors.status_bar_prominent_hover_bg = colors.status_bar_item_hover_bg; }
+        if !has("statusBar.debuggingForeground") { colors.status_bar_debugging_fg = colors.status_bar_fg; }
         if !has("quickInput.background") && let Some(c) = get_color("editorWidget.background") {
             colors.quick_input_bg = c;
         }

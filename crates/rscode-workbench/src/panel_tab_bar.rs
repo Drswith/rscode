@@ -24,10 +24,12 @@ pub(super) fn render_modern_connected_panel_tab(
     active: bool,
     prev_is_active: bool,
     next_is_active: bool,
+    show_left_divider: bool,
     slot_h: f32,
     active_bg: Color,
     inactive_bg: Color,
     card_border: Color,
+    tab_divider: Color,
     hover_pill_bg: Color,
     active_fg: Color,
     hover_fg: Color,
@@ -72,11 +74,9 @@ pub(super) fn render_modern_connected_panel_tab(
             })
     } else {
         let (slot_resp, _) = ui
-            // tabs.css:894–903 and connectedPaneTabs.css:115–127. The preceding
-            // divider occupies one of the two pixels of the indicator inset.
-            .container(Style::row().h(slot_h)
-                .pl(if first || prev_is_active { 2 } else { 1 })
-                .pr(if first { 1 } else { 2 }).bg(inactive_bg).items_center())
+            // tabs.css:894–903 & connectedPaneTabs.css:115–127. Symmetric 2px outer margins
+            // with an overlay 1x16px seam divider hidden whenever either neighbor is active or hovered.
+            .container(Style::row().h(slot_h).px(2).bg(inactive_bg).items_center())
             .children_with_response(|ui| {
                 ui.container(
                     Style::row()
@@ -87,6 +87,9 @@ pub(super) fn render_modern_connected_panel_tab(
                         .h(1.0)
                         .bg(card_border),
                 );
+                if show_left_divider {
+                    render_panel_tab_divider(ui, tab_divider);
+                }
                 if prev_is_active {
                     render_panel_concave_shoulder(ui, true, active_bg, inactive_bg, card_border);
                 }
@@ -145,24 +148,9 @@ pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: 
     }
 }
 
-pub(super) fn render_panel_tab_divider(
-    ui: &mut Ui<'_>,
-    tab_h: f32,
-    rail_bg: Color,
-    card_border: Color,
-    tab_divider: Color,
-) {
-    ui.container(Style::row().w(1).h(tab_h).bg(rail_bg).center())
+pub(super) fn render_panel_tab_divider(ui: &mut Ui<'_>, tab_divider: Color) {
+    ui.container(Style::row().absolute().left(0.0).top(0.0).bottom(1.0).w(1.0).center())
         .children(|ui| {
-            ui.container(
-                Style::row()
-                    .absolute()
-                    .left(0.0)
-                    .right(0.0)
-                    .bottom(0.0)
-                    .h(1.0)
-                    .bg(card_border),
-            );
             ui.container(Style::row().w(1).h(16).bg(tab_divider))
                 .children(|_| {});
         });

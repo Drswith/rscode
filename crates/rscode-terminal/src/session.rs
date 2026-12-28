@@ -41,7 +41,7 @@ pub struct TerminalSpawnOptions {
 pub struct TerminalSession {
     /// Unique numeric session identifier.
     pub id: u64,
-    /// Dynamic display title (updated when OSC `0`/`2` title sequences arrive).
+    /// Process/shell display title (e.g. `"zsh"`), never overwritten by OSC `0`/`2` sequences.
     pub title: String,
     /// Current terminal width in columns.
     pub cols: u16,
@@ -132,16 +132,29 @@ impl TerminalSession {
         }
     }
 
+    /// Process or shell basename title (e.g. `"zsh"`), corresponding to `${process}`.
+    #[must_use]
+    pub fn process_title(&self) -> &str {
+        &self.title
+    }
+
+    /// Updates the process/shell title without affecting [`Self::sequence_title`].
+    pub fn set_process_title(&mut self, title: impl Into<String>) {
+        self.title = title.into();
+    }
+
+    /// Latest dynamic title set by OSC `0` or OSC `2` sequences, corresponding to `${sequence}`.
+    #[must_use]
+    pub fn sequence_title(&self) -> &str {
+        self.grid.title()
+    }
+
     /// Feeds raw VT/ANSI output bytes directly into the parser and cell grid.
     pub fn feed_output(&mut self, bytes: &[u8]) {
         if bytes.is_empty() {
             return;
         }
         self.parser.advance(&mut self.grid, bytes);
-        let dynamic_title = self.grid.title();
-        if !dynamic_title.is_empty() && self.title != dynamic_title {
-            self.title = dynamic_title.to_owned();
-        }
     }
 
     /// Writes raw user input bytes to the child PTY stdin stream.
@@ -186,10 +199,6 @@ impl TerminalSession {
             match event {
                 PtyEvent::Output(bytes) => {
                     self.parser.advance(&mut self.grid, &bytes);
-                    let dynamic_title = self.grid.title();
-                    if !dynamic_title.is_empty() && self.title != dynamic_title {
-                        self.title = dynamic_title.to_owned();
-                    }
                 }
                 PtyEvent::Exited(code) => {
                     self.cached_exit_code = Some(code);
