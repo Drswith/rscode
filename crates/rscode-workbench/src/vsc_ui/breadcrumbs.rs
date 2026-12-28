@@ -79,14 +79,14 @@ impl VscBreadcrumbs {
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
     ) -> VscBreadcrumbsOutput {
-        Self::show_selected(ui, segments, None, None::<(&str, std::time::Duration)>)
+        Self::show_selected(ui, segments, None, |_, _| {})
     }
 
     pub(crate) fn show_selected(
         ui: &mut Ui<'_>,
         segments: &[VscBreadcrumbSegment<'_>],
         selected: Option<usize>,
-        file_path: Option<(impl std::fmt::Display, std::time::Duration)>,
+        mut file_hover: impl FnMut(&mut Ui<'_>, &Response),
     ) -> VscBreadcrumbsOutput {
         let pal = VscPalette::current();
         let codicon_font = active_codicon_font();
@@ -182,8 +182,8 @@ impl VscBreadcrumbs {
                             }
                             label.clicked()
                         });
-                    if seg.is_seti_icon && selected.is_none() && let Some((path, delay)) = &file_path {
-                        super::tabs::resource_hover(ui, &seg_resp, path, *delay, None);
+                    if seg.is_seti_icon && selected.is_none() {
+                        file_hover(ui, &seg_resp);
                     }
                     if idx < seg_rects.len() {
                         seg_rects[idx] = seg_resp.rect();

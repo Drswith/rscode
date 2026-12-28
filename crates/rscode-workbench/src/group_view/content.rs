@@ -124,9 +124,12 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     total_len += 1;
                 }
                 let selected = breadcrumb_picker::selected_segment(group.id, tab.id);
-                let out = VscBreadcrumbs::show_selected(
-                    ui, &segs[..total_len], selected, Some((super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay)),
-                );
+                let out = VscBreadcrumbs::show_selected(ui, &segs[..total_len], selected, |ui, item| {
+                    crate::vsc_ui::tabs::resource_hover(
+                        ui, item, super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay,
+                        None, |ui, bounds| breadcrumb_glass(ui, bounds, ctx, tab),
+                    );
+                });
                 if let Some(clicked_idx) = out.clicked_index {
                     let is_sym = breadcrumb_picker::is_symbol_segment_idx(
                         tab.kind,
@@ -411,4 +414,155 @@ fn render_external_conflict_banner(
             }
         });
     });
+}
+
+// frostedGlass.css:12,59–63,156–174 and layoutService.ts:64–68. Filter the
+// editor under the breadcrumb, then apply the hover tint inside its padding box.
+fn breadcrumb_glass(
+    ui: &mut Ui<'_>,
+    bounds: Rect,
+    ctx: &GroupRenderCtx<'_>,
+    tab: &crate::editor_groups::EditorTab,
+) -> Option<cpui::Bitmap> {
+    use crate::editor_canvas::{EDITOR_FONT_SIZE, EDITOR_TAB_WIDTH, EditorLayout, char_cell_width};
+    use crate::vsc_ui::{CORNER_RADIUS_LARGE, STROKE_THICKNESS};
+
+    let view = ctx.tab_views.get(&tab.id)?;
+    let entry = ctx.buffers.get(ctx.path_to_buffer.get(&tab.rel_path)?)?;
+    let canvas = view.last_rect;
+    if !view.folded_lines.is_empty() || bounds.intersect(canvas) != bounds {
+        return None;
+    }
+    let (w, h) = (bounds.w as usize, bounds.h as usize);
+    let radius = CORNER_RADIUS_LARGE - STROKE_THICKNESS;
+    if bounds.w < 2.0 * radius || bounds.h < 2.0 * radius {
+        return None;
+    }
+    let c = &ctx.theme.colors;
+    let buf = &entry.buffer;
+    let caret = buf.selections().primary();
+    let current = caret.is_caret().then(|| buf.char_to_point(caret.head).line);
+    let tab_width = entry.indent_override.map_or(EDITOR_TAB_WIDTH, |(_, n)| n.max(1));
+    let font = ui.font_system().metrics(cpui::Font::mono(EDITOR_FONT_SIZE));
+    let layout = EditorLayout::compute(buf.line_count(), font.cell);
+    let x0 = canvas.x - bounds.x + layout.code_origin_x - view.scroll_x;
+    let y0 = canvas.y - bounds.y + layout.pad_top - view.scroll_y;
+    let tint = c.widget_surface.editor_hover_widget_background;
+    let key = (
+        "breadcrumb-glass", tab.id, buf.version(), current, tab_width, ctx.settings_revision,
+        [w, h], [x0, y0, font.cell, font.x_height].map(f32::to_bits),
+        [tint, c.editor_bg, c.editor_fg, c.editor_line_highlight_bg],
+    );
+    ui.local(key, || {
+        const SIGMA: f32 = 12.0;
+        const REACH: i32 = (3.0 * SIGMA) as i32;
+        let kernel = std::array::from_fn::<_, { (2 * REACH + 1) as usize }, _>(|i| {
+            (-0.5 * ((i as i32 - REACH) as f32 / SIGMA).powi(2)).exp()
+        });
+        let sum = kernel.iter().sum::<f32>();
+        let weight = |d: f32| {
+            kernel.get((d.round() as i32 + REACH) as usize).copied().unwrap_or_default() / sum
+        };
+        let mut ink = vec![0.0; w * h];
+        let mut highlight = vec![0.0; h];
+        let mut row = vec![0.0; w];
+        let first = (view.scroll_y / layout.line_h).floor().max(0.0) as u32;
+        for line in first..buf.line_count() {
+            let top = y0 + line as f32 * layout.line_h;
+            if top >= bounds.h + REACH as f32 {
+                break;
+            }
+            if current == Some(line) {
+                for (j, value) in highlight.iter_mut().enumerate() {
+                    *value = (0..layout.line_h as usize).map(|i| weight(j as f32 - top - i as f32)).sum();
+                }
+            }
+            // As in Quick Input, sample the text at cell centers with blockRenderChar
+            // coverage (minimapCharRenderer.ts:111) over the font's x-height.
+            row.fill(0.0);
+            let mut col = 0;
+            for ch in buf.rope().line(line as usize).chars() {
+                let cells = char_cell_width(ch, col, tab_width);
+                let width = cells as f32 * layout.cell_w;
+                let center = x0 + col as f32 * layout.cell_w + width * 0.5;
+                if center > bounds.w + REACH as f32 {
+                    break;
+                }
+                col += cells;
+                if ch.is_whitespace() {
+                    continue;
+                }
+                let start = (center - REACH as f32).max(0.0) as usize;
+                let end = (center + REACH as f32).ceil() as usize;
+                for (i, coverage) in row.iter_mut().enumerate().take(end).skip(start) {
+                    *coverage += width * font.x_height * 0.5 * weight(i as f32 + 0.5 - center);
+                }
+            }
+            for (j, dst) in ink.chunks_exact_mut(w).enumerate() {
+                let dy = weight(j as f32 + 0.5 - top - layout.line_h * 0.5);
+                for (value, area) in dst.iter_mut().zip(&row) {
+                    *value += area * dy;
+                }
+            }
+        }
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        let active = c.editor_line_highlight_bg.composite_over(c.editor_bg);
+        for (y, row) in ink.chunks_exact(w).enumerate() {
+            let surface = c.editor_bg.mix(active, highlight[y]);
+            for (x, &density) in row.iter().enumerate() {
+                let base = surface.mix(c.editor_fg, density);
+                let color = base.mix(tint.opaque(), tint.alpha_f32() * 0.8);
+                let alpha = padding_coverage(x, y, w, h, radius);
+                rgba.extend([color.r, color.g, color.b, (alpha * 255.0).round() as u8]);
+            }
+        }
+        cpui::Bitmap::from_rgba(w as u32, h as u32, rgba)
+    })
+}
+
+// Same rounded padding-box rasterization as vsc_ui/tooltip/glass.rs.
+// Integrate the unit tent over the signed distance to the rounded rectangle.
+fn padding_coverage(x: usize, y: usize, w: usize, h: usize, radius: f32) -> f32 {
+    let dx = radius - (x.min(w - 1 - x) as f32 + 0.5);
+    let dy = radius - (y.min(h - 1 - y) as f32 + 0.5);
+    let inside = radius - dx.max(0.).hypot(dy.max(0.));
+    let tail = (1. - inside.abs()).max(0.).powi(2) * 0.5;
+    if inside >= 0. { 1. - tail } else { tail }
+}
+
+#[test]
+fn breadcrumb_glass_clips_all_four_corners_equally() {
+    let radius = crate::vsc_ui::CORNER_RADIUS_LARGE - crate::vsc_ui::STROKE_THICKNESS;
+    let coverage = |x, y| padding_coverage(x, y, 48, 23, radius);
+    assert_eq!(coverage(0, 0), coverage(47, 22));
+    assert_eq!(coverage(0, 0), coverage(0, 22));
+    assert_eq!(coverage(0, 0), coverage(47, 0));
+    assert!(coverage(0, 0) < coverage(24, 0));
+    assert_eq!(coverage(24, 11), 1.);
+}
+
+#[test]
+fn clicking_outline_ellipsis_between_symbols_opens_picker() {
+    use crate::WorkbenchApp;
+    use cpui_test::{Harness, Role, Setup};
+
+    let mut fonts = cpui_test::fonts();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(WorkbenchApp::configure_fonts(&mut fonts));
+    app.open_memory_buffer(
+        "src/example.ts".into(),
+        "export function start() {}\n\nexport function finish() {}\n",
+        false,
+    );
+    app.goto_line_in_active_tab(2, Some(1));
+    let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
+    h.settle();
+    let item = h.find(Role::Label, "…").expect("outline between symbols");
+    h.click_at(item.center());
+    h.settle();
+    assert!(h.find(Role::Label, "start").is_some());
+    assert!(h.find(Role::Label, "finish").is_some());
+    h.key(cpui::Key::Escape);
+    h.settle();
+    assert!(h.find(Role::Label, "finish").is_none());
 }
