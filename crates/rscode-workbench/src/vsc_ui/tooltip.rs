@@ -406,6 +406,10 @@ impl VscHoverTooltip {
         card_rect
     }
 
+    pub(crate) fn should_show_attached(ui: &mut Ui<'_>, anchor: &Response) -> bool {
+        Self::should_show(ui, anchor, TOOLTIP_DELAY, Some(HoverGroup::Workbench), None)
+    }
+
     /// Attaches a stateful warm-delay compact tooltip displaying inline plain text `Label (⌘B)`
     /// with a `5px` directional caret pointing toward `anchor` (zero 3D keycap badges, zero
     /// allocations when hidden).
@@ -416,7 +420,7 @@ impl VscHoverTooltip {
         shortcut: Option<impl Display>,
         side: Side,
     ) -> Option<Rect> {
-        if !Self::should_show(ui, anchor, TOOLTIP_DELAY, Some(HoverGroup::Workbench), None) {
+        if !Self::should_show_attached(ui, anchor) {
             return None;
         }
         Self::render_label(ui, anchor.rect(), label, shortcut, side, None)

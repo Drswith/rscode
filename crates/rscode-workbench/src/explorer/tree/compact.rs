@@ -208,8 +208,8 @@ pub fn render_explorer_tree_compact(
                     clicked_segment: None,
                     hovered_segment: None,
                 };
-                let trailing = if row.is_dir && badge.is_some() {
-                    super::bubble_metrics().1
+                let trailing = if badge.is_some() {
+                    super::decoration_margin(row.is_dir)
                 } else {
                     12.0
                 };

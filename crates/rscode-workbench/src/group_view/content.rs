@@ -307,12 +307,14 @@ pub(super) fn render_group_body(
             && (ctx.editor_focused || ctx.focus_editor_pending);
         let overlay = crate::editor_canvas::overlays::update(
             ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
+            ctx.lang_settings.get(&entry.language).unwrap_or(ctx.default_settings), ctx.theme,
             is_group_active && !modal && (editor_focus || preview.is_some()),
             is_group_active && ctx.find_matches.is_some(), modal, covered, ctx.leaf_count > 1,
         );
-        if minimap || overlay.opacity > 0.0 || overlay.bulb || overlay.covered {
+        if minimap || overlay.opacity > 0.0 || overlay.bulb || overlay.covered || overlay.decorations.is_some() {
             let mut hash = DefaultHasher::new();
             rev.hash(&mut hash);
+            overlay.decorations.is_some().hash(&mut hash);
             overlay.covered.hash(&mut hash);
             overlay.bulb.hash(&mut hash);
             overlay.opacity.to_bits().hash(&mut hash);
