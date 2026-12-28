@@ -1,6 +1,7 @@
 //! Global Notifications Center, Status Bar Bell & Floating Progress Toast Stack
 //! (`DRS-327`, `ADR-0005` Decision E).
 
+mod action_hover;
 pub mod bridge;
 pub mod center;
 pub mod store;

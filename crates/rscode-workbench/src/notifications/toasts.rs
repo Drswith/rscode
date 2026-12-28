@@ -524,7 +524,9 @@ fn render_notification_card_body_inner(
                                             .text_color(btn_fg);
                                     });
                                 // notificationsViewer.ts sets title: true for overflowing buttons.
-                                if is_toast {
+                                if is_toast && !pal.modern_ui {
+                                    super::action_hover::show(ui, &br, &act.label, font);
+                                } else if is_toast {
                                     crate::vsc_ui::VscHoverTooltip::show_attached(
                                         ui, &br, act.label.as_str(), None::<&str>, cpui::Side::Bottom,
                                     );
