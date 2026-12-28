@@ -160,7 +160,7 @@ fn opening_under_a_stationary_pointer_keeps_the_track_clear_until_scrolling() {
 }
 
 #[test]
-fn customize_layout_reveals_on_overflow_then_settles_until_pointer_entry() {
+fn replacing_a_filtered_picker_stays_idle_until_pointer_entry() {
     use crate::WorkbenchApp;
     use cpui::{Key, Shortcut};
     use cpui_test::{Harness, Role, Setup};
@@ -194,14 +194,14 @@ fn customize_layout_reveals_on_overflow_then_settles_until_pointer_entry() {
             let x = (frame.width + crate::vsc_ui::QUICK_INPUT_WIDTH as u32) / 2 - 4;
             frame.pixels[(row.y as u32 * frame.width + x) as usize]
         };
-        let shown = track(&h);
+        let initial = track(&h);
         h.advance(SCROLLBAR_HIDE_DELAY + FADE);
         let idle = track(&h);
-        assert_ne!(shown, idle, "{theme}");
+        assert_eq!(initial, idle, "{theme}");
         h.advance(FADE);
         assert_eq!(track(&h), idle, "{theme}");
         h.move_to((row.x, row.y));
         h.advance(REVEAL);
-        assert_eq!(track(&h), shown, "{theme}");
+        assert_ne!(track(&h), idle, "{theme}");
     }
 }

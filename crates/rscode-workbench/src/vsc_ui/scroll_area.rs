@@ -94,12 +94,19 @@ pub fn compute_thumb_geometry(viewport_h: f32, extent_h: f32, offset: f32) -> Op
         return None;
     }
     let max_offset = (extent_h - viewport_h).max(1.0);
-    let thumb_h = (viewport_h * (viewport_h / extent_h))
+    // scrollbarState.ts:142–153 floors the slider and rounds its position.
+    let thumb_h = (viewport_h * viewport_h / extent_h)
+        .floor()
         .max(SCROLLBAR_MIN_THUMB_HEIGHT)
         .min(viewport_h);
     let max_travel = (viewport_h - thumb_h).max(0.0);
     let thumb_y = max_travel * (offset / max_offset).clamp(0.0, 1.0);
-    Some((thumb_y, thumb_h))
+    Some((thumb_y.round(), thumb_h))
+}
+
+#[test]
+fn thumb_floors_size_and_rounds_position() {
+    assert_eq!(compute_thumb_geometry(100.0, 300.0, 100.0), Some((34.0, 33.0)));
 }
 
 /// Locked skinless VS Code scroll area backed by `ui.scroll().scrollbar(Scrollbar::Never)`.
@@ -111,6 +118,7 @@ pub struct VscScrollArea {
     settings_tree: Option<bool>,
     sticky_header: bool,
     resumed_opacity: Option<f32>,
+    list_padding_bottom: f32,
     pad_x: f32,
     pad_y: f32,
     bg: Option<Color>,
@@ -135,6 +143,7 @@ impl VscScrollArea {
             settings_tree: None,
             sticky_header: false,
             resumed_opacity: None,
+            list_padding_bottom: 0.0,
             pad_x: 0.0,
             pad_y: 0.0,
             bg: None,
@@ -172,6 +181,12 @@ impl VscScrollArea {
     /// Settings uses the workbench scrollbar width and can finish a fade after filtering.
     pub(crate) const fn settings_tree(mut self, filtered: bool) -> Self {
         self.settings_tree = Some(filtered);
+        self
+    }
+
+    // listView.ts:927 uses getContentHeight, excluding the list element's CSS padding.
+    pub(crate) const fn list_padding_bottom(mut self, padding: f32) -> Self {
+        self.list_padding_bottom = padding;
         self
     }
 
@@ -283,9 +298,10 @@ impl VscScrollArea {
             } else {
                 scrollbar_geometry(pal.modern_ui)
             };
+            let viewport_h = (viewport_h - self.list_padding_bottom).max(0.0);
             let track_x = (rect.x + rect.w - bar_w).max(rect.x);
             let track_rect = Rect::new(track_x, rect.y, bar_w, viewport_h);
-            let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent, metrics.offset);
+            let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent - self.list_padding_bottom, metrics.offset);
 
             let (show_thumb, thumb_color, next_offset, remaining) = ui.local_mut(
                 scroll_resp.id(),

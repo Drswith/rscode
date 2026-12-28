@@ -84,7 +84,8 @@ impl WorkbenchApp {
         let modal_w = inner_w + 2.0;
         // Live Electron `1.151.1` places `.quick-input-widget` (`602px`) at `x=340, y=6`.
         let modal_x = ((win_w - inner_w) * 0.5).round();
-        let is_customize_layout = self.quick_input_mode == QuickInputMode::CustomizeLayout;
+        let controller = self.quick_input_mode;
+        let is_customize_layout = controller == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
         let pointer_action = ui.input().pressed || ui.input().scroll != 0.0;
@@ -267,10 +268,12 @@ impl WorkbenchApp {
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
                 // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
-                let viewport = (header_h + list_h + 7.0).round() - header_h;
+                let padding = 7.0;
+                let viewport = (header_h + list_h + padding).round() - header_h;
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
+                    .list_padding_bottom(padding)
                     .resume_fade(fade)
                     .sticky_header(modern_ui || is_dark)
                     .max_h(viewport)
@@ -278,7 +281,7 @@ impl WorkbenchApp {
                     .px(6.0)
                     .overflow_hidden()
                     .children_with_response(ui, |ui| {
-                        ui.column().w_fill().pb(7).gap(0).children(|ui| {
+                        ui.column().w_fill().pb(padding).gap(0).children(|ui| {
                             let mut last_group: Option<&'static str> = None;
                             let mut last_inline_group: Option<&'static str> = None;
                             for (idx, item) in items.iter().enumerate() {
@@ -587,6 +590,11 @@ impl WorkbenchApp {
         }
         if let Some(action) = clicked_action {
             self.apply_quick_input_action(action);
+        }
+        // quickInputController.ts:742–787 clears the previous controller's rows.
+        // Typing a provider prefix still filters the mounted list.
+        if self.quick_input_mode != controller && query_changed_to.is_none() {
+            scrollbar::fade(ui, List::Closed);
         }
     }
 }
