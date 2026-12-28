@@ -17,7 +17,7 @@ use super::tab_geometry::{SHOULDER_RADIUS, render_concave_shoulder, render_conve
 use super::{GroupEvents, GroupRenderCtx};
 use crate::editor_groups::{EditorGroup, EditorTab, TabKind};
 use crate::menus::TabContextAction;
-use crate::menus::builders::render_tab_context_menu;
+use crate::menus::builders::tab_menu;
 use crate::settings_editor::SettingsScopeTab;
 use crate::shell_metrics::{EditorTabStyle, ShellMode};
 use crate::tooltip::workbench_tooltip;
@@ -127,7 +127,7 @@ pub(super) fn render_group_tab_bar(
                 } else {
                     Style::row().w_fill().h(35).items_center().overflow_hidden()
                 };
-                ui.container(strip_style).children(|ui| {
+                let (_, strip) = ui.container(strip_style).children_with_response(|ui| {
                     for (idx, tab) in group.tabs.iter().enumerate() {
                         let is_active = idx == active_idx;
                         let is_hovered = ctx.hovered_tab == Some(tab.id);
@@ -164,26 +164,28 @@ pub(super) fn render_group_tab_bar(
                             ui.set_cursor(CursorIcon::Pointer);
                             events.hovered_tab = Some(tab.id);
                         }
-                        if tab.kind == TabKind::Text {
+                        if !close_hovered && tab.kind == TabKind::Text {
                             crate::vsc_ui::tabs::resource_hover(
                                 ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path),
                                 ctx.tab_hover_delay, Some(if is_modern { 1.0 } else { 0.0 }), |_, _| None,
                             );
-                        } else {
+                        } else if !close_hovered {
                             crate::vsc_ui::VscHoverTooltip::show_tab_title(
                                 ui, &tab_resp, &tab.title, ctx.tab_hover_delay,
                             );
                         }
-                        let tab_ctx_act = render_tab_context_menu(
-                            ui, &tab_resp, tab.is_preview, ctx.leaf_count,
+                        super::reorder::tab(ui, &tab_resp, group.id, tab.id, idx, pal.active_fg, events);
+                        let tab_ctx_act = tab_menu(
+                            ui, &tab_resp, close_hovered && ui.input().secondary, tab.is_preview,
+                            Some((idx, group.tabs.len())), ctx.leaf_count,
                             ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
                         );
                         if tab_ctx_act != TabContextAction::None {
                             events.tab_context_action = Some((group.id, idx, tab_ctx_act));
                         }
-                        if tab_resp.double_clicked() {
+                        if !close_hovered && tab_resp.double_clicked() {
                             events.pin_tab = Some((group.id, idx));
-                        } else if tab_resp.clicked() {
+                        } else if !close_hovered && tab_resp.clicked() {
                             events.select_tab = Some((group.id, idx));
                         }
                         if is_modern {
@@ -243,6 +245,10 @@ pub(super) fn render_group_tab_bar(
                     }
                 });
 
+                super::reorder::strip(ui, &strip, group.id, group.tabs.len(), events);
+                if let Some(action) = crate::menus::builders::render_tab_strip_menu(ui, &strip, ctx.when_ctx) {
+                    events.tab_context_action = Some((group.id, group.active_tab, action));
+                }
                 render_group_actions(
                     ui,
                     group,
@@ -535,7 +541,7 @@ fn render_tab_inner(
                     .text_color(crate::vsc_ui::diagonal_ink(base_fg));
             }
         });
-    if close_r.hovered() {
+    if close_r.hovered() || close_r.secondary_clicked() {
         *close_hovered = true;
         ui.set_cursor(CursorIcon::Pointer);
     }

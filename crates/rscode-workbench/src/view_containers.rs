@@ -278,6 +278,8 @@ pub struct ViewContainerRegistry {
     last_synced_panel: Option<PanelTab>,
     #[serde(skip)]
     pub(crate) panel_bar: PanelBar,
+    #[serde(skip)]
+    pub(crate) accounts_hidden: bool,
 }
 
 /// Per-window composite bar state. A focused unpinned view stays visible until switched away.
@@ -286,7 +288,7 @@ pub(crate) struct PanelBar {
     pub(crate) unpinned: [bool; 4],
     pub(crate) ports_hidden: bool,
     pub(crate) icons: bool,
-    pub(crate) problems_badge_hidden: bool,
+    pub(crate) badge_hidden: [bool; 4],
 }
 
 impl Default for ViewContainerRegistry {
@@ -322,6 +324,7 @@ impl ViewContainerRegistry {
             last_synced_activity: Some(ActivityView::Explorer),
             last_synced_panel: Some(PanelTab::Terminal),
             panel_bar: PanelBar::default(),
+            accounts_hidden: false,
         }
     }
 
@@ -543,6 +546,20 @@ pub(crate) fn render_view_relocation_menu(
 ) -> ViewRelocationAction {
     let mut routes: Vec<(usize, ViewRelocationAction)> = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+        relocation_entries(menu, current_slot, &mut routes);
+    });
+    if let Some(target_id) = chosen
+        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
+    {
+        act
+    } else {
+        ViewRelocationAction::None
+    }
+}
+
+pub(crate) fn relocation_entries(menu: &mut crate::vsc_ui::VscMenuBuilder, current_slot: ViewSlot,
+    routes: &mut Vec<(usize, ViewRelocationAction)>,
+) {
         for (target, label) in [
             (ViewSlot::PrimarySideBar, "Move View to Primary Side Bar"),
             (
@@ -559,12 +576,4 @@ pub(crate) fn render_view_relocation_menu(
             menu.item("Reset View Locations").id(),
             ViewRelocationAction::ResetLocations,
         ));
-    });
-    if let Some(target_id) = chosen
-        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
-    {
-        act
-    } else {
-        ViewRelocationAction::None
-    }
 }

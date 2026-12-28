@@ -83,7 +83,7 @@ impl VscInsetTabPill {
         let pointer_in = ui
             .input()
             .pointer
-            .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+            .is_some_and(|(px, py)| last_rect.w > 0.0 && super::pixel_bounds(last_rect).contains(px, py));
         let fg = if !style.active && pointer_in {
             style.hover_fg
         } else {

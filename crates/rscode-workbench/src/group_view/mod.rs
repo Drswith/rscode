@@ -3,6 +3,7 @@
 
 mod content;
 pub(crate) use content::breadcrumb_picker::symbol_preview;
+mod reorder;
 mod tab_actions;
 mod tab_geometry;
 mod tabs;
@@ -52,6 +53,7 @@ thread_local! {
 /// Per-frame interaction events collected while rendering the editor group tree.
 pub(crate) struct GroupEvents {
     pub(crate) focus_group: Option<u64>,
+    pub(crate) tab_drop: Option<reorder::TabDrop>,
     pub(crate) select_tab: Option<(u64, usize)>,
     pub(crate) pin_tab: Option<(u64, usize)>,
     pub(crate) close_tab: Option<(u64, usize)>,
@@ -70,6 +72,7 @@ impl GroupEvents {
     pub(crate) fn new() -> Self {
         Self {
             focus_group: None,
+            tab_drop: None,
             select_tab: None,
             pin_tab: None,
             close_tab: None,
@@ -91,6 +94,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) active_group_id: u64,
     pub(crate) leaf_count: usize,
     pub(crate) show_tips: bool,
+    pub(crate) enable_preview: bool,
     pub(crate) theme: &'a ThemePackage,
     pub(crate) nls: &'a rscode_workspace::nls::NlsCatalog,
     pub(crate) icons: &'a VsCodeIconTheme,

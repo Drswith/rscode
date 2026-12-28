@@ -2,7 +2,8 @@
 //! jumping (`ADR-0009` Decision B / `DRS-347`).
 //!
 //! Zero heap allocations on settled frames: checks a `Cell<bool>` fast path when closed.
-//! Disk directory listing runs only once when the picker opens (never during steady frames).
+//! The picker reads the same indexed snapshot as the Explorer, even for collapsed directories.
+//! Source: workbench/browser/parts/editor/breadcrumbsPicker.ts (FileRenderer).
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -337,6 +338,16 @@ pub(super) fn render_if_open(
                                         ctx,
                                     );
                                 });
+                            match row {
+                                BreadcrumbPickerRow::File { rel_path, .. } |
+                                BreadcrumbPickerRow::Directory { rel_path, .. } => {
+                                    crate::vsc_ui::VscHoverTooltip::show_attached(
+                                        ui, &row_resp, crate::group_view::TabPath(ctx.workspace_root, rel_path),
+                                        None::<&str>, cpui::Side::Bottom);
+                                }
+                                BreadcrumbPickerRow::Symbol { name, .. } =>
+                                    crate::vsc_ui::action::bind(ui, &row_resp, "", name),
+                            }
                             if row_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                                 if state.pointer != ui.pointer() {
@@ -410,7 +421,7 @@ fn render_picker_row_content(
     let seti_font = active_seti_font();
     match row {
         BreadcrumbPickerRow::Directory { name, .. } => {
-            if let Some(ch) = codicon_glyph("folder")
+            if let Some(ch) = codicon_glyph("chevron-right")
                 && codicon_font != FontKind::Ui
             {
                 ui.text(ch).font(codicon_font).text_size(13.0).text_color(muted);
@@ -435,7 +446,15 @@ fn render_picker_row_content(
                     crate::render_codicon(ui, icons, font_kinds, "file", "", 13.0, muted);
                 }
             }
-            ui.text(name.as_str()).text_size(13.0).truncate().text_color(fg);
+            let badge = ctx.workspace_index.and_then(|ix|
+                crate::explorer::tree::git_status_badge(ix.git_status_for(rel_path), ctx.theme));
+            let color = if selected { fg } else { badge.map_or(fg, |(_, color)| color) };
+            ui.container(Style::row().fill().items_center()).children(|ui| {
+                ui.text(name.as_str()).text_size(13.0).truncate().text_color(color);
+            });
+            if let Some((letter, _)) = badge {
+                ui.text(letter).text_size(11).font_medium().text_color(color);
+            }
         }
         BreadcrumbPickerRow::Symbol {
             name,
@@ -482,35 +501,16 @@ fn collect_sibling_rows(ctx: &GroupRenderCtx<'_>, dir_rel: &Path) -> Vec<Breadcr
     let mut dirs: Vec<BreadcrumbPickerRow> = Vec::new();
     let mut files: Vec<BreadcrumbPickerRow> = Vec::new();
 
-    if let Some(root) = ctx.workspace_root {
-        let abs = root.join(dir_rel);
-        if let Ok(entries) = std::fs::read_dir(&abs) {
-            for ent in entries.flatten().take(256) {
-                let Ok(ft) = ent.file_type() else {
-                    continue;
-                };
-                let name = ent.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') {
-                    continue;
-                }
-                let child_rel = if dir_rel.as_os_str().is_empty() {
-                    PathBuf::from(&name)
-                } else {
-                    dir_rel.join(&name)
-                };
-                if ft.is_dir() {
-                    dirs.push(BreadcrumbPickerRow::Directory {
-                        name,
-                        rel_path: child_rel,
-                    });
-                } else {
-                    let language = LanguageId::from_path(&child_rel);
-                    files.push(BreadcrumbPickerRow::File {
-                        name,
-                        rel_path: child_rel,
-                        language,
-                    });
-                }
+    if let Some(index) = ctx.workspace_index {
+        for (name, path, is_dir) in index.children(dir_rel) {
+            if name.starts_with('.') { continue; }
+            let name = name.to_owned();
+            let rel_path = path.to_path_buf();
+            if is_dir {
+                dirs.push(BreadcrumbPickerRow::Directory { name, rel_path });
+            } else {
+                let language = LanguageId::from_path(&rel_path);
+                files.push(BreadcrumbPickerRow::File { name, rel_path, language });
             }
         }
     } else {

@@ -84,6 +84,7 @@ impl WorkbenchApp {
         let focus_moved = panel_focused || crate::vsc_ui::floating_menu::active_menu_rect().is_some();
         let blink_visible = self.cursor_blink.editor_cursor_visible() && !focus_moved;
         let ctx = group_view::GroupRenderCtx {
+            enable_preview: self.workbench_enable_preview,
             show_tips: group_area_h > 478.0 && ui.local(("watermark-tips", self.settings_revision), || {
                 self.resolved_settings().effective_value("workbench.tips.enabled", None)
                     .and_then(|v| v.as_bool()).unwrap_or(true)
@@ -495,6 +496,10 @@ impl WorkbenchApp {
             self.terminal_focused = false;
             self.focus_editor_pending = true;
             self.sync_active_metadata();
+        }
+        if let Some(drop) = events.tab_drop.take() {
+            events.select_tab = drop.apply(&mut self.editor_groups, self.close_empty_groups);
+            ui.request_repaint();
         }
         if let Some((group_id, idx)) = events.select_tab {
             self.editor_groups.focus_group(group_id);

@@ -10,6 +10,7 @@ pub mod multi_root;
 pub mod open_editors;
 pub mod pane_stack;
 mod pane_state;
+pub(crate) mod row;
 pub mod toolbar;
 pub mod tree;
 

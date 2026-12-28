@@ -159,6 +159,10 @@ pub fn render_extensions_sidebar(
                                         },
                                     );
                                 });
+                            if has_query {
+                                crate::vsc_ui::action::bind(ui, &clr_r,
+                                    "workbench.extensions.action.clearExtensionsSearchResults", "Clear Extensions Search Results");
+                            }
                             if has_query && clr_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -190,6 +194,7 @@ pub fn render_extensions_sidebar(
                                         if active_filter { fg } else { muted },
                                     );
                                 });
+                            crate::vsc_ui::action::bind(ui, &funnel_r, "", "Filter Extensions...");
                             if funnel_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }

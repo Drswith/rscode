@@ -21,6 +21,7 @@ impl WorkbenchApp {
     /// Returns `true` when the menu bar consumed keyboard input this frame.
     pub(crate) fn poll_menubar_keys(&mut self, ui: &mut Ui<'_>) -> bool {
         crate::vsc_ui::floating_menu::dropdown::snapshot(self);
+        crate::menus::builders::snapshot_manage_mode(self.shell_metrics.mode);
         if ui.input().secondary {
             self.snapshot_chrome_menu();
             self.snapshot_explorer_menu(ui.pointer());

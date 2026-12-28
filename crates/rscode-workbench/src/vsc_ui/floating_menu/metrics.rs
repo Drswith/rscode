@@ -1,5 +1,5 @@
 //! Intrinsic sizes from base/browser/ui/menu/menu.ts:1522,1673,1895–1956.
-use cpui::Ui;
+use cpui::{Rect, Ui};
 
 use super::VscMenuEntry;
 use crate::vsc_ui::{
@@ -27,6 +27,7 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
                 shortcut.as_deref().map_or(0.0, |s| text_width(ui, s)),
             ),
             VscMenuEntry::Submenu { label, .. } => {
+                // The end margin positions the glyph, but its flex item still reserves 16px.
                 (label, INDICATOR_SIZE + 2.0 * INDICATOR_PADDING)
             }
             VscMenuEntry::Separator => continue,
@@ -39,7 +40,11 @@ pub(super) fn menu_width(ui: &Ui<'_>, entries: &[VscMenuEntry]) -> f32 {
 pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
     let font = crate::vsc_ui::system_font::system_font();
     // CoreText includes the final tracking interval.
-    if text.is_empty() { 0.0 } else { ui.font_system().measure(font, text) + font.letter_spacing }
+    if text.is_empty() {
+        0.0
+    } else {
+        ui.font_system().measure(font, text) + font.letter_spacing
+    }
 }
 
 // compositeBarActions.ts:681–688 uses the action container's bottom center.
@@ -53,36 +58,46 @@ pub(super) fn composite_anchor(r: cpui::Rect, modern: bool) -> (f32, f32) {
     (center.floor(), (r.y + r.h).round())
 }
 
-// contextview.ts:302–318 and layout.ts:67–84. Keep the cursor clear of
-// the first/last row. Element-anchored dropdowns already supply the edge.
+// contextview.ts:302–318 reserves clearance only for mouse anchors.
+pub(super) fn mouse_anchor((x, y): (f32, f32)) -> Rect {
+    Rect::new(x, y.floor(), 2., 2.)
+}
+
+// layout.ts:67–84,116–155. Avoid the anchor on the primary axis, align
+// on the other axis unless the first placement overlapped the anchor.
+fn place(after: f32, before: f32, size: f32, viewport: f32) -> f32 {
+    if after + size <= viewport {
+        after.max(0.)
+    } else if size <= before {
+        (before - size).min((viewport - size).max(0.))
+    } else {
+        (viewport - size).max(0.)
+    }
+}
+
 pub(super) fn menu_position(
-    (x, y): (f32, f32),
+    anchor: Rect,
     (width, height): (f32, f32),
     (win_w, win_h): (f32, f32),
-    context_menu: bool,
+    horizontal: bool,
 ) -> (f32, f32) {
-    let gap = if context_menu { 2.0 } else { 0.0 };
-    let below = if context_menu { y.floor() + gap } else { y };
-    // layout.ts:67–84,116–135 uses the border box, excluding the painted shadow.
-    let top = if below + height <= win_h {
-        below
-    } else if height <= y {
-        y - height
+    if horizontal {
+        let x = place(anchor.right(), anchor.x, width, win_w);
+        let y = if x < anchor.right() && x + width > anchor.x {
+            place(anchor.bottom(), anchor.y, height, win_h)
+        } else {
+            place(anchor.y, anchor.bottom(), height, win_h)
+        };
+        (x, y)
     } else {
-        (win_h - height).max(0.0)
-    };
-    // With no vertical clearance, avoid the cursor horizontally instead of aligning to it.
-    let overlaps = top < below && top + height > y;
-    let after = if overlaps { x + gap } else { x };
-    let before = if overlaps { x } else { x + gap };
-    let left = if after + width <= win_w {
-        after
-    } else if width <= before {
-        before - width
-    } else {
-        (win_w - width).max(0.0)
-    };
-    (left.max(0.0), top.max(0.0))
+        let y = place(anchor.bottom(), anchor.y, height, win_h);
+        let x = if y < anchor.bottom() && y + height > anchor.y {
+            place(anchor.right(), anchor.x, width, win_w)
+        } else {
+            place(anchor.x, anchor.right(), width, win_w)
+        };
+        (x, y)
+    }
 }
 
 // menu.ts:1159–1184,1356–1364. The parent action's box includes the
@@ -94,23 +109,19 @@ pub(super) fn submenu_position(
     (win_w, win_h): (f32, f32),
 ) -> (f32, f32) {
     let mut row = crate::vsc_ui::FLOATING_MENU_ROW_HEIGHT + 2.0 * 4.0;
-    let x = if right + width <= win_w {
-        right
-    } else if left >= width {
-        left - width
-    } else {
+    let mut x = place(right, left, width, win_w);
+    if x >= left && x < right {
+        if left + 10.0 + width <= win_w {
+            x = left + 10.0;
+        }
         top += 10.0;
         row = 0.0;
-        (left + 10.0).min(win_w - width).max(0.0)
-    };
-    if top + height > win_h {
-        top = if top >= height {
-            top - height + if top + row <= win_h { row } else { 0.0 }
-        } else {
-            (win_h - height).max(0.0)
-        };
     }
-    (x, top)
+    let mut y = place(top, top, height, win_h);
+    if y + height == top && top + row <= win_h {
+        y += row;
+    }
+    (x, y)
 }
 
 #[cfg(test)]
@@ -127,27 +138,38 @@ mod tests {
     }
 
     #[test]
+    fn element_anchors_flip_around_the_whole_trigger() {
+        let screen = (640., 480.);
+        let size = (220., 120.);
+        let trigger = Rect::new(600., 420., 22., 22.);
+        assert_eq!(menu_position(trigger, size, screen, false), (402., 300.));
+        assert_eq!(menu_position(trigger, size, screen, true), (380., 322.));
+        let rail = Rect::new(8., 420., 36., 36.);
+        assert_eq!(menu_position(rail, size, screen, true), (44., 336.));
+    }
+
+    #[test]
     fn menu_placement_flips_at_viewport_edges() {
         let screen = (640.0, 480.0);
         let size = (220.0, 120.0);
         assert_eq!(
-            menu_position((40.0, 50.0), size, screen, true),
+            menu_position(mouse_anchor((40.0, 50.0)), size, screen, false),
             (40.0, 52.0)
         );
         assert_eq!(
-            menu_position((40.0, 50.0), size, screen, false),
+            menu_position(Rect::new(40., 28., 22., 22.), size, screen, false),
             (40.0, 50.0)
         );
         assert_eq!(
-            menu_position((40.0, 358.0), size, screen, true),
+            menu_position(mouse_anchor((40.0, 358.0)), size, screen, false),
             (40.0, 360.0)
         );
         assert_eq!(
-            menu_position((40.0, 359.0), size, screen, true),
+            menu_position(mouse_anchor((40.0, 359.0)), size, screen, false),
             (40.0, 239.0)
         );
         assert_eq!(
-            menu_position((600.0, 420.0), size, screen, true),
+            menu_position(mouse_anchor((600.0, 420.0)), size, screen, false),
             (382.0, 300.0)
         );
         assert_eq!(
@@ -155,9 +177,12 @@ mod tests {
             (160.0, 332.0)
         );
         let tall = (220.0, 300.0);
-        assert_eq!(menu_position((40., 240.), tall, screen, true), (42., 180.));
         assert_eq!(
-            menu_position((600., 240.), tall, screen, true),
+            menu_position(mouse_anchor((40., 240.)), tall, screen, false),
+            (42., 180.)
+        );
+        assert_eq!(
+            menu_position(mouse_anchor((600., 240.)), tall, screen, false),
             (380., 180.)
         );
         let edge = 300.75;

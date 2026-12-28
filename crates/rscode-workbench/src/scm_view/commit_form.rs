@@ -7,16 +7,17 @@
 
 use std::collections::HashMap;
 
-use cpui::{Color, CursorIcon, Key, Side, Style, Ui};
+use cpui::{Key, Side, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
+use super::actions::{render_changes_actions, render_split_commit_button};
 use super::repo_section::{render_group_header, render_scm_file_row};
 use super::{ScmAction, ScmViewState};
 use crate::extensions::ExtensionsState;
 use crate::tooltip::workbench_tooltip;
 use crate::vsc_ui::{PaneDescriptor, PaneStackColors, PaneStackEvent, VscPaneStack};
-use crate::vsc_ui::{VscButton, VscButtonKind, VscSplitButton, VscTextInput, vsc_dropdown_menu};
+use crate::vsc_ui::{VscButton, VscButtonKind, VscTextInput};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 
 /// Renders the single-repository SCM panel (`Changes` pane header, `26px` autogrow commit box,
@@ -140,59 +141,71 @@ pub(super) fn render_single_repo(
                 if i == 0 {
                     ui.row().h(20).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
                         header_action =
-                            render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx);
+                            render_changes_actions(ui, theme, hover_bg, icons, font_kinds, keymap, when_ctx, &mut state.view_as_tree);
                     });
                 } else {
                     // scm.css:856 and extensions/git/package.json scm/history/title.
                     ui.row().h(20).gap(4).pr(if modern { 1 } else { 4 }).items_center().children(|ui| {
-                        let (_, auto_resp) = ui
-                            .container(Style::row().h(20).pr(4).items_center())
-                            .children_with_response(|ui| {
-                                render_codicon(ui, icons, font_kinds, "git-branch", "⑂", 16.0, icon);
-                                ui.text("Auto").text_size(11).text_color(icon);
-                            });
-                        super::graph::record_graph_auto(auto_resp.rect());
-                        // Remote operations require a Git history provider. Only refresh is local.
                         let remote = match state.branch_has_upstream {
-                            Some(true) => Some(("repo-push", "Push (unavailable)")),
-                            Some(false) => Some(("cloud-upload", "Publish Branch (unavailable)")),
-                            None => None,
+                            Some(true) => ("git.pushRef", "Push", "repo-push"),
+                            Some(false) => ("git.publish", "Publish Branch...", "cloud-upload"),
+                            None => ("", "", ""),
                         };
-                        for (name, tip) in [
-                            Some(("target", "Reveal Current Commit (unavailable)")),
-                            Some(("git-fetch", "Fetch (unavailable)")),
-                            Some(("repo-pull", "Pull (unavailable)")),
+                        let actions = [
+                            ("workbench.scm.action.graph.pickHistoryItemRefs", "History Item Reference Picker", "git-branch"),
+                            ("workbench.scm.action.graph.revealCurrentHistoryItem", "Go to Current History Item", "target"),
+                            ("git.fetchAll", "Fetch From All Remotes", "git-fetch"),
+                            ("git.pullRef", "Pull", "repo-pull"),
                             remote,
-                            Some(("refresh", "Refresh")),
-                            Some(("more", "More Actions (unavailable)")),
-                        ].into_iter().flatten() {
+                            ("workbench.scm.action.graph.refresh", "Refresh", "refresh"),
+                        ];
+                        let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "scm.history", actions.map(|a| a.0))
+                            .with_titles(actions.map(|a| a.1));
+                        for (index, (command, tip, name)) in actions.into_iter().enumerate() {
+                            if command.is_empty() || !toolbar.visible(index) {
+                                continue;
+                            }
+                            let picker = name == "git-branch";
                             let cmd = (name == "refresh").then_some(CommandId::GIT_REFRESH);
+                            let style = if picker {
+                                Style::row().h(20).pr(4).items_center()
+                            } else {
+                                Style::row().size(20, 20).rounded(4).center()
+                            };
                             let tint = if name == "repo-pull" && state.branch_has_upstream != Some(true) {
                                 to_cpui_color(colors.disabled_fg)
                             } else {
                                 icon
                             };
-                            let (_, btn) = ui
-                                .container(Style::row().size(20, 20).rounded(4).center())
+                            let (_, btn) = ui.container(style)
                                 .hover(|s| if cmd.is_some() { s.bg(hover_bg) } else { s })
                                 .children_with_response(|ui| {
-                                    if name == "more" {
-                                        super::render_toolbar_more(ui, icons, font_kinds, tint);
-                                    } else {
-                                        render_codicon(ui, icons, font_kinds, name, "", 16.0, tint);
+                                    render_codicon(ui, icons, font_kinds, name, "", 16.0, tint);
+                                    if picker {
+                                        ui.text("Auto").text_size(11).text_color(icon);
                                     }
                                 });
-                            super::graph::record_graph_toolbar_button(name, btn.rect());
-                            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
+                            if picker {
+                                super::graph::record_graph_auto(btn.rect());
+                            } else {
+                                super::graph::record_graph_toolbar_button(name, btn.rect());
+                            }
+                            toolbar.attach(ui, &btn, index);
                             if cmd.is_some() {
-                                if btn.hovered() {
-                                    ui.set_cursor(CursorIcon::Pointer);
-                                }
+                                workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
                                 if btn.clicked() {
                                     header_action = ScmAction::Refresh;
                                 }
+                            } else {
+                                crate::vsc_ui::VscHoverTooltip::show_attached(
+                                    ui, &btn, format_args!("{tip} (unavailable)"), None::<&str>, Side::Bottom,
+                                );
                             }
                         }
+                        let (_, more) = ui.container(Style::row().size(20, 20).center())
+                            .children_with_response(|ui| super::render_toolbar_more(ui, icons, font_kinds, icon));
+                        super::graph::record_graph_toolbar_button("more", more.rect());
+                        crate::vsc_ui::action::bind(ui, &more, "", "More Actions (unavailable)");
                     });
                 }
             },
@@ -361,6 +374,7 @@ pub(super) fn render_single_repo(
                                                 entry,
                                                 true,
                                                 view_as_tree,
+                                                state.always_show_actions,
                                                 fg,
                                                 muted,
                                                 hover_bg,
@@ -411,6 +425,7 @@ pub(super) fn render_single_repo(
                                             entry,
                                             false,
                                             view_as_tree,
+                                            state.always_show_actions,
                                             fg,
                                             muted,
                                             hover_bg,
@@ -464,136 +479,5 @@ pub(super) fn render_single_repo(
     });
 
     state.commit_input_focused = commit_focused;
-    action
-}
-
-fn render_changes_actions(
-    ui: &mut Ui<'_>,
-    theme: &ThemePackage,
-    hover_bg: Color,
-    icons: &VsCodeIconTheme,
-    font_kinds: WorkbenchFontKinds,
-    keymap: &KeychordMachine,
-    when_ctx: WhenContext,
-) -> ScmAction {
-    let mut act = ScmAction::None;
-    let icon_fg = to_cpui_color(theme.colors.icon_fg);
-    let mut more_resp = None;
-    ui.row().gap(4).items_center().children(|ui| {
-        for (icon, fallback, tip, cmd, emit) in [
-            (
-                "check",
-                "✓",
-                "Commit",
-                Some(CommandId::GIT_COMMIT),
-                ScmAction::Commit,
-            ),
-            (
-                "refresh",
-                "↻",
-                "Refresh",
-                Some(CommandId::GIT_REFRESH),
-                ScmAction::Refresh,
-            ),
-        ] {
-            let (_, btn) = ui
-                .container(Style::row().size(20, 20).rounded(4).center())
-                .hover(|s| s.bg(hover_bg))
-                .children_with_response(|ui| {
-                    render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
-                });
-            if btn.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-            workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
-            if btn.clicked() {
-                act = emit;
-            }
-        }
-        let (_, resp) = ui
-            .container(Style::row().size(20, 20).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                super::render_toolbar_more(ui, icons, font_kinds, icon_fg);
-            });
-        if resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        workbench_tooltip(ui, &resp, "More Actions...", None, Side::Bottom, keymap, when_ctx);
-        more_resp = Some(resp);
-    });
-
-    if let Some(resp) = &more_resp {
-        let mut routes: [(usize, ScmAction); 3] =
-            [(0, ScmAction::None), (0, ScmAction::None), (0, ScmAction::None)];
-        let chosen = vsc_dropdown_menu(ui, resp, |menu| {
-            routes[0] = (menu.item("Stage All Changes").id(), ScmAction::StageAll);
-            routes[1] = (menu.item("Unstage All Changes").id(), ScmAction::UnstageAll);
-            menu.separator();
-            routes[2] = (menu.item("Refresh").id(), ScmAction::Refresh);
-        });
-        if let Some(id) = chosen {
-            for (rid, ract) in routes {
-                if rid == id {
-                    act = ract;
-                    break;
-                }
-            }
-        }
-    }
-
-    act
-}
-
-fn render_split_commit_button(ui: &mut Ui<'_>, keymap: &KeychordMachine, when_ctx: WhenContext) -> ScmAction {
-    let mut action = ScmAction::None;
-    // scm.css:573 and button.css:113 — 16px icon, 4px per side and one outer border.
-    let out = VscSplitButton::show_with_dropdown(ui, "Commit", Some("check"), true, 25.0);
-
-    workbench_tooltip(
-        ui,
-        &out.primary_resp,
-        "Commit",
-        Some(CommandId::GIT_COMMIT),
-        Side::Bottom,
-        keymap,
-        when_ctx,
-    );
-    workbench_tooltip(
-        ui,
-        &out.chevron_resp,
-        "More Commit Actions...",
-        None,
-        Side::Bottom,
-        keymap,
-        when_ctx,
-    );
-
-    if out.primary_clicked {
-        action = ScmAction::Commit;
-    }
-
-    let mut routes: [(usize, ScmAction); 4] = [
-        (0, ScmAction::None),
-        (0, ScmAction::None),
-        (0, ScmAction::None),
-        (0, ScmAction::None),
-    ];
-    let chosen = vsc_dropdown_menu(ui, &out.chevron_resp, |menu| {
-        routes[0] = (menu.item("Commit Staged").id(), ScmAction::Commit);
-        routes[1] = (menu.item("Commit All").id(), ScmAction::StageAll);
-        routes[2] = (menu.item("Commit (Amend)").id(), ScmAction::Commit);
-        menu.separator();
-        routes[3] = (menu.item("Commit & Push").id(), ScmAction::Commit);
-    });
-    if let Some(id) = chosen {
-        for (rid, ract) in routes {
-            if rid == id {
-                action = ract;
-                break;
-            }
-        }
-    }
-
     action
 }

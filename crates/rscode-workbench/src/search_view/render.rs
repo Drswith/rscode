@@ -74,6 +74,7 @@ impl SearchViewState {
                                         fg,
                                     );
                                 });
+                            crate::vsc_ui::action::bind(ui, &rep_toggle, "", "Toggle Replace");
                             if rep_toggle.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -181,10 +182,13 @@ impl SearchViewState {
                                                     rep_all_fg,
                                                 );
                                             });
-                                        if rep_all_r.hovered() {
+                                        let enabled = !self.query.is_empty() && self.results.total_matches() > 0;
+                                        crate::vsc_ui::action::bind(ui, &rep_all_r, "search.action.replaceAll",
+                                            if enabled { "Replace All" } else { "Replace All (Submit Search to Enable)" });
+                                        if rep_all_r.hovered() && enabled {
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
-                                        if rep_all_r.clicked() {
+                                        if rep_all_r.clicked() && enabled {
                                             action = SearchViewAction::ReplaceAll;
                                         }
                                     });
@@ -221,6 +225,12 @@ impl SearchViewState {
                                         16.0, crate::vsc_ui::codicon_ink(fg),
                                     );
                                 });
+                            crate::vsc_ui::action::bind(
+                                ui,
+                                &filt_r,
+                                "workbench.action.search.toggleQueryDetails",
+                                "Toggle Search Details",
+                            );
                             if filt_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }

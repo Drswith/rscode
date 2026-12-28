@@ -77,7 +77,14 @@ fn has_menu_item(h: &Harness<WorkbenchApp>, name: &str) -> bool {
 }
 
 fn has_menu_checkbox(h: &Harness<WorkbenchApp>, name: &str) -> bool {
-    has_menu_item(h, name)
+    use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
+    let Some(label) = find_menu_label(h, name) else { return false };
+    let check = VsCodeIconTheme::builtin_for_appearance(true).codicon_char("check").unwrap().to_string();
+    let (x, y) = label.center();
+    h.all(Role::Label).into_iter().any(|item| {
+        let (cx, cy) = item.center();
+        (item.name() == Some(&check) || item.name() == Some("✓")) && cx < x && (cy - y).abs() < 3.0
+    })
 }
 
 fn seed_demo_ext_menus(app: &mut WorkbenchApp) {
@@ -441,10 +448,20 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
 
     // --- Zone 7: Chrome visibility toggles (.checked checkboxes) ---
     h.secondary_click_at((24.0, 420.0));
-    assert!(has_menu_checkbox(&h, "Primary Side Bar"), "Zone 7 missing Primary Side Bar");
-    assert!(has_menu_checkbox(&h, "Panel"), "Zone 7 missing Panel");
-    assert!(has_menu_checkbox(&h, "Status Bar"), "Zone 7 missing Status Bar");
-    let sb_center = find_menu_label(&h, "Status Bar").unwrap().center();
+    for label in ["Explorer", "Extensions", "Accounts"] {
+        assert!(has_menu_checkbox(&h, label), "Zone 7 missing {label}");
+    }
+    assert!(!has_menu_item(&h, "Status Bar"));
+    h.click_at(find_menu_label(&h, "Accounts").unwrap().center());
+    h.settle();
+    h.secondary_click_at((24.0, 420.0));
+    assert!(has_menu_item(&h, "Accounts"));
+    assert!(!has_menu_checkbox(&h, "Accounts"));
+    h.click_at(find_menu_label(&h, "Accounts").unwrap().center());
+    h.settle();
+    let bar = h.app.last_layout.status_bar_rect.unwrap();
+    h.secondary_click_at((bar.x + bar.w * 0.5, bar.y + bar.h * 0.5));
+    let sb_center = find_menu_label(&h, "Hide Status Bar").unwrap().center();
     h.click_at(sb_center);
     h.settle();
     assert!(!h.app.status_bar_visible, "Zone 7 clicking Status Bar should toggle visibility");
@@ -453,6 +470,11 @@ fn all_eight_context_menu_zones_and_ext_menus_work() {
 
     // --- Zone 8: Activity Bar Manage Gear menu + Themes submenu ---
     h.secondary_click_at((24.0, 760.0));
+    assert!(has_menu_item(&h, "Activity Bar Size"));
+    assert!(!has_menu_item(&h, "Themes"));
+    h.key(Key::Escape);
+    h.settle();
+    h.click_at((24.0, 760.0));
     for expected in [
         "Command Palette...",
         "Settings",

@@ -27,6 +27,8 @@ pub struct MenuWhenEnv {
     pub explorer_language: Option<rscode_syntax::LanguageId>,
     /// File extension accepted by the Images Preview contribution.
     pub explorer_media: bool,
+    /// A loaded TypeScript command provider can resolve file references.
+    pub ts_file_references: bool,
     /// Images Preview context menu setting.
     pub explorer_carousel_enabled: bool,
     /// Explorer target supports moving to OS trash.
@@ -39,6 +41,8 @@ pub struct MenuWhenEnv {
     pub list_double_selection: bool,
     /// Editor tab strip is visible.
     pub editor_tabs_visible: bool,
+    /// Multiple editor groups are visible.
+    pub multiple_editor_groups: bool,
     /// Active editor tab is a preview tab (`Keep Open`).
     pub editor_is_preview: bool,
     /// Active editor tab is pinned (`Pin` vs `Unpin`).
@@ -81,6 +85,10 @@ pub struct MenuWhenEnv {
     pub is_multi_root_workspace: bool,
     /// Source Control resource row is in the Staged group.
     pub scm_resource_staged: bool,
+    /// Active view ID used by ViewTitle contributions.
+    pub view: Option<&'static str>,
+    /// Current history reference tracks a remote branch.
+    pub scm_has_remote: bool,
 }
 
 impl MenuWhenEnv {
@@ -97,12 +105,14 @@ impl MenuWhenEnv {
             explorer_selected_for_compare: false,
             explorer_language: None,
             explorer_media: false,
+            ts_file_references: false,
             explorer_carousel_enabled: true,
             explorer_moveable_to_trash: true,
             explorer_has_open_with: true,
             is_filesystem_resource: true,
             list_double_selection: false,
             editor_tabs_visible: true,
+            multiple_editor_groups: false,
             editor_is_preview: false,
             editor_is_pinned: false,
             editor_cannot_close: false,
@@ -124,7 +134,16 @@ impl MenuWhenEnv {
             is_fullscreen: false,
             is_multi_root_workspace: false,
             scm_resource_staged: false,
+            view: None,
+            scm_has_remote: false,
         }
+    }
+
+    /// Scope contribution visibility to the invoking view.
+    #[must_use]
+    pub fn with_view(mut self, view: &'static str) -> Self {
+        self.view = Some(view);
+        self
     }
 
     /// Configures this environment for a Source Control row context menu.
@@ -172,6 +191,13 @@ impl MenuWhenEnv {
     /// Resolves a string-valued key for `==` / `!=` comparisons.
     fn lookup_str(&self, key: &str) -> Option<&'static str> {
         match key {
+            "view" => self.view,
+            "config.terminal.integrated.tabs.showActiveTerminal" => Some("singleTerminalOrNarrow"),
+            "terminalGroupCount" if self.terminal_tabs_singular => Some("1"),
+            "scmProvider" => Some("git"),
+            "scmResourceGroup" => Some(if self.scm_resource_staged { "index" } else { "workingTree" }),
+            "config.git.untrackedChanges" => Some("mixed"),
+            "remoteName" => Some(""),
             "resourceLangId" => self.explorer_language.map(|lang| lang.vscode_id()),
             "resourceScheme" => Some("file"),
             "workbenchState" => Some(if self.is_multi_root_workspace {
@@ -202,8 +228,16 @@ impl MenuWhenEnv {
         match key {
             "isMac" => self.is_macos,
             "isWeb" => false,
+            "isLinux" => cfg!(target_os = "linux"),
+            "isWindows" => cfg!(windows),
+            "shellExecutionSupported" | "processExecutionSupported" | "pi.processSupported" => true,
+            "config.terminal.integrated.tabs.enabled" => true,
+            "pi.shouldShowViewInlineActions" => self.view == Some("terminal") && self.terminal_tabs_singular,
+            "scmCurrentHistoryItemRefHasRemote" => self.scm_has_remote,
+            "config.git.showInlineOpenFileAction" | "config.git.openDiffOnClick" => true,
             "explorerResourceIsFolder" => self.explorer_is_folder,
             "explorerResourceIsMedia" => self.explorer_media,
+            "tsSupportsFileReferences" => self.ts_file_references,
             "config.imageCarousel.explorerContextMenu.enabled" => self.explorer_carousel_enabled,
             "explorerResourceIsRoot" => self.explorer_is_root,
             "resourceSet" => self.explorer_has_resource,
@@ -214,6 +248,8 @@ impl MenuWhenEnv {
             "listDoubleSelection" => self.list_double_selection,
             "enterMultiRootWorkspaceSupport" => self.explorer_is_root,
             "editorTabsVisible" => self.editor_tabs_visible,
+            "editorPartMultipleEditorGroups" => self.multiple_editor_groups,
+            "isInDiffEditor" | "textCompareEditorActive" => self.side_by_side_active,
             "editorHasDiagnostics" => self.editor_has_diagnostics,
             "activeEditorIsPinned" => self.editor_is_pinned,
             "activeEditorCannotClose" => self.editor_cannot_close,
@@ -283,7 +319,9 @@ pub fn eval_menu_when(raw: Option<&str>, env: &MenuWhenEnv) -> bool {
         return true;
     };
     let mut parser = Parser { src: clause, pos: 0, env };
-    parser.parse_or()
+    let matched = parser.parse_or();
+    parser.skip_ws();
+    matched && parser.pos == clause.len()
 }
 
 struct Parser<'a> {

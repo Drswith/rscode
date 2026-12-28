@@ -10,9 +10,60 @@
 use rscode_workspace::{WhenContext, WhenExpr};
 use serde_json::Value;
 
+/// Submenu IDs and fallback labels from extensions/git/package{,.nls}.json.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GitMenu {
+    /// Commit.
+    Commit,
+    /// Changes.
+    Changes,
+    /// Pull, Push.
+    PullPush,
+    /// Branch.
+    Branch,
+    /// Remote.
+    Remotes,
+    /// Stash.
+    Stash,
+    /// Tags.
+    Tags,
+    /// Worktrees.
+    Worktrees,
+}
+
+impl GitMenu {
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::Commit => "Commit",
+            Self::Changes => "Changes",
+            Self::PullPush => "Pull, Push",
+            Self::Branch => "Branch",
+            Self::Remotes => "Remote",
+            Self::Stash => "Stash",
+            Self::Tags => "Tags",
+            Self::Worktrees => "Worktrees",
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Commit => "git.commit",
+            Self::Changes => "git.changes",
+            Self::PullPush => "git.pullpush",
+            Self::Branch => "git.branch",
+            Self::Remotes => "git.remotes",
+            Self::Stash => "git.stash",
+            Self::Tags => "git.tags",
+            Self::Worktrees => "git.worktrees",
+        }
+    }
+}
+
 /// Canonical VS Code `MenuId` locations aligned with `specs/vscode-1.151.1-ref/ref-menus.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum MenuId {
+    /// Built-in Git contribution target.
+    Git(GitMenu),
     /// Command Palette (`F1` / `Cmd+Shift+P`).
     CommandPalette,
     /// Explorer tree item context menu (blank, folder, or file differentiated by `when_expr`).
@@ -21,6 +72,8 @@ pub enum MenuId {
     EditorContext,
     /// Editor tab and group header context menu.
     EditorTitleContext,
+    /// Context menu of the unused editor tab strip.
+    EditorTabsBarContext,
     /// Editor group title action bar.
     EditorTitle,
     /// Title Bar right-click context menu.
@@ -37,6 +90,36 @@ pub enum MenuId {
     TerminalInstanceContext,
     /// Integrated Terminal tab list context menu.
     TerminalTabContext,
+    /// Upstream `TerminalNewDropdownContext` menu.
+    TerminalNewDropdownContext,
+    /// Upstream `TerminalTabEmptyAreaContext` menu.
+    TerminalTabEmptyAreaContext,
+    /// Breakpoint entries in the debug view.
+    DebugBreakpointsContext,
+    /// Watch expressions in the debug view.
+    DebugWatchContext,
+    /// Upstream `DebugConsoleContext` menu.
+    DebugConsoleContext,
+    /// Upstream `ViewTitle` menu.
+    ViewTitle,
+    /// Upstream `ViewContainerTitle` menu.
+    ViewContainerTitle,
+    /// Upstream `ViewContainerTitleContext` menu.
+    ViewContainerTitleContext,
+    /// Upstream `SCMHistoryItemContext` menu.
+    ScmHistoryItemContext,
+    /// Git actions scoped to a branch or tag on a history item.
+    ScmHistoryItemRefContext,
+    /// Upstream `SCMHistoryItemChangeContext` menu.
+    ScmHistoryItemChangeContext,
+    /// Upstream `SCMHistoryTitle` menu.
+    ScmHistoryTitle,
+    /// Upstream `SCMResourceGroupContext` menu.
+    ScmResourceGroupContext,
+    /// Upstream `SearchContext` menu.
+    SearchContext,
+    /// Upstream `SearchActionMenu` menu.
+    SearchActionMenu,
     /// Source Control resource row context menu.
     ScmResourceContext,
     /// Source Control title bar action menu.
@@ -56,11 +139,20 @@ pub enum MenuId {
 impl MenuId {
     /// All canonical `MenuId` variants in deterministic order.
     pub const ALL: &'static [Self] = &[
+        Self::Git(GitMenu::Commit),
+        Self::Git(GitMenu::Changes),
+        Self::Git(GitMenu::PullPush),
+        Self::Git(GitMenu::Branch),
+        Self::Git(GitMenu::Remotes),
+        Self::Git(GitMenu::Stash),
+        Self::Git(GitMenu::Tags),
+        Self::Git(GitMenu::Worktrees),
         Self::CommandPalette,
         Self::ExplorerContext,
         Self::EditorContext,
         Self::EditorTitleContext,
         Self::EditorTitle,
+        Self::EditorTabsBarContext,
         Self::TitleBarContext,
         Self::StatusBarContext,
         Self::ActivityBarContext,
@@ -68,6 +160,21 @@ impl MenuId {
         Self::ProblemsPanelContext,
         Self::TerminalInstanceContext,
         Self::TerminalTabContext,
+        Self::TerminalNewDropdownContext,
+        Self::TerminalTabEmptyAreaContext,
+        Self::DebugBreakpointsContext,
+        Self::DebugWatchContext,
+        Self::DebugConsoleContext,
+        Self::ViewTitle,
+        Self::ViewContainerTitle,
+        Self::ViewContainerTitleContext,
+        Self::ScmHistoryItemContext,
+        Self::ScmHistoryItemRefContext,
+        Self::ScmHistoryItemChangeContext,
+        Self::ScmHistoryTitle,
+        Self::ScmResourceGroupContext,
+        Self::SearchContext,
+        Self::SearchActionMenu,
         Self::ScmResourceContext,
         Self::ScmTitle,
         Self::MenubarMainMenu,
@@ -81,11 +188,13 @@ impl MenuId {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Git(menu) => menu.as_str(),
             Self::CommandPalette => "CommandPalette",
             Self::ExplorerContext => "ExplorerContext",
             Self::EditorContext => "EditorContext",
             Self::EditorTitleContext => "EditorTitleContext",
             Self::EditorTitle => "EditorTitle",
+            Self::EditorTabsBarContext => "EditorTabsBarContext",
             Self::TitleBarContext => "TitleBarContext",
             Self::StatusBarContext => "StatusBarContext",
             Self::ActivityBarContext => "ActivityBarContext",
@@ -93,6 +202,21 @@ impl MenuId {
             Self::ProblemsPanelContext => "ProblemsPanelContext",
             Self::TerminalInstanceContext => "TerminalInstanceContext",
             Self::TerminalTabContext => "TerminalTabContext",
+            Self::TerminalNewDropdownContext => "TerminalNewDropdownContext",
+            Self::TerminalTabEmptyAreaContext => "TerminalTabEmptyAreaContext",
+            Self::DebugBreakpointsContext => "DebugBreakpointsContext",
+            Self::DebugWatchContext => "DebugWatchContext",
+            Self::DebugConsoleContext => "DebugConsoleContext",
+            Self::ViewTitle => "ViewTitle",
+            Self::ViewContainerTitle => "ViewContainerTitle",
+            Self::ViewContainerTitleContext => "ViewContainerTitleContext",
+            Self::ScmHistoryItemContext => "SCMHistoryItemContext",
+            Self::ScmHistoryItemRefContext => "SCMHistoryItemRefContext",
+            Self::ScmHistoryItemChangeContext => "SCMHistoryItemChangeContext",
+            Self::ScmHistoryTitle => "SCMHistoryTitle",
+            Self::ScmResourceGroupContext => "SCMResourceGroupContext",
+            Self::SearchContext => "SearchContext",
+            Self::SearchActionMenu => "SearchActionMenu",
             Self::ScmResourceContext => "SCMResourceContext",
             Self::ScmTitle => "SCMTitle",
             Self::MenubarMainMenu => "MenubarMainMenu",
@@ -113,6 +237,8 @@ impl MenuId {
 /// Canonical VS Code `SubmenuId` identifiers referenced by [`MenuItemEntry::submenu_id`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SubmenuId {
+    /// Built-in Git contribution target.
+    Git(GitMenu),
     /// `Split & Move >` inside `EditorTitleContext`.
     EditorSplitMoveSubmenu,
     /// `Share >` inside `ExplorerContext`.
@@ -143,10 +269,16 @@ pub enum SubmenuId {
     MenubarLayoutMenu,
     /// `Preferences` / `Themes` submenu.
     MenubarPreferencesMenu,
+    /// Manage > Themes.
+    ThemesSubMenu,
+    /// Manage > Layout Density (Modern UI).
+    LayoutDensityMenu,
     /// `Panel Position` submenu.
     PanelPositionMenu,
     /// `Panel Alignment` submenu.
     PanelAlignmentMenu,
+    /// Activity bar density submenu.
+    ActivityBarSizeMenu,
     /// `Activity Bar Position` submenu.
     ActivityBarPositionMenu,
 }
@@ -154,6 +286,14 @@ pub enum SubmenuId {
 impl SubmenuId {
     /// All canonical `SubmenuId` variants.
     pub const ALL: &'static [Self] = &[
+        Self::Git(GitMenu::Commit),
+        Self::Git(GitMenu::Changes),
+        Self::Git(GitMenu::PullPush),
+        Self::Git(GitMenu::Branch),
+        Self::Git(GitMenu::Remotes),
+        Self::Git(GitMenu::Stash),
+        Self::Git(GitMenu::Tags),
+        Self::Git(GitMenu::Worktrees),
         Self::EditorSplitMoveSubmenu,
         Self::ExplorerContextShare,
         Self::EditorTitleContextShare,
@@ -169,15 +309,19 @@ impl SubmenuId {
         Self::MenubarAppearanceMenu,
         Self::MenubarLayoutMenu,
         Self::MenubarPreferencesMenu,
+        Self::ThemesSubMenu,
+        Self::LayoutDensityMenu,
         Self::PanelPositionMenu,
         Self::PanelAlignmentMenu,
         Self::ActivityBarPositionMenu,
+        Self::ActivityBarSizeMenu,
     ];
 
     /// Upstream VS Code identifier string matching `submenu_id` in `ref-menus.json`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Git(menu) => menu.as_str(),
             Self::EditorSplitMoveSubmenu => "EditorSplitMoveSubmenu",
             Self::ExplorerContextShare => "ExplorerContextShare",
             Self::EditorTitleContextShare => "EditorTitleContextShare",
@@ -193,9 +337,12 @@ impl SubmenuId {
             Self::MenubarAppearanceMenu => "MenubarAppearanceMenu",
             Self::MenubarLayoutMenu => "MenubarLayoutMenu",
             Self::MenubarPreferencesMenu => "MenubarPreferencesMenu",
+            Self::ThemesSubMenu => "ThemesSubMenu",
+            Self::LayoutDensityMenu => "LayoutDensityMenu",
             Self::PanelPositionMenu => "PanelPositionMenu",
             Self::PanelAlignmentMenu => "PanelAlignmentMenu",
             Self::ActivityBarPositionMenu => "ActivityBarPositionMenu",
+            Self::ActivityBarSizeMenu => "ActivityBarContext.activity.bar.size",
         }
     }
 
@@ -266,8 +413,7 @@ impl MenuRegistry {
     }
 
     /// Evaluates `menu_id` against `ctx`, returning matching entries canonically sorted by
-    /// VS Code group rank (`navigation` first, `z_commands` last), `group`, `order`, `command_id`,
-    /// and `title_key`.
+    /// VS Code group rank, group, order, and title.
     #[must_use]
     pub fn eval_menu(&self, menu_id: MenuId, ctx: WhenContext) -> Vec<&MenuItemEntry> {
         let mut out: Vec<&MenuItemEntry> = self
@@ -275,14 +421,7 @@ impl MenuRegistry {
             .iter()
             .filter(|e| e.menu_id == menu_id && when_matches(e.when_expr.as_deref(), ctx))
             .collect();
-        out.sort_by(|a, b| {
-            group_rank(&a.group)
-                .cmp(&group_rank(&b.group))
-                .then_with(|| a.group.cmp(&b.group))
-                .then_with(|| a.order.cmp(&b.order))
-                .then_with(|| a.command_id.cmp(&b.command_id))
-                .then_with(|| a.title_key.cmp(&b.title_key))
-        });
+        out.sort_by(|a, b| compare_entries(a, b));
         out
     }
 
@@ -313,14 +452,7 @@ impl MenuRegistry {
                     && crate::menus::when_eval::eval_menu_when(e.when_expr.as_deref(), env)
             })
             .collect();
-        out.sort_by(|a, b| {
-            group_rank(&a.group)
-                .cmp(&group_rank(&b.group))
-                .then_with(|| a.group.cmp(&b.group))
-                .then_with(|| a.order.cmp(&b.order))
-                .then_with(|| a.command_id.cmp(&b.command_id))
-                .then_with(|| a.title_key.cmp(&b.title_key))
-        });
+        out.sort_by(|a, b| compare_entries(a, b));
         out
     }
 
@@ -363,10 +495,19 @@ pub fn when_matches(raw: Option<&str>, ctx: WhenContext) -> bool {
     WhenExpr::parse(clause).is_ok_and(|expr| expr.matches(ctx))
 }
 
+// platform/actions/common/menuService.ts:349–396. Stable ties retain registry order.
+pub(super) fn compare_entries(a: &MenuItemEntry, b: &MenuItemEntry) -> std::cmp::Ordering {
+    group_rank(&a.group)
+        .cmp(&group_rank(&b.group))
+        .then_with(|| a.group.cmp(&b.group))
+        .then_with(|| a.order.cmp(&b.order))
+        .then_with(|| a.title_key.cmp(&b.title_key))
+}
+
 fn group_rank(group: &str) -> u8 {
     if group == "navigation" {
         0
-    } else if group == "z_commands" {
+    } else if group.is_empty() {
         2
     } else {
         1

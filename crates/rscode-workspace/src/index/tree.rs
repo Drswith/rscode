@@ -8,6 +8,21 @@ use super::{
 use crate::{FlatTreeRow, GitFileStatus, QuickOpenCandidate};
 
 impl WorkspaceIndex {
+    /// Lists immediate indexed children even when the Explorer has collapsed this folder.
+    /// Each tuple contains the display name, root-relative path and directory flag.
+    pub fn children(&self, directory: &Path) -> impl Iterator<Item = (&str, &Path, bool)> {
+        let indices = if directory.as_os_str().is_empty() {
+            self.root_children.as_slice()
+        } else {
+            self.path_to_node.get(directory)
+                .map_or(&[][..], |&n| self.nodes[n].children.as_slice())
+        };
+        indices.iter().map(|&id| {
+            let node = &self.nodes[id];
+            (node.name.as_str(), node.rel_path.as_path(), node.is_dir)
+        })
+    }
+
     /// Returns the flattened visible Explorer rows for virtual tree rendering.
     #[must_use]
     pub fn visible_tree_rows(&self) -> &[FlatTreeRow] {
@@ -489,4 +504,15 @@ fn git_status_priority(status: GitFileStatus) -> u8 {
         GitFileStatus::Modified => 5,
         GitFileStatus::Conflicted => 6,
     }
+}
+
+#[test]
+fn indexed_children_ignore_expansion_and_never_infer_a_missing_parent() {
+    let index = WorkspaceIndex::from_relative_paths(PathBuf::from("repo"), vec![
+        PathBuf::from("src/bin/main.rs"), PathBuf::from("src/lib.rs"), PathBuf::from("README.md")
+    ]);
+    let entries: Vec<_> = index.children(Path::new("src")).map(|(name,_,dir)|(name,dir)).collect();
+    assert_eq!(entries, vec![("bin",true),("lib.rs",false)]);
+    assert_eq!(index.children(Path::new("")).count(), 2);
+    assert_eq!(index.children(Path::new("missing")).count(), 0);
 }

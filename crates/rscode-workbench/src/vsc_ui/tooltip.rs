@@ -47,6 +47,10 @@ pub enum HoverGroup {
     SidebarHeader,
     /// Explorer tree file and directory rows.
     ExplorerTree,
+    /// scmHistoryViewPane.ts: history rows share an independent warm window.
+    ScmHistory,
+    /// Result rows inside the Search view.
+    SearchResults,
     /// Editor group tabs and tab title bar controls.
     EditorTabs,
     /// Bottom Panel tab strip (`Problems`, `Output`, `Debug Console`, `Terminal`, `Ports`).
@@ -105,6 +109,7 @@ struct HoverTelemetry {
 }
 
 thread_local! {
+    static SEEN: Cell<Option<Id>> = const { Cell::new(None) };
     static TOOLTIP_STATE: Cell<HoverTooltipState> = Cell::new(HoverTooltipState::default());
     static HOVER_SCOPE: Cell<HoverScope> = Cell::new(HoverScope::default());
     static HOVER_TELEMETRY: Cell<HoverTelemetry> = Cell::new(HoverTelemetry::default());
@@ -128,7 +133,22 @@ pub(crate) fn with_hover_delay<R>(delay: Duration, f: impl FnOnce() -> R) -> R {
         old
     });
     let _guard = HoverScopeGuard { prev };
-    f()
+    SEEN.set(None);
+    let result = f();
+    // A filtered list or dismissed view may unmount the hovered widget
+    // without ever delivering a leave event.
+    let seen = SEEN.get();
+    let mut state = TOOLTIP_STATE.get();
+    if state.active_id != seen {
+        state.active_id = None;
+        state.alt_locked = false;
+    }
+    if state.pending_id != seen {
+        state.pending_id = None;
+        state.pending_since = None;
+    }
+    TOOLTIP_STATE.set(state);
+    result
 }
 
 /// Runs `f` with the active per-bar [`HoverGroup`] so warm handoffs stay isolated to that bar.
@@ -239,6 +259,26 @@ impl VscHoverTooltip {
             || anchor.hovered(),
             |r| ui.pointer().is_some_and(|(x, y)| r.contains(x, y)),
         );
+        let input = ui.input();
+        let key_dismiss = group != Some(InternalHoverGroup::Group(HoverGroup::QuickInput))
+            && (!input.keys.is_empty() || !input.text.is_empty()
+                || input.shortcuts.iter().any(|s| !s.mods.alt));
+        let tree = group == Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree));
+        let moved_content = input.scroll != 0.0 || key_dismiss;
+        if !ui.window_focused() || input.secondary || moved_content
+            || super::floating_menu::active_menu_rect().is_some()
+        {
+            if hovered {
+                TOOLTIP_STATE.set(if tree && moved_content {
+                    HoverTooltipState { dismissed_tree_pointer: ui.pointer(), ..Default::default() }
+                } else {
+                    HoverTooltipState { hidden_id: Some(id), ..Default::default() }
+                });
+            } else if TOOLTIP_STATE.get().active_id == Some(id) || TOOLTIP_STATE.get().pending_id == Some(id) {
+                TOOLTIP_STATE.set(HoverTooltipState::default());
+            }
+            return false;
+        }
         let clicked = anchor.clicked();
         let pressed = ui.input().pressed;
         let escaped = ui.input().keys.contains(&Key::Escape);
@@ -250,19 +290,11 @@ impl VscHoverTooltip {
 
             // Scrolling or filtering moves rows under a stationary pointer.
             // Wait for mouse movement before arming another path hover.
-            if group == Some(InternalHoverGroup::Group(HoverGroup::ExplorerTree)) {
-                let input = ui.input();
-                if hovered && (input.scroll != 0.0 || !input.text.is_empty() || !input.shortcuts.is_empty()) {
-                    st = HoverTooltipState { dismissed_tree_pointer: ui.pointer(), ..Default::default() };
-                    cell.set(st);
+            if tree && let Some(pointer) = st.dismissed_tree_pointer {
+                if ui.pointer() == Some(pointer) {
                     return false;
                 }
-                if let Some(pointer) = st.dismissed_tree_pointer {
-                    if ui.pointer() == Some(pointer) {
-                        return false;
-                    }
-                    st.dismissed_tree_pointer = None;
-                }
+                st.dismissed_tree_pointer = None;
             }
 
             if st.hidden_id == Some(id) && !hovered {
@@ -374,6 +406,9 @@ impl VscHoverTooltip {
             false
         });
 
+        if show || repaint_after.is_some() {
+            SEEN.set(Some(id));
+        }
         if let Some(delay) = repaint_after {
             ui.request_repaint_after(delay);
         }
@@ -639,9 +674,11 @@ impl VscHoverTooltip {
     }
 
     // statusbarPart.ts enables instantHover while respecting the configured cold delay.
-    pub(crate) fn show_status_item(ui: &mut Ui<'_>, anchor: &Response, label: &str, delay: Duration) {
-        if Self::should_show(ui, anchor, delay, Some(InternalHoverGroup::Group(HoverGroup::StatusBar)), None) {
-            Self::render_label(ui, anchor.rect(), label, None::<&str>, Side::Top, None);
+    pub(crate) fn show_status_item(
+        ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: &str, shortcut: Option<impl Display>,
+    ) {
+        if Self::should_show(ui, anchor, current_hover_delay(), Some(InternalHoverGroup::Group(HoverGroup::StatusBar)), Some(bounds)) {
+            Self::render_label(ui, bounds, label, shortcut, Side::Top, None);
         }
     }
 

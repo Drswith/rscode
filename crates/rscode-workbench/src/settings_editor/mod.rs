@@ -8,6 +8,7 @@
 //! - [`SettingSupportTier::IgnoredPureCpu`]: hidden from default category browsing; read-only
 //!   `Unsupported in pure-CPU runtime` badge when searched or filtered via `@unsupported`.
 
+mod actions;
 mod filter;
 pub(crate) mod io_worker;
 pub mod render;

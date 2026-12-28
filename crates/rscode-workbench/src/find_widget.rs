@@ -3,6 +3,8 @@
 //! Aligned with upstream `Code - OSS 1.151.1`:
 //! `src/vs/editor/contrib/find/browser/findWidget.css`.
 
+mod replace;
+
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -17,6 +19,8 @@ use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
 pub enum FindWidgetAction {
     /// No user action this frame.
     None,
+    /// Move the editor selection to the match for the newly entered query.
+    QueryChanged,
     /// Jump to the previous match.
     PrevMatch,
     /// Jump to the next match.
@@ -25,6 +29,8 @@ pub enum FindWidgetAction {
     ReplaceCurrent,
     /// Replace every match in the active buffer.
     ReplaceAll,
+    /// Restrict search to the current nonempty selections or remove that restriction.
+    ToggleScope,
     /// Close the floating widget and return focus to the editor canvas.
     Close,
 }
@@ -46,6 +52,10 @@ pub struct FindWidgetState {
     pub whole_word: bool,
     /// `.*` regular expression toggle.
     pub is_regex: bool,
+    /// Preserve the casing of each occurrence when replacing.
+    pub preserve_case: bool,
+    scope: Vec<Range<usize>>,
+    has_selection: bool,
     /// Cached sorted char-offset match ranges for the active buffer.
     matches: Arc<Vec<Range<usize>>>,
     /// Currently highlighted match index (`0..matches.len()`).
@@ -54,6 +64,7 @@ pub struct FindWidgetState {
     pub error: Option<String>,
     /// Requests autofocus on the Find input on the next rendered frame.
     pub focus_find_pending: bool,
+    select_query_pending: bool,
     /// Requests autofocus on the Replace input on the next rendered frame.
     pub focus_replace_pending: bool,
     /// Tracks whether either Find/Replace text input currently owns focus.
@@ -99,11 +110,13 @@ impl FindWidgetState {
             self.query = q;
         }
         self.focus_find_pending = !self.focus_replace_pending;
+        self.select_query_pending = self.focus_find_pending;
         self.dirty = true;
     }
 
     /// Closes the Find widget and clears input focus tracking.
     pub fn close(&mut self) {
+        self.scope.clear();
         self.open = false;
         self.input_focused = false;
         self.focus_find_pending = false;
@@ -139,6 +152,10 @@ impl FindWidgetState {
 
     /// Refreshes cached matches only when query, flags, buffer ID, or buffer version changed.
     pub fn refresh_for_buffer(&mut self, buf: &TextBuffer) {
+        self.has_selection = buf.selections().as_slice().iter().any(|s| !s.is_caret());
+        if self.last_buffer_id != Some(buf.id()) {
+            self.scope.clear();
+        }
         if !self.dirty
             && self.last_buffer_id == Some(buf.id())
             && self.last_buffer_version == buf.version()
@@ -157,7 +174,10 @@ impl FindWidgetState {
         }
 
         match buf.find_all(&self.query, self.options()) {
-            Ok(found) => {
+            Ok(mut found) => {
+                if !self.scope.is_empty() {
+                    found.retain(|r| self.scope.iter().any(|s| s.start <= r.start && r.end <= s.end));
+                }
                 if self.active_match >= found.len() {
                     self.active_match = 0;
                 }
@@ -319,6 +339,7 @@ impl FindWidgetState {
                             icon_fg,
                         );
                     });
+                crate::vsc_ui::action::bind(ui, &toggle_rep, "", "Toggle Replace");
                 if toggle_rep.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -378,9 +399,14 @@ impl FindWidgetState {
                                 // findInput.ts restores input focus after pointer toggles.
                                 self.focus_find_pending = true;
                                 self.dirty = true;
+                                action = FindWidgetAction::QueryChanged;
                             }
                             let find_resp = find_out.response;
+                            if std::mem::take(&mut self.select_query_pending) && !self.query.is_empty() {
+                                ui.select_text(&find_resp, 0..self.query.len());
+                            }
                             if find_resp.changed() {
+                                action = FindWidgetAction::QueryChanged;
                                 self.dirty = true;
                                 self.active_match = 0;
                             }
@@ -433,18 +459,23 @@ impl FindWidgetState {
                                 for (icon, fallback, evt) in [
                                     ("arrow-up", "↑", FindWidgetAction::PrevMatch),
                                     ("arrow-down", "↓", FindWidgetAction::NextMatch),
-                                    ("selection", "≡", FindWidgetAction::None),
+                                    ("selection", "≡", FindWidgetAction::ToggleScope),
                                     ("close", "×", FindWidgetAction::Close),
                                 ] {
-                                    let enabled = !matches!(evt, FindWidgetAction::PrevMatch | FindWidgetAction::NextMatch)
-                                        || (!self.query.is_empty() && !self.matches.is_empty());
+                                    let enabled = match evt {
+                                        FindWidgetAction::ToggleScope => self.has_selection || !self.scope.is_empty(),
+                                        FindWidgetAction::Close => true,
+                                        _ => !self.query.is_empty() && !self.matches.is_empty(),
+                                    };
+                                    let checked = evt == FindWidgetAction::ToggleScope && !self.scope.is_empty();
                                     let (_, r) = ui
-                                        .container(Style::row().size(22, 22).rounded(5).center())
+                                        .container(Style::row().size(22, 22).rounded(5).center().bg(if checked { pal.input_opt_active_bg } else { crate::transparent() }))
                                         .hover(|s| if enabled { s.bg(hover_bg) } else { s })
                                         .children_with_response(|ui| {
                                             let tint = if !enabled { pal.disabled_fg } else if icon == "selection" { fg } else { icon_fg };
                                             render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, tint);
                                         });
+                                    evt.bind(ui, &r);
                                     if enabled && r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
@@ -464,9 +495,9 @@ impl FindWidgetState {
                                     "preserve-case",
                                     "AB",
                                     "Preserve Case",
-                                    false,
+                                    self.preserve_case,
                                 )];
-                                let rep_resp = find_input(
+                                let rep_output = find_input(
                                     ui,
                                     &mut self.replace_text,
                                     "Replace",
@@ -474,12 +505,20 @@ impl FindWidgetState {
                                     25.0,
                                     focus_rep,
                                     &rep_opts,
-                                )
-                                .response;
+                                );
+                                if rep_output.toggled_option.is_some() {
+                                    self.preserve_case = !self.preserve_case;
+                                    self.focus_replace_pending = true;
+                                }
+                                let rep_resp = rep_output.response;
                                 if rep_resp.focused() {
                                     any_focused = true;
                                     if ui.take_key(Key::Enter) {
-                                        action = FindWidgetAction::ReplaceCurrent;
+                                        action = if ui.input().command {
+                                            FindWidgetAction::ReplaceAll
+                                        } else {
+                                            FindWidgetAction::ReplaceCurrent
+                                        };
                                     } else if ui.take_key(Key::Escape) {
                                         action = FindWidgetAction::Close;
                                     }
@@ -489,13 +528,14 @@ impl FindWidgetState {
                                     ("replace", "↳", FindWidgetAction::ReplaceCurrent),
                                     ("replace-all", "⇒", FindWidgetAction::ReplaceAll),
                                 ] {
-                                    let enabled = !self.query.is_empty();
+                                    let enabled = !self.query.is_empty() && !self.matches.is_empty();
                                     let (_, r) = ui
                                         .container(Style::row().size(22, 22).rounded(5).center())
                                         .hover(|s| if enabled { s.bg(hover_bg) } else { s })
                                         .children_with_response(|ui| {
                                             render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, if enabled { icon_fg } else { pal.disabled_fg });
                                         });
+                                    evt.bind(ui, &r);
                                     if enabled && r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }

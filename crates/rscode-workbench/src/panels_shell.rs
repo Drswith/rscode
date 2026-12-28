@@ -6,10 +6,12 @@ use rscode_workspace::CommandId;
 
 use crate::tooltip;
 use crate::view_containers::{
-    ViewContainerId, ViewRelocationAction, ViewSlot, render_view_relocation_menu,
+    ViewContainerId, ViewRelocationAction, ViewSlot,
 };
 use crate::{ShellMetrics, WorkbenchApp, render_codicon, to_cpui_color};
 
+#[path = "layout/surfaces.rs"]
+pub(crate) mod surfaces;
 #[path = "layout/panel.rs"]
 mod panel;
 #[path = "panel_tab_bar.rs"]
@@ -51,6 +53,9 @@ impl WorkbenchApp {
         let font_kinds = self.font_kinds;
         let when_ctx = self.when_context();
         let mut header_reloc = ViewRelocationAction::None;
+        let mut header_response = None;
+        let mut start_debug = false;
+        let mut debug_more = None;
         let mut more_btn_resp: Option<cpui::Response> = None;
         let mut scm_more_resp: Option<cpui::Response> = None;
         let mut ext_more_resp: Option<cpui::Response> = None;
@@ -137,13 +142,20 @@ impl WorkbenchApp {
                         let tree_icon = if search_view_as_tree { "list-tree" } else { "list-flat" };
                         let tree_tip = if search_view_as_tree { "View as List" } else { "View as Tree" };
                         ui.row().gap(4).items_center().children(|ui| {
-                            for (icon, fallback, tip, enabled) in [
+                            let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "search.title", [
+                                "search.action.refreshSearchResults", "search.action.clearSearchResults",
+                                "search.action.openNewEditorFromView",
+                                if search_view_as_tree { "search.action.viewAsList" } else { "search.action.viewAsTree" },
+                                "search.action.collapseSearchResults",
+                            ]);
+                            for (index, (icon, fallback, tip, enabled)) in [
                                 ("refresh", "↻", "Refresh", search_has_query),
                                 ("clear-all", "✕", "Clear Search Results", search_has_query || search_has_results),
                                 ("new-file", "▤", "Open New Search Editor", true),
                                 (tree_icon, "☰", tree_tip, search_has_results),
                                 ("collapse-all", "⊟", "Collapse All", search_has_results),
-                            ] {
+                            ].into_iter().enumerate() {
+                                if !toolbar.visible(index) { continue; }
                                 let tint = if enabled { icon_fg } else { icon_fg.alpha(0.35) };
                                 let (_, r) = ui
                                     .container(Style::row().size(22, 22).rounded(4).center())
@@ -159,6 +171,7 @@ impl WorkbenchApp {
                                 tooltip::workbench_tooltip(
                                     ui, &r, tip, None, Side::Bottom, keymap, when_ctx,
                                 );
+                                toolbar.attach(ui, &r, index);
                                 if enabled && r.clicked() {
                                     search_hdr_action = Some(icon);
                                 }
@@ -188,6 +201,8 @@ impl WorkbenchApp {
                             );
                             if is_scm {
                                 scm_more_resp = Some(resp);
+                            } else {
+                                debug_more = Some(resp);
                             }
                         });
                     } else if is_ext {
@@ -206,6 +221,7 @@ impl WorkbenchApp {
                             tooltip::workbench_tooltip(
                                 ui, &ref_r, "Refresh", None, Side::Bottom, keymap, when_ctx,
                             );
+                            crate::vsc_ui::action::Toolbar::new(ui, "extensions.title", ["workbench.extensions.action.refreshExtension"]).with_titles(["Refresh"]).attach(ui, &ref_r, 0);
                             if ref_r.clicked() {
                                 ext_hdr_action = Some("refresh");
                             }
@@ -241,52 +257,28 @@ impl WorkbenchApp {
                 );
             }
             if let Some(resp) = &scm_more_resp {
-                let env = crate::menus::MenuWhenEnv::from_when_context(when_ctx);
-                let mut routes: Vec<(usize, String)> = Vec::new();
-                let mut id_commit = 0_usize;
-                let mut id_refresh = 0_usize;
-                let mut id_stage_all = 0_usize;
-                let mut id_unstage_all = 0_usize;
+                let env = crate::menus::MenuWhenEnv::from_when_context(when_ctx).with_view("workbench.scm");
+                let mut routes = Vec::new();
                 let chosen = crate::vsc_ui::vsc_dropdown_menu(ui, resp, |menu| {
-                    let groups = crate::menus::loader::global_menu_registry()
-                        .eval_menu_grouped_with_env(crate::menus::registry::MenuId::ScmTitle, &env);
-                    for (gi, group) in groups.iter().enumerate() {
-                        if gi > 0 {
-                            menu.separator();
-                        }
-                        for entry in group {
-                            if !entry.command_id.is_empty() {
-                                let id = menu.item(entry.title_key.as_str()).id();
-                                routes.push((id, entry.command_id.clone()));
-                            }
-                        }
-                    }
-                    if !groups.is_empty() {
+                    crate::menus::builders::append_commands(
+                        menu, crate::menus::MenuId::ScmTitle, &env,
+                        |cmd| Some((match cmd {
+                            "git.commit" => "commit",
+                            "git.stageAll" => "stage-all",
+                            "git.unstageAll" => "unstage-all",
+                            "workbench.scm.action.collapseAllRepositories" => "collapse-repos",
+                            "workbench.scm.action.expandAllRepositories" => "expand-repos",
+                            _ => return None,
+                        }, true)),
+                        &mut routes,
+                    );
+                    if !routes.is_empty() {
                         menu.separator();
                     }
-                    id_commit = menu.item("Commit").id();
-                    id_stage_all = menu.item("Stage All Changes").id();
-                    id_unstage_all = menu.item("Unstage All Changes").id();
-                    menu.separator();
-                    id_refresh = menu.item("Refresh").id();
+                    routes.push((menu.item("Refresh").id(), "refresh"));
                 });
-                if let Some(id) = chosen {
-                    if id == id_commit {
-                        scm_hdr_action = Some("commit");
-                    } else if id == id_stage_all {
-                        scm_hdr_action = Some("stage-all");
-                    } else if id == id_unstage_all {
-                        scm_hdr_action = Some("unstage-all");
-                    } else if id == id_refresh {
-                        scm_hdr_action = Some("refresh");
-                    } else if let Some((_, cmd)) = routes.into_iter().find(|(rid, _)| *rid == id) {
-                        if cmd == "workbench.scm.action.collapseAllRepositories" {
-                            scm_hdr_action = Some("collapse-repos");
-                        } else if cmd == "workbench.scm.action.expandAllRepositories" {
-                            scm_hdr_action = Some("expand-repos");
-                        }
-                    }
-                }
+                scm_hdr_action = routes.into_iter().find_map(|(id, action)| (Some(id) == chosen).then_some(action))
+                    .or(scm_hdr_action);
             }
             if let Some(resp) = &ext_more_resp {
                 let mut id_refresh = 0_usize;
@@ -330,14 +322,27 @@ impl WorkbenchApp {
             ) {
                 header_reloc = ViewRelocationAction::MoveTo(target);
             }
-            let menu_act = render_view_relocation_menu(ui, &hdr_resp, ViewSlot::PrimarySideBar);
-            if menu_act != ViewRelocationAction::None {
-                header_reloc = menu_act;
+            if let Some(trigger) = debug_more.as_ref() {
+                start_debug = crate::vsc_ui::vsc_dropdown_menu_on_press(ui, trigger, |menu| {
+                    let reg = crate::menus::global_menu_registry();
+                    for entry in reg.entries_for(crate::menus::MenuId::ViewContainerTitle) {
+                        if entry.command_id == CommandId::DEBUG_START_CONTINUE.0 {
+                            menu.item(entry.title_key.as_str());
+                        }
+                    }
+                }).is_some();
             }
+            header_response = Some(hdr_resp);
             if !is_modern && !border_on_left {
                 ui.container(Style::row().w(1).h_fill().bg(border)).children(|_| {});
             }
         });
+        if start_debug {
+            self.debug_start_or_continue();
+        }
+        if let Some(header) = &header_response {
+            self.sidebar_context(ui, header, Some(&active_id));
+        }
         if let Some(act) = search_hdr_action {
             match act {
                 "clear-all" => {

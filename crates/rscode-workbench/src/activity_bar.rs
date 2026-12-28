@@ -34,7 +34,8 @@ impl WorkbenchApp {
         let icon_size = if is_compact { 18.0 } else { 24.0 };
         // `activityBar.css:21,49`: `calc(36px - 4px) = 32px` normal, `calc(28px - 4px) = 24px` compact.
         let chip_size = if is_compact { 24.0 } else { 32.0 };
-        let gear_h = if is_compact { 34.0 } else { 44.0 };
+        let gear_h = if is_modern { chip_size + 4.0 } else { 44.0 };
+        let gear_margin = if is_compact { 3.0 } else if is_modern { 4.0 } else { 0.0 };
         let gear_icon_size = if is_compact { 18.0 } else { 22.0 };
 
         // Live Electron `1.151.1` keeps Activity Bar directly on `activityBar.background`
@@ -55,10 +56,8 @@ impl WorkbenchApp {
         let mut clicked_view_idx: Option<usize> = None;
         let mut pending_reloc: Option<(usize, ViewRelocationAction)> = None;
         let mut icon_secondary_clicked = false;
-        let mut toggle_side_bar_pos = false;
-        let mut hide_activity_bar = false;
+        let mut item_action = crate::menus::ChromeContextAction::None;
         let mut open_keybindings = false;
-        let mut toggle_compact_ab = None;
         let active_primary_id = self.view_containers.active_view(ViewSlot::PrimarySideBar);
         let ab_inner_bg = if metrics.is_floating_cards() {
             transparent()
@@ -234,23 +233,13 @@ impl WorkbenchApp {
                                 ui,
                                 &resp,
                                 id.title(),
-                                &self.keymap,
-                                when_ctx,
-                                is_compact,
-                                matches!(self.side_bar_location, crate::layout::SideBarLocation::Right),
+                                self.nls_catalog.as_ref(),
                             );
                             match ab_act {
                                 ActivityBarItemMenuAction::None => {}
                                 ActivityBarItemMenuAction::ConfigureKeybinding => open_keybindings = true,
                                 ActivityBarItemMenuAction::Relocate(reloc) => pending_reloc = Some((idx, reloc)),
-                                ActivityBarItemMenuAction::FocusView(view_id) => {
-                                    if let Some(target_idx) = self.view_containers.primary.iter().position(|v| v == &view_id) {
-                                        clicked_view_idx = Some(target_idx);
-                                    }
-                                }
-                                ActivityBarItemMenuAction::MoveSideBarOpposite => toggle_side_bar_pos = true,
-                                ActivityBarItemMenuAction::HideActivityBar => hide_activity_bar = true,
-                                ActivityBarItemMenuAction::SetCompact(compact) => toggle_compact_ab = Some(compact),
+                                ActivityBarItemMenuAction::Chrome(action) => item_action = action,
                             }
                         }
                     });
@@ -261,41 +250,43 @@ impl WorkbenchApp {
                         } else {
                             &self.icon_theme_light
                         };
-                        let acct_hovered = ab_rect.is_some_and(|ab| {
-                            let ay = ab.y + ab.h - 4.0 - gear_h - 2.0 - gear_h;
-                            pointer.is_some_and(|(px, py)| {
-                                px >= ab.x && px <= ab.x + ab.w && py >= ay && py < ay + gear_h
-                            })
-                        });
-                        let acct_fg = if acct_hovered { active_fg } else { inactive_fg };
-                        let (_, acct_resp) = ui
-                            .container(Style::row().w(inner_w).h(gear_h).center())
-                            .children_with_response(|ui| {
-                                ui.container(
-                                    Style::row()
-                                        .size(chip_size, chip_size)
-                                        .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
-                                        .bg(if is_modern && acct_hovered { hover_bg } else { transparent() })
-                                        .center(),
-                                )
-                                .children(|ui| {
-                                    render_codicon(ui, icons, self.font_kinds, "account", "☺", gear_icon_size, acct_fg);
-                                });
+                        if !self.view_containers.accounts_hidden {
+                            let acct_hovered = ab_rect.is_some_and(|ab| {
+                                let ay = ab.bottom() - ab_pad_y - 3.0 * gear_margin - 2.0 * gear_h - 2.0;
+                                pointer.is_some_and(|(px, py)| {
+                                    px >= ab.x && px <= ab.x + ab.w && py >= ay && py < ay + gear_h
+                                })
                             });
-                        if acct_resp.hovered() || acct_hovered {
-                            ui.set_cursor(CursorIcon::Pointer);
+                            let acct_fg = if acct_hovered { active_fg } else { inactive_fg };
+                            let (_, acct_resp) = ui
+                                .container(Style::row().w(inner_w).h(gear_h).my(gear_margin).center())
+                                .children_with_response(|ui| {
+                                    ui.container(
+                                        Style::row()
+                                            .size(chip_size, chip_size)
+                                            .rounded(if is_modern { if is_compact { 5 } else { 6 } } else { 0 })
+                                            .bg(if is_modern && acct_hovered { hover_bg } else { transparent() })
+                                            .center(),
+                                    )
+                                    .children(|ui| {
+                                        render_codicon(ui, icons, self.font_kinds, "account", "☺", gear_icon_size, acct_fg);
+                                    });
+                                });
+                            if acct_resp.hovered() || acct_hovered {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
                         }
-                        workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
 
                         let gear_hovered = ab_rect.is_some_and(|ab| {
-                            let gy = ab.y + ab.h - 4.0 - gear_h;
+                            let gy = ab.bottom() - ab_pad_y - gear_margin - gear_h;
                             pointer.is_some_and(|(px, py)| {
-                                px >= ab.x && px <= ab.x + ab.w && py >= gy && py <= gy + gear_h
+                                px >= ab.x && px <= ab.x + ab.w && py >= gy && py < gy + gear_h
                             })
                         });
                         let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
                         let (_, gear_resp) = ui
-                            .container(Style::row().w(inner_w).h(gear_h).center())
+                            .container(Style::row().w(inner_w).h(gear_h).my(gear_margin).center())
                             .children_with_response(|ui| {
                                 ui.container(
                                     Style::row()
@@ -349,18 +340,7 @@ impl WorkbenchApp {
             self.apply_view_relocation_action(&id, reloc);
         }
 
-        if toggle_side_bar_pos {
-            self.side_bar_location = match self.side_bar_location {
-                crate::layout::SideBarLocation::Left => crate::layout::SideBarLocation::Right,
-                crate::layout::SideBarLocation::Right => crate::layout::SideBarLocation::Left,
-            };
-        }
-        if hide_activity_bar {
-            self.activity_bar_location = crate::layout::ActivityBarLocation::Hidden;
-        }
-        if let Some(compact) = toggle_compact_ab {
-            self.shell_metrics.activity_bar_compact = compact;
-        }
+        self.apply_chrome_context_action(item_action);
         if open_keybindings {
             self.execute_command(rscode_workspace::CommandId::OPEN_GLOBAL_KEYBINDINGS);
         }
@@ -369,10 +349,7 @@ impl WorkbenchApp {
             render_chrome_visibility_menu(
                 ui,
                 &ab_resp,
-                self.side_bar_visible,
-                self.panel_visible,
-                self.status_bar_visible,
-                self.panel_tab,
+                false,
                 self.nls_catalog.as_ref(),
             )
         } else {
@@ -387,24 +364,16 @@ enum ActivityBarItemMenuAction {
     None,
     ConfigureKeybinding,
     Relocate(ViewRelocationAction),
-    FocusView(ViewContainerId),
-    MoveSideBarOpposite,
-    HideActivityBar,
-    SetCompact(bool),
+    Chrome(crate::menus::ChromeContextAction),
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_activity_bar_item_context_menu(
     ui: &mut Ui<'_>,
     resp: &cpui::Response,
     view_label: &str,
-    keymap: &rscode_workspace::KeychordMachine,
-    ctx: rscode_workspace::WhenContext,
-    is_compact: bool,
-    sb_on_right: bool,
+    nls: &rscode_workspace::nls::NlsCatalog,
 ) -> ActivityBarItemMenuAction {
-    use rscode_workspace::CommandId;
-
+    let mut chrome = Vec::new();
     let mut routes: Vec<(usize, ActivityBarItemMenuAction)> = Vec::new();
     let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, |menu| {
         routes.push((menu.item("Configure Keybinding").id(), ActivityBarItemMenuAction::ConfigureKeybinding));
@@ -429,41 +398,14 @@ fn render_activity_bar_item_context_menu(
             ));
         });
         menu.separator();
-        for (vid, label, cmd) in [
-            (ViewContainerId::Explorer, "Explorer", CommandId::VIEW_EXPLORER),
-            (ViewContainerId::Search, "Search", CommandId::VIEW_SEARCH),
-            (ViewContainerId::SourceControl, "Source Control", CommandId::VIEW_SCM),
-            (ViewContainerId::RunAndDebug, "Run and Debug", CommandId::VIEW_DEBUG),
-            (ViewContainerId::Extensions, "Extensions", CommandId::VIEW_EXTENSIONS),
-        ] {
-            let mut item = menu.item(label).checked(true);
-            if let Some(chord) = crate::tooltip::resolve_command_chord(keymap, cmd, ctx) {
-                item = item.shortcut(crate::tooltip::DisplayChord::new(chord, keymap.platform()).to_string());
-            }
-            routes.push((item.id(), ActivityBarItemMenuAction::FocusView(vid)));
-        }
-        menu.separator();
-        routes.push((menu.item("Accounts").checked(true).id(), ActivityBarItemMenuAction::None));
-        menu.separator();
-        menu.submenu("Activity Bar Position", |sub| {
-            routes.push((sub.item("Default").checked(true).id(), ActivityBarItemMenuAction::None));
-            routes.push((sub.item("Top").id(), ActivityBarItemMenuAction::None));
-            routes.push((sub.item("Bottom").id(), ActivityBarItemMenuAction::None));
-            routes.push((sub.item("Hidden").id(), ActivityBarItemMenuAction::HideActivityBar));
-        });
-        menu.submenu("Activity Bar Size", |sub| {
-            routes.push((sub.item("Default").checked(!is_compact).id(), ActivityBarItemMenuAction::SetCompact(false)));
-            routes.push((sub.item("Compact").checked(is_compact).id(), ActivityBarItemMenuAction::SetCompact(true)));
-        });
-        let move_label = if sb_on_right {
-            "Move Primary Side Bar Left"
-        } else {
-            "Move Primary Side Bar Right"
-        };
-        routes.push((menu.item(move_label).id(), ActivityBarItemMenuAction::MoveSideBarOpposite));
+        crate::menus::builders::activity_bar_menu(menu, nls, &mut chrome);
     });
     chosen
-        .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
+        .and_then(|id| {
+            routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a)
+                .or_else(|| chrome.into_iter().find(|(rid, _)| *rid == id)
+                    .map(|(_, a)| ActivityBarItemMenuAction::Chrome(a)))
+        })
         .unwrap_or(ActivityBarItemMenuAction::None)
 }
 

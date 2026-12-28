@@ -12,7 +12,9 @@ use rscode_workspace::{KeychordMachine, RootId, ScmFileEntry, WhenContext};
 
 use super::ScmAction;
 use super::providers::ScmRepoEntry;
+use crate::explorer::row::RowInteraction;
 use crate::extensions::ExtensionsState;
+use crate::menus::MenuId;
 use crate::menus::ScmRowContextAction;
 use crate::menus::builders::render_scm_row_menu;
 use crate::{
@@ -24,6 +26,7 @@ use crate::{
 pub(super) fn render_repo_section(
     ui: &mut Ui<'_>,
     entry: &mut ScmRepoEntry,
+    always_show_actions: bool,
     fg: Color,
     muted: Color,
     hover_bg: Color,
@@ -83,6 +86,7 @@ pub(super) fn render_repo_section(
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "refresh", "↻", 12.0, fg);
                         });
+                    crate::vsc_ui::action::bind(ui, &refresh_r, "git.refresh", "Refresh");
                     if refresh_r.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
@@ -127,6 +131,7 @@ pub(super) fn render_repo_section(
                         render_codicon(ui, icons, font_kinds, "check", "✓", 16.0, pal.btn_fg);
                         ui.text("Commit").text_size(13).font_medium().text_color(pal.btn_fg);
                     });
+                crate::vsc_ui::action::bind(ui, &commit_btn, "git.commit", "Commit");
                 if commit_btn.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -148,6 +153,7 @@ pub(super) fn render_repo_section(
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "remove", "-", 11.0, fg);
                         });
+                    crate::vsc_ui::action::bind(ui, &r, "git.unstageAll", "Unstage All Changes");
                     if r.clicked() {
                         act = ScmAction::UnstageAllRepo(root_id);
                     }
@@ -161,6 +167,7 @@ pub(super) fn render_repo_section(
                             file,
                             true,
                             false,
+                            always_show_actions,
                             fg,
                             muted,
                             hover_bg,
@@ -191,6 +198,7 @@ pub(super) fn render_repo_section(
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, "add", "+", 11.0, fg);
                         });
+                    crate::vsc_ui::action::bind(ui, &r, "git.stageAll", "Stage All Changes");
                     if r.clicked() {
                         act = ScmAction::StageAllRepo(root_id);
                     }
@@ -205,6 +213,7 @@ pub(super) fn render_repo_section(
                         file,
                         false,
                         false,
+                        always_show_actions,
                         fg,
                         muted,
                         hover_bg,
@@ -251,6 +260,7 @@ pub(super) fn render_scm_file_row(
     entry: &ScmFileEntry,
     staged: bool,
     view_as_tree: bool,
+    always_show_actions: bool,
     fg: Color,
     muted: Color,
     hover_bg: Color,
@@ -307,13 +317,15 @@ pub(super) fn render_scm_file_row(
         crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
     };
 
+    let mut hit = RowInteraction::default();
+    let show_actions = RowInteraction::reveal(ui, key_id, is_focused || always_show_actions);
     let (_, row_resp) = ui.key(key_id, |ui| {
         ui.container(
             Style::row()
                 .w_fill()
                 .h(22)
                 .pl(indent_left)
-                .pr(if modern { 7 } else { 15 })
+                .pr(super::tree_content_inset() + 3)
                 .gap(4)
                 .rounded(list_colors.row_radius)
                 .border(if row_border.a > 0.0 { 1 } else { 0 }, row_border)
@@ -356,57 +368,27 @@ pub(super) fn render_scm_file_row(
                 });
 
             ui.row().gap(if modern { 2 } else { 0 }).items_center().children(|ui| {
-                let (_, open_r) = ui
-                    .container(Style::row().size(20, 20).rounded(3).center())
-                    .hover(|s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        render_codicon(ui, icons, font_kinds, "go-to-file", "↗", 16.0, icon_fg);
-                    });
-                if open_r.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if open_r.clicked() {
-                    act = ScmAction::OpenFile(entry.rel_path.clone());
-                }
-
-                if staged {
-                    let (_, unstage_r) = ui
-                        .container(Style::row().size(20, 20).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "remove", "-", 16.0, icon_fg);
-                        });
-                    if unstage_r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if unstage_r.clicked() {
-                        act = ScmAction::UnstageFile(entry.rel_path.clone());
-                    }
-                } else {
-                    let (_, discard_r) = ui
-                        .container(Style::row().size(20, 20).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "discard", "↺", 16.0, icon_fg);
-                        });
-                    if discard_r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if discard_r.clicked() {
-                        act = ScmAction::RequestDiscard(entry.rel_path.clone());
-                    }
-
-                    let (_, stage_r) = ui
-                        .container(Style::row().size(20, 20).rounded(3).center())
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            render_codicon(ui, icons, font_kinds, "add", "+", 16.0, icon_fg);
-                        });
-                    if stage_r.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if stage_r.clicked() {
-                        act = ScmAction::StageFile(entry.rel_path.clone());
+                if show_actions {
+                    let open = ("git.openFile", "Open File", "go-to-file", "↗");
+                    let command = if staged {
+                        hit.toolbar(ui, "scm.index.row", [
+                            open, ("git.unstage", "Unstage Changes", "remove", "-"),
+                        ], icons, font_kinds, icon_fg)
+                    } else {
+                        hit.toolbar(ui, "scm.workingTree.row", [
+                            open,
+                            ("git.clean", "Discard Changes", "discard", "↺"),
+                            ("git.stage", "Stage Changes", "add", "+"),
+                        ], icons, font_kinds, icon_fg)
+                    };
+                    if let Some(command) = command {
+                        let path = entry.rel_path.clone();
+                        act = match command {
+                            "git.openFile" => ScmAction::OpenFile(path),
+                            "git.unstage" => ScmAction::UnstageFile(path),
+                            "git.clean" => ScmAction::RequestDiscard(path),
+                            _ => ScmAction::StageFile(path),
+                        };
                     }
                 }
 
@@ -422,6 +404,10 @@ pub(super) fn render_scm_file_row(
         })
     });
 
+    hit.track(ui, key_id, &row_resp);
+    if !hit.on_action {
+        crate::vsc_ui::VscHoverTooltip::show_explorer_row(ui, &row_resp, entry.rel_path.display());
+    }
     if row_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
@@ -477,7 +463,8 @@ pub(super) fn render_group_header(
     let pal = crate::vsc_ui::VscPalette::current();
     let mut act = ScmAction::None;
     let hdr_key = if is_staged { 0x5100_0001_u64 } else { 0x5100_0002_u64 };
-    let prev_hovered = ui.local_mut(hdr_key, || false, |v| *v);
+    let mut hit = RowInteraction::default();
+    let prev_hovered = RowInteraction::reveal(ui, hdr_key, false);
     let (_, hdr_resp) = ui
         .container(
             Style::row()
@@ -512,8 +499,10 @@ pub(super) fn render_group_header(
                     } else {
                         ("add", "+", "Stage All Changes", rscode_workspace::CommandId::GIT_STAGE_ALL, ScmAction::StageAll)
                     };
+                    let toolbar = crate::vsc_ui::action::Toolbar::new(ui, "scm.group", [cmd.0])
+                        .with_titles([tip]);
                     let (_, btn) = ui
-                        .container(Style::row().size(20, 18).rounded(3).center())
+                        .container(Style::row().size(20, 20).rounded(3).center())
                         .hover(|s| s.bg(hover_bg))
                         .children_with_response(|ui| {
                             render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, icon_fg);
@@ -522,7 +511,8 @@ pub(super) fn render_group_header(
                         ui.set_cursor(CursorIcon::Pointer);
                     }
                     crate::tooltip::workbench_tooltip(ui, &btn, tip, Some(cmd), cpui::Side::Bottom, keymap, when_ctx);
-                    if btn.clicked() {
+                    toolbar.attach(ui, &btn, 0);
+                    if hit.action(ui, &btn, "") {
                         act = emit;
                     }
                 }
@@ -551,10 +541,19 @@ pub(super) fn render_group_header(
                 });
             });
         });
-    let now_hovered = hdr_resp.hovered();
-    if now_hovered != prev_hovered {
-        ui.local_mut(hdr_key, || now_hovered, |v| *v = now_hovered);
-        ui.request_repaint();
+    hit.track(ui, hdr_key, &hdr_resp);
+    let mut routes = Vec::new();
+    let chosen = crate::vsc_ui::vsc_context_menu(ui, &hdr_resp, |menu| {
+        crate::menus::builders::append_commands(
+            menu, MenuId::ScmResourceGroupContext,
+            &crate::menus::MenuWhenEnv::from_when_context(when_ctx).for_scm_row(is_staged),
+            |command| super::actions::git_action(command)
+                .map(|(action, enabled)| (action, enabled && show_bulk_action)),
+            &mut routes,
+        );
+    });
+    if let Some((_, action)) = routes.into_iter().find(|(id, _)| Some(*id) == chosen) {
+        act = action;
     }
     if hdr_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);

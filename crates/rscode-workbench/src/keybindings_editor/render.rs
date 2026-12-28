@@ -463,8 +463,6 @@ pub fn render_keybindings_editor(
                             hover_bg,
                             icons,
                             font_kinds,
-                            keymap,
-                            when_ctx,
                         );
                         if row_act.hovered {
                             next_hovered_row = Some(idx);

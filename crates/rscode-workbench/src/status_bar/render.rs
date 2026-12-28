@@ -12,10 +12,10 @@ use super::visibility::{
 use super::{active_buffer_indentation, format_cursor_label, format_indentation_label};
 use crate::editor_groups::EditorGroup;
 use crate::ext_ui::render::render_extension_status_bar_items;
-use crate::menus::builders::{StatusBarContextAction, render_status_bar_context_menu};
+use crate::menus::builders::{StatusBarContextAction, render_status_bar_entry_menu};
 use crate::quick_input::QuickInputMode;
 use crate::tooltip::workbench_tooltip;
-use crate::vsc_ui::STATUS_BAR_ITEM_RADIUS;
+use crate::vsc_ui::{STATUS_BAR_ITEM_RADIUS, pixel_bounds};
 use crate::{WorkbenchApp, render_codicon, to_cpui_color};
 
 impl WorkbenchApp {
@@ -89,11 +89,63 @@ impl WorkbenchApp {
         });
         let sb_vis = status_bar_item_visibility();
         let sync_upstream = self.status_bar_upstream();
+        let compact_git = sync_upstream.is_some() && sb_vis.is_visible(StatusBarItemId::Sync)
+            && sb_vis.is_visible(StatusBarItemId::Checkout);
+        let compact_language = syntax_language.is_some() && sb_vis.is_visible(StatusBarItemId::EditorLanguageStatus)
+            && sb_vis.is_visible(StatusBarItemId::EditorLanguage);
+        // The built-in sample uses a compact row and 12px icons.
+        let sample = self.workspace_index.is_none();
+        let left_gap = if !sample { 0 } else if is_modern { 4 } else { 6 };
+        // statusbarpart.css:97–134. One declaration drives both the label's CSS
+        // margins and the surrounding item that receives hover and context events.
+        let insets = |id| {
+            use StatusBarItemId::*;
+            match id {
+                RemoteHost | Checkout | Sync | Problems if sample => (0, 0, 5),
+                RemoteHost | ScreenReaderMode | Notifications => (0, 0, 8),
+                Checkout if compact_git => (5, 0, 3),
+                Sync if compact_git => (0, 5, 3),
+                EditorLanguageStatus if compact_language => (5, 0, 3),
+                EditorLanguage if compact_language => (0, 5, 3),
+                _ => (3, 3, 5),
+            }
+        };
+        // Preserve the Classic one-stroke baseline lift on centered text only.
+        let baseline_inset = if hard_borders { 2.0 * crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
+        let font = crate::vsc_ui::system_font::system_font_at(12.0).tabular_nums();
+        let label_text = |ui: &mut Ui<'_>, text: &str, fg: Color| {
+            let width = ui.font_system().measure(font, text) + font.letter_spacing;
+            ui.text(text).font(font.kind).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
+                .letter_spacing(font.letter_spacing).w(width).text_color(status_ink(text, fg));
+        };
+        // statusbarItem.ts renders Codicon spans interleaved with preformatted text.
+        // Preserve the measured advance of each literal space, including its fraction.
+        let gap = if sample { 4.0 } else { ui.font_system().measure(font, " ") + font.letter_spacing };
+        // The built-in sample uses the host font for its compact icon-and-text row.
+        let icon_label = |ui: &mut Ui<'_>, text: &str, color: Color| {
+            if sample {
+                ui.text(text).text_size(12).text_color(status_ink(text, color));
+            } else {
+                label_text(ui, text, color);
+            }
+        };
+        let item_style = |id| {
+            let (left, right, padding) = insets(id);
+            let item = Style::row().gap(gap).h(item_h).ml(left).mr(right).px(padding).items_center();
+            if is_modern { item.rounded(STATUS_BAR_ITEM_RADIUS) } else { item }
+        };
+        let item_hit_rect = |id, rect: cpui::Rect| {
+            if rect.w <= 0.0 { return rect; }
+            let (left, right, _) = insets(id);
+            pixel_bounds(cpui::Rect::new(rect.x - left as f32, rect.y, rect.w + (left + right) as f32, rect.h))
+        };
         let attribution = if show_blame && sb_vis.is_visible(StatusBarItemId::Blame) {
             super::blame::current(self, ui, cursor_line)
         } else {
             None
         };
+
+        crate::menus::builders::set_blame_available(attribution.is_some());
 
         let mut indent_buf = [0u8; 24];
         let indent_label = format_indentation_label(insert_spaces, tab_size, &mut indent_buf);
@@ -101,7 +153,7 @@ impl WorkbenchApp {
         let cursor_label = format_cursor_label(cursor_line, cursor_col, sel_count, &mut cursor_buf);
 
         let when_ctx = self.when_context();
-        let hover_delay = crate::vsc_ui::VscHoverTooltip::managed_delay(self);
+
         let mut ext_cmd_clicked: Option<String> = None;
         let mut open_picker: Option<(QuickInputMode, &'static str)> = None;
         let mut show_problems = false;
@@ -115,6 +167,23 @@ impl WorkbenchApp {
         let font_kinds = self.font_kinds;
         let nls = std::sync::Arc::clone(&self.nls_catalog);
 
+        // statusbarPart.ts getContextMenuActions resolves the entry at the
+        // original event, even after the pointer has moved into its menu.
+        let mut target = None;
+        let pointer = ui.pointer();
+        // The label receives the pointer. Its outer item (including margins)
+        // receives the context menu and hover service, even over its child icon.
+        let mut track = |ui: &mut Ui<'_>, id, rect: cpui::Rect| {
+            let outer = item_hit_rect(id, rect);
+            if let Some((x, y)) = pointer.filter(|&(x,y)| outer.contains(x, y)) {
+                target = Some(id);
+                if rect.x.floor() <= x && x < rect.right().ceil() && rect.y <= y && y < rect.bottom()
+                    && !matches!(id, StatusBarItemId::ScreenReaderMode | StatusBarItemId::Blame)
+                {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+            }
+        };
         let (_, status_resp) = ui
             .container(Style::column().w_fill().h(bar_h).bg(bg))
             .children_with_response(|ui| {
@@ -128,7 +197,7 @@ impl WorkbenchApp {
                     .pb(if is_modern { 4 } else { 0 }).items_center().justify_between())
                 .children(|ui| {
                     // Left group: Remote, Git Branch, Problems, active chord/LSP status, ext items.
-                    ui.row().gap(if is_modern { 4 } else { 6 }).items_center().children(|ui| {
+                    ui.row().gap(left_gap).items_center().children(|ui| {
                         // 1. Remote / Window capsule
                         if sb_vis.is_visible(StatusBarItemId::RemoteHost) {
                             let remote_badge = self.remote.status_badge();
@@ -138,16 +207,16 @@ impl WorkbenchApp {
                             } else {
                                 normal
                             };
-                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_h, is_modern, remote, |ui, item_fg| {
+                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_style(StatusBarItemId::RemoteHost), remote, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, item_fg);
                                 if let Some(badge) = remote_badge {
                                     ui.text(badge).text_size(12).font_semibold().text_color(status_ink(badge, item_fg));
                                 }
                             });
-                            if rem_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(ui, &rem_resp, "Open a Remote Window", None, Side::Top, &self.keymap, when_ctx);
+                            track(ui, StatusBarItemId::RemoteHost, rem_resp.rect());
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &rem_resp, item_hit_rect(StatusBarItemId::RemoteHost, rem_resp.rect()), "Open a Remote Window", None::<&str>,
+                            );
                             if rem_resp.clicked() {
                                 open_picker = Some((QuickInputMode::RemotePicker, ""));
                             }
@@ -155,25 +224,27 @@ impl WorkbenchApp {
 
                         // 2. Git Branch & sync
                         // The built-in sample workspace retains its compact branch item.
-                        let sample = self.workspace_index.is_none();
-                        let branch_label = self.scm_view.status_branch_label()
+                        let branch_label = if sample { self.scm_view.status_branch_label() } else { self.scm_view.head_label() }
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
                         if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
-                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_h, is_modern, normal, |ui, item_fg| {
+                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_style(StatusBarItemId::Checkout), normal, |ui, item_fg| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
-                                let icon = if self.scm_view.snapshot().is_some_and(|s| s.branch.is_none()) {
-                                    "git-commit"
-                                } else {
-                                    "git-branch"
+                                let icon = match self.scm_view.snapshot() {
+                                    _ if sample => "git-branch",
+                                    Some(s) if s.branch.is_none() => "git-commit",
+                                    Some(_) if self.scm_view.has_conflicts => "git-branch-conflicts",
+                                    Some(s) if !s.staged.is_empty() => "git-branch-staged-changes",
+                                    Some(s) if !s.working_tree.is_empty() => "git-branch-changes",
+                                    _ => "git-branch",
                                 };
                                 render_codicon(ui, icons, font_kinds, icon, "⎇", if sample { 12.0 } else { 16.0 }, item_fg);
-                                ui.text(branch).text_size(12).text_color(status_ink(branch, item_fg));
+                                icon_label(ui, branch, item_fg);
                             });
-                            if br_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(ui, &br_resp, "Checkout Branch", None, Side::Top, &self.keymap, when_ctx);
+                            track(ui, StatusBarItemId::Checkout, br_resp.rect());
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &br_resp, item_hit_rect(StatusBarItemId::Checkout, br_resp.rect()), "Checkout Branch", None::<&str>,
+                            );
                             if br_resp.clicked() {
                                 open_picker = Some((QuickInputMode::BranchPicker, ""));
                             }
@@ -187,35 +258,30 @@ impl WorkbenchApp {
                             } else {
                                 ("cloud-upload", "Publish Branch (unavailable)")
                             };
-                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_h, is_modern, normal, |ui, item_fg| {
+                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_style(StatusBarItemId::Sync), normal, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, item_fg);
                             });
-                            workbench_tooltip(ui, &resp, title, None, Side::Top, &self.keymap, when_ctx);
+                            track(ui, StatusBarItemId::Sync, resp.rect());
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &resp, item_hit_rect(StatusBarItemId::Sync, resp.rect()), title, None::<&str>,
+                            );
                         }
 
                         // 3. Problems counter
                         if sb_vis.is_visible(StatusBarItemId::Problems) {
-                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_h, is_modern, normal, |ui, item_fg| {
-                                render_codicon(ui, icons, font_kinds, "error", "⊗", 12.0, item_fg);
-                                ui.text(self.diagnostics.error_count_str())
-                                    .text_size(12)
-                                    .text_color(item_fg);
-                                render_codicon(ui, icons, font_kinds, "warning", "△", 12.0, item_fg);
-                                ui.text(self.diagnostics.warning_count_str())
-                                    .text_size(12)
-                                    .text_color(item_fg);
+                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_style(StatusBarItemId::Problems), normal, |ui, item_fg| {
+                                let size = if sample { 12.0 } else { 16.0 };
+                                render_codicon(ui, icons, font_kinds, "error", "⊗", size, item_fg);
+                                icon_label(ui, self.diagnostics.error_count_str(), item_fg);
+                                render_codicon(ui, icons, font_kinds, "warning", "△", size, item_fg);
+                                icon_label(ui, self.diagnostics.warning_count_str(), item_fg);
                             });
-                            if diag_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &diag_resp,
-                                "Show Problems",
-                                Some(CommandId::VIEW_PROBLEMS),
-                                Side::Top,
-                                &self.keymap,
-                                when_ctx,
+                            track(ui, StatusBarItemId::Problems, diag_resp.rect());
+                            let chord = crate::tooltip::resolve_command_chord(
+                                &self.keymap, CommandId::VIEW_PROBLEMS, when_ctx,
+                            ).map(|ch| crate::tooltip::DisplayChord::new(ch, self.keymap.platform()));
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &diag_resp, item_hit_rect(StatusBarItemId::Problems, diag_resp.rect()), "Show Problems", chord,
                             );
                             if diag_resp.clicked() {
                                 show_problems = true;
@@ -245,19 +311,7 @@ impl WorkbenchApp {
 
                     // Right group: Cursor, Indentation, Encoding, EOL, Language, Bell slot.
                     ui.row().items_center().children(|ui| {
-                        // statusbarpart.css:97–134. Compact neighbors share a 3px inner inset.
-                        let mut entry = Style::row().h(item_h).mx(3).px(5).items_center();
-                        if is_modern {
-                            entry = entry.rounded(STATUS_BAR_ITEM_RADIUS);
-                        }
-                        // Preserve the Classic one-stroke baseline lift on centered text only.
-                        let baseline_inset = if hard_borders { 2.0 * crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
-                        let font = crate::vsc_ui::system_font::system_font_at(12.0).tabular_nums();
-                        let label_text = |ui: &mut Ui<'_>, text: &str, fg: Color| {
-                            let width = ui.font_system().measure(font, text) + font.letter_spacing;
-                            ui.text(text).font(font.kind).text_size(font.size).line_height(16).mb(baseline_inset).tabular_nums(true)
-                                .letter_spacing(font.letter_spacing).w(width).text_color(status_ink(text, fg));
-                        };
+                        let entry = item_style(StatusBarItemId::EditorSelection);
                         // GitBlameStatusBarItem (priority 200) precedes accessibilityStatus.ts (100.6).
                         if let Some(label) = attribution.as_deref() {
                             // blame.ts preserves a space. Keep its fractional advance in the text box.
@@ -277,6 +331,7 @@ impl WorkbenchApp {
                                         .letter_spacing(font.letter_spacing).truncate().text_color(blame_fg);
                                 });
                             record_status_item_rect(ui, 0x5b00_0010_u64, blame_prev, resp.rect());
+                            track(ui, StatusBarItemId::Blame, resp.rect());
                             workbench_tooltip(ui, &resp, "Git Blame Information", None, Side::Top, &self.keymap, when_ctx);
                         }
                         if screen_reader && sb_vis.is_visible(StatusBarItemId::ScreenReaderMode) {
@@ -293,6 +348,7 @@ impl WorkbenchApp {
                             let (_, resp) = ui.container(entry.mx(0).px(8).bg(prominent))
                                 .hover(|s| s.bg(to_cpui_color(self.colors.status_bar_prominent_hover_bg)))
                                 .children_with_response(|ui| label_text(ui, "Screen Reader Optimized", text));
+                            track(ui, StatusBarItemId::ScreenReaderMode, resp.rect());
                             record_status_item_rect(ui, key, prev, resp.rect());
                         }
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
@@ -301,17 +357,13 @@ impl WorkbenchApp {
                             let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| label_text(ui, cursor_label, cur_fg));
                             record_status_item_rect(ui, 0x5b00_0011_u64, cur_prev, cur_resp.rect());
-                            if cur_resp.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            workbench_tooltip(
-                                ui,
-                                &cur_resp,
-                                nls.lookup_plain(crate::nls::keys::SB_SELECTION),
-                                Some(CommandId::GOTO_LINE),
-                                Side::Top,
-                                &self.keymap,
-                                when_ctx,
+                            track(ui, StatusBarItemId::EditorSelection, cur_resp.rect());
+                            let chord = crate::tooltip::resolve_command_chord(
+                                &self.keymap, CommandId::GOTO_LINE, when_ctx,
+                            ).map(|ch| crate::tooltip::DisplayChord::new(ch, self.keymap.platform()));
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &cur_resp, item_hit_rect(StatusBarItemId::EditorSelection, cur_resp.rect()),
+                                nls.lookup_plain(crate::nls::keys::SB_SELECTION), chord,
                             );
                             if cur_resp.clicked() {
                                 open_picker = Some((QuickInputMode::GotoLine, ":"));
@@ -325,19 +377,22 @@ impl WorkbenchApp {
                             (StatusBarItemId::EditorLanguage, lang.display_name(), nls.lookup_plain(crate::nls::keys::SB_LANGUAGE), QuickInputMode::LanguagePicker),
                         ] {
                             // languageStatus.ts:199–226,369. Report the active syntax provider.
-                            let mut style = entry;
+                            let style = item_style(item_id);
                             if item_id == StatusBarItemId::EditorLanguage
                                 && sb_vis.is_visible(StatusBarItemId::EditorLanguageStatus)
                                 && let Some(language) = syntax_language
                             {
-                                style = entry.ml(0).mr(5).px(3);
                                 let (ls_hov, ls_prev) = status_item_hover_state(ui, 0x5b00_001f_u64);
                                 let ls_fg = if ls_hov { hover_fg } else { fg };
-                                let (_, status) = ui.container(entry.ml(5).mr(0).px(3)).hover(|s| s.bg(hover_bg)).children_with_response(|ui| {
+                                let (_, status) = ui.container(item_style(StatusBarItemId::EditorLanguageStatus)).hover(|s| s.bg(hover_bg)).children_with_response(|ui| {
                                     render_codicon(ui, icons, font_kinds, "bracket", "{}", 16.0, ls_fg);
                                 });
                                 record_status_item_rect(ui, 0x5b00_001f_u64, ls_prev, status.rect());
-                                workbench_tooltip(ui, &status, language.display_name(), None, Side::Top, &self.keymap, when_ctx);
+                                track(ui, StatusBarItemId::EditorLanguageStatus, status.rect());
+                                crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                    ui, &status, item_hit_rect(StatusBarItemId::EditorLanguageStatus, status.rect()),
+                                    language.display_name(), None::<&str>,
+                                );
                             }
                             if !sb_vis.is_visible(item_id) {
                                 continue;
@@ -347,11 +402,11 @@ impl WorkbenchApp {
                             let item_fg = if item_hov { hover_fg } else { fg };
                             let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| label_text(ui, label, item_fg));
+                            track(ui, item_id, r.rect());
                             record_status_item_rect(ui, key, item_prev, r.rect());
-                            if r.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            crate::vsc_ui::VscHoverTooltip::show_status_item(ui, &r, tip, hover_delay);
+                            crate::vsc_ui::VscHoverTooltip::show_status_item(
+                                ui, &r, item_hit_rect(item_id, r.rect()), tip, None::<&str>,
+                            );
                             if r.clicked() {
                                 open_picker = Some((mode, ""));
                             }
@@ -389,7 +444,12 @@ impl WorkbenchApp {
             self.open_quick_input(mode, seed.to_owned());
         }
 
-        match render_status_bar_context_menu(ui, &status_resp, sb_vis) {
+        if sb_vis.is_visible(StatusBarItemId::Notifications)
+            && let Some(rect) = self.notifications.rects.bell_rect
+        {
+            track(ui, StatusBarItemId::Notifications, rect);
+        }
+        match render_status_bar_entry_menu(ui, &status_resp, sb_vis, target) {
             StatusBarContextAction::None => {}
             StatusBarContextAction::HideStatusBar => {
                 self.status_bar_visible = false;
@@ -410,7 +470,7 @@ fn status_item_hover_state(ui: &mut Ui<'_>, key: u64) -> (bool, cpui::Rect) {
     let hovered = ui
         .input()
         .pointer
-        .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
+        .is_some_and(|(px, py)| last_rect.w > 0.0 && pixel_bounds(last_rect).contains(px, py));
     (hovered, last_rect)
 }
 
@@ -423,19 +483,14 @@ fn record_status_item_rect(ui: &mut Ui<'_>, key: u64, prev: cpui::Rect, next: cp
 fn status_item_box(
     ui: &mut Ui<'_>,
     key: u64,
-    item_h: f32,
-    is_modern: bool,
+    style: Style,
     (bg, fg, hover_fg, hover_bg): (Color, Color, Color, Color),
     content: impl FnOnce(&mut Ui<'_>, Color),
 ) -> ((), cpui::Response) {
     let (hovered, prev) = status_item_hover_state(ui, key);
     let item_fg = if hovered { hover_fg } else { fg };
-    let mut style = Style::row().bg(bg).h(item_h).px(5).gap(4).items_center();
-    if is_modern {
-        style = style.rounded(STATUS_BAR_ITEM_RADIUS);
-    }
     let out = ui
-        .container(style)
+        .container(style.bg(bg))
         .hover(|s| s.bg(hover_bg))
         .children_with_response(|ui| content(ui, item_fg));
     record_status_item_rect(ui, key, prev, out.1.rect());

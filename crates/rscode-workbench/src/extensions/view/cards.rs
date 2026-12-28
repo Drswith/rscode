@@ -4,6 +4,8 @@ use cpui::{Bitmap, CursorIcon, Style, Ui};
 use rscode_theme::VsCodeIconTheme;
 use rscode_vsix::ExtensionId;
 
+use crate::explorer::row::{RowInteraction, row_menu};
+use crate::menus::MenuId;
 use crate::extensions::{ExtensionRecord, ExtensionsAction, LIST_ICON_SIZE, MarketplaceRow};
 use crate::vsc_ui::{VscButton, VscPalette, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon};
@@ -17,7 +19,7 @@ const EXTENSION_ICON_CONTAINER_WIDTH: f32 = LIST_ICON_SIZE as f32 + EXTENSION_IC
 
 /// Renders one `72px` `.extension-list-item` card matching `extension.css` & `extensionsWidgets.css`.
 #[allow(clippy::too_many_arguments)]
-fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
+fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
     ui: &mut Ui<'_>,
     icon_bmp: Option<&Bitmap>,
     disabled: bool,
@@ -31,10 +33,11 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
     badge: Option<(&str, cpui::Color, cpui::Color)>,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
+    id: impl std::fmt::Display,
     trailing: F,
 ) -> bool {
-    let mut open_detail = false;
-    ui.container(
+    let mut hit = RowInteraction::default();
+    let (_, row) = ui.container(
         Style::row()
             .w_fill()
             .h(EXTENSION_LIST_ROW_HEIGHT)
@@ -43,7 +46,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
             .items_center(),
     )
     .hover(|s| s.bg(hover_bg))
-    .children(|ui| {
+    .children_with_response(|ui| {
         // `.icon-container` (`52×72` with `36×36` `rounded(2)` icon and `16px` margin-right).
         let (_, icon_resp) = ui
             .container(
@@ -79,12 +82,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
                     }
                 });
             });
-        if icon_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if icon_resp.clicked() {
-            open_detail = true;
-        }
+        hit.decoration(icon_resp);
 
         // `.details`: flex column centered vertically (`header-container`, `description`, `footer`).
         ui.container(
@@ -147,12 +145,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
                     .text_color(if disabled { muted } else { desc_fg });
             });
         });
-        if body_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
-        }
-        if body_resp.clicked() {
-            open_detail = true;
-        }
+        hit.decoration(body_resp);
 
         // `.footer`: height 24px, padding-top 2px, padding-right 6px (2px + 4px actionbar margin).
         ui.container(
@@ -181,11 +174,37 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>)>(
                         .truncate()
                         .text_color(if disabled { muted } else { desc_fg });
                 });
-                trailing(ui);
+                trailing(ui, &mut hit);
             });
         });
     });
-    open_detail
+    let target = hit.target(row);
+    if !hit.on_action {
+        crate::vsc_ui::VscHoverTooltip::show_attached(
+            ui,
+            &row,
+            format_args!("{title} · {publisher} — {description}"),
+            None::<&str>,
+            cpui::Side::Right,
+        );
+    }
+    if row.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    match row_menu(ui, &target, MenuId::ExtensionContext, |cmd| {
+        matches!(
+            cmd,
+            "workbench.extensions.action.copyExtension"
+                | "workbench.extensions.action.copyExtensionId"
+        )
+    }) {
+        Some("workbench.extensions.action.copyExtension") => {
+            ui.copy_text(format_args!("{title} ({id})"))
+        }
+        Some("workbench.extensions.action.copyExtensionId") => ui.copy_text(id),
+        _ => {}
+    }
+    target.clicked()
 }
 
 /// `72px` card for an installed extension; clicking opens `Extension Detail`.
@@ -224,13 +243,15 @@ pub(super) fn render_installed_card(
         badge,
         icons,
         font_kinds,
-        |ui| {
+        &rec.pkg.id,
+        |ui, hit| {
             let (_, gear_r) = ui
                 .container(Style::row().size(22.0, 22.0).rounded(4.0).center())
                 .hover(|s| s.bg(hover_bg))
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 16.0, gear_fg);
                 });
+            hit.action(ui, &gear_r, "Manage");
             if gear_r.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
@@ -327,7 +348,8 @@ pub(super) fn render_marketplace_card(
         None,
         icons,
         font_kinds,
-        |ui| {
+        &row.dir_key,
+        |ui, hit| {
             if installed {
                 ui.text("Installed").text_size(11).text_color(muted);
             } else {
@@ -345,6 +367,7 @@ pub(super) fn render_marketplace_card(
                     .children_with_response(|ui| {
                         ui.text("Install").text_size(11).text_color(pal.btn_fg);
                     });
+                hit.action(ui, &resp, "Install");
                 if resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }

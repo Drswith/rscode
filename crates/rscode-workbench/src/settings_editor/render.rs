@@ -3,7 +3,7 @@
 //! Aligned with upstream `Code - OSS 1.151.1`:
 //! `src/vs/workbench/contrib/preferences/browser/media/settingsWidgets.css`.
 //!
-//! Renders pre-synced [`SettingsEditorRow`] entries with zero heap allocations on steady frames.
+//! Renders pre-synced [`SettingsEditorRow`](super::SettingsEditorRow) entries with zero heap allocations on steady frames.
 
 use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
@@ -72,6 +72,7 @@ pub fn render_settings_editor(
                                 nls.lookup_plain(crate::nls::keys::SETTINGS_SEARCH_PLACEHOLDER)
                             };
                             let mut clear_clicked = false;
+                            let mut selected_filter = None;
                             let search_resp = VscTextInput::show_with_trailing_sized(
                                 ui,
                                 &mut state.query,
@@ -102,22 +103,24 @@ pub fn render_settings_editor(
                                             }
                                         });
                                     }
-                                    if show_clear {
+                                    {
+                                        // The disabled action overlays the empty field. Reserve
+                                        // text space for it as soon as a query is present.
+                                        let icon = Style::row().size(22, 22).rounded(3).center();
                                         let (_, clr_r) = ui
-                                            .container(
-                                                Style::row().size(22, 22).rounded(3).center(),
-                                            )
-                                            .hover(|s| s.bg(hover_bg))
+                                            .container(if show_clear { icon } else { icon.absolute().right(24).top(2) })
+                                            .hover(|s| if show_clear {s.bg(hover_bg)} else {s})
                                             .children_with_response(|ui| {
                                                 render_codicon(
                                                     ui, icons, font_kinds, "clear-all", "×", 16.0,
-                                                    icon_fg,
+                                                    if show_clear {icon_fg} else {pal.disabled_fg},
                                                 );
                                             });
-                                        if clr_r.hovered() {
+                                        crate::vsc_ui::action::bind(ui, &clr_r, "settings.action.clearSearchResults", "Clear Settings Search Input");
+                                        if show_clear && clr_r.hovered() {
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
-                                        if clr_r.clicked() {
+                                        if show_clear && clr_r.clicked() {
                                             clear_clicked = true;
                                         }
                                     }
@@ -129,13 +132,20 @@ pub fn render_settings_editor(
                                                 ui, icons, font_kinds, "filter", "∇", 16.0, icon_fg,
                                             );
                                         });
+                                    selected_filter = super::actions::filter(ui, &flt_r);
                                     if flt_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
                                 },
                             )
                             .response;
+                            if let Some(filter) = selected_filter {
+                                super::actions::toggle_filter(&mut state.query, filter);
+                                ui.focus(&search_resp);
+                                state.mark_dirty();
+                            }
                             if clear_clicked {
+                                ui.focus(&search_resp);
                                 state.query.clear();
                             }
                             // settingsEditor2.ts SEARCH_DEBOUNCE applies only to user input.
@@ -195,6 +205,7 @@ pub fn render_settings_editor(
                                                 .font_semibold()
                                                 .text_color(if is_active { to_cpui_color(c.modern_tab_active_fg) } else { fg.alpha(0.9) });
                                         });
+                                    crate::vsc_ui::action::bind(ui,&tab_r,"",tab.label());
                                     if tab_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
@@ -218,6 +229,7 @@ pub fn render_settings_editor(
                                             ))
                                             .children(|_| {});
                                         });
+                                    crate::vsc_ui::action::bind(ui,&tab_r,"",tab.label());
                                     if tab_r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
@@ -291,6 +303,7 @@ pub fn render_settings_editor(
                                         .font_semibold()
                                         .text_color(pal.btn_fg);
                                 });
+                            crate::vsc_ui::action::bind(ui, &sync_r, "", "Backup and Sync Settings");
                             if sync_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -395,7 +408,7 @@ pub fn render_settings_editor(
                         }
 
                         let all_active = state.selected_category.is_none();
-                        let (_, all_r) = ui
+                        let (label, all_r) = ui
                             .container(
                                 Style::row()
                                     .w_fill()
@@ -410,24 +423,19 @@ pub fn render_settings_editor(
                             .hover(|s| s.bg(hover_bg))
                             .children_with_response(|ui| {
                                 ui.container(Style::row().w(16).h(16)).children(|_| {});
-                                let commonly_used = localized_settings_category("Commonly Used", nls);
-                                let lbl = setting_text(ui, commonly_used)
-                                    .text_color(if all_active { fg } else { fg.alpha(0.9) });
-                                if all_active {
-                                    lbl.font_bold();
-                                }
+                                category_title(ui, localized_settings_category("Commonly Used", nls), all_active, fg)
                             });
                         if all_r.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if all_r.clicked() {
+                        if all_r.clicked() || label.clicked() {
                             action = SettingsEditorAction::SelectCategory(None);
                         }
 
                         for cat in &state.categories {
                             let is_active = state.selected_category.as_deref() == Some(cat.as_str());
                             let cat_label = localized_settings_category(cat.as_str(), nls);
-                            let (_, cat_r) = ui
+                            let (label, cat_r) = ui
                                 .container(
                                     Style::row()
                                         .w_fill()
@@ -450,17 +458,12 @@ pub fn render_settings_editor(
                                         16.0,
                                         if is_active { fg } else { fg.alpha(0.9) },
                                     );
-                                    let lbl = setting_text(ui, cat_label)
-                                        .truncate()
-                                        .text_color(if is_active { fg } else { fg.alpha(0.9) });
-                                    if is_active {
-                                        lbl.font_bold();
-                                    }
+                                    category_title(ui, cat_label, is_active, fg)
                                 });
                             if cat_r.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if cat_r.clicked() {
+                            if cat_r.clicked() || label.clicked() {
                                 action = SettingsEditorAction::SelectCategory(Some(cat.clone()));
                             }
                         }
@@ -513,6 +516,8 @@ pub fn render_settings_editor(
                                             let row_act = render_setting_row(
                                                 ui,
                                                 row,
+                                                icons,
+                                                font_kinds,
                                                 scope,
                                                 lang_ref,
                                                 raw_maps,
@@ -536,6 +541,17 @@ pub fn render_settings_editor(
 
     state.input_focused = any_input_focused;
     action
+}
+
+// settingsTree.ts attaches the hover to the title, leaving the twistie and
+// space beyond the text available to the enclosing tree row.
+fn category_title(ui: &mut Ui<'_>, title: &str, active: bool, fg: cpui::Color) -> cpui::Response {
+    let (_, response) = ui.container(Style::row().items_center()).children_with_response(|ui| {
+        let label = setting_text(ui, title).truncate().text_color(if active { fg } else { fg.alpha(0.9) });
+        if active { label.font_bold(); }
+    });
+    crate::vsc_ui::action::bind(ui, &response, "", title);
+    response
 }
 
 // workbench/browser/media/style.css:12 — settings inherit the workbench system font.

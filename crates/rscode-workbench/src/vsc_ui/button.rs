@@ -53,7 +53,7 @@ impl VscButton {
     pub fn clicked_inside(ui: &mut Ui<'_>, resp: &Response, enabled: bool) -> bool {
         let rect = resp.rect();
         let inp = ui.input();
-        let ptr_in = inp.pointer.is_some_and(|(px, py)| rect.contains(px, py));
+        let ptr_in = inp.pointer.is_some_and(|(px, py)| super::pixel_bounds(rect).contains(px, py));
         let pressed = inp.pressed;
         let released = inp.released;
         let down = inp.down;

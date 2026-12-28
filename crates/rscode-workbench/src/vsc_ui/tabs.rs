@@ -145,7 +145,7 @@ impl VscEditorTab {
                 }
             });
         let post_close_hovered = post_menu_close_hover_pointer()
-            .is_some_and(|(px, py)| resp.rect().contains(px, py));
+            .is_some_and(|(px, py)| super::pixel_bounds(resp.rect()).contains(px, py));
         if resp.hovered() || post_close_hovered {
             ui.set_cursor(CursorIcon::Pointer);
         }
@@ -221,7 +221,7 @@ impl VscPanelTab {
                 });
             });
         let post_close_hovered = post_menu_close_hover_pointer()
-            .is_some_and(|(px, py)| resp.rect().contains(px, py));
+            .is_some_and(|(px, py)| super::pixel_bounds(resp.rect()).contains(px, py));
         if resp.hovered() || post_close_hovered {
             ui.set_cursor(CursorIcon::Pointer);
         }

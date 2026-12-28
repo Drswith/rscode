@@ -16,6 +16,7 @@ struct Resource {
     language: LanguageId,
     media: bool,
     carousel_enabled: bool,
+    ts_file_references: bool,
 }
 
 thread_local! {
@@ -61,6 +62,9 @@ impl WorkbenchApp {
                 node: row.node_id,
                 language: LanguageId::from_path(&row.rel_path),
                 media: is_media(&row.rel_path),
+                ts_file_references: self.ext_ui.commands.iter().any(|c| {
+                    c.id == "typescript.findAllFileReferences" && !self.ext_ui.is_quarantined(&c.plugin_id)
+                }),
                 // imageCarouselConfiguration.ts:17–22 defaults to enabled.
                 carousel_enabled: self
                     .resolved_settings()
@@ -95,6 +99,7 @@ pub(super) fn row_env(ctx: WhenContext, folder: bool, root: bool, compare: bool)
         if !folder {
             env.explorer_language = Some(resource.language);
             env.explorer_media = resource.media;
+            env.ts_file_references = resource.ts_file_references;
         }
     }
     env
@@ -102,7 +107,7 @@ pub(super) fn row_env(ctx: WhenContext, folder: bool, root: bool, compare: bool)
 
 pub(super) fn route(id: &str) -> ExplorerMenuCommand {
     match id {
-        "markdown.showPreview" | "markdown.findAllFileReferences" => {
+        "markdown.showPreview" | "markdown.findAllFileReferences" | "typescript.findAllFileReferences" => {
             ExplorerMenuCommand::ExtensionCommand(id.into())
         }
         _ => ExplorerMenuCommand::Command(id.into()),

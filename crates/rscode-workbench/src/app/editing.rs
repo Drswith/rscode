@@ -263,9 +263,16 @@ impl WorkbenchApp {
             .active_buffer_entry()
             .and_then(|e| {
                 let p = e.buffer.selections().primary();
-                (!p.is_caret()).then(|| e.buffer.rope().slice(p.start()..p.end()).to_string())
+                // findController.ts: Find seeds from the current word, Replace only from a selection.
+                let range = if p.is_caret() && !expand_replace {
+                    e.buffer.word_range_at(p.head)
+                } else {
+                    p.start()..p.end()
+                };
+                (!range.is_empty()).then(|| e.buffer.rope().slice(range).to_string())
             })
             .filter(|s| !s.contains('\n'));
+        let seed = seed.map(|query| if self.find_widget.is_regex { regex::escape(&query) } else { query });
         self.find_widget.open_widget(expand_replace, seed);
         if let Some(buf_id) = self.active_buffer_id()
             && let Some(entry) = self.buffers.get(&buf_id)
@@ -294,6 +301,16 @@ impl WorkbenchApp {
                 self.find_widget.close();
                 self.focus_editor_pending = true;
             }
+            FindWidgetAction::QueryChanged => {
+                if let Some(id) = self.active_buffer_id()
+                    && let Some(entry) = self.buffers.get(&id)
+                {
+                    self.find_widget.refresh_for_buffer(&entry.buffer);
+                    if let Some(range) = self.find_widget.matches().get(self.find_widget.active_match).cloned() {
+                        self.jump_to_find_match(range);
+                    }
+                }
+            }
             FindWidgetAction::NextMatch => {
                 if let Some(buf_id) = self.active_buffer_id()
                     && let Some(entry) = self.buffers.get(&buf_id)
@@ -314,63 +331,19 @@ impl WorkbenchApp {
                     self.jump_to_find_match(range);
                 }
             }
-            FindWidgetAction::ReplaceCurrent => {
-                let Some(buf_id) = self.active_buffer_id() else {
-                    return;
-                };
-                if let Some(entry) = self.buffers.get(&buf_id) {
-                    self.find_widget.refresh_for_buffer(&entry.buffer);
-                }
-                let Some(range) = self
-                    .find_widget
-                    .matches()
-                    .get(self.find_widget.active_match)
-                    .cloned()
-                else {
-                    return;
-                };
-                let query = self.find_widget.query.clone();
-                let replacement = self.find_widget.replace_text.clone();
-                let opts = self.find_widget.options();
-                let res = self
-                    .buffers
-                    .get_mut(&buf_id)
-                    .map(|e| e.buffer.replace_match(range, &query, &replacement, opts));
-                if let Some(Ok(delta)) = res {
-                    self.submit_syntax_delta(buf_id, &delta);
-                    self.find_widget.mark_dirty();
-                    self.pin_and_mark_active_tab_dirty();
-                    self.sync_active_metadata();
-                    if let Some(entry) = self.buffers.get(&buf_id) {
-                        self.find_widget.refresh_for_buffer(&entry.buffer);
-                    }
-                } else if let Some(Err(err)) = res {
-                    self.find_widget.error = Some(err);
+            FindWidgetAction::ToggleScope => {
+                if let Some(id) = self.active_buffer_id()
+                    && let Some(entry) = self.buffers.get(&id) {
+                    self.find_widget.toggle_scope(&entry.buffer);
                 }
             }
-            FindWidgetAction::ReplaceAll => {
-                let Some(buf_id) = self.active_buffer_id() else {
-                    return;
-                };
-                let query = self.find_widget.query.clone();
-                let replacement = self.find_widget.replace_text.clone();
-                let opts = self.find_widget.options();
-                let res = self
-                    .buffers
-                    .get_mut(&buf_id)
-                    .map(|e| e.buffer.replace_all(&query, &replacement, opts));
-                if let Some(Ok((count, delta))) = res {
-                    if count > 0 {
-                        self.submit_syntax_delta(buf_id, &delta);
-                        self.find_widget.mark_dirty();
-                        self.pin_and_mark_active_tab_dirty();
-                        self.sync_active_metadata();
-                        if let Some(entry) = self.buffers.get(&buf_id) {
-                            self.find_widget.refresh_for_buffer(&entry.buffer);
-                        }
-                    }
-                } else if let Some(Err(err)) = res {
-                    self.find_widget.error = Some(err);
+            FindWidgetAction::ReplaceCurrent | FindWidgetAction::ReplaceAll => {
+                let Some(id) = self.active_buffer_id() else { return; };
+                let Some(entry) = self.buffers.get_mut(&id) else { return; };
+                match self.find_widget.replace(&mut entry.buffer, action == FindWidgetAction::ReplaceAll) {
+                    Ok(Some(delta)) if delta.changed => self.finish_editor_edit(id, &delta),
+                    Ok(_) => {}
+                    Err(err) => self.find_widget.error = Some(err),
                 }
             }
         }

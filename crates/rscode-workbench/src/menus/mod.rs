@@ -21,7 +21,7 @@ use rscode_workspace::{CommandId, KeychordMachine, WhenContext, WorkspaceIndex};
 
 use crate::tooltip::{DisplayChord, resolve_command_chord};
 use crate::vsc_ui::VscMenuBuilder;
-use crate::{PanelTab, QuickInputMode, WorkbenchApp};
+use crate::{PanelTab, WorkbenchApp};
 
 /// Action emitted by Zone 1: Editor code canvas context menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +57,15 @@ pub enum TabContextAction {
     None,
     /// Close this tab.
     Close,
+    /// Quick Open in the invoking editor group.
+    OpenFilePicker,
+    /// Open editor settings, optionally limited to tabs.
+    ConfigureEditors {
+        /// Limit results to tab settings.
+        tabs: bool,
+    },
+    /// Toggle single-click preview editors.
+    TogglePreview,
     /// Close all other tabs in the group.
     CloseOthers,
     /// Close tabs to the right of this tab.
@@ -221,10 +230,14 @@ pub enum ChromeContextAction {
     TogglePorts,
     /// Switch between labels and icons on the panel bar.
     TogglePanelLabels,
+    /// Toggle the Accounts entry on the Activity Bar.
+    ToggleAccounts,
     /// Focus one of the Activity Bar views.
     FocusView(CommandId),
     /// Move or hide the Activity Bar.
     SetActivityLocation(crate::ActivityBarLocation),
+    /// Set compact density for the vertical activity bar.
+    SetActivityCompact(bool),
     /// Move the primary side bar to the opposite edge.
     MoveSideBar,
     /// Dock the panel on a window edge.
@@ -233,24 +246,7 @@ pub enum ChromeContextAction {
     SetPanelAlignment(crate::PanelAlignment),
 }
 
-/// Action emitted by Zone 8: Activity Bar bottom-left Manage Gear menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ManageGearAction {
-    /// No action chosen.
-    None,
-    /// Open Command Palette.
-    CommandPalette,
-    /// Open Settings entry.
-    Settings,
-    /// Open Keyboard Shortcuts entry.
-    KeyboardShortcuts,
-    /// Open Extensions view.
-    Extensions,
-    /// Open Color Theme picker.
-    ColorTheme,
-    /// Open File Icon Theme command filter.
-    FileIconTheme,
-}
+pub use builders::ManageGearAction;
 
 /// Appends a `VscFloatingMenu` item whose right-aligned shortcut is resolved from `keymap`
 /// under `when_ctx`. Returns the assigned numeric item ID.
@@ -346,8 +342,22 @@ impl WorkbenchApp {
                 self.execute_command(CommandId::CLOSE_EDITORS_TO_THE_RIGHT);
             }
             TabContextAction::CloseSaved => self.execute_command(CommandId::CLOSE_SAVED_EDITORS),
-            TabContextAction::CloseAll => self.execute_command(CommandId::CLOSE_ALL_EDITORS),
-            TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
+            TabContextAction::CloseAll | TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
+            TabContextAction::OpenFilePicker => self.execute_command(CommandId::QUICK_OPEN),
+            TabContextAction::ConfigureEditors { tabs } => {
+                self.open_settings_editor();
+                self.settings_editor.query = if tabs { "workbench.editor tab" } else { "workbench.editor" }.into();
+                self.settings_editor.mark_dirty();
+            }
+            TabContextAction::TogglePreview => {
+                self.workbench_enable_preview = !self.workbench_enable_preview;
+                self.enqueue_setting_mutation(
+                    crate::settings_editor::SettingsScopeTab::User,
+                    None,
+                    "workbench.editor.enablePreview".into(),
+                    Some(self.workbench_enable_preview.into()),
+                );
+            }
             TabContextAction::KeepOpen | TabContextAction::TogglePin => {
                 if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
                     && let Some(tab) = group.tabs.get_mut(tab_idx)
@@ -355,11 +365,13 @@ impl WorkbenchApp {
                     tab.pin();
                 }
             }
-            TabContextAction::SplitRight | TabContextAction::SplitLeft => {
-                self.execute_command(CommandId::SPLIT_EDITOR);
-            }
-            TabContextAction::SplitDown | TabContextAction::SplitUp => {
-                self.execute_command(CommandId::SPLIT_EDITOR_DOWN);
+            TabContextAction::SplitRight | TabContextAction::SplitLeft
+            | TabContextAction::SplitDown | TabContextAction::SplitUp => {
+                let vertical = matches!(action, TabContextAction::SplitDown | TabContextAction::SplitUp);
+                self.execute_command(if vertical { CommandId::SPLIT_EDITOR_DOWN } else { CommandId::SPLIT_EDITOR });
+                if matches!(action, TabContextAction::SplitLeft | TabContextAction::SplitUp) {
+                    builders::place_split_before(&mut self.editor_groups.root, self.editor_groups.active_group_id);
+                }
             }
             TabContextAction::MoveLeft | TabContextAction::MoveAbove => {
                 self.execute_command(CommandId::MOVE_EDITOR_LEFT_GROUP);
@@ -517,25 +529,6 @@ impl WorkbenchApp {
             TerminalContextAction::Clear => self.clear_active_terminal(),
             TerminalContextAction::SplitTerminal => self.split_terminal(None),
             TerminalContextAction::KillTerminal => self.kill_active_terminal(),
-        }
-    }
-
-    /// Applies an action emitted by the Manage Gear menu.
-    pub fn apply_manage_gear_action(&mut self, action: ManageGearAction) {
-        match action {
-            ManageGearAction::None => {}
-            ManageGearAction::CommandPalette => self.execute_command(CommandId::SHOW_COMMANDS),
-            ManageGearAction::Settings => {
-                self.execute_command(CommandId::OPEN_SETTINGS);
-            }
-            ManageGearAction::KeyboardShortcuts => {
-                self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
-            }
-            ManageGearAction::Extensions => self.execute_command(CommandId::VIEW_EXTENSIONS),
-            ManageGearAction::ColorTheme => self.execute_command(CommandId::SELECT_THEME),
-            ManageGearAction::FileIconTheme => {
-                self.open_quick_input(QuickInputMode::Commands, ">Icon Theme".into());
-            }
         }
     }
 

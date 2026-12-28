@@ -76,8 +76,29 @@ impl WorkbenchApp {
         compute_workbench_rects(bounds, self.layout_config(), self.shell_metrics)
     }
 
+    // layout.ts:4176 caches a hidden panel's grid size before the window is resized.
+    // WorkbenchRects::default() is synthetic, so measure the first real viewport here.
+    fn measure_initial_panel(&mut self, height: f32) {
+        let Some(initial) = self.initial_panel_viewport else { return };
+        if self.panel_height != sash::DEFAULT_PANEL_HEIGHT || self.panel_location != PanelLocation::Bottom {
+            self.initial_panel_viewport = None;
+        } else if initial > 0. && height != initial {
+            // paneCompositePart.ts:684, layoutService.ts:349. Borders are inside the card.
+            let margins = self.shell_metrics.spacing + slicing::outer_gutter(self.shell_metrics);
+            self.panel_height = (initial / 3. - margins).clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
+            self.initial_panel_viewport = None;
+        } else if self.panel_visible {
+            self.initial_panel_viewport = None;
+        } else if initial == 0. {
+            self.initial_panel_viewport = Some(height);
+        }
+    }
+
     /// Renders all six workbench zones (plus optional Secondary/Auxiliary Side Bar & Centered gutters).
     pub(crate) fn render_six_zones(&mut self, ui: &mut Ui<'_>, win_w: f32, win_h: f32) {
+        if win_w >= 100. && win_h >= 100. {
+            self.measure_initial_panel(win_h);
+        }
         self.view_containers
             .sync_from_legacy_fields(self.activity_view, self.panel_tab);
         let config = self.layout_config();
@@ -378,19 +399,21 @@ impl WorkbenchApp {
                         sash_style,
                     );
                 }
-                if let Some(slot) = layout.panel_sash {
-                    let target = if config.panel_location.is_horizontal() {
-                        &mut self.panel_height
+                if let (Some(mut slot), Some(panel)) = (layout.panel_sash, layout.panel_rect) {
+                    // splitview.ts:onSashStart snapshots the displayed size. A short window
+                    // may have clamped it below the user's preference without changing it.
+                    let (target, mut visible) = if config.panel_location.is_horizontal() {
+                        let available = panel.h + layout.editor_rect.h - MIN_EDITOR_HEIGHT;
+                        slot.max = slot.max.min(available.max(slot.min));
+                        (&mut self.panel_height, panel.h)
                     } else {
-                        &mut self.panel_width
+                        (&mut self.panel_width, config.panel_width)
                     };
-                    sash::render_sash_slot(
-                        ui,
-                        slot,
-                        target,
-                        &mut self.sash_drag,
-                        panel_sash_style,
-                    );
+                    match sash::render_sash_slot(ui, slot, &mut visible, &mut self.sash_drag, panel_sash_style) {
+                        sash::SashOutcome::Dragged => *target = visible,
+                        sash::SashOutcome::Reset => *target = slot.default_size,
+                        sash::SashOutcome::None => {}
+                    }
                 }
 
                 if let Some(r) = layout.status_bar_rect {
@@ -450,7 +473,7 @@ impl WorkbenchApp {
         } else {
             PANEL_HEADER_CLASSIC_HEIGHT
         };
-        ui.container(
+        let (_, header) = ui.container(
             Style::row()
                 .w_fill()
                 .h(height)
@@ -459,7 +482,7 @@ impl WorkbenchApp {
                 .bg(to_cpui_color(rail))
                 .items_center(),
         )
-        .children(|ui| {
+        .children_with_response(|ui| {
             ui.container(Style::row().w_fill());
             // auxiliaryBarActions.ts:270-294 orders maximize before close.
             let tip = if *maximized {
@@ -478,6 +501,8 @@ impl WorkbenchApp {
                 crate::tooltip::workbench_tooltip(
                     ui, &button, label, command, Side::Bottom, &self.keymap, self.when_context(),
                 );
+                let cmd = command.map_or("workbench.action.toggleMaximizedAuxiliaryBar", |c| c.0);
+                crate::vsc_ui::action::context(ui, &button, cmd);
                 if button.clicked() {
                     if command.is_some() {
                         hide = true;
@@ -488,6 +513,7 @@ impl WorkbenchApp {
                 }
             }
         });
+        self.sidebar_context(ui, &header, None);
         if hide {
             self.auxiliary_bar_visible = false;
         }

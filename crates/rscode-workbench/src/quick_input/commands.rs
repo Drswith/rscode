@@ -315,7 +315,7 @@ fn keyboard_picks_display_recent_groups_in_acceptance_order() {
     let mut h = Harness::with(Setup::new().size(1280, 800).fonts(fonts).motion(false), app);
     h.settle();
     let open = |h: &mut Harness<WorkbenchApp>, query: &str| {
-        h.shortcut(cpui::Shortcut::command('p').shift());
+        h.shortcut(cpui::Shortcut::parse("cmd-shift-p").unwrap());
         h.settle();
         h.type_text(query);
         h.settle();

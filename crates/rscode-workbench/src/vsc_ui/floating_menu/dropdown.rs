@@ -32,7 +32,7 @@ pub(crate) fn snapshot(app: &WorkbenchApp) {
     }));
 }
 
-pub(super) fn anchor(r: Rect) -> (f32, f32) {
+pub(super) fn anchor(r: Rect) -> Rect {
     // extensionsActions.ts:1279 and actionViewItems.ts:115 anchor to .action-item.
     // extension.css:261 and extensionActions.css:82 add 6px left and 2px top
     // to the icon in the vertically centered action container.
@@ -41,16 +41,27 @@ pub(super) fn anchor(r: Rect) -> (f32, f32) {
         .is_some_and(|list| list.contains(r.x, r.y))
     {
         const ICON_MARGIN_TOP: f32 = 2.;
-        (r.x - 6., r.bottom() + ICON_MARGIN_TOP * 0.5)
+        Rect::new(
+            r.x - 6.,
+            r.y - ICON_MARGIN_TOP * 0.5,
+            r.w + 6.,
+            r.h + ICON_MARGIN_TOP,
+        )
     } else {
-        (r.x, r.bottom())
+        r
     }
 }
 
 #[test]
 fn only_extension_list_actions_include_the_icon_margins() {
     EXTENSION_LIST.set(Some(Rect::new(20., 80., 300., 400.)));
-    assert_eq!(anchor(Rect::new(210., 120., 22., 22.)), (204., 143.));
-    assert_eq!(anchor(Rect::new(210., 40., 22., 22.)), (210., 62.));
+    assert_eq!(
+        anchor(Rect::new(210., 120., 22., 22.)),
+        Rect::new(204., 119., 28., 24.)
+    );
+    assert_eq!(
+        anchor(Rect::new(210., 40., 22., 22.)),
+        Rect::new(210., 40., 22., 22.)
+    );
     EXTENSION_LIST.set(None);
 }

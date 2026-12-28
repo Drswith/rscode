@@ -174,7 +174,8 @@ pub fn render_toast_stack(
     } else {
         (3.0 + TOAST_STACK_GAP_PX, 2.0 * TOAST_STACK_GAP_PX)
     };
-    let x = (win_w - card_w - inset).max(inset);
+    let x = store.position.x(win_w, card_w, inset);
+    let mut top = store.position.top(inset);
     let status_h = if modern_ui {
         STATUS_BAR_MODERN_HEIGHT
     } else {
@@ -196,7 +197,7 @@ pub fn render_toast_stack(
     let pointer = ui.pointer();
     for item in visible {
         let est_h = estimate_card_height(item, card_w, ui.font_system(), font_kinds);
-        let y = (bottom_y - est_h).max(8.0);
+        let y = top.unwrap_or((bottom_y - est_h).max(8.0));
         let id = item.id;
         let est_rect = cpui::Rect::new(x, y, card_w, est_h);
         let card_hovered = pointer.is_some_and(|(px, py)| est_rect.contains(px, py));
@@ -240,7 +241,7 @@ pub fn render_toast_stack(
                 });
             });
         store.rects.toast_rects.push((id, card_resp.rect()));
-        bottom_y = y - gap;
+        if let Some(y) = top.as_mut() { *y += est_h + gap; } else { bottom_y = y - gap; }
     }
 }
 

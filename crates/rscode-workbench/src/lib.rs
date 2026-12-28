@@ -265,6 +265,8 @@ pub struct WorkbenchApp {
     pub menubar_state: MenubarState,
     /// Horizontal Panel height in logical pixels (clamped `100..=480`).
     pub panel_height: f32,
+    /// Fresh workspace only. Zero waits for the first actual viewport, None preserves user sizing.
+    initial_panel_viewport: Option<f32>,
     /// Vertical side Panel width in logical pixels (clamped `180..=520`).
     pub panel_width: f32,
     /// Active tab inside the Bottom Panel.
@@ -572,12 +574,6 @@ pub struct WorkbenchApp {
     pub outline_state: OutlineViewState,
     /// Background `git log --follow` `Timeline` pane state (`DRS-328`).
     pub timeline_state: TimelineViewState,
-}
-
-impl Default for WorkbenchApp {
-    fn default() -> Self {
-        Self::new(Vec::new())
-    }
 }
 
 #[cfg(test)]

@@ -124,14 +124,26 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                     total_len += 1;
                 }
                 let selected = breadcrumb_picker::selected_segment(group.id, tab.id);
-                let out = VscBreadcrumbs::show_selected(ui, &segs[..total_len], selected, |ui, item| {
+                let out = VscBreadcrumbs::show_selected(ui, &segs[..total_len], selected, |ui, item, idx| {
+                    // breadcrumbsControl.ts: FileItem uses the resource of this
+                    // segment, not the full file path for all parent folders.
+                    if idx >= path_seg_count {
+                        if let Some(sym) = active_sym {
+                            let kind = sym.kind_codicon.strip_prefix("symbol-").unwrap_or(sym.kind_codicon);
+                            crate::vsc_ui::VscHoverTooltip::show_attached(
+                                ui, item, format_args!("{} ({})", sym.name, kind), None::<&str>, cpui::Side::Bottom,
+                            );
+                        }
+                        return;
+                    }
+                    let path = tab.rel_path.ancestors().nth(path_seg_count - idx - 1).unwrap_or(&tab.rel_path);
                     let renderer = if ctx.glass_opacity.is_some() && tab.kind == TabKind::Text {
                         breadcrumb_renderer(ui, item.hovered())
                     } else {
                         None
                     };
                     crate::vsc_ui::tabs::resource_hover(
-                        ui, item, super::TabPath(ctx.workspace_root, &tab.rel_path), ctx.tab_hover_delay,
+                        ui, item, super::TabPath(ctx.workspace_root, path), ctx.tab_hover_delay,
                         None, |ui, bounds| breadcrumb_glass(
                             ui, bounds, ctx, group.id, tab.id, &mut renderer?.borrow_mut(),
                         ),

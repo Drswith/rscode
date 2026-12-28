@@ -94,6 +94,12 @@ pub struct GitHistoryCommit {
     pub parents: Vec<String>,
     /// Commit subject line (`%s`).
     pub subject: String,
+    /// Unwrapped commit message for Copy Commit Message.
+    pub message: String,
+    /// Committer's local date, including UTC offset, prepared by Git.
+    pub date: String,
+    /// Localized change summary for the history hover, empty for an empty commit.
+    pub stats: String,
     /// Commit author name (`%an`).
     pub author: String,
     /// Unix commit timestamp in seconds (`%ct`).
@@ -178,7 +184,10 @@ pub fn read_git_history(root: &Path, limit: usize) -> Result<GitHistorySnapshot,
             "--decorate=full",
             "-n",
             &limit_str,
-            "--pretty=format:%H%x1f%P%x1f%an%x1f%ct%x1f%D%x1f%s%x1e",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--shortstat",
+            "--pretty=format:%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%D%x1f%s%x00%ci%x00%B%x00",
         ],
     ) {
         Ok(bytes) => bytes,
@@ -293,7 +302,14 @@ pub fn parse_git_log_output(bytes: &[u8], head_hash: Option<&str>) -> Vec<GitHis
             .and_then(|s| s.trim().parse::<i64>().ok())
             .unwrap_or(0);
         let refs_raw = fields.next().unwrap_or("");
-        let subject = fields.next().unwrap_or("").trim();
+        let mut extra = fields.next().unwrap_or("").splitn(4, '\0');
+        let subject = extra.next().unwrap_or("").trim();
+        let date = extra.next().unwrap_or("").trim();
+        let message = extra
+            .next()
+            .unwrap_or(subject)
+            .trim_end_matches(['\r', '\n']);
+        let stats = extra.next().unwrap_or("").trim();
 
         let parents: Vec<String> = parents_raw
             .split_whitespace()
@@ -314,6 +330,9 @@ pub fn parse_git_log_output(bytes: &[u8], head_hash: Option<&str>) -> Vec<GitHis
             short_hash: hash[..short_len].to_owned(),
             parents,
             subject: subject.to_owned(),
+            message: message.to_owned(),
+            date: date.to_owned(),
+            stats: stats.to_owned(),
             author: author.to_owned(),
             timestamp,
             refs,
@@ -602,6 +621,18 @@ fn parse_commit_details_output(bytes: &[u8], expected_hash: &str) -> Result<GitC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_summary_stays_attached_to_its_commit() {
+        let history = parse_git_log_output(concat!(
+            "\x1eabc1234\x1f\x1fBob\x1f123\x1f\x1fFix\0yesterday\0Fix\n\nDetails\n\0\n 2 files changed\n",
+            "\x1eabc5678\x1f\x1fAnn\x1f121\x1f\x1fEmpty\0earlier\0Empty\0\n"
+        ).as_bytes(), None);
+        assert_eq!(history[0].stats, "2 files changed");
+        assert_eq!(history[0].message, "Fix\n\nDetails");
+        assert_eq!(history[1].date, "earlier");
+        assert!(history[1].stats.is_empty());
+    }
 
     #[test]
     fn parse_and_assign_branch_merge_swimlanes() {

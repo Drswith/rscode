@@ -510,9 +510,9 @@ impl WorkbenchApp {
                                         menu.separator();
                                         copy_id = menu.item("Copy Command ID").id();
                                     });
-                                    if chosen == Some(cfg_id) && cfg_id != 0 {
+                                    if chosen == Some(cfg_id) {
                                         gear_clicked_cmd = Some(cmd_id);
-                                    } else if chosen == Some(copy_id) && copy_id != 0 {
+                                    } else if chosen == Some(copy_id) {
                                         copy_cmd_id = Some(cmd_id);
                                     }
                                 }

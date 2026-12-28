@@ -73,6 +73,7 @@ pub fn render_outline_toolbar(
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, "target", "◎", 12.0, follow_fg);
         });
+    crate::vsc_ui::action::context(ui, &follow_resp, "outline.followCursor");
     if follow_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
@@ -105,6 +106,7 @@ pub fn render_outline_toolbar(
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, "filter", "⏷", 12.0, filter_fg);
         });
+    crate::vsc_ui::action::context(ui, &filter_resp, "outline.filterOnType");
     if filter_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }

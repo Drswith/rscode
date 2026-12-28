@@ -510,7 +510,7 @@ pub fn render_diff_header(
                 ui.text(state.hunk_status_label.as_str())
                     .text_size(11)
                     .text_color(muted);
-                if header_icon_btn(ui, icons, font_kinds, "arrow-up", "↑", "Prev Change", fg, hover_bg) {
+                if header_icon_btn(ui, icons, font_kinds, "arrow-up", "↑", "Previous Change", fg, hover_bg) {
                     action = DiffHeaderAction::PrevHunk;
                 }
                 if header_icon_btn(ui, icons, font_kinds, "arrow-down", "↓", "Next Change", fg, hover_bg) {
@@ -545,7 +545,7 @@ fn header_icon_btn(
     font_kinds: WorkbenchFontKinds,
     codicon: &str,
     fallback: &str,
-    _tip: &str,
+    tip: &str,
     fg: Color,
     hover_bg: Color,
 ) -> bool {
@@ -555,6 +555,9 @@ fn header_icon_btn(
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, codicon, fallback, 13.0, fg);
         });
+    let command = if codicon == "arrow-up" { "workbench.action.compareEditor.previousChange" }
+        else { "workbench.action.compareEditor.nextChange" };
+    crate::vsc_ui::action::bind(ui, &resp, command, tip);
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
@@ -568,6 +571,12 @@ fn header_text_btn(ui: &mut Ui<'_>, label: &str, fg: Color, hover_bg: Color) -> 
         .children_with_response(|ui| {
             ui.text(label).text_size(11).text_color(fg);
         });
+    let (id, title) = match label {
+        "Stage Hunk" => ("git.diff.stageHunk", "Stage Block"),
+        "Revert Hunk" => ("diffEditor.revert", "Revert Block"),
+        _ => ("toggle.diff.renderSideBySide", label),
+    };
+    crate::vsc_ui::action::bind(ui, &resp, id, title);
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }

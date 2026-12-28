@@ -6,6 +6,13 @@ use crate::{
     terminal_panel,
 };
 
+impl WorkbenchApp {
+    /// Host focus observed during the last workbench frame.
+    pub fn window_focused(&self) -> bool {
+        self.prev_window_focused
+    }
+}
+
 impl App for WorkbenchApp {
     fn update(&mut self, app: &mut AppControl<'_>) {
         if app.windows().is_empty() {
@@ -36,10 +43,18 @@ impl App for WorkbenchApp {
         self.ensure_workers(ui.waker());
         self.poll_background_updates();
         let win_focused = ui.window_focused();
-        if self.prev_window_focused && !win_focused
-            && self.auto_save.mode() == AutoSaveMode::OnWindowChange
-        {
-            self.enqueue_blur_auto_save();
+        if self.prev_window_focused && !win_focused {
+            if self.auto_save.mode() == AutoSaveMode::OnWindowChange {
+                self.enqueue_blur_auto_save();
+            }
+            // quickInputController.ts onDidBlur and quickInputService.ts ignoreFocusOut.
+            if self.quick_input_open
+                && self.resolved_settings().effective_value("workbench.quickOpen.closeOnFocusLost", None)
+                    .and_then(|v| v.as_bool()).unwrap_or(true)
+            {
+                self.close_quick_input(true);
+            }
+            crate::vsc_ui::tooltip::reset_hover_tooltip_state();
         }
         self.prev_window_focused = win_focused;
         self.cursor_blink.set_window_active(win_focused);
@@ -50,6 +65,8 @@ impl App for WorkbenchApp {
         }
 
         self.sync_theme_and_palette(ui);
+        crate::vsc_ui::floating_menu::begin_frame(ui);
+        crate::vsc_ui::action::begin_frame(ui);
 
         self.in_ui_frame = true;
         if !self.notifications_escape_blocked() && self.notifications.center_open && ui.take_key(Key::Escape) {
@@ -122,6 +139,8 @@ impl App for WorkbenchApp {
             }
         });
 
+        crate::vsc_ui::action::finish(ui, self);
+        crate::vsc_ui::floating_menu::finish_frame(ui);
         crate::vsc_ui::floating_menu::track_focus_modality(ui);
         focus_zone::sync_post_frame(self, ui);
         self.in_ui_frame = false;

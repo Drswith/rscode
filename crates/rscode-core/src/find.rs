@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use regex::{Regex, RegexBuilder};
 
+use crate::EditDelta;
 use crate::buffer::TextBuffer;
 use crate::undo::EditCommand;
-use crate::EditDelta;
 
 /// Options controlling in-buffer search and replace matching semantics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,8 +75,25 @@ impl TextBuffer {
         replacement: &str,
         opts: BufferFindOptions,
     ) -> Result<(usize, EditDelta), String> {
-        if pattern.is_empty() {
+        let edits = self.replacement_edits(pattern, replacement, opts)?;
+        let count = edits.len();
+        if count == 0 {
             return Ok((0, self.noop_delta()));
+        }
+        let delta = self.apply_edit(EditCommand::ReplaceRanges { edits });
+        Ok((count, delta))
+    }
+
+    /// Builds replacement edits without changing the buffer. Regex captures use the full
+    /// document so anchors, boundaries and capture groups match the search results.
+    pub fn replacement_edits(
+        &self,
+        pattern: &str,
+        replacement: &str,
+        opts: BufferFindOptions,
+    ) -> Result<Vec<(Range<usize>, String)>, String> {
+        if pattern.is_empty() {
+            return Ok(Vec::new());
         }
         let re = compile_find_regex(pattern, opts)?;
         let text = self.text();
@@ -107,12 +124,7 @@ impl TextBuffer {
             }
         }
 
-        let count = edits.len();
-        if count == 0 {
-            return Ok((0, self.noop_delta()));
-        }
-        let delta = self.apply_edit(EditCommand::ReplaceRanges { edits });
-        Ok((count, delta))
+        Ok(edits)
     }
 }
 
