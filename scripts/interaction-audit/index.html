@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RSCode · 工作台交互审计</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f5f4;
+      color: #163135;
+      font:
+        14px/1.55 -apple-system,
+        'PingFang SC',
+        sans-serif;
+    }
+    main {
+      max-width: 1510px;
+      margin: auto;
+      padding: 24px 3vw 65px;
+    }
+    header,
+    nav,
+    .row,
+    figcaption {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    header,
+    figcaption {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 25px;
+    }
+    h2 {
+      font-size: 17px;
+      overflow-wrap: anywhere;
+    }
+    .dim,
+    small {
+      font-size: 12px;
+      color: #566e70;
+    }
+    a,
+    summary {
+      color: #006657;
+      text-decoration: none;
+    }
+    summary,
+    select,
+    button {
+      cursor: pointer;
+    }
+    select,
+    button,
+    input {
+      border: 1px solid #c7d9d5;
+      border-radius: 6px;
+      background: white;
+      color: inherit;
+      padding: 6px 10px;
+      font: inherit;
+      max-width: 100%;
+    }
+    button:hover {
+      border-color: #178a7b;
+    }
+    article,
+    section,
+    details {
+      border: 1px solid #d9e5e1;
+      border-radius: 11px;
+      padding: 15px;
+      background: white;
+      margin: 12px 0;
+    }
+    .grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      margin-top: 15px;
+    }
+    .grid span {
+      padding: 10px 14px;
+      background: white;
+      border-radius: 10px;
+      border: 1px solid #d9e5e1;
+      color: #536d70;
+    }
+    .grid b {
+      display: block;
+      font-size: 22px;
+      color: #00594e;
+    }
+    nav {
+      margin-top: 16px;
+    }
+    #pick {
+      min-width: 150px;
+      flex: 1;
+    }
+    #search {
+      width: 160px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    figure {
+      margin: 10px 0 0;
+    }
+    figcaption {
+      margin: 3px 0;
+    }
+    .pic {
+      overflow: hidden;
+      position: relative;
+      background: #151719;
+      border-radius: 5px;
+    }
+    img {
+      position: absolute;
+      max-width: none;
+    }
+    .dot {
+      position: absolute;
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 2px #ffbe4e,
+        0 0 0 3px #44301a;
+      width: 16px;
+      height: 16px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    pre {
+      overflow: auto;
+      max-height: 320px;
+      background: #f1f5f4;
+      padding: 10px;
+      font:
+        12px/1.55 ui-monospace,
+        monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+    }
+    th,
+    td {
+      text-align: left;
+      padding: 6px;
+      border-bottom: 1px solid #e0ebe7;
+    }
+    tr:hover {
+      background: #edf6f3;
+    }
+    #warning {
+      color: #9c4315;
+    }
+    #issues {
+      color: #9a421b;
+    }
+    #tags button {
+      font-size: 13px;
+    }
+    #stats {
+      overflow: auto;
+    }
+    #meta {
+      margin-top: 6px;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    summary {
+      font-weight: 600;
+    }
+    p {
+      margin: 6px 0;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+    button.on {
+      background: #d1ede6;
+      color: #075d55;
+    }
+    #tags {
+      margin-top: 10px;
+    }
+    @media (max-width: 750px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 14px;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      article {
+        padding: 11px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>VS CODE 1.151.1　×　RSCODE　/　macOS · 1280 × 800</small>
+        <h1>工作台交互审计</h1>
+      </div>
+      <div><a href="summary.json">场景汇总</a>　<a href="events.json">逐事件记录</a></div>
+    </header>
+    <div class="grid" id="totals"></div>
+    <p id="supplement"></p>
+    <article>
+      <div class="row" id="tags"></div>
+      <p id="warning"></p>
+      <small
+        >按钮计数为事件数。同一代码路径可能跨场景多次触发，一条记录也可能有多个信号。分区标记比较两个位置在各端是否产生相同的响应。可用“对照”按钮切换落点。</small
+      >
+    </article>
+    <nav>
+      <select id="scene" aria-label="场景"></select
+      ><select id="phase" aria-label="动作"></select
+      ><input id="search" placeholder="搜索控件、命中对象" aria-label="搜索" /><button id="prev">←</button
+      ><button id="next">→</button
+      ><select id="pick" aria-label="记录"></select
+      ><small id="counter"></small>
+    </nav>
+    <section id="detail">
+      <div class="row">
+        <h2 id="title"></h2>
+        <span id="issues"></span><span style="flex: 1"></span
+        ><label><input id="mark" type="checkbox" checked />落点</label
+        ><label><input id="zoom" type="checkbox" />放大</label>
+      </div>
+      <div class="pair" id="pictures"></div>
+      <div class="dim" id="meta"></div>
+      <div class="row" id="links"></div>
+      <div class="pair">
+        <pre id="one"></pre>
+        <pre id="two"></pre>
+      </div>
+    </section>
+    <details open>
+      <summary>视图覆盖与中断原因</summary>
+      <div id="stats"></div>
+    </details>
+    <details>
+      <summary>判读方法和盲区</summary>
+      <p>
+        基线在隔离的 Electron 窗口中运行。入口由安全动作进入，候选来自可见
+        DOM、角色、指针样式及悬停后显示的子项。逐像素扫描每个候选的横纵中心线，按命中节点分段。多个候选可能落在同一坐标。工具只回放计划中的抽样点，不声称遍历所有二维像素或所有路径。
+      </p>
+      <p>
+        RSCode 使用完整 WorkbenchApp 与桌面字体，动作通过 cpui-test
+        输入。底部面板按顶边差异平移，其他区域使用相同窗口坐标。漂移、不同平台菜单、未提供的扩展贡献和异步数据都可能造成差异。“右击无画面变化”要求
+        VS Code 打开了菜单、RSCode
+        没有浮动菜单信号且整帧与右击前完全一致。画面有变化但未检测到浮动菜单的情况单独标记，包括文本框自有菜单。菜单信号取自浮动菜单状态，文字来自矩形内可访问标签，提示信号取自工作台提示注册状态。两者不覆盖每一种自绘浮层。命中结果和光标不等价，标签为空也可能是观测接口限制。
+      </p>
+      <p>
+        画面变化是把同一引擎的动作后图像与场景起点作局部比较，统计落点周围 29 × 21 范围内任一 RGB 通道变化大于
+        4
+        的像素，用于定位需复查的响应。对照图片只保留状态帧。没有标记的事件仅表示所测信号没有发现差异。场景基线缺失、被遮挡和未触发的控件不计为通过。
+      </p>
+    </details>
+  </main>
+  <script src="data.js"></script>
+  <script>
+    const { summary, rows, flags, menuFlags } = audit,
+      $ = (id) => document.getElementById(id),
+      counts = summary.counts;
+    const cn = {
+      base: '初始',
+      entry: '进入视图',
+      center: '中心',
+      child: '子区域',
+      edge: '边缘',
+      seam: '交界',
+      dwell: '持续悬停',
+      leave: '移出',
+      context: '右击',
+      scroll: '滚动',
+      modifier: '组合键与选区',
+      mutate: '外部文件变动',
+      blur: '窗口失焦',
+      focus: '恢复焦点',
+      drag: '拖动',
+      press: '按下',
+      release: '抬起',
+      escape: 'Esc',
+      restore: '复原',
+    };
+    function add(el, tag, txt) {
+      let e = document.createElement(tag);
+      e.textContent = txt;
+      el.append(e);
+      return e;
+    }
+    for (let [k, label] of Object.entries({
+      scenes: '入口场景',
+      targets: '可命中候选',
+      owners: '直接采样的目标',
+      points: '不同落点',
+      images: '配对状态帧',
+      issues: '原口径报警目标',
+    })) {
+      let node = add($('totals'), 'span', '');
+      add(node, 'b', counts[k]);
+      node.append(label);
+    }
+    const supplemental = [];
+    if (counts.stateSteps) supplemental.push(
+      '扩展动作 ' + counts.stateSteps + ' 个，可比 ' + counts.stateComparable + ' 个，状态差异 ' + counts.stateDifferences + ' 个');
+    if (counts.inspectedMenus) {
+      supplemental.push('另核对主菜单 ' + counts.inspectedMenus + ' 次，合并后 ' +
+        counts.inclusiveIssues + ' / ' + counts.comparableOwners + ' 个可比目标有差异信号');
+    }
+    $('supplement').textContent = supplemental.join('。');
+    const phase = (t) => cn[t] || t;
+    const item = (r) => r.scene + ' #' + r.seq + ' · ' + phase(r.phase) + ' · ' + r.target;
+    const uid = (r) => r.scene + '-' + r.seq;
+    let tag = 'all',
+      list = [],
+      i = 0;
+    for (const [k, f] of Object.entries({ all: '全部记录', ...flags, ...menuFlags })) {
+      const n = k === 'all' ? rows.length : counts.byIssue[k]?.events ?? counts.byMenu[k];
+      if (n) {
+        let b = add($('tags'), 'button', f + ' ' + n);
+        b.dataset.tag = k;
+        b.onclick = () => {
+          tag = k;
+          filter();
+        };
+      }
+    }
+    for (const [id, values] of [
+      ['scene', summary.scenes.map((s) => s.scene)],
+      ['phase', Object.keys(counts.actions)],
+    ]) {
+      $(id).add(new Option(id === 'scene' ? '全部场景' : '全部动作', ''));
+      for (let v of values) $(id).add(new Option(id === 'phase' ? phase(v) : v, v));
+      $(id).onchange = () => filter();
+    }
+    $('warning').textContent = [
+      ...summary.errors.map((e) => e.scene + ' 失败 ' + e.message),
+      ...summary.scenes
+        .filter((s) => s.stop || s.drift || s.unclassified?.length)
+        .map((s) => s.scene + ' ' + (s.stop || (s.drift ? '入口状态不同' : '点击结果待核'))),
+    ].join(' · ');
+    function filter(anchor) {
+      document.querySelectorAll('[data-tag]').forEach((b) => b.classList.toggle('on', b.dataset.tag === tag));
+      const term = $('search').value.toLowerCase();
+      list = rows.filter(
+        (r) =>
+          (tag === 'all' || r.issues.includes(tag) || r.menuCheck?.[tag]?.length) &&
+          (!$('scene').value || r.scene === $('scene').value) &&
+          (!$('phase').value || r.phase === $('phase').value) &&
+          (item(r) + ' ' + r.hit).toLowerCase().includes(term),
+      );
+      i = Math.max(
+        0,
+        list.findIndex((r) => uid(r) === anchor),
+      );
+      $('pick').replaceChildren(...list.map((z, j) => new Option(item(z), j)));
+      draw();
+    }
+    function goto(r) {
+      tag = 'all';
+      $('scene').value = r.scene;
+      $('phase').value = '';
+      $('search').value = '';
+      filter(uid(r));
+    }
+    function draw() {
+      const r = list[i];
+      $('detail').hidden = !r;
+      $('counter').textContent = (r ? i + 1 : 0) + ' / ' + list.length;
+      if (!r) return;
+      $('pick').value = i;
+      $('title').textContent = item(r);
+      const menuSignals = Object.keys(menuFlags).filter((k) => r.menuCheck?.[k].length);
+      $('issues').textContent = [...r.issues.map((a) => flags[a]), ...menuSignals.map((k) => menuFlags[k])].join(' · ');
+      history.replaceState(null, '', '#' + uid(r));
+      $('pictures').replaceChildren();
+      $('links').replaceChildren();
+      for (const [pic, name, point] of [
+        [r.image, 'VS Code · Electron', r.point],
+        [r.rsImage, 'RSCode · cpui-test', r.rsPoint],
+      ]) {
+        if (!pic) continue;
+        const f = add($('pictures'), 'figure', ''),
+          cap = add(f, 'figcaption', name + '　(' + point.join(', ') + ')');
+        let a = add(cap, 'a', '原图 ↗');
+        a.href = r.scene + '/' + pic;
+        a.target = '_blank';
+        const div = add(f, 'div', '');
+        div.className = 'pic';
+        const im = add(div, 'img', '');
+        im.src = a.href;
+        im.alt = name;
+        const z = $('zoom').checked ? 2.5 : 1,
+          x = Math.min(Math.max(point[0] - 640 / z, 0), 1280 - 1280 / z),
+          y = Math.min(Math.max(point[1] - 400 / z, 0), 800 - 800 / z);
+        div.style.aspectRatio = '1.6';
+        im.style.cssText = 'left:' + (-x * z) / 12.8 + '%;top:' + (-y * z) / 8 + '%;width:' + z * 100 + '%';
+        if ($('mark').checked && r.rect) {
+          let b = add(div, 'i', '');
+          b.className = 'dot';
+          b.style.cssText = 'left:' + ((point[0] - x) * z) / 12.8 + '%;top:' + ((point[1] - y) * z) / 8 + '%';
+        }
+      }
+      $('meta').textContent =
+        '基线命中 ' +
+        r.hit +
+        ' · ' +
+        (r.rect ? '候选矩形 ' + r.rect.join(', ') : '入口操作') +
+        (r.delta ? ' · 局部变化像素 ' + r.delta.join(' / ') : '') +
+        (r.input ? ' · 输入 ' + r.input : '') +
+        (r.wheel ? ' · wheelDeltaY ' + r.wheel.wheelDeltaY + ' · 逻辑像素 ' + r.logicalScroll : '') +
+        (r.rgb ? ' · 整窗 RGB 不同像素 ' + (100 * r.rgb[0] / (1280 * 800)).toFixed(2) + '%' : '') +
+        menuSignals.map((k) => ' · ' + menuFlags[k] + '（' + r.menuCheck[k].join('、') + '）').join('') +
+        (r.observed ? ' · 基线与回放 ' + Object.keys(r.observed[0]).map(k => k + ' ' +
+          r.observed[0][k] + ' / ' + r.observed[1][k]).join('，') : '') +
+        (r.image ? '' : ' · 快速采样仅记录命中和状态');
+      if (r.twin)
+        add(
+          $('links'),
+          'button',
+          '相同画面 · 对照 (' + r.twin.point.join(', ') + ') #' + r.twin.seq,
+        ).onclick = () => goto(rows.find((z) => z.scene === r.scene && z.seq === r.twin.seq));
+      if (r.peer)
+        add(
+          $('links'),
+          'button',
+          r.peer.kind + ' · 对照 (' + r.peer.point.join(', ') + ') #' + r.peer.seq,
+        ).onclick = () => goto(rows.find((z) => z.scene === r.scene && z.seq === r.peer.seq));
+      for (const z of rows
+        .filter(
+          (z) =>
+            z.scene === r.scene &&
+            (z.phase === 'base' || (z.key === r.key && z.image)) &&
+            z !== r &&
+            z.seq !== r.peer?.seq,
+        )
+        .slice(0, 10))
+        add($('links'), 'button', phase(z.phase) + ' #' + z.seq).onclick = () => goto(z);
+      for (const [label, path] of [
+        ['基线轨迹', 'baseline'],
+        ['工作台状态', 'replay'],
+      ])
+        add($('links'), 'a', label).href = r.scene + '/' + path + '.json';
+      $('one').textContent = JSON.stringify({ ...r.vs, ...r.observed?.[0], wheel: r.wheel }, null, 2);
+      $('two').textContent = JSON.stringify({ ...r.rs, ...r.observed?.[1], logicalScroll: r.logicalScroll }, null, 2);
+    }
+    $('pick').onchange = () => {
+      i = Number($('pick').value);
+      draw();
+    };
+    $('prev').onclick = () => {
+      i = Math.max(0, i - 1);
+      draw();
+    };
+    $('next').onclick = () => {
+      i = Math.min(list.length - 1, i + 1);
+      draw();
+    };
+    $('mark').onchange = $('zoom').onchange = draw;
+    $('search').oninput = () => filter();
+    const t = add($('stats'), 'table', ''),
+      head = add(t, 'tr', '');
+    for (let h of ['场景', '候选', '悬停新增', '遮挡', '采样目标', '落点 / 计划', '配对帧', '说明'])
+      add(head, 'th', h);
+    for (const s of summary.scenes) {
+      let tr = add(t, 'tr', '');
+      for (let v of [
+        s.scene,
+        s.targets,
+        s.transient,
+        s.blocked,
+        s.owners,
+        s.points + ' / ' + s.plannedPoints,
+        s.images,
+        s.stop || (s.drift ? '前置差异' : s.stateSteps
+          ? '可比动作 ' + s.stateComparable + ' / ' + s.stateSteps + '，有差异 ' + s.stateDifferences : ''),
+      ])
+        add(tr, 'td', v);
+      tr.onclick = () => goto(rows.find((r) => r.scene === s.scene && r.phase === 'base'));
+    }
+    const first =
+      rows.find((r) => uid(r) === location.hash.slice(1)) ||
+      rows.find((r) => r.issues.includes('menu')) ||
+      rows[0];
+    if (first) filter(uid(first));
+  </script>
+</html>
