@@ -432,8 +432,9 @@ impl WorkbenchApp {
                             && let Some(session) = self.terminals.get(self.active_terminal_idx)
                         {
                             let title = crate::terminal_panel::cached_tab_title(ui, session, &self.terminal_settings);
+                            // actionbar.css:48 and terminal.css:504 share the padded label for all pointer events.
                             let (_, title_resp) = ui
-                                .container(Style::row().h(22).max_w(160).gap(4).pr(3).items_center().rounded(4).overflow_hidden())
+                                .container(Style::row().h(25).max_w(160).gap(4).px(3).items_center().rounded(4).overflow_hidden())
                                 .hover(|s| s.bg(hover_bg))
                                 .children_with_response(|ui| {
                                     render_codicon(ui, icons, font_kinds, "terminal", ">_", 16.0, panel_action_fg);
@@ -444,7 +445,6 @@ impl WorkbenchApp {
                                 if session.sequence_title().is_empty() { session.process_title() } else { session.sequence_title() },
                                 None, Side::Bottom, keymap, when_ctx);
                             if title_resp.hovered() { ui.set_cursor(CursorIcon::Pointer); }
-                            if crate::vsc_ui::action::button(ui, &title_resp, "terminal.title", true) { term_bar_action = crate::terminal_panel::TerminalPanelAction::SelectSession(self.active_terminal_idx); }
                             if let Some(cmd) = menus::builders::render_terminal_tab_menu(ui, &title_resp, keymap, when_ctx) {
                                 term_bar_action = crate::terminal_panel::TerminalPanelAction::for_tab(&cmd, self.active_terminal_idx);
                             }

@@ -1,6 +1,18 @@
 //! Status Bar (`22px`) module with zero-allocation stack formatting and full QuickPick
 //! picker loop (`ADR-0005` Decision C, `DRS-325`).
 
+// statusbarpart.css:161–167. A press takes precedence over the hover fill.
+pub(crate) fn pressed_item(mut style: cpui::Style) -> cpui::Style {
+    let palette = crate::vsc_ui::VscPalette::current();
+    if let Some(fill) = palette.status_bar_item_active_bg {
+        style = style.bg(fill);
+    }
+    if palette.active_contrast_border.a > 0.0 {
+        style = style.border(1, palette.active_contrast_border);
+    }
+    style
+}
+
 mod blame;
 pub mod git_worker;
 pub mod pickers;

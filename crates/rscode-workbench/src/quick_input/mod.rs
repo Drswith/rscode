@@ -104,7 +104,7 @@ pub(crate) struct EditorPicker {
 /// Action yielded when selecting a candidate row inside Quick Input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QuickInputAction {
-    /// Open or focus a workspace file by relative path (preview by default).
+    /// Open or focus a workspace file by relative path, keeping it open by default.
     OpenFile(PathBuf),
     /// A workspace-local ID and the path shown when the picker opened.
     RemoveRootFolder(rscode_workspace::RootId, PathBuf),
@@ -492,7 +492,11 @@ impl WorkbenchApp {
             }
             QuickInputAction::OpenFile(path) => {
                 self.close_quick_input(false);
-                self.open_file(&path, true);
+                let preview = self
+                    .resolved_settings()
+                    .effective_value("workbench.editor.enablePreviewFromQuickOpen", None)
+                    .is_some_and(|v| v.as_bool() == Some(true));
+                self.open_file(&path, preview);
             }
             QuickInputAction::OpenFileSide(path) => {
                 self.close_quick_input(false);

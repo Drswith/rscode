@@ -20,14 +20,14 @@ use rscode_workbench::vsc_ui::{
 };
 use rscode_workspace::{CommandId, Platform, SettingSupportTier, TypedSettingValue};
 
-fn make_app() -> Harness<WorkbenchApp> {
+fn make_app(case: &str) -> Harness<WorkbenchApp> {
     reset_focus_zone_state();
     reset_floating_menu_state();
     reset_hover_tooltip_state();
     reset_select_dropdown_state();
     clear_post_menu_close_hover_pointer();
 
-    let ws = std::env::temp_dir().join(format!("rscode-m24-t5-{}", std::process::id()));
+    let ws = std::env::temp_dir().join(format!("rscode-m24-t5-{}-{case}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(ws.join("src")).expect("mkdir src");
     std::fs::write(
@@ -70,7 +70,7 @@ fn minimap_setting_is_tier_a_and_anchors_find_widget() {
         .expect("editor.minimap.enabled descriptor");
     assert_eq!(desc.tier, SettingSupportTier::WiredAndTested);
 
-    let mut h = make_app();
+    let mut h = make_app("minimap");
     assert_eq!(
         h.app
             .resolved_settings()
@@ -99,7 +99,7 @@ fn minimap_setting_is_tier_a_and_anchors_find_widget() {
 
 #[test]
 fn settings_minimap_checkbox_toc_and_select_dropdown() {
-    let mut h = make_app();
+    let mut h = make_app("settings");
     h.app.execute_command(CommandId::OPEN_SETTINGS);
     h.app.settings_editor.query = "editor.minimap.enabled".to_owned();
     h.app.settings_editor.mark_dirty();
@@ -140,7 +140,7 @@ fn settings_minimap_checkbox_toc_and_select_dropdown() {
 
 #[test]
 fn debug_welcome_view_and_scm_autogrow_controls_present() {
-    let mut h = make_app();
+    let mut h = make_app("debug");
     h.app.execute_command(CommandId::VIEW_DEBUG);
     h.settle();
     let labels: Vec<String> = h

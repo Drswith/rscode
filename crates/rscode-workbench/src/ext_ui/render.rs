@@ -42,6 +42,7 @@ pub fn render_extension_status_bar_items(
         let (_, resp) = ui
             .container(Style::row().px(4).h(21).items_center())
             .hover(|s| s.bg(hover_bg))
+            .active(|s| if item.command.is_some() { crate::status_bar::pressed_item(s) } else { s })
             .children_with_response(|ui| {
                 ui.text(item.text.as_str()).text_size(11).text_color(item_fg);
             });

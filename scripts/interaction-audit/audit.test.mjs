@@ -5,7 +5,28 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { probes, leftPolicy } from './scenes.mjs';
-import { compare, analyse, regions, reviewMenus, identicalHovers, menuCheck } from './report.mjs';
+import { compare, analyse, regions, reviewMenus, identicalHovers, menuCheck, firstDifferences, rankReport } from './report.mjs';
+
+test('rank a control once at the first observable divergence, separate ownerless chains', () => {
+  const event = (seq, issues, extra) => ({
+    scene: 'editor', seq, key: 'editor/0', rect: [1, 2, 3, 4], phase: 'child', issues, ...extra,
+  });
+  const rows = [
+    event(1, ['uncertain', 'pointer']),
+    event(2, ['region'], { peer: { kind: '指针', seq: 8 } }),
+    event(4, ['press'], { phase: 'press' }),
+    event(5, ['popup'], { phase: 'release' }),
+    event(6, [], { key: 'editor/1', menuCheck: { geometry: ['高度 +3px'] } }),
+    event(7, ['excluded'], { key: 'editor/2', menuCheck: { geometry: ['高度 +3px'] } }),
+    event(8, ['region'], { peer: { kind: '指针', seq: 2 } }),
+    event(9, ['listWindow'], { rect: undefined, key: 'editor/event-9' }),
+    event(10, ['listWindow'], { rect: undefined, key: 'editor/event-10' }),
+  ];
+  const rank = firstDifferences(rows);
+  assert.deepEqual(rank.owners.map((g) => [g.signal, g.count]), [['menu.geometry', 1], ['press', 1]]);
+  assert.deepEqual(rank.transitions.map((g) => [g.signal, g.count]), [['listWindow', 1]]);
+  assert.match(rankReport(rank, { comparableOwners: 2, inclusiveIssues: 2 }), /index.html#editor-4/);
+});
 
 test('rendered menu checks match unique labels, states and relative order independently', () => {
   const item = (name, disabled = false, checked = false) => ({ name, disabled, checked });

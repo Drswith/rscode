@@ -96,12 +96,39 @@ pub(super) struct RowOutcome {
     pub(super) action: KeybindingsEditorAction,
 }
 
+// keybindingsEditor.ts:760–777. Enter defines the selected row, never an additional binding.
+fn define_item(menu: &mut crate::vsc_ui::VscMenuBuilder, bound: bool, row_keys_active: bool) -> usize {
+    let mut item = menu.item(if bound { "Change Keybinding..." } else { "Add Keybinding..." });
+    if row_keys_active {
+        item = item.shortcut("Enter");
+    }
+    item.id()
+}
+
+#[test]
+fn enter_hint_tracks_the_row_recorder() {
+    use crate::vsc_ui::{VscMenuBuilder, VscMenuEntry};
+    for (bound, label) in [(true, "Change Keybinding..."), (false, "Add Keybinding...")] {
+        for active in [false, true] {
+            let mut menu = VscMenuBuilder::new();
+            define_item(&mut menu, bound, active);
+            let entries = menu.into_entries();
+            let [VscMenuEntry::Item { label: actual, shortcut, .. }] = entries.as_slice() else {
+                panic!("expected the recorder action");
+            };
+            assert_eq!(actual, label);
+            assert_eq!(shortcut.as_deref(), active.then_some("Enter"));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_row(
     ui: &mut Ui<'_>,
     idx: usize,
     row: &KeybindingRow,
     is_selected: bool,
+    row_keys_active: bool,
     recording: bool,
     is_hovered: bool,
     (col_cmd, col_key, col_when, col_src): (f32, f32, f32, f32),
@@ -235,16 +262,16 @@ pub(super) fn render_row(
         ));
         copy_title = Some(menu.item("Copy Command Title").disabled(row.title.is_empty()).id());
         menu.separator();
-        if let Some(chord) = row.chord {
+        routes.push((
+            define_item(menu, row.chord.is_some(), row_keys_active),
+            KeybindingsEditorAction::StartRecord(row.command, row.chord),
+        ));
+        if row.chord.is_some() {
             routes.push((
-                menu.item("Change Keybinding...").id(),
-                KeybindingsEditorAction::StartRecord(row.command, Some(chord)),
+                menu.item("Add Keybinding...").id(),
+                KeybindingsEditorAction::StartRecord(row.command, None),
             ));
         }
-        routes.push((
-            menu.item("Add Keybinding...").id(),
-            KeybindingsEditorAction::StartRecord(row.command, None),
-        ));
         menu.separator();
         let remove_id = menu
             .item("Remove Keybinding")

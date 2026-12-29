@@ -300,6 +300,68 @@ export function reviewMenus(rows) {
   return counts;
 }
 
+// A partition discrepancy needs both samples. Don't blame the earlier point
+// before the second response has even been observed.
+export function firstDifferences(rows) {
+  const owners = new Map(), transitions = new Map();
+  for (const r of rows) {
+    if (!comparable(r)) continue;
+    const { scene, seq, phase, key, point } = r;
+    const signals = r.issues.filter((k) => k !== 'region' && k !== 'identical');
+    for (const k of Object.keys(menuFlags)) {
+      if (r.menuCheck?.[k]?.length) signals.push('menu.' + k);
+    }
+    const direct = signals.length;
+    if (r.issues.includes('region')) {
+      signals.push('region.' + (r.menuReview === 'labelOnly' ? '仅菜单标签' : r.peer.kind));
+    }
+    if (r.issues.includes('identical')) signals.push('identical');
+    if (!signals.length) continue;
+
+    const observed = direct ? seq : Math.min(
+      ...[r.peer, r.twin].filter(Boolean).map((other) => Math.max(seq, other.seq)),
+    );
+    const first = { scene, seq, phase, key, point, observed, signals };
+    if (r.peer) first.peer = r.peer.seq;
+    if (r.twin) first.twin = r.twin.seq;
+    if (r.menuReview) first.menuReview = r.menuReview;
+    // Events without a DOM owner (scroll sequences, focus, panel transitions)
+    // belong to the scene, never to the control denominator.
+    const index = r.rect ? owners : transitions;
+    const id = r.rect ? key : scene;
+    const old = index.get(id);
+    if (!old || observed < old.observed ||
+        (observed === old.observed && seq === observed && old.seq !== observed)) {
+      index.set(id, first);
+    }
+  }
+  const group = (index) => Object.entries(Object.groupBy([...index.values()], (x) => x.signals[0]))
+    .map(([signal, evidence]) => ({
+      signal, count: evidence.length, scenes: new Set(evidence.map((x) => x.scene)).size, evidence,
+    }))
+    .sort((a, b) => b.count - a.count || a.signal.localeCompare(b.signal, 'en'));
+  return { owners: group(owners), transitions: group(transitions) };
+}
+
+export function rankReport(rank, counts) {
+  const lines = [
+    '# 交互首次偏离', '',
+    `共 ${counts.comparableOwners} 个可比控件，其中 ${counts.inclusiveIssues} 个有差异。每个场景内的 DOM 控件只计首次可比报警，包含实际菜单行检查。像素数不参与排序。`,
+    '同帧多项按原检查顺序分组，完整信号和落点见 [全部证据](first-differences.json)。分组反映首次观测，不确认因果。仅菜单标签指实际菜单行没有复现分区差异。',
+  ];
+  for (const [name, groups] of [['控件', rank.owners], ['无控件的状态序列', rank.transitions]]) {
+    lines.push('', '## ' + name, '', '|首次信号|数量|场景数|首例及对照点|', '|---|---:|---:|---|');
+    for (const { signal, count, scenes, evidence } of groups) {
+      const label = flags[signal] || menuFlags[signal.slice(5)] || signal.replace('region.', '分区 · ');
+      const { scene, seq, peer, twin, phase } = evidence[0];
+      const links = [seq, peer, twin].filter((n) => n != null)
+        .map((n) => `[${scene} #${n}](index.html#${scene}-${n})`).join(' · ');
+      lines.push(`|${label}|${count}|${scenes}|${phase} · ${links}|`);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
 // The PNG encoder is deterministic. Equal bytes prove the entire rendered
 // response was the same, even for custom hovers with no tooltip registration.
 export function identicalHovers(rows, image) {
@@ -634,6 +696,11 @@ export function report(out, names) {
   if (errors.length || !rows.length) process.exitCode = 1;
   writeJson(path.join(out, 'summary.json'), summary);
   writeJson(path.join(out, 'events.json'), rows);
+  const rank = firstDifferences(rows);
+  if (rank.owners.reduce((total, g) => total + g.count, 0) !== summary.counts.inclusiveIssues)
+    throw new Error('first differences do not cover all flagged owners');
+  writeJson(path.join(out, 'first-differences.json'), rank);
+  fs.writeFileSync(path.join(out, 'first-differences.md'), rankReport(rank, summary.counts));
   fs.writeFileSync(
     path.join(out, 'data.js'),
     'const audit=' + JSON.stringify({ summary, rows, flags, menuFlags }) + ';',

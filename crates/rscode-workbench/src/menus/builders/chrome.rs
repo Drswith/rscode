@@ -333,27 +333,33 @@ pub fn render_terminal_context_menu(
     pick_route(chosen, routes).unwrap_or(TerminalContextAction::None)
 }
 
-/// Zone 6b: Terminal vertical tabs list row context menu evaluated from `MenuId.TerminalTabContext`.
+/// Inline terminal title. Both mouse buttons anchor the menu to the entire action.
 pub fn render_terminal_tab_menu(
     ui: &mut Ui<'_>,
     resp: &Response,
     keymap: &KeychordMachine,
     ctx: WhenContext,
 ) -> Option<String> {
-    render_terminal_tab_menu_for_split(ui, resp, keymap, ctx, false)
+    terminal_tab_menu(ui, resp, keymap, ctx, None)
 }
 
 pub(crate) fn render_terminal_tab_menu_for_split(
     ui: &mut Ui<'_>, resp: &Response, keymap: &KeychordMachine, ctx: WhenContext, split: bool,
 ) -> Option<String> {
+    terminal_tab_menu(ui, resp, keymap, ctx, Some(split))
+}
+
+fn terminal_tab_menu(
+    ui: &mut Ui<'_>, resp: &Response, keymap: &KeychordMachine, ctx: WhenContext, list_row_split: Option<bool>,
+) -> Option<String> {
     let platform = keymap.platform();
     let mut env = MenuWhenEnv::from_when_context(ctx).with_view("terminal");
     env.terminal_tabs_singular = true;
-    env.split_terminal_tab_focused = split;
+    env.split_terminal_tab_focused = list_row_split.unwrap_or(false);
     let mut routes = Vec::new();
     // The terminal text area retains focus while the secondary click opens its tab menu.
     let text_focus = ctx.contains(WhenContext::TERMINAL_FOCUS);
-    let chosen = pointer_context_menu(ui, resp, false, text_focus, |menu| {
+    let build = |menu: &mut VscMenuBuilder| {
         for_each_grouped(menu, MenuId::TerminalTabContext, &env, |m, cmd_id, title, _| {
             if crate::terminal_panel::TerminalPanelAction::for_tab(cmd_id, 0) == crate::terminal_panel::TerminalPanelAction::None {
                 return;
@@ -374,7 +380,14 @@ pub(crate) fn render_terminal_tab_menu_for_split(
             }
             routes.push((h.id(), cmd_id.to_owned()));
         });
-    });
+    };
+    let chosen = if list_row_split.is_some() {
+        pointer_context_menu(ui, resp, false, text_focus, build)
+    } else {
+        // terminalView.ts:457–478,562–564 uses the element even for a secondary click.
+        let activate = crate::vsc_ui::action::button(ui, resp, "terminal.title", true);
+        crate::vsc_ui::floating_menu::context_menu_at(ui, resp, activate, resp.rect(), text_focus, build)
+    };
     pick_route(chosen, routes)
 }
 

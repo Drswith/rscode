@@ -43,6 +43,31 @@ fn label_center(h: &Harness<WorkbenchApp>, text: &str) -> (f32, f32) {
 }
 
 #[test]
+fn status_bar_press_uses_active_color_and_cancels_outside() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.apply_settings_jsonc(Some(r##"{
+        "workbench.colorCustomizations":{"statusBarItem.activeBackground":"#a53e76"}
+    }"##), None).unwrap();
+    let mut h = make_harness(app, 1280, 800);
+    let active = |h: &Harness<WorkbenchApp>| h.snapshot().pixels.iter()
+        .filter(|pixel| **pixel & 0xffffff == 0xa53e76).count();
+    for label in ["UTF-8", "LF"] {
+        let point = label_center(&h, label);
+        h.move_to(point);
+        h.settle();
+        assert_eq!(active(&h), 0);
+        h.press_at(point);
+        h.settle();
+        assert!(active(&h) > 100, "{label}");
+        h.move_to((640., 200.));
+        h.release_at((640., 200.));
+        h.settle();
+        assert_eq!(active(&h), 0);
+        assert!(!h.app.quick_input_open);
+    }
+}
+
+#[test]
 fn status_bar_removes_placeholder_and_wires_all_buffer_pickers() {
     let mut app = WorkbenchApp::new(Vec::new());
     app.panel_visible = false;

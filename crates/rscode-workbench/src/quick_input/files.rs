@@ -264,3 +264,25 @@ fn make_file_action(path: PathBuf, line_1: Option<u32>, col_1: Option<u32>) -> Q
         QuickInputAction::OpenFile(path)
     }
 }
+
+#[test]
+fn quick_open_preview_requires_both_settings_and_reuses_only_the_preview() {
+    for enable in [true, false] {
+        let mut app = WorkbenchApp::default();
+        let settings = format!(
+            r#"{{"workbench.editor.enablePreview":{enable},"workbench.editor.enablePreviewFromQuickOpen":true}}"#
+        );
+        app.apply_settings_jsonc(Some(&settings), None).unwrap();
+        let action = QuickInputAction::OpenFile("README.md".into());
+        app.apply_quick_input_action(action.clone());
+        let group = app.editor_groups.active_group().unwrap();
+        let tab = group.active_tab_ref().unwrap();
+        assert_eq!(tab.title, "README.md");
+        assert_eq!(tab.is_preview, enable);
+        assert_eq!(group.tabs.iter().any(|t| t.title == "workbench.ts"), !enable);
+        app.apply_quick_input_action(action.into_open_to_side());
+        assert_eq!(app.editor_groups.leaf_count(), 2);
+        let side = app.editor_groups.active_group().unwrap().active_tab_ref().unwrap();
+        assert_eq!(side.title, "README.md");
+    }
+}

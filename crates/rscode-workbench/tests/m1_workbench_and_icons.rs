@@ -101,7 +101,7 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
     assert_eq!(harness.app.last_command, Some(CommandId::TOGGLE_PANEL));
     assert!(harness.app.panel_visible);
 
-    // 6. Cmd/Ctrl+P opens file preview (replaces existing preview tab `workbench.ts`).
+    // 6. Quick Open keeps the selected file and the existing Explorer preview.
     harness.shortcut(Shortcut::command('p'));
     assert_eq!(harness.app.quick_input_mode, QuickInputMode::Files);
     harness.type_text("README.md");
@@ -110,12 +110,8 @@ fn m1_six_zone_commands_quick_input_and_theme_persistence() {
         let group = harness.app.editor_groups.active_group().unwrap();
         let active = group.active_tab_ref().unwrap();
         assert_eq!(active.title, "README.md");
-        assert!(active.is_preview);
-        assert_eq!(
-            group.tabs.iter().filter(|t| t.is_preview).count(),
-            1,
-            "opening a second file in preview mode must replace the existing preview tab"
-        );
+        assert!(!active.is_preview);
+        assert!(group.tabs.iter().any(|t| t.is_preview && t.title == "workbench.ts"));
     }
 
     // 7. Ctrl+G (`:`) jumps cursor to exact line:col in a multi-line file (`lib.rs`, 18 lines).

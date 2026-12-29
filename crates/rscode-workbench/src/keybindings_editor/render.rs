@@ -388,11 +388,11 @@ pub fn render_keybindings_editor(
             render_header_row(ui, bg, fg, nls, col_widths);
 
             // Keyboard row navigation + Enter to open centered recorder when unfocused.
-            if !state.search_focused
+            let row_keys_active = !state.search_focused
                 && !state.record_filter_active
                 && state.recording.is_none()
-                && state.editing_when.is_none()
-            {
+                && state.editing_when.is_none();
+            if row_keys_active {
                 if ui.key_pressed(Key::Down) && !state.rows.is_empty() {
                     state.selected_row = if state.has_selection {
                         (state.selected_row + 1).min(state.rows.len() - 1)
@@ -454,6 +454,7 @@ pub fn render_keybindings_editor(
                             idx,
                             row,
                             is_selected,
+                            row_keys_active,
                             state.recording.is_some(),
                             is_hovered,
                             col_widths,

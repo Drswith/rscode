@@ -207,6 +207,10 @@ pub struct VscPalette {
     pub panel_title_inactive_fg: Color,
     /// `--vscode-panelTitle-activeBorder`
     pub panel_title_active_border: Color,
+    /// Pressed status labels keep their hover fill in high contrast.
+    pub status_bar_item_active_bg: Option<Color>,
+    /// `--vscode-contrastActiveBorder`
+    pub active_contrast_border: Color,
     /// `--vscode-statusBarItem-hoverForeground`
     pub status_bar_item_hover_fg: Color,
     /// `--vscode-statusBarItem-remoteForeground`
@@ -344,7 +348,11 @@ impl crate::WorkbenchApp {
             self.vsc_palette = VscPalette::from_workbench_colors(&self.colors, modern_ui);
             self.theme_dirty = false;
         }
-        set_active_vsc_palette(self.vsc_palette);
+        let mut palette = self.vsc_palette;
+        if self.active_theme().is_high_contrast() {
+            palette.status_bar_item_active_bg = None;
+        }
+        set_active_vsc_palette(palette);
         super::system_font::activate(self.font_kinds.system);
         set_active_icon_fonts(self.font_kinds.codicon, self.font_kinds.seti);
     }
@@ -452,6 +460,8 @@ impl VscPalette {
             panel_title_active_fg: rgba_to_color(colors.panel_title_active_fg),
             panel_title_inactive_fg: rgba_to_color(colors.panel_title_inactive_fg),
             panel_title_active_border: rgba_to_color(colors.panel_title_active_border),
+            status_bar_item_active_bg: Some(rgba_to_color(colors.status_bar_item_active_bg)),
+            active_contrast_border: rgba_to_color(colors.active_contrast_border),
             status_bar_item_hover_fg: rgba_to_color(colors.status_bar_item_hover_fg),
             status_bar_remote_fg: rgba_to_color(colors.status_bar_remote_fg),
             status_bar_remote_hover_fg: rgba_to_color(colors.status_bar_remote_hover_fg),
