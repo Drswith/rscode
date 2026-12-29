@@ -23,6 +23,10 @@ impl ThemePackage {
         if needle == normalize_theme_key(&self.id) || needle == normalize_theme_key(&self.label) {
             return true;
         }
+        // Extension themes use publisher.extension.settings-id as their registry key.
+        if self.id.splitn(3, '.').nth(2) == Some(needle.as_str()) {
+            return true;
+        }
         canonical_builtin_id(&needle).is_some_and(|canon| canon == normalize_theme_key(&self.id))
     }
 
@@ -69,6 +73,14 @@ impl ThemePackage {
                     next.explicit_panel_bg = false;
                     continue;
                 }
+                Some("default") if let Some(hc) = &mut next.high_contrast => {
+                    hc.record(key, None);
+                    match key.as_str() {
+                        "sideBar.background" | "activityBar.background" | "titleBar.activeBackground"
+                        | "statusBar.background" => next.default_editor_bg,
+                        _ => continue,
+                    }
+                }
                 Some(color) => {
                     let Some(hex) = Rgba8::parse_vscode_hex(color) else {
                         continue;
@@ -78,6 +90,9 @@ impl ThemePackage {
                 None => continue,
             };
             next.explicit_panel_bg |= key == "panel.background";
+            if let Some(hc) = &mut next.high_contrast {
+                hc.record(key, Some(hex));
+            }
             record_overlay_flags(
                 key,
                 &mut base_surface_changed,
@@ -98,7 +113,7 @@ impl ThemePackage {
         }
 
         // Re-derive non-overridden Modern UI tokens if the overlay changed core surfaces or foreground.
-        if base_surface_changed || fg_changed {
+        if base_surface_changed || fg_changed || next.is_high_contrast() {
             if base_surface_changed {
                 if !explicit_modern.shell_bg {
                     modern.shell_bg = None;
@@ -118,6 +133,9 @@ impl ThemePackage {
             }
             if fg_changed && !explicit_modern.sash_grip_fg {
                 modern.sash_grip_fg = None;
+            }
+            if let Some(hc) = next.high_contrast {
+                hc.resolve(&mut next.colors, &mut modern);
             }
             derive_modern_ui_tokens(&mut next.colors, &modern);
             derive_ui_subpalettes(&mut next.colors, &modern, &explicit_sub, &sources);

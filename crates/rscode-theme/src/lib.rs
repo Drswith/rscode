@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod color;
+mod high_contrast;
 mod icons;
 mod loader;
 mod overlay;
@@ -45,6 +46,7 @@ pub struct ThemePackage {
     pub colors: WorkbenchColors,
     pub(crate) default_editor_bg: Rgba8,
     pub(crate) explicit_panel_bg: bool,
+    pub(crate) high_contrast: Option<high_contrast::HighContrast>,
     /// Flat `O(1)` lookup table indexed by `CaptureStyleId.0`.
     pub syntax_table: Vec<HighlightStyle>,
 }
