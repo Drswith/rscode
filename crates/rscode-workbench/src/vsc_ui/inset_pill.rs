@@ -66,18 +66,6 @@ impl VscInsetTabPill {
         style: VscInsetTabPillStyle,
         content: impl FnOnce(&mut Ui<'_>, Color),
     ) -> Response {
-        Self::render(ui, id, style, false, content)
-    }
-
-    /// The panel action item spans the rail. Only its inset surface is painted on hover.
-    pub(crate) fn render(
-        ui: &mut Ui<'_>,
-        id: u64,
-        style: VscInsetTabPillStyle,
-        full_slot: bool,
-        content: impl FnOnce(&mut Ui<'_>, Color),
-    ) -> Response {
-        let pill_h = (style.slot_height - style.inset_y * 2.0).max(1.0);
         let pointer_in = super::hit::ink_hover(ui, id, None);
         let fg = if !style.active && pointer_in {
             style.hover_fg
@@ -85,41 +73,47 @@ impl VscInsetTabPill {
             style.fg
         };
 
-        let pill_style = Style::row()
-            .h(pill_h)
-            .px(style.pad_x)
-            .gap(6.0)
-            .rounded(style.radius)
-            .bg(if !style.active && pointer_in {
-                style.hover_bg
-            } else {
-                style.bg
-            })
-            .items_center();
-
         let slot_style = Style::row()
             .h(style.slot_height)
             .py(style.inset_y)
             .items_center();
 
-        let response = if full_slot {
-            // Hover toggles the preceding divider, so positional IDs would orphan the tooltip.
-            ui.key(id, |ui| {
-                ui.container(slot_style).children_with_response(|ui| {
-                    ui.container(pill_style).children(|ui| content(ui, fg));
-                }).1
+        let response = ui.container(slot_style).children(|ui| {
+            ui.container(
+                style
+                    .surface(pointer_in)
+                    .px(style.pad_x)
+                    .gap(6.0)
+                    .items_center(),
+            )
+            .hover(|s| {
+                if style.active {
+                    s
+                } else {
+                    s.bg(style.hover_bg)
+                }
             })
-        } else {
-            ui.container(slot_style).children(|ui| {
-                ui.container(pill_style)
-                    .hover(|s| if style.active { s } else { s.bg(style.hover_bg) })
-                    .children_with_response(|ui| content(ui, fg)).1
-            })
-        };
+            .children_with_response(|ui| content(ui, fg))
+            .1
+        });
         super::hit::record_ink(ui, id, &response);
         if response.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
         response
+    }
+}
+
+impl VscInsetTabPillStyle {
+    /// Panel indicators share the inset paint but leave input to the full action item.
+    pub(crate) fn surface(self, hovered: bool) -> Style {
+        Style::row()
+            .h((self.slot_height - self.inset_y * 2.0).max(1.0))
+            .rounded(self.radius)
+            .bg(if !self.active && hovered {
+                self.hover_bg
+            } else {
+                self.bg
+            })
     }
 }

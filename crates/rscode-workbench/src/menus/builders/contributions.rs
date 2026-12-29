@@ -172,6 +172,10 @@ impl<'reg, T> CommandMenu<'_, 'reg, T> {
                 continue;
             }
             if entry.group == "inline"
+                // ViewTitle shares declarations across views. Unscoped rows from
+                // the static dump have no known owner, navigation is already inline.
+                || (self.complete && menu_id == MenuId::ViewTitle
+                    && (entry.group == "navigation" || entry.when_expr.is_none()))
                 || (menu_id == MenuId::ScmTitle
                     && entry.group == "navigation"
                     && (self.complete || entry.command_id.starts_with("git.")))
@@ -207,7 +211,18 @@ pub(super) fn for_each_with_extensions(
     let dynamic = extension_registry(extensions, menu_id);
     let mut entries: Vec<_> = global_menu_registry()
         .visible_entries(menu_id, env)
-        .map(|item| (item, false))
+        .filter_map(|item| {
+            let builtin = menu_id == MenuId::EditorTitleContext && matches!(
+                item.command_id.as_str(),
+                "typescript.findAllFileReferences" | "markdown.findAllFileReferences"
+            );
+            // An installed contribution owns its own visibility, ordering and handler.
+            if builtin && dynamic.entries_for(menu_id).any(|e| e.command_id == item.command_id) {
+                return None;
+            }
+            // Without an installed contribution, use the catalog's normal dispatch and feedback.
+            Some((item, false))
+        })
         .chain(
             dynamic
                 .visible_entries(menu_id, env)

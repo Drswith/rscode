@@ -473,6 +473,21 @@ impl WorkbenchApp {
                 }
             }
             TerminalPanelAction::NewTerminal => self.new_terminal(),
+            TerminalPanelAction::MoveTabs | TerminalPanelAction::HideTabs => {
+                use crate::settings::runtime::TerminalTabsLocation;
+                let (key, value) = if action == TerminalPanelAction::HideTabs {
+                    self.terminal_settings.tabs_enabled = false;
+                    ("terminal.integrated.tabs.enabled", false.into())
+                } else {
+                    let location = &mut self.terminal_settings.tabs_location;
+                    let side = if *location == TerminalTabsLocation::Right { "left" } else { "right" };
+                    *location = TerminalTabsLocation::parse(side);
+                    ("terminal.integrated.tabs.location", side.into())
+                };
+                self.enqueue_setting_mutation(
+                    crate::settings_editor::SettingsScopeTab::User, None, key.into(), Some(value),
+                );
+            }
             TerminalPanelAction::Unsplit(index) => {
                 if let Some(session) = self.terminals.get(index) {
                     self.terminal_split.remove_session(session.id);
@@ -501,6 +516,10 @@ impl WorkbenchApp {
         }
     }
 
+    pub(crate) fn terminal_tabs_visible(&self) -> bool {
+        self.terminal_settings.tabs_enabled && self.terminals.len() >= 2
+    }
+
     fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
         self.render_terminal_rename(ui);
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
@@ -513,7 +532,7 @@ impl WorkbenchApp {
         // Keep split groups in sync with live terminals (zero-alloc on steady frames).
         self.terminal_split.sync_with_sessions(&self.terminals);
 
-        let show_tabs_tree = self.terminals.len() >= 2;
+        let show_tabs_tree = self.terminal_tabs_visible();
         let tabs_on_left = self.terminal_settings.tabs_location
             == crate::settings::runtime::TerminalTabsLocation::Left;
         let tabs_width = self

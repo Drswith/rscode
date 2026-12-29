@@ -240,9 +240,14 @@ impl WorkbenchApp {
             self.side_bar_location =
                 crate::layout::SideBarLocation::parse(&resolved.workbench_side_bar_location());
         }
-        self.panel_location =
-            crate::layout::PanelLocation::parse(&resolved.workbench_panel_default_location());
-        if !pending("workbench.panel.alignment") {
+        // Moving the panel changes runtime layout. An unrelated settings write
+        // (for example moving the side bar) must not reapply the startup defaults.
+        let changed = |key| self.resolved_settings.effective_value(key, None) != resolved.effective_value(key, None);
+        if changed("workbench.panel.defaultLocation") {
+            self.panel_location =
+                crate::layout::PanelLocation::parse(&resolved.workbench_panel_default_location());
+        }
+        if changed("workbench.panel.alignment") && !pending("workbench.panel.alignment") {
             self.panel_alignment =
                 crate::layout::PanelAlignment::parse(&resolved.workbench_panel_alignment());
         }
@@ -523,35 +528,39 @@ impl WorkbenchApp {
 
     /// Starts or restarts a global streaming project search (`Cmd/Ctrl+Shift+F`).
     pub fn start_project_search(&mut self) {
-        self.search_view.cancel_job();
         self.multi_root.search_job = None;
         self.search_view.multi_root_labels.clear();
-        self.search_view.results.clear();
         self.search_view.error = None;
         self.search_view.status_message = None;
         self.search_query.clone_from(&self.search_view.query);
 
+        let multi_root = self.multi_root.workspace.roots().len() >= 2;
+        if self.search_view.query.is_empty() || multi_root || self.workspace_index.is_none() {
+            self.search_view.cancel_job();
+            self.search_view.results.clear();
+        }
         if self.search_view.query.is_empty() {
             return;
         }
         let mut query = self.search_view.build_query();
         self.apply_search_settings_to_query(&mut query);
-        if self.multi_root.workspace.roots().len() >= 2 {
+        if multi_root {
             match self
                 .multi_root
                 .workspace
                 .spawn_project_search(query, self.make_wake_cb())
             {
-                Ok(handle) => {
-                    self.search_view.cancel_job();
-                    self.multi_root.search_job = Some(handle);
-                }
+                Ok(handle) => self.multi_root.search_job = Some(handle),
                 Err(err) => self.search_view.error = Some(err.to_string()),
             }
         } else if let Some(index) = &self.workspace_index {
-            match index.spawn_project_search(query, self.make_wake_cb()) {
-                Ok(handle) => self.search_view.set_active_job(handle),
-                Err(err) => self.search_view.error = Some(err.to_string()),
+            match index.spawn_project_search(query.clone(), self.make_wake_cb()) {
+                Ok(handle) => self.search_view.restart_job(query, handle),
+                Err(err) => {
+                    self.search_view.cancel_job();
+                    self.search_view.results.clear();
+                    self.search_view.error = Some(err.to_string());
+                }
             }
         } else {
             let sources: Vec<(PathBuf, String)> = self

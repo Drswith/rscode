@@ -45,6 +45,16 @@ pub(crate) fn sidebar_font(ui: &Ui<'_>, ink: cpui::Color) -> cpui::Font {
 }
 
 impl WorkbenchApp {
+    // layout.ts:3485-3514 restores grid height. Saved heights describe the bottom
+    // card, whereas a top card has neither the leading gap nor the bottom gutter.
+    fn top_panel_extra_height(&self) -> f32 {
+        if self.panel_location == PanelLocation::Top {
+            self.shell_metrics.spacing + slicing::outer_gutter(self.shell_metrics)
+        } else {
+            0.0
+        }
+    }
+
     /// Returns a copyable snapshot of the active 6-axis [`LayoutConfig`].
     #[must_use]
     pub fn layout_config(&self) -> LayoutConfig {
@@ -65,7 +75,7 @@ impl WorkbenchApp {
             panel_height: if self.terminal_panel_maximized {
                 f32::INFINITY
             } else {
-                self.panel_height
+                self.panel_height + self.top_panel_extra_height()
             },
             panel_width: self.panel_width,
         }
@@ -77,33 +87,21 @@ impl WorkbenchApp {
         compute_workbench_rects(bounds, self.layout_config(), self.shell_metrics)
     }
 
-    // layout.ts:4176 caches a hidden panel's grid size before the window is resized.
-    // WorkbenchRects::default() is synthetic, so measure the first real viewport here.
-    fn measure_initial_panel(&mut self, height: f32) {
-        let Some(initial) = self.initial_panel_viewport else { return };
-        if self.panel_height != sash::DEFAULT_PANEL_HEIGHT || self.panel_location != PanelLocation::Bottom {
-            self.initial_panel_viewport = None;
-        } else if initial > 0. && height != initial {
-            // paneCompositePart.ts:684, layoutService.ts:349. Borders are inside the card.
-            let margins = self.shell_metrics.spacing + slicing::outer_gutter(self.shell_metrics);
-            self.panel_height = (initial / 3. - margins).clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
-            self.initial_panel_viewport = None;
-        } else if self.panel_visible {
-            self.initial_panel_viewport = None;
-        } else if initial == 0. {
-            self.initial_panel_viewport = Some(height);
-        }
-    }
-
     /// Renders all six workbench zones (plus optional Secondary/Auxiliary Side Bar & Centered gutters).
     pub(crate) fn render_six_zones(&mut self, ui: &mut Ui<'_>, win_w: f32, win_h: f32) {
-        if win_w >= 100. && win_h >= 100. {
-            self.measure_initial_panel(win_h);
+        let metrics = self.shell_metrics;
+        if self.initial_panel_height_pending && win_w >= 100. && win_h >= 100. {
+            self.initial_panel_height_pending = false;
+            if self.panel_height == sash::DEFAULT_PANEL_HEIGHT {
+                // layout.ts:4176 caches the hidden grid height. Our card excludes both margins.
+                let margins = metrics.spacing + slicing::outer_gutter(metrics);
+                self.panel_height =
+                    (win_h / 3. - margins).clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
+            }
         }
         self.view_containers
             .sync_from_legacy_fields(self.activity_view, self.panel_tab);
         let config = self.layout_config();
-        let metrics = self.shell_metrics;
         let bounds = Rect::new(0.0, 0.0, win_w, win_h);
         let empty_aux = config.auxiliary_bar_visible && !self.secondary_has_view();
         let mut maximized = empty_aux && ui.local("empty-aux-maximized", || false);
@@ -150,8 +148,8 @@ impl WorkbenchApp {
                     && matches!(config.activity_bar_location, ActivityBarLocation::Default)
                     && config.side_bar_visible
                     && !config.zen_mode
-                    && layout.activity_bar_rect.is_some()
-                    && primary_card.is_some();
+                    && layout.activity_bar_rect.zip(primary_card)
+                        .is_some_and(|(ab, pr)| ab.y == pr.y && ab.h == pr.h);
 
                 if compound_ab_sb
                     && let (Some(ab), Some(pr)) = (layout.activity_bar_rect, primary_card)
@@ -381,9 +379,11 @@ impl WorkbenchApp {
                     // splitview.ts:onSashStart snapshots the displayed size. A short window
                     // may have clamped it below the user's preference without changing it.
                     let (target, mut visible) = if config.panel_location.is_horizontal() {
-                        let available = panel.h + layout.editor_rect.h - MIN_EDITOR_HEIGHT;
-                        slot.max = slot.max.min(available.max(slot.min));
-                        (&mut self.panel_height, panel.h)
+                        let extra = self.top_panel_extra_height();
+                        let height = panel.h - extra;
+                        let available = height + layout.editor_rect.h - MIN_EDITOR_HEIGHT;
+                        slot.max = (slot.max - extra).min(available.max(slot.min));
+                        (&mut self.panel_height, height)
                     } else {
                         (&mut self.panel_width, config.panel_width)
                     };

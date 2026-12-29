@@ -17,8 +17,8 @@ pub const STATUS_BAR_MODERN_HEIGHT: f32 = 28.0;
 pub const ACTIVITY_BAR_ROW_HEIGHT: f32 = 36.0;
 /// Default Secondary/Auxiliary Side Bar width in logical pixels (`ref-core-settings.json`).
 pub const DEFAULT_AUXILIARY_BAR_WIDTH: f32 = 300.0;
-/// Default side Panel width when docked `left` or `right`.
-pub const DEFAULT_PANEL_WIDTH: f32 = 280.0;
+/// Grid width including margins (layout.ts:3994, PANEL_LAST_NON_MAXIMIZED_WIDTH).
+pub const DEFAULT_PANEL_WIDTH: f32 = 300.0;
 /// Minimum Primary/Auxiliary Side Bar width in logical pixels.
 pub const MIN_SIDE_BAR_WIDTH: f32 = 170.0;
 /// Maximum Primary/Auxiliary Side Bar width in logical pixels.

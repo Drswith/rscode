@@ -71,75 +71,45 @@ pub fn compute_workbench_rects(
         }
     }
 
-    let use_outer_ab =
-        !config.zen_mode && matches!(config.activity_bar_location, ActivityBarLocation::Default);
-    if use_outer_ab {
-        let ab_w = metrics.activity_bar_width().min(rem.w);
-        match config.side_bar_location {
-            SideBarLocation::Left => {
-                if outer_pad > 0.0 && rem.w > outer_pad {
-                    let (pad_l, rest_l) = slice_left(rem, outer_pad);
-                    out.push_gap(pad_l);
-                    rem = rest_l;
-                }
-                let (ab, rest) = slice_left(rem, ab_w);
-                out.activity_bar_rect = Some(ab);
-                rem = rest;
-                if outer_pad > 0.0 && rem.w > outer_pad {
-                    let (pad, rest2) = slice_right(rem, outer_pad);
-                    out.push_gap(pad);
-                    rem = rest2;
-                }
-            }
-            SideBarLocation::Right => {
-                if outer_pad > 0.0 && rem.w > outer_pad {
-                    let (pad_r, rest_r) = slice_right(rem, outer_pad);
-                    out.push_gap(pad_r);
-                    rem = rest_r;
-                }
-                let (ab, rest) = slice_right(rem, ab_w);
-                out.activity_bar_rect = Some(ab);
-                rem = rest;
-                if outer_pad > 0.0 && rem.w > outer_pad {
-                    let (pad, rest2) = slice_left(rem, outer_pad);
-                    out.push_gap(pad);
-                    rem = rest2;
-                }
-            }
-        }
-    } else if outer_pad > 0.0 && rem.w > outer_pad * 2.0 {
-        let (pad_l, rest1) = slice_left(rem, outer_pad);
-        let (pad_r, rest2) = slice_right(rest1, outer_pad);
-        out.push_gap(pad_l);
-        out.push_gap(pad_r);
-        rem = rest2;
-    }
-
     let has_primary = config.side_bar_visible && !config.zen_mode;
     let has_aux = config.auxiliary_bar_visible && !config.zen_mode;
     let has_panel = config.panel_visible && !config.zen_mode;
-
-    let raw_primary_w = if has_primary {
-        config.side_bar_width.clamp(MIN_SIDE_BAR_WIDTH, MAX_SIDE_BAR_WIDTH)
-    } else {
-        0.0
-    };
-    let raw_aux_w = if has_aux {
-        let width = config.auxiliary_bar_width.clamp(MIN_SIDE_BAR_WIDTH, MAX_SIDE_BAR_WIDTH);
-        // layoutService.ts: the rightmost card owns its leading gap and outer gutter.
-        // On the left the outer pad was sliced above and the editor owns the gap.
-        match config.side_bar_location {
-            SideBarLocation::Left => (width - gap - outer_pad).max(0.0),
-            SideBarLocation::Right => width,
+    let left_is_primary = config.side_bar_location == SideBarLocation::Left;
+    let use_outer_ab =
+        !config.zen_mode && matches!(config.activity_bar_location, ActivityBarLocation::Default);
+    if outer_pad > 0.0 {
+        let (pad_l, rest) = slice_left(rem, outer_pad);
+        let (pad_r, rest) = slice_right(rest, outer_pad);
+        out.push_gap(pad_l);
+        out.push_gap(pad_r);
+        rem = rest;
+    }
+    if use_outer_ab {
+        let slice = if left_is_primary { slice_left_with_gap } else { slice_right_with_gap };
+        let (ab, gutter, rest) = slice(rem, metrics.activity_bar_width(), if has_primary { 0.0 } else { gap });
+        out.activity_bar_rect = Some(ab);
+        if let Some(gutter) = gutter {
+            out.push_gap(gutter);
         }
-    } else {
-        0.0
-    };
+        rem = rest;
+    }
 
-    let (left_is_primary, raw_left_w, raw_right_w) = match config.side_bar_location {
-        SideBarLocation::Left => (true, raw_primary_w, raw_aux_w),
-        SideBarLocation::Right => (false, raw_aux_w, raw_primary_w),
+    // layoutService.ts:295-326: grid widths already include the leading gap and
+    // any outer gutter. A vertical activity rail owns its side's outer gutter.
+    let left_rail = use_outer_ab && left_is_primary;
+    let right_rail = use_outer_ab && !left_is_primary;
+    let bar_width = |primary: bool| {
+        let (visible, width) = if primary {
+            (has_primary, config.side_bar_width)
+        } else {
+            (has_aux, config.auxiliary_bar_width)
+        };
+        if visible { width.clamp(MIN_SIDE_BAR_WIDTH, MAX_SIDE_BAR_WIDTH) } else { 0.0 }
     };
+    let left_margin = if left_rail { 0.0 } else { outer_pad };
+    let right_margin = gap + if right_rail { 0.0 } else { outer_pad };
+    let raw_left_w = (bar_width(left_is_primary) - left_margin).max(0.0);
+    let raw_right_w = (bar_width(!left_is_primary) - right_margin).max(0.0);
     let has_left = raw_left_w > 0.0;
     let has_right = raw_right_w > 0.0;
 
@@ -151,7 +121,12 @@ pub fn compute_workbench_rects(
             0.0
         });
     let panel_raw_w = if has_panel && !config.panel_location.is_horizontal() {
-        config.panel_width.clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
+        let margins = match config.panel_location {
+            PanelLocation::Left if !has_left && !left_rail => outer_pad,
+            PanelLocation::Right if !has_right && !right_rail => gap + outer_pad,
+            _ => gap,
+        };
+        (config.panel_width.clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH) - margins).max(0.0)
     } else {
         0.0
     };
@@ -362,7 +337,21 @@ impl WorkbenchRects {
         is_top: bool,
         loc: PanelLocation,
     ) -> Rect {
-        let (panel, g, rest) = slice_horizontal_panel(rem, panel_h, gap, is_top);
+        let (mut panel, g, rest) = slice_horizontal_panel(rem, panel_h, gap, is_top);
+        // A panel spanning the primary column must leave a gap next to the activity rail.
+        if gap > 0.0 && let Some(ab) = self.activity_bar_rect {
+            let edge = if ab.right() == panel.x {
+                Some(slice_left(panel, gap))
+            } else if panel.right() == ab.x {
+                Some(slice_right(panel, gap))
+            } else {
+                None
+            };
+            if let Some((gutter, body)) = edge {
+                self.push_gap(gutter);
+                panel = body;
+            }
+        }
         self.panel_rect = Some(panel);
         if let Some(gr) = g {
             self.push_gap(gr);

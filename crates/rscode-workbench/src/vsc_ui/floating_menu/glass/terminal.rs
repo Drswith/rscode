@@ -64,7 +64,7 @@ pub(super) fn sample(
             );
         });
     }
-    if app.terminals.len() > 1 {
+    if app.terminal_tabs_visible() {
         // terminal.css:305–309, modernUI/padding.css:42–46,71–75 and tabs.css:1225–1228.
         let width = app
             .terminal_tabs_width

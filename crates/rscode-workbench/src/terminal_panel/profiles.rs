@@ -195,14 +195,28 @@ pub(super) fn dropdown(
         .unwrap_or(Action::None)
 }
 
-pub(super) fn empty_tabs_menu(ui: &mut Ui<'_>, resp: &Response) -> Option<Action> {
+pub(super) fn empty_tabs_menu(
+    ui: &mut Ui<'_>,
+    resp: &Response,
+    keymap: &KeychordMachine,
+    ctx: WhenContext,
+    on_right: bool,
+) -> Option<Action> {
     let mut routes = Vec::new();
     let picked = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
         for e in global_menu_registry().entries_for(MenuId::TerminalTabEmptyAreaContext) {
             if e.command_id == CommandId::TERMINAL_NEW.0 {
-                routes.push((menu.item("New Terminal").id(), Action::NewTerminal));
+                let id = vsc_menu_item_for_cmd(menu, "New Terminal", Some(CommandId::TERMINAL_NEW), keymap, ctx, true);
+                routes.push((id, Action::NewTerminal));
+            } else {
+                menu.item(&e.title_key).disabled(true);
             }
         }
+        // terminalTabbedView.ts:582–592 appends the two live layout actions.
+        menu.separator();
+        let label = if on_right { "Move Tabs Left" } else { "Move Tabs Right" };
+        routes.push((menu.item(label).id(), Action::MoveTabs));
+        routes.push((menu.item("Hide Tabs").id(), Action::HideTabs));
     });
     routes
         .into_iter()

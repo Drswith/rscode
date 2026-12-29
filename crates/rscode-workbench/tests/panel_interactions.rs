@@ -10,6 +10,17 @@ use rscode_workbench::{
 use rscode_workspace::Platform;
 use std::time::Duration;
 
+#[test]
+fn new_terminals_in_a_folder_own_exactly_the_requested_rows() {
+    use rscode_workspace::CommandId;
+    let mut app = WorkbenchApp::with_platform(vec![env!("CARGO_MANIFEST_DIR").into()], Platform::MacOs);
+    assert!(app.terminals().is_empty());
+    for count in 1..=2 {
+        app.execute_command(CommandId::TERMINAL_NEW);
+        assert_eq!(app.terminals().len(), count);
+    }
+}
+
 fn panel() -> Harness<WorkbenchApp> {
     let mut fonts = cpui_test::fonts();
     let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
@@ -167,11 +178,85 @@ fn hide_and_restore_the_whole_split_button_from_either_half() {
 }
 
 #[test]
+fn panel_divider_only_claims_secondary_clicks_with_a_toolbar_menu() {
+    let mut h = panel();
+    for tab in ["Terminal", "Problems", "Output", "Debug Console"] {
+        if tab != "Terminal" {
+            h.click(Role::Label, tab);
+            h.settle();
+        }
+        let (maximize, y) = icon(&h, "screen-full");
+        // The 9px divider immediately precedes the 22px maximize button.
+        h.secondary_click_at((maximize - 11. - 4.5, y));
+        h.settle();
+        assert!(active_menu_rect().is_some(), "{tab} divider lost its context menu");
+        assert_eq!(h.find(Role::Label, "Switch Output").is_some(), tab == "Output");
+        h.key(Key::Escape);
+        h.settle();
+    }
+}
+
+#[test]
+fn output_toolbar_shares_visibility_without_claiming_additional_views() {
+    use rscode_workbench::vsc_ui::{VscMenuEntry, floating_menu::active_menu_entries};
+    let mut h = panel();
+    h.click(Role::Label, "Output");
+    h.settle();
+    let clear = icon(&h, "clear-all");
+    let ellipsis = VsCodeIconTheme::builtin_for_appearance(true).codicon_char("ellipsis").unwrap().to_string();
+    let more = h.all(Role::Label).into_iter()
+        .filter(|e| e.name() == Some(&ellipsis) && (e.center().1 - clear.1).abs() < 2.)
+        .map(|e| e.center())
+        .collect::<Vec<_>>();
+    let additional = *more.iter().find(|p| p.0 < clear.0).unwrap();
+    h.secondary_click_at(additional);
+    h.settle();
+    assert!(active_menu_rect().is_none());
+    let overflow = *more.iter().find(|p| p.0 > clear.0).unwrap();
+    h.secondary_click_at(clear);
+    h.settle();
+    let entries = active_menu_entries();
+    let rows = entries.iter().filter_map(|entry| match entry {
+        VscMenuEntry::Item { label, checked, disabled, .. } => Some((label.as_str(), *checked, *disabled)),
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert_eq!(rows, [
+        ("Configure Keybinding", false, false),
+        ("Hide 'Clear Output'", false, false),
+        ("Switch Output", true, false),
+        ("Clear Output", true, false),
+        ("Toggle Auto Scrolling", true, false),
+        ("Open Output in Editor", false, false),
+        ("Open Output in New Window", false, false),
+    ]);
+    h.click(Role::Label, "Open Output in Editor");
+    h.settle();
+    icon(&h, "go-to-file");
+    h.secondary_click_at(overflow);
+    h.settle();
+    assert!(matches!(active_menu_entries().first(),
+        Some(VscMenuEntry::Item { label, disabled: true, .. }) if label == "Hide"));
+    h.click(Role::Label, "Reset Menu");
+    h.settle();
+    assert_eq!(icon(&h, "clear-all"), clear);
+    h.click_at(overflow);
+    h.settle();
+    assert!(h.find(Role::Label, "Open Output in Editor").is_some());
+    assert!(h.find(Role::Label, "Open Output in New Window").is_some());
+    assert!(h.find(Role::Label, "Clear Output").is_none());
+    h.key(Key::Escape);
+    h.settle();
+}
+
+#[test]
 fn output_context_invokes_the_command_palette() {
     let mut h = panel();
     h.click(Role::Label, "Output");
     h.settle();
     let rect = h.app.last_layout.panel_rect.unwrap();
+    h.secondary_click_at((rect.x + 10., rect.y + rect.h / 2.));
+    h.settle();
+    assert!(active_menu_rect().is_none(), "gutter owns no editor menu");
     h.secondary_click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
     h.settle();
     h.click(Role::Label, "Command Palette...");
@@ -219,4 +304,33 @@ fn terminal_tab_rename_and_canvas_commands_have_distinct_targets() {
     h.click(Role::Label, "Copy as HTML");
     h.settle();
     assert!(h.app.notifications.has_unread());
+}
+
+#[test]
+fn terminal_empty_list_menu_only_owns_space_below_the_rows() {
+    let mut h = panel();
+    h.app.new_terminal();
+    h.settle();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let x = panel.right() - 48.;
+    // multi #250 and splitTerminal #263 target the separator, not the blank list.
+    h.secondary_click_at((1155., 638.));
+    h.settle();
+    assert!(active_menu_rect().is_none());
+    h.secondary_click_at((x, panel.y + 48.));
+    h.settle();
+    assert!(h.find(Role::Label, "Split Terminal").is_some());
+    assert!(h.find(Role::Label, "Hide Tabs").is_none());
+    h.key(Key::Escape);
+    h.settle();
+    h.secondary_click_at((x, panel.y + 100.));
+    h.settle();
+    for name in ["New Terminal", "New Terminal With Profile...", "Move Tabs Left", "Hide Tabs"] {
+        assert!(h.find(Role::Label, name).is_some(), "missing {name}");
+    }
+    h.click(Role::Label, "Hide Tabs");
+    h.settle();
+    assert_eq!(h.app.terminals().len(), 2);
+    assert!(!h.app.terminal_settings().tabs_enabled);
+    assert!(h.app.terminal_pane_snapshot(0).unwrap().last_rect.right() > x);
 }

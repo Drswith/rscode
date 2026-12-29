@@ -58,6 +58,88 @@ export function inspector() {
   }
   const zone = (e) => e.closest('.part')?.classList[1] || 'overlay';
   function extra(scene) {
+    const sidebar = '.part.sidebar ';
+    if (['search', 'replace', 'results', 'find', 'findReplace'].includes(scene)) {
+      const find = scene.startsWith('find');
+      const scope = find ? '.find-widget.visible ' : sidebar;
+      const values = deep(scope + '.input').filter((e) => e.matches('input,textarea'));
+      const controls = { term: values[0]?.value };
+      for (const e of deep(scope + '.monaco-custom-toggle[aria-checked]')) {
+        const icon = [...e.classList].find((c) => c.startsWith('codicon-'));
+        if (icon) controls[icon.slice(8)] = e.getAttribute('aria-checked') === 'true';
+      }
+      const read = (name) => values.find((e) => label(e).startsWith(name))?.value;
+      controls.replaceOpen = read('Replace') !== undefined;
+      controls.replacement = read('Replace');
+      if (!find) {
+        controls.include = read('files to include');
+        controls.excludePattern = read('files to exclude');
+        controls.filtersOpen = controls.include !== undefined;
+        const results = text(deep(sidebar + '.messages')[0]).match(/^(\d+) results? in /);
+        if (results) controls.matches = Number(results[1]);
+      }
+      if (scene === 'results' || find) {
+        controls.selection = text(deep('[id="status.editor.selection"]')[0]);
+        controls.file = text(deep('.tabs-container .tab.active .label-name')[0]);
+      }
+      return { controls };
+    }
+    if (scene === 'extensions' || scene === 'scm') {
+      const controls = {};
+      for (const e of deep(sidebar + '.pane-header')) controls[label(e)] = e.classList.contains('expanded');
+      if (scene === 'scm') {
+        const changes = deep(sidebar + '.monaco-list-row[aria-label="Changes"]')[0];
+        if (changes) controls.changes = changes.getAttribute('aria-expanded') === 'true';
+        const message = deep(sidebar + '.monaco-editor .view-lines')[0];
+        if (message) controls.message = text(message);
+      }
+      return { controls };
+    }
+    if (['shell', 'statusWithPanel'].includes(scene) && deep('.quick-input-widget').length)
+      return { pickerRows: deep('.quick-input-widget .monaco-list-row .label-name').filter((e) => {
+        const list = e.closest('.monaco-list').getBoundingClientRect(), row = e.getBoundingClientRect();
+        return row.bottom > list.top && row.top < list.bottom;
+      }).map(text) };
+    if (['terminalToolbar', 'terminal', 'multi', 'splitTerminal'].includes(scene)) {
+      const rows = deep('.part.panel .tabs-container .monaco-list-row');
+      const panes = deep('.terminal-wrapper').length;
+      return {
+        panes,
+        terminalsCount: rows.length || panes,
+        terminalSelection: rows.length ? rows.findIndex((e) => e.querySelector('.terminal-tabs-entry.is-active')) : (panes ? 0 : -1),
+      };
+    }
+    if (scene === 'problems' && deep('.part.panel .codicon-list-tree,.part.panel .codicon-list-flat').length) return { problemTable: !!deep('.part.panel [aria-label="View as Tree"]').length };
+    if (scene === 'output' && deep('.part.panel .codicon-lock,.part.panel .codicon-unlock').length) return { outputLocked: !!deep('.part.panel [aria-label="Turn Auto Scrolling On"]').length };
+    if (scene === 'console') return { consoleFind: !!deep('.part.panel .monaco-tree-type-filter:not(.disabled) .monaco-tree-type-filter-input').length };
+    if (scene?.endsWith('Rows')) {
+      const area = scene === 'stateQuickRows' ? '.quick-input-widget ' : sidebar;
+      const listRows = deep(area + '.monaco-list-row').flatMap((e) => {
+        const name = label(e).match(/probe-row-\d{3}\.txt/)?.[0];
+        const rect = e.getBoundingClientRect(), y = Math.floor(rect.y + rect.height / 2);
+        const clip = e.closest('.monaco-list').getBoundingClientRect();
+        return name && y >= clip.top && y < clip.bottom && y >= 0 && y < innerHeight ? [[name,y]] : [];
+      }).sort((a,b) => a[1]-b[1]);
+      return { listRows, activeFile: text(deep('.tabs-container .tab.active .label-name')[0]) };
+    }
+    if (scene === 'quickOpen') return {
+      activeFile: text(deep('.tabs-container .tab.active .label-name')[0]),
+      query: deep('.quick-input-widget input')[0]?.value,
+    };
+    if (scene === 'settings' || scene === 'keys') return {
+      ...(scene === 'keys' ? {
+        shortcutTitle: text(deep('.keybindings-editor .monaco-list-row.focused .command-label')[0]),
+      } : {
+        formatOnSave: deep('.setting-value-checkbox[aria-label="editor.formatOnSave"]')[0]?.getAttribute('aria-checked') === 'true',
+        scopeTab: text(deep('.settings-tabs-widget [aria-selected=true],.settings-tabs-widget .action-label.checked,.settings-tabs-widget .checked [role=tab]')[0]),
+      }),
+      preferences: deep('.modal-editor-part,[role=dialog]').length > 0,
+      recorder: deep('.defineKeybindingWidget').length > 0,
+      maximized: deep('[aria-label="Restore Modal Editor"]').length > 0,
+    };
+    if (scene === 'auxiliary') return {
+      editorVisible: deep('.part.editor').length > 0,
+    };
     if (scene === 'stateSash' || scene === 'stateLayout') {
       const side = deep('.part.sidebar')[0];
       return {
@@ -86,8 +168,10 @@ export function inspector() {
     const e = at(x, y);
     const menus = deep('.monaco-menu').map((m) => ({
       rect: box(m),
+      highlighted: text([...m.querySelectorAll('.action-item.focused')].find((a) =>
+        a.closest('.monaco-menu') === m)?.querySelector('.action-label')),
       items: [...m.querySelectorAll('.action-item')]
-        .filter(visible)
+        .filter((a) => a.closest('.monaco-menu') === m && visible(a))
         .map((a) => ({
           name: text(a.querySelector('.action-label')) || text(a),
           disabled: !!a.querySelector('[aria-disabled=true]') || a.classList.contains('disabled'),
@@ -106,6 +190,7 @@ export function inspector() {
       cursor: e ? getComputedStyle(e).cursor : '',
       focus: cls(document.activeElement),
       menus,
+      menuPath: menus.length ? menus.map((m) => m.highlighted) : undefined,
       tip,
       selected: e
         ?.closest('[aria-expanded],[aria-checked],[aria-pressed]')
@@ -155,6 +240,7 @@ export function inspector() {
         cy = y + Math.floor(h / 2);
       const info = {
         zone: zone(e),
+        depth: scope === '.monaco-menu' ? roots.indexOf(e.closest(scope)) : undefined,
         name: label(e),
         kind: cls(e),
         role: e.getAttribute('role'),
@@ -195,5 +281,19 @@ export function inspector() {
     }
     return { targets, blocked, roots: roots.length };
   }
-  return { inventory, state };
+  // Revalidate after an earlier click has closed a popup or moved a row.
+  function matches({ point: [x, y], role, rect, name, kind }) {
+    for (let e = at(x, y); e; e = e.parentElement) {
+      if (e.getAttribute('role') !== role || label(e) !== name) continue;
+      const [u, v, w, h] = box(e);
+      // Input widths and button bounds can change after dismissing a menu.
+      if (((role === 'button' && name) || kind.startsWith('view-lines.')) &&
+          cls(e) === kind && x >= u && x < u + w && y >= v && y < v + h)
+        return true;
+      if (box(e).join() === rect.join() &&
+          (role === 'listitem' || role === 'treeitem' || role === 'tab' || cls(e) === kind)) return true;
+    }
+    return false;
+  }
+  return { inventory, state, matches };
 }

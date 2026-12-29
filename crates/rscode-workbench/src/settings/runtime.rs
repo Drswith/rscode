@@ -290,6 +290,8 @@ pub struct EffectiveTerminalSettings {
     pub cursor_blinking: bool,
     /// Terminal cursor shape (`terminal.integrated.cursorStyle`).
     pub cursor_style: TermCursorShape,
+    /// Whether the terminal instance tree is enabled.
+    pub tabs_enabled: bool,
     /// Multi-terminal vertical instance tree placement (`terminal.integrated.tabs.location`).
     pub tabs_location: TerminalTabsLocation,
     /// Title template for terminal panel headers & tabs (`terminal.integrated.tabs.title`).
@@ -313,6 +315,7 @@ impl Default for EffectiveTerminalSettings {
             scrollback: 10_000,
             cursor_blinking: false,
             cursor_style: TermCursorShape::Block,
+            tabs_enabled: true,
             tabs_location: TerminalTabsLocation::Right,
             tabs_title: "${process}".to_owned(),
             tabs_separator: " - ".to_owned(),
@@ -382,6 +385,8 @@ impl EffectiveTerminalSettings {
             scrollback,
             cursor_blinking: settings.terminal_cursor_blinking(),
             cursor_style,
+            tabs_enabled: settings.effective_value("terminal.integrated.tabs.enabled", None)
+                .and_then(|v| v.as_bool()).unwrap_or(true),
             tabs_location: TerminalTabsLocation::parse(&settings.terminal_tabs_location()),
             tabs_title,
             tabs_separator,

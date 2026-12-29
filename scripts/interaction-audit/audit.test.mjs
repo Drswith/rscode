@@ -241,3 +241,206 @@ test('state probes compare observed results independently of injected inputs', (
   assert.deepEqual(compare({ phase: 'release', state: switched },
     { ...switched, panel: [352, 486, 924, 282] }, false), ['layout']);
 });
+
+test('overlay clicks exclude arbitrary commands, including right-click acceptance', async () => {
+  const { actions } = await import('./overlays.mjs');
+  const option = (name) => ({ role: 'option', name, kind: 'monaco-list-row' });
+  assert.equal(actions('palette', option('Delete File')), 'hover');
+  assert.equal(actions('quickOpen', option('app.ts src, recently opened')), 'last');
+  const menu = { role: 'menuitem', kind: 'action-menu-item', name: 'Delete' };
+  assert.equal(actions('treeMenu', menu), undefined);
+  assert.equal(actions('tabsMenu', { ...menu, disabled: true }), 'menu');
+  assert.equal(actions('keys', { role:'button', kind:'action-label.codicon.codicon-keybindings-edit' }), 'dialog');
+});
+
+test('paired press requires its own before frame and release on the same owner', async () => {
+  const { checkOverlayEvents } = await import('./overlays.mjs');
+  const t = { role: 'button', name: 'Maximize Secondary Side Bar',
+    kind: 'action-label.codicon.codicon-auxiliarybar-maximize', owner: 2 };
+  const events = ['context','ready','press','release'].map((phase) =>
+    ({ phase, key: 'auxiliary/2', image: phase + '.png' }));
+  const check = () => checkOverlayEvents(events, [t], 'auxiliary');
+  assert.throws(check, /incomplete click/);
+  events[2].pressDelta = [0,0];
+  const box = { ...t, point:[1,1], rect:[0,0,2,2], runs:[] };
+  assert.throws(() => checkOverlayEvents(events, [box], 'auxiliary', {}), /lost position/);
+  assert.equal(check(), 1);
+  events[3].key = 'auxiliary/3';
+  assert.throws(check, /incomplete click/);
+  events[3].key = 'auxiliary/2';
+  events.shift();
+  assert.throws(check, /missing right click/);
+});
+
+test('a lost modal suppresses subsequent clicks until an independently verified reentry', () => {
+  const state = { menus: [], preferences: true, recorder: false, maximized: false, tabs: [] };
+  const plan = { scene: 'testDialog', meta: {}, inventory: { targets: [], blocked: [] },
+    events: ['base','ready','press','release','ready','press','release'].map((phase,seq) =>
+      ({ seq, phase, owner: 1, point:[2,3], image:'vs.png', state })) };
+  const replay = plan.events.map(({ seq }) => ({ ...state, seq, image:'rs.png', modal: true,
+    preferences: seq === 0 || seq >= 4, pressDelta:[5,0] }));
+  const { rows } = analyse(plan, replay);
+  assert.deepEqual(rows[2].issues, ['uncertain']);
+  assert.deepEqual(rows[3].issues, ['uncertain']);
+  assert.deepEqual(rows[5].issues, ['press']);
+  assert.deepEqual(rows[6].issues, []);
+});
+
+test('visible selection, active file, and press changes are distinct from pointer landing', () => {
+  const state = { menus: [], tabs: [], preferences: true, shortcutTitle: 'Copy',
+    scopeTab: 'User', recorder: true, maximized: false };
+  const release = { phase:'release', state };
+  assert.deepEqual(compare(release, { ...state, shortcutTitle:'Paste',scopeTab:'Workspace',recorder:false }),
+    ['shortcutTitle','scopeTab','recorder']);
+  assert.deepEqual(compare({ phase:'context',state:{menus:[],activeFile:'lib.rs',quick:false} },
+    {activeFile:'app.ts',quick:true}), ['popup','navigation']);
+  assert.deepEqual(compare({ phase:'context',state:{ ...state,formatOnSave:true} },
+    {formatOnSave:false}), ['formatOnSave']);
+  assert.deepEqual(compare({phase:'press',state}, {delta:[100,0],pressDelta:[0,0]}), []);
+});
+
+test('terminal split button uses the innermost adjacent hit pixels and requires both presses', async () => {
+  const { seam, checkPanelClicks } = await import('./panel.mjs');
+  const targets = ['New Terminal', 'Launch Profile...'].map((name, owner) => ({
+    role: 'button', name, owner, runs: [
+      { axis: 'x', inside: false, from: 0, end: 90 },
+      { axis: 'x', inside: true, from: owner ? 19 : 0, end: owner ? 34 : 18 },
+    ],
+  }));
+  const scene = 'terminalToolbar';
+  const ready = seam(targets).map(([t, x]) => ({ key: scene + '/' + t.owner, point: [x, 43] }));
+  assert.deepEqual(ready.map((r) => r.point[0]), [19, 18]);
+  checkPanelClicks(scene, targets, ready);
+  assert.throws(() => checkPanelClicks(scene, targets, [ready[0], ready[0]]), /missing seam/);
+  targets[1].runs[1].from++;
+  assert.throws(() => seam(targets), /split-button/);
+});
+
+test('a visible picker or two terminals alone do not establish the same result', () => {
+  const state = { menus: [], tabs: [], quick: true, pickerRows: ['LF', 'CRLF'] };
+  const event = { phase: 'release', state };
+  assert.deepEqual(compare(event, { ...state, pickerRows: ['CRLF', 'LF'] }), ['pickerRows']);
+  const terminal = { ...state, quick: false, pickerRows: undefined, terminalsCount: 2,
+    terminalSelection: 0, panes: 2 };
+  assert.deepEqual(compare({ ...event, state: terminal }, { ...terminal, terminalSelection: 1, panes: 1 }),
+    ['terminalSelection', 'panes']);
+  assert.deepEqual(compare({ ...event, state: terminal }, { ...terminal, terminalSelection: 1 }, true),
+    ['uncertain']);
+});
+
+test('navigation requires both inner edges and the original click per tab', async () => {
+  const { checkOverlayEvents } = await import('./overlays.mjs');
+  const targets = [{ role: 'tab', owner: 2, name: 'Search', point: [26, 101], rect: [8, 83, 36, 36] }];
+  const hit = (phase,x) => ({ phase, point: [x,101], key: 'activitySwitch/2', image: phase + '.png' });
+  const events = [11,40,26].flatMap((x) => [hit('dwell', x), hit('context', x)]);
+  events.push(hit('ready',26), {...hit('press',26),pressDelta:[11,7]}, hit('release',26));
+  assert.equal(checkOverlayEvents(events, targets, 'activitySwitch', {}), 1);
+  events.splice(3,1);
+  assert.throws(() => checkOverlayEvents(events, targets, 'activitySwitch', {}), /navigation context/);
+});
+
+test('navigation keeps both preview hits, avoids unrelated rows and only probes supported menus', async () => {
+  const { navigationPath, navigationPoints } = await import('./scenes.mjs');
+  const file = { role: 'treeitem', name: 'lib.rs', point: [170,68], rect:[16,57,310,22] };
+  const targets = [file, { ...file, name: 'src', point:[170,46] },
+    { kind:'monaco-icon-label', iconWidth:16, rect:[46,57,100,22] }].map((t)=>({kind:'',...t}));
+  const rows = navigationPath('fileOpen',targets);
+  assert.deepEqual(rows.map(({p})=>p), [[54,68],[170,68]]);
+  assert.deepEqual(navigationPoints('panelSwitch',{name:'Ports'},[35,45]),[[35,45]]);
+});
+
+test('panel traversal covers the whole leading inset and identifies the contextual hide action', async () => {
+  const { navigationPoints } = await import('./scenes.mjs');
+  const { tabMenuTarget } = await import('./report.mjs');
+  const t = { name: 'Output', rect: [442,478,75,32], runs: [
+    {axis:'x',inside:true,from:442,end:456,hit:'action-item'},
+    {axis:'x',inside:true,from:457,end:500,hit:'action-label'},
+  ] };
+  assert.deepEqual(navigationPoints('panelSwitch', t, [479,494]).map(([x])=>x),
+    [...Array.from({length:15}, (_,i)=>442+i), 513, 479]);
+  assert.equal(tabMenuTarget([{name:'Output'}, {name:"Hide 'Problems'"}]), 'Problems');
+  assert.equal(tabMenuTarget([{name:'Hide Badge'}]), undefined);
+});
+
+test('missing control, false value and a click changing a neighbouring section are distinct', async () => {
+  const { controlChanges } = await import('./report.mjs');
+  const vs = { installed: true, popular: true, recommended: false };
+  const rs = { installed: true, popular: true };
+  assert.deepEqual(controlChanges(undefined, vs, rs), { changed: [], missing: ['recommended'] });
+  assert.deepEqual(controlChanges([vs, rs], vs, rs).changed, []);
+  assert.deepEqual(controlChanges([vs, rs], { ...vs, popular: false }, { ...rs, installed: false }).changed,
+    ['installed', 'popular']);
+  assert.deepEqual(controlChanges([vs, rs], { ...vs, matches: 3 }, { ...rs, matches: 0 }).changed, ['matches']);
+});
+
+test('reject a repeated centre hit, a lost filter and release over a launch action', async () => {
+  const { checkPanelClicks } = await import('./panel.mjs');
+  const hits = (n) => Array(n).fill({ image: 'vs.png', phase: 'ready' });
+  const target = { kind: 'monaco-list-row', role: 'treeitem', owner: 1, name: 'greet at column 3' };
+  const repeated = Array(3).fill({ key: 'results/1', phase: 'release', point: [100, 55],
+    observed: [{ controls: { selection: 'Ln 2, Col 8 (5 selected)' }}], image: 'click.png' });
+  assert.throws(() => checkPanelClicks('results', [target], hits(12), repeated), /missing result region/);
+  assert.throws(() => checkPanelClicks('replace', [], hits(16), []), /missing typed value/);
+  const button = { ...target, kind: 'monaco-text-button' };
+  assert.throws(() => checkPanelClicks('debug', [button], hits(3),
+    ['release', 'cancel'].map(phase => ({ key: 'debug/1', phase, image: 'x' }))), /drag-off/);
+});
+
+test('a complete click trace without corresponding disclosure state cannot pass', async () => {
+  const { checkPanelClicks } = await import('./panel.mjs');
+  const controls = { 'Installed Section': true, 'Popular Section': false };
+  const ready = Array(6).fill({ key: 'extensions/29', issues: [], observed: [{ controls }, { controls }] });
+  checkPanelClicks('extensions', [], ready, []);
+  ready[1] = { ...ready[1], observed: [{ controls }, { controls: { 'Installed Section': true } }] };
+  assert.throws(() => checkPanelClicks('extensions', [], ready, []), /unsampled control/);
+});
+
+test('menu traversal samples gutters, row boundaries and verifies the actual parent', async () => {
+  const {menuPoints, checkMenu, compareMenu} = await import('./menu.mjs');
+  const button = {owner: 3, role:'menuitem', kind:'action-menu-item', rect:[10,50,100,22], point:[60,61],
+    runs: [{axis:'x', inside:true, from:23, end:37}, {axis:'x', inside:true, from:82, end:98}]};
+  assert.deepEqual(menuPoints(button), [[10,61],[109,61],[60,49],[60,50],[60,71],[60,72],[30,61],[90,61]]);
+  assert.throws(() => checkMenu('manage', [button], [{phase:'base', vs:{menu:[['Themes']]}}]), /missing menu hit/);
+  const sample = {state:{menuPath:['Themes…', 'Color Theme']}};
+  const child = {parent:3};
+  const right = {menuPath:['Themes...', 'Color Theme'], submenuParent:'Themes'};
+  assert.equal(compareMenu(sample, right, child), undefined);
+  assert.equal(compareMenu(sample, {...right, submenuParent:'Profiles'}, child), 'uncertain');
+  assert.equal(compareMenu(sample, {...right, menuPath:['Themes']}, child), 'uncertain');
+  assert.equal(compareMenu(sample, {...right, menuPath:['Themes']}, button), 'menuDepth');
+  assert.equal(compareMenu(sample, {...right, menuPath:['Themes','Icons']}, child), 'menuFocus');
+});
+
+test('scroll coverage requires real wheel inputs, return to top and every reference file', async () => {
+  const {listDifference, listShift, listSize, checkListEvents} = await import('./states.mjs');
+  assert.equal(listShift([['a',40],['b',62],['c',84]], [['b',12],['c',34],['d',56]]),50);
+  assert.equal(listShift([['a',40]], [['b',40]]),null);
+  const clip = [48,95,298,616];
+  assert.equal(listDifference([['b',117]], [['a',95],['b',117]], clip), 'listEdge');
+  assert.equal(listDifference([['b',117]], [['a',99],['b',117]], clip), 'listWindow');
+  assert.equal(listDifference([['b',117]], [['a',95],['c',117]], clip), 'listWindow');
+  const files = Array.from({length:listSize}, (_,i) => ['probe-row-' + String(i).padStart(3,'0') + '.txt',i*22]);
+  function frame(phase, listRows, sign) {
+    return {phase, image:'both', listClip: [0,0,300,500], issues:[], observed:[{listRows}, {listRows:listRows.slice(0,2)}],
+      wheel: {wheelDeltaY:-120*sign,overList:true}, logicalScroll:50*sign, listShift:[50*sign,0]};
+  }
+  const probe = (seq) => [10,60].map((x,i) => ({key:'row', image:'both', point:[x,100], phase:'dwell',seq:seq+i}));
+  const rows = [frame('base',files.slice(0,3)),frame('scroll',files.slice(1),1), ...probe(2), ...probe(4),
+    {...frame('scroll',files.slice(0,3),-1),seq:6},...probe(7), {phase:'release'}];
+  const check = () => checkListEvents('stateQuickRows',rows);
+  assert.deepEqual(check().visited,[120,3]);
+  rows[1].wheel.overList = false;
+  assert.throws(check, /wheel missed/);
+  rows[1].wheel.overList = true;
+  rows[1].observed[0].listRows.pop();
+  assert.throws(check, /missed reference row 119/);
+});
+
+test('independent submenu pass preserves outside neighbours when row width changes', async () => {
+  const {project} = await import('./menu-relative.mjs');
+  const move = (x,y) => project([x,y], [10,36,181,24], [30,51,101,24]);
+  assert.deepEqual(move(10,36),[30,51]);
+  assert.deepEqual(move(190,59),[130,74]);
+  assert.deepEqual(move(100,35),[80,50]);
+  assert.deepEqual(move(100,60),[80,75]);
+});

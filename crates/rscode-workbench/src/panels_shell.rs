@@ -351,7 +351,7 @@ impl WorkbenchApp {
                 "clear-all" => {
                     self.search_view.query.clear();
                     self.search_view.replace_text.clear();
-                    self.search_view.results.clear();
+                    self.start_project_search();
                 }
                 "refresh" if !self.search_view.query.is_empty() => {
                     self.start_project_search();

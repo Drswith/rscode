@@ -264,11 +264,9 @@ impl WorkbenchApp {
                                 icon_label(ui, self.diagnostics.warning_count_str(), item_fg);
                             });
                             track(ui, StatusBarItemId::Problems, diag_resp.rect());
-                            let chord = crate::tooltip::resolve_command_chord(
-                                &self.keymap, CommandId::VIEW_PROBLEMS, when_ctx,
-                            ).map(|ch| crate::tooltip::DisplayChord::new(ch, self.keymap.platform()));
                             crate::vsc_ui::VscHoverTooltip::show_status_item(
-                                ui, &diag_resp, item_hit_rect(StatusBarItemId::Problems, diag_resp.rect()), "Show Problems", chord,
+                                ui, &diag_resp, item_hit_rect(StatusBarItemId::Problems, diag_resp.rect()),
+                                self.diagnostics.counts(), None::<&str>,
                             );
                             if crate::vsc_ui::action::button(ui, &diag_resp, "status", true) {
                                 show_problems = true;

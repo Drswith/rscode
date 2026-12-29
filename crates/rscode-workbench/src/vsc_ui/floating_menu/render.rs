@@ -43,6 +43,7 @@ const MENU_PADDING_Y: f32 = 4.0 + STROKE_THICKNESS;
 const ROW_OUTER_INSET_X: f32 = FLOATING_MENU_ROW_PAD_X + STROKE_THICKNESS;
 
 pub(super) struct MenuRenderTelemetry {
+    pub(super) highlighted: [Option<usize>; 2],
     pub(crate) hovered_idx: Option<usize>,
     pub(crate) hovered_row_rect: Option<Rect>,
     pub(crate) clicked_submenu_idx: Option<usize>,
@@ -99,6 +100,7 @@ impl VscFloatingMenu {
         let mut clicked_submenu_idx: Option<usize> = None;
         let mut pointer_in_submenu = false;
         let mut child_hovered = None;
+        let mut highlighted = [None; 2];
         let root_pointer =
             pointer.filter(|&(x, y)| !state.last_submenu_rect.is_some_and(|r| r.contains(x, y)));
 
@@ -149,6 +151,9 @@ impl VscFloatingMenu {
                             use_list_focus_bg,
                             !child && state.focus_visible,
                         );
+                        if out.highlighted && out.row_rect.is_some() {
+                            highlighted[usize::from(child)] = Some(idx);
+                        }
                         if let Some(id) = out.activated_id {
                             activated_id = Some(id);
                         }
@@ -228,6 +233,7 @@ impl VscFloatingMenu {
                 should_close,
             },
             MenuRenderTelemetry {
+                highlighted,
                 hovered_idx,
                 hovered_row_rect,
                 clicked_submenu_idx,

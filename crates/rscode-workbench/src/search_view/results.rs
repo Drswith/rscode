@@ -59,22 +59,10 @@ pub(super) fn render_search_results(
     let mut action = SearchViewAction::None;
 
     // Scrolled grouped result tree (`VscScrollArea` stays 0px flush; inner list is 4px inset).
-    // Sort up to 64 file groups deterministically by `rel_path` on the stack (zero steady-frame alloc)
-    // so worker arrival order cannot scramble `.vscode/tasks.json` vs `src/app.ts` (`08_01`).
-    let mut order_buf = [0_usize; 64];
-    let order_len = groups.len().min(order_buf.len());
-    for (i, slot) in order_buf[..order_len].iter_mut().enumerate() {
-        *slot = i;
-    }
-    if groups.len() <= order_buf.len() {
-        order_buf[..order_len].sort_by(|&a, &b| groups[a].rel_path.cmp(&groups[b].rel_path));
-    }
     RowViewport::scroll(ui, "search.viewport", |ui, viewport| {
         let mut top = 0.;
         ui.column().w_fill().px(if modern { 5 } else { 0 }).children(|ui| {
-            for idx_pos in 0..groups.len() {
-                let g_idx = order_buf.get(idx_pos).copied().unwrap_or(idx_pos);
-                let group = &groups[g_idx];
+            for group in groups {
                 let matches = if group.collapsed { 0 } else { group.matches.len() };
                 let file_top = top;
                 top += ROW_HEIGHT * (matches + 1) as f32;
@@ -99,7 +87,10 @@ pub(super) fn render_search_results(
                     .filter(|s| !s.is_empty());
                 let lang = LanguageId::from_path(&group.rel_path);
                 let icon = file_icon_for_path(icons, &group.rel_path, lang);
-                let file_row_key = 500_000_u64 + g_idx as u64;
+                // Late arrivals can move an already focused group.
+                let mut key = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&group.rel_path, &mut key);
+                let file_row_key = std::hash::Hasher::finish(&key);
                 let is_file_focused = focused_row_key == Some(file_row_key);
                 let file_visual = crate::focus_zone::row_visual_state(
                     crate::focus_zone::FocusZone::Search,

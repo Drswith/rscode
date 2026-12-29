@@ -418,7 +418,34 @@ fn breadcrumb_picker_opens_siblings_and_jumps_to_symbol() {
         .into_iter()
         .find(|e| e.name() == Some("beta.rs") && e.rect().y > 90.0 && e.rect().x > 250.0)
         .expect("beta.rs in BreadcrumbPickerOverlay");
-    h.click_at(beta_row.center());
+    let beta = beta_row.center();
+    h.move_to(beta);
+    h.advance(Duration::from_millis(1550));
+    let sibling_hover = |h: &Harness<WorkbenchApp>| {
+        h.all(Role::Label)
+            .into_iter()
+            .find(|e| e.name().is_some_and(|s| Path::new(s).ends_with("src/beta.rs")))
+            .expect("sibling file hover shows its path")
+            .rect()
+    };
+    let path = sibling_hover(&h);
+    assert!((path.x - beta.0.round() - 19.).abs() <= 1.);
+    h.move_to((beta.0 + 64., beta.1));
+    h.advance(Duration::from_millis(250));
+    assert_eq!(sibling_hover(&h), path);
+    // Right-click moves keyboard focus without opening. Moving away must keep that focus.
+    h.secondary_click_at(beta);
+    h.settle();
+    assert!(h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().rel_path.ends_with("alpha.rs"));
+    h.move_to((beta.0, beta.1 - 22.));
+    h.key(Key::Enter);
+    h.settle();
+    assert!(h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().rel_path.ends_with("beta.rs"));
+    assert!(h.app.open_file(Path::new("src/alpha.rs"), false));
+    h.settle();
+    h.click_at(bc_file.center());
+    h.settle();
+    h.click_at(beta);
     h.settle();
 
     let active_rel = h

@@ -266,8 +266,8 @@ pub struct WorkbenchApp {
     pub menubar_state: MenubarState,
     /// Horizontal Panel height in logical pixels (clamped `100..=480`).
     pub panel_height: f32,
-    /// Fresh workspace only. Zero waits for the first actual viewport, None preserves user sizing.
-    initial_panel_viewport: Option<f32>,
+    /// Size a fresh window's bottom panel once the first real viewport is available.
+    initial_panel_height_pending: bool,
     /// Vertical side Panel width in logical pixels (clamped `180..=520`).
     pub panel_width: f32,
     /// Active tab inside the Bottom Panel.

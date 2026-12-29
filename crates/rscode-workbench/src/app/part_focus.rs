@@ -130,3 +130,6 @@ mod tests {
         assert_eq!(h.app.activity_view, ActivityView::Search);
     }
 }
+
+#[cfg(test)]
+mod rokartur;

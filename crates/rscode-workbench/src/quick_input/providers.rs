@@ -26,6 +26,10 @@ impl WorkbenchApp {
 
         Some(match self.quick_input_mode {
             QuickInputMode::Commands => self.palette_picks(ui),
+            QuickInputMode::RemoveRootFolder => {
+                let key = ("remove-root", &self.multi_root.removal_choices, &self.quick_input_query);
+                ui.local(key, || Rc::new(self.quick_input_items()))
+            }
             QuickInputMode::EditorPicker => {
                 let key = ("editor-picker", &self.explorer_panes.ux.editor_picker, &self.quick_input_query);
                 ui.local(key, || Rc::new(self.quick_input_items()))
@@ -69,6 +73,15 @@ impl WorkbenchApp {
         match self.quick_input_mode {
             QuickInputMode::Files => self.quick_input_file_items(),
             QuickInputMode::EditorPicker => self.editor_picker_items(&self.quick_input_query),
+            QuickInputMode::RemoveRootFolder => {
+                let query = self.quick_input_query.trim().to_lowercase();
+                self.multi_root.removal_choices.iter().filter_map(|(id, path, name)| {
+                    let detail = path.to_string_lossy();
+                    (name.to_lowercase().contains(&query) || detail.to_lowercase().contains(&query))
+                        .then(|| QuickInputItem::new(name, detail, "",
+                            QuickInputAction::RemoveRootFolder(*id, path.clone())).with_icon("folder"))
+                }).collect()
+            }
             QuickInputMode::Commands => self.command_items(&needle_lower),
             QuickInputMode::Symbols => self.quick_input_symbol_items(&needle_lower, false),
             QuickInputMode::CategorizedSymbols => {

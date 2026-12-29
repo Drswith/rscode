@@ -203,6 +203,21 @@ fn single_folder_promotes_to_untitled_supports_session_roundtrip_reorder_and_cst
 }
 
 #[test]
+fn owner_lookup_preserves_relative_and_verbatim_path_semantics_without_disk_roots() {
+    let mut ws = MultiRootWorkspace::empty();
+    let root = ws.add_folder("project".into(), None);
+    let nested = ws.add_folder("project/src".into(), None);
+    let drive = ws.add_folder("C:/project".into(), None);
+    let owner = |path: &str| ws.owner_root_for_path(Path::new(path)).map(|r| r.id);
+    assert_eq!(owner("project/src/lib.rs"), Some(nested));
+    assert_eq!(owner("./project/src/lib.rs"), Some(nested));
+    assert_eq!(owner("project/src/../README.md"), Some(root));
+    assert_eq!(owner("project-other/lib.rs"), None);
+    assert_eq!(owner("//?/C:/project/file.rs"), Some(drive));
+    assert_eq!(owner(r"\\?\C:/project/file.rs"), Some(drive));
+}
+
+#[test]
 fn disambiguates_colliding_names_resolves_nested_owner_and_normalizes_paths() {
     let tmp = TempDir::new("names-owner");
     let web_a = tmp.path.join("client/web");

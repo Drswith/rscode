@@ -1,6 +1,7 @@
 //! File transfers, Quick Look and folder pickers run outside the workbench render pass.
 mod compare;
 mod editor;
+mod roots;
 #[cfg(target_os = "macos")]
 mod trash;
 
@@ -33,6 +34,8 @@ enum Outcome {
     #[cfg(target_os = "macos")]
     Trashed(PathBuf),
     Add(Box<(MultiRootWorkspace, MultiRootGitAggregator)>),
+    Append(Vec<PathBuf>, Box<WorkspaceIndex>),
+    Created(rscode_workspace::RootId, PathBuf, Box<rscode_core::TextBuffer>),
     Remove,
 }
 
@@ -110,6 +113,26 @@ impl WorkbenchApp {
             Ok(Outcome::EditorLoaded(target, buffer, preview)) => {
                 self.finish_editor_picker(target, Some(*buffer), preview);
             }
+            Ok(Outcome::Created(id, path, buffer)) => {
+                if let Some(root) = self.multi_root.workspace.root(id)
+                    && path.parent() == Some(root.root_path.as_path())
+                {
+                    let buf_id = self.cache_loaded_document(&path, *buffer);
+                    let opened = self.show_loaded_document(&path, buf_id, false, true);
+                    self.record_root_tab(id, opened);
+                }
+            }
+            Ok(Outcome::Append(paths, index)) => {
+                if self.workspace_paths == paths {
+                    let added = index.root().to_owned();
+                    let id = self.multi_root.workspace.add_folder(added.clone(), None);
+                    self.multi_root.workspace.set_root_index(id, *index);
+                    self.sync_added_root(added, true);
+                } else {
+                    std::thread::spawn(move || drop(index));
+                    self.explorer_notice(NotificationSeverity::Warning, "The workspace changed during this operation.".into());
+                }
+            }
             Ok(outcome) if !same_root || self.multi_root.workspace.roots().len() > 1 => {
                 std::thread::spawn(move || drop(outcome));
                 self.explorer_notice(
@@ -152,7 +175,7 @@ impl WorkbenchApp {
                 }
                 let (workspace, git) = *prepared;
                 let added = workspace.roots()[1].root_path.clone();
-                self.multi_root.workspace = workspace;
+                self.replace_workspace_roots(workspace);
                 self.multi_root.git_aggregator = Some(git);
                 self.sync_workspace_paths_from_multi_root();
                 self.sync_settings_editor_multi_root_meta();
@@ -166,36 +189,42 @@ impl WorkbenchApp {
                 self.open_readonly_diff(*state, title);
             }
             Ok(Outcome::Remove) => {
-                let mut groups = Vec::new();
-                self.editor_groups.root.collect_leaf_ids(&mut groups);
-                if groups.into_iter().any(|id| {
-                    self.editor_groups
-                        .root
-                        .find_group(id)
-                        .is_some_and(|g| !g.tabs.is_empty())
-                }) {
-                    self.explorer_notice(
-                        NotificationSeverity::Info,
-                        "Close the open files before removing the last workspace folder.".into(),
-                    );
-                    return;
-                }
                 let root = self.workspace_index.as_ref().unwrap().root();
                 self.multi_root.ensure_synced_single_folder(root);
                 if let Some(id) = self.multi_root.workspace.roots().first().map(|r| r.id) {
-                    self.remove_root_folder(id);
-                    let workers = (
-                        self.workspace_index.take(),
-                        self.git_scm_worker.take(),
-                        self.settings_watcher.take(),
-                        self.multi_root.git_aggregator.take(),
-                    );
-                    std::thread::spawn(move || drop(workers));
-                    self.explorer_nodes.clear();
-                    self.explorer_panes.ux.file_clipboard = None;
+                    self.remove_last_workspace_folder(id);
                 }
             }
         }
+    }
+
+    pub(crate) fn remove_last_workspace_folder(&mut self, id: rscode_workspace::RootId) {
+        let mut groups = Vec::new();
+        self.editor_groups.root.collect_leaf_ids(&mut groups);
+        if groups.into_iter().any(|id| {
+            self.editor_groups
+                .root
+                .find_group(id)
+                .is_some_and(|g| !g.tabs.is_empty())
+        }) {
+            self.explorer_notice(
+                NotificationSeverity::Info,
+                "Close the open files before removing the last workspace folder.".into(),
+            );
+            return;
+        }
+        if !self.remove_root_folder(id) {
+            return;
+        }
+        let workers = (
+            self.workspace_index.take(),
+            self.git_scm_worker.take(),
+            self.settings_watcher.take(),
+            self.multi_root.git_aggregator.take(),
+        );
+        std::thread::spawn(move || drop(workers));
+        self.explorer_nodes.clear();
+        self.explorer_panes.ux.file_clipboard = None;
     }
 
     pub(super) fn copy_explorer_resource(
@@ -306,6 +335,7 @@ impl WorkbenchApp {
     }
 
     pub(super) fn choose_explorer_folder(&mut self) {
+        let paths = self.workspace_paths.clone();
         let wake = std::sync::Arc::<dyn Fn() + Send + Sync>::from(self.make_wake_cb());
         self.explorer_job(move |root| {
             let Some(path) = script(
@@ -316,12 +346,17 @@ impl WorkbenchApp {
                 return Ok(Outcome::Done);
             };
             let added = PathBuf::from(path);
-            if added.canonicalize().map_err(|e| e.to_string())?
-                == root.canonicalize().map_err(|e| e.to_string())?
+            let canonical = added.canonicalize().map_err(|e| e.to_string())?;
+            if paths.iter().chain(std::iter::once(&root.to_owned()))
+                .any(|p| p.canonicalize().is_ok_and(|p| p == canonical))
             {
                 return Ok(Outcome::Notice(
                     "This folder is already in the workspace.".into(),
                 ));
+            }
+            if paths.len() >= 2 {
+                let index = WorkspaceIndex::open(added, Box::new(move || wake())).map_err(|e| e.to_string())?;
+                return Ok(Outcome::Append(paths, Box::new(index)));
             }
             let mut workspace = MultiRootWorkspace::single_folder(root.to_owned());
             workspace.add_folder(added, None);

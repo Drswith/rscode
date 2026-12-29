@@ -13,7 +13,7 @@
 //! inline parenthesized plain text `Label (⌘B)` (zero 3D keycap badges, zero `8px` pill), backed
 //! by a deterministic zero-steady-alloc hover controller using `ui.elapsed()`:
 //! - Configured workbench delay or `100ms` outside the workbench (`request_repaint_after` only while pending)
-//! - `500ms` warm neighbor instant handoff (`0ms` switch, zero perpetual repaints when idle)
+//! - Instant neighbor handoff for `200ms` in the workbench or `500ms` in standalone widgets
 //! - `Alt` modifier locks the currently visible tooltip open until `Escape` or click
 
 use super::kbd::StackBuf;
@@ -36,7 +36,10 @@ pub const TOOLTIP_CARET_SIZE: f32 = 3.0;
 const TOOLTIP_RADIUS_CLASSIC: f32 = 3.0;
 
 mod controller;
+#[cfg(test)]
+mod rokartur;
 use controller::{InternalHoverGroup, current_internal_group};
+pub(super) use controller::anchor_pointer;
 pub(crate) use controller::{begin_frame, end_frame, enter_hover_group, current_hover_delay, current_hover_group, with_hover_delay};
 pub use controller::{HoverGroup, active_tooltip_id, is_tooltip_alt_locked, with_hover_group};
 
@@ -168,10 +171,14 @@ impl VscHoverTooltip {
             m.last_caret = Some((Rect::new(x, y, w, h), anchor, side));
             t.set(m);
         });
+        // cpui hits the overlay itself even with a passive canvas. Keep its hit box
+        // empty so a caret overlapping the last pixel of a row lets the wheel through.
         ui.overlay(Place::Edge(Side::Left))
             .offset(x, y)
+            .w(0)
+            .h(0)
             .children(|ui| {
-                ui.canvas(w, h).paint(|p| {
+                ui.canvas(w, h).pointer_events_none().paint(|p| {
                     for row in 0..depth as usize {
                         let along = extent - row as f32 - 0.5;
                         let d = along.abs();
@@ -349,7 +356,7 @@ impl VscHoverTooltip {
 
     // statusbarPart.ts enables instantHover while respecting the configured cold delay.
     pub(crate) fn show_status_item(
-        ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: &str, shortcut: Option<impl Display>,
+        ui: &mut Ui<'_>, anchor: &Response, bounds: Rect, label: impl Display, shortcut: Option<impl Display>,
     ) {
         if Self::should_show(ui, anchor, current_hover_delay(), InternalHoverGroup::Group(HoverGroup::StatusBar), Some(bounds)) {
             Self::render_label(ui, bounds, label, shortcut, Side::Top, None);
@@ -368,7 +375,24 @@ impl VscHoverTooltip {
         ) {
             return;
         }
-        let Some((ptr_x, ptr_y)) = ui.pointer() else {
+        Self::render_tree_row(ui, anchor, path);
+    }
+
+    // Tree indentation belongs to the row for clicks, but not to its icon label for hover.
+    pub(crate) fn over_tree_label(ui: &Ui<'_>, row: &Response, inset: f32) -> bool {
+        ui.pointer().is_some_and(|(x, _)| x >= row.rect().x + inset)
+    }
+
+    pub(crate) fn show_picker_row(ui: &mut Ui<'_>, anchor: &Response, label: crate::tooltip::ResourceLabel<'_>) {
+        // tree.css reserves the 16px twistie and 6px gap before the folder label.
+        let inset = 8. + if label.is_dir { 22. } else { 0. };
+        if Self::over_tree_label(ui, anchor, inset) && Self::should_show_attached(ui, anchor) {
+            Self::render_tree_row(ui, anchor, label);
+        }
+    }
+
+    fn render_tree_row(ui: &mut Ui<'_>, anchor: &Response, path: impl Display) {
+        let Some((ptr_x, _)) = anchor_pointer() else {
             return;
         };
         let (win_w, win_h) = ui.window_size();
@@ -382,13 +406,12 @@ impl VscHoverTooltip {
         };
         let width = (measured.min(max_width) + 18.0).round();
         let height = (6.0 + 19.0 * (measured / max_width).ceil().max(1.0)).round();
-        let cursor_gap = 12.0;
         let left = (ptr_x.round() + 10.0).clamp(2.0, (win_w - width - 2.0).max(2.0));
-        let below = ptr_y.round() + cursor_gap;
+        let below = anchor.rect().bottom().round();
         let top = if below + height <= win_h - 4.0 {
             below
         } else {
-            (ptr_y.round() - height - 4.0).max(4.0)
+            (anchor.rect().y.round() - height).max(4.0)
         };
         let pal = VscPalette::current();
         let radius = if pal.modern_ui { super::CORNER_RADIUS_LARGE } else { 5.0 };
@@ -453,7 +476,7 @@ impl VscHoverTooltip {
     ) {
         let group = current_internal_group(ui, input);
         if Self::should_show(ui, input, current_hover_delay(), group, Some(rect))
-            && let Some((x, _)) = ui.pointer()
+            && let Some((x, _)) = anchor_pointer()
         {
             let (w, h) = ui.window_size();
             // style.css:12, hover.css:37–49: compact text inherits the system family.
@@ -505,11 +528,11 @@ impl VscHoverTooltip {
             ui.font_system()
                 .measure(cpui::Font::ui(12.0), buffer.as_str())
         };
-        let mut width = measure(&label) + 16.0;
-        if let Some(sc) = &shortcut {
-            width += measure(&format_args!(" ({sc})"));
-        }
-        // Snap the combined run once so text, backdrop and caret share the same edge.
+        // cpui rounds each text node independently before laying out the row.
+        let width = match &shortcut {
+            Some(sc) => measure(&label).ceil() + measure(&format_args!(" ({sc})")).ceil(),
+            None => measure(&label),
+        } + 16.0;
         let chrome = matches!(side, Side::Top | Side::Bottom);
         let est_w = if chrome { width.round() } else { width.ceil() };
         let est_h = 25.0;

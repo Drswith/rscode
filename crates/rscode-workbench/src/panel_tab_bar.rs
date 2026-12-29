@@ -6,19 +6,40 @@
 //!
 //! Modern UI invariant: ONLY the active panel tab renders `.rounded_t(6.0)` + concave shoulders.
 //! Inactive panel tab hover renders a `22px` high (`5px` top/bottom margin inside `32px` slot)
-//! uniform 4-corner [`VscInsetTabPill`] (`#313233` Dark 2026 / `#DDDDE0` Light 2026).
+//! uniform 4-corner [`VscInsetTabPillStyle`] (`#313233` Dark 2026 / `#DDDDE0` Light 2026).
 
 use cpui::{Color, Response, Style, Ui};
 
-use crate::vsc_ui::{VscInsetTabPill, VscInsetTabPillStyle};
+use crate::vsc_ui::VscInsetTabPillStyle;
 
-const PANEL_SHOULDER_RADIUS: f32 = crate::vsc_ui::CORNER_RADIUS_MEDIUM + crate::vsc_ui::STROKE_THICKNESS;
+const PANEL_SHOULDER_RADIUS: f32 =
+    crate::vsc_ui::CORNER_RADIUS_MEDIUM + crate::vsc_ui::STROKE_THICKNESS;
+
+pub(super) fn panel_slot_width(ui: &Ui<'_>, modern: bool, icons: bool, label: &str, badge: usize) -> f32 {
+    let width = match (icons, modern) {
+        (true, true) => 16. + 20.,
+        (true, false) => 16. + 20. + 4.,
+        (false, true) => crate::vsc_ui::floating_menu::text_width(ui, label) + 32.,
+        (false, false) => {
+            let font = crate::vsc_ui::system_font::classic_panel_label_font();
+            ui.font_system().measure(font, label) + font.letter_spacing + 20. + 4.
+        }
+    };
+    if badge == 0 {
+        return width.round();
+    }
+    let mut buf = [0; 20];
+    let text = format_usize_stack(badge, &mut buf);
+    let font = cpui::Font::ui(10.).weight(cpui::FontWeight::MEDIUM);
+    width.round() + 4. + (ui.font_system().measure(font, text).ceil() + 8.).max(16.)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_modern_connected_panel_tab(
     ui: &mut Ui<'_>,
     id: u64,
-    first: bool,
+    hovered: bool,
+    carry: &mut f32,
     label: &str,
     icon: Option<&str>,
     active: bool,
@@ -38,11 +59,31 @@ pub(super) fn render_modern_connected_panel_tab(
     problems_total: usize,
     badge_bg: Color,
     badge_fg: Color,
-) -> ((), Response) {
+) -> (cpui::Rect, Response) {
     let r = PANEL_SHOULDER_RADIUS;
-    if active {
-        ui.container(Style::row().h(slot_h).bg(active_bg).items_center())
-            .children_with_response(|ui| {
+    // connectedPaneTabs.css:162–190. All states own the same action item.
+    let (pad, width) = if icon.is_some() {
+        (10.0, 16.0)
+    } else {
+        (16.0, crate::vsc_ui::floating_menu::text_width(ui, label))
+    };
+    // The checked item's z-index owns its trailing fractional pixel. Carry the
+    // remainder into the next slot so the label and menu center never move.
+    let left = *carry;
+    let end = left + width;
+    let right = if active { end.ceil() } else { end.floor() } - end;
+    *carry = -right;
+    let bg = if active { active_bg } else { inactive_bg };
+    let slot = Style::row()
+        .h(slot_h)
+        .pl(pad + left)
+        .pr(pad + right)
+        .gap(4)
+        .bg(bg)
+        .items_center();
+    let (_, response) = ui.key(id, |ui| {
+        ui.container(slot).children_with_response(|ui| {
+            if active {
                 ui.container(
                     Style::row()
                         .absolute()
@@ -53,14 +94,6 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, true, active_bg, inactive_bg, card_border);
-                // connectedPaneTabs.css uses 16px inline padding inside the card edge.
-                ui.container(Style::row().h_fill().pl(if first { 17 } else { 16 }).pr(16).gap(4).items_center())
-                    .children(|ui| {
-                        panel_label(ui, label, icon, active_fg, Some(true));
-                        if show_badge {
-                            render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-                        }
-                    });
                 ui.container(
                     Style::row()
                         .absolute()
@@ -71,13 +104,7 @@ pub(super) fn render_modern_connected_panel_tab(
                         .bg(card_border),
                 );
                 render_panel_convex_top_corner(ui, false, active_bg, inactive_bg, card_border);
-            })
-    } else {
-        let (slot_resp, _) = ui
-            // tabs.css:894–903 & connectedPaneTabs.css:115–127. Symmetric 2px outer margins
-            // with an overlay 1x16px seam divider hidden whenever either neighbor is active or hovered.
-            .container(Style::row().h(slot_h).px(2).bg(inactive_bg).items_center())
-            .children_with_response(|ui| {
+            } else {
                 ui.container(
                     Style::row()
                         .absolute()
@@ -96,27 +123,41 @@ pub(super) fn render_modern_connected_panel_tab(
                 if next_is_active {
                     render_panel_concave_shoulder(ui, false, active_bg, inactive_bg, card_border);
                 }
-                // ADR-0012 §2.5 excludes the 1px seam from the 32px rail.
-                let pill_style = VscInsetTabPillStyle {
-                    slot_height: crate::vsc_ui::PANEL_TAB_MODERN_HEIGHT,
-                    inset_y: 5.0,
-                    pad_x: 14.0,
-                    radius: 4.0,
-                    bg: crate::transparent(),
-                    hover_bg: hover_pill_bg,
-                    fg: inactive_fg,
-                    hover_fg,
-                    active: false,
-                };
-                VscInsetTabPill::render(ui, id, pill_style, true, |ui, fg| {
-                    panel_label(ui, label, icon, fg, Some(false));
-                    if show_badge {
-                        render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
-                    }
-                })
-            });
-        ((), slot_resp)
-    }
+                // tabs.css:894–903. The inset indicator never takes pointer input.
+                if hovered {
+                    let inset = if icon.is_some() { 6.0 } else { 2.0 };
+                    let pill = VscInsetTabPillStyle {
+                        slot_height: slot_h,
+                        inset_y: if icon.is_some() { 4.0 } else { 5.0 },
+                        hover_bg: hover_pill_bg,
+                        ..Default::default()
+                    };
+                    ui.container(
+                        pill.surface(true)
+                            .absolute()
+                            .top(pill.inset_y)
+                            .left(inset + left)
+                            .right(inset + right),
+                    );
+                }
+            }
+            let fg = if active {
+                active_fg
+            } else if hovered {
+                hover_fg
+            } else {
+                inactive_fg
+            };
+            panel_label(ui, label, icon, fg, Some(active));
+            if show_badge {
+                render_problem_count_badge(ui, problems_total, badge_bg, badge_fg);
+            }
+        })
+    });
+    let mut item = response.rect();
+    item.x += left;
+    item.w -= left + right;
+    (item, response)
 }
 
 pub(super) fn panel_label(ui: &mut Ui<'_>, label: &str, icon: Option<&str>, fg: Color, modern_active: Option<bool>) {

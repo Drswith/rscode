@@ -15,11 +15,11 @@ struct Resource {
     node: u64,
     language: LanguageId,
     media: bool,
-    carousel_enabled: bool,
     ts_file_references: bool,
 }
 
 thread_local! {
+    static CAROUSEL_ENABLED: Cell<bool> = const { Cell::new(true) };
     static CAN_PASTE: Cell<bool> = const { Cell::new(false) };
     static RESOURCE: Cell<Option<Resource>> = const { Cell::new(None) };
 }
@@ -38,6 +38,11 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn snapshot_explorer_menu(&self, pointer: Option<(f32, f32)>) {
+        // imageCarouselConfiguration.ts:17–22 also applies to root and blank-area menus.
+        CAROUSEL_ENABLED.set(self.resolved_settings()
+            .effective_value("imageCarousel.explorerContextMenu.enabled", None)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true));
         CAN_PASTE.set(self.explorer_panes.ux.file_clipboard.is_some());
         RESOURCE.set(pointer.and_then(|(x, y)| {
             let panes = &self.explorer_panes;
@@ -65,12 +70,6 @@ impl WorkbenchApp {
                 language: LanguageId::from_path(&row.rel_path),
                 media: is_media(&row.rel_path),
                 ts_file_references: self.extensions.menu_command_owners.contains_key("typescript.findAllFileReferences"),
-                // imageCarouselConfiguration.ts:17–22 defaults to enabled.
-                carousel_enabled: self
-                    .resolved_settings()
-                    .effective_value("imageCarousel.explorerContextMenu.enabled", None)
-                    .and_then(|value| value.as_bool())
-                    .unwrap_or(true),
             })
         }));
     }
@@ -92,15 +91,14 @@ pub(crate) fn is_media(path: &Path) -> bool {
 
 pub(super) fn row_env(ctx: WhenContext, folder: bool, root: bool, compare: bool) -> MenuWhenEnv {
     let mut env = MenuWhenEnv::from_when_context(ctx).for_explorer(folder, root, compare);
-    if let Some(resource) = RESOURCE.get()
+    env.explorer_carousel_enabled = CAROUSEL_ENABLED.get();
+    if !folder
+        && let Some(resource) = RESOURCE.get()
         && context_menu_target() == Some(ContextMenuTarget::ExplorerRow(resource.node))
     {
-        env.explorer_carousel_enabled = resource.carousel_enabled;
-        if !folder {
-            env.explorer_language = Some(resource.language);
-            env.explorer_media = resource.media;
-            env.ts_file_references = resource.ts_file_references;
-        }
+        env.explorer_language = Some(resource.language);
+        env.explorer_media = resource.media;
+        env.ts_file_references = resource.ts_file_references;
     }
     env
 }

@@ -260,7 +260,7 @@ pub(crate) fn restore_default_layout(app: &mut WorkbenchApp) {
     app.execute_command(CommandId::RESET_VIEW_LOCATIONS);
 }
 
-fn set_side_bar_location(app: &mut WorkbenchApp, loc: SideBarLocation) {
+pub(crate) fn set_side_bar_location(app: &mut WorkbenchApp, loc: SideBarLocation) {
     app.side_bar_location = loc;
     app.enqueue_setting_mutation(
         SettingsScopeTab::User,
@@ -271,7 +271,7 @@ fn set_side_bar_location(app: &mut WorkbenchApp, loc: SideBarLocation) {
 }
 
 fn set_panel_alignment(app: &mut WorkbenchApp, align: PanelAlignment) {
-    app.panel_alignment = align;
+    app.apply_chrome_context_action(crate::menus::ChromeContextAction::SetPanelAlignment(align));
     app.enqueue_setting_mutation(
         SettingsScopeTab::User,
         None,

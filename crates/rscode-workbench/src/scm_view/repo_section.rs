@@ -412,7 +412,9 @@ pub(super) fn render_scm_file_row(
     });
 
     hit.track(ui, key_id, &row_resp);
-    if hit.row_hovered(&row_resp) {
+    if hit.row_hovered(&row_resp)
+        && crate::vsc_ui::VscHoverTooltip::over_tree_label(ui, &row_resp, indent_left)
+    {
         crate::vsc_ui::VscHoverTooltip::show_explorer_row(ui, &row_resp, entry.rel_path.display());
     }
     if row_resp.hovered() {

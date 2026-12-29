@@ -320,12 +320,16 @@ pub fn render_terminal_tabs_list(
     let edge = if crate::vsc_ui::VscPalette::current().modern_ui { stroke } else { 0.0 };
     let list = Style::row().w(width + stroke + edge).h_fill();
     let list = if border_on_left { list.pr(edge) } else { list.pl(edge) };
-    ui.container(list).children(|ui| {
+    // The divider owns its hit area on either side, outside the empty-list menu.
+    let divider = |ui: &mut Ui<'_>| {
+        ui.container(Style::row().w(stroke).h_fill().bg(border))
+            .children_with_response(|_| {});
+    };
+    let (_, list_response) = ui.container(list).children_with_response(|ui| {
         if border_on_left {
-            ui.container(Style::row().w(1).h_fill().bg(border))
-                .children(|_| {});
+            divider(ui);
         }
-        let (_, list_response)=crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children_with_response(ui, |ui| {
+        crate::vsc_ui::VscScrollArea::new().fill().overflow_hidden().children(ui, |ui| {
             ui.container(Style::column().w_fill().py(4).gap(0))
                 .children(|ui| {
                     // Emit split-group siblings contiguously so `┌ / ├ / └` connectors line up
@@ -375,16 +379,15 @@ pub fn render_terminal_tabs_list(
                     }
                 });
         });
-        if let Some(act)=super::profiles::empty_tabs_menu(ui,&list_response) {
-            action=act;
-        }
         if !border_on_left {
-            ui.container(Style::row().w(1).h_fill().bg(border))
-                .children(|_| {});
+            divider(ui);
         }
     });
 
-    action
+    // The scroll response covers content. The parent owns the remaining viewport
+    // after a row has had first claim on its own context menu.
+    super::profiles::empty_tabs_menu(ui, &list_response, keymap, when_ctx, border_on_left)
+        .unwrap_or(action)
 }
 
 #[allow(clippy::too_many_arguments)]

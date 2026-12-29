@@ -101,3 +101,60 @@ Third-Party Attributions & Clean-Room Reference Baselines
 13. Milestone M12 Built-in 2026 Color Themes (`Code - OSS` / `microsoft/vscode` 1.151.1)
    - `crates/rscode-theme/assets/themes/2026-dark.json` and `crates/rscode-theme/assets/themes/2026-light.json`
      (`Code - OSS` 1.151.1, Copyright (c) 2015 - present Microsoft Corporation) — MIT License.
+
+14. Cross-engine test inputs and verification tools (M30, independent of B3)
+   Repository: https://github.com/rokartur/rscode
+   Revision: edb1012db1568dacd019ace713bf8994a307dcd4
+   Copyright (c) 2026 - present Artur Rok. Apache License, Version 2.0.
+   The modified test driver, offline fixtures, workbench test index, adapted
+   behavior assertions and CPU comparisons derive from port/fixtures, port/tools/ui,
+   port/tools/reference, port/tools/checks/shell-gui-check,
+   native/crates/app/src/{workbench,corner_lab.rs} and
+   native/crates/pixeldiff. This includes the corner-lab cases and reference PNG.
+   See scripts/rokartur/{NOTICE,LICENSE}.txt for the original notices and license.
+   The product-icons fixture includes Microsoft Codicons (codicon.woff2), CC BY 4.0
+   as in B5. VS Code source data is under the MIT license reproduced in NOTICE.txt.
+
+15. Pixelmatch comparison algorithm (Mapbox, pixelmatch v5.3.0)
+   https://github.com/mapbox/pixelmatch
+ISC License
+
+Copyright (c) 2019, Mapbox
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+16. Fluent Icons 0.0.19 (isolated UI test data)
+   https://open-vsx.org/extension/miguelsolorio/fluent-icons
+   Copyright (c) 2020-22 Miguel Solorio. MIT License.
+   See scripts/rokartur/steps/fluent-icons/LICENSE.txt. Only the font,
+   product icon definitions and a reduced declarative manifest are included.
+   Open VSX VSIX SHA-256
+   4536d7b495736eb6308de6751d3e10ffd4019de9ef11eb8013f23509da725a24
+
+17. Open VSX test metadata (scripts/rokartur/steps/publisher)
+   Language pack query and unmodified response from https://open-vsx.org/vscode/gallery/extensionquery.
+   German language pack 1.148.0 package manifest, Copyright (c) Microsoft Corporation.
+   https://open-vsx.org/extension/MS-CEINTL/vscode-language-pack-de
+   MIT License reproduced in scripts/rokartur/NOTICE.txt. No extension code or translations included.
+
+18. Norwegian Bokmål language pack 1.0.0 (scripts/rokartur/steps/languages/nb.json.gz)
+   https://github.com/rokartur/rscode/tree/edb1012db1568dacd019ace713bf8994a307dcd4/extensions/builtin/language-pack-nb
+   Author punnerud. Apache License 2.0, see scripts/rokartur/LICENSE.txt and NOTICE.txt.
+   Repacked manifest and core translations for offline UI verification.
+
+19. Polish language pack 1.148.0 (scripts/rokartur/steps/languages/pl.json.gz)
+   https://open-vsx.org/extension/MS-CEINTL/vscode-language-pack-pl
+   Copyright (c) Microsoft Corporation. MIT License reproduced in scripts/rokartur/NOTICE.txt.
+   Repacked translations and declarative manifest with scripts and icon removed.
+   Open VSX VSIX SHA-256
+   d1d8cff5be7887fb8f37fc6900659f235bae8dcf20d59d48e31bdae51dd4453a

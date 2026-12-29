@@ -168,6 +168,8 @@ pub enum KeybindingsEditorAction {
     },
     /// Copy raw command ID to clipboard mirror.
     CopyCommandId(CommandId),
+    /// Search for commands with the selected chord.
+    ShowSame(KeyChord),
     /// Open `keybindings.json` in a text editor tab.
     OpenKeybindingsJson,
 }
@@ -320,7 +322,7 @@ fn bound_row(
     }
 }
 
-fn unbound_row(command: CommandId, title: String) -> KeybindingRow {
+fn unbound_row(keymap: &KeychordMachine, command: CommandId, title: String) -> KeybindingRow {
     KeybindingRow {
         command,
         title,
@@ -329,7 +331,12 @@ fn unbound_row(command: CommandId, title: String) -> KeybindingRow {
         key_spec: String::new(),
         key_vscode_lower: String::new(),
         raw_when: String::new(),
-        source: KeybindingSource::System,
+        // keybindingsEditorModel.ts marks an unbound command as user-edited only if it had a default.
+        source: if keymap.has_removed_default(command) {
+            KeybindingSource::User
+        } else {
+            KeybindingSource::System
+        },
     }
 }
 
@@ -399,7 +406,7 @@ fn build_filtered_rows(
             }
         }
         if !emitted {
-            let row = unbound_row(command, title);
+            let row = unbound_row(keymap, command, title);
             if row_matches_filter(&row, filter) {
                 rows.push(row);
             }
@@ -410,7 +417,7 @@ fn build_filtered_rows(
         if !seen_cmds.insert(desc.id.0) {
             continue;
         }
-        let row = unbound_row(desc.id, command_title(desc.id, registry));
+        let row = unbound_row(keymap, desc.id, command_title(desc.id, registry));
         if row_matches_filter(&row, filter) {
             rows.push(row);
         }

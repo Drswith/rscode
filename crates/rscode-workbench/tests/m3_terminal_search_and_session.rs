@@ -157,6 +157,32 @@ fn m3_live_pty_interactive_shell_resize_alt_screen_and_cleanup() {
 }
 
 #[test]
+fn search_option_restore_refreshes_without_empty_or_duplicate_results() {
+    let dir = temp_dir("restore-options");
+    let file = dir.join("sample.txt");
+    fs::write(&file, "greet Greeting Greeting").unwrap();
+    let mut app = WorkbenchApp::new(vec![dir.clone()]);
+    app.search_view.query = "greet".into();
+    for (case, initial, expected) in [(false, 0, 3), (true, 0, 1), (false, 3, 3), (true, 1, 0)] {
+        if expected == 0 {
+            fs::write(&file, "removed").unwrap();
+        }
+        app.search_view.case_sensitive = case;
+        app.start_project_search();
+        assert_eq!(app.search_view.results.total_matches(), initial);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.search_view.is_searching() {
+            assert!(Instant::now() < deadline);
+            app.search_view.poll_job();
+            std::thread::yield_now();
+        }
+        assert_eq!(app.search_view.results.total_matches(), expected);
+    }
+    drop(app);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn m3_20k_files_streaming_search_cancel_glob_dismiss_jump_and_atomic_replace() {
     let dir = temp_dir("search-20k");
     for d in 0..20 {

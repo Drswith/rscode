@@ -14,6 +14,7 @@ use super::when::{WhenContext, WhenExpr};
 pub struct KeychordMachine {
     platform: Platform,
     rules: Vec<KeybindingRule>,
+    removed_defaults: Vec<CommandId>,
     pending_prefix: Option<KeyStroke>,
 }
 
@@ -24,6 +25,7 @@ impl KeychordMachine {
         let mut machine = Self {
             platform,
             rules: Vec::new(),
+            removed_defaults: Vec::new(),
             pending_prefix: None,
         };
         let defaults: &[(&str, CommandId, &str)] = &[
@@ -231,9 +233,7 @@ impl KeychordMachine {
                                 warnings.push(format!("unknown command: {removed_raw}"));
                                 continue;
                             };
-                            machine
-                                .rules
-                                .retain(|r| !(r.chord == chord && r.command == target_cmd));
+                            machine.unbind(target_cmd, chord);
                         } else {
                             let Some(cmd) = registry.resolve_id(&entry.command) else {
                                 warnings.push(format!("unknown command: {}", entry.command));
@@ -264,6 +264,24 @@ impl KeychordMachine {
 
         let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
         (machine, warning)
+    }
+
+    fn unbind(&mut self, command: CommandId, chord: KeyChord) {
+        let mut suppressed = false;
+        self.rules.retain(|rule| {
+            let remove = rule.command == command && rule.chord == chord;
+            suppressed |= remove && rule.source != KeybindingSource::User;
+            !remove
+        });
+        if suppressed && !self.removed_defaults.contains(&command) {
+            self.removed_defaults.push(command);
+        }
+    }
+
+    /// Unbound commands with a removed default can still be reset in Keyboard Shortcuts.
+    #[must_use]
+    pub fn has_removed_default(&self, command: CommandId) -> bool {
+        self.removed_defaults.contains(&command)
     }
 
     /// Returns the target platform convention of this keymap.
@@ -388,8 +406,7 @@ impl KeychordMachine {
                 let target_cmd = registry
                     .resolve_id(removed_raw)
                     .ok_or_else(|| KeymapError::UnknownCommand(removed_raw.to_owned()))?;
-                self.rules
-                    .retain(|rule| !(rule.chord == chord && rule.command == target_cmd));
+                self.unbind(target_cmd, chord);
             } else {
                 let cmd = registry
                     .resolve_id(&entry.command)

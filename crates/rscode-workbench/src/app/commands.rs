@@ -1,5 +1,8 @@
 mod clipboard;
 mod context;
+mod layout;
+
+pub(super) use layout::register as register_layout;
 
 use crate::{
     ActivityView, CommandId, EditCommand, EditorGroup, ExplorerInlineEdit, FindWidgetAction,
@@ -38,10 +41,12 @@ impl WorkbenchApp {
             CommandId::TOGGLE_PANEL => {
                 self.panel_visible = !self.panel_visible;
                 if self.panel_visible {
-                    if self.live_pty_enabled && self.panel_tab == PanelTab::Terminal {
+                    if self.panel_tab == PanelTab::Terminal {
                         self.ensure_terminal_for_panel();
-                        self.terminal_focused = true;
-                        self.focus_terminal_pending = true;
+                        if self.live_pty_enabled {
+                            self.terminal_focused = true;
+                            self.focus_terminal_pending = true;
+                        }
                     }
                 } else {
                     self.terminal_focused = false;
@@ -441,7 +446,11 @@ impl WorkbenchApp {
             _ if self.commands.get(id).is_some_and(|desc| desc.category == "Extension") => {
                 self.invoke_extension_command(id.0);
             }
-            _ => {}
+            _ => {
+                if let Some(action) = layout::action(id) {
+                    self.apply_chrome_context_action(action);
+                }
+            }
         }
     }
 }

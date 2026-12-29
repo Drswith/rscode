@@ -112,6 +112,12 @@ pub fn resolve_root_include_scopes(
     workspace: &MultiRootWorkspace,
     include_globs: &str,
 ) -> Vec<RootIncludeScope> {
+    // Match an Explorer root before tokenizing globs. Display names can contain spaces.
+    if let Some(name) = include_globs.strip_prefix("./").and_then(|s| s.strip_suffix("/**"))
+        && let Some(root) = workspace.roots().iter().find(|r| r.display_name == name)
+    {
+        return vec![RootIncludeScope { root_id: root.id, include_globs: String::new() }];
+    }
     let tokens: Vec<String> = include_globs
         .split(|c: char| c == ',' || c == ';' || c.is_ascii_whitespace())
         .map(str::trim)

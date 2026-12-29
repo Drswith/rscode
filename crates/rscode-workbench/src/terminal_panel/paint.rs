@@ -21,7 +21,7 @@ pub(super) fn grid_rect(rect: Rect, app: &crate::WorkbenchApp, line_height: f32)
     use crate::vsc_ui::STROKE_THICKNESS;
 
     let modern = app.shell_metrics.is_modern();
-    let tabs = (app.terminals.len() > 1).then_some(app.terminal_settings.tabs_location);
+    let tabs = (app.terminal_tabs_visible()).then_some(app.terminal_settings.tabs_location);
     // The outermost element on each side owns the floating card stroke.
     let edge = |side| if modern && tabs != Some(side) { STROKE_THICKNESS } else { 0.0 };
     let left = 20.0 - TERMINAL_PAD_X + edge(TerminalTabsLocation::Left);

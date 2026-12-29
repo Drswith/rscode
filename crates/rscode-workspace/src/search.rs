@@ -1,6 +1,8 @@
 //! Parallel `memchr`-accelerated streaming project search, glob filtering,
 //! grouped search results, and atomic cross-file batch replace.
 
+mod order;
+
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
@@ -216,6 +218,7 @@ impl ProjectSearchResults {
 
     /// Ingests streamed matches into their corresponding file groups.
     pub fn ingest(&mut self, matches: impl IntoIterator<Item = SearchMatch>) {
+        let previous_len = self.groups.len();
         let mut touched_groups = Vec::new();
         for item in matches {
             let group_idx = if let Some(&idx) = self.path_to_idx.get(&item.rel_path) {
@@ -232,14 +235,20 @@ impl ProjectSearchResults {
             };
             self.groups[group_idx].matches.push(item);
             self.total_matches += 1;
-            if !touched_groups.contains(&group_idx) {
-                touched_groups.push(group_idx);
-            }
+            touched_groups.push(group_idx);
         }
+        touched_groups.sort_unstable();
+        touched_groups.dedup();
         for idx in touched_groups {
             self.groups[idx]
                 .matches
-                .sort_by_key(|m| (m.line, m.byte_col, m.match_id));
+                .sort_unstable_by_key(|m| (m.line, m.byte_col, m.match_id));
+        }
+        if previous_len != self.groups.len() {
+            self.groups.sort_unstable_by(|a, b| order::compare_paths(&a.rel_path, &b.rel_path));
+            for (idx, group) in self.groups.iter().enumerate() {
+                *self.path_to_idx.get_mut(&group.rel_path).unwrap() = idx;
+            }
         }
     }
 
@@ -1185,6 +1194,28 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn streamed_groups_keep_path_order_and_identity_across_batches() {
+        let hit = |path: String, line: u32| SearchMatch {
+            rel_path: path.into(), line, match_id: u64::from(line), byte_col: 0,
+            match_len: 1, line_text: "x".into(),
+        };
+        let mut results = ProjectSearchResults::new();
+        results.ingest((0..80).rev().map(|n| hit(format!("row-{n}.txt"), n)));
+        let target = Path::new("row-2.txt");
+        results.toggle_file_collapsed(target);
+        results.ingest([hit("a/a.txt".into(), 80), hit("A.txt".into(), 81)]);
+        results.ingest([hit("row-2.txt".into(), 1)]);
+        let groups = results.groups();
+        assert_eq!(groups[0].rel_path, Path::new("A.txt"));
+        assert_eq!(groups[3].rel_path, target);
+        assert!(groups[3].collapsed);
+        assert_eq!(groups[3].matches[0].line, 1);
+        assert_eq!(groups[81].rel_path, Path::new("a/a.txt"));
+        results.dismiss_file(target);
+        assert_eq!(results.total_matches(), 81);
     }
 
     #[test]

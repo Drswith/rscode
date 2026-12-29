@@ -187,6 +187,7 @@ pub struct VscTextInputOutput {
 /// Locked skinless VS Code single-line text input (`26px` height, single `1px` `focusBorder`).
 pub struct VscTextInput;
 
+#[derive(Clone, Copy)]
 pub(crate) enum InputHint<'a> {
     Placeholder(&'a str),
     Label(&'a str),
@@ -442,6 +443,7 @@ impl VscTextInput {
                 })
         });
 
+        Self::show_hint(ui, &response, placeholder.into());
         let rect = outer_resp.rect();
         if rect.w > 0.0 {
             ui.local_mut(scope_key, || rect.w, |w| *w = rect.w);
@@ -481,6 +483,7 @@ impl VscTextInput {
             .children_with_response(|ui| {
                 Self::render_core(ui, value, placeholder, 0.0, Some(rows), autofocus, pal.input_placeholder_fg)
             });
+        Self::show_hint(ui, &response, placeholder.into());
 
         VscTextInputOutput {
             response,
@@ -524,6 +527,7 @@ impl VscTextInput {
         };
 
         let inner_h = (height - STROKE_THICKNESS * 2.0).max(16.0);
+        let placeholder = placeholder.into();
         let (response, outer_resp) = ui
             .container(outer_style)
             .focus_within(|s| s.border(STROKE_THICKNESS, focus_border))
@@ -540,6 +544,8 @@ impl VscTextInput {
                     });
                 }
                 trailing(ui, &pal);
+                // Overlay actions must claim the pointer before the input underneath.
+                Self::show_hint(ui, &input, placeholder);
                 if toggled_option.is_some() {
                     ui.focus(&input);
                 }
@@ -583,15 +589,18 @@ impl VscTextInput {
             input.response()
         });
         crate::focus_zone::remember_input(ui, &response);
+        response
+    }
+
+    fn show_hint(ui: &mut Ui<'_>, response: &Response, hint: InputHint<'_>) {
         // inputBox.ts sets the placeholder as the hover on the editable part.
         // Quick Input owns its rich input backdrop and hover separately.
         if let InputHint::Placeholder(label) = hint
             && !label.is_empty()
             && super::tooltip::current_hover_group() != Some(super::HoverGroup::QuickInput)
         {
-            super::VscHoverTooltip::show_input_hint(ui, &response, response.rect(), label, None);
+            super::VscHoverTooltip::show_input_hint(ui, response, response.rect(), label, None);
         }
-        response
     }
 }
 

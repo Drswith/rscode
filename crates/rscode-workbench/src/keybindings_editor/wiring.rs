@@ -203,12 +203,21 @@ impl WorkbenchApp {
                 new_chord,
                 when,
             } => {
-                let mutation = KeybindingMutation::Update {
-                    match_key: previous_chord.map(KeyChord::to_jsonc_spec),
-                    match_command: command.0.to_owned(),
-                    new_key: new_chord.to_jsonc_spec(),
-                    new_when: when.clone(),
-                    clear_when: false,
+                let mutation = if let Some(old) = previous_chord {
+                    KeybindingMutation::Update {
+                        match_key: Some(old.to_jsonc_spec()),
+                        match_command: command.0.to_owned(),
+                        new_key: new_chord.to_jsonc_spec(),
+                        new_when: when.clone(),
+                        clear_when: false,
+                    }
+                } else {
+                    // An update with no key would overwrite another shortcut for the command.
+                    KeybindingMutation::Add {
+                        key: new_chord.to_jsonc_spec(),
+                        command: command.0.to_owned(),
+                        when: when.clone(),
+                    }
                 };
                 self.commit_kb_mutation(mutation, previous_chord, command, when);
             }
@@ -271,6 +280,11 @@ impl WorkbenchApp {
                 self.clipboard_mirror = Some(cmd.0.to_owned());
                 self.keybindings_editor.status_banner =
                     Some((false, format!("Copied `{}`", cmd.0)));
+            }
+            KeybindingsEditorAction::ShowSame(chord) => {
+                self.keybindings_editor.query = format!("\"{}\"", chord.to_jsonc_spec());
+                self.keybindings_editor.scroll_y = 0.;
+                self.keybindings_editor.mark_dirty();
             }
             KeybindingsEditorAction::OpenKeybindingsJson => self.open_keybindings_json_command(),
         }

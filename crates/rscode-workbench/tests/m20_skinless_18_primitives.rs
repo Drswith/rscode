@@ -264,6 +264,33 @@ impl App for ScrollTestApp {
 }
 
 #[test]
+fn tooltip_caret_does_not_swallow_the_first_wheel_step() {
+    struct HoverList(ScrollTestApp, f32);
+    impl App for HoverList {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            self.0.ui(ui);
+            self.1 = ui.scroll_offset(self.0.scroll_resp.as_ref().unwrap());
+            VscHoverTooltip::show_at_with_caret(
+                ui, (110., 63.), (80., 25.), Rect::new(50., 40., 200., 20.), Side::Bottom, |_| {},
+            );
+        }
+    }
+    let list = ScrollTestApp {
+        colors: WorkbenchColors::dark_modern(),
+        scroll_resp: None,
+        jump_offset: None,
+    };
+    let mut h = Harness::with(Setup::new().size(300, 200).motion(false), HoverList(list, 0.));
+    h.settle();
+    let painted = h.snapshot();
+    assert_ne!(sample_rgba(painted, 150., 60.), sample_rgba(painted, 140., 60.));
+    // The caret's 4px half diagonal overlaps the last pixel of the 20px row.
+    h.scroll_at((150., 59.), 0., 50.);
+    h.frame();
+    assert_eq!(h.app.1, 50.);
+}
+
+#[test]
 fn vsc_scroll_area_rectangular_10px_thumb_shadow_and_500ms_fade() {
     // Pure thumb math sanity: min thumb height is 20px.
     let (ty, th) = compute_thumb_geometry(100.0, 2000.0, 0.0).expect("overflows");

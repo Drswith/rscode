@@ -402,3 +402,151 @@ fn m17_save_workspace_as_and_reopen_plus_cli_add() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn remove_root_picker_cancels_and_never_retargets_the_selected_row() {
+    use cpui::Key;
+    use rscode_workspace::CommandId;
+
+    let base = make_temp_dir("remove-picker");
+    for name in ["alpha", "beta"] {
+        fs::create_dir(base.join(name)).unwrap();
+    }
+    let marker = base.join("beta/keep.txt");
+    fs::write(&marker, "keep").unwrap();
+    let mut app = WorkbenchApp::new_desktop(vec![base.join("alpha")], None);
+    let beta = app.add_root_folder(base.join("beta"), Some("@Backend".into()));
+    let alpha = app.multi_root().roots()[0].id;
+    let mut h = Harness::with(Setup::new().size(1280, 800).motion(false), app);
+    h.settle();
+    let open = |h: &mut Harness<WorkbenchApp>| {
+        h.app.execute_command(CommandId::REMOVE_ROOT_FOLDER);
+        h.settle();
+        assert!(h.app.quick_input_rect().is_some());
+    };
+    open(&mut h);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(h.app.quick_input_rect().is_none());
+    assert_eq!(h.app.multi_root().roots().len(), 2);
+
+    open(&mut h);
+    h.type_text("@back");
+    h.settle();
+    assert_eq!(h.app.quick_input_items().len(), 1);
+    assert_eq!(h.app.quick_input_items()[0].label, "@Backend");
+    h.app.reorder_root_folders(&[beta, alpha]).unwrap();
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.multi_root().roots().len(), 1);
+    assert_eq!(h.app.multi_root().roots()[0].id, alpha);
+    assert_eq!(fs::read_to_string(marker).unwrap(), "keep");
+
+    open(&mut h);
+    let workspace = base.join("replace.code-workspace");
+    // A different workspace can reuse both the selected ID and its absolute path.
+    fs::write(&workspace, r#"{"folders":[{"path":"alpha","name":"same"},{"path":"beta","name":"same"}]}"#).unwrap();
+    h.app.open_workspace_file(&workspace).unwrap();
+    assert_eq!(h.app.multi_root().roots()[0].id, alpha);
+    h.key(Key::Enter);
+    h.settle();
+    assert_eq!(h.app.multi_root().roots().len(), 2);
+    assert!(!h.app.quick_input_open);
+    open(&mut h);
+    let choices = h.app.quick_input_items();
+    assert_eq!(choices[0].label, choices[1].label);
+    assert_eq!(choices[0].detail, base.join("alpha").to_string_lossy());
+    assert_eq!(choices[1].detail, base.join("beta").to_string_lossy());
+    drop(h);
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn remove_root_requires_a_choice_after_explorer_root_loses_focus() {
+    use cpui::Key;
+    use cpui_test::Role;
+    use rscode_workspace::CommandId;
+
+    let base = make_temp_dir("remove-focus");
+    let alpha = base.join("alpha");
+    let beta = base.join("beta");
+    fs::create_dir(&alpha).unwrap();
+    fs::create_dir(&beta).unwrap();
+    fs::write(beta.join("editor.txt"), "keep").unwrap();
+    let mut app = WorkbenchApp::new_desktop(vec![alpha], None);
+    let id = app.add_root_folder(beta, None);
+    assert!(app.open_file_in_root(id, Path::new("editor.txt"), false));
+    let mut h = Harness::with(Setup::new().size(1280, 800).motion(false), app);
+    h.settle();
+    let side = h.app.last_layout.side_bar_rect.unwrap();
+    let root = h.all(Role::Label).into_iter()
+        .find(|e| e.name() == Some("alpha") && side.contains(e.center().0, e.center().1))
+        .unwrap().center();
+    let blank = (root.0, root.1 + 180.0);
+    let require_choice = |h: &mut Harness<WorkbenchApp>| {
+        h.app.execute_command(CommandId::REMOVE_ROOT_FOLDER);
+        h.settle();
+        assert_eq!(h.app.multi_root().roots().len(), 2);
+        assert!(h.app.quick_input_open);
+        h.key(Key::Escape);
+        h.settle();
+    };
+    h.click_at(root);
+    h.settle();
+    h.click_at(blank);
+    h.settle();
+    require_choice(&mut h);
+
+    h.click_at(root);
+    h.settle();
+    let file = h.all(Role::Label).into_iter().find(|e| e.name() == Some("editor.txt")
+        && side.contains(e.center().0, e.center().1)).unwrap().center();
+    h.click_at(file);
+    h.settle();
+    require_choice(&mut h);
+
+    h.click_at(root);
+    h.settle();
+    let editor = h.app.last_layout.editor_content_rect;
+    h.click_at((editor.x + 50., editor.y + 50.));
+    h.settle();
+    require_choice(&mut h);
+
+    h.click_at(root);
+    h.settle();
+    h.app.execute_command(CommandId::TOGGLE_SIDEBAR);
+    h.settle();
+    require_choice(&mut h);
+    h.app.execute_command(CommandId::TOGGLE_SIDEBAR);
+    h.settle();
+
+    h.click_at(root);
+    h.settle();
+    h.app.execute_command(CommandId::VIEW_SEARCH);
+    h.settle();
+    require_choice(&mut h);
+    h.app.execute_command(CommandId::VIEW_EXPLORER);
+    h.settle();
+
+    h.click_at(root);
+    h.settle();
+    h.secondary_click_at(blank);
+    h.settle();
+    let menu = rscode_workbench::vsc_ui::floating_menu::active_menu_rect().unwrap();
+    let remove = h.all(Role::Label).into_iter().find(|e| e.name() == Some("Remove Folder from Workspace")
+        && menu.contains(e.center().0, e.center().1)).unwrap().center();
+    h.click_at(remove);
+    h.settle();
+    assert_eq!(h.app.multi_root().roots().len(), 2);
+    assert!(h.app.quick_input_open);
+    h.key(Key::Escape);
+    h.settle();
+    h.click_at(root);
+    h.settle();
+    h.app.execute_command(CommandId::REMOVE_ROOT_FOLDER);
+    h.settle();
+    assert_eq!(h.app.multi_root().roots().len(), 1);
+    assert_eq!(h.app.multi_root().roots()[0].id, id);
+    drop(h);
+    fs::remove_dir_all(base).unwrap();
+}

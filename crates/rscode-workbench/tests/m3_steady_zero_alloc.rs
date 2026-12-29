@@ -169,41 +169,53 @@ fn settled_multi_root_explorer_allocates_zero() {
     let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
 
     let mut ctx = Context::new(Theme::dark());
-    let mut app = WorkbenchApp::new_desktop(vec![alpha.clone()], None);
+    let mut app = WorkbenchApp::new_desktop_isolated(vec![alpha], Some(&base), None, None);
+    app.timeline_state.local_history_mut().set_history_root(base.join("History"));
     app.set_font_kinds(kinds);
     let r_beta = app.add_root_folder(beta, None);
-    assert!(app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false));
-    // Exercise both history providers regardless of the saved Explorer layout.
     let timeline = rscode_workbench::ExplorerPaneId::Timeline;
     app.explorer_panes.set_visible(timeline, true);
-    app.explorer_panes.set_expanded(timeline, true);
 
-    std::thread::sleep(std::time::Duration::from_millis(250));
+    // Secondary-root tabs store absolute paths, primary-root tabs can be relative.
+    assert!(app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false));
+    app.explorer_panes.set_expanded(timeline, false);
+    measure_timeline(&mut ctx, &mut renderer, &mut app, None);
+    app.explorer_panes.set_expanded(timeline, true);
+    measure_timeline(&mut ctx, &mut renderer, &mut app, Some("b.rs"));
+    assert!(app.open_file(std::path::Path::new("a.rs"), false));
+    measure_timeline(&mut ctx, &mut renderer, &mut app, Some("a.rs"));
+    drop(app);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+fn measure_timeline(ctx: &mut Context, renderer: &mut Offscreen, app: &mut WorkbenchApp, target: Option<&str>) {
+    let file = target.unwrap_or("collapsed");
     app.poll_background_updates();
-    let mut last_out = ctx.frame(&mut renderer, &mut app);
+    let _ = ctx.frame(renderer, app);
+    assert_eq!(app.timeline_state.active_rel_path(), target.map(std::path::Path::new));
     // Wait for frame-spawned background glyph caches (e.g. editor decorations) to finish
     // before entering the 16-frame zero-allocation measurement window.
     std::thread::sleep(std::time::Duration::from_millis(250));
-    for _ in 0..8 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
         app.poll_background_updates();
-        last_out = ctx.frame(&mut renderer, &mut app);
-        if !last_out.repaint {
+        if !ctx.frame(renderer, app).repaint && !app.timeline_state.is_loading() {
             break;
         }
+        assert!(std::time::Instant::now() < deadline, "Timeline did not settle for {file}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(!last_out.repaint, "multi-root Explorer must settle without continuous repaints");
 
     ALLOCATIONS.with(|n| n.set(0));
     COUNTING.with(|on| on.set(true));
     for _ in 0..16 {
-        let out = ctx.frame(&mut renderer, &mut app);
+        let out = ctx.frame(renderer, app);
         assert!(!out.repaint);
     }
     COUNTING.with(|on| on.set(false));
 
     let allocations = ALLOCATIONS.with(Cell::get);
-    let _ = std::fs::remove_dir_all(&base);
-    eprintln!("BENCHMARK multi_root_explorer_steady_frames=16 allocations={allocations}");
+    eprintln!("BENCHMARK multi_root_explorer_steady_frames=16 allocations={allocations} file={file}");
     assert_eq!(
         allocations, 0,
         "expected 0 heap allocations across 16 multi-root Explorer steady frames, got {allocations}"

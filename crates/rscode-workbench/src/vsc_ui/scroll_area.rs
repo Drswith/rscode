@@ -20,6 +20,21 @@ use cpui::{Color, Motion, Rect, Response, Scrollbar, Style, Ui};
 
 use super::{SCROLLBAR_MODERN_WIDTH, SCROLLBAR_WIDTH, VscPalette};
 
+thread_local! {
+    static SAMPLE_POINT: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+    static SAMPLE_CLIP: std::cell::Cell<Option<Rect>> = const { std::cell::Cell::new(None) };
+}
+
+/// Return the scroll viewport containing the input point. Accessibility label
+/// bounds alone include rows hidden under fixed headers and adjacent panes.
+pub fn observe_scroll_viewport(point: (f32, f32), draw: impl FnOnce()) -> Option<Rect> {
+    SAMPLE_POINT.set(Some(point));
+    SAMPLE_CLIP.set(None);
+    draw();
+    SAMPLE_POINT.set(None);
+    SAMPLE_CLIP.take()
+}
+
 /// Modern UI scrollbar thumb corner radius (`3px` pill end-caps on `6px` width).
 pub const SCROLLBAR_MODERN_RADIUS: f32 = 3.0;
 /// Minimum vertical scrollbar thumb height (`20px`).
@@ -74,8 +89,14 @@ fn scrollbar_only_schedules_a_timeout_for_unheld_scrolls() {
     let mut state = VscScrollBarState::default();
     let now = Duration::from_secs(1);
     assert_eq!(state.visibility(now, false), (false, None));
-    assert_eq!(state.visibility(now, true), (true, Some(SCROLLBAR_HIDE_DELAY)));
-    assert_eq!(state.visibility(now + SCROLLBAR_HIDE_DELAY, false), (false, None));
+    assert_eq!(
+        state.visibility(now, true),
+        (true, Some(SCROLLBAR_HIDE_DELAY))
+    );
+    assert_eq!(
+        state.visibility(now + SCROLLBAR_HIDE_DELAY, false),
+        (false, None)
+    );
     state.mouse_over = true;
     assert_eq!(state.visibility(now, true), (true, None));
     state.mouse_over = false;
@@ -106,7 +127,10 @@ pub fn compute_thumb_geometry(viewport_h: f32, extent_h: f32, offset: f32) -> Op
 
 #[test]
 fn thumb_floors_size_and_rounds_position() {
-    assert_eq!(compute_thumb_geometry(100.0, 300.0, 100.0), Some((34.0, 33.0)));
+    assert_eq!(
+        compute_thumb_geometry(100.0, 300.0, 100.0),
+        Some((34.0, 33.0))
+    );
 }
 
 /// Locked skinless VS Code scroll area backed by `ui.scroll().scrollbar(Scrollbar::Never)`.
@@ -287,6 +311,11 @@ impl VscScrollArea {
             let (res, scroll_resp) = sc.children_with_response(f);
             let metrics = ui.scroll_metrics(&scroll_resp).unwrap_or_default();
             let rect = scroll_resp.rect();
+            if SAMPLE_POINT.get().is_some_and(|(x, y)| rect.contains(x, y))
+                && SAMPLE_CLIP.get().is_none()
+            {
+                SAMPLE_CLIP.set(Some(rect));
+            }
             let viewport_h = if rect.h > 0.0 {
                 rect.h
             } else {
@@ -300,16 +329,20 @@ impl VscScrollArea {
             };
             let viewport_h = (viewport_h - self.list_padding_bottom).max(0.0);
             let track_x = (rect.x + rect.w - bar_w).max(rect.x);
-            let track_rect = super::hit::visible_bounds(Rect::new(track_x, rect.y, bar_w, viewport_h), rect);
-            let thumb_geom = compute_thumb_geometry(viewport_h, metrics.extent - self.list_padding_bottom, metrics.offset);
+            let track_rect =
+                super::hit::visible_bounds(Rect::new(track_x, rect.y, bar_w, viewport_h), rect);
+            let thumb_geom = compute_thumb_geometry(
+                viewport_h,
+                metrics.extent - self.list_padding_bottom,
+                metrics.offset,
+            );
 
-            let (show_thumb, thumb_color, next_offset, remaining) = ui.local_mut(
-                scroll_resp.id(),
-                VscScrollBarState::default,
-                |state| {
+            let (show_thumb, thumb_color, next_offset, remaining) =
+                ui.local_mut(scroll_resp.id(), VscScrollBarState::default, |state| {
                     // scrollable.ts:143 and scrollableElement.ts:603 also reveal on sash resize.
-                    let scroll_changed = state.initialized && ((metrics.offset - state.last_offset).abs() > 0.25
-                        || (state.last_width > 0.0 && rect.w != state.last_width));
+                    let scroll_changed = state.initialized
+                        && ((metrics.offset - state.last_offset).abs() > 0.25
+                            || (state.last_width > 0.0 && rect.w != state.last_width));
                     state.last_width = rect.w;
                     state.initialized = true;
                     state.last_offset = metrics.offset;
@@ -327,7 +360,10 @@ impl VscScrollArea {
                         return (false, pal.scrollbar_bg, None, None);
                     };
 
-                    let thumb_rect = super::hit::visible_bounds(Rect::new(track_x, rect.y + thumb_y, bar_w, thumb_h), track_rect);
+                    let thumb_rect = super::hit::visible_bounds(
+                        Rect::new(track_x, rect.y + thumb_y, bar_w, thumb_h),
+                        track_rect,
+                    );
                     let bar_hovered = ptr.is_some_and(|(px, py)| track_rect.contains(px, py));
                     let thumb_hovered = ptr.is_some_and(|(px, py)| thumb_rect.contains(px, py));
                     let mut requested_offset: Option<f32> = None;
@@ -353,12 +389,14 @@ impl VscScrollArea {
                             state.dragging = false;
                         } else if let Some((_, py)) = ptr {
                             let max_travel = (viewport_h - thumb_h).max(1.0);
-                            let t = ((py - state.grab_offset - rect.y) / max_travel).clamp(0.0, 1.0);
+                            let t =
+                                ((py - state.grab_offset - rect.y) / max_travel).clamp(0.0, 1.0);
                             requested_offset = Some(t * metrics.max_offset());
                         }
                     }
 
-                    let (visible, wait) = state.visibility(now, scroll_changed || requested_offset.is_some());
+                    let (visible, wait) =
+                        state.visibility(now, scroll_changed || requested_offset.is_some());
                     let color = if state.dragging {
                         pal.scrollbar_active_bg
                     } else if thumb_hovered || bar_hovered {
@@ -368,8 +406,7 @@ impl VscScrollArea {
                     };
 
                     (visible, color, requested_offset, wait)
-                },
-            );
+                });
 
             if let Some(off) = next_offset {
                 ui.set_scroll_offset(&scroll_resp, off);
@@ -392,7 +429,10 @@ impl VscScrollArea {
             );
             let opacity = if let Some(remaining) = self.resumed_opacity.filter(|_| !show_thumb) {
                 let holding = self.settings_tree.is_some() && remaining == 1.0;
-                if !holding && remaining > 0.0 && (thumb_geom.is_some() || self.settings_tree == Some(true)) {
+                if !holding
+                    && remaining > 0.0
+                    && (thumb_geom.is_some() || self.settings_tree == Some(true))
+                {
                     ui.request_repaint();
                 }
                 remaining
@@ -400,7 +440,8 @@ impl VscScrollArea {
                 opacity
             };
             // scrollbarState.ts returns the entire track when the filtered content fits.
-            let filtered = self.settings_tree == Some(true) && viewport_h > 0.0 && thumb_geom.is_none();
+            let filtered =
+                self.settings_tree == Some(true) && viewport_h > 0.0 && thumb_geom.is_none();
             if opacity > 0.0 && (thumb_geom.is_some() || filtered) {
                 let thumb_color = thumb_color.alpha(thumb_color.a * opacity);
                 let (thumb_y, thumb_h) = thumb_geom.unwrap_or((0.0, viewport_h));

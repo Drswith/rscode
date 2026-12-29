@@ -361,7 +361,7 @@ fn render_activity_bar_item_context_menu(
 ) -> ActivityBarItemMenuAction {
     let mut chrome = Vec::new();
     let mut routes: Vec<(usize, ActivityBarItemMenuAction)> = Vec::new();
-    let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, |menu| {
+    let chosen = crate::vsc_ui::floating_menu::composite_item_menu(ui, resp, resp.rect(), |menu| {
         routes.push((menu.item("Configure Keybinding").id(), ActivityBarItemMenuAction::ConfigureKeybinding));
         let mut hide_buf = [0u8; 64];
         let hide_label = fmt_hide_quoted(view_label, &mut hide_buf);

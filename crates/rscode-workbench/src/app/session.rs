@@ -308,8 +308,9 @@ impl WorkbenchApp {
             let root = target.path.clone();
             if let Ok(index) = WorkspaceIndex::open(root.clone(), self.make_wake_cb()) {
                 self.git_branch = read_git_branch(index.root());
-                self.multi_root.workspace =
-                    rscode_workspace::MultiRootWorkspace::single_folder(root.clone());
+                self.replace_workspace_roots(rscode_workspace::MultiRootWorkspace::single_folder(
+                    root.clone(),
+                ));
                 self.workspace_index = Some(index);
                 self.workspace_paths = vec![root];
                 self.search_view.cancel_job();

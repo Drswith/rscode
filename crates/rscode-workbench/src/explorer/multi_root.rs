@@ -11,8 +11,28 @@ use rscode_workspace::RootId;
 
 use crate::WorkbenchApp;
 use crate::editor_groups::EditorGroup;
-use crate::vsc_ui::vsc_context_menu;
+use crate::menus::builders::render_explorer_blank_menu;
+use super::ExplorerAction;
 use crate::{render_codicon, to_cpui_color, transparent};
+
+impl WorkbenchApp {
+    pub(crate) fn remove_focused_root_or_pick(&mut self) {
+        use crate::focus_zone::{FocusZone, current_focus_zone};
+
+        if let Some((id, path)) = self.multi_root.focused_root.take()
+            && current_focus_zone() == FocusZone::Explorer
+            && !self.text_input_owns_focus()
+            && !self.editor_focused && !self.focus_editor_pending && !self.terminal_focused
+            && crate::vsc_ui::action::keyboard_focus().is_none()
+            && self.multi_root.workspace.roots().len() >= 2
+            && self.multi_root.workspace.root(id).is_some_and(|r| r.root_path == path)
+        {
+            self.remove_root_folder(id);
+        } else if !self.multi_root.workspace.roots().is_empty() {
+            self.open_quick_input(crate::QuickInputMode::RemoveRootFolder, String::new());
+        }
+    }
+}
 
 pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
     let fg = to_cpui_color(app.colors.side_bar_fg);
@@ -31,15 +51,21 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
         .map(|t| t.rel_path.as_path());
     let pointer_released = ui.input().released;
 
+    app.multi_root.rendered_root_tree = true;
+    if ui.input().pressed || ui.input().secondary {
+        app.multi_root.focused_root = None;
+    }
     let mut drag_root_id = app.multi_root.drag_root_id;
     let mut toggle_root = None;
-    let mut remove_root = None;
+    let mut selected = None;
+    let ctx = app.when_context();
     let mut move_root: Option<(RootId, usize)> = None;
     let mut open_file: Option<(RootId, PathBuf, bool)> = None;
     let mut toggle_dir: Option<(RootId, u64)> = None;
     let roots = app.multi_root.workspace.roots();
 
-    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+    let (_, blank) = ui.container(Style::column().fill()).children_with_response(|ui| {
+        crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
         ui.column().w_fill().px(4).children(|ui| {
             for (r_idx, root) in roots.iter().enumerate() {
                 let rid = root.id;
@@ -82,14 +108,23 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                 }
                 if hdr_resp.clicked() {
                     drag_root_id = None;
-                    toggle_root = Some(rid);
+                    toggle_root = Some((rid, root.root_path.clone()));
                 }
-                let mut item_id = None;
-                let chosen = vsc_context_menu(ui, &hdr_resp, |menu| {
-                    item_id = Some(menu.item("Remove Folder from Workspace").id());
-                });
-                if chosen.is_some() && chosen == item_id {
-                    remove_root = Some(rid);
+                let command = render_explorer_blank_menu(
+                    ui, &hdr_resp, &app.keymap, ctx, app.nls_catalog.as_ref(),
+                );
+                if let Some(action) = super::tree::root_action(command, &root.root_path) {
+                    selected = Some((rid, action));
+                }
+
+                if expanded
+                    && let Some(edit) = &mut app.explorer_inline
+                    && edit.base_dir == root.root_path
+                {
+                    let action = super::tree::render_inline_input(ui, edit, 1);
+                    if action != ExplorerAction::None {
+                        selected = Some((rid, action));
+                    }
                 }
 
                 if expanded
@@ -202,10 +237,29 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                 }
             }
         });
+        });
     });
 
+    // explorerView.ts:690–694 uses the last root for empty space.
+    if let Some(root) = roots.last() {
+        let command = render_explorer_blank_menu(
+            ui, &blank, &app.keymap, ctx, app.nls_catalog.as_ref(),
+        );
+        if let Some(action) = super::tree::root_action(command, &root.root_path) {
+            if action == ExplorerAction::RemoveFolder {
+                app.open_quick_input(crate::QuickInputMode::RemoveRootFolder, String::new());
+            } else {
+                selected = Some((root.id, action));
+            }
+        }
+    }
     app.multi_root.drag_root_id = if pointer_released { None } else { drag_root_id };
-    if let Some(rid) = toggle_root {
+    if let Some((rid, path)) = toggle_root {
+        ui.clear_focus();
+        app.focus_editor_pending = false;
+        app.terminal_focused = false;
+        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
+        app.multi_root.focused_root = Some((rid, path));
         app.multi_root.toggle_root_expanded(rid);
     }
     if let Some((rid, node_id)) = toggle_dir
@@ -220,7 +274,39 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
     if let Some((drag_id, to_idx)) = move_root {
         let _ = app.move_root_folder(drag_id, to_idx);
     }
-    if let Some(rid) = remove_root {
-        app.remove_root_folder(rid);
+    if let Some((rid, action)) = selected {
+        match action {
+            ExplorerAction::BeginCreateFile { .. } | ExplorerAction::BeginCreateFolder { .. } => {
+                app.multi_root.expanded_roots.insert(rid, true);
+                app.apply_explorer_action(action, ui);
+            }
+            ExplorerAction::SubmitInline => {
+                if let Some(edit) = app.explorer_inline.take() {
+                    app.create_root_entry(rid, edit);
+                }
+            }
+            ExplorerAction::OpenInTerminal { rel_path } => {
+                app.spawn_terminal_at(None, None, Some(rel_path));
+            }
+            ExplorerAction::FindInFolder { .. } => {
+                if let Some(name) = app.multi_root.workspace.display_name_for_root(rid) {
+                    app.apply_explorer_action(ExplorerAction::FindInFolder {
+                        rel_path: PathBuf::from(format!("./{name}")),
+                    }, ui);
+                    app.start_project_search();
+                }
+            }
+            ExplorerAction::RemoveFolder => { app.remove_root_folder(rid); }
+            ExplorerAction::FolderSettings => {
+                app.settings_editor.active_folder_root = Some(rid);
+                app.sync_settings_editor_multi_root_meta();
+                app.settings_editor.scope_tab = crate::settings_editor::SettingsScopeTab::Folder;
+                app.open_settings_editor();
+            }
+            ExplorerAction::CopyRelativePath { .. } => {
+                app.apply_explorer_action(ExplorerAction::CopyRelativePath { rel_path: PathBuf::new() }, ui);
+            }
+            action => app.apply_explorer_action(action, ui),
+        }
     }
 }

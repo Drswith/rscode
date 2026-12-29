@@ -236,11 +236,27 @@ pub(super) fn render_row(
     }
 
     let mut routes: Vec<(usize, KeybindingsEditorAction)> = Vec::new();
+    let mut copy = None;
+    let mut copy_title = None;
     let chosen = crate::vsc_ui::vsc_context_menu(ui, &resp, |menu| {
+        copy = Some(menu.item("Copy").id());
         routes.push((
-            menu.item(if row.chord.is_some() { "Change Keybinding" } else { "Add Keybinding" }).id(),
-            KeybindingsEditorAction::StartRecord(row.command, row.chord),
+            menu.item("Copy Command ID").id(),
+            KeybindingsEditorAction::CopyCommandId(row.command),
         ));
+        copy_title = Some(menu.item("Copy Command Title").disabled(row.title.is_empty()).id());
+        menu.separator();
+        if let Some(chord) = row.chord {
+            routes.push((
+                menu.item("Change Keybinding...").id(),
+                KeybindingsEditorAction::StartRecord(row.command, Some(chord)),
+            ));
+        }
+        routes.push((
+            menu.item("Add Keybinding...").id(),
+            KeybindingsEditorAction::StartRecord(row.command, None),
+        ));
+        menu.separator();
         let remove_id = menu
             .item("Remove Keybinding")
             .disabled(row.chord.is_none())
@@ -255,12 +271,12 @@ pub(super) fn render_row(
                 },
             ));
         }
-        routes.push((
-            menu.item("Reset Keybinding").id(),
-            KeybindingsEditorAction::ResetBinding {
-                command: row.command,
-            },
-        ));
+        let can_reset = row.source == rscode_workspace::KeybindingSource::User;
+        let reset_id = menu.item("Reset Keybinding").disabled(!can_reset).id();
+        if can_reset {
+            routes.push((reset_id, KeybindingsEditorAction::ResetBinding { command: row.command }));
+        }
+        menu.separator();
         let when_id = menu
             .item("Change When Expression")
             .disabled(row.chord.is_none())
@@ -276,15 +292,22 @@ pub(super) fn render_row(
             ));
         }
         menu.separator();
-        routes.push((
-            menu.item("Copy Command ID").id(),
-            KeybindingsEditorAction::CopyCommandId(row.command),
-        ));
+        let same = menu.item("Show Same Keybindings").disabled(row.chord.is_none()).id();
+        if let Some(chord) = row.chord {
+            routes.push((same, KeybindingsEditorAction::ShowSame(chord)));
+        }
     });
-    if let Some(target_id) = chosen
-        && let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id)
-    {
-        action = act;
+    if let Some(target_id) = chosen {
+        if chosen == copy {
+            ui.copy_text(copied_binding(row));
+        } else if chosen == copy_title {
+            ui.copy_text(&row.title);
+        } else if let Some((_, act)) = routes.into_iter().find(|(id, _)| *id == target_id) {
+            if matches!(act, KeybindingsEditorAction::CopyCommandId(_)) {
+                ui.copy_text(row.command.0);
+            }
+            action = act;
+        }
     }
 
     RowOutcome {
@@ -292,4 +315,17 @@ pub(super) fn render_row(
         hovered: resp.hovered(),
         action,
     }
+}
+
+fn copied_binding(row: &KeybindingRow) -> String {
+    #[derive(serde::Serialize)]
+    struct Binding<'a> {
+        key: &'a str,
+        command: &'a str,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        when: &'a str,
+    }
+    serde_json::to_string_pretty(&Binding {
+        key: &row.key_spec, command: row.command.0, when: &row.raw_when,
+    }).expect("string fields serialize to JSON")
 }

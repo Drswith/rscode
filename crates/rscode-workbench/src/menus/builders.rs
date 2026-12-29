@@ -208,16 +208,21 @@ pub(crate) fn tab_menu(
     resp: &Response,
     child_secondary: bool,
     is_preview: bool,
-    position: Option<(usize, usize)>,
+    position: Option<(usize, usize, rscode_syntax::LanguageId)>,
     leaf_count: usize,
     keymap: &KeychordMachine,
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
-    let env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
+    let mut env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
+    // File reference actions come from editor/title/context contributions on the clicked tab.
+    if let Some((_, _, language)) = position {
+        env.explorer_language = Some(language);
+    }
     let mut routes = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu_with_extra_trigger(ui, resp, child_secondary, |menu| {
+        env.ts_file_references = extensions.is_some_and(|ext| ext.menu_command_owners.contains_key("typescript.findAllFileReferences"));
         contributions::for_each_with_extensions(menu, MenuId::EditorTitleContext, &env, extensions, |m, cmd_id, title, sub, is_extension| {
             if is_extension {
                 routes.push((m.item(title).id(), TabContextAction::ExtensionCommand(cmd_id.to_owned())));
@@ -243,7 +248,7 @@ pub(crate) fn tab_menu(
                 map_tab_context_entry(cmd_id, title, is_preview, leaf_count, nls)
             {
                 // editor.contribution.ts:422–423 evaluates the clicked group, even if inactive.
-                let enabled = enabled && position.is_none_or(|(index, count)| match act {
+                let enabled = enabled && position.is_none_or(|(index, count, _)| match act {
                     TabContextAction::CloseOthers => count > 1,
                     TabContextAction::CloseToRight => index + 1 < count && !env.multiple_editors_selected,
                     _ => true,
@@ -291,13 +296,14 @@ fn map_tab_context_entry<'a>(
         "breadcrumbs.copyPath" => Some((ref_title, None, true, TabContextAction::CopyBreadcrumbsPath)),
         "revealFileInOS" => Some((ref_title, None, true, TabContextAction::RevealInFinder)),
         "revealInExplorer" => Some((ref_title, None, true, TabContextAction::RevealInExplorerView)),
+        "typescript.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("typescript.findAllFileReferences")))),
+        "markdown.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("markdown.findAllFileReferences")))),
         "workbench.action.keepEditor" => Some((ref_title, None, is_preview, TabContextAction::KeepOpen)),
         "workbench.action.pinEditor" | "workbench.action.unpinEditor" => Some((ref_title, None, true, TabContextAction::TogglePin)),
         "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),
         "workbench.action.reopenWithEditor" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.reopenWithEditor")))),
         "workbench.action.moveEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.moveEditorToNewWindow")))),
         "workbench.action.copyEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.copyEditorToNewWindow")))),
-        "references-view.findFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("references-view.findFileReferences")))),
         _ => None,
     }
 }
@@ -374,7 +380,7 @@ pub fn render_explorer_blank_menu(
 ) -> ExplorerBlankAction {
     let t = |k| nls.lookup_plain(k);
     let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx).for_explorer(true, true, false);
+    let env = explorer::row_env(ctx, true, true, false);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::ExplorerContext, &env, |m, cmd_id, title, _| {
@@ -401,7 +407,9 @@ pub fn render_explorer_blank_menu(
             if let Some(sc) = explorer::shortcut(cmd_id, platform) {
                 h = h.shortcut(sc);
             }
-            if matches!(act, ExplorerBlankAction::None) {
+            // Clipboard transfers are restricted to a single workspace root.
+            if (env.workspace_folder_count > 1 && cmd_id == "filesExplorer.paste")
+                || matches!(act, ExplorerBlankAction::None) {
                 h.disabled(true);
             } else {
                 routes.push((h.id(), act));

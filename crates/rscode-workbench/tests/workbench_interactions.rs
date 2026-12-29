@@ -19,6 +19,49 @@ fn desktop() -> Harness<WorkbenchApp> {
 }
 
 #[test]
+fn overlaid_action_owns_the_input_hover_even_when_disabled() {
+    let mut h = desktop();
+    h.app.execute_command(rscode_workspace::CommandId::OPEN_SETTINGS);
+    h.settle();
+    let input = h.all(Role::TextInput).into_iter().max_by_key(|e| e.rect().w as i32).unwrap();
+    let (x, y) = (input.rect().right() - 11., input.center().1);
+    h.move_to((x, y));
+    h.advance(Duration::from_millis(1550));
+    for dx in [0., -6.] {
+        h.move_to((x + dx, y));
+        h.settle();
+        assert!(h.find(Role::Label, "Clear Settings Search Input").is_some());
+        assert!(h.find(Role::Label, "Search settings").is_none());
+    }
+}
+
+#[test]
+fn reset_keybinding_tracks_user_edits_even_when_the_default_is_unbound() {
+    use rscode_workbench::vsc_ui::floating_menu::{VscMenuEntry, active_menu_entries};
+    use rscode_workspace::CommandId;
+    for (bindings, reset_disabled) in [
+        ("[]", true),
+        (r#"[{"key":"cmd+s","command":"-workbench.action.files.save"}]"#, false),
+    ] {
+        let mut h = desktop();
+        h.app.apply_user_keybindings_jsonc(Some(bindings.into()));
+        h.app.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
+        h.settle();
+        h.type_text("File: Save");
+        h.advance(Duration::from_millis(500));
+        h.settle();
+        let save = h.app.keybindings_editor.rows.iter().find(|r| r.command == CommandId::SAVE).unwrap();
+        assert_eq!(save.chord.is_some(), reset_disabled);
+        h.secondary_click_at(h.find(Role::Label, &save.title).unwrap().center());
+        h.settle();
+        assert!(active_menu_entries().iter().any(|entry| {
+            matches!(entry, VscMenuEntry::Item { label, disabled, .. }
+                if label == "Reset Keybinding" && *disabled == reset_disabled)
+        }));
+    }
+}
+
+#[test]
 fn status_children_bubble_and_keep_the_original_menu_target() {
     let mut h = desktop();
     for (label, entry) in [("UTF-8", "Editor Encoding"), ("LF", "Editor End of Line")] {
@@ -43,6 +86,36 @@ fn status_children_bubble_and_keep_the_original_menu_target() {
     h.settle();
     assert!(h.find(Role::Label, "Hide Status Bar").is_some());
     assert!(h.find(Role::Label, "Hide 'Editor End of Line'").is_none());
+}
+
+#[test]
+fn navigation_buttons_include_title_visibility_without_layout_actions() {
+    let mut h = desktop();
+    let icons = VsCodeIconTheme::builtin_for_appearance(true);
+    for (name, command) in [
+        ("arrow-left", rscode_workspace::CommandId::NAVIGATE_BACK),
+        ("arrow-right", rscode_workspace::CommandId::NAVIGATE_FORWARD),
+    ] {
+        let glyph = icons.codicon_char(name).unwrap().to_string();
+        let bar = h.app.last_layout.title_bar_rect.unwrap();
+        let point = h.all(Role::Label).iter().find(|e| {
+            let (x, y) = e.center();
+            bar.contains(x, y) && e.name() == Some(glyph.as_str())
+        }).unwrap().center();
+        h.secondary_click_at(point);
+        h.settle();
+        let menu = active_menu_rect().unwrap();
+        assert_eq!(menu.h, 141.);
+        for item in ["Command Center", "Navigation Controls", "Layout Controls", "Integrated Browser"] {
+            assert!(h.find(Role::Label, item).is_some(), "{item}");
+        }
+        assert!(h.find(Role::Label, "Customize Layout...").is_none());
+        h.click(Role::Label, "Configure Keybinding");
+        h.settle();
+        assert_eq!(h.app.keybindings_editor.query, command.0);
+        h.key(Key::Escape);
+        h.settle();
+    }
 }
 
 #[test]

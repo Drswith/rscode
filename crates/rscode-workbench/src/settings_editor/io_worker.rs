@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use rscode_core::BufferId;
+use rscode_core::{BufferId, TextBuffer};
 use rscode_workspace::settings::{mutate_jsonc_setting, parse_jsonc_object};
 use rscode_workspace::{ResolvedSettings, WorkspaceIndex, is_application_scoped, read_vscode_user_settings};
 use serde_json::{Map, Value};
@@ -43,6 +43,8 @@ pub(crate) enum SettingsIoRequest {
         open_buf_override: Option<String>,
     },
     OpenSettingsJson {
+        group_id: u64,
+        buffer_id: BufferId,
         scope: SettingsScopeTab,
         target_path: PathBuf,
         fallback_jsonc: String,
@@ -61,6 +63,8 @@ pub(crate) enum SettingsIoEvent {
         status: Option<(bool, String)>,
     },
     SettingsFileReady {
+        group_id: u64,
+        buffer: Box<TextBuffer>,
         scope: SettingsScopeTab,
         path: PathBuf,
     },
@@ -135,10 +139,12 @@ impl SettingsIoWorker {
                             open_buf_override.as_deref(),
                         ),
                         SettingsIoRequest::OpenSettingsJson {
+                            group_id,
+                            buffer_id,
                             scope,
                             target_path,
                             fallback_jsonc,
-                        } => handle_open_json(scope, target_path, &fallback_jsonc),
+                        } => handle_open_json(group_id, buffer_id, scope, target_path, &fallback_jsonc),
                         SettingsIoRequest::SaveBuffers(items) => handle_save_buffers(items),
                         SettingsIoRequest::Shutdown => break,
                     };
@@ -326,6 +332,8 @@ fn handle_import(
 }
 
 fn handle_open_json(
+    group_id: u64,
+    buffer_id: BufferId,
     scope: SettingsScopeTab,
     target_path: PathBuf,
     fallback_jsonc: &str,
@@ -340,7 +348,14 @@ fn handle_open_json(
             return SettingsIoEvent::Error(err.to_string());
         }
     }
+    let bytes = match fs::read(&target_path) {
+        Ok(bytes) => bytes,
+        Err(err) => return SettingsIoEvent::Error(format!("failed to read {}: {err}", target_path.display())),
+    };
+    let buffer = TextBuffer::from_bytes_auto_detect(buffer_id, Some(target_path.clone()), &bytes);
     SettingsIoEvent::SettingsFileReady {
+        group_id,
+        buffer: Box::new(buffer),
         scope,
         path: target_path,
     }
@@ -493,8 +508,12 @@ impl crate::WorkbenchApp {
             SettingsScopeTab::Workspace => self.settings_editor.memory_workspace_jsonc.clone(),
             SettingsScopeTab::Folder => self.settings_editor.memory_folder_jsonc.clone(),
         };
-        let worker = self.ensure_settings_io_worker();
-        worker.send(SettingsIoRequest::OpenSettingsJson {
+        let group_id = self.editor_groups.active_group_id;
+        let buffer_id = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        self.ensure_settings_io_worker().send(SettingsIoRequest::OpenSettingsJson {
+            group_id,
+            buffer_id,
             scope,
             target_path,
             fallback_jsonc,
@@ -569,7 +588,11 @@ impl crate::WorkbenchApp {
                     self.last_settings_error = None;
                     self.settings_editor.status_banner = status;
                 }
-                SettingsIoEvent::SettingsFileReady { scope, path } => {
+                SettingsIoEvent::SettingsFileReady { group_id, buffer, scope, path } => {
+                    // A late reply belongs to its initiating group. Never target a replacement.
+                    if self.editor_groups.root.find_group(group_id).is_none() {
+                        continue;
+                    }
                     let tab_path = if scope == SettingsScopeTab::Workspace
                         && let Some(root) = self.workspace_index.as_ref().map(WorkspaceIndex::root)
                         && let Ok(rel) = path.strip_prefix(root)
@@ -579,9 +602,14 @@ impl crate::WorkbenchApp {
                         path.clone()
                     };
                     let opened = if self.workspace_index.is_some() {
-                        self.open_file(&tab_path, false)
+                        let id = self.cache_loaded_document(&tab_path, *buffer);
+                        if group_id == self.editor_groups.active_group_id {
+                            self.open_file(&tab_path, false)
+                        } else {
+                            self.show_loaded_document_in_group(&tab_path, id, false, false, group_id)
+                        }
                     } else {
-                        self.open_external_settings_buffer(&path)
+                        self.show_external_settings_buffer(&path, *buffer, group_id)
                     };
                     if opened {
                         self.settings_editor.status_banner = None;
@@ -619,3 +647,6 @@ impl crate::WorkbenchApp {
     }
 
 }
+
+#[cfg(test)]
+mod tests;

@@ -7,7 +7,7 @@ mod compact;
 mod flat;
 
 use crate::explorer::row::ROW_HEIGHT;
-pub use compact::render_explorer_tree_compact;
+pub(crate) use compact::render_with_resources;
 pub use flat::render_explorer_tree;
 
 use std::path::{Path, PathBuf};
@@ -119,7 +119,7 @@ pub(super) fn render_explorer_row_prefix(
                     );
                 }
             });
-        let rect = hit.decoration(twistie);
+        let rect = hit.twistie(twistie);
         if !folders {
             return (None, rect);
         }
@@ -391,7 +391,7 @@ fn parent_dir_for_row(rel_path: &Path, is_dir: bool) -> PathBuf {
     }
 }
 
-fn render_inline_input(
+pub(super) fn render_inline_input(
     ui: &mut Ui<'_>,
     edit: &mut ExplorerInlineEdit,
     depth: u16,
@@ -429,6 +429,10 @@ fn render_inline_input(
 }
 
 fn blank_action(action: crate::menus::ExplorerBlankAction) -> Option<ExplorerAction> {
+    root_action(action, Path::new(""))
+}
+
+pub(super) fn root_action(action: crate::menus::ExplorerBlankAction, path: &Path) -> Option<ExplorerAction> {
     use crate::menus::ExplorerBlankAction as Blank;
     let id = match action {
         Blank::None => return None,
@@ -438,7 +442,7 @@ fn blank_action(action: crate::menus::ExplorerBlankAction) -> Option<ExplorerAct
         Blank::RevealInFileManager => "revealFileInOS",
         Blank::Command(ref id) => id,
     };
-    Some(row_command(id)?(Path::new(""), "", true))
+    Some(row_command(id)?(path, "", true))
 }
 
 fn map_explorer_menu_command(
@@ -500,4 +504,30 @@ fn row_routes_retain_the_clicked_path_and_require_a_handler() {
     let route = row_command("filesExplorer.findInFolder").unwrap();
     assert!(matches!(route(path, "file.rs", false), ExplorerAction::FindInFolder { rel_path } if rel_path == Path::new("src")));
     assert!(row_command("unknown.provider.action").is_none());
+}
+
+/// Compact/UX-aware Explorer tree renderer supporting `explorer.compactFolders` segments,
+/// per-segment hover underline, `Left`/`Right`/`Home`/`End` focus ring, segment-scoped context
+/// menus, `list.filterMatchBackground` span highlights, and collapsed-folder match count badges.
+#[allow(clippy::too_many_arguments)]
+pub fn render_explorer_tree_compact(
+    ui: &mut Ui<'_>,
+    rows: &[rscode_workspace::CompactTreeRow],
+    ux: &mut crate::explorer::compact::ExplorerUxState,
+    active_path: Option<&Path>,
+    file_diagnostics: &std::collections::HashMap<PathBuf, lsp_types::DiagnosticSeverity>,
+    inline_edit: &mut Option<ExplorerInlineEdit>,
+    theme: &ThemePackage,
+    icons: &VsCodeIconTheme,
+    icon_bitmaps: &std::collections::HashMap<u32, cpui::Bitmap>,
+    font_kinds: WorkbenchFontKinds,
+    keymap: &rscode_workspace::KeychordMachine,
+    when_ctx: rscode_workspace::WhenContext,
+    extensions: Option<&crate::extensions::ExtensionsState>,
+    nls: &rscode_workspace::nls::NlsCatalog,
+) -> ExplorerAction {
+    render_with_resources(
+        ui, rows, ux, active_path, file_diagnostics, inline_edit, theme, icons, icon_bitmaps,
+        font_kinds, keymap, when_ctx, extensions, nls, None, None,
+    )
 }

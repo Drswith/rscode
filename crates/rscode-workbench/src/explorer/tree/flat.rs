@@ -12,7 +12,6 @@ use crate::extensions::ExtensionsState;
 use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
-use crate::vsc_ui::VscHoverTooltip;
 use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
 use super::{
@@ -294,7 +293,7 @@ fn render_single_row(
     if row_resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    VscHoverTooltip::show_explorer_row(ui, &row_resp, rel_path.display());
+    hit.resource_hover(ui, &row_resp, rel_path.display());
 
     let mut action = ExplorerAction::None;
     let row_resp = hit.target(row_resp);

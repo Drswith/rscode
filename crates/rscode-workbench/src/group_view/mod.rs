@@ -9,20 +9,6 @@ mod tab_geometry;
 mod tabs;
 mod watermark;
 
-struct TabPath<'a>(Option<&'a Path>, &'a Path);
-
-impl std::fmt::Display for TabPath<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(root) = self.0 && self.1.is_relative() {
-            write!(f, "{}", root.display())?;
-            if !root.as_os_str().as_encoded_bytes().ends_with(std::path::MAIN_SEPARATOR_STR.as_bytes()) {
-                f.write_str(std::path::MAIN_SEPARATOR_STR)?;
-            }
-        }
-        self.1.display().fmt(f)
-    }
-}
-
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
@@ -106,6 +92,7 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) diff_tabs: &'a HashMap<u64, DiffTabState>,
     pub(crate) empty_folds: &'a BTreeSet<u32>,
     pub(crate) diagnostics_revision: u64,
+    pub(crate) decorations: Option<&'a crate::DiagnosticsStore>,
     pub(crate) inlay_hints_revision: u64,
     pub(crate) debug_gutter_revision: u64,
     pub(crate) settings_revision: u64,

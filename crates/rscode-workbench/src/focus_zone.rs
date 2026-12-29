@@ -326,6 +326,15 @@ pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
         c.set(st);
     });
 
+    if !std::mem::take(&mut app.multi_root.rendered_root_tree)
+        || current_focus_zone() != FocusZone::Explorer
+        || !ui.window_focused()
+        || app.editor_focused
+        || app.terminal_focused
+    {
+        app.multi_root.focused_root = None;
+    }
+
     ui.local_mut("picker-focus", PickerFocus::default, |focus| {
         if !quick_input_open {
             *focus = PickerFocus {

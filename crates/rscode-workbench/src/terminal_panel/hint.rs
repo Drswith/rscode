@@ -33,7 +33,7 @@ impl WorkbenchApp {
         if width <= 240.0 {
             return;
         }
-        let left = grid.x - rect.x + if self.terminals.len() > 1
+        let left = grid.x - rect.x + if self.terminal_tabs_visible()
             && self.terminal_settings.tabs_location == crate::settings::runtime::TerminalTabsLocation::Left
         {
             let edge = if self.shell_metrics.is_modern() { crate::vsc_ui::STROKE_THICKNESS } else { 0.0 };
