@@ -141,6 +141,38 @@ fn parses_vscode_hex_colors_and_dark_modern_tokens() {
 }
 
 #[test]
+fn connected_tabs_inherit_the_header_until_explicitly_overridden() {
+    for (kind, default) in [("dark", 0x252526), ("light", 0xf3f3f3)] {
+        let base = ThemeLoader::load_from_jsonc("legacy", &json!({"type": kind}).to_string()).unwrap();
+        assert_eq!(base.colors.connected_tabs_bg, Rgba8::rgb(default));
+        let header = base.with_color_customizations(&json!({
+            "editorGroupHeader.tabsBackground": "#20304080"
+        }));
+        assert_eq!(header.colors.connected_tabs_bg, Rgba8::rgba(0x20304080));
+        let custom = header.with_color_customizations(&json!({
+            "editorGroupHeader.connectedTabsBackground": "#87654300"
+        }));
+        assert_eq!(custom.colors.connected_tabs_bg, Rgba8::rgba(0x87654300));
+        assert_eq!(custom.colors.connected_tab_hover_bg, custom.colors.connected_tabs_bg.mix(custom.colors.foreground, 0.06));
+        let changed = custom.with_color_customizations(&json!({
+            "editorGroupHeader.tabsBackground": "#102030"
+        }));
+        assert_eq!(changed.colors.connected_tabs_bg, custom.colors.connected_tabs_bg);
+        let reset = changed.with_color_customizations(&json!({
+            "editorGroupHeader.connectedTabsBackground": "default"
+        }));
+        assert_eq!(reset.colors.connected_tabs_bg, Rgba8::rgb(0x102030));
+        let reset = reset.with_color_customizations(&json!({"modernUI.shellBackground": "#112233"}));
+        let reset = reset.with_color_customizations(&json!({"editorGroupHeader.tabsBackground": "default"}));
+        assert_eq!(reset.colors.connected_tabs_bg, Rgba8::rgb(default));
+        assert_eq!(reset.colors.shell_bg, Rgba8::rgb(0x112233));
+    }
+    let modern = ThemePackage::dark_2026();
+    let changed = modern.with_color_customizations(&json!({"editor.background": "#112233"}));
+    assert_eq!(changed.colors.connected_tabs_bg, modern.colors.connected_tabs_bg);
+}
+
+#[test]
 fn high_contrast_chrome_uses_the_contributed_scheme_and_contrast_border() {
     for (scheme, bg, border) in [
         ("hcDark", 0x000000, 0x6FC3DF),

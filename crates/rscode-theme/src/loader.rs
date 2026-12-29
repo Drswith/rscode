@@ -322,6 +322,7 @@ impl ThemeLoader {
             colors,
             default_editor_bg,
             explicit_panel_bg,
+            connected_tabs_override: modern.connected_tabs_bg,
             high_contrast,
             syntax_table,
         }

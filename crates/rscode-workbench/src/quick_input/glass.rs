@@ -134,6 +134,9 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
         (
             c.title_bar_bg, c.connected_tabs_bg,
             c.breadcrumb.foreground,
+            c.side_bar_bg,
+            app.last_layout.sidebars()
+                .map(|bar| bar.map(|r| [r.x, r.y, r.w, r.h].map(f32::to_bits))),
         ),
     );
     let layer = ui.local(key, || {
@@ -290,6 +293,8 @@ pub(super) fn paint(app: &WorkbenchApp, ui: &mut Ui<'_>, rect: Rect) {
                 snap.palette.background.mix(snap.palette.foreground, ink)
             } else if panel.is_some_and(|p| p.contains(x, y)) {
                 c.panel_bg.mix(c.panel_title_active_fg, ink)
+            } else if app.last_layout.sidebar_contains(x, y) {
+                c.side_bar_bg
             } else if editor_visible && canvas.contains(x, y) {
                 c.editor_bg.mix(c.editor_fg, ink)
             } else {

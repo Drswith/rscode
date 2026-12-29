@@ -259,8 +259,7 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     let colors = &app.colors;
     let full = (brightness(colors.editor_fg) - brightness(colors.editor_bg)).abs().max(1.);
     let editor = editor_ink(app, ui, &mut add, full);
-    let sidebars = [app.last_layout.side_bar_rect, app.last_layout.secondary_side_bar_rect];
-    if editor.is_none() && sidebars.iter().all(Option::is_none) {
+    if editor.is_none() && app.last_layout.sidebars().iter().all(Option::is_none) {
         return None;
     }
     let (rect, tabs, active, checked_panel) = editor.unwrap_or_default();
@@ -292,7 +291,7 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         let on_tab = tabs.contains(x, y);
         let in_panel = panel.is_some_and(|p| p.contains(x, y));
         // A sidebar remains behind the glass even when the workspace has no open tab.
-        let sidebar = sidebars.iter().flatten().any(|r| r.contains(x, y));
+        let sidebar = app.last_layout.sidebar_contains(x, y);
         let sampled = rect.contains(x, y) || in_panel || on_tab || crumbs || ink != 0.;
         if !sidebar && (editor.is_none() || !sampled) {
             rgba.extend_from_slice(&[0; 4]);

@@ -134,6 +134,7 @@ fn empty_window_split_closes_via_header_and_watermark_clicks() {
     let mut harness = Harness::with(setup, app);
     // No `Close Group` button in single-group watermark.
     assert!(harness.find(Role::Label, "Close Group").is_none());
+    assert!(harness.app.group_more_button_rect_for_test(single_id).is_none());
 
     // Split empty window -> 2 empty groups.
     harness.shortcut(Shortcut::command('\\'));
