@@ -418,12 +418,10 @@ pub(crate) fn render_timeline_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 if let Ok(g) = wake_slot.lock() && let Some(w) = g.as_ref() { w.wake(); }
             })
         });
-    }
-    if !folder && let Some(file_path) = path && let Some((root, rel)) = resolve_timeline_pair(&app.multi_root.workspace, app.workspace_index.as_ref(), file_path)
-        && !app.timeline_state.local_history().matches_resource(root, rel)
-    {
-        let wake = app.make_wake_cb();
-        app.timeline_state.local_history_mut().ensure_entries(&root.join(rel), false, wake);
+        if !folder && !app.timeline_state.local_history().matches_resource(root, rel) {
+            let wake = app.make_wake_cb();
+            app.timeline_state.local_history_mut().ensure_entries(&root.join(rel), false, wake);
+        }
     }
     let local_entries = app.timeline_state.local_history().entries();
     let has_local = has_file && !folder && !local_entries.is_empty();
