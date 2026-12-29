@@ -105,12 +105,17 @@ fn panel_labels(app: &WorkbenchApp, ui: &Ui<'_>, mut emit: impl FnMut(Rect, f32,
     }
 }
 
-// shortcut: approximate visible editor glyph coverage as in Quick Input until cpui
-// exposes backdrop filtering. Keep the solid tint on wrapped, folded or scrolled-X views.
-fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
-    if !app.shell_metrics.is_modern() {
-        return None;
-    }
+fn brightness(c: Rgba8) -> f32 {
+    f32::from(c.r) + f32::from(c.g) + f32::from(c.b)
+}
+
+// shortcut: approximate editor glyph coverage until cpui exposes backdrop filtering.
+fn editor_ink(
+    app: &WorkbenchApp,
+    ui: &Ui<'_>,
+    mut add: impl FnMut(f32, f32, f32),
+    full: f32,
+) -> Option<(Rect, Rect, Rect, Rect)> {
     let group = app.editor_groups.active_group()?;
     let tab = group.active_tab_ref()?;
     let view = app.tab_views.get(&tab.id)?;
@@ -125,26 +130,6 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
     {
         return None;
     }
-    let settings = app.resolved_settings();
-    if settings
-        .effective_value("workbench.modernUIFrostedGlass", None)
-        .is_some_and(|v| v.as_bool() == Some(false))
-        || settings
-            .effective_value("workbench.reduceTransparency", None)
-            .is_some_and(|v| v == "on")
-    {
-        return None;
-    }
-    // layoutService.ts:64–68 and frostedGlass.contribution.ts:64–78.
-    let opacity = settings
-        .effective_value("workbench.modernUIFrostedGlassOpacity", None)
-        .and_then(|v| v.as_f64())
-        .unwrap_or(80.0)
-        .clamp(50.0, 100.0) as f32
-        / 100.0;
-    if opacity >= 1.0 {
-        return None;
-    }
     let metrics = ui.font_system().metrics(Font::mono(opts.font_size));
     let buf = &entry.buffer;
     let layout = EditorLayout::compute_with_metrics(
@@ -153,25 +138,9 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         opts.line_height,
         opts.line_numbers,
     );
-    let bounds = app.last_layout.bounds;
-    let w = (bounds.w / STEP).ceil() as usize;
-    let h = (bounds.h / STEP).ceil() as usize;
-    if w == 0 || h == 0 {
-        return None;
-    }
-    let mut density = vec![0.0; w * h];
-    let mut add = |x: f32, y: f32, area: f32| {
-        let col = (x - bounds.x) / STEP;
-        let row = (y - bounds.y) / STEP;
-        if (0.0..w as f32).contains(&col) && (0.0..h as f32).contains(&row) {
-            density[row as usize * w + col as usize] += area / (STEP * STEP);
-        }
-    };
     let colors = &app.colors;
     // Preserve the contrast of colored tokens when projecting onto a single density plane.
-    let brightness = |c: Rgba8| f32::from(c.r) + f32::from(c.g) + f32::from(c.b);
     let contrast = |fg| (brightness(fg) - brightness(colors.editor_bg)).abs();
-    let full = contrast(colors.editor_fg).max(1.0);
     // minimapCharRenderer.ts:17–18 softens dark glyphs on light surfaces, as in Quick Input.
     let soften = if app.is_dark_theme { 1.0 } else { 50.0 / 60.0 };
     let caret = buf.selections().primary();
@@ -265,11 +234,41 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         }
     }
     let (tabs, active, checked_panel) = chrome_ink(app, ui, rect, group, tab, &mut add);
+    Some((rect, tabs, active, checked_panel))
+}
+
+fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
+    if !app.shell_metrics.is_modern() {
+        return None;
+    }
+    let opacity = crate::quick_input::glass::opacity(app)?;
+    let bounds = app.last_layout.bounds;
+    let w = (bounds.w / STEP).ceil() as usize;
+    let h = (bounds.h / STEP).ceil() as usize;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut density = vec![0.0; w * h];
+    let mut add = |x: f32, y: f32, area: f32| {
+        let col = (x - bounds.x) / STEP;
+        let row = (y - bounds.y) / STEP;
+        if (0.0..w as f32).contains(&col) && (0.0..h as f32).contains(&row) {
+            density[row as usize * w + col as usize] += area / (STEP * STEP);
+        }
+    };
+    let colors = &app.colors;
+    let full = (brightness(colors.editor_fg) - brightness(colors.editor_bg)).abs().max(1.);
+    let editor = editor_ink(app, ui, &mut add, full);
+    let sidebars = [app.last_layout.side_bar_rect, app.last_layout.secondary_side_bar_rect];
+    if editor.is_none() && sidebars.iter().all(Option::is_none) {
+        return None;
+    }
+    let (rect, tabs, active, checked_panel) = editor.unwrap_or_default();
     list_ink(app, ui, |x, y, area, fg, bg| {
         let delta = (brightness(fg.composite_over(bg)) - brightness(bg)).abs();
         add(x, y, area * delta / full);
     });
-    let panel = app.last_layout.panel_rect;
+    let panel = app.last_layout.panel_rect.filter(|_| editor.is_some());
     let header = app.shell_metrics.panel_header_height() + STROKE_THICKNESS;
     // menu.ts:1825 blurs the connected tab rail along with its foreground.
     let rail = panel.map(|r| {
@@ -292,7 +291,10 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
         let crumbs = x >= rect.x && x < rect.right() && y < rect.y && y >= tabs.bottom();
         let on_tab = tabs.contains(x, y);
         let in_panel = panel.is_some_and(|p| p.contains(x, y));
-        if !rect.contains(x, y) && !in_panel && !on_tab && !crumbs && ink == 0.0 {
+        // A sidebar remains behind the glass even when the workspace has no open tab.
+        let sidebar = sidebars.iter().flatten().any(|r| r.contains(x, y));
+        let sampled = rect.contains(x, y) || in_panel || on_tab || crumbs || ink != 0.;
+        if !sidebar && (editor.is_none() || !sampled) {
             rgba.extend_from_slice(&[0; 4]);
             continue;
         }
@@ -307,6 +309,8 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
                 .mix(colors.connected_tabs_bg, rail.as_ref().map_or(0., |v| v[i]))
         } else if on_tab {
             colors.connected_tabs_bg
+        } else if sidebar {
+            colors.side_bar_bg
         } else {
             colors.menu.background
         };
@@ -316,6 +320,8 @@ fn backdrop(app: &WorkbenchApp, ui: &Ui<'_>) -> Option<(Rect, Bitmap)> {
             colors.modern_tab_active_fg.composite_over(bg)
         } else if strip {
             colors.panel_title_inactive_fg.composite_over(bg)
+        } else if sidebar {
+            colors.side_bar_fg.composite_over(bg)
         } else if on_tab && !active.contains(x, y) {
             colors.tab_inactive_fg.composite_over(bg)
         } else {

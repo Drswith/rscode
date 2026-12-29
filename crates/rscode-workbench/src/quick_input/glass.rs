@@ -8,6 +8,10 @@ const SIGMA: f32 = 12.0;
 const STEP: f32 = SIGMA / 2.0;
 
 pub(crate) fn opacity(app: &WorkbenchApp) -> Option<f32> {
+    // frostedGlass.css excludes both high-contrast schemes from all glass surfaces.
+    if app.active_theme().is_high_contrast() {
+        return None;
+    }
     let settings = app.resolved_settings();
     if settings
         .effective_value("workbench.modernUIFrostedGlass", None)
