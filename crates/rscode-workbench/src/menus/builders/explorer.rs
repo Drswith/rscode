@@ -114,7 +114,7 @@ pub(super) fn route(id: &str) -> ExplorerMenuCommand {
     }
 }
 
-pub(super) fn shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str> {
+pub(crate) fn shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str> {
     // fileCommands.ts:86–91.
     if cmd_id == "explorer.openToSide" {
         return Some(if platform == Platform::MacOs {

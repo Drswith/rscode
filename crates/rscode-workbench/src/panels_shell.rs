@@ -85,6 +85,7 @@ impl WorkbenchApp {
         let is_dark = self.is_dark_theme;
         let side_bar_fg = to_cpui_color(self.colors.side_bar_fg);
         let side_bar_location = self.side_bar_location;
+        let has_folders = self.explorer_has_folders();
         let view_drag = &mut self.view_drag;
         let last_layout = &self.last_layout;
         let icons = if is_dark { &self.icon_theme_dark } else { &self.icon_theme_light };
@@ -257,6 +258,8 @@ impl WorkbenchApp {
                     ui,
                     resp,
                     explorer_panes,
+                    &self.view_containers,
+                    has_folders,
                 );
             }
             if let Some(resp) = &scm_more_resp {

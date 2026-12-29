@@ -131,7 +131,6 @@ fn wrap_tabs_grows_the_tab_strip() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn active_last_tab_is_visible_in_a_long_strip() {
     let names: Vec<_> = (0..30).map(|i| format!("file-{i:02}.txt")).collect();
     let (_ws, h) = tabs(&names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -207,7 +206,6 @@ fn long_preview_label_retains_the_complete_accessible_name() {
     assert!(strip(&h).iter().any(|title| title == LONG));
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn long_preview_label_fits_inside_the_maximum_tab() {
     let (_ws, mut h) = tabs(&[SHORT]);
     h.resize(1700., 768.);

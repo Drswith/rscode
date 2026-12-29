@@ -82,6 +82,10 @@ pub struct ShellMetrics {
     pub spacing: f32,
     /// Active tab style (`connected` or `pill`).
     pub tab_style: EditorTabStyle,
+    /// Whether ordinary tabs use the 400px fit limit.
+    pub fit_tabs: bool,
+    /// Whether pinned tabs use fixed 80px slots.
+    pub shrink_pinned_tabs: bool,
     /// Whether inactive tabs reserve trailing space for close `×`.
     pub tab_action_reserve_space: bool,
     /// Whether sidebar/panel view headers render in uppercase.
@@ -105,6 +109,8 @@ impl ShellMetrics {
             corner_radius: DEFAULT_CARD_RADIUS,
             spacing: DEFAULT_CARD_SPACING,
             tab_style: EditorTabStyle::Connected,
+            fit_tabs: true,
+            shrink_pinned_tabs: false,
             tab_action_reserve_space: false,
             uppercase_view_headers: false,
             activity_bar_compact: false,
@@ -119,6 +125,8 @@ impl ShellMetrics {
             corner_radius: 0.0,
             spacing: 0.0,
             tab_style: EditorTabStyle::Connected,
+            fit_tabs: true,
+            shrink_pinned_tabs: false,
             tab_action_reserve_space: false,
             uppercase_view_headers: false,
             activity_bar_compact: false,
@@ -133,6 +141,8 @@ impl ShellMetrics {
             corner_radius: 0.0,
             spacing: 0.0,
             tab_style: EditorTabStyle::Connected,
+            fit_tabs: true,
+            shrink_pinned_tabs: false,
             tab_action_reserve_space: true,
             uppercase_view_headers: true,
             activity_bar_compact: false,
@@ -142,8 +152,12 @@ impl ShellMetrics {
     /// Resolves [`ShellMetrics`] from an immutable [`ResolvedSettings`] snapshot.
     #[must_use]
     pub fn from_resolved(resolved: &ResolvedSettings) -> Self {
+        let fit_tabs = !matches!(resolved.effective_value("workbench.editor.tabSizing", None)
+            .as_ref().and_then(Value::as_str), Some("shrink" | "fixed"));
+        let shrink_pinned_tabs = resolved.effective_value("workbench.editor.pinnedTabSizing", None)
+            .as_ref().and_then(Value::as_str) == Some("shrink");
         if !resolved.workbench_modern_ui() {
-            return Self::classic();
+            return Self { fit_tabs, shrink_pinned_tabs, ..Self::classic() };
         }
         let density = resolved.window_density_layout();
         let is_compact = density.trim().eq_ignore_ascii_case("compact");
@@ -173,6 +187,8 @@ impl ShellMetrics {
             corner_radius,
             spacing,
             tab_style,
+            fit_tabs,
+            shrink_pinned_tabs,
             tab_action_reserve_space: resolved.workbench_tab_action_reserve_space(),
             uppercase_view_headers: resolved.workbench_modern_ui_uppercase_view_headers(),
             activity_bar_compact: resolved.workbench_activity_bar_compact(),

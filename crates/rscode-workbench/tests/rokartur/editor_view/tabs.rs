@@ -84,11 +84,22 @@ fn activate(h: &mut Desktop, index: usize) {
     );
 }
 
+// Tab layout extends past the horizontal clip. Keep hit and visibility checks on title().
+fn layout_title(h: &Desktop, name: &str) -> Rect {
+    let top = h.app.last_layout.editor_rect.y;
+    let bottom = h.app.active_tab_view().unwrap().last_rect.y - rscode_workbench::vsc_ui::BREADCRUMBS_HEIGHT;
+    h.all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(name) && (top..bottom).contains(&e.center().1))
+        .unwrap_or_else(|| panic!("missing tab {name}"))
+        .rect()
+}
+
 // Classic tabs use the same icon and padding on both names. The distance
 // between title starts gives the full first-tab width including Close.
 fn first_width(h: &Desktop, a: &str, b: &str) -> f32 {
-    let first = title(h, a).unwrap();
-    let second = title(h, b).unwrap();
+    let first = layout_title(h, a);
+    let second = layout_title(h, b);
     assert_eq!(first.y, second.y);
     second.x - first.x
 }
@@ -101,7 +112,6 @@ fn legacy_first_tab_keeps_the_120px_minimum() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn legacy_fit_tabs_use_the_smaller_of_120_and_available_width() {
     let (_ws, mut h) = tabs(&[SHORT, LONG], false, serde_json::json!({}));
     for width in [300., 95., 300.] {
@@ -128,7 +138,7 @@ fn wrapped_legacy_fit_tabs_grow_to_fill_their_row_beyond_the_unwrapped_cap() {
         );
         for _ in 0..2 {
             layout(&mut h, 700.);
-            let [a, b, c] = names.map(|s| title(&h, s).unwrap());
+            let [a, b, c] = names.map(|s| layout_title(&h, s));
             assert_eq!(a.y, b.y);
             assert!(
                 c.y >= b.bottom(),
@@ -177,7 +187,6 @@ fn connected_tab_shoulders_keep_the_neighbor_hover_fill() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn connected_fit_tabs_reveal_clickable_close_without_add_tab() {
     let (_ws, mut h) = tabs(
         &[
@@ -207,7 +216,6 @@ fn connected_fit_tabs_reveal_clickable_close_without_add_tab() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn shrink_tabs_continue_to_use_available_space_for_exceptionally_long_labels() {
     let (_ws, mut h) = tabs(
         &[SHORT, LONG],
@@ -260,7 +268,7 @@ fn wrapped_legacy_fit_tabs_reflow_on_resize_and_release_row_end_bases() {
         (700., [0, 0, 1, 2]),
     ] {
         layout(&mut h, width);
-        let ys = names.map(|s| title(&h, s).unwrap().y);
+        let ys = names.map(|s| layout_title(&h, s).y);
         let rows = ys.map(|y| ((y - ys[0]) / 28.).round() as i32);
         assert!(
             rows == expected,
@@ -269,7 +277,6 @@ fn wrapped_legacy_fit_tabs_reflow_on_resize_and_release_row_end_bases() {
     }
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn fit_tabs_cap_exceptionally_long_labels_while_preserving_normal_widths_and_scrolling() {
     let (_ws, mut h) = tabs(&[SHORT, NORMAL, LONG], false, serde_json::json!({}));
     h.app.editor_groups.active_group_mut().unwrap().tabs[1].is_preview = true;
@@ -294,8 +301,8 @@ fn fit_tabs_reapply_the_viewport_limit_when_the_rows_are_too_tall() {
         serde_json::json!({"workbench.editor.wrapTabs":true}),
     );
     layout(&mut h, 240.);
-    let first = title(&h, LONG).unwrap();
-    let second = title(&h, SHORT).unwrap();
+    let first = layout_title(&h, LONG);
+    let second = layout_title(&h, SHORT);
     assert!(
         second.y >= first.bottom(),
         "[RK-3458] At 240px with sufficient height the short tab should wrap below the long tab, both stayed on the first row"

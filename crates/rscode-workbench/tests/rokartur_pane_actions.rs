@@ -212,7 +212,25 @@ fn context(h: &mut Desktop, p: (f32, f32)) -> Vec<Entry> {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
+fn folders_visibility_menu_preserves_roots_and_can_restore_a_hidden_tree() {
+    let (_ws, mut h) = workspace();
+    let sb = side(&h);
+    let rows = context(&mut h, (sb.x + 37., sb.y + 17.));
+    assert!(item(&rows, "Folders", true, true).is_some());
+    assert!(item(&more(&mut h), "Folders", true, true).is_some());
+    h.click_at(h.find(Role::Label, "Folders").unwrap().center());
+    h.settle();
+    assert!(h.app.explorer_panes.is_visible(Pane::Folders));
+    close(&mut h);
+    h.app.explorer_panes.set_visible(Pane::Folders, false);
+    h.settle();
+    assert!(item(&more(&mut h), "Folders", false, false).is_some());
+    h.click_at(h.find(Role::Label, "Folders").unwrap().center());
+    h.settle();
+    assert!(h.app.explorer_panes.is_visible(Pane::Folders));
+}
+
+#[test]
 fn a_right_click_on_a_pane_header_hides_the_view_and_lists_the_container_toggles() {
     let (_ws, mut h) = workspace();
     let p = center(h.app.explorer_panes.stack.header_rects[1]);

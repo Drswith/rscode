@@ -14,15 +14,20 @@ use rscode_workspace::CommandId;
 
 #[test]
 fn settled_full_workbench_steady_frames_allocate_zero() {
-    measure_full_workbench(false);
+    measure_full_workbench(false, false);
 }
 
 #[test]
 fn m25_custom_terminal_title_steady_frames_allocate_zero() {
-    measure_full_workbench(true);
+    measure_full_workbench(true, false);
 }
 
-fn measure_full_workbench(custom_title: bool) {
+#[test]
+fn settled_open_editors_across_groups_allocate_zero() {
+    measure_full_workbench(false, true);
+}
+
+fn measure_full_workbench(custom_title: bool, open_editors: bool) {
     let mut fonts = cpui_test::fonts();
     let kinds = WorkbenchApp::configure_fonts(&mut fonts);
     let mut renderer = Offscreen::with_fonts(1280.0, 800.0, 1.0, &fonts).unwrap();
@@ -35,6 +40,15 @@ fn measure_full_workbench(custom_title: bool) {
     app.side_bar_visible = true;
     app.panel_visible = true;
     app.execute_command(CommandId::SPLIT_EDITOR);
+    if open_editors {
+        app.apply_settings_jsonc(
+            Some(r#"{"explorer.openEditors.sortOrder":"alphabetical"}"#), None,
+        ).unwrap();
+        app.explorer_panes.set_visible(rscode_workbench::ExplorerPaneId::OpenEditors, true);
+        assert!(app.apply_edit_for_test(rscode_core::EditCommand::InsertText("x".into())));
+        app.execute_command(CommandId::PIN_EDITOR);
+        assert!(app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().is_sticky);
+    }
 
     if custom_title {
         app.apply_settings_jsonc(

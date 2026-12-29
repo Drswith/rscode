@@ -224,3 +224,25 @@ fn open_editors_chord_reveals_and_expands_the_pane() {
     assert!(h.app.explorer_panes.is_expanded(OpenEditors));
     assert_eq!(current_focus_zone(), FocusZone::Explorer);
 }
+
+#[test]
+fn closing_a_shared_group_only_confirms_the_last_dirty_copy() {
+    use rscode_workspace::CommandId;
+
+    let mut h = desktop();
+    h.app.force_close_editor_group(h.app.editor_groups.active_group_id);
+    let id = h.app.open_memory_buffer("shared.rs".into(), "", false);
+    h.settle();
+    h.type_text("draft");
+    h.settle();
+    h.app.execute_command(CommandId::SPLIT_EDITOR);
+    assert!(h.app.editor_groups.active_group().unwrap().active_tab_ref().unwrap().is_dirty);
+    h.shortcut(cpui::Shortcut::command('k'));
+    h.shortcut(cpui::Shortcut::new('w'));
+    h.settle();
+    assert!(h.app.pending_close_group.is_none());
+    assert_eq!(h.app.editor_groups.leaf_count(), 1);
+    assert_eq!(h.app.buffer_text_and_dirty(id), Some(("draft".into(), true)));
+    h.app.execute_command(CommandId::CLOSE_EDITOR_GROUP);
+    assert_eq!(h.app.pending_close_group.as_ref().unwrap().dirty_titles, ["shared.rs"]);
+}

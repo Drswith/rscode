@@ -26,16 +26,10 @@ fn tabs(names: &[&str], pins: usize, modern: bool, extra: serde_json::Value) -> 
     for (i, name) in names.iter().enumerate() {
         h.app.open_memory_buffer((*name).into(), "one\n", i < pins);
         if i < pins {
-            let t = h
-                .app
-                .editor_groups
-                .active_group_mut()
-                .unwrap()
-                .active_tab_mut()
-                .unwrap();
-            assert!(t.is_preview);
-            t.pin();
-            assert!(!t.is_preview);
+            let group = h.app.editor_groups.active_group_mut().unwrap();
+            assert!(group.tabs[i].is_preview);
+            group.set_sticky(i, true);
+            assert!(group.tabs[i].is_sticky && !group.tabs[i].is_preview);
         }
     }
     h.settle();
@@ -83,6 +77,16 @@ fn title(h: &Desktop, name: &str) -> Rect {
         .into_iter()
         .find_map(|(s, r)| (s == name).then_some(r))
         .unwrap_or_else(|| panic!("missing {name}"))
+}
+// A scrolled tab still participates in width, row, and sticky-position measurements.
+fn layout_title(h: &Desktop, name: &str) -> Rect {
+    let top = bar(h).y;
+    let bottom = h.app.active_tab_view().unwrap().last_rect.y - rscode_workbench::vsc_ui::BREADCRUMBS_HEIGHT;
+    h.all(Role::Label)
+        .into_iter()
+        .find(|e| e.name() == Some(name) && (top..bottom).contains(&e.center().1))
+        .unwrap_or_else(|| panic!("missing tab {name}"))
+        .rect()
 }
 fn close(h: &Desktop) -> Rect {
     labels(h)
@@ -133,9 +137,9 @@ fn fit_tabs_keep_revealed_shoulders_and_close_between_sticky_tabs_and_add_tab() 
     activate(&mut h, 3);
     layout(&mut h, 200.);
     let c = close(&h);
-    let sticky = title(&h, SHORT);
+    let sticky = layout_title(&h, SHORT);
     assert!(
-        c.x > sticky.right() && c.right() <= bar(&h).right(),
+        sticky.x >= bar(&h).x && c.x > sticky.right() && c.right() <= bar(&h).right(),
         "[RK-5614] After activating the last long tab and resizing to 200px, Close should remain between the pinned tab and Add Tab, it overflows the strip"
     );
 }
@@ -152,7 +156,7 @@ fn wrapped_legacy_fit_tabs_preserve_pinned_row_end_widths() {
             json!({"workbench.editor.pinnedTabSizing":mode,"workbench.editor.pinnedTabsOnSeparateRow":true,"workbench.editor.wrapTabs":true}),
         );
         layout(&mut h, width);
-        let pitch = title(&h, names[1]).x - title(&h, names[0]).x;
+        let pitch = layout_title(&h, names[1]).x - layout_title(&h, names[0]).x;
         assert!(
             pitch == slot,
             "[RK-5615] Legacy wrapped {mode} tabs should begin {slot}px apart at {width}px width, the slot stayed wider"
@@ -180,7 +184,6 @@ fn tab_labels_drop_identical_descriptions() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn sticky_shrink_tabs_stay_in_place_while_the_others_scroll() {
     let names: Vec<_> = (0..30).map(|i| format!("{i}.txt")).collect();
     let names: Vec<_> = names.iter().map(String::as_str).collect();
@@ -190,16 +193,32 @@ fn sticky_shrink_tabs_stay_in_place_while_the_others_scroll() {
         true,
         json!({"workbench.editor.pinnedTabSizing":"shrink"}),
     );
+    activate(&mut h, 2);
     activate(&mut h, 0);
     let sticky = title(&h, names[0]);
     let first = title(&h, names[2]);
     activate(&mut h, 29);
+    let moved = layout_title(&h, names[2]);
     assert!(
         title(&h, names[0]).x == sticky.x
-            && title(&h, names[2]).x < first.x
+            && moved.x < first.x
             && close(&h).right() <= bar(&h).right(),
         "[RK-5679] Activating tab 30 should scroll the 28 ordinary tabs and keep the first two fixed, the active tab remains outside the strip"
     );
+    activate(&mut h, 2);
+    let left = title(&h, names[2]);
+    let fixed = title(&h, names[0]);
+    let point = super::support::center(left);
+    h.move_to(point);
+    h.settle();
+    h.scroll_at(point, 0., 50.);
+    h.settle();
+    assert!(!h.frame().repaint);
+    assert_eq!(title(&h, names[0]).x, fixed.x);
+    assert_eq!(title(&h, names[2]).x, left.x - 50.);
+    h.move_to(super::support::center(bar(&h)));
+    h.settle();
+    assert_eq!(title(&h, names[2]).x, left.x - 50.);
 }
 
 #[test]
@@ -214,7 +233,7 @@ fn fit_tabs_release_the_sticky_reserve_only_below_120_pixels() {
     let pos = [176., 175.].map(|width| {
         layout(&mut h, width);
         activate(&mut h, 2);
-        title(&h, "a.ts").x - bar(&h).x
+        layout_title(&h, "a.ts").x - bar(&h).x
     });
     assert!(
         pos[0] >= 0. && pos[1] < 0.,
@@ -234,7 +253,7 @@ fn tabs_wrap_into_rows_that_keep_room_for_the_actions_after_the_last_tab() {
     );
     for width in [400., 290., 320., 360.] {
         layout(&mut h, width);
-        let head = title(&h, names[0]);
+        let head = layout_title(&h, names[0]);
         let third_on_first_row = labels(&h)
             .iter()
             .any(|(s, r)| s == names[2] && r.y == head.y);
@@ -255,7 +274,7 @@ fn the_add_tab_button_wraps_alone_when_it_does_not_fit_beside_the_last_tab() {
         json!({"workbench.editor.wrapTabs":true,"workbench.editor.newTabButton":true}),
     );
     layout(&mut h, 150.);
-    let a = title(&h, "a.ts");
+    let a = layout_title(&h, "a.ts");
     let add = icon("add");
     let plus = h.all(Role::Label).into_iter().find(|e| {
         e.name() == Some(add.as_str()) && e.center().0 >= bar(&h).x && e.center().1 >= a.bottom()

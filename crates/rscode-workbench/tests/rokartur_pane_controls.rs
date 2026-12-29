@@ -272,7 +272,6 @@ fn explorer_restores_sash_then_reorders_collapsed_timeline() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn explorer_open_editors_body_clamp_reallocates_space_to_files() {
     use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
     isolated(|root| {
@@ -367,8 +366,10 @@ fn scm_history_split_accounts_for_the_bottom_gap() {
 fn dialog_cancel_is_next_to_the_rightmost_primary_button() {
     isolated(|root| {
         let mut h = start(root, false);
-        assert!(h.app.open_file(Path::new("a.txt"), false));
+        // The prompt requires the last copy of a.txt to be in the closing group.
+        assert!(h.app.open_file(Path::new("b.txt"), false));
         h.app.execute_command(CommandId::SPLIT_EDITOR);
+        assert!(h.app.open_file(Path::new("a.txt"), false));
         h.settle();
         h.type_text("x");
         shortcut(&mut h, "cmd-k");

@@ -21,11 +21,19 @@ impl WorkbenchApp {
         let Some(first) = self.comparison_path().map(Path::to_owned) else {
             return;
         };
+        self.compare_pair(first, path, false);
+    }
+
+    pub(in crate::explorer) fn compare_with_saved(&mut self, path: PathBuf) {
+        self.compare_pair(path.clone(), path, true);
+    }
+
+    fn compare_pair(&mut self, first: PathBuf, path: PathBuf, saved: bool) {
         let snapshot = |p: &Path| {
             let id = self.path_to_buffer.get(p)?;
             Some(self.buffers.get(id)?.buffer.rope().clone())
         };
-        let left = snapshot(&first);
+        let left = if saved { None } else { snapshot(&first) };
         let right = snapshot(&path);
         self.explorer_job(move |root| {
             let left_rope = content(root, &first, left)?;
@@ -34,7 +42,11 @@ impl WorkbenchApp {
                 0,
                 path.clone(),
                 DiffSource::Comparison,
-                first.display().to_string(),
+                if saved {
+                    format!("{} (Saved)", first.display())
+                } else {
+                    first.display().to_string()
+                },
                 path.display().to_string(),
                 left_rope,
                 Some(right_rope),
@@ -87,9 +99,21 @@ fn file_comparison_uses_the_clicked_pair_and_publishes_one_readonly_tab() {
         app.poll_explorer_job();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    std::fs::remove_dir_all(root).unwrap();
     let result = app.active_diff_tab().unwrap();
     assert_eq!(result.source, DiffSource::Comparison);
     assert_eq!(result.left_rope, "first\n");
     assert_eq!(result.right_rope_override.as_ref().unwrap(), "second\n");
+
+    app.open_memory_buffer("b.rs".into(), "unsaved", false);
+    app.compare_with_saved("b.rs".into());
+    while app.multi_root.explorer_job.is_some() && std::time::Instant::now() < deadline {
+        app.poll_explorer_job();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(std::fs::read_to_string(root.join("b.rs")).unwrap(), "second\n");
+    std::fs::remove_dir_all(root).unwrap();
+    let diff = app.active_diff_tab().unwrap();
+    assert_eq!(diff.left_rope, "second\n");
+    assert_eq!(diff.right_rope_override.as_ref().unwrap(), "unsaved");
+    assert_eq!(app.comparison_path(), Some(Path::new("a.rs")));
 }

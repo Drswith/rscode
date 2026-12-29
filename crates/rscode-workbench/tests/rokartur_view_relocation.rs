@@ -267,7 +267,11 @@ fn activity_drag_scm_before_explorer() {
 
 fn move_outline_to_panel(h: &mut Desktop) {
     let p = at(h, primary(h), "Outline");
-    let menu = right(h, p);
+    let menu = if standalone_outline(h) {
+        right(h, p)
+    } else {
+        move_to(h, p)
+    };
     let dest = at(h, menu, "Move View to Panel");
     click(h, dest);
     let r = panel(h);

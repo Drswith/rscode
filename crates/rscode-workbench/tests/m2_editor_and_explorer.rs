@@ -286,6 +286,54 @@ fn m2_benchmark_100k_line_rust_and_json_render_under_2ms() {
     }
 }
 
+fn activity_label(h: &Harness<WorkbenchApp>, label: &str) -> Option<(f32, f32)> {
+    let bar = h.app.last_layout.activity_bar_rect.unwrap();
+    h.all(Role::Label).into_iter().find_map(|item| {
+        let (x, y) = item.center();
+        (item.name() == Some(label) && bar.contains(x, y)).then_some((x, y))
+    })
+}
+
+fn toggle_badge(h: &mut Harness<WorkbenchApp>, icon: &str, command: &str) {
+    use rscode_theme::{IconThemeProvider, VsCodeIconTheme};
+    let glyph = VsCodeIconTheme::builtin().codicon_char(icon).unwrap().to_string();
+    h.secondary_click_at(activity_label(h, &glyph).expect("activity icon"));
+    h.settle();
+    h.click(Role::Label, command);
+    h.leave();
+    h.settle();
+}
+
+#[test]
+fn activity_badge_visibility_follows_the_view_when_the_bar_is_reordered() {
+    use rscode_workbench::ViewContainerId;
+    use rscode_workspace::{GitFileStatus, GitScmSnapshot, ScmFileEntry};
+
+    let (setup, kinds) = make_setup();
+    let mut app = WorkbenchApp::new(Vec::new());
+    app.set_font_kinds(kinds);
+    app.scm_view_mut().set_snapshot(GitScmSnapshot {
+        working_tree: ["a.rs", "b.rs"].map(|name| ScmFileEntry {
+            rel_path: name.into(),
+            old_path: None,
+            status: GitFileStatus::Modified,
+            staged: false,
+        }).into(),
+        ..Default::default()
+    });
+    let mut h = Harness::with(setup, app);
+    h.settle();
+    h.type_text("x");
+    h.settle();
+    assert!(activity_label(&h, "1").is_some() && activity_label(&h, "2").is_some());
+    toggle_badge(&mut h, "source-control", "Hide Badge");
+    h.app.view_containers.reorder_in_slot(&ViewContainerId::SourceControl, 0);
+    h.settle();
+    assert!(activity_label(&h, "1").is_some() && activity_label(&h, "2").is_none());
+    toggle_badge(&mut h, "source-control", "Show Badge");
+    assert!(activity_label(&h, "2").is_some());
+}
+
 #[test]
 fn m2_snapshot_editor_multicursor_and_find() {
     let (setup, kinds) = make_setup();
@@ -324,6 +372,11 @@ impl EditorState {
     harness.app.goto_line_in_active_tab(14, Some(28));
     harness.frame();
     harness.type_text(" ");
+    harness.settle();
+    assert!(activity_label(&harness, "1").is_some());
+    toggle_badge(&mut harness, "files", "Hide Badge");
+    assert!(activity_label(&harness, "1").is_none());
+
     harness.app.goto_line_in_active_tab(9, Some(22));
     harness.frame();
     harness.shortcut(Shortcut::command('d'));
@@ -342,6 +395,9 @@ impl EditorState {
     if should_assert_snapshot("m2_editor_multicursor_and_find") {
         harness.assert_snapshot("m2_editor_multicursor_and_find");
     }
+
+    toggle_badge(&mut harness, "files", "Show Badge");
+    assert!(activity_label(&harness, "1").is_some());
 }
 
 fn should_assert_snapshot(name: &str) -> bool {

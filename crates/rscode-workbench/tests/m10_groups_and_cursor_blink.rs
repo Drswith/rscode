@@ -236,8 +236,10 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
     let mut app = WorkbenchApp::new(vec![dir.clone()]);
     app.set_font_kinds(kinds);
     wait_for_workspace_files(&mut app, "note.rs");
-    assert!(app.open_file(Path::new("note.rs"), false));
+    // Confirm a unique dirty working copy. A sibling that keeps it open needs no prompt.
+    app.open_memory_buffer("left.txt".into(), "", false);
     app.execute_command(CommandId::SPLIT_EDITOR);
+    assert!(app.open_file(Path::new("note.rs"), false));
     assert_eq!(app.editor_groups.leaf_count(), 2);
 
     let mut harness = Harness::with(setup, app);
@@ -289,6 +291,7 @@ fn dirty_group_close_chord_modal_covers_cancel_dont_save_and_save_all() {
 
     // Branch 3: Save All & Close writes changes to disk and closes the split group.
     harness.app.execute_command(CommandId::SPLIT_EDITOR);
+    assert!(harness.app.open_file(Path::new("note.rs"), false));
     assert_eq!(harness.app.editor_groups.leaf_count(), 2);
     harness.frame();
     harness.type_text("// saved\n");

@@ -2,7 +2,6 @@
 //! the current container's view actions. Title buttons take precedence.
 use crate::{
     SideBarLocation, WorkbenchApp,
-    explorer::ExplorerPaneId,
     menus::{ChromeContextAction, MenuId, SubmenuId, global_menu_registry},
     view_containers::{self, ViewContainerId, ViewSlot},
     vsc_ui::vsc_context_menu_with_extra_trigger,
@@ -27,13 +26,9 @@ impl WorkbenchApp {
         let mut reloc = Vec::new();
         let chosen = vsc_context_menu_with_extra_trigger(ui, header, inside, |menu| {
             if view == Some(&ViewContainerId::Explorer) {
-                for pane in ExplorerPaneId::ALL {
-                    let id = menu
-                        .item(pane.menu_label())
-                        .checked(self.explorer_panes.is_visible(pane))
-                        .id();
-                    panes.push((id, pane));
-                }
+                panes = self.explorer_panes.visibility_entries(
+                    menu, &self.view_containers, self.explorer_has_folders(), None,
+                );
                 menu.separator();
             }
             if view == Some(&ViewContainerId::Extensions) && self.extensions.search_query.trim().is_empty() {

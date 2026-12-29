@@ -452,7 +452,7 @@ pub fn render_diff_context_menu(
     pick_route(chosen, routes).unwrap_or(DiffContextAction::None)
 }
 
-fn for_each_grouped(
+pub(crate) fn for_each_grouped(
     menu: &mut VscMenuBuilder,
     menu_id: MenuId,
     env: &MenuWhenEnv,
@@ -468,7 +468,7 @@ fn shortcut_text(platform: Platform, key: char) -> String {
     if platform == Platform::MacOs { format!("⌘{upper}") } else { format!("Ctrl+{upper}") }
 }
 
-fn tab_context_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str> {
+pub(crate) fn tab_context_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str> {
     if platform != Platform::MacOs {
         return None;
     }

@@ -14,6 +14,8 @@ use super::render::MenuRenderTelemetry;
 
 /// Submenu hover open delay and safe-triangle grace period (`250ms`, `ADR-0008` Decision C).
 pub const SUBMENU_HOVER_DELAY: Duration = Duration::from_millis(250);
+// menu.ts:1032–1037 schedules a single hide when the trigger loses focus.
+const SUBMENU_HIDE_DELAY: Duration = Duration::from_millis(750);
 
 /// Returns `true` when pointer `p` lies inside the triangular Safe-Triangle diagonal corridor
 /// formed by `apex` (the previous pointer position) and the facing vertical edge of `sub_rect`.
@@ -71,9 +73,8 @@ pub(super) struct FloatingMenuState {
     pub(super) in_submenu: bool,
     pub(super) submenu_pending_idx: Option<usize>,
     pub(super) submenu_pending_since: Option<Duration>,
-    pub(super) submenu_close_since: Option<Duration>,
+    pub(super) submenu_close_at: Option<Duration>,
     pub(super) prev_pointer: Option<(f32, f32)>,
-    pub(super) last_trigger_rect: Option<Rect>,
     pub(super) last_menu_rect: Option<Rect>,
     pub(super) last_submenu_rect: Option<Rect>,
     /// Stationary pointer position recorded when a menu closes, consumed on the next frame
@@ -174,11 +175,14 @@ pub(super) fn update_submenu_hover_state(
     let mut repaint_after: Option<Duration> = None;
 
     if tel.pointer_in_submenu {
+        if let Some(parent) = state.open_submenu_idx {
+            state.focused_idx = parent;
+        }
         state.submenu_focused_idx = tel.child_hovered.unwrap_or(usize::MAX);
         state.in_submenu = true;
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
-        state.submenu_close_since = None;
+        state.submenu_close_at = None;
         return;
     }
 
@@ -192,8 +196,7 @@ pub(super) fn update_submenu_hover_state(
         state.in_submenu = false;
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
-        state.submenu_close_since = None;
-        state.last_trigger_rect = tel.hovered_row_rect;
+        state.submenu_close_at = None;
         ui.request_repaint();
         return;
     }
@@ -209,11 +212,10 @@ pub(super) fn update_submenu_hover_state(
     });
 
     if let Some(sub_idx) = hovered_sub {
-        state.submenu_close_since = None;
+        state.submenu_close_at = None;
         if state.open_submenu_idx == Some(sub_idx) {
             state.submenu_pending_idx = None;
             state.submenu_pending_since = None;
-            state.last_trigger_rect = tel.hovered_row_rect;
         } else if state.submenu_pending_idx == Some(sub_idx) {
             let since = state.submenu_pending_since.unwrap_or(now);
             let elapsed = now.saturating_sub(since);
@@ -223,7 +225,6 @@ pub(super) fn update_submenu_hover_state(
                 state.in_submenu = false;
                 state.submenu_pending_idx = None;
                 state.submenu_pending_since = None;
-                state.last_trigger_rect = tel.hovered_row_rect;
                 ui.request_repaint();
             } else {
                 repaint_after = Some(SUBMENU_HOVER_DELAY - elapsed);
@@ -233,51 +234,37 @@ pub(super) fn update_submenu_hover_state(
             state.submenu_pending_since = Some(now);
             repaint_after = Some(SUBMENU_HOVER_DELAY);
         }
-    } else if state.open_submenu_idx.is_some() {
-        let in_corridor = match (pointer, state.last_submenu_rect) {
-            (Some(cur), Some(sub_rect)) => {
-                let from_prev = state
-                    .prev_pointer
-                    .is_some_and(|prev| point_in_safe_triangle(cur, prev, sub_rect));
-                let from_trigger = state.last_trigger_rect.is_some_and(|tr| {
-                    let apex = if sub_rect.x >= tr.x {
-                        (tr.x, tr.y + tr.h * 0.5)
-                    } else {
-                        (tr.x + tr.w, tr.y + tr.h * 0.5)
-                    };
-                    point_in_safe_triangle(cur, apex, sub_rect)
-                });
-                from_prev || from_trigger
-            }
-            _ => false,
-        };
-        if in_corridor {
-            state.submenu_pending_idx = None;
-            state.submenu_pending_since = None;
-            let since = state.submenu_close_since.get_or_insert(now);
-            let elapsed = now.saturating_sub(*since);
-            if elapsed >= SUBMENU_HOVER_DELAY {
-                state.open_submenu_idx = None;
-                state.in_submenu = false;
-                state.submenu_close_since = None;
-                state.last_trigger_rect = None;
-                ui.request_repaint();
+    } else if state.open_submenu_idx.is_some()
+        && let Some(cur) = pointer
+    {
+        state.submenu_pending_idx = None;
+        state.submenu_pending_since = None;
+        // Classify the initial departure once. A stationary pointer is always inside its own triangle.
+        let deadline = *state.submenu_close_at.get_or_insert_with(|| {
+            let diagonal = state
+                .prev_pointer
+                .zip(state.last_submenu_rect)
+                .is_some_and(|(prev, rect)| prev != cur && point_in_safe_triangle(cur, prev, rect));
+            if diagonal {
+                now + SUBMENU_HOVER_DELAY
+            } else if tel.hovered_idx.is_some() {
+                now + SUBMENU_HIDE_DELAY
             } else {
-                repaint_after = Some(SUBMENU_HOVER_DELAY - elapsed);
+                now
             }
-        } else if pointer.is_some() {
+        });
+        if now >= deadline {
             state.open_submenu_idx = None;
             state.in_submenu = false;
-            state.submenu_pending_idx = None;
-            state.submenu_pending_since = None;
-            state.submenu_close_since = None;
-            state.last_trigger_rect = None;
+            state.submenu_close_at = None;
             ui.request_repaint();
+        } else {
+            repaint_after = Some(deadline - now);
         }
     } else {
         state.submenu_pending_idx = None;
         state.submenu_pending_since = None;
-        state.submenu_close_since = None;
+        state.submenu_close_at = None;
     }
 
     if let Some(delay) = repaint_after {
@@ -314,7 +301,7 @@ pub(super) fn handle_menu_keys(
     }
     state.submenu_pending_idx = None;
     state.submenu_pending_since = None;
-    state.submenu_close_since = None;
+    state.submenu_close_at = None;
     let [escape, down, up, right, left, enter, home, end] = keys;
     if escape || left {
         if let Some(parent) = state.open_submenu_idx.take() {

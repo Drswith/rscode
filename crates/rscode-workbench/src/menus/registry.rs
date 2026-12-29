@@ -68,6 +68,8 @@ pub enum MenuId {
     CommandPalette,
     /// Explorer tree item context menu (blank, folder, or file differentiated by `when_expr`).
     ExplorerContext,
+    /// Open Editors list item context menu.
+    OpenEditorsContext,
     /// Editor code canvas context menu.
     EditorContext,
     /// Editor tab and group header context menu.
@@ -149,6 +151,7 @@ impl MenuId {
         Self::Git(GitMenu::Worktrees),
         Self::CommandPalette,
         Self::ExplorerContext,
+        Self::OpenEditorsContext,
         Self::EditorContext,
         Self::EditorTitleContext,
         Self::EditorTitle,
@@ -221,6 +224,7 @@ impl MenuId {
             Self::Git(menu) => menu.as_str(),
             Self::CommandPalette => "CommandPalette",
             Self::ExplorerContext => "ExplorerContext",
+            Self::OpenEditorsContext => "OpenEditorsContext",
             Self::EditorContext => "EditorContext",
             Self::EditorTitleContext => "EditorTitleContext",
             Self::EditorTitle => "EditorTitle",

@@ -96,10 +96,8 @@ RK-528	tab_descriptions_keep_the_distinct_middle_of_the_path	expected tab descri
 RK-529	tab_descriptions_mark_the_root_with_a_dot	expected tab descriptions ["./", "demo"], got []
 RK-530	short_tab_labels_show_a_description_for_every_file	expected tab descriptions ["demo", "lib", "src"], got []
 RK-531	wrap_tabs_grows_the_tab_strip	expected multiple tab rows, got 1
-RK-532	active_last_tab_is_visible_in_a_long_strip	active tab 29 outside tab strip
 RK-533	hidden_tabs_move_editor_actions_to_title_bar	editor actions missing from the title bar with hidden tabs
 RK-534	zen_mode_hides_the_single_title_when_configured	single editor title stayed visible in zen mode
-RK-535	long_preview_label_fits_inside_the_maximum_tab	long preview label wider than the 400px tab cap
 RK-536	oversized_fit_tabs_wrap_onto_separate_rows	oversized tabs did not wrap into three visible rows
 RK-539	small_editor_line_height_has_an_eight_pixel_floor	expected 8px minimum, got 6
 RK-540	editor_line_height_uses_the_platform_auto_ratio	automatic line height differs from the platform default, got 20
@@ -221,7 +219,6 @@ RK-1223	paste_and_right_click_paste_check_the_text	rightClickBehavior=paste open
 RK-1224	middle_click_pastes_with_middle_click_behavior_paste	middleClickBehavior=paste did not deliver the fixture line to the echo PTY
 RK-1225	a_default_middle_click_tells_the_host_the_terminal_is_active	default middle click does not focus the terminal after editing a file
 RK-1229	a_commit_refused_by_the_focus_gate_ends_the_composition	an IME commit reaches the PTY while the terminal context menu owns focus
-RK-407	activity_hover_reports_the_unsaved_count	Explorer hover did not include the unsaved count
 RK-408	title_bar_focus_crosses_navigation_command_center_layout_then_activity	title bar focus did not return through the command center to Activity
 RK-409	panel_actions_show_maximize_on_keyboard_focus	focusing the Problems view did not open the panel
 RK-411	shift_tab_moves_focus_from_editor_to_tab_then_left_switches_to_b	Shift+Tab three times and Left from c.txt did not activate b.txt
@@ -403,14 +400,10 @@ RK-3406	the_animations_follow_view_cursors_css	Smooth blinking must still be sol
 RK-3408	a_wrapping_indent_repeats_the_indent_guides	Wrapping with same indent must repeat a vertical guide at the first row's x, observed presence [false, false]
 RK-3409	without_a_wrapping_indent_wrapped_view_lines_have_no_indent_guides	Wrapping without indentation should draw a guide on the first row only, observed presence [false, false]
 RK-3410	line_numbers_render_as_line_numbers_ts	Interval mode should paint only line numbers 3, 10 and 12, got [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-RK-3450	legacy_fit_tabs_use_the_smaller_of_120_and_available_width	A legacy long tab must fit in 300px, the title and Close alone overflow its width
 RK-3451	wrapped_legacy_fit_tabs_grow_to_fill_their_row_beyond_the_unwrapped_cap	The final legacy tab should wrap under a row filled by the first two, all three stayed on one row
 RK-3452	connected_tab_shoulders_keep_the_neighbor_hover_fill	The connected neighbor should paint its customized hover #85574B at 12px from the join, got #2A2A2B
-RK-3453	connected_fit_tabs_reveal_clickable_close_without_add_tab	Activating connected tab 1 must reveal Close within the 285px strip, the glyph is clipped
-RK-3454	shrink_tabs_continue_to_use_available_space_for_exceptionally_long_labels	Shrink sizing must keep the second tab inside 240px after resize, Close overflows
 RK-3455	wrapped_legacy_fit_tabs_reserve_editor_actions_across_repeated_layouts	The last wrapped tab must sit below the first and end before editor actions, it shares the first row and overflows
 RK-3456	wrapped_legacy_fit_tabs_reflow_on_resize_and_release_row_end_bases	Legacy tab reflow at 700px should produce [0, 0, 1, 2], got [0, 0, 0, 0]
-RK-3457	fit_tabs_cap_exceptionally_long_labels_while_preserving_normal_widths_and_scrolling	Fit must cap the third tab at 400px while preserving ordinary and preview widths, its title and Close exceed the cap
 RK-3458	fit_tabs_reapply_the_viewport_limit_when_the_rows_are_too_tall	At 240px with sufficient height the short tab should wrap below the long tab, both stayed on the first row
 RK-3459	tab_labels_use_long_descriptions_when_medium_ones_clash	Equal src labels should fall back to the two distinct long descriptions, got []
 RK-3461	a_tab_is_revealed_by_the_smallest_scroll	Revealing an offscreen tab should scroll just until its right edge meets the 300px strip end, no scroll occurred
@@ -433,13 +426,8 @@ RK-3008	maximized_settings_header_preserves_modal_on_json_click	maximized Open J
 RK-3009	closing_settings_reveals_the_prior_keyboard_shortcuts_search	modal stack after closing settings (true, false, "")
 RK-3010	modal_all_opens_a_file_outside_of_the_main_grid	modal all file routing (false, ["a.txt"])
 RK-3011	modal_all_keeps_the_main_grid_empty_for_a_diff	modal all diff routing (false, ["a.txt", "b.txt (History)"])
-RK-3020	open_editors_shows_both_group_ordinals_after_splitting	Open Editors grouped rows ["b.txt", "a.txt", "a.txt"]
-RK-3021	open_editors_alphabetical_order_is_local_to_each_group	alphabetical Open Editors grouped rows ["b.txt", "a.txt", "a.txt"]
-RK-3022	three_open_editors_occupy_three_rows_and_the_header	three Open Editors total height 195.35135
-RK-3023	open_editors_collapses_to_the_header_when_the_last_editor_closes	empty Open Editors total height 195.35135
 RK-3025	stale_second_row_double_click_still_targets_the_file_it_drew	stale second row activated c.txt
 RK-3029	open_editors_up_then_space_opens_the_first_file_as_preview	Open Editors Up and Space left ("c.txt", false, Editor)
-RK-3031	open_editors_file_context_menu_lists_the_reference_actions	Open Editors row context actions []
 RK-3040	moving_to_an_editor_window_removes_only_the_target_from_the_main_grid	main group after moving b.txt to a new window ([["a.txt", "b.txt"]], 0)
 RK-3041	splitting_extension_details_activates_an_empty_group	split extension groups ([["Extension: Theme Defaults"], ["Extension: Theme Defaults"]], 1)
 RK-3042	twenty_editor_limit_keeps_the_last_twenty_permanent_files	last twenty pinned files ["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt", "7.txt", "8.txt", "9.txt", "10.txt", "11.txt", "12.txt", "13.txt", "14.txt", "15.txt", "16.txt", "17.txt", "18.txt", "19.txt", "20.txt", "21.txt", "22.txt"]
@@ -579,7 +567,6 @@ RK-4400	expanding_outline_and_timeline_gives_each_its_header_and_minimum_body_as
 RK-4401	a_collapsed_pane_comes_back_at_its_expanded_size	Reopening Outline after dragging the sash 80px up should restore [406, 228, 28], got [353.4219, 280.57813, 28.0]
 RK-4404	a_drop_on_the_lower_half_puts_the_pane_after_the_target	Dropping Timeline below Folders should put it at index 1, got Some(2)
 RK-4405	numbers_past_999_show_thousands	1000 pending changes should show 1K on the activity badge, got Some("1000")
-RK-4406	a_right_click_on_a_pane_header_hides_the_view_and_lists_the_container_toggles	Outline context menu should begin with Hide 'Outline' and a separator then checked Folders (disabled), Outline and Timeline, got hide index None and toggles [None, None, None]
 RK-4408	the_debug_container_more_actions_list_its_view_container_title_items	Run and Debug More Actions should include a Views submenu headed by Debug Console, no Views submenu opened
 RK-4409	the_launch_picker_shrinks_before_the_run_and_debug_title	The long selected launch configuration should fit alongside Run and Debug, the picker label is absent from the title row
 RK-4410	a_row_s_contents_start_30px_into_the_row	The first Outline class icon should start 30px into the row, got 22px
@@ -752,7 +739,6 @@ RK-5614	fit_tabs_keep_revealed_shoulders_and_close_between_sticky_tabs_and_add_t
 RK-5615	wrapped_legacy_fit_tabs_preserve_pinned_row_end_widths	Legacy wrapped compact tabs should begin 38px apart at 110px width, the slot stayed wider
 RK-5674	quick_diff_peek_shows_next_changes_and_closes	With painted changes at 2 and 8, Next Quick Diff from line 1 should move the cursor to line 2, got line 1
 RK-5675	the_quick_diff_peek_reads_the_scrollbar_sizes	The outer quick-diff editor should honor 30px vertical and 20px horizontal scrollbars, measured 13px and 12px
-RK-5679	sticky_shrink_tabs_stay_in_place_while_the_others_scroll	Activating tab 30 should scroll the 28 ordinary tabs and keep the first two fixed, the active tab remains outside the strip
 RK-5680	fit_tabs_release_the_sticky_reserve_only_below_120_pixels	With 56px of pinned tabs the 120px reserve threshold should release the pins at 175px, both titles remained fixed
 RK-5681	a_clipped_connected_tab_keeps_its_cap_and_shoulder_in_the_bar	A connected tab clipped to five pixels should be hidden, its active fill still paints before the toolbar
 RK-5682	tabs_wrap_into_rows_that_keep_room_for_the_actions_after_the_last_tab	Three 100px tabs with action space should move the last tab to a new row at 290px, all titles stayed on row one
@@ -805,7 +791,6 @@ RK-7701	part_thin_underline_is_one_pixel	cursor underline (0, 16, 7, 2), underli
 RK-7702	part_thin_line_is_one_pixel	cursor line (0, 1, 2, 16), line-thin (0, 1, 2, 16)
 RK-7703	part_block_outline_is_hollow	block-outline measured 2x16, expected hollow 7x18
 RK-7704	part_cursor_down_respects_explicit_and_reduced_motion	vertical displacement at 0,40,80ms with explicit [18, 18, 18], reduced motion [18, 18, 18]
-RK-7716	first_dirty_key_updates_badge_and_open_editors	first dirty keystroke with Open Editors changed ["editor", "status"]
 RK-7717	cursor_bottom_enables_go_back_in_the_title_bar	cursorBottom, history=0, scrolled=false, changed regions []
 RK-7718	activity_keyboard_focus_uses_active_ink_without_selecting	Search icon keyboard focus: inactive before=true, active ink after=false, still unchecked=true
 RK-7713	explorer_right_window_edge_pages_the_list	right window edge revealed Explorer slider=false, page=549px, scrolled 0px
@@ -1015,7 +1000,6 @@ RK-9810	merge_conflict_opens_named_result	Choosing Resolve in Merge Editor on th
 RK-9811	merge_json_prompts_with_clipboard	Open Merge Editor State from JSON did not display Enter JSON prefilled with the clipboard payload
 RK-9812	condition_editor_reserves_a_row_before_moving	Add Conditional Breakpoint should open an inline editor at line one before moving the tab, line two was not displaced
 RK-9900	explorer_restores_sash_then_reorders_collapsed_timeline	Moving collapsed Timeline above Files should retain 28, 300, 334 pixels, got ["project", "Outline", "Timeline"] [300, 334, 28]
-RK-9901	explorer_open_editors_body_clamp_reallocates_space_to_files	Expected 94 and 506 then 28 and 572 twice, got [160, 440] with three editors, [160, 440] empty and [160, 440] reopened
 RK-9902	scm_history_split_accounts_for_the_bottom_gap	Equal-weight Changes and Graph panes should occupy 328 and 334 pixels including the bottom gap, got [331.0, 331.0]
 RK-9904	debug_stopped_session_uses_five_weighted_panes	A stopped session with loaded sources and three breakpoint rows should allocate 201, 148, 191, 28 and 94 pixels to the five Debug panes, got [44.0, 56.0] then None for the split around Loaded Scripts
 RK-10000	reopening_an_arranged_workspace_restores_the_right_hand_panel	the reopened workspace must retain all four visible bounds, including the right-hand Output panel
@@ -1060,7 +1044,6 @@ RK-10122	inline_toolbar_above_second_line	typing b after foo on line two with th
 RK-10123	fix_all_reports_no_actions_in_editor	invoking Fix All with an empty set of available actions did not show the editor message
 RK-10200	explorer_fuzzy_find_prefers_the_extension_boundary	Fuzzy Explorer Find should highlight t after the dot in notes.txt
 RK-10201	explorer_shows_problem_count_before_git_modified_badge	Explorer should show 2, M for a modified file with two problems
-RK-10202	open_editors_counts_shared_dirty_file_once_after_split	Open Editors should show 1 unsaved both before and after splitting the same dirty file
 RK-10203	terminal_history_renders_multiline_command_in_one_row	Run Recent Command should show echo a⏎b⋯c for the completed multiline command
 RK-10204	terminal_history_abbreviates_only_complete_home_components	Recent command descriptions should abbreviate HOME/src as ~/src and keep a sibling with the same prefix absolute
 RK-10205	terminal_failed_command_hover_shows_action_and_exit_code	Hovering the finished terminal command marker should offer Show Command Actions and report failed (Exit Code 2)
