@@ -327,31 +327,65 @@ fn edge(h: &mut Desktop, offset: f32, y: f32) {
     h.settle();
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_window_edge_beside_the_editor_reveals_and_presses_its_vertical_scrollbar() {
     let mut h = editor(&many_lines());
     let r = area(&h);
+    let before = selection(&h);
+    for _ in 0..3 {
+        h.click_at((r.right() - 5., r.y + 5.));
+    }
+    assert_eq!(selection(&h), before, "scrollbar clicks selected text");
     h.move_to((r.x - 20., r.y + 100.));
+    h.advance(Duration::from_secs(1));
+    h.settle();
+    let hidden = track(&h);
+    let x = h.app.last_layout.bounds.right() - 1.;
+    h.move_to((x, r.y + 100.));
+    h.advance(Duration::from_millis(100));
+    h.settle();
+    assert!(track(&h) != hidden);
+    h.move_to((r.x - 20., r.y + 100.));
+    h.advance(Duration::from_secs(1));
+    h.settle();
+    assert!(track(&h) == hidden);
+    h.press_at((x, r.y + 5.));
+    h.move_to((x, r.y + 85.));
+    h.frame();
+    h.release_at((x, r.y + 85.));
+    let dragged = h.app.active_tab_view().unwrap().scroll_y;
+    assert!(dragged > 0.);
     edge(&mut h, 1., r.bottom() - 20.);
+    assert!(h.app.active_tab_view().unwrap().scroll_y > dragged);
     assert!(
         h.app.active_tab_view().unwrap().scroll_y > 0.,
         "[RK-3812] Pressing the window edge beside the track should scroll a 300-line editor down, it remained at the top"
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_compact_card_border_at_the_window_edge_presses_the_editor_scrollbar() {
     let mut h = editor(&many_lines());
     configure(&mut h, r#"{"window.density.layout":"compact"}"#);
     let r = area(&h);
+    assert!((h.app.last_layout.bounds.right() - r.right() - 1.).abs() < 0.01);
+    h.move_to((r.x - 20., r.y + 100.));
+    h.advance(Duration::from_secs(1));
+    h.settle();
+    let hidden = track(&h);
+    h.move_to((r.right() + 0.5, r.bottom() - 20.));
+    h.settle();
+    assert!(track(&h) != hidden);
     edge(&mut h, 0.5, r.bottom() - 20.);
     assert!(
         h.app.active_tab_view().unwrap().scroll_y > 0.,
         "[RK-3813] A press on the compact card border half a pixel from the window edge should scroll down, it remained at the top"
     );
+    let mut wrapped = editor(&many_lines());
+    configure(&mut wrapped, r#"{"editor.wordWrap":"on"}"#);
+    let bottom = area(&wrapped).bottom();
+    edge(&mut wrapped, 1., bottom - 20.);
+    assert_eq!(wrapped.app.active_tab_view().unwrap().scroll_y, 0.);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_window_edge_presses_the_scrollbar_of_the_group_that_is_not_active() {
     let mut h = editor(&many_lines());
     h.app.execute_command(CommandId::SPLIT_EDITOR);

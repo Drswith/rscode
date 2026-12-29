@@ -207,6 +207,41 @@ fn high_contrast_chrome_uses_the_contributed_scheme_and_contrast_border() {
 }
 
 #[test]
+fn high_contrast_sliders_follow_contrast_border_unless_overridden() {
+    let sliders = |theme: &ThemePackage| {
+        let c = &theme.colors.widget_surface;
+        [
+            c.scrollbar_slider_background,
+            c.scrollbar_slider_hover_background,
+            c.scrollbar_slider_active_background,
+        ]
+    };
+    for (scheme, expected) in [
+        ("hcDark", [0x6fc3df99, 0x6fc3dfcc, 0x6fc3dfff]),
+        ("hcLight", [0x0f4a8566, 0x0f4a85cc, 0x0f4a85ff]),
+    ] {
+        let theme = ThemeLoader::load_from_jsonc("custom", &json!({"type": scheme}).to_string()).unwrap();
+        assert_eq!(sliders(&theme), expected.map(Rgba8::rgba));
+    }
+
+    let base = ThemeLoader::load_from_jsonc("custom", r##"{
+        "type":"hcDark", "colors":{"scrollbarSlider.background":"#12345600"}
+    }"##).unwrap();
+    let custom = base.with_color_customizations(&json!({
+        "contrastBorder": "#224466aa",
+        "scrollbarSlider.hoverBackground": "#aabbccdd",
+        "scrollbarSlider.activeBackground": "#778899"
+    }));
+    assert_eq!(sliders(&custom), [0x12345600, 0xaabbccdd, 0x778899ff].map(Rgba8::rgba));
+    let reset = custom.with_color_customizations(&json!({
+        "scrollbarSlider.background": "default",
+        "scrollbarSlider.hoverBackground": "default",
+        "scrollbarSlider.activeBackground": "default"
+    }));
+    assert_eq!(sliders(&reset), [0x22446666, 0x22446688, 0x224466aa].map(Rgba8::rgba));
+}
+
+#[test]
 fn high_contrast_frame_and_command_center_keep_independent_overrides() {
     let base = ThemeLoader::load_from_jsonc("custom", r##"{
         "type":"hcDark", "colors": {

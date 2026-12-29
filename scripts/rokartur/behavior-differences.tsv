@@ -557,9 +557,6 @@ RK-3807	a_selecting_drag_below_the_editor_scrolls_and_selects_to_the_bottom_line
 RK-3808	a_drag_into_the_vertical_scrollbar_without_the_minimap_scrolls_right	Dragging to 5px from the editor edge without a minimap should scroll right, measured no horizontal movement
 RK-3809	the_bottom_edge_hit_test_leaves_out_the_horizontal_scrollbar	A bottom row showing only 5px below the horizontal scrollbar should select to its end, got offset 78 instead of 341
 RK-3810	the_scrollbar_menu_writes_the_minimap_settings	Right-clicking the scrollbar should expose the Minimap menu, that command is missing
-RK-3812	the_window_edge_beside_the_editor_reveals_and_presses_its_vertical_scrollbar	Pressing the window edge beside the track should scroll a 300-line editor down, it remained at the top
-RK-3813	the_compact_card_border_at_the_window_edge_presses_the_editor_scrollbar	A press on the compact card border half a pixel from the window edge should scroll down, it remained at the top
-RK-3814	the_window_edge_presses_the_scrollbar_of_the_group_that_is_not_active	An edge press should activate and scroll the right split, got active-right=false and scrolled=false
 RK-3815	the_window_edge_presses_the_modified_scrollbar_through_the_diff_overview	An edge press through the diff overview should scroll the modified pane, the diff stayed at the top
 RK-3816	the_code_editor_reads_the_scrollbar_sizes	Setting vertical and horizontal scrollbar sizes to 30 and 20 must change the overflowing editor's tracks, all viewport pixels remained identical
 RK-3817	a_right_click_on_a_line_the_model_lost_shows_no_menu	A right click on the former second text row should leave no menu and the caret at 11, got menu=true and (0, 0)
@@ -839,7 +836,6 @@ RK-7316	a_pinch_over_an_inactive_cell_zooms_without_moving_focus	A 1.1x pinch ov
 RK-7319	the_cell_list_takes_the_keyboard_and_enter_and_escape_move_into_and_out_of_a_cell	Down, Enter and Escape should move between the notebook list and editor without editing the document, Enter inserted a newline
 RK-7327	a_cell_dragged_by_its_left_column_moves_or_copies_to_the_drop_place	Dragging from the first entry's left column below the third should produce b, c, a. The file kept its original order
 RK-7328	the_notebook_list_scrolls_beyond_its_last_cell_with_the_wheel	A 50px wheel movement should scroll beyond a one-cell document by 50px, observed 0px
-RK-7331	the_window_edge_presses_the_notebook_list_scrollbar	Clicking one pixel from the window edge below the thumb should scroll the 40-cell notebook, offset remained zero
 RK-7332	the_outline_header_collapses_and_expands_the_notebook_s_headers	Notebook Outline should collapse Title and then expand to depths 0, 1, 0 for Title, Part and Other, those headings were not available
 RK-7333	markdown_headers_fold_their_sections	Folding the level-two Markdown header should hide its child y while retaining the header, both remain visible
 RK-7336	the_editor_status_of_a_notebook_opened_on_a_markdown_cell_stays_empty	Opening on Markdown should keep the notebook editor status empty when switching to code, the text editor displays a line and column
