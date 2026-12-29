@@ -34,12 +34,25 @@ pub struct ModernUiInputs {
     pub sash_grip_fg: Option<Rgba8>,
 }
 
+impl WorkbenchColors {
+    // workbench/common/theme.ts:221–228. High contrast leaves the header transparent.
+    pub(crate) fn default_tab_bar_bg(dark: bool) -> Rgba8 {
+        Rgba8::rgb(if dark { 0x252526 } else { 0xf3f3f3 })
+    }
+
+    pub(crate) fn resolve_connected_tabs(&mut self, background: Option<Rgba8>) {
+        self.connected_tabs_bg = background.unwrap_or(self.tab_bar_bg);
+        // connectedEditorTabs.css derives the hover fill from the resolved strip.
+        self.connected_tab_hover_bg = self.connected_tabs_bg.mix(self.foreground, 0.06);
+    }
+}
+
 /// Derives contrast-safe Modern UI tokens for any theme omitting 2026 semantic keys.
 ///
 /// Explicit values provided in `inputs` are always preserved verbatim (`Dark 2026 = #191A1B`,
 /// `Light 2026 = #FAFAFD`). When `"modernUI.shellBackground"` is omitted, `shell_bg` strictly
 /// equals `sideBar.background` with zero pure-black darkening blend (`ADR-0012`). Missing
-/// fields (`connected_tabs_bg`, `tab_divider`, `modern_activity_bar_active_bg`, `card_border`,
+/// fields (`tab_divider`, `modern_activity_bar_active_bg`, `card_border`,
 /// `sash_grip_fg`) are synthesized from `side_bar_bg`, `editor_bg`, and `foreground` so
 /// floating cards remain legible across dark, high-contrast black, and light legacy `.vsix`
 /// palettes without harsh borders or flat blobs.
@@ -55,27 +68,7 @@ pub fn derive_modern_ui_tokens(colors: &mut WorkbenchColors, inputs: &ModernUiIn
     // `modernUI.shellBackground` verbatim; otherwise match `sideBar.background` directly.
     colors.shell_bg = inputs.shell_bg.unwrap_or(side_bar_bg);
 
-    colors.connected_tabs_bg = inputs.connected_tabs_bg.unwrap_or_else(|| {
-        let base_tab_bg = colors.tab_bar_bg.opaque();
-        if treat_dark {
-            let candidate = base_tab_bg.mix(base_fg, 0.065).opaque();
-            if candidate == base_tab_bg {
-                base_tab_bg.mix(Rgba8::rgb(0xFFFFFF), 0.08).opaque()
-            } else {
-                candidate
-            }
-        } else {
-            let candidate = editor_bg.mix(Rgba8::rgb(0x000000), 0.05).opaque();
-            if candidate == editor_bg {
-                editor_bg.mix(base_fg, 0.06).opaque()
-            } else {
-                candidate
-            }
-        }
-    });
-
-    // connectedEditorTabs.css derives the hover fill from the resolved strip.
-    colors.connected_tab_hover_bg = colors.connected_tabs_bg.mix(colors.foreground, 0.06);
+    colors.resolve_connected_tabs(inputs.connected_tabs_bg);
     colors.tab_divider = inputs.tab_divider.unwrap_or_else(|| {
         let well = colors.connected_tabs_bg.opaque();
         ensure_separation(well, well.mix(base_fg, 0.20).opaque(), base_fg, 1.15)

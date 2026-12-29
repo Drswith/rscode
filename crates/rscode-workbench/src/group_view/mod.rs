@@ -274,21 +274,25 @@ fn render_leaf_group(
         let (_, group_resp) = ui
             .container(Style::column().fill().bg(editor_bg).overflow_hidden())
             .children_with_response(|ui| {
-                if group.tabs.is_empty() && ctx.leaf_count == 1 && ctx.workspace_root.is_some() {
-                    watermark::render(ui, group.id, ctx, events);
-                    return;
+                // editorgroupview.css:256–279. Empty split groups still need their group actions.
+                if group.tabs.is_empty() && ctx.leaf_count == 1 {
+                    if ctx.workspace_root.is_some() {
+                        watermark::render(ui, group.id, ctx, events);
+                        return;
+                    }
+                } else {
+                    tabs::render_group_tab_bar(
+                        ui,
+                        group,
+                        is_group_active,
+                        settings_editor.scope_tab,
+                        ctx,
+                        events,
+                        group_close_rects,
+                        group_more_rects,
+                    );
+                    content::render_breadcrumbs(ui, group, ctx);
                 }
-                tabs::render_group_tab_bar(
-                    ui,
-                    group,
-                    is_group_active,
-                    settings_editor.scope_tab,
-                    ctx,
-                    events,
-                    group_close_rects,
-                    group_more_rects,
-                );
-                content::render_breadcrumbs(ui, group, ctx);
                 content::render_group_body(
                     ui,
                     group,

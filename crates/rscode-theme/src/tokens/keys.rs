@@ -134,7 +134,6 @@ pub(crate) fn apply_color_key(
         "editorGroupHeader.tabsBackground" => colors.tab_bar_bg = value,
         "editorGroupHeader.connectedTabsBackground" => {
             modern.connected_tabs_bg = Some(value);
-            colors.connected_tabs_bg = value;
         }
         "tab.activeBackground" => colors.tab_active_bg = value,
         "tab.activeForeground" => colors.tab_active_fg = value,

@@ -46,6 +46,7 @@ pub struct ThemePackage {
     pub colors: WorkbenchColors,
     pub(crate) default_editor_bg: Rgba8,
     pub(crate) explicit_panel_bg: bool,
+    pub(crate) connected_tabs_override: Option<Rgba8>,
     pub(crate) high_contrast: Option<high_contrast::HighContrast>,
     /// Flat `O(1)` lookup table indexed by `CaptureStyleId.0`.
     pub syntax_table: Vec<HighlightStyle>,

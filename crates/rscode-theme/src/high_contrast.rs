@@ -75,7 +75,6 @@ pub(crate) struct HighContrast {
     separator: Option<Rgba8>,
     shell: Option<Rgba8>,
     tabs: Option<Rgba8>,
-    connected: Option<Rgba8>,
     modern_active: Option<Rgba8>,
     modern_editor_active: Option<Rgba8>,
     active: Option<Rgba8>,
@@ -99,6 +98,7 @@ impl HighContrast {
             (true, true) => 0,
         });
         if !hc {
+            c.tab_bar_bg = WorkbenchColors::default_tab_bar_bg(dark);
             return (c, None);
         }
         let fg = Rgba8::rgb(if dark { 0xffffff } else { 0x292929 });
@@ -147,7 +147,6 @@ impl HighContrast {
             "menu.separatorBackground" => &mut self.separator,
             "modernUI.shellBackground" => &mut self.shell,
             "editorGroupHeader.tabsBackground" => &mut self.tabs,
-            "editorGroupHeader.connectedTabsBackground" => &mut self.connected,
             "modernTab.activeBackground" => &mut self.modern_active,
             "modernEditorTab.activeBackground" => &mut self.modern_editor_active,
             "tab.activeBackground" => &mut self.active,
@@ -219,7 +218,6 @@ impl HighContrast {
             .modern_editor_active
             .or(self.modern_active)
             .unwrap_or(c.editor_bg);
-        modern.connected_tabs_bg = Some(self.connected.unwrap_or(c.tab_bar_bg));
         modern.shell_bg = self.shell;
     }
 }

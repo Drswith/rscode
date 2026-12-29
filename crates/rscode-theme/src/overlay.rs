@@ -48,7 +48,7 @@ impl ThemePackage {
             activity_bar_active_bg: None,
             surface_border: None,
             shell_bg: Some(next.colors.shell_bg),
-            connected_tabs_bg: Some(next.colors.connected_tabs_bg),
+            connected_tabs_bg: self.connected_tabs_override,
             tab_divider: Some(next.colors.tab_divider),
             modern_activity_bar_active_bg: Some(next.colors.modern_activity_bar_active_bg),
             card_border: Some(next.colors.card_border),
@@ -69,6 +69,13 @@ impl ThemePackage {
         for (key, value) in std::iter::once(root).chain(theme_scopes).flatten() {
             let hex = match value.as_str() {
                 Some("default") if key == "editor.background" => next.default_editor_bg,
+                Some("default") if key == "editorGroupHeader.connectedTabsBackground" => {
+                    modern.connected_tabs_bg = None;
+                    continue;
+                }
+                Some("default") if key == "editorGroupHeader.tabsBackground" && !next.is_high_contrast() => {
+                    crate::WorkbenchColors::default_tab_bar_bg(next.is_dark)
+                }
                 Some("default") if key == "panel.background" => {
                     next.explicit_panel_bg = false;
                     continue;
@@ -113,13 +120,11 @@ impl ThemePackage {
         }
 
         // Re-derive non-overridden Modern UI tokens if the overlay changed core surfaces or foreground.
+        next.connected_tabs_override = modern.connected_tabs_bg;
         if base_surface_changed || fg_changed || next.is_high_contrast() {
             if base_surface_changed {
                 if !explicit_modern.shell_bg {
                     modern.shell_bg = None;
-                }
-                if !explicit_modern.connected_tabs_bg {
-                    modern.connected_tabs_bg = None;
                 }
                 if !explicit_modern.tab_divider {
                     modern.tab_divider = None;
@@ -139,6 +144,8 @@ impl ThemePackage {
             }
             derive_modern_ui_tokens(&mut next.colors, &modern);
             derive_ui_subpalettes(&mut next.colors, &modern, &explicit_sub, &sources);
+        } else {
+            next.colors.resolve_connected_tabs(modern.connected_tabs_bg);
         }
 
         next
@@ -196,7 +203,6 @@ impl ThemePackage {
 #[derive(Default)]
 struct ExplicitModernFlags {
     shell_bg: bool,
-    connected_tabs_bg: bool,
     tab_divider: bool,
     modern_activity_bar_active_bg: bool,
     card_border: bool,
@@ -213,11 +219,9 @@ fn record_overlay_flags(
         "editor.background"
         | "sideBar.background"
         | "titleBar.activeBackground"
-        | "activityBar.background"
-        | "editorGroupHeader.tabsBackground" => *base_surface_changed = true,
+        | "activityBar.background" => *base_surface_changed = true,
         "foreground" | "editor.foreground" => *fg_changed = true,
         "modernUI.shellBackground" => explicit.shell_bg = true,
-        "editorGroupHeader.connectedTabsBackground" => explicit.connected_tabs_bg = true,
         "tab.divider" => explicit.tab_divider = true,
         "modernActivityBarItem.activeBackground" | "activityBar.activeBackground" => {
             explicit.modern_activity_bar_active_bg = true;

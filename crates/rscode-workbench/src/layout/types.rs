@@ -336,7 +336,33 @@ impl Default for WorkbenchRects {
     }
 }
 
+#[test]
+fn glass_uses_only_visible_sidebar_surfaces() {
+    let mut layout = WorkbenchRects {
+        side_bar_rect: Some(Rect::new(4., 36., 300., 704.)),
+        secondary_side_bar_rect: Some(Rect::new(800., 36., 220., 704.)),
+        ..WorkbenchRects::default()
+    };
+    assert!(layout.sidebar_contains(250., 100.));
+    assert!(layout.sidebar_contains(810., 100.));
+    assert!(!layout.sidebar_contains(500., 100.));
+    assert!(!layout.sidebar_contains(810., 20.));
+    layout.secondary_side_bar_rect = None;
+    assert!(!layout.sidebar_contains(810., 100.));
+}
+
 impl WorkbenchRects {
+    pub(crate) fn sidebars(&self) -> [Option<Rect>; 2] {
+        [self.side_bar_rect, self.secondary_side_bar_rect]
+    }
+
+    pub(crate) fn sidebar_contains(&self, x: f32, y: f32) -> bool {
+        self.sidebars()
+            .into_iter()
+            .flatten()
+            .any(|r| r.contains(x, y))
+    }
+
     /// Returns the 7 core visible zone rects (disjoint pairwise by construction).
     #[must_use]
     pub const fn visible_zone_rects(&self) -> [Option<Rect>; 7] {
