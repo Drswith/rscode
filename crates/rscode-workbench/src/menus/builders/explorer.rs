@@ -20,6 +20,7 @@ struct Resource {
 }
 
 thread_local! {
+    static CAN_PASTE: Cell<bool> = const { Cell::new(false) };
     static RESOURCE: Cell<Option<Resource>> = const { Cell::new(None) };
 }
 
@@ -37,6 +38,7 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn snapshot_explorer_menu(&self, pointer: Option<(f32, f32)>) {
+        CAN_PASTE.set(self.explorer_panes.ux.file_clipboard.is_some());
         RESOURCE.set(pointer.and_then(|(x, y)| {
             let panes = &self.explorer_panes;
             let idx = panes.visible_ordinal(ExplorerPaneId::Folders, true, true)?;
@@ -62,9 +64,7 @@ impl WorkbenchApp {
                 node: row.node_id,
                 language: LanguageId::from_path(&row.rel_path),
                 media: is_media(&row.rel_path),
-                ts_file_references: self.ext_ui.commands.iter().any(|c| {
-                    c.id == "typescript.findAllFileReferences" && !self.ext_ui.is_quarantined(&c.plugin_id)
-                }),
+                ts_file_references: self.extensions.menu_command_owners.contains_key("typescript.findAllFileReferences"),
                 // imageCarouselConfiguration.ts:17–22 defaults to enabled.
                 carousel_enabled: self
                     .resolved_settings()
@@ -77,7 +77,7 @@ impl WorkbenchApp {
 }
 
 // imageCarousel.contribution.ts:125–130.
-fn is_media(path: &Path) -> bool {
+pub(crate) fn is_media(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
         .is_some_and(|ext| {
@@ -107,10 +107,12 @@ pub(super) fn row_env(ctx: WhenContext, folder: bool, root: bool, compare: bool)
 
 pub(super) fn route(id: &str) -> ExplorerMenuCommand {
     match id {
+        "filesExplorer.paste" if !CAN_PASTE.get() => ExplorerMenuCommand::None,
         "markdown.showPreview" | "markdown.findAllFileReferences" | "typescript.findAllFileReferences" => {
             ExplorerMenuCommand::ExtensionCommand(id.into())
         }
-        _ => ExplorerMenuCommand::Command(id.into()),
+        _ if crate::explorer::tree::row_command(id).is_some() => ExplorerMenuCommand::Command(id.into()),
+        _ => ExplorerMenuCommand::None,
     }
 }
 

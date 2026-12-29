@@ -6,10 +6,27 @@
 //! All Copilot/Chat/internal debug keys (`re.enabled`, `randomOneOf`, `mcpGroupHeader`, `inlineChat*`,
 //! `keydown`, `sessionsViewPane.*`, etc.) strictly evaluate to `false` in pure-CPU `rscode`.
 
+use std::cell::Cell;
+
 use rscode_workspace::WhenContext;
 
+thread_local! {
+    static FRAME_ENV: Cell<Option<MenuWhenEnv>> = const { Cell::new(None) };
+}
+
+/// Bind only for this window's render pass, including nested offscreen renders.
+pub(crate) fn enter_menu_context(env: MenuWhenEnv) -> impl Drop {
+    struct Restore(Option<MenuWhenEnv>, std::marker::PhantomData<*const ()>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            FRAME_ENV.set(self.0);
+        }
+    }
+    Restore(FRAME_ENV.replace(Some(env)), std::marker::PhantomData)
+}
+
 /// Context snapshot evaluated against `ref-menus.json` `when` expressions.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MenuWhenEnv {
     /// Base workbench focus/visibility flags.
     pub base: WhenContext,
@@ -87,55 +104,96 @@ pub struct MenuWhenEnv {
     pub scm_resource_staged: bool,
     /// Active view ID used by ViewTitle contributions.
     pub view: Option<&'static str>,
+    /// Panel has keyboard focus, independently of visibility.
+    pub panel_focus: bool,
+    /// Invoking search result is a match (true) or file (false).
+    pub search_match: Option<bool>,
+    /// Replace controls are expanded in Search.
+    pub search_replace: bool,
+    /// Number of open terminal groups (a split counts as one).
+    pub terminal_group_count: usize,
+    /// Number of roots in the current window.
+    pub workspace_folder_count: usize,
+    /// Editor implementation for the active tab, if any.
+    pub active_editor: Option<&'static str>,
+    /// An active text buffer is available for editor commands.
+    pub editor_buffer: bool,
+    /// Empty selections copy the entire line in the active editor.
+    pub empty_selection_clipboard: bool,
+    /// Another tab is open in the active group.
+    pub multiple_tabs: bool,
+    /// The group has a tab after the active tab.
+    pub tabs_to_right: bool,
+    /// An adjacent editor group exists to the left.
+    pub left_group: bool,
+    /// An adjacent editor group exists to the right.
+    pub right_group: bool,
+    /// Navigation history has a previous location.
+    pub can_navigate_back: bool,
+    /// Navigation history has a next location.
+    pub can_navigate_forward: bool,
+    /// The debug adapter is paused.
+    pub debug_stopped: bool,
+    /// Panel alignment permits maximizing.
+    pub can_maximize_panel: bool,
+    /// Git worker is attached.
+    pub git_available: bool,
     /// Current history reference tracks a remote branch.
     pub scm_has_remote: bool,
+    /// SCM resource tree mode for group and view actions.
+    pub scm_tree: bool,
+    /// Number of repositories in the current SCM view.
+    pub scm_repository_count: usize,
+    /// The extension status of the row under the pointer.
+    pub extension_status: Option<&'static str>,
 }
 
 impl MenuWhenEnv {
+    pub(crate) fn for_context_menu() -> Self {
+        FRAME_ENV.get().unwrap_or_else(|| Self::for_workbench(WhenContext::empty()))
+    }
+
+    pub(crate) fn has_frame_context() -> bool { FRAME_ENV.get().is_some() }
+
     /// Builds a default pure-CPU environment derived from `base` and host OS.
     #[must_use]
     pub fn from_when_context(base: WhenContext) -> Self {
+        let Some(mut env) = FRAME_ENV.get() else {
+            return Self::for_workbench(base);
+        };
+        env.base = base;
+        env.editor_text_focus = base.contains(WhenContext::EDITOR_FOCUS);
+        env.editor_read_only = base.contains(WhenContext::EDITOR_READONLY);
+        env.editor_writable = env.editor_buffer && !env.editor_read_only;
+        env
+    }
+
+    pub(crate) fn for_workbench(base: WhenContext) -> Self {
         let ro = base.contains(WhenContext::EDITOR_READONLY);
         Self {
             base,
             is_macos: cfg!(target_os = "macos"),
-            explorer_is_folder: false,
-            explorer_is_root: false,
             explorer_has_resource: true,
-            explorer_selected_for_compare: false,
-            explorer_language: None,
-            explorer_media: false,
-            ts_file_references: false,
             explorer_carousel_enabled: true,
             explorer_moveable_to_trash: true,
             explorer_has_open_with: true,
             is_filesystem_resource: true,
-            list_double_selection: false,
             editor_tabs_visible: true,
-            multiple_editor_groups: false,
-            editor_is_preview: false,
-            editor_is_pinned: false,
-            editor_cannot_close: false,
             editor_enable_preview: true,
-            split_vertically: false,
             side_by_side_active: base.contains(WhenContext::DIFF_EDITOR_FOCUS),
             can_split_in_group: true,
             breadcrumbs_possible: true,
             breadcrumbs_has_symbols: true,
-            multiple_editors_selected: false,
             editor_has_available_ids: true,
             editor_writable: !ro,
             editor_read_only: ro,
             editor_text_focus: base.contains(WhenContext::EDITOR_FOCUS),
-            editor_has_diagnostics: false,
             terminal_tabs_singular: true,
-            split_terminal_tab_focused: false,
-            task_terminal_active: false,
-            is_fullscreen: false,
-            is_multi_root_workspace: false,
-            scm_resource_staged: false,
-            view: None,
-            scm_has_remote: false,
+            panel_focus: base.contains(WhenContext::TERMINAL_FOCUS),
+            workspace_folder_count: 1,
+            terminal_group_count: 1,
+            active_editor: base.contains(WhenContext::EDITOR_FOCUS).then_some("workbench.editors.files.textFileEditor"),
+            ..Self::default()
         }
     }
 
@@ -143,6 +201,14 @@ impl MenuWhenEnv {
     #[must_use]
     pub fn with_view(mut self, view: &'static str) -> Self {
         self.view = Some(view);
+        self
+    }
+
+    /// Scope Search contributions to the row under the pointer.
+    #[must_use]
+    pub fn for_search_row(mut self, is_match: bool, replace: bool) -> Self {
+        self.search_match = Some(is_match);
+        self.search_replace = replace;
         self
     }
 
@@ -161,13 +227,14 @@ impl MenuWhenEnv {
         is_root: bool,
         selected_for_compare: bool,
     ) -> Self {
+        self.explorer_language = None;
         self.explorer_is_folder = is_folder;
         self.explorer_is_root = is_root;
         self.explorer_has_resource = !is_root || is_folder;
-        self.explorer_selected_for_compare = selected_for_compare;
-        self.explorer_moveable_to_trash = true;
-        self.explorer_has_open_with = !is_folder;
-        self.is_filesystem_resource = true;
+        self.explorer_selected_for_compare |= selected_for_compare;
+        self.explorer_moveable_to_trash = !is_root;
+        self.explorer_has_open_with = !is_folder && self.explorer_has_resource;
+        self.is_filesystem_resource = self.explorer_has_resource;
         self
     }
 
@@ -193,25 +260,31 @@ impl MenuWhenEnv {
         match key {
             "view" => self.view,
             "config.terminal.integrated.tabs.showActiveTerminal" => Some("singleTerminalOrNarrow"),
-            "terminalGroupCount" if self.terminal_tabs_singular => Some("1"),
             "scmProvider" => Some("git"),
+            "scmViewMode" => Some(if self.scm_tree { "tree" } else { "list" }),
+            "extensionStatus" => self.extension_status,
             "scmResourceGroup" => Some(if self.scm_resource_staged { "index" } else { "workingTree" }),
             "config.git.untrackedChanges" => Some("mixed"),
             "remoteName" => Some(""),
             "resourceLangId" => self.explorer_language.map(|lang| lang.vscode_id()),
-            "resourceScheme" => Some("file"),
+            "resourceScheme" => self.is_filesystem_resource.then_some("file"),
+            "watchItemType" if self.view == Some("workbench.debug.watchesView") => Some("expression"),
+            "breakpointItemType" if self.view == Some("workbench.debug.breakPointsView") => Some("breakpoint"),
             "workbenchState" => Some(if self.is_multi_root_workspace {
                 "workspace"
+            } else if self.workspace_folder_count == 0 {
+                "empty"
             } else {
                 "folder"
             }),
             "workbenchMode" => Some("standard"),
-            "workspaceFolderCount" => Some(if self.is_multi_root_workspace { "2" } else { "1" }),
             "config.workbench.editor.enablePreview" => {
                 Some(if self.editor_enable_preview { "true" } else { "false" })
             }
             "config.inlineChat.askInChat" => Some("false"),
-            "activeEditor" => Some("workbench.editors.files.textFileEditor"),
+            "activeEditor" => self.active_editor,
+            "debugState" if self.debug_stopped => Some("stopped"),
+            "debugState" if self.base.contains(WhenContext::DEBUG_IN_PROGRESS) => Some("running"),
             "debugState" => Some("inactive"),
             "updateState" => Some("idle"),
             _ => None,
@@ -226,11 +299,24 @@ impl MenuWhenEnv {
             return v;
         }
         match key {
+            "canNavigateBack" => self.can_navigate_back,
+            "canNavigateForward" => self.can_navigate_forward,
+            "activeEditorGroupEmpty" => self.active_editor.is_none(),
+            "activeEditorGroupLast" => !self.right_group,
+            "panelFocus" => self.panel_focus,
+            "inOutput" => self.view == Some("workbench.panel.output"),
+            "watchExpressionsExist" => self.view == Some("workbench.debug.watchesView"),
+            "breakpointsExist" => self.view == Some("workbench.debug.breakPointsView"),
+            "sn.ReplaceActiveKey" => self.search_replace,
+            "sn.MatchFocusKey" => self.search_match == Some(true),
+            "sn.FileFocusKey" | "sn.FileMatchOrFolderMatchWithResourceFocusKey" => self.search_match == Some(false),
+            "sn.HasSearchResults" | "sn.FileMatchOrMatchFocusKey" | "sn.IsEditableItemKey" => self.search_match.is_some(),
             "isMac" => self.is_macos,
             "isWeb" => false,
             "isLinux" => cfg!(target_os = "linux"),
             "isWindows" => cfg!(windows),
-            "shellExecutionSupported" | "processExecutionSupported" | "pi.processSupported" => true,
+            "shellExecutionSupported" | "processExecutionSupported" => true,
+            "pi.processSupported" => self.base.contains(WhenContext::TERMINAL_PROCESS_SUPPORTED) || self.terminal_tabs_singular,
             "config.terminal.integrated.tabs.enabled" => true,
             "pi.shouldShowViewInlineActions" => self.view == Some("terminal") && self.terminal_tabs_singular,
             "scmCurrentHistoryItemRefHasRemote" => self.scm_has_remote,
@@ -265,7 +351,8 @@ impl MenuWhenEnv {
             "SelectedEditorsInGroupFileOrUntitledResourceContextKey" => false,
             "He.writable" => self.editor_writable,
             "He.readOnly" => self.editor_read_only,
-            "He.editorTextFocus" => self.editor_text_focus,
+            "He.editorTextFocus" | "He.focus" => self.editor_text_focus,
+            "He.hasNonEmptySelection" => self.base.contains(WhenContext::EDITOR_HAS_SELECTION),
             "He.inCompositeEditor" | "He.hasDocumentFormattingProvider" | "He.editorSimpleInput" => {
                 false
             }
@@ -287,12 +374,10 @@ impl MenuWhenEnv {
             | "hasConflicts"
             | "hasSpeechProvider"
             | "sessionsViewPane.filter.showArchived"
-            | "inOutput"
             | "notebookEditorFocused"
             | "jumpToCursorSupported"
             | "disassembleRequestSupported"
-            | "languageSupportsDisassembleRequest"
-            | "panelFocus" => false,
+            | "languageSupportsDisassembleRequest" => false,
             _ => false,
         }
     }
@@ -399,6 +484,15 @@ impl<'a> Parser<'a> {
     }
 
     fn compare_eq(&self, key: &str, rhs: &str) -> bool {
+        if key == "scmRepositoryCount" {
+            return rhs.parse() == Ok(self.env.scm_repository_count);
+        }
+        if key == "terminalGroupCount" {
+            return rhs.parse() == Ok(self.env.terminal_group_count);
+        }
+        if key == "workspaceFolderCount" {
+            return rhs.parse() == Ok(self.env.workspace_folder_count);
+        }
         if let Some(actual) = self.env.lookup_str(key) {
             return actual == rhs;
         }
@@ -447,6 +541,27 @@ impl<'a> Parser<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_context_is_nested_and_preserves_caller_focus_and_row() {
+        let base = WhenContext::EDITOR_FOCUS;
+        let default = MenuWhenEnv::from_when_context(base);
+        let mut outer = default;
+        outer.multiple_editor_groups = true;
+        outer.editor_buffer = true;
+        let scope = enter_menu_context(outer);
+        {
+            let _nested = enter_menu_context(default);
+            assert!(!MenuWhenEnv::from_when_context(base).multiple_editor_groups);
+        }
+        let row = MenuWhenEnv::from_when_context(WhenContext::EXPLORER_FOCUS)
+            .for_explorer(true, false, true);
+        assert!(row.multiple_editor_groups && row.explorer_is_folder && row.explorer_selected_for_compare);
+        assert!(!row.editor_text_focus);
+        assert!(row.lookup_bool("explorerFocus"));
+        drop(scope);
+        assert_eq!(MenuWhenEnv::from_when_context(base), default);
+    }
 
     #[test]
     fn evaluates_explorer_file_vs_folder_and_blocks_chat_keys() {

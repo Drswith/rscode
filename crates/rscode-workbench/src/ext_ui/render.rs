@@ -55,7 +55,7 @@ pub fn render_extension_status_bar_items(
         if resp.hovered() && item.command.is_some() {
             ui.set_cursor(CursorIcon::Pointer);
         }
-        if resp.clicked()
+        if crate::vsc_ui::action::button(ui, &resp, "status", item.command.is_some())
             && let Some(cmd) = &item.command
         {
             clicked_cmd = Some(cmd.clone());

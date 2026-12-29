@@ -1,4 +1,4 @@
-use crate::vsc_ui::{HoverGroup, tooltip::enter_hover_group};
+use crate::vsc_ui::{HoverGroup, action, floating_menu, select, tooltip, tooltip::enter_hover_group};
 use crate::{
     App, AppControl, AutoSaveMode, DIFF_CANVAS_TAG_BASE, DiffRenderOptions, DirtyGroupCloseAction,
     Frame, Key, Path, PositionEncoding, Rect, Ui, Window, WorkbenchApp, WorkspaceIndex, debug,
@@ -7,6 +7,46 @@ use crate::{
 };
 
 impl WorkbenchApp {
+    // Only the foremost surface owns plain navigation keys. Let chords and
+    // the editor/PTY keep their ordinary Tab input when no toolbar is active.
+    fn route_workbench_keys(&mut self, ui: &mut Ui<'_>) {
+        self.chord_consumed_text_this_frame = false;
+        if !ui.window_focused() || floating_menu::active_menu_rect().is_some() || select::dropdown_open() {
+            return;
+        }
+        if self.poll_menubar_keys(ui) {
+            return;
+        }
+        if self.pending_close_group.is_some() || self.multi_root.pending_untitled_close_prompt
+            || self.ext_ui.active_quick_pick.is_some() || self.keybindings_editor.recording.is_some() {
+            action::blur();
+            self.poll_shortcuts(ui);
+            return;
+        }
+        if self.preferences_modal_open() {
+            if !action::navigate_in(ui, true, "preferences.title") && !ui.key_pressed(Key::Escape) {
+                self.poll_shortcuts(ui);
+            }
+            return;
+        }
+        if self.notifications.center_open && !self.notifications_escape_blocked() {
+            if ui.take_key(Key::Escape) {
+                self.notifications.close_center();
+            } else {
+                action::navigate_in(ui, true, "notifications.title");
+            }
+            return;
+        }
+        if self.quick_input_open {
+            self.poll_shortcuts_while_quick_input_open(ui);
+            return;
+        }
+        let allow_tab = !self.editor_focused && !self.terminal_focused && !self.text_input_owns_focus();
+        if !action::navigate(ui, allow_tab) {
+            self.poll_shortcuts(ui);
+        }
+    }
+
     /// Host focus observed during the last workbench frame.
     pub fn window_focused(&self) -> bool {
         self.prev_window_focused
@@ -47,16 +87,8 @@ impl App for WorkbenchApp {
             if self.auto_save.mode() == AutoSaveMode::OnWindowChange {
                 self.enqueue_blur_auto_save();
             }
-            // quickInputController.ts onDidBlur and quickInputService.ts ignoreFocusOut.
-            if self.quick_input_open
-                && self.resolved_settings().effective_value("workbench.quickOpen.closeOnFocusLost", None)
-                    .and_then(|v| v.as_bool()).unwrap_or(true)
-            {
-                self.close_quick_input(true);
-            }
             crate::vsc_ui::tooltip::reset_hover_tooltip_state();
         }
-        self.prev_window_focused = win_focused;
         self.cursor_blink.set_window_active(win_focused);
 
         let (win_w, win_h) = ui.window_size();
@@ -65,20 +97,19 @@ impl App for WorkbenchApp {
         }
 
         self.sync_theme_and_palette(ui);
-        crate::vsc_ui::floating_menu::begin_frame(ui);
-        crate::vsc_ui::action::begin_frame(ui);
+        floating_menu::begin_frame(ui);
+        tooltip::begin_frame(ui);
+        self.begin_picker_frame(ui);
+        self.prev_window_focused = win_focused;
+        action::begin_frame(ui);
 
         self.in_ui_frame = true;
-        if !self.notifications_escape_blocked() && self.notifications.center_open && ui.take_key(Key::Escape) {
-            self.notifications.close_center();
-        } else if !self.poll_menubar_keys(ui) {
-            if !self.quick_input_open {
-                self.poll_shortcuts(ui);
-            } else {
-                self.poll_shortcuts_while_quick_input_open(ui);
-            }
-        }
+        self.snapshot_menu_context(ui);
+        self.route_workbench_keys(ui);
+        self.apply_part_focus(ui);
 
+        // Keyboard actions can change the active group or panel before this frame is painted.
+        let _menu_context = crate::menus::when_eval::enter_menu_context(self.menu_when_env());
         let hover_delay = crate::vsc_ui::VscHoverTooltip::managed_delay(self);
         crate::vsc_ui::tooltip::with_hover_delay(hover_delay, || {
             self.render_six_zones(ui, win_w, win_h);
@@ -139,7 +170,8 @@ impl App for WorkbenchApp {
             }
         });
 
-        crate::vsc_ui::action::finish(ui, self);
+        tooltip::end_frame(ui);
+        action::finish(ui, self);
         crate::vsc_ui::floating_menu::finish_frame(ui);
         crate::vsc_ui::floating_menu::track_focus_modality(ui);
         focus_zone::sync_post_frame(self, ui);
@@ -252,13 +284,14 @@ impl App for WorkbenchApp {
                     .map(|t| std::borrow::Cow::Borrowed(t.rel_path.as_path()))
             });
         if let Some(rel_path) = bp_rel.as_deref() {
-            debug::paint_gutter_debug_markers(
+            debug::paint_debug_markers_with_layout(
                 frame,
                 rect,
-                entry.buffer.line_count(),
+                &editor_canvas::EditorLayout::compute_with_metrics(
+                    entry.buffer.line_count(), cell_w, eff.render.line_height, eff.render.line_numbers,
+                ),
                 &self.editor_visible_lines_buf,
                 snap.scroll_y,
-                cell_w,
                 self.debug.breakpoints_for_path(rel_path),
                 self.debug.stopped_line_for_path(rel_path),
             );

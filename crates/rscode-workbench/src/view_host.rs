@@ -409,6 +409,7 @@ impl WorkbenchApp {
     fn apply_search_view_action(&mut self, action: SearchViewAction) {
         match action {
             SearchViewAction::None => {}
+            SearchViewAction::RevealInExplorer(path) => self.reveal_explorer_resource(&path),
             SearchViewAction::FilterType { include, extension } => {
                 self.search_view.filter_type(include, &extension);
                 self.start_project_search();
@@ -460,6 +461,9 @@ impl WorkbenchApp {
     pub(crate) fn apply_terminal_panel_action(&mut self, action: TerminalPanelAction) {
         match action {
             TerminalPanelAction::None => {}
+            TerminalPanelAction::Rename(index) => self.begin_terminal_rename(index),
+            TerminalPanelAction::Unavailable(message) => self.terminal_notice(message),
+            TerminalPanelAction::SizeToContentWidth => self.terminal_width_notice(),
             TerminalPanelAction::SelectSession(idx) => {
                 if idx < self.terminals.len() {
                     self.active_terminal_idx = idx;
@@ -498,6 +502,7 @@ impl WorkbenchApp {
     }
 
     fn render_terminal_view_body(&mut self, ui: &mut Ui<'_>, _slot: ViewSlot) {
+        self.render_terminal_rename(ui);
         let inactive_fg = to_cpui_color(self.colors.panel_title_inactive_fg);
         let panel_bg = to_cpui_color(self.colors.panel_bg);
         let border_color = to_cpui_color(self.colors.panel_border);

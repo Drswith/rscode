@@ -1,3 +1,4 @@
+use crate::explorer::row::ROW_HEIGHT;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,6 @@ use crate::extensions::ExtensionsState;
 use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
-use crate::menus::ExplorerBlankAction;
 use crate::vsc_ui::VscHoverTooltip;
 use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
@@ -57,7 +57,7 @@ pub fn render_explorer_tree(
             .w_fill()
             .px(if modern { 4 } else { 0 })
             .pt(if modern { 1 } else { 0 })
-            .pb(22) // explorerView.ts:587 reserves one row below the last entry.
+            .pb(ROW_HEIGHT) // explorerView.ts:587 reserves one row below the last entry.
             .children(|ui| {
             // Optional inline create input pinned at top when creating at workspace root.
             if let Some(edit) = inline_edit.as_mut()
@@ -179,20 +179,9 @@ pub fn render_explorer_tree(
     });
     });
 
-    match render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls) {
-        ExplorerBlankAction::None => {}
-        ExplorerBlankAction::NewFile => {
-            action = ExplorerAction::BeginCreateFile { parent_dir: PathBuf::new() };
-        }
-        ExplorerBlankAction::NewFolder => {
-            action = ExplorerAction::BeginCreateFolder { parent_dir: PathBuf::new() };
-        }
-        ExplorerBlankAction::RevealInFileManager => {
-            action = ExplorerAction::RevealInFileManager { rel_path: PathBuf::new() };
-        }
-        ExplorerBlankAction::OpenInTerminal => {
-            action = ExplorerAction::OpenInTerminal { rel_path: PathBuf::new() };
-        }
+    let blank = render_explorer_blank_menu(ui, &blank_resp, keymap, when_ctx, nls);
+    if let Some(mapped) = super::blank_action(blank) {
+        action = mapped;
     }
 
     action
@@ -256,7 +245,7 @@ fn render_single_row(
         ui.container(
             Style::row()
                 .w_fill()
-                .h(22)
+                .h(ROW_HEIGHT)
                 .pl(6.0)
                 .pr(if badge.is_some() { super::decoration_margin(is_dir) } else { 12.0 })
                 .gap(5)

@@ -64,6 +64,8 @@ pub enum DiffSource {
     ExternalConflict,
     /// Historical Git commit revision (left read-only) vs working tree buffer (right).
     Timeline,
+    /// Read-only snapshots of two user-selected files.
+    Comparison,
 }
 
 /// Actions emitted by the Diff editor header toolbar.

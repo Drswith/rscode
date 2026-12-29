@@ -28,21 +28,24 @@ pub(crate) fn pointer_in(rect: Rect) -> bool {
     POINTER.get().is_some_and(|(x, y)| rect.contains(x, y))
 }
 
-pub(crate) fn update_pointer(canvas: Rect, pointer: Option<(f32, f32)>) -> bool {
+pub(crate) fn update_pointer(canvas: Rect, width: f32, pointer: Option<(f32, f32)>) -> bool {
     POINTER.set(pointer);
     pointer.is_some_and(|(x, y)| {
-        canvas.contains(x, y) && x >= canvas.x + canvas.w - MINIMAP_TOTAL_WIDTH
-            && x < canvas.x + canvas.w - OVERVIEW_RULER_WIDTH
+        let strip = Rect::new(canvas.right() - width, canvas.y, (width - OVERVIEW_RULER_WIDTH).max(0.), canvas.h);
+        crate::vsc_ui::hit::visible_bounds(strip, canvas).contains(x, y)
     })
 }
 
 #[test]
 fn minimap_hover_excludes_editor_and_overview_ruler() {
     let canvas = Rect::new(300.0, 90.0, 600.0, 400.0);
-    assert!(!update_pointer(canvas, Some((760.0, 100.0))));
-    assert!(update_pointer(canvas, Some((820.0, 100.0))));
-    assert!(!update_pointer(canvas, Some((895.0, 100.0))));
-    assert!(!update_pointer(canvas, None));
+    assert!(!update_pointer(canvas, MINIMAP_TOTAL_WIDTH, Some((760.0, 100.0))));
+    assert!(update_pointer(canvas, MINIMAP_TOTAL_WIDTH, Some((820.0, 100.0))));
+    assert!(!update_pointer(canvas, MINIMAP_TOTAL_WIDTH, Some((895.0, 100.0))));
+    assert!(!update_pointer(canvas, 48., Some((820., 100.))));
+    assert!(update_pointer(canvas, 48., Some((852., 100.))));
+    assert!(!update_pointer(canvas, 0., Some((852., 100.))));
+    assert!(!update_pointer(canvas, 0., None));
 }
 
 // editorOptions.ts:3044, 1px per column, leaving 2px for the cursor.
@@ -52,7 +55,7 @@ pub(crate) fn strip_width(remaining: f32, cell_w: f32, font_size: f32) -> f32 {
     (columns.max(0.0) + 8.0).min(MINIMAP_STRIP_WIDTH)
 }
 
-pub(super) fn editor_cell_width(cell_w: f32, font_size: f32) -> f32 {
+pub(crate) fn editor_cell_width(cell_w: f32, font_size: f32) -> f32 {
     // fontInfo.ts defaults to Menlo on macOS. Its 'n' advances 1233 units per 2048 em
     // (fontMeasurements.ts), whereas cpui's fallback monospace cell uses 0.6 em.
     // charWidthReader.ts:115–135 measures the integer offsetWidth of 256 copies.

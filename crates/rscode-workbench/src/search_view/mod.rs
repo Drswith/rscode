@@ -23,6 +23,8 @@ use crate::WorkbenchApp;
 pub enum SearchViewAction {
     /// No user action this frame.
     None,
+    /// Focus the file in Explorer without changing the editor.
+    RevealInExplorer(PathBuf),
     /// Include or exclude result files by extension.
     FilterType {
         /// Include when true, exclude otherwise.

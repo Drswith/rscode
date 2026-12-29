@@ -17,6 +17,7 @@ pub struct ParsedFileQuery<'a> {
 /// (`ThemePicker`, `TaskPicker`, `InstallVsixPath`) unless the user types an explicit prefix.
 #[must_use]
 pub fn mode_for_query(current: QuickInputMode, query: &str) -> QuickInputMode {
+    if current == QuickInputMode::EditorPicker { return current; }
     if query.starts_with('?') {
         return QuickInputMode::Help;
     }

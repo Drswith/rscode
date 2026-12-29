@@ -68,12 +68,12 @@ impl WorkbenchApp {
     /// Returns a reference to the open `BufferEntry` backing the active tab, if any.
     #[must_use]
     pub fn active_buffer_entry(&self) -> Option<&BufferEntry> {
-        let path = self
-            .editor_groups
-            .active_group()
-            .and_then(EditorGroup::active_tab_ref)
-            .map(|t| &t.rel_path)?;
-        let id = self.path_to_buffer.get(path)?;
+        let tab = self.editor_groups.active_group()?.active_tab_ref()?;
+        self.tab_buffer_entry(tab)
+    }
+
+    pub(crate) fn tab_buffer_entry(&self, tab: &EditorTab) -> Option<&BufferEntry> {
+        let id = self.path_to_buffer.get(&tab.rel_path)?;
         self.buffers.get(id)
     }
 
@@ -123,7 +123,9 @@ impl WorkbenchApp {
     /// Computes the current `WhenContext` bitflags from live workbench state.
     #[must_use]
     pub fn when_context(&self) -> WhenContext {
-        self.compute_live_when_context()
+        let tab = self.editor_groups.active_group().and_then(EditorGroup::active_tab_ref);
+        let entry = tab.and_then(|t| self.tab_buffer_entry(t));
+        self.compute_live_when_context(tab, entry)
     }
 
     /// Returns the loaded `ThemeRegistry`.
@@ -226,6 +228,33 @@ impl WorkbenchApp {
         id
     }
 
+    /// A background read may finish after another editor has opened and edited the file.
+    pub(crate) fn cache_loaded_document(&mut self, rel_path: &Path, buf: TextBuffer) -> BufferId {
+        if let Some(&existing) = self.path_to_buffer.get(rel_path) {
+            return existing;
+        }
+        let id = buf.id();
+        let lang = LanguageId::from_path(rel_path);
+        let ver = buf.version();
+        let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
+        if let Some(worker) = &self.syntax_worker {
+            worker.send(SyntaxRequest::ParseFull {
+                buffer_id: id,
+                version: ver,
+                language: lang,
+                rope: buf.rope().clone(),
+            });
+            self.worker_seeded_buffers.insert(id);
+        }
+        if let Some(sup) = &self.lsp_supervisor {
+            sup.notify_did_open(&buf, lang);
+        }
+        self.path_to_buffer.insert(rel_path.to_path_buf(), id);
+        self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
+        self.request_inlay_hints_for_buffer(id);
+        id
+    }
+
     pub(crate) fn load_buffer_if_needed(&mut self, rel_path: &Path) -> Option<BufferId> {
         if let Some(&id) = self.path_to_buffer.get(rel_path) {
             return Some(id);
@@ -242,25 +271,7 @@ impl WorkbenchApp {
             let id = BufferId(self.next_buffer_id);
             self.next_buffer_id += 1;
             let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs), &bytes);
-            let lang = LanguageId::from_path(rel_path);
-            let ver = buf.version();
-            let snap = Arc::new(empty_syntax_snapshot(id, ver, lang));
-            if let Some(worker) = &self.syntax_worker {
-                worker.send(SyntaxRequest::ParseFull {
-                    buffer_id: id,
-                    version: ver,
-                    language: lang,
-                    rope: buf.rope().clone(),
-                });
-                self.worker_seeded_buffers.insert(id);
-            }
-            if let Some(sup) = &self.lsp_supervisor {
-                sup.notify_did_open(&buf, lang);
-            }
-            self.path_to_buffer.insert(rel_path.to_path_buf(), id);
-            self.buffers.insert(id, BufferEntry::new(buf, lang, snap));
-            self.request_inlay_hints_for_buffer(id);
-            return Some(id);
+            return Some(self.cache_loaded_document(rel_path, buf));
         }
         // Fallback for seeded M1 mode.
         let file = self
@@ -305,7 +316,6 @@ impl WorkbenchApp {
         record_nav: bool,
     ) -> bool {
         let preview = preview && self.workbench_enable_preview;
-        let prev_loc = self.current_nav_location();
         if self.auto_save.mode() == AutoSaveMode::OnFocusChange
             && let Some(prev_buf_id) = self.active_buffer_id()
             && self.buffers.get(&prev_buf_id).is_some_and(|e| e.buffer.is_dirty())
@@ -315,8 +325,18 @@ impl WorkbenchApp {
         let Some(buf_id) = self.load_buffer_if_needed(rel_path) else {
             return false;
         };
+        self.show_loaded_document(rel_path, buf_id, preview, record_nav)
+    }
+
+    pub(crate) fn show_loaded_document(
+        &mut self,
+        rel_path: &Path,
+        buf_id: BufferId,
+        preview: bool,
+        record_nav: bool,
+    ) -> bool {
         if record_nav
-            && let Some(prev) = prev_loc
+            && let Some(prev) = self.current_nav_location()
             && prev.path != rel_path
         {
             self.nav_history.record_jump(prev);

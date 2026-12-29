@@ -88,6 +88,9 @@ impl WorkbenchApp {
         session_path: Option<PathBuf>,
         live_pty_enabled: bool,
     ) -> Self {
+        // Parse embedded catalogs once, before the first UI frame.
+        let _ = crate::menus::global_menu_registry();
+        crate::quick_input::preload_commands();
         let loaded_session = session_path.as_deref().and_then(session::load_session);
 
         // Parse CLI targets into workspace directories and file[:line[:col]] opens.
@@ -119,6 +122,7 @@ impl WorkbenchApp {
 
         let mut commands = CommandRegistry::with_vscode_defaults();
         notifications::register_commands(&mut commands);
+        super::part_focus::register(&mut commands, platform);
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
             .candidate_strokes()
@@ -331,6 +335,10 @@ impl WorkbenchApp {
         view_containers.ensure_builtins_present();
         view_containers.mark_legacy_synced(activity_view, panel_tab);
 
+        let resolved_settings = rscode_workspace::ResolvedSettings::from_maps(
+            serde_json::Map::new(),
+            serde_json::Map::new(),
+        );
         let mut app = Self {
             workspace_paths: effective_paths,
             commands,
@@ -406,6 +414,7 @@ impl WorkbenchApp {
             last_ime_window_rect: None,
             editor_focused: false,
             focus_editor_pending: true,
+            pending_part_focus: None,
             search_query: String::new(),
             search_view: SearchViewState::default(),
             terminal_size: TerminalSize::default(),
@@ -436,6 +445,7 @@ impl WorkbenchApp {
             theme_dirty: true,
             synced_cpui_theme: None,
             clipboard_mirror: None,
+            copied_parts: Vec::new(),
             chord_consumed_text_this_frame: false,
             settings: loaded_settings,
             lsp_supervisor: None,
@@ -493,10 +503,8 @@ impl WorkbenchApp {
             group_close_rects: Vec::with_capacity(8),
             group_more_rects: Vec::with_capacity(8),
             cursor_blink: CursorBlinkState::new(live_pty_enabled),
-            resolved_settings: rscode_workspace::ResolvedSettings::from_maps(
-                serde_json::Map::new(),
-                serde_json::Map::new(),
-            ),
+            shell_preferences: crate::shell_metrics::ShellPreferences::from_resolved(&resolved_settings),
+            resolved_settings,
             settings_revision: 1,
             default_editor_settings: EffectiveEditorSettings::default(),
             lang_editor_settings: HashMap::new(),

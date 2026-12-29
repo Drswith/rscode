@@ -32,6 +32,7 @@ pub enum UntitledCloseAction {
 
 /// Multi-root runtime state embedded inside [`WorkbenchApp`].
 pub struct MultiRootUiState {
+    pub(crate) explorer_job: Option<crate::explorer::resources::Job>,
     /// Core headless workspace container (`SingleFolder`, `UntitledMultiRoot`, `WorkspaceFile`).
     pub workspace: MultiRootWorkspace,
     /// Multi-repository background Git aggregator (created when `>= 2` roots are active).
@@ -67,6 +68,7 @@ pub struct MultiRootUiState {
 impl Default for MultiRootUiState {
     fn default() -> Self {
         Self {
+            explorer_job: None,
             workspace: MultiRootWorkspace::empty(),
             git_aggregator: None,
             expanded_roots: HashMap::new(),
@@ -352,6 +354,7 @@ impl WorkbenchApp {
 
     /// Executes any workspace file open/save/session ops deferred out of `App::ui()`.
     pub(crate) fn drain_pending_workspace_ops(&mut self) {
+        self.poll_explorer_job();
         if let Some(open_path) = self.multi_root.pending_open_workspace.take()
             && let Err(err) = self.open_workspace_file(&open_path)
         {

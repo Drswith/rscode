@@ -280,9 +280,11 @@ struct DesktopShell {
 
 impl DesktopShell {
     fn drain_native_menu(&mut self, ui: Option<&mut Ui<'_>>) {
-        self.pending_menu_ids.clear();
         self.macos_menu.drain_wire_ids(&mut self.pending_menu_ids);
-        if self.pending_menu_ids.is_empty() {
+        // Preserve menu event order until a live Ui can access the pasteboard.
+        if self.pending_menu_ids.is_empty()
+            || (ui.is_none() && self.pending_menu_ids.iter().any(|id| id.starts_with("edit:")))
+        {
             return;
         }
         let mut ids = std::mem::take(&mut self.pending_menu_ids);

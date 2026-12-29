@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{SearchViewAction, SearchViewState};
-use crate::explorer::row::RowInteraction;
+use crate::explorer::row::{ROW_HEIGHT, RowInteraction, RowViewport};
 
 /// Renders the grouped file/match result tree inside `VscScrollArea`.
 #[allow(clippy::too_many_arguments)]
@@ -69,11 +69,24 @@ pub(super) fn render_search_results(
     if groups.len() <= order_buf.len() {
         order_buf[..order_len].sort_by(|&a, &b| groups[a].rel_path.cmp(&groups[b].rel_path));
     }
-    crate::vsc_ui::VscScrollArea::new().fill().children(ui, |ui| {
+    RowViewport::scroll(ui, "search.viewport", |ui, viewport| {
+        let mut top = 0.;
         ui.column().w_fill().px(if modern { 5 } else { 0 }).children(|ui| {
             for idx_pos in 0..groups.len() {
                 let g_idx = order_buf.get(idx_pos).copied().unwrap_or(idx_pos);
                 let group = &groups[g_idx];
+                let matches = if group.collapsed { 0 } else { group.matches.len() };
+                let file_top = top;
+                top += ROW_HEIGHT * (matches + 1) as f32;
+                let tree_indent = if view_as_tree {
+                    group.rel_path.components().count().saturating_sub(1) as f32 * 10.0
+                } else {
+                    0.0
+                };
+                if viewport.range(file_top, ROW_HEIGHT, matches + 1).is_empty() {
+                    ui.container(Style::row().h(top - file_top));
+                    continue;
+                }
                 let file_name = group
                     .rel_path
                     .file_name()
@@ -84,11 +97,6 @@ pub(super) fn render_search_results(
                     .parent()
                     .and_then(|p| p.to_str())
                     .filter(|s| !s.is_empty());
-                let tree_indent = if view_as_tree {
-                    group.rel_path.components().count().saturating_sub(1) as f32 * 10.0
-                } else {
-                    0.0
-                };
                 let lang = LanguageId::from_path(&group.rel_path);
                 let icon = file_icon_for_path(icons, &group.rel_path, lang);
                 let file_row_key = 500_000_u64 + g_idx as u64;
@@ -111,11 +119,11 @@ pub(super) fn render_search_results(
 
                 let show_file_actions = is_file_focused || state.hovered_match_id == Some(file_row_key);
                 let mut file_actions = RowInteraction::default();
-                let (_, file_resp) = ui.key(file_row_key, |ui| {
+                let (_, file_resp) = ui.key(&group.rel_path, |ui| {
                     ui.container(
                         Style::row()
                             .w_fill()
-                            .h(22)
+                            .h(ROW_HEIGHT)
                             .pl(11.0 + tree_indent)
                             // searchview.css:339 measures 12px. Classic already reserves
                             // the sidebarPart.ts divider outside the tree (panels_shell.rs).
@@ -148,7 +156,7 @@ pub(super) fn render_search_results(
                             16.0,
                             to_cpui_color(theme.colors.icon_fg),
                         );
-                        let (_, label) = ui.container(Style::row().w_fill().h(22).gap(4).items_center().overflow_hidden())
+                        let (_, label) = ui.container(Style::row().w_fill().h(ROW_HEIGHT).gap(4).items_center().overflow_hidden())
                             .children_with_response(|ui| {
                                 render_resolved_icon(ui, icon, font_kinds, icon_bitmaps, 16.0);
                                 if let Some(badge) = state.multi_root_labels.get(&group.rel_path) {
@@ -218,7 +226,7 @@ pub(super) fn render_search_results(
                         });
                     })
                 });
-                if file_resp.hovered() || file_actions.on_action {
+                if file_actions.revealed(&file_resp) {
                     hovered_match_id = Some(file_row_key);
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -239,195 +247,193 @@ pub(super) fn render_search_results(
                     };
                 }
 
-                if group.collapsed {
-                    continue;
-                }
-
-                for m in &group.matches {
-                    let match_row_key = 1_000_000_u64 + m.match_id;
-                    let is_match_focused = focused_row_key == Some(match_row_key);
-                    let match_visual = crate::focus_zone::row_visual_state(
-                        crate::focus_zone::FocusZone::Search,
-                        is_match_focused,
-                        is_match_focused,
-                        crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key),
-                    );
-                    let (match_bg, match_border) = match match_visual {
-                        crate::focus_zone::RowVisualState::ActiveFocused => {
-                            (list_colors.active_selection_bg, list_colors.focus_border)
-                        }
-                        crate::focus_zone::RowVisualState::InactiveBlurred => {
-                            (list_colors.inactive_selection_bg, transparent())
-                        }
-                        crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-                    };
-                    let (before, hit, after) =
-                        split_match_snippet(m.line_text.as_str(), m.byte_col, m.match_len);
-                    let show_dismiss = is_match_focused || state.hovered_match_id == Some(match_row_key);
-                    let mut match_actions = RowInteraction::default();
-                    let (_, m_resp) = ui.key(match_row_key, |ui| {
-                        ui.container(
-                            Style::row()
-                                .w_fill()
-                                .h(22)
-                                .pl(match_indent + tree_indent)
-                                .pr(if show_dismiss { action_inset } else { 4. })
-                                .gap(4)
-                                .rounded(list_colors.row_radius)
-                                .border(1, match_border)
-                                .bg(match_bg)
-                                .items_center()
-                                .justify_between(),
-                        )
-                        .hover(|s| {
-                            if match_visual == crate::focus_zone::RowVisualState::None {
-                                s.bg(hover_bg)
-                            } else {
-                                s
+                viewport.rows(ui, file_top + ROW_HEIGHT, ROW_HEIGHT, matches, |ui, range| {
+                    for m in &group.matches[range] {
+                        let match_row_key = 1_000_000_u64 + m.match_id;
+                        let is_match_focused = focused_row_key == Some(match_row_key);
+                        let match_visual = crate::focus_zone::row_visual_state(
+                            crate::focus_zone::FocusZone::Search,
+                            is_match_focused,
+                            is_match_focused,
+                            crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key),
+                        );
+                        let (match_bg, match_border) = match match_visual {
+                            crate::focus_zone::RowVisualState::ActiveFocused => {
+                                (list_colors.active_selection_bg, list_colors.focus_border)
                             }
-                        })
-                        .children_with_response(|ui| {
-                            let (_, preview) = ui.container(Style::row().w_fill().items_center().overflow_hidden())
-                                .children_with_response(|ui| {
-                                    let font = crate::vsc_ui::system_font::system_font();
-                                    if !before.is_empty() {
-                                        // Snap the inline background edge to the device grid.
-                                        let scale = ui.scale_factor();
-                                        let width = crate::vsc_ui::floating_menu::text_width(ui, before);
-                                        let advance = (width * scale).round() / scale;
-                                        // Keep the prefix at its shaped width, anchored to the highlight.
-                                        ui.container(Style::row().w(advance).h(22)).children(|ui| {
-                                            ui.container(Style::row().absolute().right(0).top(0).w(width)).children(|ui| {
-                                                ui.text(before)
-                                                    .font(font.kind)
-                                                    .letter_spacing(font.letter_spacing)
-                                                    .w(width)
-                                                    .text_size(font.size)
-                                                    .line_height(22)
-                                                    .text_color(fg);
+                            crate::focus_zone::RowVisualState::InactiveBlurred => {
+                                (list_colors.inactive_selection_bg, transparent())
+                            }
+                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
+                        };
+                        let (before, hit, after) =
+                            split_match_snippet(m.line_text.as_str(), m.byte_col, m.match_len);
+                        let show_dismiss = is_match_focused || state.hovered_match_id == Some(match_row_key);
+                        let mut match_actions = RowInteraction::default();
+                        let (_, m_resp) = ui.key((&group.rel_path, match_row_key), |ui| {
+                            ui.container(
+                                Style::row()
+                                    .w_fill()
+                                    .h(ROW_HEIGHT)
+                                    .pl(match_indent + tree_indent)
+                                    .pr(if show_dismiss { action_inset } else { 4. })
+                                    .gap(4)
+                                    .rounded(list_colors.row_radius)
+                                    .border(1, match_border)
+                                    .bg(match_bg)
+                                    .items_center()
+                                    .justify_between(),
+                            )
+                            .hover(|s| {
+                                if match_visual == crate::focus_zone::RowVisualState::None {
+                                    s.bg(hover_bg)
+                                } else {
+                                    s
+                                }
+                            })
+                            .children_with_response(|ui| {
+                                let (_, preview) = ui.container(Style::row().w_fill().items_center().overflow_hidden())
+                                    .children_with_response(|ui| {
+                                        let font = crate::vsc_ui::system_font::system_font();
+                                        if !before.is_empty() {
+                                            // Snap the inline background edge to the device grid.
+                                            let scale = ui.scale_factor();
+                                            let width = crate::vsc_ui::floating_menu::text_width(ui, before);
+                                            let advance = (width * scale).round() / scale;
+                                            // Keep the prefix at its shaped width, anchored to the highlight.
+                                            ui.container(Style::row().w(advance).h(ROW_HEIGHT)).children(|ui| {
+                                                ui.container(Style::row().absolute().right(0).top(0).w(width)).children(|ui| {
+                                                    ui.text(before)
+                                                        .font(font.kind)
+                                                        .letter_spacing(font.letter_spacing)
+                                                        .w(width)
+                                                        .text_size(font.size)
+                                                        .line_height(22)
+                                                        .text_color(fg);
+                                                });
                                             });
-                                        });
-                                    }
-                                    if !hit.is_empty() {
-                                        if show_replace_preview {
-                                            ui.container(
-                                                Style::stack()
-                                                    .h(18)
-                                                    .px(crate::vsc_ui::STROKE_THICKNESS)
-                                                    .bg(removed_bg)
-                                                    .border(1, removed_bg)
-                                                    .items_center(),
-                                            )
-                                            .children(|ui| {
-                                                ui.text(hit)
-                                                    .font(font.kind)
-                                                    .letter_spacing(font.letter_spacing)
-                                                    .text_size(font.size)
-                                                    .text_color(fg);
+                                        }
+                                        if !hit.is_empty() {
+                                            if show_replace_preview {
                                                 ui.container(
-                                                    Style::row()
-                                                        .w_fill()
-                                                        .h_fill()
+                                                    Style::stack()
+                                                        .h(18)
+                                                        .px(crate::vsc_ui::STROKE_THICKNESS)
+                                                        .bg(removed_bg)
+                                                        .border(1, removed_bg)
                                                         .items_center(),
                                                 )
                                                 .children(|ui| {
+                                                    ui.text(hit)
+                                                        .font(font.kind)
+                                                        .letter_spacing(font.letter_spacing)
+                                                        .text_size(font.size)
+                                                        .text_color(fg);
                                                     ui.container(
                                                         Style::row()
                                                             .w_fill()
-                                                            .h(1.0)
-                                                            .bg(fg),
+                                                            .h_fill()
+                                                            .items_center(),
                                                     )
-                                                    .children(|_| {});
+                                                    .children(|ui| {
+                                                        ui.container(
+                                                            Style::row()
+                                                                .w_fill()
+                                                                .h(1.0)
+                                                                .bg(fg),
+                                                        )
+                                                        .children(|_| {});
+                                                    });
                                                 });
-                                            });
-                                            ui.container(
-                                                Style::row()
-                                                    .h(18)
-                                                    .px(crate::vsc_ui::STROKE_THICKNESS)
-                                                    .bg(inserted_bg)
-                                                    .border(1, inserted_border)
-                                                    .items_center(),
-                                            )
-                                            .children(|ui| {
-                                                ui.text(replace_text)
-                                                    .font(font.kind)
-                                                    .letter_spacing(font.letter_spacing)
-                                                    .text_size(font.size)
-                                                    .text_color(fg);
-                                            });
-                                        } else {
-                                            // searchview.css:265-277,368-371: keep the inline highlight
-                                            // on the device grid and center the ink within its advance.
-                                            let ink = crate::layout::sidebar_font(ui, fg);
-                                            let scale = ui.scale_factor();
-                                            let width = crate::vsc_ui::floating_menu::text_width(ui, hit);
-                                            let drawn = ui.font_system().measure(ink, hit);
-                                            let advance = (width * scale)
-                                                .round()
-                                                .max((drawn * scale).floor()) / scale;
-                                            ui.container(Style::row().bg(match_hl_bg).w(advance).items_center())
-                                                .translate((advance - drawn) * 0.5, 0)
+                                                ui.container(
+                                                    Style::row()
+                                                        .h(18)
+                                                        .px(crate::vsc_ui::STROKE_THICKNESS)
+                                                        .bg(inserted_bg)
+                                                        .border(1, inserted_border)
+                                                        .items_center(),
+                                                )
                                                 .children(|ui| {
-                                                    ui.text(hit)
-                                                        .w(drawn)
-                                                        .font_weight(ink.weight)
+                                                    ui.text(replace_text)
                                                         .font(font.kind)
                                                         .letter_spacing(font.letter_spacing)
                                                         .text_size(font.size)
                                                         .text_color(fg);
                                                 });
+                                            } else {
+                                                // searchview.css:265-277,368-371: keep the inline highlight
+                                                // on the device grid and center the ink within its advance.
+                                                let ink = crate::layout::sidebar_font(ui, fg);
+                                                let scale = ui.scale_factor();
+                                                let width = crate::vsc_ui::floating_menu::text_width(ui, hit);
+                                                let drawn = ui.font_system().measure(ink, hit);
+                                                let advance = (width * scale)
+                                                    .round()
+                                                    .max((drawn * scale).floor()) / scale;
+                                                ui.container(Style::row().bg(match_hl_bg).w(advance).items_center())
+                                                    .translate((advance - drawn) * 0.5, 0)
+                                                    .children(|ui| {
+                                                        ui.text(hit)
+                                                            .w(drawn)
+                                                            .font_weight(ink.weight)
+                                                            .font(font.kind)
+                                                            .letter_spacing(font.letter_spacing)
+                                                            .text_size(font.size)
+                                                            .text_color(fg);
+                                                    });
+                                            }
                                         }
-                                    }
-                                    if !after.is_empty() {
-                                        ui.text(after)
-                                            .font(font.kind)
-                                            .letter_spacing(font.letter_spacing)
-                                            .text_size(font.size)
-                                            .truncate()
-                                            .w_fill()
-                                            .text_color(fg);
-                                    }
-                                });
-                            // searchResultsView.ts:435 binds the managed hover to the match
-                            // preview. The indentation remains a row target without a tip.
-                            crate::vsc_ui::VscHoverTooltip::show_attached(
-                                ui, &preview, m.line_text.trim(), None::<&str>, cpui::Side::Bottom,
-                            );
-                            match_actions.decoration(preview);
-                            if show_dismiss && match_actions.toolbar(
-                                ui, "search.match", [dismiss], icons, font_kinds, muted,
-                            ).is_some() {
-                                action = SearchViewAction::DismissMatch {
-                                    rel_path: m.rel_path.clone(),
-                                    match_id: m.match_id,
-                                };
-                            }
-                        })
-                    });
-                    if m_resp.hovered() || match_actions.on_action {
-                        hovered_match_id = Some(match_row_key);
-                        ui.set_cursor(CursorIcon::Pointer);
+                                        if !after.is_empty() {
+                                            ui.text(after)
+                                                .font(font.kind)
+                                                .letter_spacing(font.letter_spacing)
+                                                .text_size(font.size)
+                                                .truncate()
+                                                .w_fill()
+                                                .text_color(fg);
+                                        }
+                                    });
+                                // searchResultsView.ts:435 binds the managed hover to the match
+                                // preview. The indentation remains a row target without a tip.
+                                crate::vsc_ui::VscHoverTooltip::show_attached(
+                                    ui, &preview, m.line_text.trim(), None::<&str>, cpui::Side::Bottom,
+                                );
+                                match_actions.decoration(preview);
+                                if show_dismiss && match_actions.toolbar(
+                                    ui, "search.match", [dismiss], icons, font_kinds, muted,
+                                ).is_some() {
+                                    action = SearchViewAction::DismissMatch {
+                                        rel_path: m.rel_path.clone(),
+                                        match_id: m.match_id,
+                                    };
+                                }
+                            })
+                        });
+                        if match_actions.revealed(&m_resp) {
+                            hovered_match_id = Some(match_row_key);
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        let m_resp = match_actions.target(m_resp);
+                        if m_resp.secondary_clicked() {
+                            focused_row_key = Some(match_row_key);
+                            crate::focus_zone::lock_context_menu_target(crate::focus_zone::FocusZone::Search,
+                                crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key));
+                        }
+                        if let Some(cmd) = super::context::menu(ui, &m_resp, state, group, Some(m)) {
+                            action = cmd;
+                        }
+                        if m_resp.clicked() && action == SearchViewAction::None {
+                            focused_row_key = Some(match_row_key);
+                            crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Search);
+                            action = SearchViewAction::OpenMatch {
+                                rel_path: m.rel_path.clone(),
+                                line: m.line,
+                                byte_col: m.byte_col,
+                                match_len: m.match_len,
+                            };
+                        }
                     }
-                    let m_resp = match_actions.target(m_resp);
-                    if m_resp.secondary_clicked() {
-                        focused_row_key = Some(match_row_key);
-                        crate::focus_zone::lock_context_menu_target(crate::focus_zone::FocusZone::Search,
-                            crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key));
-                    }
-                    if let Some(cmd) = super::context::menu(ui, &m_resp, state, group, Some(m)) {
-                        action = cmd;
-                    }
-                    if m_resp.clicked() && action == SearchViewAction::None {
-                        focused_row_key = Some(match_row_key);
-                        crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Search);
-                        action = SearchViewAction::OpenMatch {
-                            rel_path: m.rel_path.clone(),
-                            line: m.line,
-                            byte_col: m.byte_col,
-                            match_len: m.match_len,
-                        };
-                    }
-                }
+                });
             }
         });
     });

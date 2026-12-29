@@ -545,7 +545,7 @@ fn render_tab_inner(
         *close_hovered = true;
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if close_r.clicked() {
+    if crate::vsc_ui::VscButton::clicked_inside(ui, &close_r, true) {
         events.close_tab = Some((group_id, idx));
     }
     workbench_tooltip(

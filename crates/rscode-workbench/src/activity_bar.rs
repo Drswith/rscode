@@ -6,6 +6,7 @@
 
 use cpui::{CursorIcon, Side, Style, Ui};
 
+use crate::vsc_ui::hit::{ink_hover, record_ink};
 use crate::menus::builders::{render_chrome_visibility_menu, render_manage_gear_menu};
 use crate::tooltip::workbench_tooltip;
 use crate::view_containers::{ViewContainerId, ViewRelocationAction, ViewSlot};
@@ -84,7 +85,6 @@ impl WorkbenchApp {
                     } else {
                         to_cpui_color(self.colors.list_hover_bg)
                     };
-                    let pointer = ui.pointer();
                     let ab_rect = self.last_layout.activity_bar_rect;
                     ui.column().w_fill().gap(item_gap).items_center().children(|ui| {
                         let icons = if self.is_dark_theme {
@@ -92,20 +92,12 @@ impl WorkbenchApp {
                         } else {
                             &self.icon_theme_light
                         };
-                        let mut slot_ordinal = 0_usize;
                         for (idx, id) in self.view_containers.primary.iter().enumerate() {
                             if !id.show_in_activity_bar() {
                                 continue;
                             }
                             let is_active = self.side_bar_visible && active_primary_id == Some(id);
-                            let slot_hovered = ab_rect.is_some_and(|ab| {
-                                let step_h = item_h + item_gap;
-                                let sy = ab.y + ab_pad_y + (slot_ordinal as f32) * step_h;
-                                pointer.is_some_and(|(px, py)| {
-                                    px >= ab.x && px <= ab.x + ab.w && py >= sy && py < sy + item_h
-                                })
-                            });
-                            slot_ordinal += 1;
+                            let slot_hovered = ink_hover(ui, id, ab_rect);
                             let icon_color = if is_active {
                                 // theme.ts: modernActivityBarItem.activeForeground inherits modernTab.
                                 if !is_modern {
@@ -220,10 +212,11 @@ impl WorkbenchApp {
                                     })
                             };
                             crate::vsc_ui::VscHoverTooltip::show_activity(ui, &resp, id.tooltip_label(), id.focus_command(), self, when_ctx);
-                            if resp.hovered() || slot_hovered {
+                            record_ink(ui, id, &resp);
+                            if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if resp.clicked() {
+                            if crate::vsc_ui::action::vertical_button(ui, &resp, "activity", true) {
                                 clicked_view_idx = Some(idx);
                             }
                             if resp.secondary_clicked() {
@@ -251,12 +244,7 @@ impl WorkbenchApp {
                             &self.icon_theme_light
                         };
                         if !self.view_containers.accounts_hidden {
-                            let acct_hovered = ab_rect.is_some_and(|ab| {
-                                let ay = ab.bottom() - ab_pad_y - 3.0 * gear_margin - 2.0 * gear_h - 2.0;
-                                pointer.is_some_and(|(px, py)| {
-                                    px >= ab.x && px <= ab.x + ab.w && py >= ay && py < ay + gear_h
-                                })
-                            });
+                            let acct_hovered = ink_hover(ui, "accounts", ab_rect);
                             let acct_fg = if acct_hovered { active_fg } else { inactive_fg };
                             let (_, acct_resp) = ui
                                 .container(Style::row().w(inner_w).h(gear_h).my(gear_margin).center())
@@ -272,18 +260,14 @@ impl WorkbenchApp {
                                         render_codicon(ui, icons, self.font_kinds, "account", "☺", gear_icon_size, acct_fg);
                                     });
                                 });
-                            if acct_resp.hovered() || acct_hovered {
+                            record_ink(ui, "accounts", &acct_resp);
+                            if acct_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             workbench_tooltip(ui, &acct_resp, "Accounts", None, Side::Right, &self.keymap, when_ctx);
                         }
 
-                        let gear_hovered = ab_rect.is_some_and(|ab| {
-                            let gy = ab.bottom() - ab_pad_y - gear_margin - gear_h;
-                            pointer.is_some_and(|(px, py)| {
-                                px >= ab.x && px <= ab.x + ab.w && py >= gy && py < gy + gear_h
-                            })
-                        });
+                        let gear_hovered = ink_hover(ui, "manage", ab_rect);
                         let gear_fg = if gear_hovered { active_fg } else { inactive_fg };
                         let (_, gear_resp) = ui
                             .container(Style::row().w(inner_w).h(gear_h).my(gear_margin).center())
@@ -299,10 +283,12 @@ impl WorkbenchApp {
                                     render_codicon(ui, icons, self.font_kinds, "settings-gear", "⚙", gear_icon_size, gear_fg);
                                 });
                             });
-                        if gear_resp.hovered() || gear_hovered {
+                        record_ink(ui, "manage", &gear_resp);
+                        if gear_resp.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
                         workbench_tooltip(ui, &gear_resp, self.nls_catalog.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE), None, Side::Right, &self.keymap, when_ctx);
+                        crate::vsc_ui::action::vertical_button(ui, &gear_resp, "activity", true);
                         gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, self.nls_catalog.as_ref());
                     });
                 });

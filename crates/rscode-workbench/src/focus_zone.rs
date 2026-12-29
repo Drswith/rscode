@@ -9,8 +9,8 @@ use std::cell::Cell;
 use cpui::{Color, Ui};
 use rscode_theme::ThemePackage;
 
-use crate::vsc_ui::{VscPalette, rgba_to_color};
 use crate::WorkbenchApp;
+use crate::vsc_ui::{VscPalette, rgba_to_color};
 
 /// Active keyboard focus zone across the workbench shell and list views.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -282,12 +282,12 @@ pub fn row_paint_style(
 /// - Transitions [`FocusZone`] to `Panel`, `Editor`, or `QuickInput` when a click lands there
 ///   and no sidebar/list row claimed focus this frame.
 /// - Syncs `cursor_blink` focus state with zero heap allocations.
-pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &Ui<'_>) {
+pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
+    crate::vsc_ui::select::finish_frame(ui);
     let menu_open = crate::vsc_ui::floating_menu::active_menu_rect().is_some();
     let pressed = ui.input().pressed;
     let pointer = ui.pointer();
     let rects = app.last_layout;
-    let quick_input_rect = app.last_quick_input_rect;
     let quick_input_open = app.quick_input_open;
     let on_keybindings_tab = app
         .editor_groups
@@ -300,14 +300,18 @@ pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &Ui<'_>) {
         if !menu_open && !st.context_menu_set_this_frame {
             st.context_menu_target = None;
         }
-        if !st.zone_claimed_this_frame
+        if quick_input_open {
+            st.active_zone = FocusZone::QuickInput;
+        } else if st.active_zone == FocusZone::QuickInput {
+            st.active_zone = ui.local("picker-focus", PickerFocus::default).zone;
+        }
+        if !quick_input_open
+            && !st.zone_claimed_this_frame
             && pressed
             && !menu_open
             && let Some((px, py)) = pointer
         {
-            if quick_input_open && quick_input_rect.is_some_and(|r| r.contains(px, py)) {
-                st.active_zone = FocusZone::QuickInput;
-            } else if app.panel_visible && rects.panel_rect.is_some_and(|r| r.contains(px, py)) {
+            if app.panel_visible && rects.panel_rect.is_some_and(|r| r.contains(px, py)) {
                 st.active_zone = FocusZone::Panel;
             } else if rects.editor_content_rect.contains(px, py) {
                 st.active_zone = if on_keybindings_tab {
@@ -322,6 +326,115 @@ pub(crate) fn sync_post_frame(app: &mut WorkbenchApp, ui: &Ui<'_>) {
         c.set(st);
     });
 
+    ui.local_mut("picker-focus", PickerFocus::default, |focus| {
+        if !quick_input_open {
+            *focus = PickerFocus {
+                zone: current_focus_zone(),
+                input: INPUT.get(),
+                terminal: app.terminal_focused,
+                toolbar: crate::vsc_ui::action::keyboard_focus().is_some(),
+            };
+        }
+    });
     app.cursor_blink
         .sync_focus(app.editor_focused, app.terminal_focused);
+}
+
+// menu.ts, selectBoxCustom.ts and quickInputList.ts only switch back on mouse activity.
+pub(crate) fn pointer_action(ui: &Ui<'_>, previous: Option<(f32, f32)>) -> bool {
+    let input = ui.input();
+    input.pressed
+        || input.secondary
+        || input.scroll != 0.
+        || ui.pointer().is_some_and(|p| Some(p) != previous)
+}
+
+pub(crate) fn take_list_key(ui: &mut Ui<'_>, edges: bool) -> Option<cpui::Key> {
+    use cpui::Key;
+    let mut key = None;
+    for k in [
+        Key::Escape,
+        Key::Down,
+        Key::Up,
+        Key::PageDown,
+        Key::PageUp,
+        Key::Enter,
+        Key::Home,
+        Key::End,
+    ] {
+        if !edges && matches!(k, Key::Home | Key::End) {
+            continue;
+        }
+        if ui.take_key(k) {
+            key.get_or_insert(k);
+        }
+    }
+    key
+}
+
+pub(crate) fn list_index(
+    key: cpui::Key,
+    index: usize,
+    len: usize,
+    page: usize,
+    wrap: bool,
+) -> usize {
+    use cpui::Key;
+    let last = len.saturating_sub(1);
+    match key {
+        Key::Down if wrap && index == last => 0,
+        Key::Up if wrap && index == 0 => last,
+        Key::Down => (index + 1).min(last),
+        Key::Up => index.saturating_sub(1),
+        Key::PageDown => (index + page).min(last),
+        Key::PageUp => index.saturating_sub(page),
+        Key::Home => 0,
+        Key::End => last,
+        _ => index,
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct PickerFocus {
+    zone: FocusZone,
+    input: Option<cpui::Id>,
+    terminal: bool,
+    toolbar: bool,
+}
+
+thread_local! {
+    // Only bridge nested widgets during the current frame. Persistent state belongs to the window.
+    static INPUT: Cell<Option<cpui::Id>> = const { Cell::new(None) };
+    static RESTORE: Cell<Option<cpui::Id>> = const { Cell::new(None) };
+}
+
+pub(crate) fn begin_picker_focus() {
+    INPUT.set(None);
+    RESTORE.set(None);
+}
+
+pub(crate) fn remember_input(ui: &mut Ui<'_>, response: &cpui::Response) {
+    if RESTORE.get() == Some(response.id()) {
+        ui.focus(response);
+        RESTORE.set(None);
+    }
+    if response.focused() {
+        // Quick Input borrows focus until Escape. Other inputs take it from the toolbar.
+        if crate::vsc_ui::tooltip::current_hover_group() != Some(crate::vsc_ui::HoverGroup::QuickInput) {
+            crate::vsc_ui::action::blur();
+        }
+        INPUT.set(Some(response.id()));
+    }
+}
+
+pub(crate) fn return_picker_focus(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
+    let focus = ui.local("picker-focus", PickerFocus::default);
+    set_focus_zone(focus.zone);
+    app.focus_editor_pending = false;
+    if !focus.toolbar {
+        RESTORE.set(focus.input);
+        app.focus_terminal_pending = focus.terminal;
+        app.focus_editor_pending =
+            focus.input.is_none() && !focus.terminal && focus.zone == FocusZone::Editor;
+    }
 }

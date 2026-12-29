@@ -177,7 +177,7 @@ impl WorkbenchApp {
         self.poll_multi_root_search();
         if let Some(worker) = &mut self.git_scm_worker {
             if let Some(snap) = worker.poll_snapshot() {
-                self.git_branch = snap.branch.clone();
+                self.git_branch.clone_from(&snap.branch);
                 self.scm_view.set_snapshot(snap);
                 scm_updated = true;
             }

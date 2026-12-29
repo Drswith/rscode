@@ -240,6 +240,18 @@ pub fn visual_row_to_buffer_pos(
     wrap_cols: u32,
     tab_width: u32,
 ) -> (u32, usize) {
+    wrapped_hit(buf, hidden_ranges, visual_row, target_col, wrap_cols, tab_width).0
+}
+
+// Only the first segment paints a gutter glyph. Past EOF the caret still clamps.
+pub(super) fn wrapped_hit(
+    buf: &TextBuffer,
+    hidden_ranges: &[(u32, u32)],
+    visual_row: u32,
+    target_col: u32,
+    wrap_cols: u32,
+    tab_width: u32,
+) -> ((u32, usize), bool) {
     let line_count = buf.line_count().max(1);
     let mut scratch = Vec::new();
     let mut cur_row = 0_u32;
@@ -263,13 +275,13 @@ pub fn visual_row_to_buffer_pos(
                 &mut scratch,
             );
             let line_start = buf.rope().line_to_char(line as usize);
-            return (line, line_start + char_off);
+            return ((line, line_start + char_off), sub_row == 0);
         }
         cur_row = cur_row.saturating_add(seg_count);
     }
     let line_cow = buf.line_cow_without_newline(last_visible_line);
     let line_start = buf.rope().line_to_char(last_visible_line as usize);
-    (last_visible_line, line_start + line_cow.chars().count())
+    ((last_visible_line, line_start + line_cow.chars().count()), false)
 }
 
 /// Maps `(physical_line, char_offset_in_line)` to `(visual_row, col_in_sub_row)`.

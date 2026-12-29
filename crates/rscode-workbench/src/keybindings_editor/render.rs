@@ -382,7 +382,7 @@ pub fn render_keybindings_editor(
             });
 
             // Column widths from `$VSCODE_SRC/.../keybindingsEditor.ts:479-513`.
-            let table_w = ui.available_width() - 27.0;
+            let table_w = ui.available_width() - table::TABLE_INSET;
             let col_widths = keybinding_column_widths(table_w);
             // Column header row (`headerRowHeight = 30`, no bottom border line).
             render_header_row(ui, bg, fg, nls, col_widths);
@@ -435,7 +435,7 @@ pub fn render_keybindings_editor(
             let end_idx = (first_idx + visible_count).min(total_rows);
 
             let (_, scroll_resp) = ui
-                .container(Style::column().fill().pl(27).pt(1).overflow_hidden())
+                .container(Style::column().fill().pl(table::TABLE_INSET).pt(1).overflow_hidden())
                 .children_with_response(|ui| {
                     if total_rows == 0 {
                         ui.container(Style::row().w_fill().py(24)).children(|ui| {

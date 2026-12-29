@@ -2,7 +2,7 @@
 //! The same routing applies with or without a running task / debug session.
 
 use crate::debug::DebugOutputLine;
-use crate::menus::{MenuId, global_menu_registry};
+use crate::menus::{MenuId, MenuWhenEnv, builders::append_commands};
 use crate::refactor::TasksUiState;
 use crate::vsc_ui::vsc_context_menu;
 use cpui::{CursorIcon, Response, Ui};
@@ -28,6 +28,44 @@ fn copy_lines<'a>(ui: &mut Ui<'_>, lines: impl Iterator<Item = &'a str>) {
     }
 }
 
+fn output_menu(
+    m: &mut crate::vsc_ui::VscMenuBuilder,
+    tasks: &TasksUiState,
+    routes: &mut Vec<(usize, &'static str)>,
+) {
+    // Output owns a read-only editor independently of the selected document.
+    let mut env = MenuWhenEnv::for_context_menu().with_view("workbench.panel.output");
+    env.editor_buffer = true;
+    env.editor_read_only = true;
+    env.editor_writable = false;
+    env.empty_selection_clipboard = true;
+    let tasks_channel = tasks.selected_channel() == "Tasks";
+    append_commands(
+        m,
+        MenuId::EditorContext,
+        &env,
+        |cmd| {
+            let enabled = match cmd {
+                "editor.action.clipboardCopyAction" => {
+                    tasks_channel
+                        && tasks
+                            .output_lines
+                            .iter()
+                            .any(|line| contains(&line.text, tasks.filter_text.trim()))
+                }
+                "workbench.output.action.clearOutput" => {
+                    tasks_channel
+                        && (!tasks.output_lines.is_empty() || tasks.exit_summary.is_some())
+                }
+                "workbench.action.showCommands" => true,
+                _ => return None,
+            };
+            Some((cmd, enabled))
+        },
+        routes,
+    );
+}
+
 /// Returns whether the command palette should open.
 pub(crate) fn output(ui: &mut Ui<'_>, body: &Response, tasks: &mut TasksUiState) -> bool {
     if body.hovered() {
@@ -35,24 +73,7 @@ pub(crate) fn output(ui: &mut Ui<'_>, body: &Response, tasks: &mut TasksUiState)
     }
     let mut routes = Vec::new();
     let picked = vsc_context_menu(ui, body, |m| {
-        let entries = global_menu_registry();
-        for cmd in [
-            "editor.action.clipboardCopyAction",
-            "workbench.action.showCommands",
-            "workbench.output.action.clearOutput",
-        ] {
-            if let Some(e) = entries
-                .entries_for(MenuId::EditorContext)
-                .find(|e| e.command_id == cmd)
-            {
-                if !routes.is_empty() {
-                    m.separator();
-                }
-                let disabled = cmd != "workbench.action.showCommands"
-                    && (tasks.selected_channel() != "Tasks" || tasks.output_lines.is_empty());
-                routes.push((m.item(&e.title_key).disabled(disabled).id(), cmd));
-            }
-        }
+        output_menu(m, tasks, &mut routes);
     });
     match routes
         .into_iter()
@@ -83,23 +104,22 @@ pub(crate) fn console(
 ) -> bool {
     let mut routes = Vec::new();
     let picked = vsc_context_menu(ui, body, |m| {
-        let mut group = "";
-        for e in global_menu_registry().entries_for(MenuId::DebugConsoleContext) {
-            if !group.is_empty() && group != e.group {
-                m.separator();
-            }
-            group = &e.group;
-            let command = e.command_id.as_str();
-            let enabled = match command {
-                "debug.replPaste" => input.is_some(),
-                "debug.replCopy" | "workbench.debug.action.copyAll" => !output.is_empty(),
-                "workbench.debug.panel.action.clearReplAction" => true,
-                _ => false,
-            };
-            routes.push((m.item(&e.title_key).disabled(!enabled).id(), command));
-        }
-        m.separator();
-        routes.push((m.item("Debug Console: Focus Find").id(), "debug.replFind"));
+        let env = MenuWhenEnv::for_context_menu().with_view("workbench.panel.repl.view");
+        crate::menus::builders::contributions::append_declared_commands(
+            m,
+            MenuId::DebugConsoleContext,
+            &env,
+            |cmd| {
+                let enabled = match cmd {
+                    "debug.replPaste" => input.is_some(),
+                    "debug.replCopy" | "workbench.debug.action.copyAll" => !output.is_empty(),
+                    "workbench.debug.panel.action.clearReplAction" | "repl.action.find" => true,
+                    _ => return None,
+                };
+                Some((cmd, enabled))
+            },
+            &mut routes,
+        );
     });
     match routes
         .into_iter()
@@ -121,20 +141,29 @@ pub(crate) fn console(
                 input.push_str(&text);
             }
         }
-        Some("debug.replFind") => ui.focus(filter),
+        Some("repl.action.find") => ui.focus(filter),
         _ => {}
     }
     false
 }
 
-pub(crate) fn readonly_prompt(ui: &mut Ui<'_>, prompt: &Response) {
-    if prompt.hovered() {
-        ui.set_cursor(CursorIcon::Text);
-    }
-    // repl.ts makes the placeholder read-only until a session exists.
-    vsc_context_menu(ui, prompt, |menu| {
-        for label in ["Undo", "Redo", "Copy", "Select All"] {
-            menu.item(label).disabled(true);
-        }
+#[test]
+fn output_owns_its_clipboard_target_and_ungrouped_clear_action() {
+    let _frame = crate::menus::when_eval::enter_menu_context(MenuWhenEnv::default());
+    let mut tasks = TasksUiState::default();
+    tasks.output_lines.push(crate::refactor::TaskOutputEntry {
+        stream: rscode_workspace::TaskStream::Stdout,
+        text: "hello".into(),
     });
+    let mut routes = vec![];
+    let mut menu = crate::vsc_ui::VscMenuBuilder::new();
+    output_menu(&mut menu, &tasks, &mut routes);
+    assert_eq!(
+        routes.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
+        [
+            "editor.action.clipboardCopyAction",
+            "workbench.action.showCommands",
+            "workbench.output.action.clearOutput"
+        ]
+    );
 }

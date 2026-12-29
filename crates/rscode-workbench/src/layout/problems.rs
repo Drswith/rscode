@@ -1,5 +1,6 @@
 //! Problems view and its panel title actions.
 
+use crate::explorer::row::ROW_HEIGHT;
 use cpui::{CursorIcon, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{KeychordMachine, WhenContext};
@@ -292,6 +293,7 @@ pub(crate) fn render_in_workspace(
                                 let file_key = 0x5000_0000_u64 + g_idx as u64;
 
                                 // Level 1: collapsible file header row with count VscBadge.
+                                let mut hit = crate::explorer::row::RowInteraction::default();
                                 let (hdr_resp, _) = ui.key(file_key, |ui| {
                                     ui.container(Style::row().w_fill().px(4))
                                         .children_with_response(|ui| {
@@ -299,7 +301,7 @@ pub(crate) fn render_in_workspace(
                                                 .container(
                                                     Style::row()
                                                         .w_fill()
-                                                        .h(22)
+                                                        .h(ROW_HEIGHT)
                                                         .px(8)
                                                         .gap(6)
                                                         .rounded(4)
@@ -351,14 +353,16 @@ pub(crate) fn render_in_workspace(
                                                                 .text_color(muted);
                                                         }
                                                     });
-                                                    let _ =
+                                                    let (_, badge) =
                                                         VscBadge::new(group.count_label.as_str())
                                                             .tone(VscBadgeTone::Neutral)
-                                                            .show(ui);
+                                                            .show_with_response(ui);
+                                                    hit.decoration(badge);
                                                 });
                                             resp
                                         })
                                 });
+                                let hdr_resp = hit.target(hdr_resp);
                                 if hdr_resp.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
@@ -386,7 +390,7 @@ pub(crate) fn render_in_workspace(
                                                 .container(
                                                     Style::row()
                                                         .w_fill()
-                                                        .h(22)
+                                                        .h(ROW_HEIGHT)
                                                         .pl(28)
                                                         .pr(12)
                                                         .gap(8)

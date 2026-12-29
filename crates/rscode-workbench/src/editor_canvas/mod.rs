@@ -160,6 +160,19 @@ pub struct EditorLayout {
 }
 
 impl EditorLayout {
+    pub(crate) fn minimap_width(&self, width: f32, opts: &EditorRenderOptions) -> f32 {
+        if !opts.minimap_enabled {
+            return 0.;
+        }
+        let remaining = width - self.gutter_w;
+        (minimap::strip_width(remaining, self.cell_w, opts.font_size) + minimap::OVERVIEW_RULER_WIDTH)
+            .min((remaining - 40.).max(0.))
+    }
+
+    pub(crate) fn code_width(&self, width: f32, opts: &EditorRenderOptions) -> f32 {
+        (width - self.code_origin_x - self.minimap_width(width, opts)).max(0.)
+    }
+
     /// Computes gutter and code grid geometry for a buffer with `line_count` lines.
     #[must_use]
     pub fn compute(line_count: u32, cell_w: f32) -> Self {
@@ -410,6 +423,22 @@ pub fn hit_test_editor_point_with_options(
     tab_width: u32,
     wrap_cols: Option<u32>,
 ) -> EditorHitTarget {
+    pointer_target(buf, layout, folds, hidden_ranges, scroll_x, scroll_y, local_x, local_y, tab_width, wrap_cols).0
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pointer_target(
+    buf: &TextBuffer,
+    layout: &EditorLayout,
+    folds: &[FoldRange],
+    hidden_ranges: &[(u32, u32)],
+    scroll_x: f32,
+    scroll_y: f32,
+    local_x: f32,
+    local_y: f32,
+    tab_width: u32,
+    wrap_cols: Option<u32>,
+) -> (EditorHitTarget, Option<u32>) {
     let line_count = buf.line_count().max(1);
     let rel_y = (local_y - layout.pad_top + scroll_y).max(0.0);
     let display_row = (rel_y / layout.line_h).floor() as u32;
@@ -417,27 +446,27 @@ pub fn hit_test_editor_point_with_options(
     let rel_x = (local_x - layout.code_origin_x + eff_scroll_x).max(0.0);
     let target_cell = (rel_x / layout.cell_w + 0.35).floor().max(0.0) as u32;
 
+    let glyph = |line| (local_x >= 0. && local_x < layout.line_h && local_y + scroll_y >= layout.pad_top)
+        .then_some(line);
+    let fold = |line| local_x >= layout.fold_x
+        && local_x < layout.fold_x + GUTTER_FOLD_W
+        && folds.iter().any(|f| f.start_line == line);
     if let Some(cols) = wrap_cols {
-        let (line, char_idx) =
-            visual_row_to_buffer_pos(buf, hidden_ranges, display_row, target_cell, cols, tab_width);
-        if local_x >= layout.fold_x
-            && local_x < layout.fold_x + GUTTER_FOLD_W
-            && folds.iter().any(|f| f.start_line == line)
-        {
-            return EditorHitTarget::FoldChevron { line };
+        let ((line, char_idx), first) =
+            wrap::wrapped_hit(buf, hidden_ranges, display_row, target_cell, cols, tab_width);
+        if first && fold(line) {
+            return (EditorHitTarget::FoldChevron { line }, None);
         }
-        return EditorHitTarget::Text { char_idx };
+        return (EditorHitTarget::Text { char_idx }, glyph(line).filter(|_| first));
     }
 
-    let max_row = total_display_rows(line_count, hidden_ranges).saturating_sub(1);
-    let line = display_row_to_buffer_line(display_row.min(max_row), line_count, hidden_ranges)
-        .unwrap_or(line_count - 1);
-
-    if local_x >= layout.fold_x
-        && local_x < layout.fold_x + GUTTER_FOLD_W
-        && folds.iter().any(|f| f.start_line == line)
-    {
-        return EditorHitTarget::FoldChevron { line };
+    let row = display_row_to_buffer_line(display_row, line_count, hidden_ranges);
+    let line = row.unwrap_or_else(|| {
+        let last = total_display_rows(line_count, hidden_ranges).saturating_sub(1);
+        display_row_to_buffer_line(last, line_count, hidden_ranges).unwrap_or(line_count - 1)
+    });
+    if row.is_some() && fold(line) {
+        return (EditorHitTarget::FoldChevron { line }, None);
     }
 
     let line_str = buf.line_cow_without_newline(line);
@@ -452,9 +481,7 @@ pub fn hit_test_editor_point_with_options(
         col += w;
         char_offset += 1;
     }
-    EditorHitTarget::Text {
-        char_idx: line_start + char_offset,
-    }
+    (EditorHitTarget::Text { char_idx: line_start + char_offset }, row.and_then(glyph))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -467,7 +494,7 @@ pub(crate) fn hash_editor_revision(
     scroll_y: f32,
     preedit: &str,
     preedit_cursor: Option<(usize, usize)>,
-    find_matches_len: Option<usize>,
+    find_revision: Option<u64>,
     active_find_match: usize,
     folded: &std::collections::BTreeSet<u32>,
     diagnostics_revision: u64,
@@ -491,6 +518,7 @@ pub(crate) fn hash_editor_revision(
     debug_gutter_revision.hash(&mut hasher);
     settings_revision.hash(&mut hasher);
     entry.syntax.folds.len().hash(&mut hasher);
+    entry.buffer.selections().primary().head.hash(&mut hasher);
     for sel in entry.buffer.selections().as_slice() {
         sel.anchor.hash(&mut hasher);
         sel.head.hash(&mut hasher);
@@ -499,12 +527,10 @@ pub(crate) fn hash_editor_revision(
     scroll_y.to_bits().hash(&mut hasher);
     is_group_active.hash(&mut hasher);
     is_editor_focused.hash(&mut hasher);
-    blink_visible.hash(&mut hasher);
-    preedit.hash(&mut hasher);
-    preedit_cursor.hash(&mut hasher);
-    if let Some(len) = find_matches_len {
-        len.hash(&mut hasher);
-        active_find_match.hash(&mut hasher);
+    if is_group_active {
+        blink_visible.hash(&mut hasher);
+        (preedit, preedit_cursor).hash(&mut hasher);
+        find_revision.map(|rev| (rev, active_find_match)).hash(&mut hasher);
     }
     for f in folded {
         f.hash(&mut hasher);
@@ -523,4 +549,42 @@ fn workbench_gutter_reserves_one_glyph_lane_and_fold_decorations() {
     assert_eq!((wide.line_num_right_x, wide.code_origin_x), (56.0, 82.0));
     let off = EditorLayout::compute_with_metrics(1000, 8.0, 24.0, LineNumbersMode::Off);
     assert_eq!(off.code_origin_x, 50.0);
+}
+
+#[test]
+fn glyph_lane_tracks_visible_rows_and_excludes_numbers_wrap_continuations_and_eof() {
+    let buf = TextBuffer::from_str(BufferId(1), "abcdefghij\nfolded\nlast");
+    let layout = EditorLayout::compute_with_metrics(3, 8., 24., LineNumbersMode::On);
+    let hit = |x, y, wrap| pointer_target(&buf, &layout, &[], &[(1, 1)], 0., 0., x, y, 4, wrap).1;
+    assert_eq!(hit(23., 0., None), Some(0));
+    assert_eq!(hit(24., 0., None), None);
+    assert_eq!(hit(0., 24., None), Some(2));
+    assert_eq!(hit(0., 48., None), None);
+    assert_eq!(hit(0., 24., Some(5)), None);
+    assert_eq!(hit(0., 48., Some(5)), Some(2));
+    assert_eq!(hit(0., 72., Some(5)), None);
+}
+
+#[test]
+fn inactive_group_ignores_active_input_but_tracks_its_primary_cursor() {
+    use rscode_core::{Selection, SelectionSet};
+    use rscode_syntax::LanguageId;
+
+    let buffer = TextBuffer::from_str(BufferId(1), "abc");
+    let lang = LanguageId::PlainText;
+    let syntax = crate::empty_syntax_snapshot(buffer.id(), buffer.version(), lang);
+    let mut entry = crate::BufferEntry::new(buffer, lang, Arc::new(syntax));
+    let set = |primary| SelectionSet::from_selections(
+        vec![Selection::caret(0), Selection::caret(2)], primary,
+    );
+    let revision = |entry: &crate::BufferEntry, active, blink| hash_editor_revision(
+        entry, active, false, blink, 0., 0., "", None, None, 0,
+        &Default::default(), 0, 0, 0, 0, "dark", 800., 600.,
+    );
+    entry.buffer.set_selections(set(0));
+    let first = revision(&entry, false, false);
+    assert_eq!(first, revision(&entry, false, true));
+    assert_ne!(revision(&entry, true, false), revision(&entry, true, true));
+    entry.buffer.set_selections(set(1));
+    assert_ne!(first, revision(&entry, false, false));
 }

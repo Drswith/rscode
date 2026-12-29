@@ -1,7 +1,8 @@
 //! Dynamic mounting of `.vsix` `contributes.menus` entries filtered by `WhenExpr` (`M10`).
 
-use rscode_vsix::{MenuLocation, parse_menu_group, resolve_command_title};
-use rscode_workspace::{WhenContext, WhenExpr};
+use super::{MenuId, MenuItemEntry, MenuRegistry, MenuWhenEnv};
+use rscode_vsix::MenuLocation;
+use rscode_workspace::WhenContext;
 
 use crate::extensions::ExtensionsState;
 use crate::vsc_ui::VscMenuBuilder;
@@ -25,20 +26,70 @@ pub struct ResolvedExtMenuItem {
 /// `false` instead of failing the menu build.
 #[must_use]
 pub fn ext_when_matches(raw: Option<&str>, ctx: WhenContext) -> bool {
-    let Some(clause) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-        return true;
-    };
-    WhenExpr::parse(clause).is_ok_and(|expr| expr.matches(ctx))
+    super::registry::when_matches(raw, ctx)
 }
 
-fn group_rank(group_name: &str) -> u8 {
-    if group_name == "navigation" {
-        0
-    } else if group_name == "z_commands" {
-        2
-    } else {
-        1
+fn menu_id(location: MenuLocation) -> MenuId {
+    match location {
+        MenuLocation::EditorContext => MenuId::EditorContext,
+        MenuLocation::EditorTitleContext => MenuId::EditorTitleContext,
+        MenuLocation::ExplorerContext => MenuId::ExplorerContext,
+        MenuLocation::ScmResourceStateContext => MenuId::ScmResourceContext,
     }
+}
+
+/// Keep extension entries local to this invocation so disabling a package removes its routes.
+pub(super) fn extension_registry(
+    extensions: Option<&ExtensionsState>,
+    target: MenuId,
+) -> MenuRegistry {
+    let mut registry = MenuRegistry::new();
+    let Some(ext) = extensions else {
+        return registry;
+    };
+    let Some(location) = [
+        MenuLocation::EditorContext,
+        MenuLocation::EditorTitleContext,
+        MenuLocation::ExplorerContext,
+        MenuLocation::ScmResourceStateContext,
+    ]
+    .into_iter()
+    .find(|&location| menu_id(location) == target) else {
+        return registry;
+    };
+    for rec in ext.installed.iter().filter(|rec| !rec.disabled) {
+        let contributes = &rec.pkg.contributes;
+        for item in contributes.menus.items_for(location) {
+            let id = item.command.trim();
+            if id.is_empty() || item.submenu.is_some() {
+                continue;
+            }
+            let Some(command) = contributes.commands.iter().find(|cmd| cmd.command == id) else {
+                continue;
+            };
+            // A different plugin registering this ID cannot claim another package's menu.
+            if let Some(owner) = ext.menu_command_owners.get(id)
+                && !owner.eq_ignore_ascii_case(&rec.pkg.id.dir_key())
+            {
+                continue;
+            }
+            // menusExtensionPoint.ts: missing groups sort last, missing order defaults to zero.
+            let raw = item.group.as_deref().unwrap_or_default().trim();
+            let (group, order) = raw.rsplit_once('@').map_or((raw, 0), |(name, n)| {
+                (name.trim(), n.trim().parse().unwrap_or(0))
+            });
+            registry.register(MenuItemEntry {
+                menu_id: target,
+                submenu_id: None,
+                command_id: id.to_owned(),
+                title_key: command.display_title(),
+                group: group.to_owned(),
+                order,
+                when_expr: item.when.clone(),
+            });
+        }
+    }
+    registry
 }
 
 /// Collects, `WhenExpr`-filters, and canonically sorts all enabled extension menu contributions
@@ -49,41 +100,18 @@ pub fn collect_ext_menu_items(
     location: MenuLocation,
     ctx: WhenContext,
 ) -> Vec<ResolvedExtMenuItem> {
-    let Some(ext) = extensions else {
-        return Vec::new();
-    };
-    let mut items = Vec::new();
-    for rec in &ext.installed {
-        if rec.disabled {
-            continue;
-        }
-        let entries = rec.pkg.contributes.menus.items_for(location);
-        if entries.is_empty() {
-            continue;
-        }
-        for entry in entries {
-            let cmd = entry.command.trim();
-            if cmd.is_empty() || !ext_when_matches(entry.when.as_deref(), ctx) {
-                continue;
-            }
-            let (group_name, order) = parse_menu_group(entry.group.as_deref());
-            let title = resolve_command_title(cmd, &rec.pkg.contributes.commands);
-            items.push(ResolvedExtMenuItem {
-                command: cmd.to_owned(),
-                title,
-                group_name: group_name.to_owned(),
-                order,
-            });
-        }
-    }
-    items.sort_by(|a, b| {
-        group_rank(&a.group_name)
-            .cmp(&group_rank(&b.group_name))
-            .then_with(|| a.group_name.cmp(&b.group_name))
-            .then_with(|| a.order.cmp(&b.order))
-            .then_with(|| a.title.cmp(&b.title))
-    });
-    items
+    let target = menu_id(location);
+    extension_registry(extensions, target)
+        .eval_menu_with_env(target, &MenuWhenEnv::from_when_context(ctx))
+        .into_iter()
+        .filter(|e| e.group != "inline")
+        .map(|e| ResolvedExtMenuItem {
+            command: e.command_id.clone(),
+            title: e.title_key.clone(),
+            group_name: e.group.clone(),
+            order: e.order,
+        })
+        .collect()
 }
 
 /// Appends dynamically mounted extension menu contributions into a [`VscMenuBuilder`], returning
@@ -102,8 +130,12 @@ pub fn append_ext_menu_section(
             menu.separator();
             prev_group = Some(item.group_name);
         }
-        let id = menu.item(item.title).id();
-        mapping.push((id, item.command));
+        let enabled =
+            extensions.is_some_and(|ext| ext.menu_command_owners.contains_key(&item.command));
+        let id = menu.item(item.title).disabled(!enabled).id();
+        if enabled {
+            mapping.push((id, item.command));
+        }
     }
     mapping
 }
@@ -116,8 +148,7 @@ mod tests {
 
     use crate::extensions::ExtensionRecord;
 
-    #[test]
-    fn filters_by_when_expr_and_sorts_by_group_and_order() {
+    fn demo_extension() -> ExtensionsState {
         let mut ext = ExtensionsState::new();
         let pkg = parse_extension_manifest_jsonc(
             r#"{
@@ -152,6 +183,69 @@ mod tests {
             icon_theme_ids: Vec::new(),
         });
 
+        ext
+    }
+
+    #[test]
+    fn declarative_rows_require_live_owners_and_lose_routes_on_host_changes() {
+        use crate::vsc_ui::floating_menu::VscMenuEntry;
+        use rscode_ext_host::{ExtensionHostEvent, PureCpuExtensionUiOp};
+        let mut ext = demo_extension();
+        let render = |ext: &ExtensionsState| {
+            let mut menu = VscMenuBuilder::new();
+            let routes = append_ext_menu_section(
+                &mut menu,
+                Some(ext),
+                MenuLocation::EditorContext,
+                WhenContext::EDITOR_FOCUS,
+            );
+            (menu.into_entries(), routes)
+        };
+        let (entries, routes) = render(&ext);
+        assert!(routes.is_empty());
+        assert!(matches!(
+            &entries[0],
+            VscMenuEntry::Item { disabled: true, .. }
+        ));
+        let register = |plugin_id: &str| ExtensionHostEvent::UiOp {
+            plugin_id: plugin_id.to_owned(),
+            op: PureCpuExtensionUiOp::RegisterCommand {
+                id: "acme.nav1".into(),
+                title: "Nav One".into(),
+            },
+        };
+        ext.observe_menu_command_event(&register("other.plugin"));
+        assert!(render(&ext).1.is_empty());
+        let plugin_id = "acme.acme-ext".to_owned();
+        for event in [
+            ExtensionHostEvent::PluginLoaded {
+                plugin_id: plugin_id.clone(),
+            },
+            ExtensionHostEvent::PluginUnloaded {
+                plugin_id: plugin_id.clone(),
+            },
+            ExtensionHostEvent::PluginQuarantined {
+                plugin_id: plugin_id.clone(),
+                reason: "trap".into(),
+            },
+        ] {
+            ext.observe_menu_command_event(&register(&plugin_id));
+            assert_eq!(render(&ext).1, [(0, "acme.nav1".to_owned())]);
+            let revision = ext.menu_command_revision;
+            ext.observe_menu_command_event(&register(&plugin_id));
+            assert_eq!(ext.menu_command_revision, revision);
+            ext.observe_menu_command_event(&event);
+            assert_ne!(ext.menu_command_revision, revision);
+            assert!(render(&ext).1.is_empty());
+        }
+        ext.observe_menu_command_event(&register(&plugin_id));
+        ext.installed[0].disabled = true;
+        assert!(render(&ext).0.is_empty());
+    }
+
+    #[test]
+    fn filters_by_when_expr_and_sorts_by_group_and_order() {
+        let ext = demo_extension();
         let no_sel = collect_ext_menu_items(
             Some(&ext),
             MenuLocation::EditorContext,
@@ -168,7 +262,10 @@ mod tests {
             WhenContext::EDITOR_FOCUS | WhenContext::EDITOR_HAS_SELECTION,
         );
         assert_eq!(
-            with_sel.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
+            with_sel
+                .iter()
+                .map(|i| i.title.as_str())
+                .collect::<Vec<_>>(),
             vec!["Nav One", "Nav Two", "Selection Only", "Z Item"]
         );
     }

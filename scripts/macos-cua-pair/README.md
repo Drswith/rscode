@@ -18,3 +18,9 @@ Deterministic, zero-AI-cost macOS CoreGraphics driver used by `cargo xtask cua-p
   -framework CoreGraphics -framework ApplicationServices -framework AppKit -framework Foundation
 ./target/cua-pair/bin/cua-pair-driver --self-test
 ```
+
+## Verify the macOS workbench
+
+Run `cargo xtask cua-pair --modes dark_2026_modern` with a freshly built RSCode binary. Pass `--rscode-bin` to select the build. The two isolated windows receive background events addressed to the window or its PID. The driver reads the viewport after startup and captures each window before sending pointer input. A failed driver call stops the run.
+
+Inspect the paired PNGs under `raw/` before interpreting `diff-clusters.json`. The default route visits Explorer, the command palette, the terminal, Search, Source Control (Control+Shift+G), and the status bar context menu. Each step inherits the preceding layout. Driver acceptance alone cannot establish that the app entered the requested state. The native comparison uses the display's backing scale and is independent of the Electron interaction audit.

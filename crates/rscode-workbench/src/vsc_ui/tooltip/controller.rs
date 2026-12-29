@@ -1,0 +1,356 @@
+//! hoverService.ts: one delayed target per window. Only a visible hover can
+//! hand off to a sibling. An unmounted target never leaves a timer behind.
+use super::{TOOLTIP_DELAY, TOOLTIP_WARM_WINDOW, VscHoverTooltip};
+use crate::vsc_ui::{action, floating_menu, select};
+use InternalHoverGroup as Group;
+use cpui::{Id, Key, Rect, Response, Ui};
+use std::{cell::Cell, time::Duration};
+
+/// Independent workbench hover bar groups (`hoverService.ts:153`).
+/// Warm `500ms` instant handoffs apply only within the same group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoverGroup {
+    /// Title Bar actions, Command Center, and layout controls.
+    TitleBar,
+    /// Primary Activity Bar icons and bottom Accounts/Manage buttons.
+    ActivityBar,
+    /// Primary/Secondary Side Bar headers and pane action toolbars.
+    SidebarHeader,
+    /// Explorer tree file and directory rows.
+    ExplorerTree,
+    /// scmHistoryViewPane.ts: history rows share an independent warm window.
+    ScmHistory,
+    /// Result rows inside the Search view.
+    SearchResults,
+    /// Editor group tabs and tab title bar controls.
+    EditorTabs,
+    /// File path segments in the breadcrumb strip.
+    Breadcrumbs,
+    /// Bottom Panel tab strip (`Problems`, `Output`, `Debug Console`, `Terminal`, `Ports`).
+    PanelTabs,
+    /// Bottom Panel header action buttons (terminal `+`, split, kill, maximize, close).
+    PanelActions,
+    /// Bottom Status Bar left and right items.
+    StatusBar,
+    /// Content hosted below the panel header, including relocated views.
+    PanelBody,
+    /// Command palette and quick picks.
+    QuickInput,
+    /// Settings and keyboard shortcuts.
+    Preferences,
+    /// Notification center and toasts.
+    Notifications,
+    /// Extension quick pick.
+    ExtensionPick,
+    /// Extension markdown cards.
+    ExtensionMarkdown,
+    /// Untitled workspace confirmation.
+    WorkspaceClose,
+    /// Dirty editor group confirmation.
+    GroupClose,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InternalHoverGroup {
+    Group(HoverGroup),
+    Local(Id),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct HoverScope {
+    delay: Option<Duration>,
+    group: Option<HoverGroup>,
+}
+
+struct HoverScopeGuard {
+    prev: HoverScope,
+}
+
+impl Drop for HoverScopeGuard {
+    fn drop(&mut self) {
+        HOVER_SCOPE.with(|s| s.set(self.prev));
+    }
+}
+
+/// Runs `f` with the ambient workbench hover delay (`workbench.hover.delay`).
+pub(crate) fn with_hover_delay<R>(delay: Duration, f: impl FnOnce() -> R) -> R {
+    let prev = HOVER_SCOPE.with(|s| {
+        let old = s.get();
+        s.set(HoverScope {
+            delay: Some(delay),
+            ..old
+        });
+        old
+    });
+    let _guard = HoverScopeGuard { prev };
+    sync_focus();
+    f()
+}
+
+/// Runs `f` with the active per-bar [`HoverGroup`] so warm handoffs stay isolated to that bar.
+pub fn with_hover_group<R>(group: HoverGroup, f: impl FnOnce() -> R) -> R {
+    let _guard = enter_hover_group(group);
+    f()
+}
+
+pub(crate) fn enter_hover_group(group: HoverGroup) -> impl Drop {
+    let prev = HOVER_SCOPE.with(|s| {
+        let old = s.get();
+        s.set(HoverScope {
+            group: Some(group),
+            ..old
+        });
+        old
+    });
+    HoverScopeGuard { prev }
+}
+
+pub(crate) fn current_hover_delay() -> Duration {
+    HOVER_SCOPE.with(|s| s.get().delay.unwrap_or(TOOLTIP_DELAY))
+}
+
+pub(crate) fn current_hover_group() -> Option<HoverGroup> {
+    HOVER_SCOPE.with(|s| s.get().group)
+}
+
+pub(super) fn current_internal_group(ui: &mut Ui<'_>, anchor: &Response) -> InternalHoverGroup {
+    if let Some(group) = current_hover_group() {
+        return InternalHoverGroup::Group(group);
+    }
+    // cpui locals belong to the parent container. Only siblings share a standalone warm window.
+    InternalHoverGroup::Local(ui.local_mut("hover-group", || anchor.id(), |id| *id))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Target {
+    id: Id,
+    group: Group,
+}
+
+#[derive(Clone, Copy, Default)]
+enum Phase {
+    #[default]
+    Idle,
+    Pending(Target, Duration),
+    Visible(Target, bool),
+    Warm(Group, Duration),
+}
+
+impl Phase {
+    fn target(self) -> Option<Target> {
+        match self {
+            Self::Pending(t, _) | Self::Visible(t, _) => Some(t),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Controller {
+    phase: Phase,
+    seen: bool,
+    pointer: Option<(f32, f32)>,
+    pointer_dismissed: bool,
+    dismissed_focus: Option<Id>,
+    focus: Option<Id>,
+}
+
+thread_local! {
+    static HOVER_SCOPE: Cell<HoverScope> = Cell::new(HoverScope::default());
+    static STATE: Cell<Controller> = Cell::new(Controller::default());
+}
+
+pub(super) fn reset() {
+    STATE.set(Controller::default());
+    HOVER_SCOPE.set(HoverScope::default());
+}
+
+/// Returns the visible tooltip's anchor.
+#[must_use]
+pub fn active_tooltip_id() -> Option<Id> {
+    match STATE.get().phase {
+        Phase::Visible(t, _) => Some(t.id),
+        _ => None,
+    }
+}
+
+/// Returns whether Alt has pinned the current tooltip.
+#[must_use]
+pub fn is_tooltip_alt_locked() -> bool {
+    matches!(STATE.get().phase, Phase::Visible(_, true))
+}
+
+// Snapshot key events before editor and menu handlers take them. Escape
+// dismisses the hover without consuming the owning widget's key event.
+pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
+    let mut state = ui.local("workbench-hover", Controller::default);
+    state.seen = false;
+    state.input(ui);
+    STATE.set(state);
+}
+
+fn sync_focus() {
+    let mut state = STATE.get();
+    state.focus = action::keyboard_focus();
+    if state.focus != state.dismissed_focus {
+        state.dismissed_focus = None;
+    }
+    STATE.set(state);
+}
+
+pub(crate) fn end_frame(ui: &mut Ui<'_>) {
+    let mut state = STATE.get();
+    if !state.seen && state.phase.target().is_some() {
+        state.phase = Phase::Idle;
+    }
+    STATE.set(state);
+    ui.local_mut("workbench-hover", Controller::default, |c| *c = state);
+}
+
+impl Controller {
+    fn dismiss(&mut self) {
+        self.phase = Phase::Idle;
+        self.pointer_dismissed = true;
+        self.dismissed_focus = self.focus;
+    }
+
+    fn input(&mut self, ui: &Ui<'_>) {
+        if self.pointer != ui.pointer() {
+            self.pointer = ui.pointer();
+            self.pointer_dismissed = false;
+            self.dismissed_focus = self.focus;
+        }
+        let i = ui.input();
+        // QuickInputHoverDelegate keeps the picker hint while filtering.
+        let typing =
+            !i.keys.is_empty() || !i.text.is_empty() || i.shortcuts.iter().any(|s| !s.mods.alt);
+        let quick = self
+            .phase
+            .target()
+            .is_some_and(|t| t.group == Group::Group(HoverGroup::QuickInput));
+        if !ui.window_focused()
+            || i.pressed
+            || i.down
+            || i.released
+            || i.secondary
+            || i.middle_pressed
+            || i.middle_down
+            || i.middle_released
+            || i.cancel
+            || i.scroll != 0.
+            || i.scroll_x != 0.
+            || i.keys.contains(&Key::Escape)
+            || (typing && !quick)
+            || floating_menu::active_menu_rect().is_some()
+        {
+            self.dismiss();
+        }
+    }
+
+    fn update(&mut self, ui: &mut Ui<'_>, target: Target, hovered: bool, delay: Duration) -> bool {
+        let now = ui.elapsed();
+        let alt = ui.input().shortcuts.iter().any(|s| s.mods.alt);
+        if let Phase::Visible(t, locked) = self.phase
+            && (locked || alt)
+        {
+            self.phase = Phase::Visible(t, true);
+            self.seen |= t == target;
+            return t == target;
+        }
+
+        if !hovered {
+            self.phase = match self.phase {
+                Phase::Pending(t, _) if t == target => Phase::Idle,
+                Phase::Visible(t, _) if t == target => Phase::Warm(t.group, now),
+                phase => phase,
+            };
+            return false;
+        }
+
+        self.seen = true;
+        let since = match self.phase {
+            Phase::Pending(t, since) if t == target => since,
+            Phase::Visible(t, _) if t.group == target.group => {
+                self.phase = Phase::Visible(target, alt);
+                return true;
+            }
+            Phase::Warm(group, left)
+                if group == target.group && now.saturating_sub(left) < TOOLTIP_WARM_WINDOW =>
+            {
+                self.phase = Phase::Visible(target, alt);
+                return true;
+            }
+            _ => now,
+        };
+        let remaining = delay.saturating_sub(now.saturating_sub(since));
+        if remaining.is_zero() {
+            self.phase = Phase::Visible(target, alt);
+            return true;
+        }
+        self.phase = Phase::Pending(target, since);
+        ui.request_repaint_after(remaining);
+        false
+    }
+}
+
+impl VscHoverTooltip {
+    /// A newly revealed surface can receive a stationary pointer after its opener was clicked.
+    pub(crate) fn enter_surface(ui: &Ui<'_>) {
+        if ui.window_focused() && ui.input().released {
+            let mut state = STATE.get();
+            state.pointer_dismissed = false;
+            STATE.set(state);
+        }
+    }
+
+    pub(crate) fn dismiss_empty_tree(_ui: &Ui<'_>) {
+        let mut state = STATE.get();
+        if state
+            .phase
+            .target()
+            .is_some_and(|t| t.group == Group::Group(HoverGroup::ExplorerTree))
+        {
+            state.dismiss();
+            STATE.set(state);
+        }
+    }
+
+    pub(super) fn should_show(
+        ui: &mut Ui<'_>,
+        anchor: &Response,
+        delay: Duration,
+        group: Group,
+        bounds: Option<Rect>,
+    ) -> bool {
+        let mut state = STATE.get();
+        if HOVER_SCOPE.get().delay.is_none() {
+            state.input(ui);
+        } else if state.seen {
+            // Nested anchors submit their children first.
+            return false;
+        }
+        if anchor.clicked()
+            || floating_menu::active_menu_rect().is_some()
+            || select::dropdown_open()
+        {
+            state.dismiss();
+            STATE.set(state);
+            return false;
+        }
+        let id = anchor.id();
+        let hovered = match state.focus.filter(|_| state.dismissed_focus.is_none()) {
+            Some(focus) => focus == id,
+            None => {
+                !state.pointer_dismissed
+                    && bounds.map_or_else(
+                        || anchor.hovered(),
+                        |r| ui.pointer().is_some_and(|(x, y)| r.contains(x, y)),
+                    )
+            }
+        };
+        let target = Target { id, group };
+        let show = state.update(ui, target, hovered, delay);
+        STATE.set(state);
+        show
+    }
+}

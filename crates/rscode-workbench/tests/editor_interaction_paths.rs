@@ -153,3 +153,28 @@ fn category_title_and_twistie_have_independent_hover_targets() {
         );
     }
 }
+
+#[test]
+fn modal_toolbar_and_clipped_table_action_preserve_dom_edges() {
+    let mut h = app();
+    shortcut(&mut h, "cmd-k");
+    shortcut(&mut h, "cmd-s");
+    // 1.151.1 keys, Dark 2026, 1280x800. The action column clips its last two pixels.
+    for (x, y, width) in [
+        (1038, 111, 22),
+        (1069, 111, 22),
+        (1095, 111, 22),
+        (1121, 111, 22),
+        (176, 223, 20),
+    ] {
+        for px in [x + width / 2, x, x + width - 1, x - 1, x + width] {
+            h.move_to((px as f32, y as f32));
+            h.settle();
+            assert_eq!(
+                h.frame().cursor == cpui::CursorIcon::Pointer,
+                (x..x + width).contains(&px),
+                "pointer at ({px}, {y})"
+            );
+        }
+    }
+}

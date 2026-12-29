@@ -50,7 +50,7 @@ pub(super) fn render_actions(
             );
         });
         action::bind(ui, &resp, command, tip);
-        resp.clicked()
+        crate::vsc_ui::action::button(ui, &resp, "panel.actions", true)
     };
     // views.css .viewpane-filter-container and panelpart.css .monaco-inputbox.
     let height = if theme.is_dark { 24.0 } else { 25.0 };
@@ -200,7 +200,12 @@ pub(super) fn render_prompt(
                     .text_color(fg.alpha(fg.a * 0.4));
             }
         });
-    surfaces::readonly_prompt(ui, &prompt);
+    if prompt.hovered() {
+        ui.set_cursor(cpui::CursorIcon::Text);
+    }
+    if surfaces::console(ui, &prompt, &debug.console_output, None, filter) {
+        debug.console_output.clear();
+    }
     if std::mem::take(&mut debug.focus_console_pending) || prompt.clicked() {
         ui.focus(&prompt);
     }

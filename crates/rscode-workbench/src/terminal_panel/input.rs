@@ -333,7 +333,8 @@ impl WorkbenchApp {
         if session_idx != self.active_terminal_idx && !clicked_this_pane {
             return;
         }
-        if !(resp.focused() || self.terminal_focused)
+        if crate::vsc_ui::action::keyboard_focus().is_some()
+            || !(resp.focused() || self.terminal_focused)
             || self.text_input_owns_focus()
             || self.chord_consumed_text_this_frame
         {

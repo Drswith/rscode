@@ -93,7 +93,7 @@ impl WorkbenchApp {
                             if resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &resp, "activity", true) {
                                 self.activity_view = view;
                                 self.side_bar_visible = true;
                                 if view == ActivityView::Search {
@@ -132,6 +132,7 @@ impl WorkbenchApp {
                     }
                     let manage_tip = nls.lookup_plain(crate::nls::keys::ACTIVITY_MANAGE);
                     workbench_tooltip(ui, &gear_resp, manage_tip, None, tip_side, &self.keymap, when_ctx);
+                    crate::vsc_ui::action::button(ui, &gear_resp, "activity", true);
                     gear_action = render_manage_gear_menu(ui, &gear_resp, &self.keymap, when_ctx, nls.as_ref());
                 });
                 if !is_bottom {

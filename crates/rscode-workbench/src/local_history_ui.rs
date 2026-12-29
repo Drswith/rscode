@@ -99,6 +99,10 @@ impl LocalHistoryUiState {
         self.error.as_deref()
     }
 
+    pub(crate) fn matches_resource(&self, root: &Path, rel: &Path) -> bool {
+        self.active_target.as_deref().and_then(|target| target.strip_prefix(root).ok()) == Some(rel)
+    }
+
     /// Triggers a background list refresh when `target_path` changed or `force == true`.
     pub fn ensure_entries(
         &mut self,
@@ -108,6 +112,9 @@ impl LocalHistoryUiState {
     ) {
         if !force && self.active_target.as_deref() == Some(target_path) {
             return;
+        }
+        if self.active_target.as_deref() != Some(target_path) {
+            self.entries.clear();
         }
         self.active_target = Some(target_path.to_path_buf());
         self.current_req_id =

@@ -52,7 +52,7 @@ impl WorkbenchApp {
                             line_numbers,
                         );
                         let code_w =
-                            (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                            layout.code_width(rect.w, &eff.render);
                         if let Some(cols) =
                             editor_canvas::effective_wrap_columns(wrap_mode, code_w, cell_w)
                         {
@@ -95,7 +95,7 @@ impl WorkbenchApp {
                     .tab_views
                     .get(&tab_id)
                     .map_or((0.0, 0.0), |v| (v.scroll_x, v.scroll_y));
-                let (hit, line_h, code_x) = {
+                let ((hit, glyph_line), line_h, code_x) = {
                     let entry = &self.buffers[&buf_id];
                     let eff = self.editor_settings_for_lang(entry.language);
                     let folded = self.tab_views.get(&tab_id).map(|v| &v.folded_lines);
@@ -108,13 +108,13 @@ impl WorkbenchApp {
                         eff.render.line_height,
                         eff.render.line_numbers,
                     );
-                    let code_w = (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                    let code_w = layout.code_width(rect.w, &eff.render);
                     let wrap_cols = editor_canvas::effective_wrap_columns(
                         eff.render.word_wrap,
                         code_w,
                         self.last_cell_width,
                     );
-                    let target = editor_canvas::hit_test_editor_point_with_options(
+                    let target = editor_canvas::pointer_target(
                         &entry.buffer,
                         &layout,
                         &entry.syntax.folds,
@@ -130,7 +130,7 @@ impl WorkbenchApp {
                 };
 
                 if resp.hovered() {
-                    if matches!(hit, EditorHitTarget::FoldChevron { .. }) {
+                    if glyph_line.is_some() || matches!(hit, EditorHitTarget::FoldChevron { .. }) {
                         ui.set_cursor(CursorIcon::Pointer);
                         self.hover_card.dwell_target = None;
                     } else if local_x < code_x {
@@ -207,8 +207,8 @@ impl WorkbenchApp {
                     let path = tab.rel_path.clone();
                     self.editor_groups.focus_group(group_id);
                     self.terminal_focused = false;
-                    let bp_line_count = self.buffers.get(&buf_id).map_or(1, |e| e.buffer.line_count());
-                    if self.try_toggle_gutter_breakpoint(&path, bp_line_count, local_x, local_y, scroll_y) {
+                    if let Some(line) = glyph_line {
+                        self.toggle_breakpoint_at(&path, line + 1);
                         return (preedit, preedit_cursor);
                     }
                     match hit {
@@ -289,7 +289,7 @@ impl WorkbenchApp {
             }
         }
 
-        if !is_active_group {
+        if !is_active_group || crate::vsc_ui::action::keyboard_focus().is_some() {
             return (preedit, preedit_cursor);
         }
 
@@ -301,7 +301,10 @@ impl WorkbenchApp {
             let pasted = ime.pasted();
 
             if !self.text_input_owns_focus() && !self.chord_consumed_text_this_frame {
-                if !committed.is_empty() {
+                if pasted {
+                    let text = if committed.is_empty() { ui.clipboard_text() } else { Some(committed) };
+                    self.paste_editor_text(text);
+                } else if !committed.is_empty() {
                     crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Editor);
                     let is_dot = committed == ".";
                     let is_colon = committed == ":";
@@ -309,8 +312,7 @@ impl WorkbenchApp {
                         let eff = self.active_editor_settings();
                         (eff.auto_closing_brackets, eff.quick_suggestions)
                     };
-                    let handled = !pasted
-                        && auto_close != AutoClosingMode::Never
+                    let handled = auto_close != AutoClosingMode::Never
                         && committed.chars().count() == 1
                         && self.try_auto_close_or_surround(&committed);
                     if !handled {
@@ -333,11 +335,6 @@ impl WorkbenchApp {
                         }
                     }
                     self.hover_card.close();
-                } else if pasted
-                    && let Some(clip) = ui.clipboard_text().or_else(|| self.clipboard_mirror.clone())
-                    && !clip.is_empty()
-                {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(clip));
                 }
             }
 
@@ -380,17 +377,10 @@ impl WorkbenchApp {
             for s in &shortcuts {
                 let is_mod = if cfg!(target_os = "macos") { s.mods.cmd } else { s.mods.ctrl };
                 if is_mod && !s.mods.alt && !s.mods.shift {
-                    if s.key == KeyCode::Char('c') {
-                        if let Some(text) = self.selected_text_in_active_buffer() {
-                            ui.copy_text(&text);
-                            self.clipboard_mirror = Some(text);
-                        }
-                    } else if s.key == KeyCode::Char('x')
-                        && let Some(text) = self.selected_text_in_active_buffer()
-                    {
-                        ui.copy_text(&text);
-                        self.clipboard_mirror = Some(text);
-                        let _ = self.apply_editor_command(EditCommand::Backspace);
+                    match s.key {
+                        KeyCode::Char('c') => self.copy_editor_text(Some(ui), false),
+                        KeyCode::Char('x') => self.copy_editor_text(Some(ui), true),
+                        _ => {}
                     }
                 }
             }
@@ -542,7 +532,7 @@ impl WorkbenchApp {
                             line_h,
                             line_numbers,
                         );
-                        let code_w = (rect.w - layout.gutter_w - editor_canvas::CODE_PAD_LEFT).max(0.0);
+                        let code_w = layout.code_width(rect.w, &self.active_editor_settings().render);
                         editor_canvas::effective_wrap_columns(wrap_mode, code_w, cell_w)
                     })
                 } else {

@@ -12,6 +12,7 @@ mod history_hover;
 mod providers;
 mod reveal;
 mod repo_section;
+mod sort;
 
 pub use graph::{ScmGraphGeom, begin_scm_graph_geom_capture, take_scm_graph_geom_capture};
 
@@ -39,6 +40,14 @@ use repo_section::render_repo_section;
 pub enum ScmAction {
     /// No user action this frame.
     None,
+    /// Review the HEAD version in the read-only Git history viewer.
+    OpenHead(PathBuf),
+    /// Show an ignore rule for review before adding it to the root .gitignore.
+    Ignore(PathBuf),
+    /// Reveal a working tree resource without opening it.
+    RevealInExplorer(PathBuf),
+    /// Reveal a working tree resource in Finder.
+    RevealInFinder(PathBuf),
     /// Commit staged changes using `commit_message`.
     Commit,
     /// Trigger an asynchronous `GitScmWorker` refresh.
@@ -174,6 +183,7 @@ pub struct ScmViewState {
     pub(crate) git_probed: bool,
     /// Whether changes are displayed in Tree mode (`true`) vs flat List mode (`false`).
     pub view_as_tree: bool,
+    sort: sort::Order,
     pub(crate) always_show_actions: bool,
     /// Per-repository state entries populated in multi-root workspaces (`>= 2` Git repos).
     pub repo_entries: Vec<ScmRepoEntry>,
@@ -224,6 +234,7 @@ impl Default for ScmViewState {
             has_git_repo: false,
             git_probed: false,
             view_as_tree: false,
+            sort: sort::Order::Path,
             always_show_actions: false,
             repo_entries: Vec::new(),
             selected_repo: None,
@@ -244,7 +255,8 @@ impl Default for ScmViewState {
 
 impl ScmViewState {
     /// Installs a fresh [`GitScmSnapshot`] and updates all cached display strings once.
-    pub fn set_snapshot(&mut self, snap: GitScmSnapshot) {
+    pub fn set_snapshot(&mut self, mut snap: GitScmSnapshot) {
+        self.sort.apply(&mut snap, self.view_as_tree);
         let staged_len = snap.staged.len();
         let wt_len = snap.working_tree.len();
         let total = staged_len + wt_len;
@@ -317,7 +329,6 @@ impl ScmViewState {
     /// Synchronizes cached multi-repo SCM entries and updates the aggregate Activity Bar badge.
     pub fn sync_multi_repos(&mut self, incoming: Vec<(RootId, String, Option<GitScmSnapshot>)>) {
         let mut next = Vec::with_capacity(incoming.len());
-        let mut total = 0_usize;
         for (root_id, display_name, snap) in incoming {
             let mut entry = if let Some(pos) =
                 self.repo_entries.iter().position(|e| e.root_id == root_id)
@@ -330,7 +341,6 @@ impl ScmViewState {
             if let Some(s) = snap {
                 entry.set_snapshot(s);
             }
-            total += entry.change_count();
             next.push(entry);
         }
         self.repo_entries = next;
@@ -342,7 +352,29 @@ impl ScmViewState {
             self.selected_repo = self.repo_entries.first().map(|e| e.root_id);
         }
 
-        if self.repo_entries.len() >= 2 {
+        self.update_repo_badge();
+    }
+
+    pub(crate) fn update_repo_snapshots<'a>(
+        &mut self,
+        changed: impl Iterator<Item = (RootId, &'a GitScmSnapshot)>,
+    ) {
+        for (id, snapshot) in changed {
+            if let Some(entry) = self.repo_entries.iter_mut().find(|e| e.root_id == id)
+                && entry.snapshot.as_ref() != Some(snapshot)
+            {
+                entry.set_snapshot(snapshot.clone());
+            }
+        }
+        self.update_repo_badge();
+    }
+
+    fn update_repo_badge(&mut self) {
+        if self.is_multi_repo() {
+            let total = self.repo_entries.iter().map(ScmRepoEntry::change_count).sum();
+            if self.uncommitted_count == total {
+                return;
+            }
             self.uncommitted_count = total;
             self.uncommitted_count_str.clear();
             if total > 0 {

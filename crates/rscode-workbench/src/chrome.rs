@@ -290,7 +290,7 @@ impl WorkbenchApp {
                                             &self.keymap,
                                             when_ctx,
                                         );
-                                        if enabled && nav_resp.clicked() {
+                                        if crate::vsc_ui::action::button(ui, &nav_resp, "title.navigation", enabled) {
                                             nav_cmd = Some(cmd);
                                         }
                                     }
@@ -330,7 +330,7 @@ impl WorkbenchApp {
                             } else {
                                 show_search(format_args!("Search {workspace} — {title}"));
                             }
-                            if capsule_resp.clicked() {
+                            if crate::vsc_ui::action::button(ui, &capsule_resp, "title.navigation", true) {
                                 capsule_clicked = true;
                             }
                             if center_right_pad > 0.0 {
@@ -441,7 +441,7 @@ impl WorkbenchApp {
                                 if r.hovered() {
                                     ui.set_cursor(CursorIcon::Pointer);
                                 }
-                                if r.clicked() {
+                                if crate::vsc_ui::action::button(ui, &r, "title.layout", true) {
                                     clicked_cmd = Some(cmd);
                                 }
                             }

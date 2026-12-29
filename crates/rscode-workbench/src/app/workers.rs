@@ -281,26 +281,31 @@ impl WorkbenchApp {
         let left_title = format!("{short}^");
         let right_title = short.to_owned();
 
-        let diff_id = self.next_diff_id;
-        self.next_diff_id += 1;
-        let mut state = DiffTabState::new(
-            diff_id,
-            rel_path.to_path_buf(),
+        let state = DiffTabState::new(
+            self.next_diff_id,
+            rel_path.clone(),
             DiffSource::Timeline,
-            left_title.clone(),
-            right_title.clone(),
+            left_title,
+            right_title,
             Rope::from_str(&left_text),
             Some(Rope::from_str(&right_text)),
             None,
         );
-        state.recompute_if_needed(None, state.right_override_version);
-        self.diff_tabs.insert(diff_id, state);
-
         let file_name = rel_path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("diff");
         let title = format!("{file_name} ({short})");
+        Some(self.open_readonly_diff(state, title))
+    }
+
+    pub(crate) fn open_readonly_diff(&mut self, mut state: DiffTabState, title: String) -> u64 {
+        let diff_id = self.next_diff_id;
+        self.next_diff_id += 1;
+        state.id = diff_id;
+        let rel_path = state.rel_path.clone();
+        let pair = format!("{} ↔ {}", state.left_title, state.right_title);
+        self.diff_tabs.insert(diff_id, state);
         let lang = LanguageId::from_path(&rel_path);
         let tab_id = self.editor_groups.alloc_tab_id();
         let tab = EditorTab {
@@ -316,7 +321,7 @@ impl WorkbenchApp {
             line_ending: LineEnding::Lf,
             breadcrumbs: vec![
                 rel_path.to_string_lossy().into_owned(),
-                format!("{left_title} ↔ {right_title}"),
+                pair,
             ],
         };
         self.tab_views.entry(tab_id).or_default();
@@ -328,6 +333,6 @@ impl WorkbenchApp {
         self.editor_focused = false;
         self.diff_focused = true;
         self.focus_diff_pending = true;
-        Some(diff_id)
+        diff_id
     }
 }

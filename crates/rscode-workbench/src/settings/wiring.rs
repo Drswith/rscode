@@ -270,6 +270,7 @@ impl WorkbenchApp {
         self.default_editor_settings = default_eff;
         self.lang_editor_settings = lang_map;
         self.terminal_settings = term_eff;
+        self.shell_preferences = crate::shell_metrics::ShellPreferences::from_resolved(&resolved);
         self.resolved_settings = resolved;
         self.settings_revision = self.settings_revision.wrapping_add(1).max(1);
         self.clamp_all_scroll_bounds();

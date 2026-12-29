@@ -1,3 +1,6 @@
+mod clipboard;
+mod context;
+
 use crate::{
     ActivityView, CommandId, EditCommand, EditorGroup, ExplorerInlineEdit, FindWidgetAction,
     InlineEditKind, PanelTab, PathBuf, QuickInputMode, SplitAxis, ViewContainerId, ViewSlot,
@@ -7,8 +10,11 @@ use crate::{
 impl WorkbenchApp {
     /// Executes a resolved `CommandId` against workbench state.
     pub fn execute_command(&mut self, id: CommandId) {
+        if !self.command_enabled(id) {
+            return;
+        }
         self.last_command = Some(id);
-        if self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
+        if self.request_part_focus(id) || self.execute_m8_command(id) || self.execute_notification_command(id) { return; }
         match id {
             CommandId::SHOW_COMMANDS => {
                 self.open_quick_input(QuickInputMode::Commands, ">".to_owned());
@@ -21,6 +27,13 @@ impl WorkbenchApp {
             }
             CommandId::TOGGLE_SIDEBAR => {
                 self.side_bar_visible = !self.side_bar_visible;
+            }
+            CommandId("workbench.action.toggleMaximizedPanel") => {
+                // panelActions.ts opens a hidden panel maximized.
+                if self.panel_visible || !self.is_panel_maximized() {
+                    self.toggle_panel_maximized();
+                }
+                self.panel_visible = true;
             }
             CommandId::TOGGLE_PANEL => {
                 self.panel_visible = !self.panel_visible;
@@ -424,6 +437,9 @@ impl WorkbenchApp {
             }
             CommandId::INSTALL_PATH_COMMAND => {
                 let _ = self.install_path_command();
+            }
+            _ if self.commands.get(id).is_some_and(|desc| desc.category == "Extension") => {
+                self.invoke_extension_command(id.0);
             }
             _ => {}
         }

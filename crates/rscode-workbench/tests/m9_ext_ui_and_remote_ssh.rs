@@ -190,7 +190,7 @@ fn build_infinite_loop_wasm() -> Vec<u8> {
     wasm
 }
 
-fn build_all_ui_ops_plugin_wasm(target_buf_id: u64) -> Vec<u8> {
+fn build_all_ui_ops_plugin_wasm(target_buf_id: u64, handler: bool) -> Vec<u8> {
     let mut arena = DataArena::new();
     let (cmd_id_p, cmd_id_l) = arena.alloc("demo.greet");
     let (cmd_title_p, cmd_title_l) = arena.alloc("Demo: Greet");
@@ -251,13 +251,19 @@ fn build_all_ui_ops_plugin_wasm(target_buf_id: u64) -> Vec<u8> {
     push_section(&mut wasm, 5, &mems);
 
     let mut exports = Vec::new();
-    push_uleb(&mut exports, 2);
+    push_uleb(&mut exports, 2 + u64::from(handler));
     push_name(&mut exports, "memory");
     exports.push(0x02);
     push_uleb(&mut exports, 0);
     push_name(&mut exports, "activate");
     exports.push(0x00);
     push_uleb(&mut exports, 6);
+    if handler {
+        // Alias the fixture function so the callback emits a fresh QuickPick receipt.
+        push_name(&mut exports, "on_command");
+        exports.push(0x00);
+        push_uleb(&mut exports, 6);
+    }
     push_section(&mut wasm, 7, &exports);
 
     let mut instrs = Vec::new();
@@ -331,7 +337,7 @@ fn build_all_ui_ops_plugin_wasm(target_buf_id: u64) -> Vec<u8> {
 fn wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly() {
     let mut app = WorkbenchApp::new(Vec::new());
     let buf_id = app.open_memory_buffer(PathBuf::from("demo.rs"), "let x = 1;\n", false);
-    let wasm = build_all_ui_ops_plugin_wasm(buf_id.0);
+    let wasm = build_all_ui_ops_plugin_wasm(buf_id.0, false);
 
     app.load_wasm_extension(
         "demo.plugin",
@@ -360,7 +366,13 @@ fn wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly() {
     }
 
     assert_eq!(app.ext_ui().commands[0].id, "demo.greet");
-    assert!(app.commands.resolve_id("demo.greet").is_some());
+    let id = app.commands.resolve_id("demo.greet").unwrap();
+    assert!(!app.command_enabled(id));
+    app.execute_command(id);
+    app.invoke_extension_command("demo.greet");
+    assert!(app.ext_ui().last_invoked_command.is_none());
+    assert!(app.ext_ui().status_bar_items[0].command.is_none());
+    assert!(app.ext_ui().tree_views[0].rows[0].command.is_none());
     assert_eq!(app.ext_ui().status_bar_items[0].text, "Demo OK");
     assert_eq!(app.ext_ui().tree_views[0].rows[0].label, "Root Node");
     assert_eq!(
@@ -385,6 +397,54 @@ fn wasm_plugin_drives_all_pure_cpu_ui_ops_and_renders_headlessly() {
         picked,
         Some(("demo.plugin".to_owned(), 42, Some("Beta".to_owned())))
     );
+}
+
+#[test]
+fn wasm_plugin_registered_command_reaches_handler_and_rechecks_after_reload() {
+    let mut app = WorkbenchApp::new(Vec::new());
+    let buf = app.open_memory_buffer(PathBuf::from("demo.rs"), "demo", false);
+    let wait_for_receipt = |app: &mut WorkbenchApp| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            app.poll_background_updates();
+            if app.ext_ui().active_quick_pick.is_some() {
+                assert_eq!(
+                    app.ext_ui_mut().resolve_quick_pick(Some(1)),
+                    Some(("demo.plugin".to_owned(), 42, Some("Beta".to_owned())))
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no command receipt: {:?}", app.ext_ui().errors);
+    };
+    for handler in [true, false] {
+        app.load_wasm_extension(
+            "demo.plugin",
+            build_all_ui_ops_plugin_wasm(buf.0, handler),
+            CapabilityPolicy::ui_only(),
+            WasmiSandboxLimits::default(),
+        )
+        .unwrap();
+        app.invoke_wasm_extension("demo.plugin", "activate")
+            .unwrap();
+        wait_for_receipt(&mut app);
+        let id = app.commands.resolve_id("demo.greet").unwrap();
+        assert_eq!(app.command_enabled(id), handler);
+        app.ext_ui_mut().last_invoked_command = None;
+        app.execute_command(id);
+        if handler {
+            assert_eq!(
+                app.ext_ui().last_invoked_command.as_deref(),
+                Some("demo.greet")
+            );
+            wait_for_receipt(&mut app);
+        } else {
+            assert!(app.ext_ui().last_invoked_command.is_none());
+        }
+        assert!(!app.ext_ui().is_quarantined("demo.plugin"));
+        assert!(app.ext_ui().errors.is_empty());
+    }
 }
 
 #[test]

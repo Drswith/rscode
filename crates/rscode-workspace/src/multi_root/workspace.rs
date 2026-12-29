@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -277,7 +277,13 @@ impl MultiRootWorkspace {
     /// nested roots claim files beneath them accurately.
     #[must_use]
     pub fn owner_root_for_path(&self, abs_path: &Path) -> Option<&WorkspaceRoot> {
-        let normalized_target = normalize_root_path(abs_path);
+        // Path::starts_with already compares components. Borrow ordinary absolute paths
+        // on the render path, keeping parent traversal and verbatim prefixes on the normalizer.
+        let normalized = (!abs_path.is_absolute()
+            || abs_path.as_os_str().as_encoded_bytes().starts_with(b"//?/")
+            || abs_path.components().any(|c| matches!(c, Component::ParentDir | Component::Prefix(_))))
+            .then(|| normalize_root_path(abs_path));
+        let normalized_target = normalized.as_deref().unwrap_or(abs_path);
         let mut best: Option<(&WorkspaceRoot, usize)> = None;
         for root in &self.roots {
             if normalized_target.starts_with(&root.root_path) {

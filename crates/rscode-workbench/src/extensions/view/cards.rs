@@ -4,25 +4,80 @@ use cpui::{Bitmap, CursorIcon, Style, Ui};
 use rscode_theme::VsCodeIconTheme;
 use rscode_vsix::ExtensionId;
 
-use crate::explorer::row::{RowInteraction, row_menu};
-use crate::menus::MenuId;
+use crate::explorer::row::RowInteraction;
 use crate::extensions::{ExtensionRecord, ExtensionsAction, LIST_ICON_SIZE, MarketplaceRow};
-use crate::vsc_ui::{VscButton, VscPalette, vsc_dropdown_menu};
+use crate::menus::{MenuId, MenuWhenEnv, builders::contributions::append_declared_commands};
+use crate::vsc_ui::{VscButton, VscPalette, vsc_context_menu, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon};
 
 /// Exact upstream `EXTENSION_LIST_ELEMENT_HEIGHT` from `extensionsList.ts`.
-const EXTENSION_LIST_ROW_HEIGHT: f32 = 72.0;
+pub(super) const EXTENSION_LIST_ROW_HEIGHT: f32 = 72.0;
 /// Exact upstream `.extension-icon .icon` right margin from `extensionsWidgets.css`.
 const EXTENSION_ICON_MARGIN_RIGHT: f32 = 16.0;
 /// Exact upstream `.icon-container` width (`36px` icon + `16px` margin-right).
 const EXTENSION_ICON_CONTAINER_WIDTH: f32 = LIST_ICON_SIZE as f32 + EXTENSION_ICON_MARGIN_RIGHT;
+
+#[derive(Clone, Copy)]
+enum Card {
+    Installed { disabled: bool },
+    Marketplace { installed: bool },
+}
+
+impl Card {
+    fn env(self) -> MenuWhenEnv {
+        let mut env = MenuWhenEnv::for_context_menu().with_view("workbench.view.extensions");
+        env.extension_status = Some(match self {
+            Self::Marketplace { installed: false } => "uninstalled",
+            _ => "installed",
+        });
+        env
+    }
+
+    fn command(self, cmd: &'static str) -> Option<(&'static str, bool)> {
+        let enabled = match (self, cmd) {
+            (
+                _,
+                "workbench.extensions.action.copyExtension"
+                | "workbench.extensions.action.copyExtensionId",
+            ) => true,
+            (Self::Installed { disabled }, "extensions.enableGlobally") => disabled,
+            (Self::Installed { disabled }, "extensions.disableGlobally") => !disabled,
+            (Self::Installed { .. }, "extensions.uninstall") => true,
+            (Self::Marketplace { installed: false }, "extensions.install") => true,
+            _ => return None,
+        };
+        Some((cmd, enabled))
+    }
+
+    fn menu(self, ui: &mut Ui<'_>, target: &cpui::Response, gear: bool) -> Option<&'static str> {
+        let mut routes = Vec::new();
+        let build = |menu: &mut crate::vsc_ui::VscMenuBuilder| {
+            let env = self.env();
+            append_declared_commands(
+                menu,
+                MenuId::ExtensionContext,
+                &env,
+                |cmd| self.command(cmd),
+                &mut routes,
+            );
+        };
+        let chosen = if gear {
+            vsc_dropdown_menu(ui, target, build)
+        } else {
+            vsc_context_menu(ui, target, build)
+        }?;
+        routes
+            .into_iter()
+            .find_map(|(id, cmd)| (id == chosen).then_some(cmd))
+    }
+}
 
 /// Renders one `72px` `.extension-list-item` card matching `extension.css` & `extensionsWidgets.css`.
 #[allow(clippy::too_many_arguments)]
 fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
     ui: &mut Ui<'_>,
     icon_bmp: Option<&Bitmap>,
-    disabled: bool,
+    card: Card,
     title: &str,
     title_fg: cpui::Color,
     description: &str,
@@ -33,9 +88,9 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
     badge: Option<(&str, cpui::Color, cpui::Color)>,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
-    id: impl std::fmt::Display,
     trailing: F,
-) -> bool {
+) -> (bool, Option<&'static str>) {
+    let disabled = matches!(card, Card::Installed { disabled: true });
     let mut hit = RowInteraction::default();
     let (_, row) = ui.container(
         Style::row()
@@ -179,7 +234,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
         });
     });
     let target = hit.target(row);
-    if !hit.on_action {
+    if hit.row_hovered(&row) {
         crate::vsc_ui::VscHoverTooltip::show_attached(
             ui,
             &row,
@@ -191,20 +246,7 @@ fn render_card_shell<F: FnOnce(&mut Ui<'_>, &mut RowInteraction)>(
     if row.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    match row_menu(ui, &target, MenuId::ExtensionContext, |cmd| {
-        matches!(
-            cmd,
-            "workbench.extensions.action.copyExtension"
-                | "workbench.extensions.action.copyExtensionId"
-        )
-    }) {
-        Some("workbench.extensions.action.copyExtension") => {
-            ui.copy_text(format_args!("{title} ({id})"))
-        }
-        Some("workbench.extensions.action.copyExtensionId") => ui.copy_text(id),
-        _ => {}
-    }
-    target.clicked()
+    (target.clicked(), card.menu(ui, &target, false))
 }
 
 /// `72px` card for an installed extension; clicking opens `Extension Detail`.
@@ -229,10 +271,14 @@ pub(super) fn render_installed_card(
         .pkg
         .has_ignored_js_entrypoint
         .then_some(("JS ignored", badge_bg, badge_fg));
-    let open = render_card_shell(
+    let card = Card::Installed {
+        disabled: rec.disabled,
+    };
+    let mut gear = None;
+    let (open, command) = render_card_shell(
         ui,
         icon_bmp,
-        rec.disabled,
+        card,
         rec.pkg.display_name.as_str(),
         fg,
         description,
@@ -243,7 +289,6 @@ pub(super) fn render_installed_card(
         badge,
         icons,
         font_kinds,
-        &rec.pkg.id,
         |ui, hit| {
             let (_, gear_r) = ui
                 .container(Style::row().size(22.0, 22.0).rounded(4.0).center())
@@ -251,58 +296,27 @@ pub(super) fn render_installed_card(
                 .children_with_response(|ui| {
                     render_codicon(ui, icons, font_kinds, "settings-gear", "⚙", 16.0, gear_fg);
                 });
-            hit.action(ui, &gear_r, "Manage");
+            hit.inline(ui, &gear_r, "Manage");
             if gear_r.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            let mut id_enable = 0_usize;
-            let mut id_disable = 0_usize;
-            let mut id_uninstall = 0_usize;
-            let mut id_copy = 0_usize;
-            let mut id_copy_id = 0_usize;
-            let chosen = vsc_dropdown_menu(ui, &gear_r, |menu| {
-                // Match live Electron `1.151.1` Extensions manage menu (`fw_21`);
-                // unimplemented actions stay honestly `.disabled(true)`.
-                id_enable = menu.item("Enable").disabled(!rec.disabled).id();
-                menu.item("Enable (Workspace)").disabled(true);
-                menu.separator();
-                id_disable = menu.item("Disable").disabled(rec.disabled).id();
-                menu.item("Disable (Workspace)").disabled(true);
-                menu.separator();
-                menu.item("Auto Update").disabled(true);
-                menu.item("Auto Update All (From Publisher)").checked(true).disabled(true);
-                menu.separator();
-                menu.item("Install Specific Version...").disabled(true);
-                id_uninstall = menu.item("Uninstall").danger().id();
-                menu.separator();
-                id_copy = menu.item("Copy").id();
-                id_copy_id = menu.item("Copy Extension ID").id();
-                menu.separator();
-                menu.item("Apply Extension to all Profiles").disabled(true);
-                menu.separator();
-                menu.item("Add to Workspace Recommendations").disabled(true);
-            });
-            if let Some(id) = chosen {
-                if id == id_enable && rec.disabled {
-                    action = ExtensionsAction::SetDisabled {
-                        id: rec.pkg.id.clone(),
-                        disabled: false,
-                    };
-                } else if id == id_disable && !rec.disabled {
-                    action = ExtensionsAction::SetDisabled {
-                        id: rec.pkg.id.clone(),
-                        disabled: true,
-                    };
-                } else if id == id_uninstall {
-                    action = ExtensionsAction::Uninstall(rec.pkg.id.clone());
-                } else if id == id_copy {
-                    ui.copy_text(format!("{} ({})", rec.pkg.display_name, rec.pkg.id));
-                } else if id == id_copy_id {
-                    ui.copy_text(rec.pkg.id.to_string());
-                }
-            }
+            gear = card.menu(ui, &gear_r, true);
         },
     );
+    match command.or(gear) {
+        Some(cmd @ ("extensions.enableGlobally" | "extensions.disableGlobally")) => {
+            action = ExtensionsAction::SetDisabled {
+                id: rec.pkg.id.clone(),
+                disabled: cmd == "extensions.disableGlobally",
+            };
+        }
+        Some("extensions.uninstall") => action = ExtensionsAction::Uninstall(rec.pkg.id.clone()),
+        Some("workbench.extensions.action.copyExtension") => {
+            ui.copy_text(format_args!("{} ({})", rec.pkg.display_name, rec.pkg.id))
+        }
+        Some("workbench.extensions.action.copyExtensionId") => ui.copy_text(rec.pkg.id.to_string()),
+        _ => {}
+    }
     if open && action == ExtensionsAction::None {
         action = ExtensionsAction::OpenDetail {
             id: rec.pkg.id.clone(),
@@ -334,10 +348,10 @@ pub(super) fn render_marketplace_card(
     } else {
         row.description.as_str()
     };
-    let open = render_card_shell(
+    let (open, command) = render_card_shell(
         ui,
         icon_bmp,
-        false,
+        Card::Marketplace { installed },
         row.title.as_str(),
         fg,
         summary,
@@ -348,7 +362,6 @@ pub(super) fn render_marketplace_card(
         None,
         icons,
         font_kinds,
-        &row.dir_key,
         |ui, hit| {
             if installed {
                 ui.text("Installed").text_size(11).text_color(muted);
@@ -367,7 +380,7 @@ pub(super) fn render_marketplace_card(
                     .children_with_response(|ui| {
                         ui.text("Install").text_size(11).text_color(pal.btn_fg);
                     });
-                hit.action(ui, &resp, "Install");
+                hit.inline(ui, &resp, "Install");
                 if resp.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -380,6 +393,19 @@ pub(super) fn render_marketplace_card(
             }
         },
     );
+    match command {
+        Some("extensions.install") => {
+            action = ExtensionsAction::InstallMarketplace {
+                id: ExtensionId::new(&row.namespace, &row.name),
+                version: row.version.clone(),
+            }
+        }
+        Some("workbench.extensions.action.copyExtension") => {
+            ui.copy_text(format_args!("{} ({})", row.title, row.dir_key))
+        }
+        Some("workbench.extensions.action.copyExtensionId") => ui.copy_text(&row.dir_key),
+        _ => {}
+    }
     if open && action == ExtensionsAction::None {
         action = ExtensionsAction::OpenDetail {
             id: ExtensionId::new(&row.namespace, &row.name),
@@ -389,4 +415,77 @@ pub(super) fn render_marketplace_card(
         };
     }
     action
+}
+
+#[test]
+fn card_commands_route_only_applicable_actions() {
+    for (card, expected) in [
+        (
+            Card::Installed { disabled: true },
+            &["extensions.enableGlobally", "extensions.uninstall"][..],
+        ),
+        (
+            Card::Installed { disabled: false },
+            &["extensions.disableGlobally", "extensions.uninstall"][..],
+        ),
+        (Card::Marketplace { installed: true }, &[][..]),
+        (
+            Card::Marketplace { installed: false },
+            &["extensions.install"][..],
+        ),
+    ] {
+        let mut menu = crate::vsc_ui::VscMenuBuilder::new();
+        let mut routes = vec![];
+        append_declared_commands(
+            &mut menu,
+            MenuId::ExtensionContext,
+            &card.env(),
+            |cmd| card.command(cmd),
+            &mut routes,
+        );
+        let commands: Vec<_> = routes.into_iter().map(|(_, cmd)| cmd).collect();
+        assert_eq!(&commands[..expected.len()], expected);
+        assert_eq!(
+            &commands[expected.len()..],
+            [
+                "workbench.extensions.action.copyExtension",
+                "workbench.extensions.action.copyExtensionId"
+            ]
+        );
+    }
+}
+
+#[test]
+fn installed_management_groups_keep_unavailable_declarations_without_routes() {
+    use crate::vsc_ui::floating_menu::VscMenuEntry::{Item, Separator};
+    let card = Card::Installed { disabled: false };
+    let mut env = card.env();
+    env.workspace_folder_count = 1;
+    let mut menu = crate::vsc_ui::VscMenuBuilder::new();
+    let mut routes = vec![];
+    append_declared_commands(
+        &mut menu,
+        MenuId::ExtensionContext,
+        &env,
+        |cmd| card.command(cmd),
+        &mut routes,
+    );
+    let entries = menu.into_entries();
+    let sizes = entries
+        .split(|entry| matches!(entry, Separator))
+        .map(|group| group.len())
+        .collect::<Vec<_>>();
+    assert_eq!(sizes, [2, 2, 2, 2, 2, 1, 1], "{entries:?}");
+    for entry in entries {
+        if let Item {
+            id,
+            disabled,
+            label,
+            ..
+        } = entry
+        {
+            assert_ne!(label, "Install");
+            assert_ne!(disabled, routes.iter().any(|(i, _)| *i == id));
+        }
+    }
 }

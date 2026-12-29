@@ -1,14 +1,20 @@
 //! WorkbenchToolBar (platform/actions/browser/toolbar.ts) binds context actions
 //! to the command under the pointer, independently of the action's primary click.
+mod navigation;
+pub(crate) use navigation::{
+    blur, button, focus_group, focused_group, keyboard_activated, keyboard_focus, navigate,
+    navigate_in, vertical_button,
+};
 use std::cell::RefCell;
 
 use cpui::{Response, Side, Ui};
 
 use super::{VscHoverTooltip, floating_menu};
-use crate::WorkbenchApp;
+use crate::{CommandId, WorkbenchApp, menus::MenuWhenEnv};
 
 #[derive(Default)]
 struct Actions {
+    nav: navigation::Navigation,
     hidden: Vec<(&'static str, &'static str)>,
     open: Option<Context>,
 }
@@ -29,6 +35,7 @@ thread_local! {
 
 pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     ACTIONS.replace(ui.local_mut("toolbar-actions", Actions::default, std::mem::take));
+    ACTIONS.with_borrow_mut(|state| state.nav.begin(ui));
 }
 
 pub(crate) fn bind(ui: &mut Ui<'_>, resp: &Response, command: &str, tooltip: &str) {
@@ -55,15 +62,18 @@ pub(crate) fn context(ui: &mut Ui<'_>, resp: &Response, command: &str) {
 pub(crate) struct Toolbar<const N: usize> {
     group: &'static str,
     commands: [&'static str; N],
+    enabled: [bool; N],
     labels: Option<[&'static str; N]>,
     overflow: bool,
 }
 
 impl<const N: usize> Toolbar<N> {
     pub(crate) fn new(_ui: &mut Ui<'_>, group: &'static str, commands: [&'static str; N]) -> Self {
+        let env = MenuWhenEnv::for_context_menu();
         Self {
             group,
             commands,
+            enabled: commands.map(|id| env.command_enabled(CommandId(id))),
             labels: None,
             overflow: false,
         }
@@ -83,12 +93,38 @@ impl<const N: usize> Toolbar<N> {
         ACTIONS.with_borrow(|s| !s.hidden.contains(&(self.group, self.commands[index])))
     }
 
-    pub(crate) fn attach(&self, ui: &mut Ui<'_>, resp: &Response, index: usize) {
+    pub(crate) fn with_context(mut self, env: &MenuWhenEnv) -> Self {
+        self.enabled = self.commands.map(|id| env.command_enabled(CommandId(id)));
+        self
+    }
+
+    pub(crate) fn enabled(&self, index: usize) -> bool {
+        self.enabled[index]
+    }
+
+    pub(crate) fn attach(&self, ui: &mut Ui<'_>, resp: &Response, index: usize) -> bool {
+        self.attach_enabled(ui, resp, index, true)
+    }
+
+    pub(crate) fn attach_enabled(
+        &self,
+        ui: &mut Ui<'_>,
+        resp: &Response,
+        index: usize,
+        enabled: bool,
+    ) -> bool {
         self.attach_target(ui, resp, self.commands[index]);
+        button(
+            ui,
+            resp,
+            self.group,
+            enabled && self.enabled(index) && self.visible(index),
+        )
     }
 
     pub(crate) fn attach_overflow(&self, ui: &mut Ui<'_>, resp: &Response) {
         self.attach_target(ui, resp, "");
+        button(ui, resp, self.group, true);
     }
 
     fn attach_target(&self, ui: &mut Ui<'_>, resp: &Response, command: &str) {
@@ -208,5 +244,8 @@ pub(crate) fn finish(ui: &mut Ui<'_>, app: &mut WorkbenchApp) {
             state.open = Some(ctx);
         }
     }
+    state.nav.overlay("notifications.title", app.notifications.center_open);
+    state.nav.finish(ui, app.quick_input_open);
+    ACTIONS.with_borrow_mut(|s| s.nav.focus = state.nav.focus);
     ui.local_mut("toolbar-actions", Actions::default, |s| *s = state);
 }

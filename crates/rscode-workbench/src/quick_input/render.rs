@@ -51,10 +51,14 @@ impl WorkbenchApp {
     }
 
     pub(crate) fn render_quick_input(&mut self, ui: &mut Ui<'_>) {
+        self.dismiss_outside_picker(ui);
         if !self.quick_input_open {
             scrollbar::fade(ui, List::Closed);
             self.last_quick_input_rect = None;
             return;
+        }
+        if self.last_quick_input_rect.is_none() {
+            crate::vsc_ui::VscHoverTooltip::enter_surface(ui);
         }
         let pal = VscPalette::current();
         let modern_ui = pal.modern_ui;
@@ -88,13 +92,11 @@ impl WorkbenchApp {
         let is_customize_layout = controller == QuickInputMode::CustomizeLayout;
 
         let pointer = ui.pointer();
-        let pointer_action = ui.input().pressed || ui.input().scroll != 0.0;
-        let hover_enabled = ui.local_mut("quick-input-pointer", || pointer, |start| {
-            if pointer_action || *start != pointer {
-                *start = None;
-            }
-            start.is_none()
-        });
+        let event = ui.local_mut("quick-input-key", super::keys::PickerKey::default, std::mem::take);
+        let keyboard = event.key.is_some() || !ui.input().keys.is_empty() || !ui.input().text.is_empty();
+        let (prev, enabled) = ui.local("quick-input-pointer", || (pointer, false));
+        let hover_enabled = !keyboard && ui.window_focused() && (enabled || crate::focus_zone::pointer_action(ui, prev));
+        ui.local_mut("quick-input-pointer", || (pointer, false), |s| *s = (pointer, hover_enabled));
         let cached = self.cached_quick_input_items(ui);
         let picks;
         let items = if let Some(items) = &cached {
@@ -147,7 +149,10 @@ impl WorkbenchApp {
             6.0
         };
 
-        let list_rect = cpui::Rect::new(modal_x + 1.0, modal_y + header_h, inner_w, list_h);
+        // quickInput.css clips the partial last row at the outer edge of the list padding.
+        let padding = 7.0;
+        let viewport = (header_h + list_h + padding).round() - header_h;
+        let list_rect = crate::vsc_ui::pixel_bounds(cpui::Rect::new(modal_x + 1.0, modal_y + header_h, inner_w, viewport));
         let list = if raw_h <= list_h {
             List::Fits
         } else if hover_enabled && pointer.is_some_and(|(x, y)| list_rect.contains(x, y)) {
@@ -182,9 +187,7 @@ impl WorkbenchApp {
                     super::glass::paint(self, ui, cpui::Rect::new(modal_x + 1.0, modal_y + 1.0, inner_w, modal_h - 2.0));
                 }
                 let old_selection = self.quick_input_selected;
-                if !self.notifications_escape_blocked() && !self.notifications.center_open {
-                    self.poll_quick_input_keys(ui, items);
-                }
+                self.poll_quick_input_keys(event, items, (list_h / row_h).max(1.) as usize);
                 if !self.quick_input_open {
                     return;
                 }
@@ -267,9 +270,6 @@ impl WorkbenchApp {
                 let space = ui.font_system().measure(crate::vsc_ui::system_font::system_font(), " ");
                 let stripped_query = strip_mode_prefix(&self.quick_input_query);
                 let show_match_highlights = !is_customize_layout && !stripped_query.is_empty();
-                // quickInput.css: the list clips at the padding edge, below its 7px bottom padding.
-                let padding = 7.0;
-                let viewport = (header_h + list_h + padding).round() - header_h;
                 let (_, list) = crate::vsc_ui::VscScrollArea::new()
                     .w_fill()
                     .settings_tree(false)
@@ -519,9 +519,15 @@ impl WorkbenchApp {
                                 if is_selected && (self.last_quick_input_rect.is_none() || old_selection != idx || query_changed_to.is_some()) {
                                     ui.scroll_into_view(&resp);
                                 }
-                                if hover_enabled && resp.hovered() {
+                                let inside = pointer.is_none_or(|(x, y)| {
+                                    crate::vsc_ui::hit::visible_bounds(resp.rect(), list_rect).contains(x, y)
+                                });
+                                if hover_enabled && inside && resp.hovered() {
                                     next_hovered_row = Some(idx);
                                     ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if !inside && ui.input().released {
+                                    continue;
                                 }
                                 if row_gear_clicked && let Some(cmd_id) = gear_cmd {
                                     gear_clicked_cmd = Some(cmd_id);

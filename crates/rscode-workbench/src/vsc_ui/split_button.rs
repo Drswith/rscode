@@ -84,12 +84,14 @@ impl VscSplitButton {
                 .w_fill()
                 .h(Self::HEIGHT)
                 .px(8.0)
+                .overflow_hidden()
                 .rounded_l(CORNER_RADIUS_SMALL)
                 .bg(pal.btn_bg)
                 .border(STROKE_THICKNESS, border)
                 .center();
             let (_, p_resp) = ui
                 .container(primary_style)
+                .disabled(!enabled)
                 .hover(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .active(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .children_with_response(|ui| {
@@ -135,6 +137,7 @@ impl VscSplitButton {
                 .center();
             let (_, c_resp) = ui
                 .container(chevron_style)
+                .disabled(!enabled)
                 .hover(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .active(|s| if enabled { s.bg(pal.btn_hover_bg).border(STROKE_THICKNESS, hover_border) } else { s })
                 .children_with_response(|ui| {
@@ -168,4 +171,42 @@ impl VscSplitButton {
             chevron_clicked,
         }
     }
+}
+
+#[test]
+fn commit_separator_and_cross_segment_release_dispatch_neither_action() {
+    #[derive(Default)]
+    struct Commit {
+        clicks: [usize; 2],
+        chevron: Rect,
+        enabled: bool,
+    }
+    impl cpui::App for Commit {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            ui.container(Style::row().w(273)).children(|ui| {
+                let out = VscSplitButton::show_with_dropdown(ui, "Commit", Some("check"), self.enabled, 25.);
+                self.chevron = out.chevron_resp.rect();
+                self.clicks[0] += usize::from(out.primary_clicked);
+                self.clicks[1] += usize::from(out.chevron_clicked);
+            });
+        }
+    }
+
+    let mut h = cpui_test::Harness::new(Commit { enabled: true, ..Default::default() });
+    h.settle();
+    let r = h.app.chevron;
+    assert_eq!(r.w, 25.);
+    let point = |dx| (r.x + dx, r.y + r.h / 2.);
+    h.click_at(point(-1.));
+    h.press_at(point(-2.));
+    h.release_at(point(0.));
+    assert_eq!(h.app.clicks, [0, 0]);
+    h.click_at(point(-2.));
+    h.click_at(point(0.));
+    assert_eq!(h.app.clicks, [1, 1]);
+    h.app.enabled = false;
+    h.settle();
+    h.click_at(point(-2.));
+    h.click_at(point(0.));
+    assert_eq!(h.app.clicks, [1, 1]);
 }

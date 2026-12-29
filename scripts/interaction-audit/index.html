@@ -327,6 +327,11 @@
       node.append(label);
     }
     const supplemental = [];
+    const review = { retained: '菜单分区复核仍有差异', labelOnly: '仅矩形标签报警',
+      rowOnly: '仅实际菜单行报警', unverified: '菜单分区缺数据' };
+    const checked = counts.menuReview;
+    supplemental.push('按实际菜单行复核 ' + checked.reviewed + ' 个控件内右击事件，跳过 ' +
+      checked.skipped + ' 个。仅矩形标签报警可能来自菜单下层的文字，原统计保留');
     if (counts.stateSteps) supplemental.push(
       '扩展动作 ' + counts.stateSteps + ' 个，可比 ' + counts.stateComparable + ' 个，状态差异 ' + counts.stateDifferences + ' 个');
     if (counts.inspectedMenus) {
@@ -340,8 +345,8 @@
     let tag = 'all',
       list = [],
       i = 0;
-    for (const [k, f] of Object.entries({ all: '全部记录', ...flags, ...menuFlags })) {
-      const n = k === 'all' ? rows.length : counts.byIssue[k]?.events ?? counts.byMenu[k];
+    for (const [k, f] of Object.entries({ all: '全部记录', ...flags, ...menuFlags, ...review })) {
+      const n = k === 'all' ? rows.length : counts.byIssue[k]?.events ?? counts.byMenu[k] ?? checked[k];
       if (n) {
         let b = add($('tags'), 'button', f + ' ' + n);
         b.dataset.tag = k;
@@ -370,7 +375,7 @@
       const term = $('search').value.toLowerCase();
       list = rows.filter(
         (r) =>
-          (tag === 'all' || r.issues.includes(tag) || r.menuCheck?.[tag]?.length) &&
+          (tag === 'all' || r.issues.includes(tag) || r.menuCheck?.[tag]?.length || tag === r.menuReview) &&
           (!$('scene').value || r.scene === $('scene').value) &&
           (!$('phase').value || r.phase === $('phase').value) &&
           (item(r) + ' ' + r.hit).toLowerCase().includes(term),
@@ -397,7 +402,8 @@
       $('pick').value = i;
       $('title').textContent = item(r);
       const menuSignals = Object.keys(menuFlags).filter((k) => r.menuCheck?.[k].length);
-      $('issues').textContent = [...r.issues.map((a) => flags[a]), ...menuSignals.map((k) => menuFlags[k])].join(' · ');
+      $('issues').textContent = [...r.issues.map((a) => flags[a]), ...menuSignals.map((k) => menuFlags[k]),
+        review[r.menuReview]].filter(Boolean).join(' · ');
       history.replaceState(null, '', '#' + uid(r));
       $('pictures').replaceChildren();
       $('links').replaceChildren();
@@ -446,12 +452,14 @@
           'button',
           '相同画面 · 对照 (' + r.twin.point.join(', ') + ') #' + r.twin.seq,
         ).onclick = () => goto(rows.find((z) => z.scene === r.scene && z.seq === r.twin.seq));
-      if (r.peer)
+      for (const [peer, kind] of [[r.peer, r.peer?.kind], [r.menuPeer, '菜单行']]) {
+        if (!peer) continue;
         add(
           $('links'),
           'button',
-          r.peer.kind + ' · 对照 (' + r.peer.point.join(', ') + ') #' + r.peer.seq,
-        ).onclick = () => goto(rows.find((z) => z.scene === r.scene && z.seq === r.peer.seq));
+          kind + ' · 对照 (' + peer.point.join(', ') + ') #' + peer.seq,
+        ).onclick = () => goto(rows.find((z) => z.scene === r.scene && z.seq === peer.seq));
+      }
       for (const z of rows
         .filter(
           (z) =>

@@ -152,7 +152,7 @@ impl FindWidgetState {
 
     /// Refreshes cached matches only when query, flags, buffer ID, or buffer version changed.
     pub fn refresh_for_buffer(&mut self, buf: &TextBuffer) {
-        self.has_selection = buf.selections().as_slice().iter().any(|s| !s.is_caret());
+        self.has_selection = buf.selections().has_selection();
         if self.last_buffer_id != Some(buf.id()) {
             self.scope.clear();
         }
@@ -343,7 +343,7 @@ impl FindWidgetState {
                 if toggle_rep.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                if toggle_rep.clicked() {
+                if crate::vsc_ui::action::button(ui, &toggle_rep, "editor.find", true) {
                     self.replace_expanded = !self.replace_expanded;
                 }
 
@@ -479,7 +479,7 @@ impl FindWidgetState {
                                     if enabled && r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
-                                    if enabled && r.clicked() {
+                                    if crate::vsc_ui::action::button(ui, &r, "editor.find", enabled) {
                                         action = evt;
                                     }
                                 }
@@ -539,7 +539,7 @@ impl FindWidgetState {
                                     if enabled && r.hovered() {
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
-                                    if enabled && r.clicked() {
+                                    if crate::vsc_ui::action::button(ui, &r, "editor.find", enabled) {
                                         action = evt;
                                     }
                                 }

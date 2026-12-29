@@ -113,7 +113,8 @@ impl CuaBackend {
                     .to_owned(),
             );
         }
-        let post_mode = if ax_trusted { "hid" } else { "pid" };
+        // The two test windows overlap. Never deliver an event to the foreground app.
+        let post_mode = "pid";
         Ok((Self::Swift(swift), ax_trusted, post_mode, "swift".to_owned()))
     }
 

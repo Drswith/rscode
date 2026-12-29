@@ -3,8 +3,8 @@ use cpui::{Color, CursorIcon, Side, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 use rscode_workspace::{CommandId, KeychordMachine, WhenContext};
 
-use super::ScmAction;
-use crate::menus::{MenuId, MenuWhenEnv, builders::append_commands, registry::GitMenu};
+use super::{ScmAction, ScmViewState};
+use crate::menus::{MenuId, MenuWhenEnv, builders::contributions::append_declared_commands, registry::GitMenu};
 use crate::tooltip::workbench_tooltip;
 use crate::vsc_ui::{VscSplitButton, vsc_dropdown_menu};
 use crate::{WorkbenchFontKinds, render_codicon, to_cpui_color};
@@ -18,11 +18,11 @@ pub(super) fn render_changes_actions(
     font_kinds: WorkbenchFontKinds,
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
-    as_tree: &mut bool,
+    state: &mut ScmViewState,
 ) -> ScmAction {
     let mut act = ScmAction::None;
     let icon_fg = to_cpui_color(theme.colors.icon_fg);
-    let (view_cmd, view_label) = if *as_tree {
+    let (view_cmd, view_label) = if state.view_as_tree {
         ("workbench.scm.action.setListViewMode", "View as List")
     } else {
         ("workbench.scm.action.setTreeViewMode", "View as Tree")
@@ -68,8 +68,7 @@ pub(super) fn render_changes_actions(
                 ui.set_cursor(CursorIcon::Pointer);
             }
             workbench_tooltip(ui, &btn, tip, cmd, Side::Bottom, keymap, when_ctx);
-            toolbar.attach(ui, &btn, index);
-            if btn.clicked() {
+            if toolbar.attach(ui, &btn, index) {
                 act = emit;
             }
         }
@@ -91,6 +90,7 @@ pub(super) fn render_changes_actions(
             keymap,
             when_ctx,
         );
+        crate::vsc_ui::action::button(ui, &resp, "scm.changes", true);
         more_resp = Some(resp);
     });
 
@@ -102,21 +102,21 @@ pub(super) fn render_changes_actions(
                 toggle_view = Some(menu.item(view_label).id());
                 menu.separator();
             }
-            append_commands(
+            append_declared_commands(
                 menu,
                 MenuId::ScmTitle,
-                &MenuWhenEnv::from_when_context(when_ctx),
-                git_action,
+                &state.git_menu_env(when_ctx),
+                |cmd| state.overflow_action(cmd),
                 &mut routes,
             );
         });
         if let Some(id) = chosen {
             if Some(id) == toggle_view {
-                *as_tree = !*as_tree;
+                state.select_view(!state.view_as_tree, None);
             }
             for (rid, ract) in routes {
                 if rid == id {
-                    act = ract;
+                    act = state.apply_overflow_action(ract);
                     break;
                 }
             }
@@ -127,6 +127,7 @@ pub(super) fn render_changes_actions(
 }
 
 pub(super) fn render_split_commit_button(
+    state: &ScmViewState,
     ui: &mut Ui<'_>,
     keymap: &KeychordMachine,
     when_ctx: WhenContext,
@@ -154,17 +155,19 @@ pub(super) fn render_split_commit_button(
         when_ctx,
     );
 
-    if out.primary_clicked {
+    crate::vsc_ui::action::button(ui, &out.primary_resp, "scm.commit", true);
+    crate::vsc_ui::action::button(ui, &out.chevron_resp, "scm.commit", true);
+    if out.primary_clicked || crate::vsc_ui::action::keyboard_activated(out.primary_resp.id()) {
         action = ScmAction::Commit;
     }
 
     let mut routes = Vec::new();
     let chosen = vsc_dropdown_menu(ui, &out.chevron_resp, |menu| {
-        append_commands(
+        append_declared_commands(
             menu,
             MenuId::Git(GitMenu::Commit),
-            &MenuWhenEnv::from_when_context(when_ctx),
-            git_action,
+            &state.git_menu_env(when_ctx),
+            |cmd| state.git_menu_action(cmd),
             &mut routes,
         );
     });
@@ -180,6 +183,28 @@ pub(super) fn render_split_commit_button(
     action
 }
 
+impl ScmViewState {
+    fn git_menu_env(&self, ctx: WhenContext) -> MenuWhenEnv {
+        let mut env = MenuWhenEnv::from_when_context(ctx).with_view("workbench.scm");
+        env.scm_has_remote = self.branch_has_upstream == Some(true);
+        env.scm_tree = self.view_as_tree;
+        env.scm_repository_count = self.repo_entries.len().max(usize::from(self.has_git_repo));
+        env
+    }
+
+    pub(super) fn git_menu_action(&self, cmd: &str) -> Option<(ScmAction, bool)> {
+        let (action, enabled) = git_action(cmd)?;
+        let available = match action {
+            ScmAction::StageAll => self.snapshot().is_some_and(|s| !s.working_tree.is_empty()),
+            ScmAction::UnstageAll | ScmAction::Commit => {
+                self.snapshot().is_some_and(|s| !s.staged.is_empty())
+            }
+            _ => enabled,
+        };
+        Some((action, available))
+    }
+}
+
 // Git commands must not fall through to a different write operation (e.g. Amend to Commit).
 pub(super) fn git_action(command: &str) -> Option<(ScmAction, bool)> {
     let action = match command {
@@ -187,7 +212,6 @@ pub(super) fn git_action(command: &str) -> Option<(ScmAction, bool)> {
         "git.stageAll" => ScmAction::StageAll,
         "git.unstageAll" => ScmAction::UnstageAll,
         "git.refresh" => ScmAction::Refresh,
-        id if id.starts_with("git.") => return Some((ScmAction::None, false)),
         _ => return None,
     };
     Some((action, true))
@@ -201,10 +225,73 @@ fn unsupported_commit_modes_never_dispatch_a_different_git_write() {
         "git.commitSigned",
         "git.cleanAll",
     ] {
-        assert_eq!(git_action(command), Some((ScmAction::None, false)));
+        assert_eq!(git_action(command), None);
     }
     assert_eq!(
         git_action("git.stageAll"),
         Some((ScmAction::StageAll, true))
     );
+}
+
+#[test]
+fn git_overflow_uses_the_current_snapshot() {
+    let mut state = ScmViewState::default();
+    state.set_snapshot(rscode_workspace::GitScmSnapshot::default());
+    assert_eq!(
+        state.git_menu_action("git.stageAll"),
+        Some((ScmAction::StageAll, false))
+    );
+    assert_eq!(
+        state.git_menu_action("git.commitStaged"),
+        Some((ScmAction::Commit, false))
+    );
+    assert_eq!(state.git_menu_action("git.rebase"), None);
+}
+
+impl crate::WorkbenchApp {
+    pub(crate) fn show_ignore_rule(&mut self, path: &std::path::Path) {
+        use crate::notifications::{
+            NotificationProgress, NotificationSeverity, NotificationSource,
+        };
+        let Some(rule) = ignore_rule(path) else {
+            self.route_git_error(
+                "This path cannot be represented as a single .gitignore rule.".into(),
+            );
+            return;
+        };
+        self.notifications.push(
+            NotificationSeverity::Info,
+            format!("Add this line to the repository's .gitignore to ignore untracked files: {rule}\nAlready tracked files are unaffected. No file was changed."),
+            NotificationSource::Git,
+            NotificationProgress::None,
+            vec![],
+            vec![],
+            false,
+            None,
+        );
+    }
+}
+
+fn ignore_rule(path: &std::path::Path) -> Option<String> {
+    let path = path.to_str()?;
+    if path.is_empty() || path.contains(char::is_control) {
+        return None;
+    }
+    let mut rule = String::from("/");
+    for c in path.chars() {
+        if matches!(c, '\\' | '*' | '?' | '[' | ']' | ' ') {
+            rule.push('\\');
+        }
+        rule.push(c);
+    }
+    Some(rule)
+}
+
+#[test]
+fn ignore_rule_is_rooted_and_literal() {
+    assert_eq!(
+        ignore_rule("a/b[0]* ?".as_ref()).as_deref(),
+        Some(r"/a/b\[0\]\*\ \?")
+    );
+    assert_eq!(ignore_rule("a\nb".as_ref()), None);
 }

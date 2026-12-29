@@ -172,7 +172,11 @@ fn settled_multi_root_explorer_allocates_zero() {
     let mut app = WorkbenchApp::new_desktop(vec![alpha.clone()], None);
     app.set_font_kinds(kinds);
     let r_beta = app.add_root_folder(beta, None);
-    let _ = app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false);
+    assert!(app.open_file_in_root(r_beta, std::path::Path::new("b.rs"), false));
+    // Exercise both history providers regardless of the saved Explorer layout.
+    let timeline = rscode_workbench::ExplorerPaneId::Timeline;
+    app.explorer_panes.set_visible(timeline, true);
+    app.explorer_panes.set_expanded(timeline, true);
 
     std::thread::sleep(std::time::Duration::from_millis(250));
     app.poll_background_updates();

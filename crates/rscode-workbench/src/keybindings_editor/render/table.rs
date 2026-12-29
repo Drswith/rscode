@@ -16,10 +16,16 @@ pub(super) fn ensure_selected_visible(state: &mut KeybindingsEditorState) {
     }
 }
 
+pub(super) const TABLE_INSET: f32 = 27. + ROW_BORDER;
+const ACTION_COLUMN: f32 = 40.;
+// Row content already starts inside the 1px selection border.
+const ROW_BORDER: f32 = 1.;
+const ACTION_INSET: f32 = 20.;
+
 pub(super) fn keybinding_column_widths(table_w: f32) -> (f32, f32, f32, f32) {
     // tableWidget.ts:125 and keybindingsEditor.ts:479–513. SplitView distributes
     // the fixed actions column's deficit from right to left, down to each minimum.
-    let mut remaining = table_w - 40.0;
+    let mut remaining = table_w - ACTION_COLUMN;
     let mut column = |weight: f32, following: f32| {
         let width = (table_w * weight).round().min(remaining - following * 120.0).max(120.0);
         remaining -= width;
@@ -44,7 +50,7 @@ pub(super) fn render_header_row(
     use crate::nls::keys as nk;
     // VS Code `keybindingTable.headerBackground` = `transparent(foreground, 0.04)`.
     let header_bg = fg.alpha(0.04);
-    ui.container(Style::column().w_fill().pl(27).bg(bg))
+    ui.container(Style::column().w_fill().pl(TABLE_INSET).bg(bg))
         .children(|ui| {
             ui.container(
                 Style::row()
@@ -55,7 +61,7 @@ pub(super) fn render_header_row(
             )
             .children(|ui| {
                 // Fixed 40px actions column (`minimumWidth: 40, maximumWidth: 40`).
-                ui.container(Style::row().w(40).h(1)).children(|_| {});
+                ui.container(Style::row().w(ACTION_COLUMN).h(1)).children(|_| {});
                 ui.container(Style::row().w(col_cmd).pl(10)).children(|ui| {
                     ui.text(nls.lookup_plain(nk::KB_COL_COMMAND))
                         .text_size(13)
@@ -140,7 +146,7 @@ pub(super) fn render_row(
             Style::row()
                 .w_fill()
                 .h(ROW_HEIGHT)
-                .border(1, row_border)
+                .border(ROW_BORDER, row_border)
                 .items_center()
                 .bg(row_bg),
         )
@@ -153,17 +159,16 @@ pub(super) fn render_row(
         })
         .children_with_response(|ui| {
             // keybindingsEditor.css:109–128,259 and keybindingsEditor.ts:891–918.
-            // Only the action itself is a target. Preserve the command text inset
-            // when the 16px glyph plus action-bar padding exceeds the 40px column.
+            // The table cell clips the end of the action to the column edge.
             let show_action = is_hovered || is_selected;
             let (icon, fallback, label) = if row.chord.is_some() {
                 ("edit", "✎", "Change Keybinding")
             } else {
                 ("add", "+", "Add Keybinding")
             };
-            ui.container(Style::row().w(20)).children(|_| {});
+            ui.container(Style::row().w(ACTION_INSET - ROW_BORDER)).children(|_| {});
             let (_, edit_r) = ui
-                .container(Style::row().size(22, 22).center().rounded(4))
+                .container(Style::row().size(ACTION_COLUMN - ACTION_INSET, 22.).pl(2).center().rounded(4))
                 .hover(|s| if show_action {
                     s.bg(crate::vsc_ui::VscPalette::current().toolbar_hover_bg)
                 } else {
@@ -174,18 +179,19 @@ pub(super) fn render_row(
                         render_codicon(ui, icons, font_kinds, icon, fallback, 16.0, muted);
                     }
                 });
+            let bounds = crate::vsc_ui::pixel_bounds(edit_r.rect());
             if show_action {
-                if edit_r.hovered() {
+                if is_hovered && ui.pointer().is_some_and(|(x, y)| bounds.contains(x, y)) {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                crate::vsc_ui::VscHoverTooltip::show_attached(
-                    ui, &edit_r, label, Some("Enter"), Side::Right,
+                crate::vsc_ui::VscHoverTooltip::show_in_bounds(
+                    ui, &edit_r, bounds, label, Some("Enter"), Side::Right,
                 );
-                pencil_clicked = edit_r.clicked();
             }
+            pencil_clicked = crate::vsc_ui::VscButton::clicked_inside(ui, &edit_r, show_action);
 
             // Clean human-readable command title only — zero raw `CommandId` string leak.
-            ui.container(Style::row().w(col_cmd - 2.0).pl(8).items_center().overflow_hidden())
+            ui.container(Style::row().w(col_cmd + ROW_BORDER).pl(10. + ROW_BORDER).items_center().overflow_hidden())
                 .children(|ui| {
                     ui.text(&row.title).text_size(13).text_color(fg).truncate();
                 });

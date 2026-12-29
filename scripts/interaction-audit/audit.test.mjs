@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { probes, leftPolicy } from './scenes.mjs';
-import { compare, analyse, regions, identicalHovers, menuCheck } from './report.mjs';
+import { compare, analyse, regions, reviewMenus, identicalHovers, menuCheck } from './report.mjs';
 
 test('rendered menu checks match unique labels, states and relative order independently', () => {
   const item = (name, disabled = false, checked = false) => ({ name, disabled, checked });
@@ -55,6 +55,27 @@ test('compare the response partition inside a single row, excluding outside neig
     rows.map((r) => r.peer?.seq),
     [undefined, 2, 1],
   );
+});
+
+test('menu partition review keeps historic labels and rejects partial owners', () => {
+  const sample = (key, seq, label, name) => ({
+    key, seq, phase: 'context', rect: [0, 0, 20, 10], point: [seq, 2],
+    vs: { menu: [['Copy']] }, rs: { menu: [label], menuRows: name ? [{ name }] : undefined }, issues: [],
+  });
+  const rows = [
+    sample('a', 0, 'Tree', 'Copy'), sample('a', 1, 'Editor', 'Copy'),
+    sample('b', 2, 'Copy', 'Copy'), sample('b', 3, 'Copy', 'Paste'),
+    sample('c', 4, 'Tree', 'Copy'), sample('c', 5, 'Editor'),
+    sample('d', 6, 'Copy', 'Copy'), sample('d', 7, 'Cut', 'Cut'),
+  ];
+  regions(rows);
+  const before = rows.map((r) => r.peer?.seq);
+  assert.deepEqual(reviewMenus(rows), {
+    retained: 2, labelOnly: 2, rowOnly: 2, unverified: 2, reviewed: 6, skipped: 2,
+  });
+  assert.deepEqual(rows.map((r) => r.peer?.seq), before);
+  assert.equal(rows[2].menuPeer.seq, 3);
+  assert.deepEqual(rows[2].issues, []);
 });
 
 test('preserve adjacent hits, prefer a narrow child and clip at the viewport', () => {
@@ -148,7 +169,7 @@ test('compare the same VS Code trace, separating newly observable owners from re
         rgb: name === 'before' ? [102400, 307200] : [51200, 153600],
         menuCheck: name === 'after' && seq === 0
           ? menuCheck([{ name: 'A', disabled: false }], [{ name: 'A', disabled: true }])
-          : undefined,
+          : seq === 1 ? menuCheck([{ name: 'B' }], [{ name: 'B', checked: name === 'before' }]) : undefined,
         issues: tags,
       })),
     );
@@ -161,6 +182,7 @@ test('compare the same VS Code trace, separating newly observable owners from re
         samples: 3,
         comparableOwners: name === 'before' ? 2 : 3,
         issues: name === 'before' ? 1 : 2,
+        inclusiveIssues: name === 'before' ? 2 : 3,
       },
     });
   };
@@ -178,6 +200,9 @@ test('compare the same VS Code trace, separating newly observable owners from re
   assert.ok(run.stdout.includes('|任一项|1|0|1|0||'));
   assert.ok(run.stdout.includes('|菜单可用状态不同|1|1|'));
   assert.ok(run.stdout.includes('两个口径合并去重后有 2 个'));
+  assert.ok(run.stdout.includes('|菜单勾选不同|1|0|1|0|'));
+  assert.ok(run.stdout.includes('去重后 2 → 2，消失 0，新增 0'));
+  assert.ok(run.stdout.includes('另有 1 次新获得、0 次失去菜单行记录'));
   assert.ok(run.stdout.includes('view 共 1 个，其中 1 个有报警'));
   fs.writeFileSync(path.join(root, 'after/view/baseline.json'), '{}');
   assert.match(compare().stderr, /different VS Code trace/);

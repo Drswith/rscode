@@ -103,7 +103,7 @@ pub fn render_explorer_header_toolbar(
                 ui.set_cursor(CursorIcon::Pointer);
             }
             workbench_tooltip(ui, &btn_r, tip, cmd, Side::Bottom, keymap, when_ctx);
-            if btn_r.clicked() {
+            if crate::vsc_ui::action::button(ui, &btn_r, "explorer.title", true) {
                 act = emit;
             }
         }

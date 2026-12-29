@@ -23,6 +23,7 @@ impl WorkbenchApp {
                 .is_some_and(|(x, y)| header.rect().contains(x, y));
         let mut routes = Vec::new();
         let mut panes = Vec::new();
+        let mut sections = Vec::new();
         let mut reloc = Vec::new();
         let chosen = vsc_context_menu_with_extra_trigger(ui, header, inside, |menu| {
             if view == Some(&ViewContainerId::Explorer) {
@@ -33,6 +34,10 @@ impl WorkbenchApp {
                         .id();
                     panes.push((id, pane));
                 }
+                menu.separator();
+            }
+            if view == Some(&ViewContainerId::Extensions) && self.extensions.search_query.trim().is_empty() {
+                self.extensions.section_menu(menu, None, &mut sections);
                 menu.separator();
             }
             if let Some(entry) = global_menu_registry()
@@ -68,6 +73,8 @@ impl WorkbenchApp {
             self.apply_chrome_context_action(cmd);
         } else if let Some((_, pane)) = panes.into_iter().find(|(i, _)| *i == id) {
             self.explorer_panes.toggle_visible(pane);
+        } else if let Some((_, section)) = sections.into_iter().find(|(i, _)| *i == id) {
+            self.extensions.toggle_section(section);
         } else if let Some(view) = view
             && let Some((_, act)) = reloc.into_iter().find(|(i, _)| *i == id)
         {

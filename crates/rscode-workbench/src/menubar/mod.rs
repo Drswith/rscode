@@ -16,7 +16,6 @@ use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use cpui::{Rect, Ui};
-use rscode_core::EditCommand;
 use rscode_workspace::CommandId;
 
 use crate::editor_canvas::WordWrapMode;
@@ -246,14 +245,15 @@ impl WorkbenchApp {
     /// Builds a live declarative [`MenubarModel`] synced with `WhenContext`, `Keymap`, and state.
     #[must_use]
     pub fn build_menubar_model(&self) -> MenubarModel {
-        let when_ctx = self.when_context();
+        let env = self.menu_when_env();
+        let when_ctx = env.base;
         let word_wrap_on = !matches!(
             self.active_editor_settings().render.word_wrap,
             WordWrapMode::Off
         );
         let auto_save_on = !matches!(self.auto_save_mode(), AutoSaveMode::Off);
-        let has_active_editor = self.active_buffer_entry().is_some();
-        let has_selection = when_ctx.contains(rscode_workspace::WhenContext::EDITOR_HAS_SELECTION);
+        let has_active_editor = env.active_editor.is_some();
+        let has_selection = when_ctx.contains(crate::WhenContext::EDITOR_FOCUS) && env.can_copy_editor_text();
         let has_workspace = self.workspace_index.is_some() || !self.workspace_paths.is_empty();
         let leaf_count = self.editor_groups.leaf_count();
 
@@ -281,7 +281,29 @@ impl WorkbenchApp {
         };
         let mut model = MenubarModel::build(&snap);
         if !self.menubar_state.ext_contributions.is_empty() {
+            let _context = crate::menus::when_eval::enter_menu_context(env);
             model.inject_extension_items(&self.menubar_state.ext_contributions, when_ctx);
+        }
+        // Apply target preconditions to nested commands as well as top-level NSMenu actions.
+        fn apply(items: &mut [MenubarItem], env: &crate::menus::MenuWhenEnv, extensions: &crate::extensions::ExtensionsState) {
+            for item in items {
+                match item {
+                    MenubarItem::Action { action: MenubarAction::Command(id), disabled, .. } => {
+                        *disabled |= !env.command_enabled(*id);
+                    }
+                    MenubarItem::Action { action: MenubarAction::EditCut | MenubarAction::EditPaste, disabled, .. } => {
+                        *disabled |= !env.editor_writable || !env.base.contains(crate::WhenContext::EDITOR_FOCUS);
+                    }
+                    MenubarItem::Action { action: MenubarAction::ExtensionCommand(cmd), disabled, .. } => {
+                        *disabled |= !extensions.menu_command_owners.contains_key(cmd);
+                    }
+                    MenubarItem::Submenu { items, .. } => apply(items, env, extensions),
+                    _ => {}
+                }
+            }
+        }
+        for menu in &mut model.menus {
+            apply(&mut menu.items, &env, &self.extensions);
         }
         model
     }
@@ -296,7 +318,8 @@ impl WorkbenchApp {
     #[must_use]
     pub fn menubar_state_fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
-        self.when_context().bits().hash(&mut h);
+        self.menu_when_env().hash(&mut h);
+        self.keymap_revision.hash(&mut h);
         self.keymap.platform().hash(&mut h);
         self.keymap.rules().len().hash(&mut h);
         self.side_bar_visible.hash(&mut h);
@@ -314,7 +337,8 @@ impl WorkbenchApp {
         (self.active_editor_settings().render.word_wrap != WordWrapMode::Off).hash(&mut h);
         (!matches!(self.auto_save_mode(), AutoSaveMode::Off)).hash(&mut h);
         self.extensions.installed.len().hash(&mut h);
-        self.menubar_state.ext_contributions.len().hash(&mut h);
+        self.menubar_state.ext_contributions.hash(&mut h);
+        self.extensions.menu_command_revision.hash(&mut h);
         self.nls_catalog.locale().hash(&mut h);
         self.nls_catalog.entry_count().hash(&mut h);
         h.finish()
@@ -344,33 +368,16 @@ impl WorkbenchApp {
             MenubarAction::FileIconTheme => {
                 self.open_quick_input(QuickInputMode::Commands, ">Icon Theme".to_owned());
             }
-            MenubarAction::EditCut => {
-                if let Some(text) = self.selected_text_in_active_buffer() {
-                    if let Some(ui) = ui {
-                        ui.copy_text(&text);
-                    }
-                    self.clipboard_mirror = Some(text);
-                    let _ = self.apply_editor_command(EditCommand::Backspace);
-                }
-            }
-            MenubarAction::EditCopy => {
-                if let Some(text) = self.selected_text_in_active_buffer() {
-                    if let Some(ui) = ui {
-                        ui.copy_text(&text);
-                    }
-                    self.clipboard_mirror = Some(text);
-                }
-            }
+            MenubarAction::EditCut | MenubarAction::EditCopy | MenubarAction::EditPaste
+                if !self.when_context().contains(crate::WhenContext::EDITOR_FOCUS) => {}
+            MenubarAction::EditCut => self.copy_editor_text(ui, true),
+            MenubarAction::EditCopy => self.copy_editor_text(ui, false),
             MenubarAction::EditPaste => {
-                let clip = ui
-                    .as_deref()
-                    .and_then(Ui::clipboard_text)
-                    .or_else(|| self.clipboard_mirror.clone());
-                if let Some(text) = clip
-                    && !text.is_empty()
-                {
-                    let _ = self.apply_editor_command(EditCommand::InsertText(text));
-                }
+                let text = match ui {
+                    Some(ui) => ui.clipboard_text(),
+                    None => self.clipboard_mirror.clone(),
+                };
+                self.paste_editor_text(text);
             }
             MenubarAction::ShowAbout => {
                 self.lsp_status_message = Some(format!(

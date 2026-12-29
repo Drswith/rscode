@@ -3,11 +3,9 @@
 //! Provides a single canonical table mapping `(MenuId, Option<SubmenuId>, command_id, title_key,
 //! group, order, when_expr)` for every workbench context menu and menubar location, plus contract
 //! test helpers validating against `specs/vscode-1.151.1-ref/ref-menus.json`.
-//!
-//! Wave 1 (`DRS-347`) will migrate all UI renderers off the legacy hand-written `menus/builders.rs`
-//! onto [`MenuRegistry::eval_menu`].
 
-use rscode_workspace::{WhenContext, WhenExpr};
+use rscode_workspace::WhenContext;
+use super::when_eval::{MenuWhenEnv, eval_menu_when, is_filtered_internal_command};
 use serde_json::Value;
 
 /// Submenu IDs and fallback labels from extensions/git/package{,.nls}.json.
@@ -62,6 +60,8 @@ impl GitMenu {
 /// Canonical VS Code `MenuId` locations aligned with `specs/vscode-1.151.1-ref/ref-menus.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum MenuId {
+    /// Child bucket referenced by a registered submenu header.
+    Submenu(SubmenuId),
     /// Built-in Git contribution target.
     Git(GitMenu),
     /// Command Palette (`F1` / `Cmd+Shift+P`).
@@ -182,12 +182,42 @@ impl MenuId {
         Self::EditorSplitMoveSubmenu,
         Self::ExtensionContext,
         Self::StatusBarItemVisibility,
+        Self::Submenu(SubmenuId::EditorContextPeek),
+        Self::Submenu(SubmenuId::DiffEditorViewSubmenu),
+        Self::Submenu(SubmenuId::EditorRenderWhitespaceSubmenu),
+        Self::Submenu(SubmenuId::MenubarNewBreakpointMenu),
+        Self::Submenu(SubmenuId::MenubarRecentMenu),
+        Self::Submenu(SubmenuId::MenubarShare),
+        Self::Submenu(SubmenuId::MenubarSwitchEditorMenu),
+        Self::Submenu(SubmenuId::MenubarSwitchGroupMenu),
+        Self::Submenu(SubmenuId::ExplorerContextShare),
+        Self::Submenu(SubmenuId::EditorTitleContextShare),
+        Self::Submenu(SubmenuId::ScmResourceContextShare),
+        Self::Submenu(SubmenuId::ScmViewSort),
+        Self::Submenu(SubmenuId::MenubarFileMenu),
+        Self::Submenu(SubmenuId::MenubarEditMenu),
+        Self::Submenu(SubmenuId::MenubarSelectionMenu),
+        Self::Submenu(SubmenuId::MenubarViewMenu),
+        Self::Submenu(SubmenuId::MenubarGoMenu),
+        Self::Submenu(SubmenuId::MenubarDebugMenu),
+        Self::Submenu(SubmenuId::MenubarTerminalMenu),
+        Self::Submenu(SubmenuId::MenubarHelpMenu),
+        Self::Submenu(SubmenuId::MenubarAppearanceMenu),
+        Self::Submenu(SubmenuId::MenubarLayoutMenu),
+        Self::Submenu(SubmenuId::MenubarPreferencesMenu),
+        Self::Submenu(SubmenuId::ThemesSubMenu),
+        Self::Submenu(SubmenuId::LayoutDensityMenu),
+        Self::Submenu(SubmenuId::PanelPositionMenu),
+        Self::Submenu(SubmenuId::PanelAlignmentMenu),
+        Self::Submenu(SubmenuId::ActivityBarPositionMenu),
+        Self::Submenu(SubmenuId::ActivityBarSizeMenu),
     ];
 
     /// Upstream VS Code identifier string matching keys in `ref-menus.json`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Submenu(id) => id.as_str(),
             Self::Git(menu) => menu.as_str(),
             Self::CommandPalette => "CommandPalette",
             Self::ExplorerContext => "ExplorerContext",
@@ -237,6 +267,22 @@ impl MenuId {
 /// Canonical VS Code `SubmenuId` identifiers referenced by [`MenuItemEntry::submenu_id`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SubmenuId {
+    /// `EditorContextPeek` from the Code - OSS menu registry.
+    EditorContextPeek,
+    /// `DiffEditorViewSubmenu` from the Code - OSS menu registry.
+    DiffEditorViewSubmenu,
+    /// `EditorRenderWhitespaceSubmenu` from the Code - OSS menu registry.
+    EditorRenderWhitespaceSubmenu,
+    /// `MenubarNewBreakpointMenu` from the Code - OSS menu registry.
+    MenubarNewBreakpointMenu,
+    /// `MenubarRecentMenu` from the Code - OSS menu registry.
+    MenubarRecentMenu,
+    /// `MenubarShare` from the Code - OSS menu registry.
+    MenubarShare,
+    /// `MenubarSwitchEditorMenu` from the Code - OSS menu registry.
+    MenubarSwitchEditorMenu,
+    /// `MenubarSwitchGroupMenu` from the Code - OSS menu registry.
+    MenubarSwitchGroupMenu,
     /// Built-in Git contribution target.
     Git(GitMenu),
     /// `Split & Move >` inside `EditorTitleContext`.
@@ -247,6 +293,8 @@ pub enum SubmenuId {
     EditorTitleContextShare,
     /// `Share >` inside `SCMResourceContext`.
     ScmResourceContextShare,
+    /// View and sort options for the current source control provider.
+    ScmViewSort,
     /// `File` top-level menubar submenu.
     MenubarFileMenu,
     /// `Edit` top-level menubar submenu.
@@ -284,6 +332,16 @@ pub enum SubmenuId {
 }
 
 impl SubmenuId {
+    /// Bucket addressed by this submenu, including the two legacy typed targets.
+    #[must_use]
+    pub const fn target(self) -> MenuId {
+        match self {
+            Self::Git(git) => MenuId::Git(git),
+            Self::EditorSplitMoveSubmenu => MenuId::EditorSplitMoveSubmenu,
+            _ => MenuId::Submenu(self),
+        }
+    }
+
     /// All canonical `SubmenuId` variants.
     pub const ALL: &'static [Self] = &[
         Self::Git(GitMenu::Commit),
@@ -294,10 +352,19 @@ impl SubmenuId {
         Self::Git(GitMenu::Stash),
         Self::Git(GitMenu::Tags),
         Self::Git(GitMenu::Worktrees),
+        Self::EditorContextPeek,
+        Self::DiffEditorViewSubmenu,
+        Self::EditorRenderWhitespaceSubmenu,
+        Self::MenubarNewBreakpointMenu,
+        Self::MenubarRecentMenu,
+        Self::MenubarShare,
+        Self::MenubarSwitchEditorMenu,
+        Self::MenubarSwitchGroupMenu,
         Self::EditorSplitMoveSubmenu,
         Self::ExplorerContextShare,
         Self::EditorTitleContextShare,
         Self::ScmResourceContextShare,
+        Self::ScmViewSort,
         Self::MenubarFileMenu,
         Self::MenubarEditMenu,
         Self::MenubarSelectionMenu,
@@ -323,9 +390,18 @@ impl SubmenuId {
         match self {
             Self::Git(menu) => menu.as_str(),
             Self::EditorSplitMoveSubmenu => "EditorSplitMoveSubmenu",
+            Self::EditorContextPeek => "EditorContextPeek",
+            Self::DiffEditorViewSubmenu => "DiffEditorViewSubmenu",
+            Self::EditorRenderWhitespaceSubmenu => "EditorRenderWhitespaceSubmenu",
+            Self::MenubarNewBreakpointMenu => "MenubarNewBreakpointMenu",
+            Self::MenubarRecentMenu => "MenubarRecentMenu",
+            Self::MenubarShare => "MenubarShare",
+            Self::MenubarSwitchEditorMenu => "MenubarSwitchEditorMenu",
+            Self::MenubarSwitchGroupMenu => "MenubarSwitchGroupMenu",
             Self::ExplorerContextShare => "ExplorerContextShare",
             Self::EditorTitleContextShare => "EditorTitleContextShare",
             Self::ScmResourceContextShare => "SCMResourceContextShare",
+            Self::ScmViewSort => "SCMViewSort",
             Self::MenubarFileMenu => "MenubarFileMenu",
             Self::MenubarEditMenu => "MenubarEditMenu",
             Self::MenubarSelectionMenu => "MenubarSelectionMenu",
@@ -349,7 +425,12 @@ impl SubmenuId {
     /// Parses an upstream VS Code `SubmenuId` identifier string.
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|id| id.as_str() == raw)
+        match raw {
+            "ActivityBarContext.activity.bar.position" => Some(Self::ActivityBarPositionMenu),
+            "PanelTitleContext.panel.position" => Some(Self::PanelPositionMenu),
+            "PanelTitleContext.align.panel" => Some(Self::PanelAlignmentMenu),
+            _ => Self::ALL.iter().copied().find(|id| id.as_str() == raw),
+        }
     }
 }
 
@@ -387,12 +468,16 @@ impl MenuRegistry {
 
     /// Appends one entry to the registry table.
     pub fn register(&mut self, entry: MenuItemEntry) {
-        self.entries.push(entry);
+        if entry.submenu_id.is_some() || !entry.command_id.trim().is_empty() {
+            self.entries.push(entry);
+        }
     }
 
     /// Appends multiple entries to the registry table.
     pub fn extend(&mut self, items: impl IntoIterator<Item = MenuItemEntry>) {
-        self.entries.extend(items);
+        for item in items {
+            self.register(item);
+        }
     }
 
     /// Total number of registered entries across all menus.
@@ -416,13 +501,7 @@ impl MenuRegistry {
     /// VS Code group rank, group, order, and title.
     #[must_use]
     pub fn eval_menu(&self, menu_id: MenuId, ctx: WhenContext) -> Vec<&MenuItemEntry> {
-        let mut out: Vec<&MenuItemEntry> = self
-            .entries
-            .iter()
-            .filter(|e| e.menu_id == menu_id && when_matches(e.when_expr.as_deref(), ctx))
-            .collect();
-        out.sort_by(|a, b| compare_entries(a, b));
-        out
+        self.eval_menu_with_env(menu_id, &MenuWhenEnv::from_when_context(ctx))
     }
 
     /// Evaluates `menu_id` against `ctx` and partitions sorted entries into separator-delimited
@@ -441,19 +520,22 @@ impl MenuRegistry {
         menu_id: MenuId,
         env: &crate::menus::when_eval::MenuWhenEnv,
     ) -> Vec<&MenuItemEntry> {
-        let mut out: Vec<&MenuItemEntry> = self
-            .entries
-            .iter()
-            .filter(|e| {
-                e.menu_id == menu_id
-                    && !crate::menus::when_eval::is_filtered_internal_command(&e.command_id)
-                    && !(menu_id == MenuId::EditorTitleContext
-                        && e.command_id.starts_with("workbench.action.terminal."))
-                    && crate::menus::when_eval::eval_menu_when(e.when_expr.as_deref(), env)
-            })
-            .collect();
+        let mut out: Vec<_> = self.visible_entries(menu_id, env).collect();
         out.sort_by(|a, b| compare_entries(a, b));
         out
+    }
+
+    pub(super) fn visible_entries<'a>(
+        &'a self,
+        menu_id: MenuId,
+        env: &MenuWhenEnv,
+    ) -> impl Iterator<Item = &'a MenuItemEntry> {
+        self.entries_for(menu_id).filter(move |e| {
+            !is_filtered_internal_command(&e.command_id)
+                && !(menu_id == MenuId::EditorTitleContext
+                    && e.command_id.starts_with("workbench.action.terminal."))
+                && eval_menu_when(e.when_expr.as_deref(), env)
+        })
     }
 
     /// Evaluates `menu_id` against `env` and partitions matching entries into separator-delimited
@@ -489,10 +571,7 @@ fn group_sorted_entries(flat: Vec<&MenuItemEntry>) -> Vec<Vec<&MenuItemEntry>> {
 /// Empty/missing clauses evaluate to `true`; unparseable expressions evaluate to `false`.
 #[must_use]
 pub fn when_matches(raw: Option<&str>, ctx: WhenContext) -> bool {
-    let Some(clause) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-        return true;
-    };
-    WhenExpr::parse(clause).is_ok_and(|expr| expr.matches(ctx))
+    eval_menu_when(raw, &MenuWhenEnv::from_when_context(ctx))
 }
 
 // platform/actions/common/menuService.ts:349–396. Stable ties retain registry order.
@@ -706,6 +785,25 @@ mod tests {
             .unwrap_or_else(|e| panic!("missing ref dump `{}`: {e}", path.display()));
         serde_json::from_str(&raw)
             .unwrap_or_else(|e| panic!("invalid JSON `{}`: {e}", path.display()))
+    }
+
+    #[test]
+    fn submenu_target_roundtrips_through_both_loaders() {
+        for id in SubmenuId::ALL {
+            assert_eq!(MenuId::parse(id.as_str()), Some(id.target()));
+            assert_eq!(SubmenuId::parse(id.as_str()), Some(*id));
+        }
+        let raw = serde_json::json!({"menus": {
+            "PanelTitleContext": [{"submenu_id": "PanelTitleContext.align.panel", "title":"Align"}],
+            "PanelAlignmentMenu": [{"command_id": "align.left", "title":"Left"}]
+        }});
+        for registry in [
+            load_registry_from_ref_menus(&raw),
+            crate::menus::load_registry_with_fallbacks(&raw, &Value::Null, &Value::Null),
+        ] {
+            let sub = registry.entries_for(MenuId::PanelTitleContext).next().unwrap().submenu_id.unwrap();
+            assert_eq!(registry.entries_for(sub.target()).next().unwrap().command_id, "align.left");
+        }
     }
 
     #[test]

@@ -13,12 +13,11 @@ use rscode_workspace::{CommandId, KeychordMachine, Platform, WhenContext};
 
 use crate::extensions::ExtensionsState;
 use crate::menus::ext_menus::append_ext_menu_section;
-use crate::menus::loader::global_menu_registry;
 use crate::menus::registry::{MenuId, SubmenuId};
 use crate::menus::when_eval::MenuWhenEnv;
 use crate::menus::{
     DiffContextAction, EditorContextAction, ExplorerBlankAction,
-    ProblemContextAction, ScmRowContextAction, TabContextAction,
+    TabContextAction,
     vsc_menu_item_for_cmd,
 };
 use crate::nls::keys as nk;
@@ -30,11 +29,13 @@ pub use manage::{ManageGearAction, render_manage_gear_menu};
 pub(crate) use manage::snapshot_manage_mode;
 mod editor;
 pub(crate) use editor::{place_split_before, render_tab_strip_menu};
-mod contributions;
+pub(crate) mod contributions;
 pub(crate) use contributions::{append_commands, append_history_commands};
 pub(crate) use chrome::{render_terminal_tab_menu_for_split, set_blame_available};
+pub(crate) mod rows;
+pub use rows::{render_problem_context_menu, render_scm_row_menu};
 mod sidebar;
-mod explorer;
+pub(crate) mod explorer;
 pub(crate) use chrome::{activity_bar_menu, panel_header_menu};
 pub(crate) use chrome::render_status_bar_entry_menu;
 pub use chrome::{
@@ -83,20 +84,23 @@ pub fn render_editor_context_menu(
     nls: &NlsCatalog,
 ) -> EditorContextAction {
     let t = |k| nls.lookup_plain(k);
-    let _has_sel = ctx.contains(WhenContext::EDITOR_HAS_SELECTION);
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx).with_diagnostics(has_diagnostics);
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped(menu, MenuId::EditorContext, &env, |m, cmd_id, title, _| {
+        contributions::for_each_with_extensions(menu, MenuId::EditorContext, &env, extensions, |m, cmd_id, title, _, is_extension| {
+            if is_extension {
+                routes.push((m.item(title).id(), EditorContextAction::ExtensionCommand(cmd_id.to_owned())));
+                return;
+            }
             let (label, cmd, act, enabled, explicit_sc) = match cmd_id {
                 "editor.action.revealDefinition" => (t(nk::MI_GOTO_DEFINITION), Some(CommandId::REVEAL_DEFINITION), EditorContextAction::GoToDefinition, true, None),
-                "editor.action.goToTypeDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.goToTypeDefinition".to_owned()), true, None),
-                "editor.action.sourceDefinition" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceDefinition".to_owned()), true, None),
+                "editor.action.goToTypeDefinition" => (title, None, EditorContextAction::CatalogCommand(CommandId("editor.action.goToTypeDefinition")), true, None),
+                "editor.action.sourceDefinition" => (title, None, EditorContextAction::CatalogCommand(CommandId("editor.action.sourceDefinition")), true, None),
                 "editor.action.goToImplementation" => (
                     title,
                     None,
-                    EditorContextAction::ExtensionCommand("editor.action.goToImplementation".to_owned()),
+                    EditorContextAction::CatalogCommand(CommandId("editor.action.goToImplementation")),
                     true,
                     Some(if platform == Platform::MacOs { "⌘F12".to_owned() } else { "Ctrl+F12".to_owned() }),
                 ),
@@ -114,11 +118,11 @@ pub fn render_editor_context_menu(
                     true,
                     Some(if platform == Platform::MacOs { "⇧⌥F12".to_owned() } else { "Shift+Alt+F12".to_owned() }),
                 ),
-                "references-view.findImplementations" => (title, None, EditorContextAction::ExtensionCommand("references-view.findImplementations".to_owned()), true, None),
+                "references-view.findImplementations" => (title, None, EditorContextAction::CatalogCommand(CommandId("references-view.findImplementations")), true, None),
                 "editor.showCallHierarchy" => (
                     title,
                     None,
-                    EditorContextAction::ExtensionCommand("editor.showCallHierarchy".to_owned()),
+                    EditorContextAction::CatalogCommand(CommandId("editor.showCallHierarchy")),
                     true,
                     Some(if platform == Platform::MacOs { "⇧⌥H".to_owned() } else { "Shift+Alt+H".to_owned() }),
                 ),
@@ -126,7 +130,7 @@ pub fn render_editor_context_menu(
                 "editor.action.changeAll" => (
                     title,
                     None,
-                    EditorContextAction::ExtensionCommand("editor.action.changeAll".to_owned()),
+                    EditorContextAction::CatalogCommand(CommandId("editor.action.changeAll")),
                     true,
                     Some(if platform == Platform::MacOs { "⌘F2".to_owned() } else { "Ctrl+F2".to_owned() }),
                 ),
@@ -141,11 +145,11 @@ pub fn render_editor_context_menu(
                 "editor.action.refactor" => (
                     title,
                     None,
-                    EditorContextAction::ExtensionCommand("editor.action.refactor".to_owned()),
+                    EditorContextAction::CatalogCommand(CommandId("editor.action.refactor")),
                     true,
                     Some(if platform == Platform::MacOs { "⌃⇧R".to_owned() } else { "Ctrl+Shift+R".to_owned() }),
                 ),
-                "editor.action.sourceAction" => (title, None, EditorContextAction::ExtensionCommand("editor.action.sourceAction".to_owned()), true, None),
+                "editor.action.sourceAction" => (title, None, EditorContextAction::CatalogCommand(CommandId("editor.action.sourceAction")), true, None),
                 "editor.action.clipboardCutAction" => (t(nk::MI_CUT), None, EditorContextAction::Cut, true, Some(shortcut_text(platform, 'x'))),
                 "editor.action.clipboardCopyAction" => (t(nk::MI_COPY), None, EditorContextAction::Copy, true, Some(shortcut_text(platform, 'c'))),
                 "editor.action.clipboardPasteAction" => (t(nk::MI_PASTE), None, EditorContextAction::Paste, true, Some(shortcut_text(platform, 'v'))),
@@ -158,12 +162,18 @@ pub fn render_editor_context_menu(
                 ),
                 _ => return,
             };
+            let enabled = enabled && (!MenuWhenEnv::has_frame_context() || match act {
+                EditorContextAction::Cut => env.command_enabled(CommandId("editor.action.clipboardCutAction")),
+                EditorContextAction::Copy => env.command_enabled(CommandId("editor.action.clipboardCopyAction")),
+                EditorContextAction::Paste => env.command_enabled(CommandId("editor.action.clipboardPasteAction")),
+                _ => cmd.is_none_or(|id| env.command_enabled(id)),
+            });
             let id = if let Some(sc) = explicit_sc {
                 m.item(label).shortcut(sc).disabled(!enabled).id()
             } else {
                 vsc_menu_item_for_cmd(m, label, cmd, keymap, ctx, enabled)
             };
-            routes.push((id, act));
+            if enabled { routes.push((id, act)); }
             if cmd_id == "editor.action.goToReferences" {
                 m.submenu(t(nk::CTX_PEEK), |sm| {
                     routes.push((vsc_menu_item_for_cmd(sm, t(nk::CTX_PEEK_DEFINITION), Some(CommandId::REVEAL_DEFINITION), keymap, ctx, true), EditorContextAction::GoToDefinition));
@@ -171,9 +181,6 @@ pub fn render_editor_context_menu(
                 });
             }
         });
-        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorContext, ctx) {
-            routes.push((id, EditorContextAction::ExtensionCommand(cmd)));
-        }
     });
     pick_route(chosen, routes).unwrap_or(EditorContextAction::None)
 }
@@ -211,7 +218,11 @@ pub(crate) fn tab_menu(
     let env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
     let mut routes = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu_with_extra_trigger(ui, resp, child_secondary, |menu| {
-        for_each_grouped(menu, MenuId::EditorTitleContext, &env, |m, cmd_id, title, sub| {
+        contributions::for_each_with_extensions(menu, MenuId::EditorTitleContext, &env, extensions, |m, cmd_id, title, sub, is_extension| {
+            if is_extension {
+                routes.push((m.item(title).id(), TabContextAction::ExtensionCommand(cmd_id.to_owned())));
+                return;
+            }
             if sub == Some(SubmenuId::EditorSplitMoveSubmenu) {
                 let platform = keymap.platform();
                 m.submenu(title, |sm| {
@@ -257,9 +268,6 @@ pub(crate) fn tab_menu(
                 }
             }
         });
-        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::EditorTitleContext, ctx) {
-            routes.push((id, TabContextAction::ExtensionCommand(cmd)));
-        }
     });
     pick_route(chosen, routes).unwrap_or(TabContextAction::None)
 }
@@ -286,10 +294,10 @@ fn map_tab_context_entry<'a>(
         "workbench.action.keepEditor" => Some((ref_title, None, is_preview, TabContextAction::KeepOpen)),
         "workbench.action.pinEditor" | "workbench.action.unpinEditor" => Some((ref_title, None, true, TabContextAction::TogglePin)),
         "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),
-        "workbench.action.reopenWithEditor" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.reopenWithEditor".to_owned()))),
-        "workbench.action.moveEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.moveEditorToNewWindow".to_owned()))),
-        "workbench.action.copyEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("workbench.action.copyEditorToNewWindow".to_owned()))),
-        "references-view.findFileReferences" => Some((ref_title, None, true, TabContextAction::ExtensionCommand("references-view.findFileReferences".to_owned()))),
+        "workbench.action.reopenWithEditor" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.reopenWithEditor")))),
+        "workbench.action.moveEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.moveEditorToNewWindow")))),
+        "workbench.action.copyEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.copyEditorToNewWindow")))),
+        "references-view.findFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("references-view.findFileReferences")))),
         _ => None,
     }
 }
@@ -310,17 +318,6 @@ fn map_split_move_cmd(cmd_id: &str) -> Option<(TabContextAction, Option<CommandI
     }
 }
 
-/// Returns `true` only when the OS clipboard holds a `file://` URI or existing filesystem path
-/// (matching VS Code's `filesExplorer.paste` guard instead of arbitrary plain text).
-fn has_explorer_file_clipboard(ui: &Ui<'_>, resp: &Response) -> bool {
-    crate::vsc_ui::floating_menu::is_context_menu_open(resp.id())
-        && ui.clipboard_text().is_some_and(|s| {
-            let trimmed = s.trim();
-            !trimmed.is_empty()
-                && (trimmed.starts_with("file://") || std::path::Path::new(trimmed).exists())
-        })
-}
-
 /// Zone 3a: Explorer file/folder row context menu evaluated strictly from `MenuId.ExplorerContext`.
 #[allow(clippy::too_many_arguments)]
 pub fn render_explorer_row_menu(
@@ -333,12 +330,15 @@ pub fn render_explorer_row_menu(
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
 ) -> ExplorerMenuCommand {
-    let has_clip = has_explorer_file_clipboard(ui, resp);
     let platform = keymap.platform();
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         let env = explorer::row_env(ctx, is_folder, is_root, selected_for_compare);
-        for_each_grouped(menu, MenuId::ExplorerContext, &env, |m, cmd_id, title, _| {
+        contributions::for_each_with_extensions(menu, MenuId::ExplorerContext, &env, extensions, |m, cmd_id, title, _, is_extension| {
+            if is_extension {
+                routes.push((m.item(title).id(), ExplorerMenuCommand::ExtensionCommand(cmd_id.to_owned())));
+                return;
+            }
             if cmd_id.is_empty() {
                 return;
             }
@@ -350,17 +350,16 @@ pub fn render_explorer_row_menu(
             {
                 h = h.shortcut(crate::tooltip::DisplayChord::new(chord, platform).to_string());
             }
-            if cmd_id == "filesExplorer.paste" && !has_clip {
-                h = h.disabled(true);
+            let action = explorer::route(cmd_id);
+            if matches!(action, ExplorerMenuCommand::None) {
+                h.disabled(true);
+                return;
             }
             if matches!(cmd_id, "moveFileToTrash" | "deleteFile") {
                 h = h.danger();
             }
-            routes.push((h.id(), explorer::route(cmd_id)));
+            routes.push((h.id(), action));
         });
-        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ExplorerContext, ctx) {
-            routes.push((id, ExplorerMenuCommand::ExtensionCommand(cmd)));
-        }
     });
     pick_route(chosen, routes).unwrap_or(ExplorerMenuCommand::None)
 }
@@ -374,7 +373,6 @@ pub fn render_explorer_blank_menu(
     nls: &NlsCatalog,
 ) -> ExplorerBlankAction {
     let t = |k| nls.lookup_plain(k);
-    let has_clip = has_explorer_file_clipboard(ui, resp);
     let platform = keymap.platform();
     let env = MenuWhenEnv::from_when_context(ctx).for_explorer(true, true, false);
     let mut routes = Vec::new();
@@ -391,57 +389,26 @@ pub fn render_explorer_blank_menu(
                     ExplorerBlankAction::RevealInFileManager,
                 ),
                 "openInTerminal" => (t(nk::CTX_OPEN_IN_TERMINAL), ExplorerBlankAction::OpenInTerminal),
-                _ => (title, ExplorerBlankAction::None),
+                _ => {
+                    let action = match explorer::route(cmd_id) {
+                        ExplorerMenuCommand::Command(id) => ExplorerBlankAction::Command(id),
+                        _ => ExplorerBlankAction::None,
+                    };
+                    (title, action)
+                }
             };
             let mut h = m.item(label);
             if let Some(sc) = explorer::shortcut(cmd_id, platform) {
                 h = h.shortcut(sc);
             }
-            if cmd_id == "filesExplorer.paste" && !has_clip {
-                h = h.disabled(true);
+            if matches!(act, ExplorerBlankAction::None) {
+                h.disabled(true);
+            } else {
+                routes.push((h.id(), act));
             }
-            routes.push((h.id(), act));
         });
     });
     pick_route(chosen, routes).unwrap_or(ExplorerBlankAction::None)
-}
-
-/// Zone 4a: Source Control change row context menu evaluated from `MenuId.ScmResourceContext`.
-#[allow(clippy::too_many_arguments)]
-pub fn render_scm_row_menu(
-    ui: &mut Ui<'_>,
-    resp: &Response,
-    staged: bool,
-    _keymap: &KeychordMachine,
-    ctx: WhenContext,
-    extensions: Option<&ExtensionsState>,
-    nls: &NlsCatalog,
-) -> ScmRowContextAction {
-    let t = |k| nls.lookup_plain(k);
-    crate::vsc_ui::floating_menu::glass::scm::record_row(staged, resp.rect());
-    let env = MenuWhenEnv::from_when_context(ctx).for_scm_row(staged);
-    let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped(menu, MenuId::ScmResourceContext, &env, |m, cmd_id, title, _| {
-            let (id, act) = match cmd_id {
-                "git.openChange" => (m.item(title).id(), ScmRowContextAction::OpenChanges),
-                "git.openFile" => (m.item(t(nk::MI_OPEN_FILE)).id(), ScmRowContextAction::OpenFile),
-                "git.openHEADFile" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.openHEADFile".to_owned())),
-                "git.clean" => (m.item(title).danger().id(), ScmRowContextAction::Discard),
-                "git.stage" => (m.item(title).id(), ScmRowContextAction::Stage),
-                "git.unstage" => (m.item(title).id(), ScmRowContextAction::Unstage),
-                "git.ignore" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.ignore".to_owned())),
-                "git.revealFileInOS.mac" | "git.revealFileInOS.windows" | "git.revealFileInOS.linux" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand(cmd_id.to_owned())),
-                "git.revealInExplorer" => (m.item(title).id(), ScmRowContextAction::ExtensionCommand("git.revealInExplorer".to_owned())),
-                _ => return,
-            };
-            routes.push((id, act));
-        });
-        for (id, cmd) in append_ext_menu_section(menu, extensions, MenuLocation::ScmResourceStateContext, ctx) {
-            routes.push((id, ScmRowContextAction::ExtensionCommand(cmd)));
-        }
-    });
-    pick_route(chosen, routes).unwrap_or(ScmRowContextAction::None)
 }
 
 /// Zone 4b: Dual-pane Diff canvas context menu evaluated from `MenuId.EditorContext`.
@@ -472,52 +439,15 @@ pub fn render_diff_context_menu(
     pick_route(chosen, routes).unwrap_or(DiffContextAction::None)
 }
 
-/// Zone 5: Problems diagnostic row context menu evaluated from `MenuId.ProblemsPanelContext`.
-pub fn render_problem_context_menu(
-    ui: &mut Ui<'_>,
-    resp: &Response,
-    keymap: &KeychordMachine,
-    ctx: WhenContext,
-    nls: &NlsCatalog,
-) -> ProblemContextAction {
-    let t = |k| nls.lookup_plain(k);
-    let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx);
-    let mut routes = Vec::new();
-    let chosen = vsc_context_menu(ui, resp, |menu| {
-        for_each_grouped(menu, MenuId::ProblemsPanelContext, &env, |m, cmd_id, _, _| {
-            let id = match cmd_id {
-                "problems.action.copy" => m.item(t(nk::MI_COPY)).shortcut(shortcut_text(platform, 'c')).id(),
-                "problems.action.copyMessage" => m.item(t(nk::CTX_COPY_MESSAGE)).id(),
-                "editor.action.quickFix" => vsc_menu_item_for_cmd(m, t(nk::CTX_QUICK_FIX), Some(CommandId::QUICK_FIX), keymap, ctx, true),
-                _ => return,
-            };
-            let act = match cmd_id {
-                "problems.action.copy" => ProblemContextAction::Copy,
-                "problems.action.copyMessage" => ProblemContextAction::CopyMessage,
-                _ => ProblemContextAction::QuickFix,
-            };
-            routes.push((id, act));
-        });
-    });
-    pick_route(chosen, routes).unwrap_or(ProblemContextAction::None)
-}
-
 fn for_each_grouped(
     menu: &mut VscMenuBuilder,
     menu_id: MenuId,
     env: &MenuWhenEnv,
     mut f: impl FnMut(&mut VscMenuBuilder, &str, &str, Option<SubmenuId>),
 ) {
-    let groups = global_menu_registry().eval_menu_grouped_with_env(menu_id, env);
-    for (g_idx, group) in groups.iter().enumerate() {
-        if g_idx > 0 {
-            menu.separator();
-        }
-        for entry in group.iter().filter(|entry| entry.group != "inline") {
-            f(menu, entry.command_id.as_str(), entry.title_key.as_str(), entry.submenu_id);
-        }
-    }
+    contributions::for_each_with_extensions(menu, menu_id, env, None, |m, id, title, sub, _| {
+        f(m, id, title, sub);
+    });
 }
 
 fn shortcut_text(platform: Platform, key: char) -> String {
@@ -552,14 +482,6 @@ fn split_move_shortcut(cmd_id: &str, platform: Platform) -> Option<&'static str>
     match cmd_id {
         "workbench.action.splitEditorUp" => Some("⌘K ⌘\\"),
         "workbench.action.splitEditorInGroup" => Some("⌘K ⇧⌘\\"),
-        _ => None,
-    }
-}
-
-fn submenu_to_menu_id(sub: SubmenuId) -> Option<MenuId> {
-    match sub {
-        SubmenuId::Git(target) => Some(MenuId::Git(target)),
-        SubmenuId::EditorSplitMoveSubmenu => Some(MenuId::EditorSplitMoveSubmenu),
         _ => None,
     }
 }

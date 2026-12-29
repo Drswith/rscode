@@ -16,7 +16,7 @@ use rscode_dap::{
 use rscode_theme::Rgba8;
 use rscode_workspace::{CommandId, WorkspaceIndex};
 
-use crate::editor_canvas::{EDITOR_LINE_HEIGHT, EDITOR_PAD_TOP, EditorLayout};
+use crate::editor_canvas::EditorLayout;
 use crate::{ActivityView, PanelTab, WorkbenchApp, relativize_path, to_cpui_color};
 pub use console::{DebugConsoleAction, DebugOutputLine};
 pub use panel::DebugSidebarAction;
@@ -306,10 +306,24 @@ pub fn paint_gutter_debug_markers(
     breakpoints: Option<&BTreeSet<u32>>,
     stopped_line_1: Option<u32>,
 ) {
+    paint_debug_markers_with_layout(
+        frame, rect, &EditorLayout::compute(line_count, cell_w), visible_lines,
+        scroll_y, breakpoints, stopped_line_1,
+    );
+}
+
+pub(crate) fn paint_debug_markers_with_layout(
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    layout: &EditorLayout,
+    visible_lines: &[(u32, u32)],
+    scroll_y: f32,
+    breakpoints: Option<&BTreeSet<u32>>,
+    stopped_line_1: Option<u32>,
+) {
     if breakpoints.is_none_or(BTreeSet::is_empty) && stopped_line_1.is_none() {
         return;
     }
-    let layout = EditorLayout::compute(line_count.max(1), cell_w);
     let bp_color = to_cpui_color(Rgba8::rgb(0xE51400));
     let stop_bg = to_cpui_color(Rgba8::rgba(0xE6C0002E));
     let arrow_color = to_cpui_color(Rgba8::rgb(0xFFCC00));
@@ -435,33 +449,6 @@ impl WorkbenchApp {
         if let Some((rel, line_1)) = target {
             self.toggle_breakpoint_at(&rel, line_1.max(1));
         }
-    }
-
-    /// Handles a left-click on the editor line-number gutter to toggle a breakpoint.
-    ///
-    /// Returns `true` when the click landed in the breakpoint gutter lane and was consumed.
-    pub(crate) fn try_toggle_gutter_breakpoint(
-        &mut self,
-        rel_path: &Path,
-        line_count: u32,
-        local_x: f32,
-        local_y: f32,
-        scroll_y: f32,
-    ) -> bool {
-        let layout = EditorLayout::compute(line_count.max(1), self.last_cell_width);
-        if local_x < 0.0 || local_x > layout.line_num_right_x + 2.0 {
-            return false;
-        }
-        let row = ((local_y + scroll_y - EDITOR_PAD_TOP) / EDITOR_LINE_HEIGHT).floor();
-        if row < 0.0 {
-            return false;
-        }
-        let line_1 = (row as u32).saturating_add(1);
-        if line_1 <= line_count.max(1) {
-            self.toggle_breakpoint_at(rel_path, line_1);
-            return true;
-        }
-        false
     }
 
     /// Starts debugging the selected launch configuration or resumes when paused (`F5`).

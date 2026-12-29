@@ -155,6 +155,9 @@ pub struct ExtensionsState {
     pub installed: Vec<ExtensionRecord>,
     /// Normalized `<publisher>.<name>` keys for installed extensions.
     pub installed_keys: HashSet<String>,
+    /// Live command registrations from the current host, separate from VSIX declarations.
+    pub(crate) menu_command_owners: HashMap<String, String>,
+    pub(crate) menu_command_revision: u64,
     /// Latest Open VSX marketplace results (pre-formatted).
     pub marketplace_rows: Vec<MarketplaceRow>,
     /// Pre-formatted `"INSTALLED (N)"` header string.
@@ -173,6 +176,9 @@ pub struct ExtensionsState {
     pub installed_expanded: bool,
     /// Whether the `POPULAR` accordion is expanded in the sidebar.
     pub popular_expanded: bool,
+    pub(crate) recommended_expanded: bool,
+    pub(crate) recommended_hidden: bool,
+    pub(crate) installed_hidden: bool,
     /// Whether the `Filter Extensions` preset menu dropdown is visible.
     pub filter_menu_open: bool,
     /// Whether the initial off-thread Open VSX `POPULAR` fetch has been triggered.
@@ -211,6 +217,8 @@ impl ExtensionsState {
             focus_search_pending: false,
             installed: Vec::new(),
             installed_keys: HashSet::new(),
+            menu_command_owners: HashMap::new(),
+            menu_command_revision: 0,
             marketplace_rows: Vec::new(),
             installed_header: "INSTALLED (0)".to_owned(),
             marketplace_header: "MARKETPLACE (OPEN VSX)".to_owned(),
@@ -220,6 +228,9 @@ impl ExtensionsState {
             hot_reload: HotReloadState::new(),
             installed_expanded: true,
             popular_expanded: true,
+            recommended_expanded: false,
+            recommended_hidden: false,
+            installed_hidden: false,
             filter_menu_open: false,
             popular_fetched: false,
             detail_tabs: HashMap::new(),

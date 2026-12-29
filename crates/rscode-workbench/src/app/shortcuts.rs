@@ -7,6 +7,8 @@ use crate::{
 impl WorkbenchApp {
     pub(crate) fn text_input_owns_focus(&self) -> bool {
         self.quick_input_open
+            || self.preferences_modal_open()
+            || self.terminal_rename_active()
             || (self.rename_popup.open && self.rename_popup.focused)
             || (self.find_widget.open && self.find_widget.input_focused)
             || (self.side_bar_visible
@@ -32,6 +34,16 @@ impl WorkbenchApp {
     }
 
     fn execute_keybinding(&mut self, cmd: CommandId, stroke: KeyStroke) {
+        // The shared Cmd+Enter binding must never commit from an unrelated text field.
+        if cmd == CommandId::GIT_COMMIT
+            && stroke == KeyStroke::new(KeyMods::primary(self.keymap.platform()), KeyToken::Enter)
+            && self.pending_chord_banner.is_none()
+            && !(self.side_bar_visible && self.activity_view == ActivityView::SourceControl
+                && self.scm_view.commit_input_focused)
+        {
+            self.pending_chord_banner = None;
+            return;
+        }
         // searchActionsBase.ts:123: Find in Files collapses Replace. Show Search preserves it.
         // The pinned keymap routes both through VIEW_SEARCH.
         if cmd == CommandId::VIEW_SEARCH
@@ -93,9 +105,7 @@ impl WorkbenchApp {
                 self.focus_editor_pending = true;
                 return;
             }
-            if self
-                .active_buffer_entry()
-                .is_some_and(|e| e.buffer.selections().is_multi())
+            if ctx.contains(crate::WhenContext::EDITOR_FOCUS | crate::WhenContext::HAS_MULTI_CURSOR)
             {
                 if let Some(entry) = self.active_buffer_entry_mut() {
                     let mut sels = entry.buffer.selections().clone();
@@ -115,7 +125,7 @@ impl WorkbenchApp {
         // Do not swallow Cmd/Ctrl+C/X/V/Z/A/Shift+Z/Y when a text_input owns focus.
         self.chord_consumed_text_this_frame = false;
         let input_focused = self.text_input_owns_focus();
-        let term_focused = self.terminal_focused && self.panel_visible;
+        let term_focused = ctx.contains(crate::WhenContext::TERMINAL_FOCUS);
         let chord_pending = self.keymap.pending_prefix().is_some();
         let mut pressed_stroke = None;
         for &(stroke, shortcut) in &self.candidates {

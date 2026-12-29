@@ -226,6 +226,11 @@ fn disambiguates_colliding_names_resolves_nested_owner_and_normalizes_paths() {
         ws.owner_root_for_path(&web_a.join("index.html")).map(|r| r.id),
         Some(id_a)
     );
+    assert_eq!(
+        ws.owner_root_for_path(&nested.join("../../index.html")).map(|r| r.id),
+        Some(id_a)
+    );
+    assert!(ws.owner_root_for_path(&web_a.join("../outside.txt")).is_none());
     assert!(ws.owner_root_for_path(&tmp.path.join("outside.txt")).is_none());
 
     // Relative path normalization helper.

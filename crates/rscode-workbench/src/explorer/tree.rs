@@ -6,6 +6,7 @@
 mod compact;
 mod flat;
 
+use crate::explorer::row::ROW_HEIGHT;
 pub use compact::render_explorer_tree_compact;
 pub use flat::render_explorer_tree;
 
@@ -101,7 +102,7 @@ pub(super) fn render_explorer_row_prefix(
 ) -> (Option<Rect>, Rect) {
     let arrows = !icons.hides_explorer_arrows();
     let folders = icons.has_folder_icons();
-    let slot = Style::row().size(EXPLORER_ICON_SLOT_W, 22).pr(4).center();
+    let slot = Style::row().size(EXPLORER_ICON_SLOT_W, ROW_HEIGHT).pr(4).center();
     if arrows && (is_dir || folders) {
         // Classic chevrons sit one pixel farther right within the same column.
         let modern = crate::vsc_ui::VscPalette::current().modern_ui;
@@ -213,6 +214,34 @@ pub enum ExplorerAction {
         rel_path: PathBuf,
         /// Current basename.
         current_name: String,
+    },
+    /// Choose an editor for this file.
+    OpenWith(PathBuf),
+    /// Select the first input or complete a file comparison.
+    Compare(PathBuf, bool),
+    /// Copy or cut a resource for later pasting.
+    Clipboard(PathBuf, bool),
+    /// Paste into the selected folder.
+    Paste(PathBuf),
+    /// Open the timeline for the clicked resource.
+    Timeline(PathBuf, bool),
+    /// Preview supported media in this folder or beside this file.
+    PreviewImages(PathBuf, bool),
+    /// Pick another workspace folder.
+    AddFolder,
+    /// Confirm removal of the selected workspace folder.
+    RemoveFolder,
+    /// Focus the active folder's settings.
+    FolderSettings,
+    /// Copy the absolute resource path without querying the filesystem.
+    CopyPath {
+        /// Path below the clicked workspace.
+        rel_path: PathBuf,
+    },
+    /// Scope search to the directory that was right clicked.
+    FindInFolder {
+        /// Directory relative to the workspace.
+        rel_path: PathBuf,
     },
     /// Copy workspace-relative path to clipboard.
     CopyRelativePath {
@@ -340,12 +369,12 @@ pub(super) fn render_tree_indent_guides(
     let guide_x = 16.0 - 10.0; // tree.css left minus row padding.
     for level in 0..depth {
         let active = Some(level) == active_depth;
-        ui.container(Style::row().w(step_w).h(22).items_center())
+        ui.container(Style::row().w(step_w).h(ROW_HEIGHT).items_center())
             .children(|ui| {
                 if active || hovered {
                     // listColors.ts derives tree.inactiveIndentGuidesStroke at 40% opacity.
                     let color = if active { guide_color } else { guide_color.alpha(guide_color.a * 0.4) };
-                    ui.container(Style::row().absolute().left(guide_x).top(0.0).w(1).h(22).bg(color))
+                    ui.container(Style::row().absolute().left(guide_x).top(0.0).w(1).h(ROW_HEIGHT).bg(color))
                         .children(|_| {});
                 }
             });
@@ -399,6 +428,19 @@ fn render_inline_input(
     act
 }
 
+fn blank_action(action: crate::menus::ExplorerBlankAction) -> Option<ExplorerAction> {
+    use crate::menus::ExplorerBlankAction as Blank;
+    let id = match action {
+        Blank::None => return None,
+        Blank::NewFile => "explorer.newFile",
+        Blank::NewFolder => "explorer.newFolder",
+        Blank::OpenInTerminal => "openInTerminal",
+        Blank::RevealInFileManager => "revealFileInOS",
+        Blank::Command(ref id) => id,
+    };
+    Some(row_command(id)?(Path::new(""), "", true))
+}
+
 fn map_explorer_menu_command(
     cmd: ExplorerMenuCommand,
     rel_path: &Path,
@@ -408,33 +450,54 @@ fn map_explorer_menu_command(
     match cmd {
         ExplorerMenuCommand::None => None,
         ExplorerMenuCommand::ExtensionCommand(id) => Some(ExplorerAction::ExtensionCommand(id)),
-        ExplorerMenuCommand::Command(id) => match id.as_str() {
-            "explorer.openToSide" => Some(ExplorerAction::OpenToSide {
-                rel_path: rel_path.to_path_buf(),
-            }),
-            "explorer.newFile" => Some(ExplorerAction::BeginCreateFile {
-                parent_dir: parent_dir_for_row(rel_path, is_dir),
-            }),
-            "explorer.newFolder" => Some(ExplorerAction::BeginCreateFolder {
-                parent_dir: parent_dir_for_row(rel_path, is_dir),
-            }),
-            "revealFileInOS" => Some(ExplorerAction::RevealInFileManager {
-                rel_path: rel_path.to_path_buf(),
-            }),
-            "openInTerminal" => Some(ExplorerAction::OpenInTerminal {
-                rel_path: rel_path.to_path_buf(),
-            }),
-            "renameFile" => Some(ExplorerAction::BeginRename {
-                rel_path: rel_path.to_path_buf(),
-                current_name: name.to_owned(),
-            }),
-            "copyRelativeFilePath" => Some(ExplorerAction::CopyRelativePath {
-                rel_path: rel_path.to_path_buf(),
-            }),
-            "moveFileToTrash" | "deleteFile" => Some(ExplorerAction::MoveToTrash {
-                rel_path: rel_path.to_path_buf(),
-            }),
-            _ => None,
-        },
+        ExplorerMenuCommand::Command(id) => row_command(&id).map(|make| make(rel_path, name, is_dir)),
     }
+}
+
+// A single table supplies both menu availability and dispatch. Delaying path ownership until
+// activation keeps the clicked row independent of keyboard selection and avoids filesystem I/O.
+type RowCommand = fn(&Path, &str, bool) -> ExplorerAction;
+
+pub(crate) fn row_command(id: &str) -> Option<RowCommand> {
+    Some(match id {
+        "explorer.openWith" => |p, _, _| ExplorerAction::OpenWith(p.into()),
+        "selectForCompare" => |p, _, _| ExplorerAction::Compare(p.into(), false),
+        "compareFiles" => |p, _, _| ExplorerAction::Compare(p.into(), true),
+        "filesExplorer.cut" => |p, _, _| ExplorerAction::Clipboard(p.into(), true),
+        "filesExplorer.copy" => |p, _, _| ExplorerAction::Clipboard(p.into(), false),
+        "filesExplorer.paste" => |p, _, _| ExplorerAction::Paste(p.into()),
+        "workbench.action.openImagesInCarousel" => |p, _, dir| ExplorerAction::PreviewImages(p.into(), dir),
+        "files.openTimeline" | "filesExplorer.openTimeline" => |p, _, dir| ExplorerAction::Timeline(p.into(), dir),
+        "addRootFolder" => |_, _, _| ExplorerAction::AddFolder,
+        "removeRootFolder" => |_, _, _| ExplorerAction::RemoveFolder,
+        "_workbench.action.openFolderSettings" => |_, _, _| ExplorerAction::FolderSettings,
+        "explorer.openToSide" => |p, _, _| ExplorerAction::OpenToSide { rel_path: p.into() },
+        "explorer.newFile" => |p, _, dir| ExplorerAction::BeginCreateFile {
+            parent_dir: parent_dir_for_row(p, dir),
+        },
+        "explorer.newFolder" => |p, _, dir| ExplorerAction::BeginCreateFolder {
+            parent_dir: parent_dir_for_row(p, dir),
+        },
+        "revealFileInOS" => |p, _, _| ExplorerAction::RevealInFileManager { rel_path: p.into() },
+        "openInTerminal" => |p, _, _| ExplorerAction::OpenInTerminal { rel_path: p.into() },
+        "renameFile" => |p, name, _| ExplorerAction::BeginRename {
+            rel_path: p.into(),
+            current_name: name.into(),
+        },
+        "copyRelativeFilePath" => |p, _, _| ExplorerAction::CopyRelativePath { rel_path: p.into() },
+        "copyFilePath" => |p, _, _| ExplorerAction::CopyPath { rel_path: p.into() },
+        "filesExplorer.findInFolder" => |p, _, dir| ExplorerAction::FindInFolder {
+            rel_path: parent_dir_for_row(p, dir),
+        },
+        "moveFileToTrash" | "deleteFile" => |p, _, _| ExplorerAction::MoveToTrash { rel_path: p.into() },
+        _ => return None,
+    })
+}
+
+#[test]
+fn row_routes_retain_the_clicked_path_and_require_a_handler() {
+    let path = Path::new("src/file.rs");
+    let route = row_command("filesExplorer.findInFolder").unwrap();
+    assert!(matches!(route(path, "file.rs", false), ExplorerAction::FindInFolder { rel_path } if rel_path == Path::new("src")));
+    assert!(row_command("unknown.provider.action").is_none());
 }

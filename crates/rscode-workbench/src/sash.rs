@@ -5,7 +5,7 @@
 //! - `src/vs/workbench/contrib/modernUI/browser/media/sashHandles.css`
 //!
 //! Features:
-//! - Hit target stays comfortable (`>= 8px`) even when `panels.spacing == 0` (`Modern compact`).
+//! - Editor split handles use the CSS sash width. Outer workbench gaps retain their compact hit area.
 //! - Resting 3-dot grip rendered in `sash_grip_fg` (`40%` alpha) when spacing permits.
 //! - After `300ms` hover (`workbench.sash.hoverDelay`) or while dragging, hides the 3 resting dots
 //!   and draws a `100%` full-length `4px` `sash.hoverBorder` line (single one-shot repaint timer, zero spin).
@@ -164,7 +164,7 @@ pub fn render_sash_overlay(
     drag: &mut SashDragState,
     style: SashStyle,
 ) -> SashOutcome {
-    let hit_thickness = style.spacing.max(MIN_SASH_HIT_SIZE);
+    let hit_thickness = sash_hit_width(id, style.spacing);
     let offset = (seam_pos - (hit_thickness - style.spacing) * 0.5).max(0.0);
     let is_dragging = drag.active == Some(id);
     let show_resting_dots = style.spacing >= 3.0;
@@ -252,7 +252,7 @@ pub fn render_sash_slot(
     drag: &mut SashDragState,
     style: SashStyle,
 ) -> SashOutcome {
-    let hit_thickness = slot.gap.max(MIN_SASH_HIT_SIZE);
+    let hit_thickness = sash_hit_width(slot.id, slot.gap);
     let pad = (hit_thickness - slot.gap) * 0.5;
     let is_dragging = drag.active == Some(slot.id);
     let show_resting_dots = slot.gap >= 3.0;
@@ -358,6 +358,21 @@ fn render_accent_bar(ui: &mut Ui<'_>, axis: SashAxis, color: Color) {
         SashAxis::Horizontal => Style::row().h(4).w_fill().bg(color),
     };
     ui.container(bar).children(|_| {});
+}
+
+// sash.css uses a centered four-pixel editor divider, independent of panel spacing.
+fn sash_hit_width(id: SashId, gap: f32) -> f32 {
+    gap.max(match id {
+        SashId::EditorSplit(_) => 4.0,
+        _ => MIN_SASH_HIT_SIZE,
+    })
+}
+
+#[test]
+fn editor_sash_does_not_capture_its_neighboring_toolbar_buttons() {
+    assert_eq!(sash_hit_width(SashId::EditorSplit(1), 0.), 4.);
+    assert_eq!(sash_hit_width(SashId::SideBar, 0.), 8.);
+    assert_eq!(sash_hit_width(SashId::Panel, 12.), 12.);
 }
 
 #[cfg(test)]

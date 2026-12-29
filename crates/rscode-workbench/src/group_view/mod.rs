@@ -133,11 +133,25 @@ pub(crate) struct GroupRenderCtx<'a> {
     pub(crate) hovered_tab: Option<u64>,
 }
 
-fn node_stable_id(node: &EditorGroupNode) -> u64 {
+// Perpendicular branches share the same extent along this axis.
+fn minimum_extent(node: &EditorGroupNode, axis: SplitAxis) -> f32 {
     match node {
-        EditorGroupNode::Leaf(g) => g.id,
-        EditorGroupNode::Split { first, .. } => node_stable_id(first),
+        EditorGroupNode::Leaf(_) => match axis {
+            SplitAxis::Horizontal => 80.,
+            SplitAxis::Vertical => 60.,
+        },
+        EditorGroupNode::Split { axis: direction, first, second, .. } => {
+            let a = minimum_extent(first, axis);
+            let b = minimum_extent(second, axis);
+            if *direction == axis { a + 1. + b } else { a.max(b) }
+        }
     }
+}
+
+fn split_bounds(total: f32, a: f32, b: f32) -> (f32, f32, f32) {
+    let usable = (total.floor() - 1.).max(0.);
+    let min = (a * (usable / (a + b)).min(1.)).floor();
+    (usable, min, (usable - b).max(min))
 }
 
 /// Recursively renders the binary split tree of editor groups using pure-CPU `WorkbenchSash`
@@ -170,25 +184,26 @@ pub(crate) fn render_group_node(
             group_close_rects, group_more_rects,
         ),
         EditorGroupNode::Split { axis, ratio, first, second } => {
-            let split_id = node_stable_id(first);
+            // Each boundary precedes a unique leaf, including nested splits on the left.
+            let split_id = second.first_leaf_id();
             let total = match axis {
-                SplitAxis::Horizontal => avail_w.max(200.0),
-                SplitAxis::Vertical => avail_h.max(160.0),
+                SplitAxis::Horizontal => avail_w,
+                SplitAxis::Vertical => avail_h,
             };
-            let first_leaves = first.leaf_count().max(1) as f32;
-            let second_leaves = second.leaf_count().max(1) as f32;
-            let min_per_leaf = match axis {
-                SplitAxis::Horizontal => 80.0_f32,
-                SplitAxis::Vertical => 60.0_f32,
-            };
-            let unit_min = min_per_leaf.min(total / (first_leaves + second_leaves));
-            let min_px = first_leaves * unit_min;
-            let max_px = (total - second_leaves * unit_min).max(min_px);
-            // splitview.css: editor groups share a 1px separator, independent of panel spacing.
-            let seam_gap = 1.0;
-            let usable = (total - seam_gap).max(1.0);
-            let mut first_px = (*ratio * usable).clamp(min_px, max_px.min(usable));
-            let second_px = (usable - first_px).max(0.0);
+            let (usable, min_px, max_px) = split_bounds(
+                total, minimum_extent(first, *axis), minimum_extent(second, *axis),
+            );
+            if usable == 0. {
+                return;
+            }
+            // Floating cards overlay their border on the adjacent client rather
+            // than inserting a spacer between groups.
+            let seam_gap = if ctx.shell_metrics.is_floating_cards() { 0. } else { 1. };
+            let mut first_px = (*ratio * usable).clamp(min_px, max_px);
+            if ctx.shell_metrics.is_floating_cards() {
+                first_px = first_px.floor();
+            }
+            let second_px = (total - seam_gap - first_px).max(0.0);
             let sash_axis = match axis {
                 SplitAxis::Horizontal => SashAxis::Vertical,
                 SplitAxis::Vertical => SashAxis::Horizontal,
@@ -225,7 +240,7 @@ pub(crate) fn render_group_node(
                     });
                 SPLIT_SASH_STATE.with(|cell| {
                     let mut drag = cell.borrow_mut();
-                    sash::render_sash_overlay(
+                    let outcome = sash::render_sash_overlay(
                         ui,
                         SashId::EditorSplit(split_id),
                         sash_axis,
@@ -233,17 +248,16 @@ pub(crate) fn render_group_node(
                         &mut first_px,
                         usable * 0.5,
                         min_px,
-                        max_px.min(usable),
+                        max_px,
                         false,
                         &mut drag,
                         sash_style,
                     );
+                    if outcome != sash::SashOutcome::None {
+                        *ratio = first_px / usable;
+                    }
                 });
             });
-
-            let lo = (min_px / usable).clamp(0.05, 0.95);
-            let hi = (max_px.min(usable) / usable).clamp(lo, 0.95);
-            *ratio = (first_px / usable).clamp(lo, hi);
         }
     }
 }
@@ -310,4 +324,18 @@ fn render_leaf_group(
             events.focus_group = Some(group.id);
         }
     });
+}
+
+#[test]
+fn nested_splits_share_perpendicular_space_and_fit_narrow_hosts() {
+    use crate::editor_groups::EditorGroups;
+    let mut groups = EditorGroups::new(Vec::new());
+    groups.split_active(SplitAxis::Vertical);
+    assert_eq!(minimum_extent(&groups.root, SplitAxis::Horizontal), 80.);
+    assert_eq!(minimum_extent(&groups.root, SplitAxis::Vertical), 121.);
+    for width in 1..200 {
+        let (usable, min, max) = split_bounds(width as f32, 80., 80.);
+        assert!(0. <= min && min <= max && max <= usable);
+        assert_eq!(usable + 1., width as f32);
+    }
 }

@@ -92,7 +92,6 @@ impl VscBreadcrumbs {
         let codicon_font = active_codicon_font();
         let seti_font = active_seti_font();
         let chevron = codicon_glyph("chevron-right");
-        let pointer = ui.pointer();
         let mut clicked_index = None;
         let mut clicked_rect = cpui::Rect::default();
 
@@ -100,12 +99,8 @@ impl VscBreadcrumbs {
             .container(Style::row().absolute().left(0.0).top(0.0).size(0.0, 0.0))
             .children_with_response(|_| {});
         let cache_id = state_anchor.id();
-        let mut seg_rects = [cpui::Rect::new(0.0, 0.0, 0.0, 0.0); 16];
-        let prev_rects = ui.local_mut(cache_id, || seg_rects, |r| *r);
-        let prev_hovered = pointer.and_then(|(px, py)| {
-            (0..segments.len().min(prev_rects.len()))
-                .find(|&i| prev_rects[i].w > 0.0 && super::pixel_bounds(prev_rects[i]).contains(px, py))
-        });
+        let prev_hovered = ui.local_mut(cache_id, || None, |r| *r);
+        let mut hovered = None;
 
         let (_, bar_response) = ui
             .container(
@@ -138,7 +133,7 @@ impl VscBreadcrumbs {
                     let item = Style::row().h(BREADCRUMBS_HEIGHT).items_center()
                         .pl(if idx == 0 { 16 } else { 0 })
                         .pr(if idx + 1 == segments.len() { 8 } else { 0 });
-                    let (label_clicked, seg_resp) = ui
+                    let (_, seg_resp) = ui
                         .container(item)
                         .children_with_response(|ui| {
                             if let Some(glyph) = seg.icon_glyph {
@@ -160,7 +155,7 @@ impl VscBreadcrumbs {
                             advance += super::floating_menu::text_width(ui, seg.label);
                             let width = advance.round() - start;
                             let slot = Style::column().w(width).h(BREADCRUMBS_HEIGHT).justify_center().items_start();
-                            let (_, label) = ui.container(slot).children_with_response(|ui| {
+                            ui.container(slot).children(|ui| {
                                 let font = super::system_font::system_font();
                                 let natural = ui.font_system().measure(font, seg.label).ceil();
                                 ui.text(seg.label)
@@ -186,27 +181,26 @@ impl VscBreadcrumbs {
                                     ui.text("›").text_size(13).text_color(fg);
                                 }
                             }
-                            label.clicked()
                         });
                     if selected.is_none() {
                         item_hover(ui, &seg_resp, idx);
                     }
-                    if idx < seg_rects.len() {
-                        seg_rects[idx] = seg_resp.rect();
-                    }
-                    let hovered = seg_resp.hovered()
-                        || pointer.is_some_and(|(px, py)| super::pixel_bounds(seg_resp.rect()).contains(px, py));
-                    if hovered {
+                    if seg_resp.hovered() {
+                        hovered = Some(idx);
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if label_clicked || seg_resp.clicked() {
+                    if seg_resp.clicked() {
                         clicked_index = Some(idx);
                         clicked_rect = seg_resp.rect();
                     }
                 }
             });
-        if seg_rects != prev_rects {
-            ui.local_mut(cache_id, || seg_rects, |r| *r = seg_rects);
+        if hovered != prev_hovered {
+            ui.local_mut(cache_id, || hovered, |r| *r = hovered);
+            ui.request_repaint();
+        }
+        if clicked_index.is_some() {
+            clicked_rect = super::hit::visible_bounds(clicked_rect, bar_response.rect());
         }
 
         VscBreadcrumbsOutput {

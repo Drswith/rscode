@@ -193,7 +193,7 @@ pub fn render_title_bar_context_menu(
     nls: &NlsCatalog,
 ) -> TitleBarContextAction {
     let t = |k| nls.lookup_plain(k);
-    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
+    let env = MenuWhenEnv::for_context_menu();
     let mut routes = Vec::new();
     let chosen = vsc_context_menu_with_extra_trigger(ui, resp, extra_secondary_click, |menu| {
         // titlebarActions.ts:70 groups visibility switches together on blank title space.
@@ -229,7 +229,7 @@ pub(crate) fn render_status_bar_entry_menu(
     visibility: StatusBarItemVisibility,
     entry: Option<StatusBarItemId>,
 ) -> StatusBarContextAction {
-    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
+    let env = MenuWhenEnv::for_context_menu();
     let mut routes = Vec::new();
     // statusbarPart.ts:482 listens on the parent, including child entries.
     let within = ui.input().secondary && ui.pointer().is_some_and(|(x, y)| resp.rect().contains(x, y));
@@ -287,21 +287,21 @@ pub fn render_terminal_context_menu(
 ) -> TerminalContextAction {
     let t = |k| nls.lookup_plain(k);
     let platform = keymap.platform();
-    let env = MenuWhenEnv::from_when_context(ctx);
+    let env = MenuWhenEnv::from_when_context(ctx).with_view("terminal");
     let mut routes = Vec::new();
     let chosen = vsc_context_menu(ui, resp, |menu| {
         for_each_grouped(menu, MenuId::TerminalInstanceContext, &env, |m, cmd_id, title, _| {
             let (id, act) = match cmd_id {
                 "workbench.action.terminal.copySelection" => (m.item(t(nk::MI_COPY)).shortcut(shortcut_text(platform, 'c')).id(), TerminalContextAction::Copy),
-                "workbench.action.terminal.copySelectionAsHtml" => (m.item(title).id(), TerminalContextAction::None),
+                "workbench.action.terminal.copySelectionAsHtml" => (m.item(title).id(), TerminalContextAction::CopyAsHtml),
+                "workbench.action.terminal.sizeToContentWidth" => (
+                    m.item(title).shortcut(if platform == Platform::MacOs { "⌥Z" } else { "Alt+Z" }).id(),
+                    TerminalContextAction::SizeToContentWidth,
+                ),
                 "workbench.action.terminal.paste" => (m.item(t(nk::MI_PASTE)).shortcut(shortcut_text(platform, 'v')).id(), TerminalContextAction::Paste),
                 "workbench.action.terminal.selectAll" => (m.item(t(nk::MI_SELECT_ALL)).shortcut(shortcut_text(platform, 'a')).id(), TerminalContextAction::SelectAll),
                 "workbench.action.terminal.clear" => (m.item(t(nk::MI_CLEAR_TERMINAL)).shortcut(shortcut_text(platform, 'k')).id(), TerminalContextAction::Clear),
                 "workbench.action.terminal.killViewOrEditor" => (m.item(t(nk::CTX_KILL_TERMINAL)).danger().id(), TerminalContextAction::KillTerminal),
-                "workbench.action.terminal.sizeToContentWidth" => (
-                    m.item(title).shortcut(if platform == Platform::MacOs { "⌥Z" } else { "Alt+Z" }).id(),
-                    TerminalContextAction::None,
-                ),
                 _ => return,
             };
             routes.push((id, act));
@@ -330,14 +330,15 @@ pub(crate) fn render_terminal_tab_menu_for_split(
     ui: &mut Ui<'_>, resp: &Response, keymap: &KeychordMachine, ctx: WhenContext, split: bool,
 ) -> Option<String> {
     let platform = keymap.platform();
-    let mut env = MenuWhenEnv::from_when_context(ctx);
+    let mut env = MenuWhenEnv::from_when_context(ctx).with_view("terminal");
+    env.terminal_tabs_singular = true;
     env.split_terminal_tab_focused = split;
     let mut routes = Vec::new();
     // The terminal text area retains focus while the secondary click opens its tab menu.
     let text_focus = ctx.contains(WhenContext::TERMINAL_FOCUS);
     let chosen = pointer_context_menu(ui, resp, false, text_focus, |menu| {
         for_each_grouped(menu, MenuId::TerminalTabContext, &env, |m, cmd_id, title, _| {
-            if cmd_id.is_empty() {
+            if crate::terminal_panel::TerminalPanelAction::for_tab(cmd_id, 0) == crate::terminal_panel::TerminalPanelAction::None {
                 return;
             }
             let mut h = m.item(title);
@@ -388,7 +389,7 @@ pub(crate) fn activity_bar_menu(
     use ChromeContextAction::{FocusView, MoveSideBar};
 
     let state = CHROME.get();
-    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
+    let env = MenuWhenEnv::for_context_menu();
     for_each_grouped(menu, MenuId::ActivityBarContext, &env, |m, cmd, title, submenu| {
         if submenu == Some(SubmenuId::ActivityBarPositionMenu) {
             position_menu(m, title, routes);
@@ -445,7 +446,7 @@ pub(crate) fn panel_header_menu(
     use ChromeContextAction::{SetPanelAlignment, SetPanelLocation, TogglePanel, TogglePanelPin};
 
     let state = CHROME.get();
-    let env = MenuWhenEnv::from_when_context(WhenContext::empty());
+    let env = MenuWhenEnv::for_context_menu();
     for_each_grouped(menu, MenuId::PanelTitleContext, &env, |m, cmd, title, submenu| {
         // panelActions.ts:168–181 defines the short labels and order for both submenus.
         match submenu {

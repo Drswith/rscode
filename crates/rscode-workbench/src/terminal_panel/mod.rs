@@ -2,6 +2,7 @@
 //! Panel top-right action bar, and input bridge (`DRS-322`, `ADR-0004` Decision G).
 
 mod input;
+mod menu;
 mod profiles;
 mod hint;
 mod paint;
@@ -100,6 +101,12 @@ pub struct TerminalPaintSnapshot {
 pub enum TerminalPanelAction {
     /// No action this frame.
     None,
+    /// Edit the chosen terminal title.
+    Rename(usize),
+    /// Explain a terminal feature unavailable in this build.
+    Unavailable(&'static str),
+    /// Toggle the chosen terminal's content width.
+    SizeToContentWidth,
     /// Switch active terminal session to `index`.
     SelectSession(usize),
     /// Spawn a new terminal session (`+`).
