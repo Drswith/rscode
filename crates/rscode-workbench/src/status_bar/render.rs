@@ -194,7 +194,7 @@ impl WorkbenchApp {
                             } else {
                                 normal
                             };
-                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_style(StatusBarItemId::RemoteHost), remote, |ui, item_fg| {
+                            let (_, rem_resp) = status_item_box(ui, 0x5b00_0001_u64, item_style(StatusBarItemId::RemoteHost), remote, true, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, "remote", "⇄", 12.0, item_fg);
                                 if let Some(badge) = remote_badge {
                                     ui.text(badge).text_size(12).font_semibold().text_color(status_ink(badge, item_fg));
@@ -215,7 +215,7 @@ impl WorkbenchApp {
                             .or(self.git_branch.as_deref())
                             .or(sample.then_some("main"));
                         if let Some(branch) = branch_label.filter(|_| sb_vis.is_visible(StatusBarItemId::Checkout)) {
-                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_style(StatusBarItemId::Checkout), normal, |ui, item_fg| {
+                            let (_, br_resp) = status_item_box(ui, 0x5b00_0002_u64, item_style(StatusBarItemId::Checkout), normal, true, |ui, item_fg| {
                                 // extensions/git/src/statusbar.ts: detached HEAD has no branch.
                                 let icon = match self.scm_view.snapshot() {
                                     _ if sample => "git-branch",
@@ -245,7 +245,7 @@ impl WorkbenchApp {
                             } else {
                                 ("cloud-upload", "Publish Branch (unavailable)")
                             };
-                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_style(StatusBarItemId::Sync), normal, |ui, item_fg| {
+                            let (_, resp) = status_item_box(ui, 0x5b00_0003_u64, item_style(StatusBarItemId::Sync), normal, false, |ui, item_fg| {
                                 render_codicon(ui, icons, font_kinds, icon, "⇅", 16.0, item_fg);
                             });
                             track(ui, StatusBarItemId::Sync, resp.rect());
@@ -256,7 +256,7 @@ impl WorkbenchApp {
 
                         // 3. Problems counter
                         if sb_vis.is_visible(StatusBarItemId::Problems) {
-                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_style(StatusBarItemId::Problems), normal, |ui, item_fg| {
+                            let (_, diag_resp) = status_item_box(ui, 0x5b00_0004_u64, item_style(StatusBarItemId::Problems), normal, true, |ui, item_fg| {
                                 let size = if sample { 12.0 } else { 16.0 };
                                 render_codicon(ui, icons, font_kinds, "error", "⊗", size, item_fg);
                                 icon_label(ui, self.diagnostics.error_count_str(), item_fg);
@@ -339,7 +339,7 @@ impl WorkbenchApp {
                         if sb_vis.is_visible(StatusBarItemId::EditorSelection) {
                             let cur_hov = ink_hover(ui, 0x5b00_0011_u64, Some(bar));
                             let cur_fg = if cur_hov { hover_fg } else { fg };
-                            let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg))
+                            let (_, cur_resp) = ui.container(entry).hover(|s| s.bg(hover_bg)).active(super::pressed_item)
                                 .children_with_response(|ui| label_text(ui, cursor_label, cur_fg));
                             record_ink(ui, 0x5b00_0011_u64, &cur_resp);
                             track(ui, StatusBarItemId::EditorSelection, cur_resp.rect());
@@ -385,7 +385,7 @@ impl WorkbenchApp {
                             let key = 0x5b00_0020_u64 + item_id as u64;
                             let item_hov = ink_hover(ui, key, Some(bar));
                             let item_fg = if item_hov { hover_fg } else { fg };
-                            let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg))
+                            let (_, r) = ui.container(style).hover(|s| s.bg(hover_bg)).active(super::pressed_item)
                                 .children_with_response(|ui| label_text(ui, label, item_fg));
                             track(ui, item_id, r.rect());
                             record_ink(ui, key, &r);
@@ -455,6 +455,7 @@ fn status_item_box(
     key: u64,
     style: Style,
     (bg, fg, hover_fg, hover_bg): (Color, Color, Color, Color),
+    enabled: bool,
     content: impl FnOnce(&mut Ui<'_>, Color),
 ) -> ((), cpui::Response) {
     let hovered = ink_hover(ui, key, None);
@@ -462,6 +463,7 @@ fn status_item_box(
     let out = ui
         .container(style.bg(bg))
         .hover(|s| s.bg(hover_bg))
+        .active(|s| if enabled { super::pressed_item(s) } else { s })
         .children_with_response(|ui| content(ui, item_fg));
     record_ink(ui, key, &out.1);
     out

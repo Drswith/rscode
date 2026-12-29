@@ -119,6 +119,72 @@ fn navigation_buttons_include_title_visibility_without_layout_actions() {
 }
 
 #[test]
+fn terminal_title_padding_belongs_to_the_tab() {
+    let mut h = desktop();
+    h.app.execute_command(rscode_workspace::CommandId::TOGGLE_TERMINAL);
+    h.settle();
+    let glyph = VsCodeIconTheme::builtin_for_appearance(true)
+        .codicon_char("terminal")
+        .unwrap()
+        .to_string();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let (x, y) = h.all(Role::Label).into_iter()
+        .find(|e| {
+            let (x, y) = e.center();
+            e.name() == Some(glyph.as_str()) && panel.contains(x, y) && y < panel.y + 35.
+        })
+        .unwrap()
+        .center();
+    // The 25px title includes 3px of padding before the 16px icon.
+    for (dx, dy, inside) in [(-12., 0., false), (0., -11., true), (0., 11., true), (0., 14., false)] {
+        h.move_to((x + dx, y + dy));
+        assert_eq!(h.frame().cursor == cpui::CursorIcon::Pointer, inside, "offset ({dx}, {dy})");
+    }
+    let point = (x - 10., y);
+    h.move_to(point);
+    assert_eq!(h.frame().cursor, cpui::CursorIcon::Pointer);
+    h.advance(Duration::from_millis(1600));
+    assert!(active_tooltip_id().is_some());
+    h.secondary_click_at(point);
+    h.settle();
+    assert!(h.find(Role::Label, "Split Terminal").is_some());
+    let menu = active_menu_rect().unwrap();
+    assert!(menu.right() > x + 8. && (menu.y - y - 12.5).abs() <= 1.);
+    h.key(Key::Escape);
+    h.settle();
+    assert!(active_menu_rect().is_none());
+    h.click_at((x + 6., y));
+    h.settle();
+    assert_eq!(active_menu_rect(), Some(menu));
+    assert!(h.find(Role::Label, "Split Terminal").is_some());
+    h.key(Key::Escape);
+    h.settle();
+    assert!(active_menu_rect().is_none());
+}
+
+#[test]
+fn terminal_list_menu_follows_the_pointer_within_one_row() {
+    let mut h = desktop();
+    h.app.execute_command(rscode_workspace::CommandId::TOGGLE_TERMINAL);
+    h.settle();
+    h.app.execute_command(rscode_workspace::CommandId::TERMINAL_NEW);
+    h.settle();
+    let pane = h.app.terminal_pane_snapshot(0).unwrap().last_rect;
+    let (x, y) = h.all(Role::Label).into_iter()
+        .find(|e| e.center().0 > pane.right() && e.center().1 > pane.y && e.center().1 < pane.bottom())
+        .unwrap()
+        .center();
+    for px in [x - 4., x + 4.] {
+        h.secondary_click_at((px, y));
+        h.settle();
+        assert!(h.find(Role::Label, "Split Terminal").is_some());
+        assert!((active_menu_rect().unwrap().right() - px - 2.).abs() <= 1.);
+        h.key(Key::Escape);
+        h.settle();
+    }
+}
+
+#[test]
 fn toolbar_owns_right_click_and_routes_to_its_command() {
     let mut h = desktop();
     h.shortcut(Shortcut::parse("cmd-shift-f").unwrap());

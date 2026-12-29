@@ -197,7 +197,7 @@ pub(crate) fn pointer_context_menu(
 ) -> Option<usize> {
     let r = target.rect();
     let anchor = ui.pointer().unwrap_or((r.x, r.y + r.h));
-    context_menu_at(ui, target, extra_secondary_click, anchor, text_focus, build)
+    context_menu_at(ui, target, extra_secondary_click, metrics::mouse_anchor(anchor), text_focus, build)
 }
 
 // compositeBarActions.ts:681–688 anchors actions at the bottom center of the item.
@@ -208,14 +208,15 @@ pub(crate) fn composite_item_menu(
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
     let anchor = metrics::composite_anchor(glass::action_rect(item));
-    context_menu_at(ui, target, false, anchor, false, build)
+    context_menu_at(ui, target, false, metrics::mouse_anchor(anchor), false, build)
 }
 
-fn context_menu_at(
+// contextview.ts: element anchors use the full rect, mouse anchors reserve 2px clearance.
+pub(crate) fn context_menu_at(
     ui: &mut Ui<'_>,
     target: &Response,
-    extra_secondary_click: bool,
-    anchor: (f32, f32),
+    extra_trigger: bool,
+    anchor: Rect,
     text_focus: bool,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
@@ -224,8 +225,8 @@ fn context_menu_at(
         is_dropdown: false,
     };
     let mut opened_now = false;
-    if (target.secondary_clicked() || extra_secondary_click) && claim() {
-        open_menu_state(key, metrics::mouse_anchor(anchor), text_focus);
+    if (target.secondary_clicked() || extra_trigger) && claim() {
+        open_menu_state(key, anchor, text_focus);
         opened_now = true;
     }
     drive_open_menu(ui, key, opened_now, build)

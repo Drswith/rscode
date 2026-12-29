@@ -84,7 +84,9 @@ impl WorkbenchApp {
         env.can_split_in_group = env.editor_buffer && !env.side_by_side_active;
         env.editor_has_available_ids = env.is_filesystem_resource;
         env.breadcrumbs_possible = tab.is_some_and(|t| !t.breadcrumbs.is_empty());
-        env.breadcrumbs_has_symbols = entry.is_some_and(|e| !e.syntax.symbols.is_empty());
+        // Only text panes render outline crumbs, even when a diff shares the same buffer.
+        env.breadcrumbs_has_symbols = tab.is_some_and(|t| t.kind == TabKind::Text)
+            && entry.is_some_and(|e| !e.syntax.symbols.is_empty());
         env.editor_has_diagnostics = tab.is_some_and(|t| {
             self.diagnostics
                 .explorer_severities()
@@ -198,6 +200,29 @@ impl MenuWhenEnv {
 mod tests {
     use super::*;
     use crate::{ActivityView, PanelTab, focus_zone::set_focus_zone, menus::eval_menu_when};
+
+    #[test]
+    fn tab_menu_requires_outline_crumbs_in_the_active_pane() {
+        use crate::menus::{MenuId, global_menu_registry};
+
+        let mut app = WorkbenchApp::with_platform(Vec::new(), Platform::MacOs);
+        let has_copy = |app: &WorkbenchApp| {
+            global_menu_registry()
+                .eval_menu_with_env(MenuId::EditorTitleContext, &app.menu_when_env())
+                .iter()
+                .any(|entry| entry.command_id == "breadcrumbs.copyPath")
+        };
+        let snapshot = std::sync::Arc::make_mut(&mut app.active_buffer_entry_mut().unwrap().syntax);
+        snapshot.symbols.push(rscode_syntax::SymbolBreadcrumb {
+            name: "main".into(),
+            kind_codicon: "symbol-function",
+            line_range: 0..=1,
+        });
+        assert!(has_copy(&app));
+        let group = app.editor_groups.active_group_mut().unwrap();
+        group.active_tab_mut().unwrap().kind = TabKind::Diff { diff_id: 1 };
+        assert!(!has_copy(&app));
+    }
 
     #[test]
     fn secondary_selection_updates_commands_without_a_text_edit() {

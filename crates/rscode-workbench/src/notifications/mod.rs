@@ -213,6 +213,7 @@ pub(crate) fn render_bell_item(
         .is_some_and(|(px, py)| last_rect.w > 0.0 && last_rect.contains(px, py));
     let item_fg = if hovered { hover_fg } else { fg };
     let (_, bell_resp) = ui.container(style).hover(|s| s.bg(hover_bg))
+        .active(crate::status_bar::pressed_item)
         .children_with_response(|ui| {
             render_codicon(ui, icons, font_kinds, icon_name, fallback, 16.0, item_fg);
         });

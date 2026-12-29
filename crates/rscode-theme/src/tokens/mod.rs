@@ -246,6 +246,8 @@ pub struct WorkbenchColors {
     pub status_bar_fg: Rgba8,
     /// `statusBarItem.hoverForeground` (falls back to `statusBar.foreground`).
     pub status_bar_item_hover_fg: Rgba8,
+    /// `statusBarItem.activeBackground`
+    pub status_bar_item_active_bg: Rgba8,
     /// `statusBarItem.hoverBackground`
     pub status_bar_item_hover_bg: Rgba8,
     /// `statusBar.border`
@@ -428,6 +430,7 @@ impl WorkbenchColors {
             status_bar_bg: Rgba8::rgb(0x181818),
             status_bar_fg: Rgba8::rgb(0xCCCCCC),
             status_bar_item_hover_fg: Rgba8::rgb(0xFFFFFF),
+            status_bar_item_active_bg: Rgba8::rgba(0xFFFFFF2E),
             status_bar_item_hover_bg: Rgba8::rgba(0xFFFFFF1F),
             status_bar_remote_fg: Rgba8::rgb(0xCCCCCC),
             status_bar_remote_hover_fg: Rgba8::rgb(0xFFFFFF),
@@ -591,6 +594,7 @@ impl WorkbenchColors {
             status_bar_bg: Rgba8::rgb(0xF8F8F8),
             status_bar_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_item_hover_fg: Rgba8::rgb(0x000000),
+            status_bar_item_active_bg: Rgba8::rgba(0xFFFFFF2E),
             status_bar_item_hover_bg: Rgba8::rgba(0x0000001F),
             status_bar_remote_fg: Rgba8::rgb(0x3B3B3B),
             status_bar_remote_hover_fg: Rgba8::rgb(0x000000),

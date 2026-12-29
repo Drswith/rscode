@@ -450,7 +450,8 @@ fn render_menu_entry(
                                     ui.text(sc)
                                         .font(font.kind)
                                         .letter_spacing(font.letter_spacing)
-                                        .w(width.ceil())
+                                        // Only cpui's truncation check excludes the final tracking interval.
+                                        .w((width - font.letter_spacing).ceil())
                                         .text_size(font.size)
                                         .truncate()
                                         .text_color(sc_fg);
