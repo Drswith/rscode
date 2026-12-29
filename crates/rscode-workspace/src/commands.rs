@@ -426,6 +426,21 @@ impl CommandRegistry {
                 title: "Close Editors to the Right in Group",
             },
             CommandDescriptor {
+                id: CommandId::KEEP_EDITOR,
+                category: "View",
+                title: "Keep Editor",
+            },
+            CommandDescriptor {
+                id: CommandId::PIN_EDITOR,
+                category: "View",
+                title: "Pin Editor",
+            },
+            CommandDescriptor {
+                id: CommandId::UNPIN_EDITOR,
+                category: "View",
+                title: "Unpin Editor",
+            },
+            CommandDescriptor {
                 id: CommandId::JOIN_ALL_GROUPS,
                 category: "View",
                 title: "Join All Editor Groups",

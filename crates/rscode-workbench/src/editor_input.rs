@@ -169,12 +169,14 @@ impl WorkbenchApp {
                                 let now = std::time::Instant::now();
                                 let should_fire = match self.hover_card.dwell_target {
                                     Some((prev_start, started_at)) if prev_start == word_start => {
-                                        now.duration_since(started_at)
-                                            >= std::time::Duration::from_millis(320)
+                                        !self.hover_card.dwell_dismissed
+                                            && now.duration_since(started_at)
+                                                >= std::time::Duration::from_millis(320)
                                             && self.hover_card.char_idx != Some(word_start)
                                     }
                                     _ => {
                                         self.hover_card.dwell_target = Some((word_start, now));
+                                        self.hover_card.dwell_dismissed = false;
                                         false
                                     }
                                 };

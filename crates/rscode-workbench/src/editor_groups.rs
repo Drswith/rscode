@@ -1,5 +1,7 @@
 //! Recursive editor group split tree, preview/pinned tabs, and seeded Explorer entries.
 
+mod tabs;
+
 use std::path::PathBuf;
 
 use rscode_core::LineEnding;
@@ -132,6 +134,8 @@ pub struct EditorTab {
     pub kind: TabKind,
     /// Preview tabs render italic and are replaced when another file is single-clicked.
     pub is_preview: bool,
+    /// Sticky tabs stay at the start of the group and survive bulk close commands.
+    pub is_sticky: bool,
     /// Dirty tabs display `●` instead of the `×` close glyph.
     pub is_dirty: bool,
     /// 1-based cursor line shown in Status Bar and gutter.
@@ -196,19 +200,20 @@ impl EditorGroup {
                 self.tabs[existing].title = tab.title;
                 self.tabs[existing].breadcrumbs = tab.breadcrumbs;
             }
-            if !preview {
+            if tab.is_sticky {
+                self.set_sticky(existing, true);
+            } else if !preview {
                 self.tabs[existing].pin();
             }
             return;
         }
-        tab.is_preview = preview;
-        if preview && let Some(prev_idx) = self.tabs.iter().position(|t| t.is_preview) {
+        tab.is_preview = preview && !tab.is_sticky;
+        if tab.is_preview && let Some(prev_idx) = self.tabs.iter().position(|t| t.is_preview) {
             self.tabs[prev_idx] = tab;
             self.active_tab = prev_idx;
             return;
         }
-        self.tabs.push(tab);
-        self.active_tab = self.tabs.len() - 1;
+        self.insert_tab(tab);
     }
 
     /// Closes the tab at `idx` and clamps `active_tab`. Returns the closed tab if present.
@@ -568,32 +573,19 @@ impl EditorGroups {
         removed
     }
 
-    /// Closes all tabs in `group_id` except its currently active tab.
+    /// Closes ordinary tabs other than the active editor.
     pub fn close_other_tabs(&mut self, group_id: u64) -> Vec<EditorTab> {
         let Some(group) = self.root.find_group_mut(group_id) else {
             return Vec::new();
         };
-        if group.tabs.len() <= 1 {
+        let Some(active) = group.active_tab_ref().map(|tab| tab.id) else {
             return Vec::new();
-        }
-        let active_idx = group.active_tab.min(group.tabs.len() - 1);
-        let mut removed = Vec::with_capacity(group.tabs.len() - 1);
-        let mut keep = None;
-        for (idx, tab) in group.tabs.drain(..).enumerate() {
-            if idx == active_idx {
-                keep = Some(tab);
-            } else {
-                removed.push(tab);
-            }
-        }
-        if let Some(tab) = keep {
-            group.tabs.push(tab);
-        }
-        group.active_tab = 0;
-        removed
+        };
+        group.active_tab = group.active_tab.min(group.sticky_count());
+        group.tabs.extract_if(.., |tab| !tab.is_sticky && tab.id != active).collect()
     }
 
-    /// Closes all clean (`!is_dirty`) tabs in `group_id` and returns them.
+    /// Closes clean non-sticky tabs in `group_id` and returns them.
     pub fn close_saved_tabs(
         &mut self,
         group_id: u64,
@@ -602,15 +594,7 @@ impl EditorGroups {
         let mut removed = Vec::new();
         if let Some(group) = self.root.find_group_mut(group_id) {
             let active_id = group.active_tab_ref().map(|t| t.id);
-            let mut kept = Vec::with_capacity(group.tabs.len());
-            for tab in group.tabs.drain(..) {
-                if tab.is_dirty {
-                    kept.push(tab);
-                } else {
-                    removed.push(tab);
-                }
-            }
-            group.tabs = kept;
+            removed = group.tabs.extract_if(.., |tab| !tab.is_dirty && !tab.is_sticky).collect();
             group.active_tab = active_id
                 .and_then(|id| group.tabs.iter().position(|t| t.id == id))
                 .unwrap_or_else(|| group.tabs.len().saturating_sub(1));
@@ -619,7 +603,7 @@ impl EditorGroups {
         removed
     }
 
-    /// Closes all tabs strictly to the right of the active tab in `group_id`.
+    /// Closes ordinary tabs strictly to the right of the active tab in `group_id`.
     pub fn close_tabs_to_right(&mut self, group_id: u64) -> Vec<EditorTab> {
         let Some(group) = self.root.find_group_mut(group_id) else {
             return Vec::new();
@@ -627,7 +611,7 @@ impl EditorGroups {
         if group.tabs.is_empty() || group.active_tab + 1 >= group.tabs.len() {
             return Vec::new();
         }
-        let split_at = group.active_tab + 1;
+        let split_at = (group.active_tab + 1).max(group.sticky_count());
         group.tabs.split_off(split_at)
     }
 
@@ -639,35 +623,24 @@ impl EditorGroups {
             .and_then(EditorGroup::active_tab_ref)
             .map(|t| t.id);
         let surviving_id = ids.first().copied().unwrap_or(1);
-        let mut merged: Vec<EditorTab> = Vec::new();
+        let mut merged = EditorGroup { id: surviving_id, tabs: Vec::new(), active_tab: 0 };
+        let mut focused = None;
         for id in ids {
             let Some(group) = self.root.find_group_mut(id) else {
                 continue;
             };
             for tab in group.tabs.drain(..) {
-                if let Some(existing) = merged.iter_mut().find(|t| {
-                    t.rel_path == tab.rel_path
-                        && std::mem::discriminant(&t.kind) == std::mem::discriminant(&tab.kind)
-                }) {
-                    if tab.is_dirty {
-                        existing.mark_dirty();
-                    }
-                    if !tab.is_preview {
-                        existing.pin();
-                    }
-                } else {
-                    merged.push(tab);
+                let was_active = Some(tab.id) == active_tab_id;
+                merged.merge_tab(tab);
+                if was_active {
+                    focused = merged.active_tab_ref().map(|t| t.id);
                 }
             }
         }
-        let active_tab = active_tab_id
-            .and_then(|aid| merged.iter().position(|t| t.id == aid))
-            .unwrap_or_else(|| merged.len().saturating_sub(1));
-        self.root = EditorGroupNode::Leaf(EditorGroup {
-            id: surviving_id,
-            tabs: merged,
-            active_tab,
-        });
+        merged.active_tab = focused
+            .and_then(|aid| merged.tabs.iter().position(|t| t.id == aid))
+            .unwrap_or_else(|| merged.tabs.len().saturating_sub(1));
+        self.root = EditorGroupNode::Leaf(merged);
         self.active_group_id = surviving_id;
     }
 
@@ -723,21 +696,7 @@ impl EditorGroups {
             return false;
         };
         if let Some(dest) = self.root.find_group_mut(target_id) {
-            if let Some(existing) = dest.tabs.iter().position(|t| {
-                t.rel_path == moving.rel_path
-                    && std::mem::discriminant(&t.kind) == std::mem::discriminant(&moving.kind)
-            }) {
-                if moving.is_dirty {
-                    dest.tabs[existing].mark_dirty();
-                }
-                if !moving.is_preview {
-                    dest.tabs[existing].pin();
-                }
-                dest.active_tab = existing;
-            } else {
-                dest.tabs.push(moving);
-                dest.active_tab = dest.tabs.len() - 1;
-            }
+            dest.merge_tab(moving);
         }
         self.active_group_id = target_id;
         self.prune_empty_groups(close_empty_groups);
@@ -1136,6 +1095,7 @@ pub fn seeded_file_text(entry: &WorkspaceFileEntry) -> String {
 
 #[cfg(test)]
 mod tests {
+    mod sticky;
     use super::*;
 
     fn tab(id: u64, name: &str) -> EditorTab {
@@ -1146,6 +1106,7 @@ mod tests {
             language: LanguageId::Rust,
             kind: TabKind::Text,
             is_preview: false,
+            is_sticky: false,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,

@@ -83,6 +83,7 @@ impl TabDrop {
             .iter()
             .position(|t| t.id == self.source.tab)?;
         let mut slot = self.slot;
+        let sticky_count = groups.root.find_group(self.target)?.sticky_count();
         let index = if from == self.target {
             slot = slot.saturating_sub(usize::from(origin < slot));
             origin
@@ -101,6 +102,8 @@ impl TabDrop {
         let mut tab = group.tabs.remove(index);
         tab.pin();
         slot = slot.min(group.tabs.len());
+        // editorGroupModel.moveEditor compares the destination to the original prefix.
+        tab.is_sticky = slot < sticky_count;
         group.tabs.insert(slot, tab);
         group.active_tab = slot;
         Some((self.target, slot))

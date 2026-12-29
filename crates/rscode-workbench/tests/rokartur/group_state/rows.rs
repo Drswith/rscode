@@ -116,7 +116,6 @@ fn open_editors_collapses_to_the_header_when_the_last_editor_closes() {
     );
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn focus_open_editors_reveals_the_default_hidden_pane() {
     let (_ws, mut h) = files(1);
     assert!(!h.app.explorer_panes.is_visible(Pane::OpenEditors));
@@ -228,7 +227,6 @@ fn open_editors_up_then_space_opens_the_first_file_as_preview() {
     assert_eq!(current_focus_zone(), FocusZone::Editor);
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn open_editors_pin_moves_the_second_row_to_the_top() {
     let (_ws, mut h) = visible(2);
     assert_eq!(rows(&h), ["a.txt", "b.txt"]);

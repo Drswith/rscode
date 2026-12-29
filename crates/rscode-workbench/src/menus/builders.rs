@@ -208,20 +208,24 @@ pub(crate) fn tab_menu(
     resp: &Response,
     child_secondary: bool,
     is_preview: bool,
-    position: Option<(usize, usize, rscode_syntax::LanguageId)>,
+    position: Option<(usize, usize, &crate::EditorTab)>,
     leaf_count: usize,
     keymap: &KeychordMachine,
     ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
     nls: &NlsCatalog,
 ) -> TabContextAction {
-    let mut env = MenuWhenEnv::from_when_context(ctx).for_editor_tab(is_preview, false, false);
-    // File reference actions come from editor/title/context contributions on the clicked tab.
-    if let Some((_, _, language)) = position {
-        env.explorer_language = Some(language);
-    }
     let mut routes = Vec::new();
     let chosen = crate::vsc_ui::vsc_context_menu_with_extra_trigger(ui, resp, child_secondary, |menu| {
+        // editorTabsControl.ts binds these keys to the clicked tab even in an inactive group.
+        let mut env = MenuWhenEnv::from_when_context(ctx);
+        if let Some((_, _, tab)) = position {
+            env = env.for_editor_tab(tab.is_preview, tab.is_sticky, matches!(tab.kind, crate::TabKind::Diff { .. }));
+            env.editor_is_dirty = tab.is_dirty;
+            env.explorer_language = Some(tab.language);
+        } else {
+            env.editor_is_preview = is_preview;
+        }
         env.ts_file_references = extensions.is_some_and(|ext| ext.menu_command_owners.contains_key("typescript.findAllFileReferences"));
         contributions::for_each_with_extensions(menu, MenuId::EditorTitleContext, &env, extensions, |m, cmd_id, title, sub, is_extension| {
             if is_extension {
@@ -245,7 +249,7 @@ pub(crate) fn tab_menu(
                 return;
             }
             if let Some((label, cmd, enabled, act)) =
-                map_tab_context_entry(cmd_id, title, is_preview, leaf_count, nls)
+                map_tab_context_entry(cmd_id, title, env.editor_is_preview, leaf_count, nls)
             {
                 // editor.contribution.ts:422–423 evaluates the clicked group, even if inactive.
                 let enabled = enabled && position.is_none_or(|(index, count, _)| match act {
@@ -266,7 +270,7 @@ pub(crate) fn tab_menu(
                 let id = if let Some(sc) = tab_context_shortcut(cmd_id, keymap.platform()) {
                     m.item(final_label).shortcut(sc).disabled(!enabled).id()
                 } else {
-                    vsc_menu_item_for_cmd(m, final_label, cmd, keymap, ctx, enabled)
+                    vsc_menu_item_for_cmd(m, final_label, cmd, keymap, env.base, enabled)
                 };
                 if enabled {
                     routes.push((id, act));
@@ -298,8 +302,9 @@ fn map_tab_context_entry<'a>(
         "revealInExplorer" => Some((ref_title, None, true, TabContextAction::RevealInExplorerView)),
         "typescript.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("typescript.findAllFileReferences")))),
         "markdown.findAllFileReferences" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("markdown.findAllFileReferences")))),
-        "workbench.action.keepEditor" => Some((ref_title, None, is_preview, TabContextAction::KeepOpen)),
-        "workbench.action.pinEditor" | "workbench.action.unpinEditor" => Some((ref_title, None, true, TabContextAction::TogglePin)),
+        "workbench.action.keepEditor" => Some((ref_title, Some(CommandId::KEEP_EDITOR), is_preview, TabContextAction::KeepOpen)),
+        "workbench.action.pinEditor" => Some((ref_title, Some(CommandId::PIN_EDITOR), true, TabContextAction::TogglePin)),
+        "workbench.action.unpinEditor" => Some((ref_title, Some(CommandId::UNPIN_EDITOR), true, TabContextAction::TogglePin)),
         "workbench.action.splitEditor" => Some((t(nk::MI_SPLIT_RIGHT), Some(CommandId::SPLIT_EDITOR), true, TabContextAction::SplitRight)),
         "workbench.action.reopenWithEditor" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.reopenWithEditor")))),
         "workbench.action.moveEditorToNewWindow" => Some((ref_title, None, true, TabContextAction::CatalogCommand(CommandId("workbench.action.moveEditorToNewWindow")))),

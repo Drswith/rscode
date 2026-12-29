@@ -131,7 +131,7 @@ pub(super) fn render_group_tab_bar(
                     for (idx, tab) in group.tabs.iter().enumerate() {
                         let is_active = idx == active_idx;
                         let is_hovered = ctx.hovered_tab == Some(tab.id);
-                        let show_close_glyph = tab.is_dirty || is_active || is_hovered;
+                        let show_close_glyph = tab.is_sticky || tab.is_dirty || is_active || is_hovered;
                         let next_is_active = idx + 1 == active_idx;
                         let git_status = ctx
                             .workspace_index
@@ -183,7 +183,7 @@ pub(super) fn render_group_tab_bar(
                         super::reorder::tab(ui, &tab_resp, group.id, tab.id, idx, pal.active_fg, events);
                         let tab_ctx_act = tab_menu(
                             ui, &tab_resp, close_hovered && ui.input().secondary, tab.is_preview,
-                            Some((idx, group.tabs.len(), tab.language)), ctx.leaf_count,
+                            Some((idx, group.tabs.len(), tab)), ctx.leaf_count,
                             ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
                         );
                         if tab_ctx_act != TabContextAction::None {
@@ -523,6 +523,8 @@ fn render_tab_inner(
         });
     }
     // tabs.css:86–87 reserves the 16px Codicon plus 2px on both sides for hit testing.
+    let dirty_pin = tab.is_sticky && tab.is_dirty;
+    let unpin_hover = dirty_pin && crate::vsc_ui::hit::ink_hover(ui, "unpin", None);
     let (_, close_r) = ui
         .container(Style::row().size(close_slot_size, CLOSE_SLOT_SIZE)
             .pr(if ctx.shell_metrics.is_modern() { 0.0 } else { CLASSIC_ACTION_PAD })
@@ -536,7 +538,10 @@ fn render_tab_inner(
         })
         .active(|s| s.bg(pal.toolbar_active_bg))
         .children_with_response(|ui| {
-            if tab.is_dirty && !(ctx.shell_metrics.is_modern() && is_hovered) {
+            if tab.is_sticky {
+                let icon = if dirty_pin && !unpin_hover { "pinned-dirty" } else { "pinned" };
+                render_codicon(ui, ctx.icons, ctx.font_kinds, icon, "⚑", 16.0, base_fg);
+            } else if tab.is_dirty && !(ctx.shell_metrics.is_modern() && is_hovered) {
                 render_codicon(
                     ui, ctx.icons, ctx.font_kinds, "circle-filled", "●", 10.0, text_color,
                 );
@@ -547,15 +552,27 @@ fn render_tab_inner(
                     .text_color(crate::vsc_ui::diagonal_ink(base_fg));
             }
         });
+    if dirty_pin {
+        crate::vsc_ui::hit::record_ink(ui, "unpin", &close_r);
+    }
     if close_r.hovered() || close_r.secondary_clicked() {
         *close_hovered = true;
         ui.set_cursor(CursorIcon::Pointer);
     }
     if crate::vsc_ui::VscButton::clicked_inside(ui, &close_r, true) {
-        events.close_tab = Some((group_id, idx));
+        if tab.is_sticky {
+            events.tab_context_action = Some((group_id, idx, TabContextAction::TogglePin));
+        } else {
+            events.close_tab = Some((group_id, idx));
+        }
     }
+    let (label, command) = if tab.is_sticky {
+        ("Unpin Editor", CommandId::UNPIN_EDITOR)
+    } else {
+        ("Close", CommandId::CLOSE_ACTIVE_EDITOR)
+    };
     workbench_tooltip(
-        ui, &close_r, "Close", Some(CommandId::CLOSE_ACTIVE_EDITOR),
+        ui, &close_r, label, Some(command),
         Side::Bottom, ctx.keymap, ctx.when_ctx,
     );
 }

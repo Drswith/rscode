@@ -327,8 +327,10 @@ impl WorkbenchApp {
         if tab_idx >= group.tabs.len() {
             return;
         }
-        group.active_tab = tab_idx;
-        self.editor_groups.focus_group(group_id);
+        if !matches!(action, TabContextAction::TogglePin | TabContextAction::KeepOpen) {
+            group.active_tab = tab_idx;
+            self.editor_groups.focus_group(group_id);
+        }
         let rel_path = self
             .editor_groups
             .root
@@ -337,13 +339,14 @@ impl WorkbenchApp {
             .map(|t| t.rel_path.clone());
         match action {
             TabContextAction::None => {}
-            TabContextAction::Close => self.execute_command(CommandId::CLOSE_ACTIVE_EDITOR),
+            TabContextAction::Close => self.request_close(&[group_id], crate::group_modal::CloseTarget::Tab(tab_idx)),
             TabContextAction::CloseOthers => self.execute_command(CommandId::CLOSE_OTHER_EDITORS),
             TabContextAction::CloseToRight => {
                 self.execute_command(CommandId::CLOSE_EDITORS_TO_THE_RIGHT);
             }
             TabContextAction::CloseSaved => self.execute_command(CommandId::CLOSE_SAVED_EDITORS),
-            TabContextAction::CloseAll | TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
+            TabContextAction::CloseAll => self.request_close(&[group_id], crate::group_modal::CloseTarget::All),
+            TabContextAction::CloseGroup => self.request_close_editor_group(group_id),
             TabContextAction::OpenFilePicker => self.execute_command(CommandId::QUICK_OPEN),
             TabContextAction::ConfigureEditors { tabs } => {
                 self.open_settings_editor();
@@ -360,10 +363,12 @@ impl WorkbenchApp {
                 );
             }
             TabContextAction::KeepOpen | TabContextAction::TogglePin => {
-                if let Some(group) = self.editor_groups.root.find_group_mut(group_id)
-                    && let Some(tab) = group.tabs.get_mut(tab_idx)
-                {
-                    tab.pin();
+                if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
+                    if action == TabContextAction::TogglePin {
+                        group.set_sticky(tab_idx, !group.tabs[tab_idx].is_sticky);
+                    } else {
+                        group.tabs[tab_idx].pin();
+                    }
                 }
             }
             TabContextAction::SplitRight | TabContextAction::SplitLeft

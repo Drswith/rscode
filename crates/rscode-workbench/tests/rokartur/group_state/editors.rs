@@ -206,11 +206,11 @@ fn unsaved_text_survives_editor_limit_and_dirty_exclusion_changes() {
     assert_eq!(names(&h)[1], "dirty.txt");
 }
 #[test]
-#[ignore = "explicit difference suite"]
 fn restoring_a_pinned_third_file_keeps_it_first_in_tab_order() {
     let (ws, mut h) = files(3);
     run(&mut h, CommandId("workbench.action.pinEditor"));
     let h = restart(&ws, h);
+    assert!(active(&h).is_sticky);
     let actual = names(&h);
     assert!(
         actual == ["c.txt", "a.txt", "b.txt"],

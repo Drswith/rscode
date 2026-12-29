@@ -48,7 +48,7 @@ impl WorkbenchApp {
         env.right_group = last.first_leaf_id() != self.editor_groups.active_group_id;
         env.editor_enable_preview = self.workbench_enable_preview;
         env.editor_is_preview = tab.is_some_and(|t| t.is_preview);
-        env.editor_is_pinned = tab.is_some_and(|t| !t.is_preview);
+        env.editor_is_dirty = tab.is_some_and(|t| t.is_dirty);
         env.side_by_side_active = tab.is_some_and(|t| {
             matches!(t.kind, TabKind::Diff { diff_id } if self.diff_tabs.contains_key(&diff_id))
         });
@@ -173,6 +173,9 @@ impl MenuWhenEnv {
             | CommandId::CLOSE_ALL_GROUPS => {
                 self.active_editor.is_some() || self.multiple_editor_groups
             }
+            CommandId::KEEP_EDITOR => self.editor_is_preview,
+            CommandId::PIN_EDITOR => self.active_editor.is_some() && !self.editor_is_pinned,
+            CommandId::UNPIN_EDITOR => self.editor_is_pinned,
             CommandId::CLOSE_OTHER_EDITORS => self.multiple_tabs,
             CommandId::CLOSE_EDITORS_TO_THE_RIGHT => self.tabs_to_right,
             CommandId::CLOSE_SAVED_EDITORS => self.active_editor.is_some(),

@@ -212,6 +212,7 @@ impl WorkbenchApp {
             language: lang,
             kind: TabKind::Text,
             is_preview: preview,
+            is_sticky: false,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,
@@ -376,6 +377,7 @@ impl WorkbenchApp {
             language: lang,
             kind: TabKind::Text,
             is_preview: preview,
+            is_sticky: false,
             is_dirty,
             cursor_line: line_1,
             cursor_col: col_1,
@@ -481,16 +483,15 @@ impl WorkbenchApp {
 
     pub(crate) fn sync_active_metadata(&mut self) {
         self.editor_group_count = self.editor_groups.leaf_count();
-        let Some(active_group_id) = self.editor_groups.active_group().map(|g| g.id) else {
+        let group = self.editor_groups.active_group();
+        let tab = group.and_then(EditorGroup::active_tab_ref);
+        self.nav_history.sync_active_tab(tab);
+        let (Some(group), Some(tab)) = (group, tab) else {
             return;
         };
-        let Some((tab_id, buf_id)) = self
-            .editor_groups
-            .root
-            .find_group(active_group_id)
-            .and_then(EditorGroup::active_tab_ref)
-            .and_then(|t| self.path_to_buffer.get(&t.rel_path).map(|&id| (t.id, id)))
-        else {
+        let active_group_id = group.id;
+        let tab_id = tab.id;
+        let Some(&buf_id) = self.path_to_buffer.get(&tab.rel_path) else {
             return;
         };
         let Some(entry) = self.buffers.get_mut(&buf_id) else {

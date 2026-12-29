@@ -36,6 +36,7 @@ pub struct NavHistory {
     back: Vec<NavLocation>,
     forward: Vec<NavLocation>,
     recent_files: Vec<PathBuf>,
+    active_tab: Option<u64>,
     max_history: usize,
     max_mru: usize,
 }
@@ -54,6 +55,7 @@ impl NavHistory {
             back: Vec::new(),
             forward: Vec::new(),
             recent_files: Vec::new(),
+            active_tab: None,
             max_history: max_history.max(1),
             max_mru: max_mru.max(1),
         }
@@ -124,6 +126,18 @@ impl NavHistory {
     #[must_use]
     pub fn forward_len(&self) -> usize {
         self.forward.len()
+    }
+
+    pub(crate) fn sync_active_tab(&mut self, tab: Option<&crate::EditorTab>) {
+        let id = tab.map(|tab| tab.id);
+        if self.active_tab != id {
+            self.active_tab = id;
+            if let Some(tab) = tab
+                && self.recent_files.contains(&tab.rel_path)
+            {
+                self.record_opened_file(&tab.rel_path);
+            }
+        }
     }
 
     /// Promotes `path` to the front of the MRU list, deduplicating earlier entries.

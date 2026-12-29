@@ -114,7 +114,6 @@ fn simple_file_dialog_shows_hidden_and_subdirectories() {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn dirty_file_prompt_names_the_target() {
     let (_tmp, mut h) = workspace();
     assert!(h.app.open_file(Path::new("a.txt"), false));

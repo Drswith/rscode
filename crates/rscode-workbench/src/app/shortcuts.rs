@@ -96,7 +96,7 @@ impl WorkbenchApp {
                 self.references_popup.close();
                 return;
             }
-            if self.hover_card.open {
+            if self.hover_card.open || self.hover_card.pending_req_id.is_some() {
                 self.hover_card.close();
                 return;
             }

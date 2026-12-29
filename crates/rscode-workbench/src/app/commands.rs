@@ -4,6 +4,7 @@ mod layout;
 
 pub(super) use layout::register as register_layout;
 
+use crate::group_modal::CloseTarget;
 use crate::{
     ActivityView, CommandId, EditCommand, EditorGroup, ExplorerInlineEdit, FindWidgetAction,
     InlineEditKind, PanelTab, PathBuf, QuickInputMode, SplitAxis, ViewContainerId, ViewSlot,
@@ -186,12 +187,22 @@ impl WorkbenchApp {
                 self.sync_active_metadata();
             }
             CommandId::CLOSE_EDITOR_GROUP => self.request_close_editor_group(self.editor_groups.active_group_id),
-            CommandId::CLOSE_ALL_EDITORS | CommandId::CLOSE_ALL_GROUPS => {
-                for gid in self.editor_groups.leaf_ids() { self.request_close_editor_group(gid); }
+            CommandId::PIN_EDITOR | CommandId::UNPIN_EDITOR | CommandId::KEEP_EDITOR => {
+                if let Some(group) = self.editor_groups.active_group_mut() {
+                    if id == CommandId::KEEP_EDITOR {
+                        if let Some(tab) = group.active_tab_mut() { tab.pin(); }
+                    } else {
+                        group.set_sticky(group.active_tab, id == CommandId::PIN_EDITOR);
+                    }
+                }
             }
-            CommandId::CLOSE_OTHER_EDITORS => { let r = self.editor_groups.close_other_tabs(self.editor_groups.active_group_id); self.release_closed_tabs(r); }
+            CommandId::CLOSE_ALL_EDITORS | CommandId::CLOSE_ALL_GROUPS => {
+                let target = if id == CommandId::CLOSE_ALL_GROUPS { CloseTarget::Group } else { CloseTarget::All };
+                self.request_close(&self.editor_groups.leaf_ids(), target);
+            }
+            CommandId::CLOSE_OTHER_EDITORS => self.request_close(&[self.editor_groups.active_group_id], CloseTarget::Others),
             CommandId::CLOSE_SAVED_EDITORS => { let r = self.editor_groups.close_saved_tabs(self.editor_groups.active_group_id, self.close_empty_groups); self.release_closed_tabs(r); }
-            CommandId::CLOSE_EDITORS_TO_THE_RIGHT => { let r = self.editor_groups.close_tabs_to_right(self.editor_groups.active_group_id); self.release_closed_tabs(r); }
+            CommandId::CLOSE_EDITORS_TO_THE_RIGHT => self.request_close(&[self.editor_groups.active_group_id], CloseTarget::Right),
             CommandId::JOIN_ALL_GROUPS => {
                 self.editor_groups.join_all_groups();
                 self.group_more_menu_open = None;
@@ -216,20 +227,7 @@ impl WorkbenchApp {
                     self.sync_active_metadata();
                 }
             }
-            CommandId::CLOSE_ACTIVE_EDITOR => {
-                let closing_path = self
-                    .editor_groups
-                    .active_group()
-                    .and_then(EditorGroup::active_tab_ref)
-                    .map(|t| t.rel_path.clone());
-                self.editor_groups
-                    .close_active_tab_or_group_with_policy(self.close_empty_groups);
-                self.prune_unreferenced_diff_tabs();
-                if let Some(rel) = closing_path {
-                    self.close_buffer_if_unreferenced(&rel);
-                }
-                self.sync_active_metadata();
-            }
+            CommandId::CLOSE_ACTIVE_EDITOR => self.close_active_editor(),
             CommandId::OPEN_SETTINGS => self.open_settings_editor(),
             CommandId::OPEN_GLOBAL_KEYBINDINGS => self.open_keybindings_editor(),
             CommandId::OPEN_KEYBINDINGS_JSON => self.open_keybindings_json_command(),

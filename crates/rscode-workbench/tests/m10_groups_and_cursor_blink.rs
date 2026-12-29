@@ -95,6 +95,7 @@ fn make_tab(id: u64, name: &str, dirty: bool) -> EditorTab {
         language: LanguageId::Rust,
         kind: TabKind::Text,
         is_preview: false,
+        is_sticky: false,
         is_dirty: dirty,
         cursor_line: 1,
         cursor_col: 1,
@@ -361,6 +362,11 @@ fn group_management_commands_and_k_u_chord() {
         .push(make_tab(6, "f.rs", false));
     app.editor_groups.active_group_mut().unwrap().active_tab = 1; // e.rs
     app.execute_command(CommandId::CLOSE_OTHER_EDITORS);
+    assert_eq!(app.pending_close_group.as_ref().unwrap().dirty_titles, ["b.rs"]);
+    app.resolve_pending_group_close(rscode_workbench::DirtyGroupCloseAction::Cancel);
+    assert_eq!(app.editor_groups.active_group().unwrap().tabs.len(), 3);
+    app.execute_command(CommandId::CLOSE_OTHER_EDITORS);
+    app.resolve_pending_group_close(rscode_workbench::DirtyGroupCloseAction::DontSave);
     assert_eq!(app.editor_groups.active_group().unwrap().tabs.len(), 1);
     assert_eq!(
         app.editor_groups

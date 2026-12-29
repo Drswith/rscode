@@ -140,6 +140,7 @@ impl WorkbenchApp {
             language: LanguageId::Json,
             kind: TabKind::KeybindingsEditor,
             is_preview: false,
+            is_sticky: false,
             is_dirty: false,
             cursor_line: 1,
             cursor_col: 1,
@@ -552,6 +553,7 @@ impl WorkbenchApp {
             ctx |= WhenContext::IN_KEYBINDINGS_EDITOR | WhenContext::EDITOR_READONLY;
         }
         if let Some(tab) = tab {
+            ctx.set(WhenContext::ACTIVE_EDITOR_IS_PINNED, tab.is_sticky);
             match tab.kind {
                 TabKind::SettingsEditor => {
                     ctx |= WhenContext::IN_SETTINGS_EDITOR | WhenContext::EDITOR_READONLY;

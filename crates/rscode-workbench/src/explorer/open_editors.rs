@@ -83,10 +83,13 @@ pub fn render_open_editors_pane(app: &mut WorkbenchApp, ui: &mut Ui<'_>) {
                 .find_group(group_id)
                 .and_then(|g| g.tabs.iter().position(|t| t.id == tab_id))
             {
-                app.editor_groups
-                    .close_tab_in_group_with_policy(group_id, idx, app.close_empty_groups);
-                app.prune_unreferenced_diff_tabs();
-                app.sync_active_metadata();
+                if let Some(group) = app.editor_groups.root.find_group_mut(group_id)
+                    && group.tabs[idx].is_sticky
+                {
+                    group.set_sticky(idx, false);
+                } else {
+                    app.request_close(&[group_id], crate::group_modal::CloseTarget::Tab(idx));
+                }
             }
         }
     }
@@ -172,7 +175,10 @@ fn render_group_node(
                                     .container(Style::row().size(14, 14).rounded(3).center())
                                     .hover(|s| s.bg(hover_bg))
                                     .children_with_response(|ui| {
-                                        if tab.is_dirty {
+                                        if tab.is_sticky {
+                                            let icon = if tab.is_dirty { "pinned-dirty" } else { "pinned" };
+                                            render_codicon(ui, icons, font_kinds, icon, "•", 11.0, muted);
+                                        } else if tab.is_dirty {
                                             render_codicon(ui, icons, font_kinds, "circle-filled", "●", 9.0, fg);
                                         } else {
                                             render_codicon(ui, icons, font_kinds, "close", "×", 11.0, muted);

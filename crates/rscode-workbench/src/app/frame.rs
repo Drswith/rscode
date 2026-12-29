@@ -163,6 +163,7 @@ impl App for WorkbenchApp {
                     &self.active_theme,
                     icons,
                     self.font_kinds,
+                    self.keymap.platform(),
                 );
                 if act != DirtyGroupCloseAction::None {
                     self.resolve_pending_group_close(act);

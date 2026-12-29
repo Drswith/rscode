@@ -18,6 +18,20 @@ pub struct PendingGroupClose {
     pub dirty_titles: Vec<String>,
     /// Workspace-relative paths of dirty tabs in the target group (deduplicated).
     pub dirty_paths: Vec<PathBuf>,
+    // A dialog can outlive a reorder or a replacement in the same tab slot.
+    tabs: Vec<(u64, u64, PathBuf)>,
+    dirty_buffers: Vec<Option<crate::BufferId>>,
+    groups: Vec<u64>,
+    target: CloseTarget,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseTarget {
+    Tab(usize),
+    Others,
+    Right,
+    All,
+    Group,
 }
 
 /// User action emitted by the dirty-group close confirmation modal.
@@ -94,9 +108,11 @@ pub(crate) fn render_dirty_group_close_modal(
     theme: &ThemePackage,
     icons: &VsCodeIconTheme,
     font_kinds: WorkbenchFontKinds,
+    platform: rscode_workspace::Platform,
 ) -> DirtyGroupCloseAction {
     let modal_w = 420.0_f32.min(viewport.w.max(240.0));
-    let listed = pending.dirty_titles.len().min(6);
+    let count = pending.dirty_titles.len();
+    let listed = if count == 1 { 0 } else { count.min(6) };
     let modal_h = (132.0 + listed as f32 * 18.0).min(280.0);
     let x = (viewport.x + (viewport.w - modal_w) * 0.5).max(viewport.x);
     let y = (viewport.y + (viewport.h - modal_h) * 0.35).max(viewport.y);
@@ -119,42 +135,51 @@ pub(crate) fn render_dirty_group_close_modal(
                     ui.column().gap(8).children(|ui| {
                         ui.row().gap(8).items_center().children(|ui| {
                             render_codicon(ui, icons, font_kinds, "warning", "⚠", 18.0, warn_fg);
-                            ui.text("Do you want to save the changes?")
-                                .text_size(14)
-                                .font_semibold()
-                                .text_color(fg);
+                            let heading = if let [title] = pending.dirty_titles.as_slice() {
+                                ui.text(format_args!("Do you want to save the changes you made to {title}?"))
+                            } else {
+                                ui.text(format_args!("Do you want to save the changes to the following {count} files?"))
+                            };
+                            heading.text_size(14).font_semibold().text_color(fg).line_clamp(2);
                         });
-                        let count = pending.dirty_titles.len();
-                        let subtitle = if count == 1 {
-                            "1 unsaved file in this editor group will be closed."
-                        } else {
-                            "Unsaved files in this editor group will be closed."
-                        };
-                        ui.text(subtitle).text_size(12).text_color(muted);
-                        ui.column().gap(2).pl(24).children(|ui| {
-                            for title in pending.dirty_titles.iter().take(6) {
-                                ui.text(title.as_str()).text_size(12).text_color(fg);
-                            }
-                            if count > 6 {
-                                ui.text(format_args!("...and {} more", count - 6))
-                                    .text_size(11)
-                                    .text_color(muted);
-                            }
-                        });
+                        if listed > 0 {
+                            ui.column().gap(2).pl(24).children(|ui| {
+                                for title in pending.dirty_titles.iter().take(listed) {
+                                    ui.text(title.as_str()).text_size(12).text_color(fg);
+                                }
+                                if count > listed {
+                                    ui.text(format_args!("...and {} more", count - listed))
+                                        .text_size(11)
+                                        .text_color(muted);
+                                }
+                            });
+                        }
+                        ui.text("Your changes will be lost if you don't save them.")
+                            .text_size(12)
+                            .text_color(muted);
                     });
 
                     ui.row().w_fill().gap(8).justify_end().children(|ui| {
                         use crate::vsc_ui::{VscButton, VscButtonKind};
-                        if VscButton::show(ui, "Cancel", VscButtonKind::Secondary, true).clicked() {
-                            action = DirtyGroupCloseAction::Cancel;
-                        }
-                        if VscButton::show(ui, "Don't Save", VscButtonKind::Danger, true).clicked() {
-                            action = DirtyGroupCloseAction::DontSave;
-                        }
-                        if VscButton::show(ui, "Save All & Close", VscButtonKind::Primary, true)
-                            .clicked()
-                        {
-                            action = DirtyGroupCloseAction::SaveAllAndClose;
+                        use DirtyGroupCloseAction::{Cancel, DontSave, SaveAllAndClose};
+                        let primary = if matches!(pending.target, CloseTarget::Tab(_)) {
+                            "Save"
+                        } else {
+                            "Save All & Close"
+                        };
+                        let save = (primary, VscButtonKind::Primary, SaveAllAndClose);
+                        let cancel = ("Cancel", VscButtonKind::Secondary, Cancel);
+                        let discard = ("Don't Save", VscButtonKind::Danger, DontSave);
+                        // dialog.ts rearrangeButtons keeps Cancel next to the primary action.
+                        let buttons = if cfg!(windows) && platform != rscode_workspace::Platform::MacOs {
+                            [save, discard, cancel]
+                        } else {
+                            [discard, cancel, save]
+                        };
+                        for (label, kind, result) in buttons {
+                            if VscButton::show(ui, label, kind, true).clicked() {
+                                action = result;
+                            }
                         }
                     });
                 });
@@ -163,29 +188,169 @@ pub(crate) fn render_dirty_group_close_modal(
 }
 
 impl crate::WorkbenchApp {
-    /// Attempts to close `group_id`, opening a confirmation modal if any tab is dirty.
+    /// Close Editor without an explicit target respects keyboard protection for sticky tabs.
+    pub(crate) fn close_active_editor(&mut self) {
+        let Some(group) = self.editor_groups.active_group() else {
+            return;
+        };
+        let Some(active) = group.active_tab_ref() else {
+            self.request_close_editor_group(group.id);
+            return;
+        };
+        if active.is_sticky
+            && !matches!(
+                self.resolved_settings()
+                    .effective_value("workbench.editor.preventPinnedEditorClose", None)
+                    .as_ref()
+                    .and_then(|v| v.as_str()),
+                Some("never" | "mouse")
+            )
+        {
+            // editorCommands.ts:809–829 prefers an ordinary editor in this group.
+            let recent = self.nav_history.recent_files();
+            let next = self
+                .editor_groups
+                .leaf_ids()
+                .into_iter()
+                .filter_map(|id| {
+                    let g = self.editor_groups.root.find_group(id)?;
+                    g.tabs
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .filter(|(_, t)| !t.is_sticky)
+                        .map(|(i, t)| {
+                            let rank = recent
+                                .iter()
+                                .position(|p| *p == t.rel_path)
+                                .unwrap_or(usize::MAX);
+                            (id != group.id, rank, id, i)
+                        })
+                        .min_by_key(|item| item.1)
+                })
+                .min();
+            if let Some((_, _, id, index)) = next {
+                self.editor_groups.focus_group(id);
+                if let Some(g) = self.editor_groups.active_group_mut() {
+                    g.active_tab = index;
+                }
+                self.focus_editor_pending = true;
+                self.sync_active_metadata();
+            }
+            return;
+        }
+        self.request_close(&[group.id], CloseTarget::Tab(group.active_tab));
+    }
+
+    /// Closing a group explicitly includes its sticky editors.
     pub fn request_close_editor_group(&mut self, group_id: u64) {
+        self.request_close(&[group_id], CloseTarget::Group);
+    }
+
+    pub(crate) fn request_close(&mut self, groups: &[u64], target: CloseTarget) {
+        if self.pending_close_group.is_some() || groups.is_empty() {
+            return;
+        }
         self.group_more_menu_open = None;
-        let mut dirty_titles = Vec::new();
-        let mut dirty_paths = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        if let Some(group) = self.editor_groups.root.find_group(group_id) {
-            for tab in &group.tabs {
-                if tab.is_dirty && seen.insert(tab.rel_path.clone()) {
-                    dirty_titles.push(tab.title.clone());
-                    dirty_paths.push(tab.rel_path.clone());
+        let mut pending = PendingGroupClose {
+            group_id: groups[0],
+            dirty_titles: Vec::new(),
+            dirty_paths: Vec::new(),
+            tabs: Vec::new(),
+            dirty_buffers: Vec::new(),
+            groups: groups.to_vec(),
+            target,
+        };
+        for &id in groups {
+            let Some(group) = self.editor_groups.root.find_group(id) else {
+                continue;
+            };
+            for (i, tab) in group.tabs.iter().enumerate() {
+                let selected = match target {
+                    CloseTarget::Tab(index) => i == index,
+                    CloseTarget::Group => true,
+                    CloseTarget::All => !tab.is_sticky,
+                    CloseTarget::Others => !tab.is_sticky && i != group.active_tab,
+                    CloseTarget::Right => !tab.is_sticky && i > group.active_tab,
+                };
+                if !selected {
+                    continue;
+                }
+                pending.tabs.push((id, tab.id, tab.rel_path.clone()));
+                if tab.is_dirty && !pending.dirty_paths.contains(&tab.rel_path) {
+                    if matches!(target, CloseTarget::Tab(_))
+                        && self
+                            .editor_groups
+                            .leaf_ids()
+                            .iter()
+                            .filter(|&&other| other != id)
+                            .filter_map(|&other| self.editor_groups.root.find_group(other))
+                            .any(|g| {
+                                g.tabs.iter().any(|t| {
+                                    t.rel_path == tab.rel_path && t.kind == crate::TabKind::Text
+                                })
+                            })
+                    {
+                        continue;
+                    }
+                    pending
+                        .dirty_buffers
+                        .push(self.path_to_buffer.get(&tab.rel_path).copied());
+                    pending.dirty_titles.push(tab.title.clone());
+                    pending.dirty_paths.push(tab.rel_path.clone());
                 }
             }
         }
-        if dirty_paths.is_empty() {
-            self.force_close_editor_group(group_id);
+        if pending.dirty_paths.is_empty() {
+            self.finish_close(pending);
         } else {
-            self.pending_close_group = Some(PendingGroupClose {
-                group_id,
-                dirty_titles,
-                dirty_paths,
-            });
+            self.pending_close_group = Some(pending);
         }
+    }
+
+    fn finish_close(&mut self, pending: PendingGroupClose) {
+        let mut removed = Vec::new();
+        for (id, tab_id, path) in pending.tabs.into_iter().rev() {
+            let Some(group) = self.editor_groups.root.find_group_mut(id) else {
+                continue;
+            };
+            let Some(index) = group
+                .tabs
+                .iter()
+                .position(|t| t.id == tab_id && t.rel_path == path)
+            else {
+                continue;
+            };
+            let tab = &group.tabs[index];
+            if tab.is_dirty && !pending.dirty_paths.contains(&path) {
+                let shared =
+                    matches!(pending.target, CloseTarget::Tab(_)) && pending.dirty_paths.is_empty();
+                if !shared {
+                    continue;
+                }
+            }
+            if tab.is_sticky && !matches!(pending.target, CloseTarget::Group | CloseTarget::Tab(_))
+            {
+                continue;
+            }
+            if let Some(tab) = group.close_tab(index) {
+                removed.push(tab);
+            }
+        }
+        if pending.target == CloseTarget::Group || self.close_empty_groups {
+            for id in pending.groups {
+                if self
+                    .editor_groups
+                    .root
+                    .find_group(id)
+                    .is_some_and(|g| g.tabs.is_empty())
+                {
+                    self.editor_groups.close_group(id);
+                }
+            }
+        }
+        self.release_closed_tabs(removed);
+        self.focus_editor_pending = true;
     }
 
     /// Resolves the dirty-group close confirmation modal (`Save All & Close` / `Don't Save` / `Cancel`).
@@ -193,6 +358,16 @@ impl crate::WorkbenchApp {
         let Some(pending) = self.pending_close_group.take() else {
             return;
         };
+        // Reopening a path can replace a buffer while the old dialog is still visible.
+        if pending
+            .dirty_paths
+            .iter()
+            .zip(&pending.dirty_buffers)
+            .any(|(path, id)| self.path_to_buffer.get(path) != id.as_ref())
+        {
+            self.focus_editor_pending = true;
+            return;
+        }
         match action {
             DirtyGroupCloseAction::None => {
                 self.pending_close_group = Some(pending);
@@ -201,19 +376,23 @@ impl crate::WorkbenchApp {
                 self.focus_editor_pending = true;
             }
             DirtyGroupCloseAction::DontSave => {
-                self.force_close_editor_group(pending.group_id);
+                self.finish_close(pending);
             }
             DirtyGroupCloseAction::SaveAllAndClose => {
                 let mut all_saved = true;
                 for rel in &pending.dirty_paths {
-                    if let Some(&buf_id) = self.path_to_buffer.get(rel)
-                        && !self.save_buffer_by_id(buf_id)
+                    let Some(&buf_id) = self.path_to_buffer.get(rel) else {
+                        all_saved = false;
+                        break;
+                    };
+                    if (rel.is_relative() && self.workspace_index.is_none())
+                        || !self.save_buffer_by_id(buf_id)
                     {
                         all_saved = false;
                     }
                 }
                 if all_saved {
-                    self.force_close_editor_group(pending.group_id);
+                    self.finish_close(pending);
                 } else {
                     self.pending_close_group = Some(pending);
                 }
@@ -267,15 +446,25 @@ pub(crate) fn render_untitled_workspace_close_modal(
                 .children(|ui| {
                     ui.column().gap(6).children(|ui| {
                         ui.row().gap(8).items_center().children(|ui| {
-                            render_codicon(ui, icons, app.font_kinds, "warning", "⚠", 16.0, warn_fg);
+                            render_codicon(
+                                ui,
+                                icons,
+                                app.font_kinds,
+                                "warning",
+                                "⚠",
+                                16.0,
+                                warn_fg,
+                            );
                             ui.text("Do you want to save your workspace configuration?")
                                 .text_sm()
                                 .font_semibold()
                                 .text_color(fg);
                         });
-                        ui.text("Save as a .code-workspace file, keep for next session, or discard.")
-                            .text_size(11)
-                            .text_color(muted);
+                        ui.text(
+                            "Save as a .code-workspace file, keep for next session, or discard.",
+                        )
+                        .text_size(11)
+                        .text_color(muted);
                     });
                     ui.row().w_fill().gap(6).justify_end().children(|ui| {
                         use crate::vsc_ui::{VscButton, VscButtonKind};
@@ -320,7 +509,8 @@ pub(crate) fn render_untitled_workspace_close_modal(
                 .and_then(|r| r.root_path.parent())
                 .map(std::path::Path::to_path_buf)
             {
-                app.multi_root.pending_save_workspace = Some(parent.join("workspace.code-workspace"));
+                app.multi_root.pending_save_workspace =
+                    Some(parent.join("workspace.code-workspace"));
             }
         }
     }

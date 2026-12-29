@@ -47,6 +47,8 @@ bitflags! {
         const IN_SETTINGS_EDITOR         = 1 << 17;
         /// `inKeybindingsEditor` (V2.5 M14)
         const IN_KEYBINDINGS_EDITOR      = 1 << 18;
+        /// `activeEditorIsPinned` (sticky tab)
+        const ACTIVE_EDITOR_IS_PINNED    = 1 << 19;
     }
 }
 
@@ -74,6 +76,7 @@ impl WhenContext {
             "terminalProcessSupported" => Self::TERMINAL_PROCESS_SUPPORTED,
             "inSettingsEditor" => Self::IN_SETTINGS_EDITOR,
             "inKeybindingsEditor" => Self::IN_KEYBINDINGS_EDITOR,
+            "activeEditorIsPinned" => Self::ACTIVE_EDITOR_IS_PINNED,
             _ => return None,
         };
         Some(flag)
