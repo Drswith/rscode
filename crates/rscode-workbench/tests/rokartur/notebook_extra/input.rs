@@ -119,7 +119,6 @@ fn rows(count: usize) -> Vec<Value> {
 }
 
 #[test]
-#[ignore = "explicit difference suite"]
 fn the_window_edge_presses_the_notebook_list_scrollbar() {
     let (_ws, mut h) = book(&rows(40));
     assert!(
@@ -130,11 +129,15 @@ fn the_window_edge_presses_the_notebook_list_scrollbar() {
         h.app.last_layout.bounds.right() - 1.,
         area(&h).bottom() - 20.,
     );
+    assert!(pos.0 >= area(&h).right());
+    let before = selection(&h);
     assert_eq!(scroll(&h), 0.);
     h.move_to(pos);
+    assert_eq!(scroll(&h), 0.);
     h.press_at(pos);
     h.release_at(pos);
     h.settle();
+    assert_eq!(selection(&h), before);
     assert!(
         scroll(&h) > 0.,
         "[RK-7331] Clicking one pixel from the window edge below the thumb should scroll the 40-cell notebook, offset remained zero"

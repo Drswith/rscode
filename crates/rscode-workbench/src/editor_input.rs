@@ -27,6 +27,9 @@ impl WorkbenchApp {
         if let Some(view) = self.tab_views.get_mut(&tab_id) {
             view.last_rect = rect;
         }
+        if self.handle_vertical_scrollbar(ui, group_id, tab_id, resp) {
+            return (preedit, preedit_cursor);
+        }
 
         // Mouse wheel scrolling (tracks hover inside this pane, honoring word wrap visual rows).
         if resp.hovered() && (ui.input().scroll != 0.0 || ui.input().scroll_x != 0.0) {

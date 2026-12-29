@@ -58,10 +58,11 @@ pub(crate) fn update(
     find_open: bool,
     modal: bool,
     covered: bool,
+    edge_hover: bool,
     split: bool,
 ) -> Overlays {
     let now = ui.elapsed();
-    let hovered = view.is_some_and(|v| super::minimap::pointer_in(v.last_rect));
+    let hovered = edge_hover || view.is_some_and(|v| super::minimap::pointer_in(v.last_rect));
     let scroll = view.map(|v| (v.scroll_x, v.scroll_y));
     let cursor = (
         entry.buffer.version(),
@@ -242,20 +243,9 @@ pub(super) fn paint_scrollbar(
     if let Some(thumb) = horizontal_thumb(code, columns, cell, snap.scroll_x) {
         paint(frame, thumb);
     }
-    if rows <= 1 {
-        return;
+    if let Some(bar) = super::scrollbar::Vertical::new(rect, rows, line_height, zone) {
+        paint(frame, bar.thumb(snap.scroll_y));
     }
-    let h = (rect.h * rect.h / (rect.h + travel))
-        .floor()
-        .clamp(vsc_ui::SCROLLBAR_MIN_THUMB_HEIGHT.min(rect.h), rect.h);
-    let y = ((rect.h - h) * ((snap.scroll_y + zone) / travel).clamp(0.0, 1.0)).round();
-    let thumb = Rect::new(
-        rect.x + rect.w - OVERVIEW_RULER_WIDTH,
-        rect.y + y,
-        OVERVIEW_RULER_WIDTH,
-        h,
-    );
-    paint(frame, thumb);
 }
 
 // shortcut: The canvas has no CodeActionSet. Infer TS declaration refactors from the

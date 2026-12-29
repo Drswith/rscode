@@ -8,6 +8,7 @@ pub mod ink;
 pub mod minimap;
 pub(crate) mod overlays;
 pub mod paint;
+pub(crate) mod scrollbar;
 pub mod wrap;
 
 use std::ops::Range;

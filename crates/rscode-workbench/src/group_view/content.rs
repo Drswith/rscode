@@ -329,11 +329,16 @@ pub(super) fn render_group_body(
         );
         let editor_focus = crate::focus_zone::current_focus_zone() == crate::focus_zone::FocusZone::Editor
             && (ctx.editor_focused || ctx.focus_editor_pending);
+        let edge_hover = opts.word_wrap == crate::editor_canvas::WordWrapMode::Off
+            && entry.buffer.line_count() > 1
+            && pointer.is_some_and(|(x, y)| {
+                crate::editor_canvas::scrollbar::at_edge(last_rect, ctx.shell_metrics, ui.window_size().0, x, y)
+            });
         let overlay = crate::editor_canvas::overlays::update(
             ui, canvas_responses.is_empty(), group.id, tab.id, view, entry,
             settings, ctx.theme,
             is_group_active && !modal && (editor_focus || preview.is_some()),
-            is_group_active && ctx.find_matches.is_some(), modal, covered, ctx.leaf_count > 1,
+            is_group_active && ctx.find_matches.is_some(), modal, covered, edge_hover, ctx.leaf_count > 1,
         );
         if minimap || overlay.opacity > 0.0 || overlay.bulb || overlay.covered || overlay.decorations.is_some() {
             let mut hash = DefaultHasher::new();

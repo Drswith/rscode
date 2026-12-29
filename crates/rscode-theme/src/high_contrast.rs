@@ -1,5 +1,5 @@
 //! High-contrast defaults from Code - OSS 1.151.1 workbench/common/theme.ts,
-//! platform/theme/common/colors/{baseColors,editorColors,menuColors}.ts.
+//! platform/theme/common/colors/{baseColors,editorColors,menuColors,miscColors}.ts.
 
 use crate::tokens::ExplicitSubpaletteFlags;
 use crate::{ModernUiInputs, Rgba8, ThemePackage, WorkbenchColors};
@@ -58,6 +58,9 @@ pub(crate) struct HighContrast {
     window_active: Option<Rgba8>,
     window_inactive: Option<Rgba8>,
     surface: Option<Rgba8>,
+    scrollbar: Option<Rgba8>,
+    scrollbar_hover: Option<Rgba8>,
+    scrollbar_active: Option<Rgba8>,
     card: Option<Rgba8>,
     command_border: Option<Rgba8>,
     command_active_border: Option<Rgba8>,
@@ -130,6 +133,9 @@ impl HighContrast {
             "window.activeBorder" => &mut self.window_active,
             "window.inactiveBorder" => &mut self.window_inactive,
             "surface.border" => &mut self.surface,
+            "scrollbarSlider.background" => &mut self.scrollbar,
+            "scrollbarSlider.hoverBackground" => &mut self.scrollbar_hover,
+            "scrollbarSlider.activeBackground" => &mut self.scrollbar_active,
             "modernUI.cardBorder" => &mut self.card,
             "commandCenter.border" => &mut self.command_border,
             "commandCenter.activeBorder" => &mut self.command_active_border,
@@ -170,6 +176,18 @@ impl HighContrast {
         c.window_inactive_border = Some(self.window_inactive.unwrap_or(border));
         c.widget_surface.surface_border = self.card.or(self.surface).unwrap_or(border);
         flags.surface_border = true;
+        // miscColors.ts:56–66 multiplies the resolved contrastBorder alpha.
+        let fade = |factor: f32| border.with_alpha((f32::from(border.a) * factor).round() as u8);
+        c.widget_surface.scrollbar_slider_background = self
+            .scrollbar
+            .unwrap_or_else(|| fade(if modern.is_dark { 0.6 } else { 0.4 }));
+        c.widget_surface.scrollbar_slider_hover_background =
+            self.scrollbar_hover.unwrap_or_else(|| fade(0.8));
+        c.widget_surface.scrollbar_slider_active_background =
+            self.scrollbar_active.unwrap_or(border);
+        flags.scrollbar_bg = true;
+        flags.scrollbar_hover_bg = true;
+        flags.scrollbar_active_bg = true;
         c.title_bar_border = self.title_border.unwrap_or(border);
         c.side_bar_border = self.side_border.unwrap_or(border);
         c.tab_border = self.tab_border.unwrap_or(border);
