@@ -10,7 +10,6 @@ use crate::extensions::ExtensionsState;
 use crate::menus::builders::{
     render_explorer_blank_menu, render_explorer_row_menu,
 };
-use crate::vsc_ui::VscHoverTooltip;
 use crate::{WorkbenchFontKinds, to_cpui_color, transparent};
 
 use super::{
@@ -59,11 +58,8 @@ fn sticky_position(rows: &[CompactTreeRow], offset: f32, level: usize) -> f32 {
     (bottom_of_last_child - ROW_HEIGHT).min(top)
 }
 
-/// Compact/UX-aware Explorer tree renderer supporting `explorer.compactFolders` segments,
-/// per-segment hover underline, `Left`/`Right`/`Home`/`End` focus ring, segment-scoped context
-/// menus, `list.filterMatchBackground` span highlights, and collapsed-folder match count badges.
 #[allow(clippy::too_many_arguments)]
-pub fn render_explorer_tree_compact(
+pub(crate) fn render_with_resources(
     ui: &mut Ui<'_>,
     rows: &[CompactTreeRow],
     ux: &mut crate::explorer::compact::ExplorerUxState,
@@ -78,6 +74,8 @@ pub fn render_explorer_tree_compact(
     when_ctx: WhenContext,
     extensions: Option<&ExtensionsState>,
     nls: &rscode_workspace::nls::NlsCatalog,
+    index: Option<&crate::WorkspaceIndex>,
+    diagnostics: Option<&crate::DiagnosticsStore>,
 ) -> ExplorerAction {
     let colors = &theme.colors;
     let fg = to_cpui_color(colors.side_bar_fg);
@@ -364,7 +362,9 @@ pub fn render_explorer_tree_compact(
                 };
                 let menu_rel = target_seg.map_or(row.rel_path.as_path(), |s| s.rel_path.as_path());
                 let menu_name = target_seg.map_or(row.name.as_str(), |s| s.name.as_str());
-                VscHoverTooltip::show_explorer_row(ui, &row_resp, menu_rel.display());
+                hit.resource_hover(ui, &row_resp, crate::tooltip::ResourceLabel {
+                    index, path: menu_rel, diagnostics, is_dir: row.is_dir,
+                });
 
                 let row_resp = hit.target(row_resp);
                 if row_resp.secondary_clicked() {

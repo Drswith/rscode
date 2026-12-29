@@ -42,7 +42,24 @@ use state::{
 thread_local! {
     static CLAIMED: Cell<Option<bool>> = const { Cell::new(None) };
     static DRIVEN: Cell<Option<MenuKey>> = const { Cell::new(None) };
+    static PAINT: Cell<MenuPaint> = const { Cell::new(MenuPaint { highlighted: [None; 2], parent: None }) };
     static RENDERED: RefCell<Vec<VscMenuEntry>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Indices in the rendered entries, including separators. Logical keyboard
+/// focus can persist after a pointer has already cleared the visible highlight.
+#[derive(Clone, Copy, Default)]
+pub struct MenuPaint {
+    /// The highlighted root and child rows.
+    pub highlighted: [Option<usize>; 2],
+    /// The parent whose children are painted this frame.
+    pub parent: Option<usize>,
+}
+
+/// Highlights of the current floating menu, without activating any entries.
+#[must_use]
+pub fn active_menu_paint() -> Option<MenuPaint> {
+    active_menu_rect().map(|_| PAINT.get())
 }
 
 /// Snapshot the last rendered root menu, excluding labels painted behind the overlay.
@@ -54,8 +71,16 @@ pub fn active_menu_entries() -> Vec<VscMenuEntry> {
     }
 }
 
+/// Focus in the last rendered root menu, counting separators as entries.
+#[must_use]
+pub fn active_menu_focus_index() -> Option<usize> {
+    let index = MENU_STATE.with_borrow(|state| state.last_menu_rect.map(|_| state.focused_idx))?;
+    RENDERED.with_borrow(|items| (index < items.len()).then_some(index))
+}
+
 pub(crate) fn begin_frame(ui: &mut Ui<'_>) {
     RENDERED.with_borrow_mut(Vec::clear);
+    PAINT.set(MenuPaint::default());
     // contextMenuHandler.ts:107–110 dismisses the entire menu tree on blur.
     if !ui.window_focused() {
         reset_floating_menu_state();
@@ -179,10 +204,10 @@ pub(crate) fn pointer_context_menu(
 pub(crate) fn composite_item_menu(
     ui: &mut Ui<'_>,
     target: &Response,
+    item: Rect,
     build: impl FnOnce(&mut VscMenuBuilder),
 ) -> Option<usize> {
-    let r = glass::action_rect(target.rect());
-    let anchor = metrics::composite_anchor(r, super::VscPalette::current().modern_ui);
+    let anchor = metrics::composite_anchor(glass::action_rect(item));
     context_menu_at(ui, target, false, anchor, false, build)
 }
 
@@ -373,6 +398,10 @@ fn drive_open_menu_impl(
         return out.activated_id;
     }
 
+    PAINT.set(MenuPaint {
+        highlighted: tel.highlighted,
+        parent: out.submenu_rect.and(state.open_submenu_idx),
+    });
     if !state.keyboard_nav {
         update_submenu_hover_state(ui, &entries, &mut state, &tel, pointer, now);
     }

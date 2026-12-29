@@ -1,13 +1,92 @@
 //! Dynamic-keymap warm Hover Tooltips backed by `VscHoverTooltip` (`M10`).
 //!
-//! Uses the workbench hover delay and a 500 ms warm window within each bar.
+//! Uses the workbench hover delay and a 200 ms handoff window within each bar.
 //! Shortcut badges are resolved dynamically from
 //! [`KeychordMachine`] with zero hardcoded shortcut strings and zero steady-frame heap allocations.
 
 use std::fmt::{self, Display, Write as _};
+use std::path::{Path, PathBuf, MAIN_SEPARATOR_STR};
+use std::sync::OnceLock;
 
 use cpui::{Key, KeyCode, Mods, Response, Shortcut, Side, Ui};
 use rscode_workspace::{CommandId, KeyChord, KeyMods, KeyStroke, KeyToken, KeychordMachine, Platform, WhenContext};
+
+static HOME: OnceLock<[Option<PathBuf>; 2]> = OnceLock::new();
+
+pub(crate) fn preload_home() {
+    // Files and workspace roots may use different spellings of a symlinked home.
+    HOME.get_or_init(|| {
+        let home = std::env::home_dir().filter(|_| !cfg!(windows));
+        let canonical = home.as_ref().and_then(|p| p.canonicalize().ok().filter(|c| c != p));
+        [home, canonical]
+    });
+}
+
+fn relative_to_home<'a>(base: &'a Path, homes: &[Option<PathBuf>]) -> Option<&'a Path> {
+    homes.iter().flatten().find_map(|home| base.strip_prefix(home).ok())
+}
+
+pub(crate) struct ResourcePath<'a>(pub Option<&'a Path>, pub &'a Path);
+
+impl Display for ResourcePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let path = self.1;
+        let root = self.0.filter(|_| path.is_relative());
+        let base = root.unwrap_or(path);
+        // labels.ts tildify only replaces a directory prefix, never a partial name.
+        if let Some(rest) = HOME.get().and_then(|homes| relative_to_home(base, homes))
+            && (root.is_some() || !rest.as_os_str().is_empty())
+        {
+            f.write_str("~")?;
+            if !rest.as_os_str().is_empty() {
+                write!(f, "/{}", rest.display())?;
+            }
+        } else {
+            base.display().fmt(f)?;
+        }
+        if root.is_some() {
+            if !base.as_os_str().as_encoded_bytes().ends_with(MAIN_SEPARATOR_STR.as_bytes()) {
+                f.write_str(MAIN_SEPARATOR_STR)?;
+            }
+            path.display().fmt(f)?;
+        }
+        Ok(())
+    }
+}
+
+/// labels.ts combines the full resource path with marker and Git decorations.
+/// The lookup runs only when the hover is actually drawn.
+pub(crate) struct ResourceLabel<'a> {
+    pub index: Option<&'a crate::WorkspaceIndex>,
+    pub path: &'a Path,
+    pub diagnostics: Option<&'a crate::DiagnosticsStore>,
+    pub is_dir: bool,
+}
+
+impl Display for ResourceLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let root = self.index.map(crate::WorkspaceIndex::root);
+        ResourcePath(root, self.path).fmt(f)?;
+        if self.is_dir {
+            return Ok(());
+        }
+        let rel = root.and_then(|r| self.path.strip_prefix(r).ok()).unwrap_or(self.path);
+        if let Some(store) = self.diagnostics {
+            match store.file_problem_count(rel) {
+                0 => {}
+                1 => f.write_str(" • 1 problem in this file")?,
+                n => write!(f, " • {n} problems in this file")?,
+            }
+        }
+        if let Some(index) = self.index {
+            let status = crate::scm_view::git_status_tooltip(index.git_status_for(rel));
+            if !status.is_empty() {
+                write!(f, " • {status}")?;
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Converts an `rscode_workspace::KeyStroke` to a `cpui::Shortcut` for native menu items and `ui.kbd`.
 #[must_use]
@@ -203,6 +282,31 @@ pub fn format_command_shortcut(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resource_titles_use_the_same_path_for_absolute_and_workspace_files() {
+        preload_home();
+        let Some(home) = HOME.get().and_then(|homes| homes[0].as_deref()) else { return };
+        let root = home.join("workspace");
+        let rel = Path::new("src/notes.txt");
+        for path in [rel, root.join(rel).as_path()] {
+            assert_eq!(ResourcePath(Some(&root), path).to_string(), "~/workspace/src/notes.txt");
+        }
+        let sibling = home.with_extension("other").join(rel);
+        if !sibling.starts_with(home) {
+            assert_eq!(ResourcePath(None, &sibling).to_string(), sibling.display().to_string());
+        }
+    }
+
+    #[test]
+    fn resource_titles_accept_both_spellings_of_a_symlinked_home() {
+        let homes = [Some(PathBuf::from("/alias/u")), Some(PathBuf::from("/real/u"))];
+        for prefix in ["/alias/u", "/real/u"] {
+            let path = Path::new(prefix).join("workspace");
+            assert_eq!(relative_to_home(&path, &homes), Some(Path::new("workspace")));
+        }
+        assert_eq!(relative_to_home(Path::new("/alias/user"), &homes), None);
+    }
 
     #[test]
     fn native_title_actions_wait_for_the_managed_hover_delay() {

@@ -335,6 +335,18 @@ impl WorkbenchApp {
         preview: bool,
         record_nav: bool,
     ) -> bool {
+        let group_id = self.editor_groups.active_group_id;
+        self.show_loaded_document_in_group(rel_path, buf_id, preview, record_nav, group_id)
+    }
+
+    pub(crate) fn show_loaded_document_in_group(
+        &mut self,
+        rel_path: &Path,
+        buf_id: BufferId,
+        preview: bool,
+        record_nav: bool,
+        group_id: u64,
+    ) -> bool {
         if record_nav
             && let Some(prev) = self.current_nav_location()
             && prev.path != rel_path
@@ -371,8 +383,11 @@ impl WorkbenchApp {
             breadcrumbs: crumbs,
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
             group.open_or_focus(tab, preview);
+        }
+        if group_id != self.editor_groups.active_group_id {
+            return true;
         }
         self.auto_reveal_in_explorer(rel_path);
         self.nav_history.record_opened_file(rel_path);

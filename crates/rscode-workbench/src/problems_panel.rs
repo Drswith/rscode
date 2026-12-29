@@ -24,6 +24,23 @@ pub struct DiagnosticSeverityCounts {
     pub hints: usize,
 }
 
+// markers.contribution.ts:643–667. The status hover reports the current counts.
+impl std::fmt::Display for DiagnosticSeverityCounts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut separator = "";
+        for (label, n) in [("Errors", self.errors), ("Warnings", self.warnings), ("Infos", self.info)] {
+            if n > 0 {
+                write!(f, "{separator}{label}: {n}")?;
+                separator = ", ";
+            }
+        }
+        if separator.is_empty() {
+            f.write_str("No Problems")?;
+        }
+        Ok(())
+    }
+}
+
 /// Pre-sorted row displayed in the `PROBLEMS` panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProblemRow {
@@ -234,6 +251,17 @@ impl DiagnosticsStore {
         self.by_abs_path
             .get(&norm)
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// markersFileDecorations.ts counts errors and warnings on this file only.
+    pub(crate) fn file_problem_count(&self, path: &Path) -> usize {
+        let Some(key) = path.to_str() else { return 0 };
+        let Ok(i) = self.file_groups.binary_search_by(|g| g.display_path.as_str().cmp(key)) else {
+            return 0;
+        };
+        self.file_groups[i].row_indices.iter().filter(|&&row| {
+            matches!(self.rows[row].severity, DiagnosticSeverity::ERROR | DiagnosticSeverity::WARNING)
+        }).count()
     }
 
     /// Returns the map from workspace-relative file/directory path to its highest severity diagnostic.
@@ -447,6 +475,9 @@ mod tests {
             ],
         );
         assert_eq!(store.counts().errors, 1);
+        assert_eq!(store.counts().to_string(), "Errors: 1, Warnings: 1");
+        assert_eq!(store.file_problem_count(Path::new("src/lib.rs")), 2);
+        assert_eq!(store.file_problem_count(Path::new("src")), 0);
         assert_eq!(store.counts().warnings, 1);
         assert_eq!(store.error_count_str(), "1");
         assert_eq!(store.warning_count_str(), "1");
@@ -461,6 +492,8 @@ mod tests {
 
         store.set_diagnostics(file, Some(&root), Vec::new());
         assert_eq!(store.counts().errors, 0);
+        assert_eq!(store.counts().to_string(), "No Problems");
+        assert_eq!(store.file_problem_count(Path::new("src/lib.rs")), 0);
         assert_eq!(store.counts().warnings, 0);
         assert!(store.rows().is_empty());
         assert_eq!(store.highest_severity_for_rel_path(Path::new("src")), None);

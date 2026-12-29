@@ -45,14 +45,8 @@ pub(crate) fn text_width(ui: &Ui<'_>, text: &str) -> f32 {
 }
 
 // compositeBarActions.ts:681–688 uses the action container's bottom center.
-// connectedPaneTabs.css:147–149 removes the title inset. layout/panel.rs
-// starts the strip two strokes in, one more than the floating card border.
-pub(super) fn composite_anchor(r: cpui::Rect, modern: bool) -> (f32, f32) {
-    let mut center = r.x + r.w * 0.5;
-    if modern && r.w > r.h {
-        center -= STROKE_THICKNESS;
-    }
-    (center.floor(), (r.y + r.h).round())
+pub(super) fn composite_anchor(r: cpui::Rect) -> (f32, f32) {
+    ((r.x + r.w * 0.5).floor(), r.bottom().round())
 }
 
 // contextview.ts:302–318 reserves clearance only for mouse anchors.
@@ -125,13 +119,55 @@ pub(super) fn submenu_position(
 mod tests {
     use super::*;
 
+    // Pinned context_menu/tests.rs inputs. Use the renderer's actual anchor conversion.
+    #[test]
+    fn pointer_menu_flips_at_both_viewport_edges() {
+        for (at, expected) in [
+            ((93., 151.), (93., 153.)),
+            ((93., 700.), (93., 347.)),
+            ((900., 100.), (620., 102.)),
+        ] {
+            assert_eq!(
+                menu_position(mouse_anchor(at), (282., 353.), (1000., 800.), false),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn manage_menu_aligns_to_the_button_and_flips() {
+        for (y, top) in [(700., 700.), (720., 656.)] {
+            let button = Rect::new(4., y, 36., 36.);
+            assert_eq!(
+                menu_position(button, (200., 100.), (1000., 800.), true),
+                (40., top)
+            );
+        }
+    }
+
+    #[test]
+    fn submenu_flips_and_overlaps_when_neither_side_fits() {
+        for (width, x, y, expected) in [
+            (1000., 100., 50., (400., 50.)),
+            (1000., 600., 50., (400., 50.)),
+            (500., 100., 50., (110., 60.)),
+            (1000., 100., 750., (400., 682.)),
+        ] {
+            assert_eq!(
+                submenu_position((x + 300., y), x, (200., 100.), (width, 800.)),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn composite_anchor_snaps_the_rail_and_keeps_activity_icons_centered() {
         let tab = cpui::Rect::new(10.0, 20.5, 81.0, 32.0);
-        assert_eq!(composite_anchor(tab, true), (49.0, 53.0));
-        assert_eq!(composite_anchor(tab, false), (50.0, 53.0));
+        assert_eq!(composite_anchor(tab), (50.0, 53.0));
+        let output = cpui::Rect::new(441.90674, 478.0, 74.12305, 32.0);
+        assert_eq!(composite_anchor(output), (478.0, 510.0));
         let icon = cpui::Rect::new(8.0, 39.0, 36.0, 36.0);
-        assert_eq!(composite_anchor(icon, true), (26.0, 75.0));
+        assert_eq!(composite_anchor(icon), (26.0, 75.0));
     }
 
     #[test]

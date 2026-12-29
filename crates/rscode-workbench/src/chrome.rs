@@ -189,13 +189,13 @@ impl WorkbenchApp {
         self.last_command_center_rect = None;
         let mut child_secondary_clicked = false;
         let mut open_keybindings = false;
-        let mut toggle_sb_cmd = false;
-        let mut toggle_panel_cmd = false;
-        let mut toggle_aux_cmd = false;
-        let mut toggle_nav = false;
-        let mut toggle_browser = false;
-        let mut toggle_cc_from_lc = false;
-        let mut toggle_lc_from_lc = false;
+        let mut action_menu = TitleActionMenu {
+            navigation,
+            browser,
+            command_center: self.window_command_center,
+            layout_controls: layout_controls_visible,
+            selected: None,
+        };
         // Center capsule vertically at `y=6.5` matching live Electron `ref-dom-boxes.json` (`dy = 0.0`).
         let modern_pt = if is_modern { 1.0 } else { 0.0 };
 
@@ -277,7 +277,7 @@ impl WorkbenchApp {
                                         if enabled && nav_resp.hovered() {
                                             ui.set_cursor(CursorIcon::Pointer);
                                         }
-                                        crate::vsc_ui::action::context(ui, &nav_resp, cmd.0);
+                                        action_menu.attach(ui, &nav_resp, cmd, None);
                                         if nav_resp.secondary_clicked() {
                                             child_secondary_clicked = true;
                                         }
@@ -412,26 +412,7 @@ impl WorkbenchApp {
                                 if r.secondary_clicked() {
                                     child_secondary_clicked = true;
                                 }
-                                let lc_act = render_layout_control_context_menu(
-                                    ui,
-                                    &r,
-                                    tip,
-                                    layout_controls_visible,
-                                    navigation, browser,
-                                    self.window_command_center,
-                                );
-                                match lc_act {
-                                    LayoutControlMenuAction::None => {}
-                                    LayoutControlMenuAction::ConfigureKeybinding => open_keybindings = true,
-                                    LayoutControlMenuAction::CustomizeLayout => clicked_cmd = Some(CommandId::CUSTOMIZE_LAYOUT),
-                                    LayoutControlMenuAction::TogglePrimarySideBar => toggle_sb_cmd = true,
-                                    LayoutControlMenuAction::TogglePanel => toggle_panel_cmd = true,
-                                    LayoutControlMenuAction::ToggleSecondarySideBar => toggle_aux_cmd = true,
-                                    LayoutControlMenuAction::ToggleBrowser => toggle_browser = true,
-                                    LayoutControlMenuAction::ToggleNavigation => toggle_nav = true,
-                                    LayoutControlMenuAction::ToggleCommandCenter => toggle_cc_from_lc = true,
-                                    LayoutControlMenuAction::ToggleLayoutControls => toggle_lc_from_lc = true,
-                                }
+                                action_menu.attach(ui, &r, cmd, Some(tip));
                                 let chord = crate::tooltip::resolve_command_chord(&self.keymap, cmd, when_ctx);
                                 VscHoverTooltip::show_title_action(
                                     ui, &r, tip,
@@ -479,22 +460,25 @@ impl WorkbenchApp {
         if open_keybindings {
             self.execute_command(CommandId::OPEN_GLOBAL_KEYBINDINGS);
         }
-        if toggle_sb_cmd {
-            self.execute_command(CommandId::TOGGLE_SIDEBAR);
-        }
-        if toggle_panel_cmd {
-            self.execute_command(CommandId::TOGGLE_PANEL);
-        }
-        if toggle_aux_cmd {
-            self.execute_command(CommandId::TOGGLE_AUXILIARY_BAR);
-        }
-        if toggle_cc_from_lc {
-            self.window_command_center = !self.window_command_center;
-        }
-        if toggle_lc_from_lc {
-            ui.local_mut(tb_state_id, || true, |v| *v = !*v);
-        }
-        match tb_ctx_action {
+        let mut toggle_nav = false;
+        let mut toggle_browser = false;
+        let visibility = match action_menu.selected {
+            Some(TitleAction::Configure(cmd)) => {
+                crate::vsc_ui::action::configure_keybinding(self, cmd.0.to_owned());
+                TitleBarContextAction::None
+            }
+            Some(TitleAction::Run(cmd)) => {
+                self.execute_command(cmd);
+                TitleBarContextAction::None
+            }
+            Some(TitleAction::Browser) => {
+                toggle_browser = true;
+                TitleBarContextAction::None
+            }
+            Some(TitleAction::Visibility(action)) => action,
+            None => tb_ctx_action,
+        };
+        match visibility {
             TitleBarContextAction::None => {}
             TitleBarContextAction::ToggleNavigation => toggle_nav = true,
             TitleBarContextAction::ToggleCommandCenter => {
@@ -527,53 +511,56 @@ impl WorkbenchApp {
     }
 }
 
-enum LayoutControlMenuAction {
-    None,
-    ConfigureKeybinding,
-    CustomizeLayout,
-    TogglePrimarySideBar,
-    TogglePanel,
-    ToggleSecondarySideBar,
-    ToggleBrowser,
-    ToggleNavigation,
-    ToggleCommandCenter,
-    ToggleLayoutControls,
+enum TitleAction {
+    Configure(CommandId),
+    Run(CommandId),
+    Browser,
+    Visibility(TitleBarContextAction),
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_layout_control_context_menu(
-    ui: &mut Ui<'_>,
-    resp: &cpui::Response,
-    tip: &str,
-    layout_controls_visible: bool,
-    navigation: bool, browser: bool,
-    command_center_visible: bool,
-) -> LayoutControlMenuAction {
-    let mut routes: Vec<(usize, LayoutControlMenuAction)> = Vec::new();
-    let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
-        routes.push((menu.item("Configure Keybinding").id(), LayoutControlMenuAction::ConfigureKeybinding));
-        let label = if tip == "Customize Layout" {
-            "Hide 'Customize Layout...'"
-        } else {
-            "Hide 'Layout Control'"
-        };
-        routes.push((menu.item(label).id(), LayoutControlMenuAction::ToggleLayoutControls));
-        menu.separator();
-        routes.push((menu.item("Customize Layout...").checked(true).id(), LayoutControlMenuAction::CustomizeLayout));
-        routes.push((menu.item("Toggle Primary Side Bar").checked(true).id(), LayoutControlMenuAction::TogglePrimarySideBar));
-        routes.push((menu.item("Toggle Panel").checked(true).id(), LayoutControlMenuAction::TogglePanel));
-        routes.push((menu.item("Toggle Secondary Side Bar").checked(true).id(), LayoutControlMenuAction::ToggleSecondarySideBar));
-        menu.separator();
-        routes.push((menu.item("Command Center").checked(command_center_visible).id(), LayoutControlMenuAction::ToggleCommandCenter));
-        if command_center_visible {
-            routes.push((menu.item("Navigation Controls").checked(navigation).id(), LayoutControlMenuAction::ToggleNavigation));
+struct TitleActionMenu {
+    navigation: bool,
+    browser: bool,
+    command_center: bool,
+    layout_controls: bool,
+    selected: Option<TitleAction>,
+}
+
+impl TitleActionMenu {
+    // WorkbenchToolBar appends TitleBarContext to both navigation and layout buttons.
+    // Only the layout toolbar contributes a group of individually hideable actions.
+    fn attach(&mut self, ui: &mut Ui<'_>, resp: &cpui::Response, cmd: CommandId, layout_tip: Option<&str>) {
+        use TitleAction::{Browser, Configure, Run, Visibility};
+        use TitleBarContextAction::{ToggleCommandCenter, ToggleLayoutControls, ToggleNavigation};
+
+        let mut routes = Vec::new();
+        let chosen = crate::vsc_ui::vsc_context_menu(ui, resp, |menu| {
+            routes.push((menu.item("Configure Keybinding").id(), Configure(cmd)));
+            if let Some(tip) = layout_tip {
+                let label = if tip == "Customize Layout" { "Customize Layout..." } else { tip };
+                routes.push((menu.item(format!("Hide '{label}'")).id(), Visibility(ToggleLayoutControls)));
+                menu.separator();
+                for (name, id) in [
+                    ("Customize Layout...", CommandId::CUSTOMIZE_LAYOUT),
+                    ("Toggle Primary Side Bar", CommandId::TOGGLE_SIDEBAR),
+                    ("Toggle Panel", CommandId::TOGGLE_PANEL),
+                    ("Toggle Secondary Side Bar", CommandId::TOGGLE_AUXILIARY_BAR),
+                ] {
+                    routes.push((menu.item(name).checked(true).id(), Run(id)));
+                }
+            }
+            menu.separator();
+            routes.push((menu.item("Command Center").checked(self.command_center).id(), Visibility(ToggleCommandCenter)));
+            if self.command_center {
+                routes.push((menu.item("Navigation Controls").checked(self.navigation).id(), Visibility(ToggleNavigation)));
+            }
+            routes.push((menu.item("Layout Controls").checked(self.layout_controls).id(), Visibility(ToggleLayoutControls)));
+            routes.push((menu.item("Integrated Browser").checked(self.browser).id(), Browser));
+        });
+        if let Some(id) = chosen {
+            self.selected = routes.into_iter().find(|(key, _)| *key == id).map(|(_, a)| a);
         }
-        routes.push((menu.item("Layout Controls").checked(layout_controls_visible).id(), LayoutControlMenuAction::ToggleLayoutControls));
-        routes.push((menu.item("Integrated Browser").checked(browser).id(), LayoutControlMenuAction::ToggleBrowser));
-    });
-    chosen
-        .and_then(|id| routes.into_iter().find(|(rid, _)| *rid == id).map(|(_, a)| a))
-        .unwrap_or(LayoutControlMenuAction::None)
+    }
 }
 
 #[test]

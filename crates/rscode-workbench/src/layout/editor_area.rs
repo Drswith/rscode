@@ -100,6 +100,7 @@ impl WorkbenchApp {
             diff_tabs: &self.diff_tabs,
             empty_folds: &self.empty_folds,
             diagnostics_revision: self.diagnostics.revision(),
+            decorations: self.problems_decorations_enabled.then_some(&self.diagnostics),
             inlay_hints_revision: self.inlay_hints.revision(),
             debug_gutter_revision: self.debug.gutter_revision,
             settings_revision: self.settings_revision,

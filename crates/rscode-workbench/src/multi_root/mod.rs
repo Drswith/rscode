@@ -233,6 +233,11 @@ impl WorkbenchApp {
             self.workspace_index = Some(idx);
         }
 
+        self.sync_added_root(clean, is_new);
+        root_id
+    }
+
+    pub(crate) fn sync_added_root(&mut self, clean: PathBuf, is_new: bool) {
         self.sync_workspace_paths_from_multi_root();
         self.sync_multi_root_git_and_scm();
         self.sync_settings_editor_multi_root_meta();
@@ -241,7 +246,6 @@ impl WorkbenchApp {
         if is_new && let Some(sup) = &self.lsp_supervisor {
             sup.change_workspace_folders(vec![clean], Vec::new());
         }
-        root_id
     }
 
     /// Removes a root folder from the workspace and emits `workspace/didChangeWorkspaceFolders`.
@@ -249,6 +253,11 @@ impl WorkbenchApp {
         let Some(removed) = self.multi_root.workspace.remove_folder(id) else {
             return false;
         };
+        if self.workspace_index.as_ref().is_some_and(|i| i.root() == removed.root_path)
+            && let [remaining] = self.multi_root.workspace.roots_mut()
+        {
+            self.workspace_index = remaining.index.take();
+        }
         self.multi_root.expanded_roots.remove(&id);
         self.multi_root.folder_settings_jsonc.remove(&id);
         self.multi_root.folder_settings_raw.remove(&id);
@@ -355,6 +364,11 @@ impl WorkbenchApp {
     /// Executes any workspace file open/save/session ops deferred out of `App::ui()`.
     pub(crate) fn drain_pending_workspace_ops(&mut self) {
         self.poll_explorer_job();
+        for root in self.multi_root.workspace.roots_mut() {
+            if let Some(index) = &mut root.index {
+                index.poll_updates();
+            }
+        }
         if let Some(open_path) = self.multi_root.pending_open_workspace.take()
             && let Err(err) = self.open_workspace_file(&open_path)
         {
@@ -413,13 +427,17 @@ impl WorkbenchApp {
             strip_windows_verbatim_prefix(&root_path.join(rel_path))
         };
         let opened = self.open_file(&target, preview);
+        self.record_root_tab(root_id, opened);
+        opened
+    }
+
+    pub(crate) fn record_root_tab(&mut self, root_id: RootId, opened: bool) {
         if opened
             && let Some(tab) = self.editor_groups.active_group().and_then(|g| g.active_tab_ref())
         {
             self.multi_root.tab_owners.insert(tab.id, root_id);
         }
         self.disambiguate_tab_titles();
-        opened
     }
 
     /// Appends the owning root folder name to tab titles whenever two open tabs from different

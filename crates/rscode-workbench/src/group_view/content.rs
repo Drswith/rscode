@@ -143,7 +143,7 @@ pub(super) fn render_breadcrumbs(ui: &mut Ui<'_>, group: &EditorGroup, ctx: &Gro
                         None
                     };
                     crate::vsc_ui::tabs::resource_hover(
-                        ui, item, super::TabPath(ctx.workspace_root, path), ctx.tab_hover_delay,
+                        ui, item, crate::tooltip::ResourcePath(ctx.workspace_root, path), ctx.tab_hover_delay,
                         None, |ui, bounds| breadcrumb_glass(
                             ui, bounds, ctx, group.id, tab.id, &mut renderer?.borrow_mut(),
                         ),

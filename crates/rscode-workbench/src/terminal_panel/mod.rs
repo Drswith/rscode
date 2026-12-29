@@ -111,6 +111,10 @@ pub enum TerminalPanelAction {
     SelectSession(usize),
     /// Spawn a new terminal session (`+`).
     NewTerminal,
+    /// Move the terminal instance tree to the opposite side.
+    MoveTabs,
+    /// Hide the terminal instance tree without closing any sessions.
+    HideTabs,
     /// Open the shell settings for selecting the default profile.
     SelectProfile,
     /// Launch one of the current user's installed profiles.

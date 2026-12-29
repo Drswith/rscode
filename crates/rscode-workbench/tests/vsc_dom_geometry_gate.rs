@@ -74,7 +74,8 @@ fn workbench_shell_rects_match_live_dom_across_all_three_modes() {
 
     for (mode_key, live_mode, metrics) in [
         ("modern_default", "dark_2026_modern", ShellMetrics::modern_default()),
-        ("modern_compact", "light_2026_modern", ShellMetrics::modern_compact()),
+        // capture-vscode-live-truth.mjs changes the theme, leaving both Modern runs at default density.
+        ("modern_light", "light_2026_modern", ShellMetrics::modern_default()),
         ("classic", "dark_modern_classic", ShellMetrics::classic()),
     ] {
         let rects = compute_workbench_rects(bounds, cfg, metrics);
@@ -366,7 +367,7 @@ fn vsc_ui_primitives_match_live_dom_heights_in_modern_and_classic() {
 
     for (mode_key, live_mode, is_modern) in [
         ("modern_default", "dark_2026_modern", true),
-        ("modern_compact", "light_2026_modern", true),
+        ("modern_light", "light_2026_modern", true),
         ("classic", "dark_modern_classic", false),
     ] {
         set_active_vsc_palette(VscPalette::from_workbench_colors(

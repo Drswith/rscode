@@ -29,7 +29,8 @@ impl ThemePackage {
     /// Returns a new [`ThemePackage`] with `workbench.colorCustomizations` overlaid.
     ///
     /// Global entries apply first; matching theme-scoped blocks (`"[Dark 2026]": { ... }`)
-    /// override globals. Invalid hex strings or unknown keys are ignored gracefully.
+    /// override globals. `"default"` restores the registry fallback for the editor and panel backgrounds.
+    /// Invalid hex strings or unknown keys are ignored gracefully.
     #[must_use]
     pub fn with_color_customizations(&self, customizations: &Value) -> Self {
         let Some(root) = customizations.as_object() else {
@@ -55,58 +56,45 @@ impl ThemePackage {
         let mut explicit_sub = ExplicitSubpaletteFlags::all_explicit();
         let mut sources = FallbackSources::default();
 
-        // Pass 1: global keys.
-        for (key, value) in root {
-            if is_theme_scope_key(key) {
-                continue;
-            }
-            if let Some(hex) = value.as_str().and_then(Rgba8::parse_vscode_hex) {
-                record_overlay_flags(
-                    key,
-                    &mut base_surface_changed,
-                    &mut fg_changed,
-                    &mut explicit_modern,
-                );
-                apply_color_key(
-                    &mut next.colors,
-                    &mut modern,
-                    &mut explicit_sub,
-                    &mut sources,
-                    key,
-                    hex,
-                );
-            }
-        }
-
-        // Pass 2: theme-scoped blocks (`"[Dark 2026]"`).
-        for (key, value) in root {
-            let Some(scope) = unwrap_theme_scope_key(key) else {
-                continue;
-            };
-            if !self.matches_theme_scope(scope) {
-                continue;
-            }
-            let Some(scoped_obj) = value.as_object() else {
-                continue;
-            };
-            for (skey, svalue) in scoped_obj {
-                if let Some(hex) = svalue.as_str().and_then(Rgba8::parse_vscode_hex) {
-                    record_overlay_flags(
-                        skey,
-                        &mut base_surface_changed,
-                        &mut fg_changed,
-                        &mut explicit_modern,
-                    );
-                    apply_color_key(
-                        &mut next.colors,
-                        &mut modern,
-                        &mut explicit_sub,
-                        &mut sources,
-                        skey,
-                        hex,
-                    );
+        let theme_scopes = root.iter().filter_map(|(key, value)| {
+            let scope = unwrap_theme_scope_key(key)?;
+            value
+                .as_object()
+                .filter(|_| self.matches_theme_scope(scope))
+        });
+        for (key, value) in std::iter::once(root).chain(theme_scopes).flatten() {
+            let hex = match value.as_str() {
+                Some("default") if key == "editor.background" => next.default_editor_bg,
+                Some("default") if key == "panel.background" => {
+                    next.explicit_panel_bg = false;
+                    continue;
                 }
-            }
+                Some(color) => {
+                    let Some(hex) = Rgba8::parse_vscode_hex(color) else {
+                        continue;
+                    };
+                    hex
+                }
+                None => continue,
+            };
+            next.explicit_panel_bg |= key == "panel.background";
+            record_overlay_flags(
+                key,
+                &mut base_surface_changed,
+                &mut fg_changed,
+                &mut explicit_modern,
+            );
+            apply_color_key(
+                &mut next.colors,
+                &mut modern,
+                &mut explicit_sub,
+                &mut sources,
+                key,
+                hex,
+            );
+        }
+        if !next.explicit_panel_bg {
+            next.colors.panel_bg = next.colors.editor_bg;
         }
 
         // Re-derive non-overridden Modern UI tokens if the overlay changed core surfaces or foreground.
@@ -220,10 +208,6 @@ fn record_overlay_flags(
         "modernUI.sashGripForeground" => explicit.sash_grip_fg = true,
         _ => {}
     }
-}
-
-fn is_theme_scope_key(key: &str) -> bool {
-    unwrap_theme_scope_key(key).is_some()
 }
 
 fn unwrap_theme_scope_key(key: &str) -> Option<&str> {

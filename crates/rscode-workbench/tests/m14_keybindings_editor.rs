@@ -325,25 +325,32 @@ fn record_keys_detects_conflicts_and_escape_cancels_without_writing() {
     harness.key(Key::Enter);
     harness.frame();
 
-    // Poll background IO worker until committed.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while std::time::Instant::now() < deadline {
-        harness.app.poll_background_updates();
-        if harness
-            .app
-            .keymap
-            .dispatch(unused, WhenContext::EDITOR_FOCUS)
-            == ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
-        {
-            break;
+    let wait_for_binding = |app: &mut WorkbenchApp, key| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline {
+            app.poll_background_updates();
+            if app.keymap.dispatch(key, WhenContext::EDITOR_FOCUS)
+                == ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+        panic!("shortcut {key:?} not applied");
+    };
+    wait_for_binding(&mut harness.app, unused);
+
+    // Adding another shortcut must not replace the user binding just recorded.
+    let extra = KeyStroke::new(mods, KeyToken::Char('j'));
+    harness.app.apply_keybindings_editor_action(KeybindingsEditorAction::CommitBinding {
+        command: CommandId::TOGGLE_SIDEBAR,
+        previous_chord: None,
+        new_chord: KeyChord::Single(extra),
+        when: None,
+    });
+    wait_for_binding(&mut harness.app, extra);
     assert_eq!(
-        harness
-            .app
-            .keymap
-            .dispatch(unused, WhenContext::EDITOR_FOCUS),
+        harness.app.keymap.dispatch(unused, WhenContext::EDITOR_FOCUS),
         ChordOutcome::Matched(CommandId::TOGGLE_SIDEBAR)
     );
 

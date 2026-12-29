@@ -116,6 +116,16 @@ fn scm_snapshot_renders_group_headers_with_pill_count_badges() {
     assert!(has_label(&h, "Commit"));
     assert!(!has_label(&h, "No Git repository open."));
     assert!(!has_label(&h, "Staged Changes (1)"));
+
+    h.settle();
+    let label = h.find(Role::Label, "README.md").unwrap();
+    let left = h.app.last_layout.side_bar_rect.unwrap().x;
+    h.move_to((left + 13., label.center().1));
+    h.advance(Duration::from_millis(1600));
+    assert_eq!(count_labels(&h, "README.md"), 1, "no tooltip over indentation");
+    h.move_to(label.center());
+    h.advance(Duration::from_millis(1600));
+    assert_eq!(count_labels(&h, "README.md"), 2, "file label starts a new hover");
 }
 
 #[test]

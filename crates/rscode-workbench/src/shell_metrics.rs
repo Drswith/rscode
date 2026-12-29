@@ -194,16 +194,18 @@ impl ShellMetrics {
         matches!(self.mode, ShellMode::Classic)
     }
 
-    /// Returns the effective Activity Bar width in logical pixels (`44px` Modern, `36px` compact, `48px` Classic).
+    /// activitybarPart.ts:153-161 halves the lane padding at compact window density.
     #[must_use]
     pub const fn activity_bar_width(&self) -> f32 {
-        if self.is_modern() && self.activity_bar_compact {
-            COMPACT_ACTIVITY_BAR_WIDTH
-        } else if self.is_modern() {
-            ACTIVITY_BAR_MODERN_WIDTH
-        } else {
-            ACTIVITY_BAR_WIDTH
+        if !self.is_modern() {
+            return ACTIVITY_BAR_WIDTH;
         }
+        let width = if self.activity_bar_compact {
+            COMPACT_ACTIVITY_BAR_WIDTH
+        } else {
+            ACTIVITY_BAR_MODERN_WIDTH
+        };
+        if matches!(self.mode, ShellMode::ModernCompact) { width - 4.0 } else { width }
     }
 
     /// Returns the effective Status Bar height (`28px` Modern, `22px` Classic).
@@ -378,6 +380,8 @@ mod tests {
         assert_eq!(m_cmp.mode, ShellMode::ModernCompact);
         assert_eq!(m_cmp.corner_radius, 0.0);
         assert_eq!(m_cmp.spacing, 0.0);
+        assert_eq!(m_cmp.activity_bar_width(), 40.0);
+        assert_eq!(ShellMetrics { activity_bar_compact: true, ..m_cmp }.activity_bar_width(), 32.0);
         assert!(m_cmp.is_modern());
         assert!(!m_cmp.is_floating_cards());
 

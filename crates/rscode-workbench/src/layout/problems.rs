@@ -172,18 +172,13 @@ pub fn render_problems_header_actions(
                 "View as Table",
             )
         };
-        let (_, tbl_resp) = ui
-            .container(Style::row().size(22, 22).rounded(4).center())
-            .hover(|s| s.bg(hover_bg))
-            .children_with_response(|ui| {
-                render_codicon(ui, icons, font_kinds, view_icon, "☰", 16.0, icon_fg);
-            });
+        let tbl_resp = crate::vsc_ui::VscButton::icon_action(ui, false, true, |ui, _| {
+            render_codicon(ui, icons, font_kinds, view_icon, "☰", 16.0, icon_fg);
+        });
         crate::vsc_ui::action::bind(ui, &tbl_resp, command, title);
         if tbl_resp.clicked() {
             store.table ^= true;
-        }
-        if tbl_resp.hovered() {
-            ui.set_cursor(CursorIcon::Pointer);
+            crate::vsc_ui::VscHoverTooltip::enter_surface(ui);
         }
     });
 

@@ -76,7 +76,6 @@ fn live_label_to_command_id(menu_id: MenuId, label: &str) -> Option<&'static str
         | (MenuId::EditorTitleContext, "Reveal in File Explorer")
         | (MenuId::EditorTitleContext, "Open Containing Folder") => Some("revealFileInOS"),
         (MenuId::EditorTitleContext, "Reveal in Explorer View") => Some("revealInExplorer"),
-        (MenuId::EditorTitleContext, "Find File References") => Some("references-view.findFileReferences"),
         (MenuId::TitleBarContext, "Command Center") => Some("titleBar.toggleCommandCenter"),
         (MenuId::TitleBarContext, "Layout Controls") => Some("titleBar.toggleLayoutControls"),
         (MenuId::TitleBarContext, "Navigation Controls") => Some("titleBar.toggleNavigationControls"),
@@ -131,6 +130,7 @@ pub fn load_registry_with_fallbacks(
     let mut seen_cmds: HashSet<(MenuId, String)> = HashSet::new();
     for (menu_name, arr_val) in menus {
         let explorer = menu_name == "explorer/context";
+        let tab = menu_name == "editor/title/context";
         let git_menu = match menu_name.as_str() {
             "scm/title" => Some(MenuId::ScmTitle),
             "scm/history/title" => Some(MenuId::ScmHistoryTitle),
@@ -142,6 +142,8 @@ pub fn load_registry_with_fallbacks(
         };
         let menu_id = if explorer {
             MenuId::ExplorerContext
+        } else if tab {
+            MenuId::EditorTitleContext
         } else if let Some(id) = git_menu.or_else(|| MenuId::parse(menu_name)) {
             id
         } else {
@@ -152,6 +154,8 @@ pub fn load_registry_with_fallbacks(
         };
         for item in arr {
             if (explorer && item["extension"] != "markdown-language-features" && item["extension"] != "typescript-language-features")
+                || (tab && !matches!(item["command_id"].as_str(),
+                    Some("typescript.findAllFileReferences" | "markdown.findAllFileReferences")))
                 || (git_menu.is_some() && item["extension"] != "git")
             {
                 continue;
@@ -190,7 +194,10 @@ pub fn load_registry_with_fallbacks(
                 .to_owned();
             // In live Electron (`live_menus.EditorContext`), Cut/Copy/Paste sit at `9_cutcopypaste`
             // right above `z_commands`, NOT at `navigation` top.
-            let group = if menu_id == MenuId::EditorContext
+            let group = if tab {
+                // Both language manifests omit the group on editor/title/context.
+                String::new()
+            } else if menu_id == MenuId::EditorContext
                 && matches!(
                     command_id.as_str(),
                     "editor.action.clipboardCutAction"
@@ -229,11 +236,15 @@ pub fn load_registry_with_fallbacks(
 
             // extensions/markdown-language-features/package.json:777–788. Only Markdown
             // is supported by our language registry among the contributed language IDs.
-            if explorer && item["extension"] == "markdown-language-features" {
+            if (explorer || tab) && item["extension"] == "markdown-language-features" {
                 when_expr = when_expr.map(|expr| expr.replace(
                     "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|skill)$/",
                     "resourceLangId == markdown",
                 ));
+            }
+            if tab && command_id == "typescript.findAllFileReferences" {
+                // Use the built-in catalog fallback only for the languages in this declaration.
+                when_expr = when_expr.map(|expr| expr.trim_start_matches("tsSupportsFileReferences && ").to_owned());
             }
             // imageCarousel.contribution.ts:162–171 is a computed clause missing in the AST dump.
             if command_id == "workbench.action.openImagesInCarousel" && when_expr.is_none() {
@@ -475,7 +486,6 @@ fn augment_from_live_menus(
                 (MenuId::EditorTitleContext, "copyRelativeFilePath") => "1_cutcopypaste".to_owned(),
                 (MenuId::EditorTitleContext, "revealFileInOS") => "2_files".to_owned(),
                 (MenuId::EditorTitleContext, "revealInExplorer") => "2_files".to_owned(),
-                (MenuId::EditorTitleContext, "references-view.findFileReferences") => "8_references".to_owned(),
                 (MenuId::EditorContext, "editor.action.revealDefinition") => "0_goto".to_owned(),
                 (MenuId::EditorContext, "editor.action.goToTypeDefinition") => "0_goto".to_owned(),
                 (MenuId::EditorContext, "editor.action.sourceDefinition") => "0_goto".to_owned(),
@@ -516,6 +526,17 @@ fn augment_from_live_menus(
                 (MenuId::EditorContext, "editor.action.sourceAction") => 50,
                 _ => order,
             };
+            // goToCommands.ts:289, rename.ts:367 and formatActions.ts:220 require providers.
+            // shortcut: plaintext has no configured providers, use capability flags once available.
+            let when_expr = match (menu_id, cmd_id) {
+                (MenuId::EditorContext, "editor.action.revealDefinition" | "editor.action.goToTypeDefinition"
+                    | "editor.action.sourceDefinition" | "editor.action.goToImplementation"
+                    | "editor.action.goToReferences" | "references-view.findReferences"
+                    | "references-view.findImplementations" | "editor.showCallHierarchy"
+                    | "editor.action.rename" | "editor.action.formatDocument"
+                    | "editor.action.sourceAction") => Some("resourceLangId != plaintext".into()),
+                _ => None,
+            };
             reg.register(MenuItemEntry {
                 menu_id,
                 submenu_id: None,
@@ -523,7 +544,7 @@ fn augment_from_live_menus(
                 title_key: title.to_owned(),
                 group,
                 order: entry_order,
-                when_expr: None,
+                when_expr,
             });
         }
     }

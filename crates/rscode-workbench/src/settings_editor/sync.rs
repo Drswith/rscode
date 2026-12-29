@@ -560,12 +560,22 @@ impl WorkbenchApp {
         let Ok(bytes) = fs::read(abs_path) else {
             return false;
         };
+        let id = BufferId(self.next_buffer_id);
+        self.next_buffer_id += 1;
+        let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs_path.to_path_buf()), &bytes);
+        self.show_external_settings_buffer(abs_path, buf, self.editor_groups.active_group_id)
+    }
+
+    pub(super) fn show_external_settings_buffer(
+        &mut self,
+        abs_path: &Path,
+        buf: TextBuffer,
+        group_id: u64,
+    ) -> bool {
         let buf_id = if let Some(&existing) = self.path_to_buffer.get(abs_path) {
             existing
         } else {
-            let id = BufferId(self.next_buffer_id);
-            self.next_buffer_id += 1;
-            let buf = TextBuffer::from_bytes_auto_detect(id, Some(abs_path.to_path_buf()), &bytes);
+            let id = buf.id();
             let ver = buf.version();
             let snap = Arc::new(empty_syntax_snapshot(id, ver, LanguageId::Json));
             self.path_to_buffer.insert(abs_path.to_path_buf(), id);
@@ -596,8 +606,11 @@ impl WorkbenchApp {
             breadcrumbs: vec!["Preferences".to_owned(), "settings.json".to_owned()],
         };
         self.tab_views.entry(tab_id).or_default();
-        if let Some(group) = self.editor_groups.active_group_mut() {
+        if let Some(group) = self.editor_groups.root.find_group_mut(group_id) {
             group.open_or_focus(tab, false);
+        }
+        if group_id != self.editor_groups.active_group_id {
+            return true;
         }
         self.terminal_focused = false;
         self.focus_editor_pending = true;

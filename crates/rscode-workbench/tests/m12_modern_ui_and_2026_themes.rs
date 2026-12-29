@@ -312,7 +312,9 @@ fn m12_workbench_sash_drag_and_double_click_reset() {
     );
     let mut h_c = Harness::with(setup_c, app_c);
     h_c.frame();
-    h_c.drag_at((344.0, 300.0), (394.0, 300.0));
+    let seam = h_c.app.last_layout.primary_sash.unwrap().x;
+    assert_eq!(seam, 340.0);
+    h_c.drag_at((seam, 300.0), (seam + 50.0, 300.0));
     h_c.frame();
     assert!(
         h_c.app.side_bar_width > 330.0,

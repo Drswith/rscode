@@ -13,7 +13,7 @@ use ropey::Rope;
 use rscode_core::BufferId;
 use rscode_syntax::syntect_track::{SyntaxEngineTrack, TextMateGrammarRegistry};
 use rscode_syntax::{LanguageId, SyntaxSnapshot};
-use rscode_theme::{RgbaBitmap, SvgIconCache, ThemePackage, VsCodeIconTheme};
+use rscode_theme::{RgbaBitmap, SvgIconCache, ThemeLoader, ThemePackage, VsCodeIconTheme};
 use rscode_vsix::{
     InstalledVsixPackage, LanguageConfiguration, SnippetDefinition,
     load_language_configuration_path, load_snippets_path,
@@ -162,7 +162,8 @@ impl HotReloadState {
             let Some(path) = resolve_ext_path(&ext_dir, &contrib.path) else {
                 continue;
             };
-            let Ok(mut theme) = ThemePackage::load_from_path(&path) else {
+            let Ok(mut theme) = ThemeLoader::load_from_path_with_ui_theme(&path, &contrib.ui_theme)
+            else {
                 continue;
             };
             let raw_id = contrib
@@ -179,11 +180,6 @@ impl HotReloadState {
             theme.id = normalize_theme_id(&ext_key, raw_id);
             if !contrib.label.trim().is_empty() {
                 theme.label = contrib.label.clone();
-            }
-            match contrib.ui_theme.as_str() {
-                "vs" | "hc-light" => theme.is_dark = false,
-                "vs-dark" | "hc-black" => theme.is_dark = true,
-                _ => {}
             }
             themes.push(theme);
         }

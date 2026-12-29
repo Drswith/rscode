@@ -141,6 +141,91 @@ fn parses_vscode_hex_colors_and_dark_modern_tokens() {
 }
 
 #[test]
+fn panel_background_inherits_the_resolved_editor_background() {
+    for (theme_type, expected) in [
+        ("dark", 0x1E1E1E),
+        ("light", 0xFFFFFF),
+        ("hcDark", 0x000000),
+        ("hcLight", 0xFFFFFF),
+    ] {
+        let theme =
+            ThemeLoader::load_from_jsonc("custom", &json!({ "type": theme_type }).to_string())
+                .unwrap();
+        assert_eq!(theme.colors.editor_bg, Rgba8::rgb(expected), "{theme_type}");
+        assert_eq!(
+            theme.colors.panel_bg, theme.colors.editor_bg,
+            "{theme_type}"
+        );
+    }
+
+    let theme =
+        ThemeLoader::load_from_jsonc("custom", r##"{"colors":{"editor.background":"#000C18"}}"##)
+            .unwrap();
+    assert_eq!(theme.colors.panel_bg, Rgba8::rgb(0x000C18));
+
+    let customized = theme.with_color_customizations(&json!({
+        "editor.background": "#112233",
+        "[custom]": { "editor.background": "#223344" }
+    }));
+    assert_eq!(customized.colors.panel_bg, Rgba8::rgb(0x223344));
+}
+
+#[test]
+fn explicit_panel_background_survives_includes_and_editor_color_customizations() {
+    let resolve = |path: &str| {
+        Ok((
+            path.to_owned(),
+            r##"{"colors":{"editor.background":"#112233","panel.background":"#112233"}}"##
+                .to_owned(),
+        ))
+    };
+    let theme = ThemeLoader::load_with_resolver(
+        "custom",
+        "child.json",
+        r##"{"include":"base.json","colors":{"editor.background":"#223344"}}"##,
+        &resolve,
+    )
+    .unwrap();
+    assert_eq!(theme.colors.panel_bg, Rgba8::rgb(0x112233));
+
+    let customized = theme.with_color_customizations(&json!({ "editor.background": "#334455" }));
+    assert_eq!(customized.colors.panel_bg, Rgba8::rgb(0x112233));
+    let customized = theme.with_color_customizations(&json!({
+        "panel.background": "#334455",
+        "[custom]": { "panel.background": "#01020380" }
+    }));
+    assert_eq!(customized.colors.panel_bg, Rgba8::rgba(0x01020380));
+
+    let customized = theme.with_color_customizations(&json!({
+        "panel.background": "#334455",
+        "[custom]": { "panel.background": "default", "editor.background": "default" }
+    }));
+    assert_eq!(customized.colors.panel_bg, Rgba8::rgb(0x1E1E1E));
+
+    let reset = ThemeLoader::load_with_resolver(
+        "custom",
+        "child.json",
+        r#"{"include":"base.json","colors":{"panel.background":"default"}}"#,
+        &resolve,
+    )
+    .unwrap()
+    .with_color_customizations(&json!({ "editor.background": "#334455" }));
+    assert_eq!(reset.colors.panel_bg, Rgba8::rgb(0x334455));
+}
+
+#[test]
+fn contributed_theme_uses_manifest_scheme_for_panel_background() {
+    let dir = unique_temp_dir("contributed_theme_scheme");
+    let path = dir.join("custom.json");
+    fs::write(&path, r#"{"type":"light"}"#).unwrap();
+    let theme = ThemeLoader::load_from_path_with_ui_theme(&path, "hc-black").unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(theme.is_dark);
+    assert_eq!(theme.colors.editor_bg, Rgba8::rgb(0x000000));
+    assert_eq!(theme.colors.panel_bg, theme.colors.editor_bg);
+}
+
+#[test]
 fn strips_jsonc_comments_and_trailing_commas_safely() {
     let raw = r#"{
         // Line comment with "quotes"

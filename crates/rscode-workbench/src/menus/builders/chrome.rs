@@ -71,10 +71,27 @@ impl WorkbenchApp {
             }
             ChromeContextAction::MoveSideBar => {
                 use crate::SideBarLocation::{Left, Right};
-                self.side_bar_location = if self.side_bar_location == Left { Right } else { Left };
+                let side = if self.side_bar_location == Left { Right } else { Left };
+                crate::quick_input::customize_layout::set_side_bar_location(self, side);
             }
-            ChromeContextAction::SetPanelLocation(location) => self.panel_location = location,
-            ChromeContextAction::SetPanelAlignment(alignment) => self.panel_alignment = alignment,
+            ChromeContextAction::SetPanelLocation(location) => {
+                self.panel_location = location;
+                self.panel_visible = true;
+                self.ensure_terminal_for_panel();
+                if location.is_horizontal() && self.panel_alignment != crate::PanelAlignment::Center {
+                    self.terminal_panel_maximized = false;
+                }
+            }
+            ChromeContextAction::SetPanelAlignment(alignment) => {
+                // layout.ts:2629. Alignment applies to horizontal panels only.
+                if !self.panel_location.is_horizontal() {
+                    self.apply_chrome_context_action(ChromeContextAction::SetPanelLocation(crate::PanelLocation::Bottom));
+                }
+                if alignment != crate::PanelAlignment::Center {
+                    self.terminal_panel_maximized = false;
+                }
+                self.panel_alignment = alignment;
+            }
             ChromeContextAction::TogglePorts => {
                 let bar = &mut self.view_containers.panel_bar;
                 bar.ports_hidden = !bar.ports_hidden;

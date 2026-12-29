@@ -166,7 +166,13 @@ pub(super) fn render_group_tab_bar(
                         }
                         if !close_hovered && tab.kind == TabKind::Text {
                             crate::vsc_ui::tabs::resource_hover(
-                                ui, &tab_resp, super::TabPath(ctx.workspace_root, &tab.rel_path),
+                                ui, &tab_resp,
+                                crate::tooltip::ResourceLabel {
+                                    index: ctx.workspace_index,
+                                    path: &tab.rel_path,
+                                    diagnostics: ctx.decorations,
+                                    is_dir: false,
+                                },
                                 ctx.tab_hover_delay, Some(if is_modern { 1.0 } else { 0.0 }), |_, _| None,
                             );
                         } else if !close_hovered {
@@ -177,7 +183,7 @@ pub(super) fn render_group_tab_bar(
                         super::reorder::tab(ui, &tab_resp, group.id, tab.id, idx, pal.active_fg, events);
                         let tab_ctx_act = tab_menu(
                             ui, &tab_resp, close_hovered && ui.input().secondary, tab.is_preview,
-                            Some((idx, group.tabs.len())), ctx.leaf_count,
+                            Some((idx, group.tabs.len(), tab.language)), ctx.leaf_count,
                             ctx.keymap, ctx.when_ctx, ctx.extensions, ctx.nls,
                         );
                         if tab_ctx_act != TabContextAction::None {

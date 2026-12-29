@@ -291,3 +291,103 @@ fn modern_panel_tabs_and_problems_output_debug_console_upgrades() {
     assert!(!has_label(&h, "hello stdout"));
     assert!(has_label(&h, "oops stderr"));
 }
+
+#[test]
+fn connected_panel_items_keep_their_edges_across_hover_click_and_context_menu() {
+    let mut h = make_harness();
+    // Leave all four tabs visible even beside the wider Output toolbar.
+    h.resize(1500, 800);
+    h.settle();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let labels = ["Problems", "Output", "Debug Console", "Terminal"];
+    let positions = |h: &Harness<WorkbenchApp>| {
+        labels.map(|name| {
+            h.all(Role::Label)
+                .into_iter()
+                .find(|el| el.name() == Some(name) && panel.contains(el.center().0, el.center().1))
+                .unwrap()
+                .rect()
+                .x
+        })
+    };
+    let initial = positions(&h);
+    assert_eq!(initial[0], panel.x + 1.0 + 16.0);
+    let y = panel.y + 17.0;
+    for (i, expected) in [
+        PanelTab::Problems,
+        PanelTab::Output,
+        PanelTab::DebugConsole,
+        PanelTab::Terminal,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // The active predecessor owns the last fractional pixel.
+        let start = (initial[i] - 16.0).ceil();
+        for x in start as i32..initial[i].floor() as i32 {
+            let point = (x as f32, y);
+            assert_eq!(h.move_to(point).cursor, cpui::CursorIcon::Pointer);
+            h.secondary_click_at(point);
+            h.frame();
+            assert!(has_label(&h, &format!("Hide '{}'", labels[i])), "x={x}");
+            h.key(cpui::Key::Escape);
+            h.frame();
+        }
+        h.click_at((start, y));
+        h.settle();
+        assert_eq!(h.app.panel_tab, expected);
+        assert_eq!(positions(&h), initial);
+        if i == 0 {
+            for j in [2, 3] {
+                let point = ((initial[j] - 16.0).floor(), y);
+                h.secondary_click_at(point);
+                h.frame();
+                assert!(has_label(&h, &format!("Hide '{}'", labels[j])));
+                h.key(cpui::Key::Escape);
+                h.frame();
+            }
+        }
+    }
+}
+
+#[test]
+fn output_overflow_owns_the_hidden_tab_hit_area_and_switches_to_it() {
+    use rscode_workbench::vsc_ui::floating_menu::active_menu_rect;
+
+    let mut h = make_harness();
+    h.settle();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let label = |h: &Harness<WorkbenchApp>, name: &str| {
+        h.all(Role::Label).into_iter()
+            .find(|el| el.name() == Some(name) && el.rect().y >= panel.y && el.rect().y < panel.y + 32.)
+            .map(|el| el.rect())
+    };
+    let terminal = label(&h, "Terminal").unwrap();
+    let output = label(&h, "Output").unwrap();
+    h.click_at((output.x + output.w / 2., output.y + output.h / 2.));
+    h.settle();
+    assert_eq!(h.app.panel_tab, PanelTab::Output);
+    assert!(label(&h, "Terminal").is_none());
+    assert!(label(&h, "Ports").is_none());
+    let left = (terminal.x - 16.).floor();
+    let y = terminal.y + terminal.h / 2.;
+    for x in [left, left + 14., left + 27.] {
+        assert_eq!(h.move_to((x, y)).cursor, cpui::CursorIcon::Pointer);
+        h.secondary_click_at((x, y));
+        h.frame();
+        assert_eq!(active_menu_rect(), None);
+    }
+    h.click_at((left + 14., y));
+    h.frame();
+    let menu = active_menu_rect().unwrap();
+    let entry = h.all(Role::Label).into_iter()
+        .find(|el| el.name() == Some("Terminal") && menu.contains(el.center().0, el.center().1))
+        .unwrap().center();
+    assert!(h.all(Role::Label).into_iter()
+        .any(|el| el.name() == Some("Ports") && menu.contains(el.center().0, el.center().1)));
+    h.click_at(entry);
+    h.settle();
+    assert_eq!(h.app.panel_tab, PanelTab::Terminal);
+    assert_eq!(label(&h, "Terminal"), Some(terminal));
+    assert!(label(&h, "Ports").is_some());
+}

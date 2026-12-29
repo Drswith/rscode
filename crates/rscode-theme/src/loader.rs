@@ -82,7 +82,7 @@ impl ThemeLoader {
         let mut visited = HashSet::new();
         let id = id.into();
         let merged = Self::merge_recursive(&id, jsonc, &mut visited, None)?;
-        Ok(Self::finalize(id, merged))
+        Ok(Self::finalize(id, merged, ""))
     }
 
     /// Parses a JSONC theme string using a custom include resolver `(include_spec) -> Result<(resolved_key, jsonc), ThemeError>`.
@@ -97,11 +97,19 @@ impl ThemeLoader {
     {
         let mut visited = HashSet::new();
         let merged = Self::merge_recursive(root_key, jsonc, &mut visited, Some(resolver))?;
-        Ok(Self::finalize(id.into(), merged))
+        Ok(Self::finalize(id.into(), merged, ""))
     }
 
     /// Loads a theme JSONC file from disk, resolving `"include"` paths relative to each file's directory.
     pub fn load_from_path(path: &Path) -> Result<ThemePackage, ThemeError> {
+        Self::load_from_path_with_ui_theme(path, "")
+    }
+
+    /// Loads a contributed theme using its manifest `uiTheme` to resolve scheme defaults.
+    pub fn load_from_path_with_ui_theme(
+        path: &Path,
+        ui_theme: &str,
+    ) -> Result<ThemePackage, ThemeError> {
         let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let id = path
             .file_stem()
@@ -112,7 +120,7 @@ impl ThemeLoader {
 
         let mut visited = HashSet::new();
         let merged = Self::merge_from_path(&canonical, &mut visited)?;
-        Ok(Self::finalize(id, merged))
+        Ok(Self::finalize(id, merged, ui_theme))
     }
 
     fn merge_from_path(
@@ -175,9 +183,16 @@ impl ThemeLoader {
         Ok(merged)
     }
 
-    fn finalize(id: String, merged: MergedTheme) -> ThemePackage {
-        let is_dark = match merged.theme_type.as_deref() {
-            Some("light" | "hcLight") => false,
+    fn finalize(id: String, merged: MergedTheme, ui_theme: &str) -> ThemePackage {
+        let theme_type = match ui_theme {
+            "vs" => Some("light"),
+            "vs-dark" => Some("dark"),
+            "hc-light" => Some("hcLight"),
+            "hc-black" => Some("hcDark"),
+            _ => merged.theme_type.as_deref(),
+        };
+        let is_dark = match theme_type {
+            Some("light" | "hcLight" | "hc-light") => false,
             Some(_) => true,
             None => !id.to_ascii_lowercase().contains("light")
                 && !merged
@@ -193,6 +208,12 @@ impl ThemeLoader {
         } else {
             WorkbenchColors::vs_light_defaults()
         };
+        let default_editor_bg = Rgba8::rgb(match theme_type {
+            Some("hcDark" | "hc" | "hc-black") => 0x000000,
+            _ if is_dark => 0x1E1E1E,
+            _ => 0xFFFFFF,
+        });
+        colors.editor_bg = default_editor_bg;
 
         let get_color = |k: &str| -> Option<Rgba8> {
             merged
@@ -211,6 +232,11 @@ impl ThemeLoader {
             if let Some(val) = Rgba8::parse_vscode_hex(raw_val) {
                 apply_color_key(&mut colors, &mut modern, &mut explicit, &mut sources, key, val);
             }
+        }
+        // The VS Code color registry resolves an unspecified panel background through editor.background.
+        let explicit_panel_bg = get_color("panel.background").is_some();
+        if !explicit_panel_bg {
+            colors.panel_bg = colors.editor_bg;
         }
         if !is_dark && !merged.colors.contains_key("dropdown.foreground") {
             colors.dropdown.foreground = colors.foreground;
@@ -298,6 +324,8 @@ impl ThemeLoader {
             label,
             is_dark,
             colors,
+            default_editor_bg,
+            explicit_panel_bg,
             syntax_table,
         }
     }

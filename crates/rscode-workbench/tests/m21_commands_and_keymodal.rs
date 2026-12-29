@@ -85,7 +85,15 @@ fn expected_view_toggle_ids() -> Vec<String> {
         let cat = c.get("category").and_then(serde_json::Value::as_str);
         let title = c.get("title").and_then(serde_json::Value::as_str);
         if cat == Some("View") && title.is_some_and(|t| t.starts_with("Toggle ")) {
-            out.push(id.to_owned());
+            // The bundle AST attached this F1 title to its non-F1 neighbour.
+            // layoutActions.ts and the live Command Palette identify Toggle separately.
+            if id == "workbench.action.moveSideBarRight" {
+                assert_eq!(title, Some("Toggle Primary Side Bar Position"));
+                assert_eq!(c["nls_key"], "vs/workbench/browser/actions/layoutActions::toggleSidebarPosition");
+                out.push("workbench.action.toggleSidebarPosition".to_owned());
+            } else {
+                out.push(id.to_owned());
+            }
         }
     }
     out.sort();

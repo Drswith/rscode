@@ -58,11 +58,25 @@ fn output_shortcut_switches_from_terminal_and_toggles_the_panel() {
         Some(CommandId::TOGGLE_OUTPUT)
     );
     h.shortcut(Shortcut::new('`').ctrl());
+    h.settle();
+    assert_eq!(h.app.panel_tab, rscode_workbench::PanelTab::Terminal);
+    // At 800px even the active title can overflow beside the Output toolbar.
+    // Dispatch at the narrow size and verify the title once there is room.
+    assert!(!output(&h));
+    h.resize(1280., 800.);
+    h.settle();
     assert!(output(&h));
     let mut shortcut = Shortcut::new('u').shift();
     shortcut.mods.cmd = true;
     for visible in [true, false, true] {
+        h.resize(800., 600.);
+        h.settle();
         h.shortcut(shortcut);
+        h.settle();
+        assert_eq!(h.app.panel_visible, visible);
+        assert_eq!(h.app.last_layout.panel_rect.is_some(), visible);
+        assert_eq!(h.app.panel_tab, rscode_workbench::PanelTab::Output);
+        h.resize(1280., 800.);
         h.settle();
         assert_eq!(output(&h), visible);
     }

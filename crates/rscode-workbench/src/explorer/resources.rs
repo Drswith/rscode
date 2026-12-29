@@ -1,6 +1,7 @@
 //! File transfers, Quick Look and folder pickers run outside the workbench render pass.
 mod compare;
 mod editor;
+mod roots;
 #[cfg(target_os = "macos")]
 mod trash;
 
@@ -33,6 +34,8 @@ enum Outcome {
     #[cfg(target_os = "macos")]
     Trashed(PathBuf),
     Add(Box<(MultiRootWorkspace, MultiRootGitAggregator)>),
+    Append(Vec<PathBuf>, Box<WorkspaceIndex>),
+    Created(rscode_workspace::RootId, PathBuf, Box<rscode_core::TextBuffer>),
     Remove,
 }
 
@@ -109,6 +112,26 @@ impl WorkbenchApp {
             Ok(Outcome::Done) => {}
             Ok(Outcome::EditorLoaded(target, buffer, preview)) => {
                 self.finish_editor_picker(target, Some(*buffer), preview);
+            }
+            Ok(Outcome::Created(id, path, buffer)) => {
+                if let Some(root) = self.multi_root.workspace.root(id)
+                    && path.parent() == Some(root.root_path.as_path())
+                {
+                    let buf_id = self.cache_loaded_document(&path, *buffer);
+                    let opened = self.show_loaded_document(&path, buf_id, false, true);
+                    self.record_root_tab(id, opened);
+                }
+            }
+            Ok(Outcome::Append(paths, index)) => {
+                if self.workspace_paths == paths {
+                    let added = index.root().to_owned();
+                    let id = self.multi_root.workspace.add_folder(added.clone(), None);
+                    self.multi_root.workspace.set_root_index(id, *index);
+                    self.sync_added_root(added, true);
+                } else {
+                    std::thread::spawn(move || drop(index));
+                    self.explorer_notice(NotificationSeverity::Warning, "The workspace changed during this operation.".into());
+                }
             }
             Ok(outcome) if !same_root || self.multi_root.workspace.roots().len() > 1 => {
                 std::thread::spawn(move || drop(outcome));
@@ -306,6 +329,7 @@ impl WorkbenchApp {
     }
 
     pub(super) fn choose_explorer_folder(&mut self) {
+        let paths = self.workspace_paths.clone();
         let wake = std::sync::Arc::<dyn Fn() + Send + Sync>::from(self.make_wake_cb());
         self.explorer_job(move |root| {
             let Some(path) = script(
@@ -316,12 +340,17 @@ impl WorkbenchApp {
                 return Ok(Outcome::Done);
             };
             let added = PathBuf::from(path);
-            if added.canonicalize().map_err(|e| e.to_string())?
-                == root.canonicalize().map_err(|e| e.to_string())?
+            let canonical = added.canonicalize().map_err(|e| e.to_string())?;
+            if paths.iter().chain(std::iter::once(&root.to_owned()))
+                .any(|p| p.canonicalize().is_ok_and(|p| p == canonical))
             {
                 return Ok(Outcome::Notice(
                     "This folder is already in the workspace.".into(),
                 ));
+            }
+            if paths.len() >= 2 {
+                let index = WorkspaceIndex::open(added, Box::new(move || wake())).map_err(|e| e.to_string())?;
+                return Ok(Outcome::Append(paths, Box::new(index)));
             }
             let mut workspace = MultiRootWorkspace::single_folder(root.to_owned());
             workspace.add_folder(added, None);

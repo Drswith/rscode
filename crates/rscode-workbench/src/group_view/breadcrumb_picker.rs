@@ -17,7 +17,7 @@ use crate::group_view::GroupRenderCtx;
 use crate::menus::TabContextAction;
 use crate::outline_view::tree::nodes_from_syntax;
 use crate::vsc_ui::{
-    STROKE_THICKNESS, VscPalette, VscScrollArea, active_codicon_font, active_seti_font,
+    STROKE_THICKNESS, VscHoverTooltip, VscPalette, VscScrollArea, active_codicon_font, active_seti_font,
     codicon_glyph,
 };
 use crate::{file_icon_for_path, to_cpui_color};
@@ -341,18 +341,22 @@ pub(super) fn render_if_open(
                             match row {
                                 BreadcrumbPickerRow::File { rel_path, .. } |
                                 BreadcrumbPickerRow::Directory { rel_path, .. } => {
-                                    crate::vsc_ui::VscHoverTooltip::show_attached(
-                                        ui, &row_resp, crate::group_view::TabPath(ctx.workspace_root, rel_path),
-                                        None::<&str>, cpui::Side::Bottom);
+                                    VscHoverTooltip::show_picker_row(ui, &row_resp, crate::tooltip::ResourceLabel {
+                                        index: ctx.workspace_index, path: rel_path, diagnostics: ctx.decorations,
+                                        is_dir: matches!(row, BreadcrumbPickerRow::Directory { .. }),
+                                    });
                                 }
                                 BreadcrumbPickerRow::Symbol { name, .. } =>
                                     crate::vsc_ui::action::bind(ui, &row_resp, "", name),
                             }
                             if row_resp.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
-                                if state.pointer != ui.pointer() {
-                                    state.selected_idx = Some(idx);
-                                }
+                            }
+                            if row_resp.secondary_clicked()
+                                || (row_resp.hovered() && state.pointer != ui.pointer()
+                                    && matches!(row, BreadcrumbPickerRow::Symbol { .. }))
+                            {
+                                state.selected_idx = Some(idx);
                             }
                             if row_resp.clicked() {
                                 match row {

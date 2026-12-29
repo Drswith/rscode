@@ -8,7 +8,7 @@ pub use super::pane_state::{ExplorerPaneId, ExplorerPaneState, render_explorer_h
 use super::multi_root::render_multi_root_explorer_tree;
 use super::open_editors::render_open_editors_pane;
 use super::toolbar::{ExplorerHeaderToolbarAction, render_explorer_header_toolbar};
-use super::tree::{ExplorerAction, render_explorer_tree, render_explorer_tree_compact};
+use super::tree::{ExplorerAction, render_explorer_tree, render_with_resources};
 use crate::editor_groups::EditorGroup;
 use crate::outline_view::{self, render_outline_toolbar};
 use crate::timeline_view::{self, render_timeline_toolbar};
@@ -424,7 +424,7 @@ fn render_single_root_folders_pane(
                 crate::focus_zone::claim_zone(crate::focus_zone::FocusZone::Explorer);
             }
         }
-        let act = render_explorer_tree_compact(
+        let act = render_with_resources(
             ui,
             rows,
             &mut app.explorer_panes.ux,
@@ -439,6 +439,8 @@ fn render_single_root_folders_pane(
             when_ctx,
             Some(&app.extensions),
             nls,
+            Some(index),
+            app.problems_decorations_enabled.then_some(&app.diagnostics),
         );
         if using_filtered_buf {
             app.explorer_panes.ux.cached_filtered_rows = owned_cached;

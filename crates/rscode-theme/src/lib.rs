@@ -43,6 +43,8 @@ pub struct ThemePackage {
     pub is_dark: bool,
     /// Resolved workbench colors.
     pub colors: WorkbenchColors,
+    pub(crate) default_editor_bg: Rgba8,
+    pub(crate) explicit_panel_bg: bool,
     /// Flat `O(1)` lookup table indexed by `CaptureStyleId.0`.
     pub syntax_table: Vec<HighlightStyle>,
 }

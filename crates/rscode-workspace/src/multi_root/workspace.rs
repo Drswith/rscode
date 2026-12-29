@@ -277,11 +277,13 @@ impl MultiRootWorkspace {
     /// nested roots claim files beneath them accurately.
     #[must_use]
     pub fn owner_root_for_path(&self, abs_path: &Path) -> Option<&WorkspaceRoot> {
-        // Path::starts_with already compares components. Borrow ordinary absolute paths
-        // on the render path, keeping parent traversal and verbatim prefixes on the normalizer.
-        let normalized = (!abs_path.is_absolute()
-            || abs_path.as_os_str().as_encoded_bytes().starts_with(b"//?/")
-            || abs_path.components().any(|c| matches!(c, Component::ParentDir | Component::Prefix(_))))
+        // Timeline passes relative paths for primary tabs and absolute paths for other roots.
+        // Path::starts_with compares components directly, including drive and UNC prefixes.
+        let raw = abs_path.as_os_str().as_encoded_bytes();
+        let normalized = (raw.is_empty()
+            || raw.starts_with(br"\\?\")
+            || raw.starts_with(b"//?/")
+            || abs_path.components().any(|c| matches!(c, Component::CurDir | Component::ParentDir)))
             .then(|| normalize_root_path(abs_path));
         let normalized_target = normalized.as_deref().unwrap_or(abs_path);
         let mut best: Option<(&WorkspaceRoot, usize)> = None;

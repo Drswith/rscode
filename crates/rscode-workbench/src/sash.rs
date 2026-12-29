@@ -360,10 +360,11 @@ fn render_accent_bar(ui: &mut Ui<'_>, axis: SashAxis, color: Color) {
     ui.container(bar).children(|_| {});
 }
 
-// sash.css uses a centered four-pixel editor divider, independent of panel spacing.
+// sash.css:50–61. Keep the enlarged compact target only when there is no gutter.
 fn sash_hit_width(id: SashId, gap: f32) -> f32 {
     gap.max(match id {
-        SashId::EditorSplit(_) => 4.0,
+        SashId::EditorSplit(_) => crate::vsc_ui::SASH_SIZE,
+        _ if gap > 0.0 => crate::vsc_ui::SASH_SIZE,
         _ => MIN_SASH_HIT_SIZE,
     })
 }
@@ -372,6 +373,7 @@ fn sash_hit_width(id: SashId, gap: f32) -> f32 {
 fn editor_sash_does_not_capture_its_neighboring_toolbar_buttons() {
     assert_eq!(sash_hit_width(SashId::EditorSplit(1), 0.), 4.);
     assert_eq!(sash_hit_width(SashId::SideBar, 0.), 8.);
+    assert_eq!(sash_hit_width(SashId::SideBar, 4.), 4.);
     assert_eq!(sash_hit_width(SashId::Panel, 12.), 12.);
 }
 

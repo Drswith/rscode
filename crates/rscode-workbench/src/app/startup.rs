@@ -91,6 +91,7 @@ impl WorkbenchApp {
         // Parse embedded catalogs once, before the first UI frame.
         let _ = crate::menus::global_menu_registry();
         crate::quick_input::preload_commands();
+        crate::tooltip::preload_home();
         let loaded_session = session_path.as_deref().and_then(session::load_session);
 
         // Parse CLI targets into workspace directories and file[:line[:col]] opens.
@@ -123,6 +124,7 @@ impl WorkbenchApp {
         let mut commands = CommandRegistry::with_vscode_defaults();
         notifications::register_commands(&mut commands);
         super::part_focus::register(&mut commands, platform);
+        super::commands::register_layout(&mut commands);
         let keymap = KeychordMachine::vscode_defaults(platform);
         let candidates = keymap
             .candidate_strokes()
@@ -269,13 +271,6 @@ impl WorkbenchApp {
         let editor_groups = EditorGroups::new(initial_tabs);
         let editor_group_count = editor_groups.leaf_count();
 
-        let term_palette = TerminalPalette::from_workbench_colors(&active_theme.colors);
-        let (terminals, next_terminal_id) = if live_pty_enabled {
-            (Vec::new(), 1_u64)
-        } else {
-            (vec![seed_headless_terminal(1, term_palette)], 2_u64)
-        };
-
         let (
             window_size,
             side_bar_visible,
@@ -320,7 +315,8 @@ impl WorkbenchApp {
         } else {
             (
                 (1280, 800),
-                true,
+                // layout.ts:4137 starts fresh empty windows without a primary side bar.
+                seed_demo_workspace || !effective_paths.is_empty(),
                 DEFAULT_SIDE_BAR_WIDTH,
                 false,
                 DEFAULT_AUXILIARY_BAR_WIDTH,
@@ -339,6 +335,16 @@ impl WorkbenchApp {
             serde_json::Map::new(),
             serde_json::Map::new(),
         );
+        // An unopened folder terminal must not contribute a phantom row to the
+        // context menu. Only the demo or a restored visible shell needs a seed.
+        let (terminals, next_terminal_id) = if !live_pty_enabled
+            && (seed_demo_workspace || (panel_visible && panel_tab == PanelTab::Terminal))
+        {
+            let palette = TerminalPalette::from_workbench_colors(&active_theme.colors);
+            (vec![seed_headless_terminal(1, palette)], 2_u64)
+        } else {
+            (Vec::new(), 1_u64)
+        };
         let mut app = Self {
             workspace_paths: effective_paths,
             commands,
@@ -379,7 +385,7 @@ impl WorkbenchApp {
             native_menubar_active: false,
             menubar_state: MenubarState::default(),
             panel_height,
-            initial_panel_viewport: (loaded_session.is_none() && workspace_index.is_some()).then_some(0.),
+            initial_panel_height_pending: loaded_session.is_none() && !seed_demo_workspace,
             panel_width: DEFAULT_PANEL_WIDTH,
             panel_tab,
             zen_mode,

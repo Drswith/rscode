@@ -157,6 +157,54 @@ impl VscEditorTab {
     }
 }
 
+/// Visible prefix of a composite bar, with an optional active tab from the tail.
+#[derive(Clone, Copy)]
+pub struct FittingTabs {
+    prefix: usize,
+    active: Option<usize>,
+}
+
+impl FittingTabs {
+    /// Visual position after overflow, or None when the tab belongs in the menu.
+    pub fn position(self, index: usize) -> Option<usize> {
+        (index < self.prefix || self.active == Some(index)).then_some(index.min(self.prefix))
+    }
+}
+
+/// compositeBar.ts:534–596 keeps the active tab when the overflow button fits beside it.
+pub fn fitting_tabs(
+    widths: impl Iterator<Item = f32> + Clone,
+    active: Option<usize>,
+    limit: f32,
+    overflow: f32,
+) -> FittingTabs {
+    let mut total = 0.;
+    let mut active_width = 0.;
+    let mut count = 0;
+    for width in widths.clone() {
+        if active == Some(count) {
+            active_width = width;
+        }
+        total += width;
+        count += 1;
+    }
+    let active = active.filter(|&i| i < count);
+    if total <= limit {
+        return FittingTabs { prefix: count, active };
+    }
+    let mut remaining = limit - overflow - active_width;
+    if remaining < 0. {
+        return FittingTabs { prefix: 0, active: None };
+    }
+    let prefix = widths.enumerate().take_while(|&(i, width)| {
+        if Some(i) != active {
+            remaining -= width;
+        }
+        remaining >= 0.
+    }).count();
+    FittingTabs { prefix, active }
+}
+
 /// Locked VS Code panel composite tab primitive (Problems / Output / Debug Console / Terminal).
 pub struct VscPanelTab;
 
@@ -270,7 +318,7 @@ pub(crate) fn resource_hover(
     let r = anchor.rect();
     // iconLabel.ts:268 and multiEditorTabsControl.ts:1049 override the resource target for tabs.
     let (x, below, max_width) = if let Some(seam) = tab_seam {
-        let Some((x, _)) = ui.pointer() else { return };
+        let Some((x, _)) = super::tooltip::anchor_pointer() else { return };
         (x, r.bottom() - seam, (w - 18.0).clamp(1.0, 500.0))
     } else {
         // Anchor at the item center. Reserve compact padding within the hoverWidget.css:34 cap.

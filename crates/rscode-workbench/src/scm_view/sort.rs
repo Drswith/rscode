@@ -30,7 +30,7 @@ impl Order {
     }
 }
 
-fn tooltip(status: GitFileStatus) -> &'static str {
+pub(crate) fn tooltip(status: GitFileStatus) -> &'static str {
     match status {
         GitFileStatus::Clean => "",
         GitFileStatus::Modified => "Modified",

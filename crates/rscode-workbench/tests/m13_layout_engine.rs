@@ -419,7 +419,8 @@ fn cpui_zen_centered_auxiliary_command_center_and_sash_on_relocated_edges() {
     assert!(harness.app.auxiliary_bar_visible);
     assert!(!harness.frame().repaint);
     let aux_rect = harness.app.last_layout.secondary_side_bar_rect.unwrap();
-    assert_eq!(aux_rect.w, DEFAULT_AUXILIARY_BAR_WIDTH);
+    assert_eq!(aux_rect.x, 4.0);
+    assert_eq!(aux_rect.right(), DEFAULT_AUXILIARY_BAR_WIDTH);
     // Primary is on right -> Auxiliary must sit on left!
     assert!(aux_rect.x < harness.app.last_layout.editor_content_rect.x);
 

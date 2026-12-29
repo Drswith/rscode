@@ -13,6 +13,7 @@ mod providers;
 mod reveal;
 mod repo_section;
 mod sort;
+pub(crate) use sort::tooltip as git_status_tooltip;
 
 pub use graph::{ScmGraphGeom, begin_scm_graph_geom_capture, take_scm_graph_geom_capture};
 

@@ -90,15 +90,16 @@ impl WorkbenchApp {
     }
 
     pub(super) fn spawn_terminal_internal(&mut self, parent_id: Option<u64>, profile: Option<super::profiles::Shell>) {
+        self.spawn_terminal_at(parent_id, profile, None);
+    }
+
+    pub(crate) fn spawn_terminal_at(&mut self, parent_id: Option<u64>, profile: Option<super::profiles::Shell>, mut cwd: Option<PathBuf>) {
         self.terminal_split.sync_with_sessions(&self.terminals);
         let id = self.next_terminal_id;
         self.next_terminal_id += 1;
         let palette = TerminalPalette::from_workbench_colors(&self.colors);
         let sess = if self.live_pty_enabled {
-            let cwd = self
-                .workspace_index
-                .as_ref()
-                .map(|i| i.root().to_path_buf())
+            let cwd = cwd.take().or_else(|| self.workspace_index.as_ref().map(|i| i.root().to_path_buf()))
                 .or_else(|| self.workspace_paths.iter().find(|p| p.is_dir()).cloned())
                 .or_else(|| std::env::current_dir().ok())
                 .unwrap_or_else(|| PathBuf::from("."));
@@ -141,7 +142,7 @@ impl WorkbenchApp {
         self.terminals.push(sess);
         self.active_terminal_idx = self.terminals.len() - 1;
         if !self.live_pty_enabled {
-            self.write_shell_prompt(self.active_terminal_idx);
+            self.write_shell_prompt(self.active_terminal_idx, cwd.as_deref());
             if let Some(p) = profile {
                 self.terminals[self.active_terminal_idx].set_process_title(&p.name);
             }
@@ -188,10 +189,10 @@ impl WorkbenchApp {
         self.terminal_selection = None;
     }
 
-    fn write_shell_prompt(&mut self, index: usize) {
+    fn write_shell_prompt(&mut self, index: usize, cwd: Option<&std::path::Path>) {
         let shell = &mut self.terminals[index];
-        let Some(name) = self.workspace_index.as_ref()
-            .and_then(|index| index.root().file_name()?.to_str()) else {
+        let Some(name) = cwd.or_else(|| self.workspace_index.as_ref().map(|index| index.root()))
+            .and_then(|dir| dir.file_name()?.to_str()) else {
             shell.feed_output(b"$ ");
             return;
         };
@@ -206,7 +207,15 @@ impl WorkbenchApp {
 
     pub(crate) fn ensure_terminal_for_panel(&mut self) {
         if self.panel_visible && self.panel_tab == PanelTab::Terminal && self.terminals.is_empty() {
-            self.new_terminal();
+            // First reveal of a headless panel supplies its initial shell without
+            // taking editor focus. Explicit New Terminal still creates a focused session.
+            if !self.live_pty_enabled && self.next_terminal_id == 1 {
+                let palette = TerminalPalette::from_workbench_colors(&self.colors);
+                self.terminals.push(seed_headless_terminal(self.next_terminal_id, palette));
+                self.next_terminal_id += 1;
+            } else {
+                self.new_terminal();
+            }
         }
     }
 
@@ -234,7 +243,7 @@ impl WorkbenchApp {
                 && shell.scrollback_len() == 0 && !shell.is_alt_screen()
                 && shell.visible_row(0).iter().all(|c| c.ch == ' ')
             {
-                self.write_shell_prompt(session_idx);
+                self.write_shell_prompt(session_idx, None);
                 ui.request_repaint();
             }
         }

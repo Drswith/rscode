@@ -193,6 +193,30 @@ fn m25_t1_cross_bar_hover_does_not_inherit_warm_window() {
 }
 
 #[test]
+fn explorer_twistie_keeps_row_clicks_without_showing_the_path() {
+    let ws = make_temp_workspace("twistie");
+    let mut h = make_macos_workbench(ws.clone());
+    let sidebar = h.app.last_layout.primary_outer_rect.unwrap();
+    let label = find_label_center_in(&h, "src", sidebar).unwrap();
+    rscode_workbench::begin_explorer_geom_capture();
+    h.frame();
+    let folder = rscode_workbench::take_explorer_geom_capture()
+        .into_iter().find(|r| r.name == "src").unwrap();
+    let slot = folder.slot_rect;
+    let arrow = (slot.x + slot.w * 0.5, label.1);
+    h.move_to(label);
+    h.advance(Duration::from_millis(1550));
+    assert!(active_tooltip_id().is_some());
+    h.move_to(arrow);
+    h.advance(Duration::from_millis(1550));
+    assert!(active_tooltip_id().is_none());
+    h.click_at(arrow);
+    h.settle();
+    assert!(find_label_center_in(&h, "app.ts", sidebar).is_some());
+    let _ = fs::remove_dir_all(ws);
+}
+
+#[test]
 fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
     let ws = make_temp_workspace("explorer-pointerless");
     let mut h = make_macos_workbench(ws.clone());
@@ -202,8 +226,10 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
 
     reset_hover_tooltip_state();
     assert_eq!(hover_caret_render_count(), 0);
+    h.move_to((row_pt.0 - 15., row_pt.1));
+    h.advance(Duration::from_millis(700));
     h.move_to(row_pt);
-    h.advance(Duration::from_millis(1550));
+    h.advance(Duration::from_millis(850));
     h.frame();
 
     assert!(active_tooltip_id().is_some(), "Explorer row tooltip should appear at 1550ms");
@@ -213,10 +239,16 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
         "Explorer row hover MUST render zero caret nodes"
     );
 
+    let file = h.app.workspace_index.as_ref().unwrap().root().join("README.md");
+    let expected = std::env::home_dir()
+        .filter(|_| !cfg!(windows))
+        .and_then(|home| home.canonicalize().ok())
+        .and_then(|home| file.strip_prefix(home).ok())
+        .map_or_else(|| file.clone(), |rel| PathBuf::from("~").join(rel));
     let tip_rect = h
         .all(Role::Label)
         .into_iter()
-        .filter(|el| el.name() == Some("README.md"))
+        .filter(|el| el.name() == expected.to_str())
         .map(|el| el.rect())
         .find(|r| r.y > row_pt.1 + 4.0)
         .expect("expected pointerless README.md hover card positioned below cursor");
@@ -224,6 +256,18 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
         tip_rect.x >= 0.0 && tip_rect.x + tip_rect.w <= 1280.0 && tip_rect.y + tip_rect.h <= 800.0,
         "Explorer hover card must stay clamped within viewport: {tip_rect:?}"
     );
+    assert!((tip_rect.x - row_pt.0.round() - 19.).abs() <= 1.);
+    h.move_to((row_pt.0 + 40., row_pt.1 + 2.));
+    h.advance(Duration::from_millis(250));
+    assert_eq!(h.find(Role::Label, expected.to_str().unwrap()).unwrap().rect(), tip_rect);
+    h.move_to((700., 400.));
+    h.advance(Duration::from_millis(50));
+    h.move_to((row_pt.0 + 5., row_pt.1));
+    assert_eq!(h.find(Role::Label, expected.to_str().unwrap()).unwrap().rect(), tip_rect);
+    let folder = find_label_center_in(&h, "src", sb_rect).unwrap();
+    h.move_to(folder);
+    let folder_tip = h.find(Role::Label, expected.with_file_name("src").to_str().unwrap()).unwrap();
+    assert!((folder_tip.rect().x - folder.0.round() - 19.).abs() <= 1.);
 
     h.scroll_at(row_pt, 0.0, -50.0);
     h.advance(Duration::from_millis(1550));
@@ -234,6 +278,31 @@ fn m25_t1_explorer_row_hover_is_pointerless_and_below_cursor() {
     assert!(active_tooltip_id().is_some(), "movement must rearm path hovers");
 
     let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn problems_view_toggle_rearms_hover_for_the_replacement_action() {
+    let ws = make_temp_workspace("problems-toggle");
+    let mut h = make_macos_workbench(ws.clone());
+    h.app.execute_command(rscode_workspace::CommandId::VIEW_PROBLEMS);
+    h.settle();
+    let panel = h.app.last_layout.panel_rect.unwrap();
+    let icon = VsCodeIconTheme::builtin().codicon_char("list-flat").unwrap().to_string();
+    let point = find_label_center_in(&h, &icon, panel).unwrap();
+    h.move_to(point);
+    let sample = |h: &mut Harness<WorkbenchApp>| {
+        let snap = h.snapshot();
+        snap.pixels[point.1 as usize * snap.width as usize + point.0 as usize - 9]
+    };
+    let hover = sample(&mut h);
+    h.press_at(point);
+    assert_ne!(sample(&mut h), hover);
+    h.release_at(point);
+    h.settle();
+    assert!(active_tooltip_id().is_none());
+    h.advance(Duration::from_millis(1550));
+    assert!(h.find(Role::Label, "View as Tree").is_some());
+    let _ = fs::remove_dir_all(ws);
 }
 
 #[test]

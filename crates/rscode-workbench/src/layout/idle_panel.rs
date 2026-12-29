@@ -4,6 +4,7 @@ use cpui::{Response, Style, Ui};
 use rscode_theme::{ThemePackage, VsCodeIconTheme};
 
 use crate::debug::{DebugSessionStatus, DebugState};
+use crate::menus::{MenuId, MenuWhenEnv, builders::contributions::append_declared_commands};
 use crate::panels_shell::surfaces;
 use crate::refactor::{TasksUiState, tasks_ui::DEFAULT_OUTPUT_CHANNELS};
 use crate::vsc_ui::action;
@@ -37,8 +38,8 @@ pub(super) fn render_actions(
 ) -> Response {
     let _scope = crate::vsc_ui::tooltip::enter_hover_group(crate::vsc_ui::HoverGroup::PanelActions);
     let colors = &theme.colors;
-    let icon = |ui: &mut Ui<'_>, name, command, tip| {
-        let resp = VscIconButton::show(ui, to_cpui_color(colors.list_hover_bg), |ui, _| {
+    let button = |ui: &mut Ui<'_>, name, enabled| {
+        VscIconButton::show(ui, to_cpui_color(colors.list_hover_bg), |ui, _| {
             render_codicon(
                 ui,
                 icons,
@@ -46,18 +47,20 @@ pub(super) fn render_actions(
                 name,
                 "",
                 16.0,
-                to_cpui_color(colors.icon_fg),
+                to_cpui_color(if enabled {
+                    colors.icon_fg
+                } else {
+                    colors.disabled_fg
+                }),
             );
-        });
-        action::bind(ui, &resp, command, tip);
-        crate::vsc_ui::action::button(ui, &resp, "panel.actions", true)
+        })
     };
     // views.css .viewpane-filter-container and panelpart.css .monaco-inputbox.
     let height = if theme.is_dark { 24.0 } else { 25.0 };
-    let filter = ui
+    let (filter, filter_item) = ui
         .container(Style::row().w(200).items_center())
         .text_size(12)
-        .children(|ui| {
+        .children_with_response(|ui| {
             // outputView.ts:96, repl.ts:153 and views.css:318-321.
             let (text, placeholder) = match tasks.as_deref_mut() {
                 Some(state) => (
@@ -88,29 +91,57 @@ pub(super) fn render_actions(
         },
     );
     if let Some(state) = tasks {
-        // actionbar.css limits the channel selector to 170px.
-        let options = std::array::from_fn::<_, { DEFAULT_OUTPUT_CHANNELS.len() }, _>(|i| {
-            (i, DEFAULT_OUTPUT_CHANNELS[i])
-        });
-        let mut selected = 0;
-        let (changed, picker) = ui
-            .row()
-            .children_with_response(|ui| VscSelect::show(ui, &mut selected, &options, 170.0));
-        action::bind(
-            ui,
-            &picker,
-            "workbench.action.output.showOutputChannels",
-            state.selected_channel(),
-        );
-        if changed {
-            state.active_channel = DEFAULT_OUTPUT_CHANNELS[selected].to_owned();
-        }
-        if icon(
-            ui,
-            "clear-all",
+        // output.contribution.ts:137–157, 314–415. Switch Output is a selection submenu.
+        let commands = [
+            "submenuitem.workbench.output.menu.switchOutput",
             "workbench.output.action.clearOutput",
+            "workbench.output.action.toggleAutoScroll",
+            "workbench.action.openActiveLogOutputFile",
+            "workbench.action.openActiveLogOutputFileInNewWindow",
+        ];
+        let titles = [
+            "Switch Output",
             "Clear Output",
-        ) {
+            "Toggle Auto Scrolling",
+            "Open Output in Editor",
+            "Open Output in New Window",
+        ];
+        let toolbar = action::Toolbar::new(ui, "panel.actions", commands)
+            .with_titles(titles)
+            .with_hidden_by_default([false, false, false, true, true])
+            .with_overflow();
+        toolbar.attach_child(ui, &filter_item, "viewpane.action.filter");
+        let frame = filter_item.rect();
+        let stroke = crate::vsc_ui::STROKE_THICKNESS;
+        if ui.pointer().is_some_and(|(x, y)| {
+            frame.contains(x, y) && !frame.inset(stroke, stroke).contains(x, y)
+        }) {
+            ui.set_cursor(cpui::CursorIcon::Pointer);
+        }
+        if toolbar.visible(0) {
+            // actionbar.css limits the channel selector to 170px.
+            let options = std::array::from_fn::<_, { DEFAULT_OUTPUT_CHANNELS.len() }, _>(|i| {
+                (i, DEFAULT_OUTPUT_CHANNELS[i])
+            });
+            let mut selected = 0;
+            let (changed, picker) = ui
+                .row()
+                .children_with_response(|ui| VscSelect::show(ui, &mut selected, &options, 170.0));
+            action::bind(ui, &picker, "", state.selected_channel());
+            toolbar.attach_child(ui, &picker, commands[0]);
+            if changed {
+                state.active_channel = DEFAULT_OUTPUT_CHANNELS[selected].to_owned();
+            }
+        }
+        let icon = |ui: &mut Ui<'_>, index, name, tip| {
+            if !toolbar.visible(index) {
+                return false;
+            }
+            let resp = button(ui, name, index < 3);
+            action::bind(ui, &resp, "", tip);
+            toolbar.attach_enabled(ui, &resp, index, index < 3)
+        };
+        if icon(ui, 1, "clear-all", titles[1]) {
             state.clear_output();
         }
         // output.contribution.ts:350-366 describes the action available on click.
@@ -119,15 +150,71 @@ pub(super) fn render_actions(
         } else {
             ("lock", "Turn Auto Scrolling Off")
         };
-        if icon(
-            ui,
-            lock,
-            "workbench.output.action.toggleAutoScroll",
-            tooltip,
-        ) {
+        if icon(ui, 2, lock, tooltip) {
             state.scroll_locked = !state.scroll_locked;
         }
+        // The output editor and auxiliary window handlers are not registered yet.
+        icon(ui, 3, "go-to-file", titles[3]);
+        icon(ui, 4, "empty-window", titles[4]);
+        let more = button(ui, "ellipsis", true);
+        action::bind(ui, &more, "", "Views and More Actions...");
+        toolbar.attach_overflow(ui, &more);
+        let mut overflow = Vec::new();
+        let picked = crate::vsc_ui::vsc_dropdown_menu_on_press(ui, &more, |menu| {
+            // toolbar.ts:181–218 moves hidden primary actions ahead of the secondary group.
+            for (index, title) in titles.iter().enumerate() {
+                if toolbar.visible(index) {
+                    continue;
+                }
+                if index == 0 {
+                    menu.submenu(*title, |sub| {
+                        for &channel in DEFAULT_OUTPUT_CHANNELS {
+                            let row = sub
+                                .item(channel)
+                                .checked(state.selected_channel() == channel);
+                            overflow.push((row.id(), index, channel));
+                        }
+                    });
+                } else if index < 3 {
+                    overflow.push((menu.item(*title).id(), index, ""));
+                } else {
+                    menu.item(*title).disabled(true);
+                }
+            }
+            menu.separator();
+            let env = MenuWhenEnv::for_context_menu().with_view("workbench.panel.output");
+            // Log import/export contributions have no local handler yet.
+            append_declared_commands::<()>(
+                menu,
+                MenuId::ViewTitle,
+                &env,
+                |_| None,
+                &mut Vec::new(),
+            );
+        });
+        if let Some((_, index, channel)) =
+            overflow.into_iter().find(|(id, _, _)| Some(*id) == picked)
+        {
+            match index {
+                0 => state.active_channel = channel.to_owned(),
+                1 => state.clear_output(),
+                _ => state.scroll_locked = !state.scroll_locked,
+            }
+        }
+        // Only claim the divider where a toolbar owns its menu. Else clicks bubble to the panel.
+        ui.row().items_center().children(|ui| {
+            super::render_panel_action_divider(ui);
+            let gap = if crate::vsc_ui::VscPalette::current().modern_ui { 4 } else { 0 };
+            let (_, divider) = ui.container(Style::row().absolute().left(0).right(-gap).h(26))
+                .children_with_response(|_| {});
+            toolbar.attach_child(ui, &divider, "vs.actions.separator");
+        });
     } else {
+        let icon = |ui: &mut Ui<'_>, name, command, tip| {
+            let resp = button(ui, name, true);
+            action::bind(ui, &resp, command, tip);
+            crate::vsc_ui::action::button(ui, &resp, "panel.actions", true)
+        };
         if icon(ui, "search", "debug.replFind", "Debug Console: Focus Find") {
             ui.focus(&filter.response);
         }
@@ -139,6 +226,7 @@ pub(super) fn render_actions(
         ) {
             debug.console_output.clear();
         }
+        super::render_panel_action_divider(ui);
     }
     filter.response
 }

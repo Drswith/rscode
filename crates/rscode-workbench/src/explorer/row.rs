@@ -39,6 +39,18 @@ impl RowInteraction {
         row.hovered() && !self.on_action
     }
 
+    // The tree twistie shares row clicks but sits outside the resource label.
+    pub(super) fn twistie(&mut self, r: Response) -> cpui::Rect {
+        self.on_action |= r.hovered();
+        self.decoration(r)
+    }
+
+    pub(super) fn resource_hover(&self, ui: &mut Ui<'_>, row: &Response, path: impl std::fmt::Display) {
+        if !self.on_action {
+            crate::vsc_ui::VscHoverTooltip::show_explorer_row(ui, row, path);
+        }
+    }
+
     /// A layout probe for an icon or twistie is not a separate action. Keep its
     /// menu owner alive even as the mouse crosses from that slot to the menu.
     pub(crate) fn decoration(&mut self, r: Response) -> cpui::Rect {

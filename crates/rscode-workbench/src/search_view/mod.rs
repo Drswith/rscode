@@ -121,6 +121,9 @@ pub struct SearchViewState {
     pub input_focused: bool,
     /// Active background streaming search job handle (dropped on cancel/replace).
     active_job: Option<SearchJobHandle>,
+    active_query: Option<ProjectSearchQuery>,
+    previous_search: Option<(ProjectSearchQuery, ProjectSearchResults)>,
+    showing_previous: bool,
     workspace_root: PathBuf,
     /// Optional `abs_path -> "folder_name • rel/path"` labels populated in multi-root search.
     pub multi_root_labels: std::collections::HashMap<PathBuf, String>,
@@ -154,6 +157,9 @@ impl Default for SearchViewState {
             focus_replace_pending: false,
             input_focused: false,
             active_job: None,
+            active_query: None,
+            previous_search: None,
+            showing_previous: false,
             workspace_root: PathBuf::new(),
             multi_root_labels: std::collections::HashMap::new(),
         }
@@ -199,9 +205,10 @@ impl SearchViewState {
 
     /// Cancels and drops any running background search job immediately.
     pub fn cancel_job(&mut self) {
-        if let Some(job) = self.active_job.take() {
-            job.cancel();
-        }
+        self.active_job = None;
+        self.active_query = None;
+        self.previous_search = None;
+        self.showing_previous = false;
     }
 
     /// Replaces the active background search job and clears previous results.
@@ -213,10 +220,26 @@ impl SearchViewState {
         self.active_job = Some(job);
     }
 
-    /// Returns `true` if a background streaming search job is still active.
+    /// Keep one completed result set for toggling options back while the disk scan refreshes.
+    pub(crate) fn restart_job(&mut self, query: ProjectSearchQuery, job: SearchJobHandle) {
+        let restored = self.previous_search.take().filter(|(old, _)| old == &query);
+        if self.active_job.is_none()
+            && let Some(old) = self.active_query.take()
+            && old.pattern == query.pattern
+            && self.results.total_matches() > 0
+        {
+            self.previous_search = Some((old, std::mem::take(&mut self.results)));
+        }
+        self.showing_previous = restored.is_some();
+        self.results = restored.map(|(_, results)| results).unwrap_or_default();
+        self.active_query = Some(query);
+        self.active_job = Some(job);
+    }
+
+    /// Returns `true` until the last batch has been published to the view.
     #[must_use]
     pub fn is_searching(&self) -> bool {
-        self.active_job.as_ref().is_some_and(|j| !j.is_finished())
+        self.active_job.is_some()
     }
 
     /// Non-blockingly drains available matches from the running search job.
@@ -226,22 +249,21 @@ impl SearchViewState {
         let Some(job) = self.active_job.as_ref() else {
             return false;
         };
-        let batch = job.drain();
-        let had_batch = !batch.is_empty();
-        if had_batch {
-            self.results.ingest(batch);
-        }
+        // Acquire completion before draining so the last batch cannot be missed.
         let finished = job.is_finished();
-        if finished {
-            let tail = job.drain();
-            let had_tail = !tail.is_empty();
-            if had_tail {
-                self.results.ingest(tail);
-            }
-            self.active_job = None;
-            return had_batch || had_tail || true;
+        let batch = job.drain();
+        if batch.is_empty() && !finished {
+            return false;
         }
-        had_batch
+        if self.showing_previous {
+            self.results.clear();
+            self.showing_previous = false;
+        }
+        self.results.ingest(batch);
+        if finished {
+            self.active_job = None;
+        }
+        true
     }
 }
 
