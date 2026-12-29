@@ -140,31 +140,20 @@ pub(super) fn render_multi_root_explorer_tree(app: &mut WorkbenchApp, ui: &mut U
                             false,
                             crate::focus_zone::ContextMenuTarget::ExplorerRow(row_key),
                         );
-                        let (row_bg, row_border) = match row_visual {
-                            crate::focus_zone::RowVisualState::ActiveFocused => {
-                                (list_colors.active_selection_bg, list_colors.focus_border)
-                            }
-                            crate::focus_zone::RowVisualState::InactiveBlurred => {
-                                (list_colors.inactive_selection_bg, transparent())
-                            }
-                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-                        };
                         let badge = super::tree::git_status_badge(row.git_status, &app.active_theme);
                         let label_fg = badge.map_or(fg, |(_, c)| c);
                         let (_, row_r) = ui.key(row_key, |ui| {
                             ui.container(
-                                Style::row()
+                                list_colors.row(row_visual, Style::row().border(1, transparent()))
                                     .w_fill()
                                     .h(ROW_HEIGHT)
                                     .pl(2.0)
                                     .pr(if badge.is_some() { super::tree::decoration_margin(row.is_dir) } else { 4.0 })
                                     .gap(4)
                                     .rounded(list_colors.row_radius)
-                                    .border(1, row_border)
                                     .items_center()
                                     .justify_between()
-                                    .overflow_hidden()
-                                    .bg(row_bg),
+                                    .overflow_hidden(),
                             )
                             .hover(|s| {
                                 if row_visual == crate::focus_zone::RowVisualState::None {

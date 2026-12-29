@@ -55,7 +55,7 @@ pub fn render_keybindings_editor(
     let muted = to_cpui_color(c.tab_inactive_fg);
     let border = to_cpui_color(c.tab_border);
     let list_colors = crate::focus_zone::list_focus_colors_for_theme(theme);
-    let active_bg = list_colors.active_selection_bg;
+    let active_bg = to_cpui_color(c.list_active_selection_bg);
     let hover_bg = to_cpui_color(c.list_hover_bg);
     let warn_fg = to_cpui_color(c.editor_warning_fg);
     let err_fg = to_cpui_color(c.editor_error_fg);

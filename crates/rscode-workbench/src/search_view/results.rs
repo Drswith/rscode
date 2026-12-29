@@ -98,21 +98,12 @@ pub(super) fn render_search_results(
                     is_file_focused,
                     crate::focus_zone::ContextMenuTarget::SearchRow(file_row_key),
                 );
-                let (file_bg, file_border) = match file_visual {
-                    crate::focus_zone::RowVisualState::ActiveFocused => {
-                        (list_colors.active_selection_bg, list_colors.focus_border)
-                    }
-                    crate::focus_zone::RowVisualState::InactiveBlurred => {
-                        (list_colors.inactive_selection_bg, transparent())
-                    }
-                    crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-                };
 
                 let show_file_actions = is_file_focused || state.hovered_match_id == Some(file_row_key);
                 let mut file_actions = RowInteraction::default();
                 let (_, file_resp) = ui.key(&group.rel_path, |ui| {
                     ui.container(
-                        Style::row()
+                        list_colors.row(file_visual, Style::row().border(1, transparent()))
                             .w_fill()
                             .h(ROW_HEIGHT)
                             .pl(11.0 + tree_indent)
@@ -121,8 +112,6 @@ pub(super) fn render_search_results(
                             .pr(if show_file_actions && !wide { action_inset } else if modern { 12.0 } else { 12.0 - crate::vsc_ui::STROKE_THICKNESS })
                             .gap(4)
                             .rounded(list_colors.row_radius)
-                            .border(1, file_border)
-                            .bg(file_bg)
                             .items_center()
                             .justify_between(),
                     )
@@ -248,30 +237,19 @@ pub(super) fn render_search_results(
                             is_match_focused,
                             crate::focus_zone::ContextMenuTarget::SearchRow(match_row_key),
                         );
-                        let (match_bg, match_border) = match match_visual {
-                            crate::focus_zone::RowVisualState::ActiveFocused => {
-                                (list_colors.active_selection_bg, list_colors.focus_border)
-                            }
-                            crate::focus_zone::RowVisualState::InactiveBlurred => {
-                                (list_colors.inactive_selection_bg, transparent())
-                            }
-                            crate::focus_zone::RowVisualState::None => (transparent(), transparent()),
-                        };
                         let (before, hit, after) =
                             split_match_snippet(m.line_text.as_str(), m.byte_col, m.match_len);
                         let show_dismiss = is_match_focused || state.hovered_match_id == Some(match_row_key);
                         let mut match_actions = RowInteraction::default();
                         let (_, m_resp) = ui.key((&group.rel_path, match_row_key), |ui| {
                             ui.container(
-                                Style::row()
+                                list_colors.row(match_visual, Style::row().border(1, transparent()))
                                     .w_fill()
                                     .h(ROW_HEIGHT)
                                     .pl(match_indent + tree_indent)
                                     .pr(if show_dismiss { action_inset } else { 4. })
                                     .gap(4)
                                     .rounded(list_colors.row_radius)
-                                    .border(1, match_border)
-                                    .bg(match_bg)
                                     .items_center()
                                     .justify_between(),
                             )

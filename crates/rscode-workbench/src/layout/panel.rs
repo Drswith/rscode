@@ -44,7 +44,7 @@ impl WorkbenchApp {
         let badge_bg = to_cpui_color(self.colors.badge_bg);
         let badge_fg = to_cpui_color(self.colors.badge_fg);
         let rail_bg = to_cpui_color(self.colors.connected_tabs_bg);
-        let card_border = to_cpui_color(self.colors.card_border);
+        let card_border = to_cpui_color(self.active_theme().workbench_card_border());
         let tab_divider = to_cpui_color(self.colors.tab_divider);
 
         let when_ctx = self.when_context();

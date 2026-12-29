@@ -10,6 +10,7 @@ mod editor_area;
 mod grid;
 pub mod slicing;
 pub mod types;
+mod window;
 
 use cpui::{Rect, Side, Style, Ui};
 use rscode_workspace::CommandId;
@@ -81,10 +82,11 @@ impl WorkbenchApp {
         }
     }
 
-    /// Computes exact non-overlapping zone rectangles for `bounds`.
+    /// Computes exact non-overlapping zone rectangles for windowed `bounds`.
     #[must_use]
     pub fn compute_layout_rects(&self, bounds: Rect) -> WorkbenchRects {
-        compute_workbench_rects(bounds, self.layout_config(), self.shell_metrics)
+        let (grid, _) = self.window_grid(bounds, None);
+        compute_workbench_rects(grid, self.layout_config(), self.shell_metrics)
     }
 
     /// Renders all six workbench zones (plus optional Secondary/Auxiliary Side Bar & Centered gutters).
@@ -102,7 +104,7 @@ impl WorkbenchApp {
         self.view_containers
             .sync_from_legacy_fields(self.activity_view, self.panel_tab);
         let config = self.layout_config();
-        let bounds = Rect::new(0.0, 0.0, win_w, win_h);
+        let (bounds, border) = self.window_grid(Rect::new(0.0, 0.0, win_w, win_h), Some(ui));
         let empty_aux = config.auxiliary_bar_visible && !self.secondary_has_view();
         let mut maximized = empty_aux && ui.local("empty-aux-maximized", || false);
         let (layout, primary_card) = ui.local_mut("workbench-grid", grid::Grid::default, |grid| {
@@ -120,7 +122,7 @@ impl WorkbenchApp {
         let side_bar_bg = to_cpui_color(self.colors.side_bar_bg);
         let editor_bg = to_cpui_color(self.colors.editor_bg);
         let panel_bg = to_cpui_color(self.colors.panel_bg);
-        let card_border = to_cpui_color(self.colors.card_border);
+        let card_border = to_cpui_color(self.active_theme().workbench_card_border());
         let sash_style = SashStyle {
             spacing: layout.gap,
             grip_color: to_cpui_color(self.colors.sash_grip_fg),
@@ -412,6 +414,9 @@ impl WorkbenchApp {
                         self.is_dark_theme,
                         to_cpui_color(self.colors.focus_border),
                     );
+                }
+                if let Some(color) = border {
+                    ui.container(Style::row().absolute().inset(0).rounded(10.0 / ui.zoom()).border(1, color));
                 }
             });
         ui.local_mut("empty-aux-maximized", || false, |state| {

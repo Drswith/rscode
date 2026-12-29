@@ -14,6 +14,7 @@ pub(crate) struct ShellPreferences {
     pub debug_color: bool,
     pub show_blame: bool,
     pub screen_reader: bool,
+    pub native_title_bar: bool,
 }
 
 impl ShellPreferences {
@@ -25,6 +26,8 @@ impl ShellPreferences {
             git_sync: enabled("git.enableStatusBarSync"),
             debug_color: enabled("debug.enableStatusBarColor"),
             show_blame: enabled("git.blame.statusBarItem.enabled"),
+            native_title_bar: settings.effective_value("window.titleBarStyle", None)
+                .as_ref().and_then(Value::as_str) == Some("native"),
             screen_reader: settings.effective_value("editor.accessibilitySupport", None)
                 .as_ref().and_then(Value::as_str) == Some("on"),
         }

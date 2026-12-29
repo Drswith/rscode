@@ -250,6 +250,7 @@ fn render_single_row(
                 .gap(5)
                 .rounded(list_colors.row_radius)
                 .border(1, row_border)
+                .when(row_paint == crate::focus_zone::RowPaintStyle::InactiveSelected, |s| list_colors.selection_border(s))
                 .items_center()
                 .justify_between()
                 .overflow_hidden()

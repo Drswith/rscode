@@ -215,7 +215,8 @@ impl ThemeLoader {
         };
 
         let base_fg = get_color("foreground").or(high_contrast.map(|_| colors.foreground));
-        let base_border = get_color("contrastBorder").or_else(|| get_color("sideBar.border"));
+        let base_border = get_color("contrastBorder")
+            .or_else(|| get_color("sideBar.border").filter(|_| high_contrast.is_none()));
 
         let mut modern = ModernUiInputs { is_dark, base_fg, ..ModernUiInputs::default() };
         let mut explicit = ExplicitSubpaletteFlags::default();
@@ -239,6 +240,9 @@ impl ThemeLoader {
         if !has("titleBar.border") && let Some(c) = base_border { colors.title_bar_border = c; }
         if !has("sideBar.foreground") && let Some(c) = base_fg { colors.side_bar_fg = c; }
         if !has("sideBar.border") && let Some(c) = base_border { colors.side_bar_border = c; }
+        if let Some(hc) = high_contrast {
+            hc.resolve(&mut colors, &mut modern, &mut explicit);
+        }
         // platform/theme/common/colors/listColors.ts and base/browser/ui/list/listWidget.ts
         let inactive_fg = get_color("list.inactiveSelectionForeground");
         if inactive_fg.is_none() { colors.list_inactive_selection_fg = colors.side_bar_fg; }
@@ -297,11 +301,6 @@ impl ThemeLoader {
             .or_else(|| get_color("list.activeSelectionForeground"))
             .unwrap_or(Rgba8::rgb(0xFFFFFF));
         if !has("input.foreground") && let Some(c) = base_fg { colors.input_fg = c; }
-        if let Some(hc) = high_contrast {
-            hc.resolve(&mut colors, &mut modern);
-            explicit.menu_border = true;
-            explicit.menu_sep_bg = true;
-        }
         derive_modern_ui_tokens(&mut colors, &modern);
         derive_ui_subpalettes(&mut colors, &modern, &explicit, &sources);
 

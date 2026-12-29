@@ -135,7 +135,7 @@ impl ThemePackage {
                 modern.sash_grip_fg = None;
             }
             if let Some(hc) = next.high_contrast {
-                hc.resolve(&mut next.colors, &mut modern);
+                hc.resolve(&mut next.colors, &mut modern, &mut explicit_sub);
             }
             derive_modern_ui_tokens(&mut next.colors, &modern);
             derive_ui_subpalettes(&mut next.colors, &modern, &explicit_sub, &sources);

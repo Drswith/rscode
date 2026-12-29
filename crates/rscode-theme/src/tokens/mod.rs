@@ -108,6 +108,10 @@ pub struct WorkbenchColors {
     pub title_bar_fg: Rgba8,
     /// `titleBar.border`
     pub title_bar_border: Rgba8,
+    /// Resolved custom window frame colors. None leaves the platform frame unchanged.
+    pub window_active_border: Option<Rgba8>,
+    /// Inactive custom window frame.
+    pub window_inactive_border: Option<Rgba8>,
     /// `activityBar.background`
     pub activity_bar_bg: Rgba8,
     /// `activityBar.foreground`
@@ -134,6 +138,8 @@ pub struct WorkbenchColors {
     pub list_focus_outline: Rgba8,
     /// `list.focusAndSelectionOutline`
     pub list_focus_and_selection_outline: Rgba8,
+    /// `activeContrastBorder` for selected rows which no longer own focus.
+    pub active_contrast_border: Rgba8,
     /// `tree.indentGuidesStroke`
     pub tree_indent_guides_stroke: Rgba8,
     /// `list.highlightForeground`
@@ -352,6 +358,8 @@ impl WorkbenchColors {
             title_bar_bg: Rgba8::rgb(0x181818),
             title_bar_fg: Rgba8::rgb(0xCCCCCC),
             title_bar_border: Rgba8::rgb(0x2B2B2B),
+            window_active_border: None,
+            window_inactive_border: None,
             activity_bar_bg: Rgba8::rgb(0x181818),
             activity_bar_fg: Rgba8::rgb(0xD7D7D7),
             activity_bar_inactive_fg: Rgba8::rgb(0x868686),
@@ -365,6 +373,7 @@ impl WorkbenchColors {
             list_inactive_selection_fg: Rgba8::rgb(0xCCCCCC),
             list_focus_outline: Rgba8::rgb(0x0078D4),
             list_focus_and_selection_outline: Rgba8::rgb(0x0078D4),
+            active_contrast_border: Rgba8::rgba(0),
             tree_indent_guides_stroke: Rgba8::rgb(0x585858),
             list_highlight_fg: Rgba8::rgb(0x2AAAFF),
             quick_input_focus_highlight_fg: Rgba8::rgb(0x2AAAFF),
@@ -512,6 +521,8 @@ impl WorkbenchColors {
             title_bar_bg: Rgba8::rgb(0xF8F8F8),
             title_bar_fg: Rgba8::rgb(0x1E1E1E),
             title_bar_border: Rgba8::rgb(0xE5E5E5),
+            window_active_border: None,
+            window_inactive_border: None,
             activity_bar_bg: Rgba8::rgb(0xF8F8F8),
             activity_bar_fg: Rgba8::rgb(0x1F1F1F),
             activity_bar_inactive_fg: Rgba8::rgb(0x616161),
@@ -525,6 +536,7 @@ impl WorkbenchColors {
             list_inactive_selection_fg: Rgba8::rgb(0x3B3B3B),
             list_focus_outline: Rgba8::rgb(0x005FB8),
             list_focus_and_selection_outline: Rgba8::rgb(0x005FB8),
+            active_contrast_border: Rgba8::rgba(0),
             tree_indent_guides_stroke: Rgba8::rgb(0xA9A9A9),
             list_highlight_fg: Rgba8::rgb(0x0066BF),
             quick_input_focus_highlight_fg: Rgba8::rgb(0xFFFFFF),

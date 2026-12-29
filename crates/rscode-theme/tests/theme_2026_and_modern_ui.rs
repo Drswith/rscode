@@ -148,18 +148,64 @@ fn high_contrast_chrome_uses_the_contributed_scheme_and_contrast_border() {
     ] {
         let theme = ThemeLoader::load_from_jsonc("custom", &json!({"type": scheme}).to_string()).unwrap();
         assert!(theme.is_high_contrast());
-        let c = theme.colors;
+        assert_eq!(theme.window_border(true), Some(Rgba8::rgb(border)));
+        assert_eq!(theme.window_border(false), theme.window_border(true));
+        let c = &theme.colors;
+        assert_eq!(c.command_center.background.a, 0);
+        assert_eq!(c.command_center.active_background.a, 0);
+        assert_eq!(c.command_center.active_border, c.title_bar_fg);
+        let selection = if scheme == "hcDark" { 0 } else { 0x0f4a851a };
+        assert_eq!(theme.outlined_list_backgrounds(), (Rgba8::rgba(selection), Rgba8::rgba(selection)));
+        assert_ne!(c.list_active_selection_bg.a, 0);
+        assert_ne!(c.list_inactive_selection_bg.a, 0);
+        assert_eq!(c.list_hover_bg.a, 26);
         for surface in [c.title_bar_bg, c.activity_bar_bg, c.side_bar_bg, c.shell_bg,
             c.status_bar_bg, c.tab_bar_bg, c.tab_inactive_bg, c.connected_tabs_bg,
             c.panel_bg, c.menu.background] {
             assert_eq!(surface, Rgba8::rgb(bg), "{scheme}");
         }
         for edge in [c.title_bar_border, c.side_bar_border, c.panel_border, c.status_bar_border,
-            c.tab_border, c.menu.border, c.menu.separator_background] {
+            c.tab_border, c.menu.border, c.menu.separator_background,
+            c.command_center.border, c.widget_surface.surface_border] {
             assert_eq!(edge, Rgba8::rgb(border), "{scheme}");
         }
     }
     assert!(!ThemePackage::dark_modern().is_high_contrast());
+    assert_eq!(ThemePackage::dark_modern().window_border(true), None);
+}
+
+#[test]
+fn high_contrast_frame_and_command_center_keep_independent_overrides() {
+    let base = ThemeLoader::load_from_jsonc("custom", r##"{
+        "type":"hcDark", "colors": {
+            "window.activeBorder":"#ABCDEF",
+            "commandCenter.background":"#00000080",
+            "list.inactiveSelectionBackground":"#010203",
+            "surface.border":"#123456"
+        }
+    }"##).unwrap();
+    let themed = base.with_color_customizations(&json!({"contrastBorder": "#02AABB"}));
+    assert_eq!(themed.window_border(true), Some(Rgba8::rgb(0xabcdef)));
+    assert_eq!(themed.window_border(false), Some(Rgba8::rgb(0x02aabb)));
+    assert_eq!(themed.colors.command_center.background, Rgba8::rgba(0x00000080));
+    assert_eq!(themed.colors.command_center.border, Rgba8::rgb(0x02aabb));
+    assert_eq!(themed.colors.widget_surface.surface_border, Rgba8::rgb(0x123456));
+    assert_eq!(themed.workbench_card_border(), Rgba8::rgb(0x123456));
+    assert_eq!(themed.outlined_list_backgrounds().1, Rgba8::rgb(0x010203));
+    assert_eq!(themed.colors.list_inactive_selection_bg, Rgba8::rgb(0x010203));
+    let reset = themed.with_color_customizations(&json!({
+        "commandCenter.background":"default", "window.activeBorder":"default",
+        "surface.border":"default", "list.inactiveSelectionBackground":"default"
+    }));
+    assert_eq!(reset.window_border(true), themed.window_border(false));
+    assert_eq!(reset.colors.widget_surface.surface_border, Rgba8::rgb(0x02aabb));
+    assert_eq!(reset.colors.command_center.background.a, 0);
+    assert_eq!(reset.outlined_list_backgrounds().1.a, 0);
+    assert_eq!(reset.colors.list_inactive_selection_bg, WorkbenchColors::vs_dark_defaults().list_inactive_selection_bg);
+    let normal = ThemePackage::dark_2026().with_color_customizations(&json!({
+        "modernUI.cardBorder": "#ff0000"
+    }));
+    assert_eq!(normal.workbench_card_border(), Rgba8::rgb(0xff0000));
 }
 
 #[test]
